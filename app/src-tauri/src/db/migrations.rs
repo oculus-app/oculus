@@ -1127,6 +1127,24 @@ ALTER TABLE harness_runs ADD COLUMN tutor_mode TEXT;
                         "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 72,
+            description: "chats: a chat's study sources",
+            // A thread's NULL setting is the whole subject. A file is kept by
+            // id with its last known path; a folder by path, with no id
+            // (`harness/sources.rs`).
+            sql: r#"
+ALTER TABLE harness_threads ADD COLUMN source_setting TEXT;
+CREATE TABLE harness_thread_sources (
+    thread_id INTEGER NOT NULL REFERENCES harness_threads(id) ON DELETE CASCADE,
+    ordinal   INTEGER NOT NULL,
+    file_id   INTEGER,
+    path      TEXT    NOT NULL,
+    PRIMARY KEY (thread_id, ordinal)
+);
+                        "#,
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

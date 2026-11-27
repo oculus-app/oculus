@@ -450,6 +450,10 @@ pub enum HarnessEvent {
     TutorMode {
         mode: crate::harness::tutor::TutorMode,
     },
+    /// What the chat's next run is told to draw on.
+    Sources {
+        sources: crate::harness::sources::ChatSources,
+    },
     /// A session setting needs the student's attention.
     SessionNotice {
         text: String,

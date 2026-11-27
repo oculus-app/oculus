@@ -9,6 +9,7 @@ use crate::harness::handoff::store::{self as handoff, HandoffView};
 use crate::harness::manager::transition::Selection;
 use crate::harness::providers::capabilities::Rewind;
 use crate::harness::requests::{self, PermissionMode, RequestView};
+use crate::harness::sources::{self, ChatSources};
 use crate::harness::store::{self, RunStart, SendIntent};
 use crate::harness::tutor::TutorMode;
 use crate::harness::{Provider, SendOptions};
@@ -107,6 +108,10 @@ pub(in crate::harness) enum Change {
     SetTutorMode {
         mode: TutorMode,
     },
+    /// What the chat's next run is told to draw on.
+    SetSources {
+        sources: ChatSources,
+    },
 }
 
 /// What a change did, for the consumer to announce and act on.
@@ -143,6 +148,8 @@ pub(in crate::harness) enum Applied {
     Mode(PermissionMode),
     /// The chat's tutor mode changed.
     TutorMode(TutorMode),
+    /// The chat's study sources changed.
+    Sources(ChatSources),
 }
 
 /// A steer as committed, for the consumer to tell and to write.
@@ -381,6 +388,11 @@ pub(in crate::harness) async fn run(
                 crate::harness::tutor::set_mode(&mut tx, thread_id, mode).await?;
                 applied.push(Applied::TutorMode(mode));
             }
+            Change::SetSources { sources } => {
+                let thread_id = thread.ok_or("study sources with no thread")?;
+                sources::set(&mut tx, thread_id, &sources).await?;
+                applied.push(Applied::Sources(sources));
+            }
             Change::DeleteThread => {
                 let thread_id = thread.ok_or("a delete with no thread")?;
                 store::threads::delete(&mut tx, thread_id).await?;
@@ -432,6 +444,9 @@ async fn create(
     }
     if let Some(mode) = options.start_tutor_mode {
         crate::harness::tutor::set_mode(&mut *tx, id, mode).await?;
+    }
+    if let Some(chosen) = &options.start_sources {
+        sources::set(&mut *tx, id, chosen).await?;
     }
     if let Some(parent) = options.parent_thread_id {
         sqlx::query("UPDATE harness_threads SET parent_thread_id = ?2 WHERE id = ?1")

@@ -23,6 +23,7 @@ import { QuestionEditor } from "@/components/harness/composer/QuestionEditor";
 import { useQuestionComposer } from "@/components/harness/composer/useQuestionComposer";
 import { PermissionModeControl } from "@/components/harness/composer/PermissionModeControl";
 import { TutorModeControl } from "@/components/harness/composer/TutorModeControl";
+import { SourcesControl } from "@/components/harness/composer/sources/SourcesControl";
 import { canSend, UNSCOPED_PLACEHOLDER } from "@/components/harness/composer/sendGate";
 import { CompactSettings } from "@/components/harness/composer/settings/CompactSettings";
 import { useRunControls } from "@/components/harness/composer/useRunControls";
@@ -137,6 +138,7 @@ export function Composer({
   studioStyle = false,
   skillPills = false,
   tutorControl = false,
+  sourcesControl = false,
 }: {
   ref?: Ref<ComposerHandle>;
   /** Whose draft this box shows (`draftKey` in `stores/chat/draftStore.ts`). */
@@ -198,6 +200,8 @@ export function Composer({
   skillPills?: boolean;
   /** Offer Chat, Learn and Practice in the control row (Chat page only). */
   tutorControl?: boolean;
+  /** Offer the chat's study sources there too (Chat page only). */
+  sourcesControl?: boolean;
 }) {
   /** The serialized message (chips as paths); emptiness checks read this. */
   const text = useDraftStore((s) => s.drafts[draftKey] ?? "");
@@ -554,6 +558,15 @@ export function Composer({
               />
               <PermissionModeControl threadId={threadId} provider={provider} />
               {tutorControl && <TutorModeControl threadId={threadId} draftKey={draftKey} />}
+              {sourcesControl && (
+                <SourcesControl
+                  threadId={threadId}
+                  draftKey={draftKey}
+                  subjectId={subjectId}
+                  subjects={subjects}
+                  unscoped={unscoped}
+                />
+              )}
               <div className="flex-1" />
               <UsageMeter usage={usage} rateLimits={rateLimits} />
               <DictationMic dictation={dictation} />

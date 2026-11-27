@@ -86,6 +86,8 @@ type HarnessEvent =
   | { type: "permission_mode"; mode: PermissionMode }
   /** What the chat's next run is (`harnessSetTutorMode`). */
   | { type: "tutor_mode"; mode: TutorMode }
+  /** What the chat's next run is told to draw on (`harnessSetSources`). */
+  | { type: "sources"; sources: ChatSources }
   /** The student wrote into the running run (`env.runId`): its `steer` row
    *  (`env.itemId`), whose `meta` is `SteerMeta`. `message` is the message's
    *  own identity, which a missed steer keeps in the queue. */
@@ -186,6 +188,25 @@ export interface HarnessThread {
 
 /** A chat's tutor mode (`TutorMode` in `harness/tutor.rs`). */
 export type TutorMode = "chat" | "learn" | "practice";
+
+/** How a chat treats the sources it names (`SourceSetting` in
+ *  `harness/sources.rs`); `subject` is the whole subject, or in General the
+ *  whole library. */
+export type SourceSetting = "subject" | "focus" | "only";
+
+/** A file or folder a chat names. */
+export interface SourceRef {
+  /** A file's row id; absent for a folder. */
+  fileId?: number;
+  /** The library path; a folder's ends in `/`. */
+  path: string;
+}
+
+/** A chat's study sources. The list is kept on the whole subject too. */
+export interface ChatSources {
+  setting: SourceSetting;
+  items: SourceRef[];
+}
 
 /** Ask shows approvals, Quiet declines them unseen, and Auto uses the
  *  provider's native reviewer when available. */

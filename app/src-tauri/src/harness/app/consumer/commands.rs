@@ -351,6 +351,10 @@ impl Consumer {
                 let told = HarnessEvent::TutorMode { mode };
                 self.event(thread_id, provider, From::App, told, None, io);
             }
+            Applied::Sources(sources) => {
+                let told = HarnessEvent::Sources { sources };
+                self.event(thread_id, provider, From::App, told, None, io);
+            }
             Applied::Deleted => {
                 // Whatever its session still says is nobody's: the rows are
                 // gone, and a late event must not write new ones.

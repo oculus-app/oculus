@@ -52,11 +52,20 @@ Do these before the first reply, one command per call:
 | Setting | When | What you may use |
 | --- | --- | --- |
 | Subject (default) | No file or folder named | The whole subject |
-| Focus | They name files or folders and don't limit you | Those first, the rest of the subject when they fall short |
-| Only | They limit you to those files ("only these", "limit to", "nothing else") | Those and nothing else |
+| Focus | The app says **Focus on these**, or they name files or folders and don't limit you | Those first, the rest of the subject when they fall short |
+| Only | The app says **Only these**, or they limit you to those files ("only these", "limit to", "nothing else") | Those and nothing else |
 
-A path in their message, from `@` or typed, is a named source. They can change
-the setting or the list at any time; the newest instruction wins.
+The student can set Focus or Only in the app. A "Study sources for this chat"
+section then comes with every message, and it decides the setting and the list:
+it wins over their words. A file they point at under Focus is read as well.
+Under Only, say that a file outside the list is outside it, and ask them to add
+it in the app.
+
+Without that section their words decide. A path in their message, from `@` or
+typed, is a named source. They can change the setting or the list at any time;
+the newest instruction wins. When a new message comes without the section, its
+setting and list have ended. A message added while you are still answering does
+not end them.
 
 ### Following Focus and Only
 
@@ -77,6 +86,8 @@ the setting or the list at any time; the newest instruction wins.
 In Only mode, if the goal needs something the listed files do not contain,
 say what is missing and offer two choices: add a file, or have you explain it
 from general knowledge, labelled "not from your sources". Wait for the choice.
+An added file arrives in the section, or in their message when the app set no
+list.
 
 Memory and `TASTE.md` are not study sources; read them in every setting.
 

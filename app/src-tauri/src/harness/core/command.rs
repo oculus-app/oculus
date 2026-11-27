@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::harness::manager::policy::Mode;
 use crate::harness::requests::PermissionMode;
+use crate::harness::sources::ChatSources;
 use crate::harness::store::RunStart;
 use crate::harness::tutor::TutorMode;
 use crate::harness::{Provider, SendOptions};
@@ -99,6 +100,10 @@ pub(in crate::harness) enum Kind {
     SetTutorMode {
         mode: TutorMode,
     },
+    /// What the chat's next run is told to draw on.
+    SetSources {
+        sources: ChatSources,
+    },
 }
 
 impl Kind {
@@ -120,6 +125,7 @@ impl Kind {
             Kind::Respond { .. } => "respond",
             Kind::SetPermissionMode { .. } => "set_permission_mode",
             Kind::SetTutorMode { .. } => "set_tutor_mode",
+            Kind::SetSources { .. } => "set_sources",
         }
     }
 }

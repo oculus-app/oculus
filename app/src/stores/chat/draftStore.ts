@@ -4,7 +4,8 @@ import type { Subject } from "@/lib/db";
 import type { PastedText } from "@/lib/harness/attachments";
 import { stripControlChars } from "@/lib/harness/controlChars";
 import { isChatScope, liveScope, type ChatScope } from "@/lib/harness/scope";
-import type { TutorMode } from "@/lib/harness/types";
+import { isChatSources, NO_SOURCES } from "@/lib/harness/sources";
+import type { ChatSources, TutorMode } from "@/lib/harness/types";
 
 /** One string per composer: an empty box is no entry. */
 type Drafts = Record<string, string>;
@@ -17,6 +18,9 @@ type Scopes = Record<string, ChatScope>;
 
 /** A new thread's chosen tutor mode, per composer: Chat is no entry. */
 type TutorModes = Record<string, TutorMode>;
+
+/** A new thread's study sources, per composer: nothing picked is no entry. */
+type Sources = Record<string, ChatSources>;
 
 /** Pictures attached to a draft, as `./attachments/…` paths: the shelf of
  *  thumbnails. A PDF or text file is only its chip, so it is never here. */
@@ -31,6 +35,7 @@ const SCOPES_KEY = "oculus.chatScopes";
 const SHELVES_KEY = "oculus.chatShelves";
 const NEW_CHATS_KEY = "oculus.chatNewChats";
 const TUTOR_MODES_KEY = "oculus.chatTutorModes";
+const SOURCES_KEY = "oculus.chatSources";
 /** The single new-chat draft key from before each new chat had an id. */
 const LEGACY_NEW = "new:chat";
 
@@ -102,6 +107,9 @@ const isTutoring = (v: unknown): v is TutorMode => v === "learn" || v === "pract
 /** The tutor modes as storage holds them: what a launch reads. */
 export const storedTutorModes = (): TutorModes => read(TUTOR_MODES_KEY, isTutoring);
 
+/** The study sources as storage holds them: what a launch reads. */
+export const storedSources = (): Sources => read(SOURCES_KEY, isChatSources);
+
 /** A new chat's id: short, sortable enough, and safe in a query string. */
 function newId(): string {
   return Date.now().toString(36) + Math.floor(Math.random() * 36 ** 4).toString(36).padStart(4, "0");
@@ -135,7 +143,7 @@ function initial() {
     write(SHELVES_KEY, shelves);
     write(NEW_CHATS_KEY, newChats);
   }
-  return { drafts, pastes, scopes, shelves, newChats, tutorModes: storedTutorModes() };
+  return { drafts, pastes, scopes, shelves, newChats, tutorModes: storedTutorModes(), sources: storedSources() };
 }
 
 interface DraftState {
@@ -145,11 +153,12 @@ interface DraftState {
   shelves: Shelves;
   newChats: NewChats;
   tutorModes: TutorModes;
+  sources: Sources;
   /** A fresh new chat, returning its id. New chats holding nothing are
    *  dropped first, so leaving an empty one behind leaves no row. */
   openNewChat: () => string;
   /** The newest new chat holding nothing, else a fresh one (bare `/chat`);
-   *  either way it starts in Chat. */
+   *  either way it starts in Chat, on the whole subject. */
   emptyNewChat: () => string;
   /** Forgets a new chat and everything its composer held (sent or discarded). */
   dropNewChat: (id: string) => void;
@@ -159,12 +168,15 @@ interface DraftState {
   setDraft: (key: string, text: string) => void;
   setPastes: (key: string, list: PastedText[]) => void;
   setShelf: (key: string, paths: string[]) => void;
-  /** The scope chosen for a new thread's composer; null forgets the choice. */
+  /** The scope chosen for a new thread's composer; null forgets the choice.
+   *  Another scope empties the sources listed under the old one. */
   setScope: (key: string, scope: ChatScope | null) => void;
   /** That choice, if it still names General or a subject in `subjects`. */
   scopeFor: (key: string, subjects: readonly Pick<Subject, "id">[]) => ChatScope | null;
   /** The tutor mode a new thread's composer will start its chat in. */
   setTutorMode: (key: string, mode: TutorMode) => void;
+  /** The study sources a new thread's composer will start its chat with. */
+  setSources: (key: string, sources: ChatSources) => void;
 }
 
 /**
@@ -193,6 +205,7 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     const empty = newestEmptyChat(get());
     if (empty == null) return get().openNewChat();
     get().setTutorMode(newChatKey(empty), "chat");
+    get().setSources(newChatKey(empty), NO_SOURCES);
     return empty;
   },
   keepNewChat: (id) => {
@@ -215,6 +228,7 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     s.setShelf(key, []);
     s.setScope(key, null);
     s.setTutorMode(key, "chat");
+    s.setSources(key, NO_SOURCES);
   },
   setDraft: (key, text) => {
     const prev = get().drafts;
@@ -251,6 +265,8 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     else delete next[key];
     write(SCOPES_KEY, next);
     set({ scopes: next });
+    const listed = get().sources[key];
+    if (prev[key] !== undefined && listed?.items.length) get().setSources(key, { ...listed, items: [] });
   },
   scopeFor: (key, subjects) => liveScope(get().scopes[key], subjects),
   setTutorMode: (key, mode) => {
@@ -261,6 +277,16 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     else next[key] = mode;
     write(TUTOR_MODES_KEY, next);
     set({ tutorModes: next });
+  },
+  setSources: (key, sources) => {
+    const prev = get().sources;
+    const none = sources.setting === "subject" && !sources.items.length;
+    if (none && !prev[key]) return;
+    const next = { ...prev };
+    if (none) delete next[key];
+    else next[key] = sources;
+    write(SOURCES_KEY, next);
+    set({ sources: next });
   },
 }));
 

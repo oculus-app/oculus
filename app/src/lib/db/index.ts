@@ -10,6 +10,7 @@ export * from "./sync";
 export * from "./settings";
 export * from "./files";
 export * from "./mentions";
+export * from "./sources";
 export { likeEscape, matchSql } from "./match";
 export * from "./search";
 export * from "./pipeline";

@@ -277,9 +277,10 @@ async fn run_prompt(
 /// finalised. The row keeps only what the student typed; what they had open
 /// (a lecture's moment, a notebook) rides the prompt, or the timeline would
 /// show it. A continuation's row is its line ("Sync finished — continuing");
-/// its prompt is the card's outcome and the agent's own follow-up. "Cards in
-/// this thread" comes last, read now (after any click made while it waited)
-/// for the session `audience` names.
+/// its prompt is the card's outcome and the agent's own follow-up. Every run,
+/// a continuation too, then carries the chat's study sources. "Cards in this
+/// thread" comes last, read now (after any click made while it waited) for the
+/// session `audience` names.
 pub(in crate::harness) async fn prompt(
     pool: &SqlitePool,
     thread_id: i64,
@@ -295,7 +296,8 @@ pub(in crate::harness) async fn prompt(
         }
         (None, None) => typed.to_string(),
     };
+    let sources = super::sources::section(pool, thread_id).await?;
     let cards = proposal_context::read(pool, thread_id, card, audience).await?;
-    let text = format!("{text}{}", cards.section);
+    let text = format!("{text}{sources}{}", cards.section);
     Ok((text, cards))
 }

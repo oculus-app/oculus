@@ -40,7 +40,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Live state and event folding | `app/src/stores/chat/harnessStore.ts`, `app/src/hooks/backend/useBackendEvents.ts` |
 | Row titles: a reasoning block's "Thought for 12s" and latest line, an `oculus …` command's "Checked widget" | `app/src/lib/harness/thought.ts`, `app/src/lib/harness/oculusCli.ts`, `app/src-tauri/src/harness/app/thought_clock.rs` |
 | Page, thread list, recent list, timeline, rows, composer | `app/src/pages/tools/ChatPage.tsx`, `app/src/components/harness/` (`threads/`, `timeline/`, `composer/`; recent list: `threads/RecentThreads.tsx`) |
-| Unsent text per thread (and per new chat), each new chat's chosen scope and tutor mode, and the new chats waiting as rows, kept across switches and relaunches | `app/src/stores/chat/draftStore.ts`, `app/src/components/harness/threads/list/DraftRows.tsx`, `app/src/components/harness/threads/list/useLeftDraft.ts` |
+| Unsent text per thread (and per new chat), each new chat's chosen scope, tutor mode and study sources, and the new chats waiting as rows, kept across switches and relaunches | `app/src/stores/chat/draftStore.ts`, `app/src/components/harness/threads/list/DraftRows.tsx`, `app/src/components/harness/threads/list/useLeftDraft.ts` |
 | Thread info: the card beside the chat, its corner button and popover, the Work registry; Read and Made derived from the rows | `app/src/components/harness/threadInfo/`, `app/src/lib/harness/threadInfo/` |
 | The video a thread makes: its card in the timeline, render tiles, inline player, Thread info's Work row; where the video is | `app/src/components/harness/video/`, `app/src/hooks/studio/useThreadVideo.ts`, `app/src/hooks/studio/useVideoProgress.ts`, `app/src/lib/studio/progress.ts`, `app/src/lib/studio/seriesView.ts`, `app/src/lib/studio/activity.ts` |
 | Proposal dispatch context and confirmed jobs | `app/src-tauri/src/harness/app/proposal_context.rs`, `app/src-tauri/src/harness/app/proposal_jobs/` |
@@ -57,6 +57,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/mentions/MentionInput.tsx`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
 | Tutor mode: the saved mode, the lines it puts before a prompt, the composer's control and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeControl.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
+| Study sources: the saved setting and list, the prompt section, and the composer's control and picker | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
 | Voice dictation and microphone capture (cleanup: [viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)) | `app/src/components/harness/dictation/`, `app/src/lib/dictation/recording.ts`, `app/src/lib/dictation/cleanup.ts`, `app/src/lib/dictation/groqUsage.ts` |
@@ -1682,7 +1683,7 @@ text kept.
 Everything the student does to a chat is a `Command` (`core/command.rs`):
 `Send`, `Rewind`, `EditResend`, `DeleteThread`, `EditQueued`, `RemoveQueued`,
 `ReorderQueued`, `SteerQueued`, `Stop`, `Resume`, `ForceStop`, `SelectModel`,
-`Respond`, `SetPermissionMode`, `SetTutorMode`. A Tauri command in
+`Respond`, `SetPermissionMode`, `SetTutorMode`, `SetSources`. A Tauri command in
 `app/src-tauri/src/harness/app/turns.rs` only builds one, with the id the webview minted for it
 (`commandId` in `lib/harness/commands.ts`), puts it on the consumer's bus
 (`BusMsg::Command`) and awaits the result. The consumer takes it through
@@ -3494,6 +3495,44 @@ Every new chat starts in Chat.
   deletes the records with its runs.
 - **The method is the skill's.** Hiding answers, hints and verdicts are
   instructions to the agent; the app enforces none of them.
+
+## A chat can name its sources
+
+Beside the mode, the Chat page's composer holds the chat's **study sources**
+(`SourcesControl`), in every chat there and nowhere else: **Whole subject**,
+**Focus on these** (read them first, then the subject) or **Only these** (use
+them, and ask before going further). A General chat says library where a
+subject chat says subject. "Add file or folder" turns the popover into a
+picker over the folders and files `@` offers, inside the chat's subject. An
+`@` mention stays a pointer in one message and never changes the list. A new
+chat with no subject yet greys the control, and choosing another subject there
+empties its list. A lecture's thread given sources on the Chat page keeps them
+in the dock, and a subagent's chat starts on the whole subject.
+
+- **The thread keeps the setting and the list** (`harness_threads.source_setting`,
+  NULL for the whole subject; `harness_thread_sources`).
+  `harness_set_sources` saves both at once, mid-turn or not; before the thread
+  exists they are the draft's (`draftStore.sources`), sent as `startSources`.
+  The list is kept on the whole subject too.
+- **A file is saved by id and a folder by path.** A file follows any rename or
+  move; a folder follows Drive's (`apply_moves`), not one made outside Oculus.
+- **A source is usable while it is a file, or a folder holding one, in the
+  chat's subject** (anywhere in General). One that is not stays listed, struck
+  through as Missing, and is left out of prompts. Rust
+  (`harness/sources.rs`) and the menu (`lib/db/sources.ts`) each apply this
+  rule.
+- **Every run carries a "Study sources for this chat" section**, added in
+  `prompt` after the student's words, a lecture's moment or a card's
+  continuation alike, and ahead of "Cards in this thread". It is read when the
+  run starts and is never part of the stored row; a steered message carries
+  none. The whole subject, an empty list and a list with nothing usable add
+  nothing, so the section says it holds only for its own message.
+- **The section wins over typed words**, and says so; without one, the words
+  decide. The brief (`HARNESS.template.md`) and the tutor skill say how to
+  follow it, `--in` included
+  ([retrieval.md](./retrieval.md)).
+- **Only is not a lock.** The agents' file tools still open other files, and
+  the menu says the agent is *told* to use only these.
 
 ## The empty box, earlier messages and the stash
 

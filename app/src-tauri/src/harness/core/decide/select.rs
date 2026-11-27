@@ -4,6 +4,7 @@
 //! starts (`manager/transition.rs`, `handoff/`).
 
 use crate::harness::manager::transition::{background_alive, no_handoff, request_pending};
+use crate::harness::sources::ChatSources;
 use crate::harness::store::ThreadRow;
 use crate::harness::tutor::TutorMode;
 use crate::harness::Provider;
@@ -77,6 +78,15 @@ pub(super) fn tutor_mode(state: &State, mode: TutorMode) -> Result<Decision, Str
     state.thread.as_ref().ok_or("a tutor mode names a thread")?;
     Ok(Decision::Commit(Plan {
         changes: vec![Change::SetTutorMode { mode }],
+        text: None,
+    }))
+}
+
+/// Study sources are stored at once too, and read when a run starts.
+pub(super) fn sources(state: &State, sources: ChatSources) -> Result<Decision, String> {
+    state.thread.as_ref().ok_or("study sources name a thread")?;
+    Ok(Decision::Commit(Plan {
+        changes: vec![Change::SetSources { sources }],
         text: None,
     }))
 }

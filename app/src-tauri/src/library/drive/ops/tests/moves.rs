@@ -36,6 +36,57 @@ async fn a_parsed_pdf_moves_with_its_rows_and_records_and_stays_parsed() {
 }
 
 #[tokio::test]
+async fn a_chats_saved_sources_follow_a_folder_move_and_leave_its_neighbours() {
+    let lib = Lib::new("drive-move-chat-sources").await;
+    let id = lib.file(&own(CODE, "Exam/notes.md"), b"# n").await;
+    lib.mkdir(&own(CODE, "Archive"));
+    sqlx::query("INSERT INTO harness_threads (id, provider) VALUES (1, 'claude')")
+        .execute(&lib.pool)
+        .await
+        .unwrap();
+    let saved = [
+        (None, own(CODE, "Exam/")),
+        (None, own(CODE, "Exam prep/")),
+        (Some(id), own(CODE, "Exam/notes.md")),
+    ];
+    for (ordinal, (file_id, path)) in saved.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO harness_thread_sources (thread_id, ordinal, file_id, path)
+             VALUES (1, ?1, ?2, ?3)",
+        )
+        .bind(ordinal as i64)
+        .bind(file_id)
+        .bind(path)
+        .execute(&lib.pool)
+        .await
+        .unwrap();
+    }
+
+    move_entries_at(
+        &lib.dir,
+        &lib.pool,
+        &rels(&[&own(CODE, "Exam")]),
+        &own(CODE, "Archive"),
+    )
+    .await
+    .unwrap();
+
+    let paths: Vec<String> =
+        sqlx::query_scalar("SELECT path FROM harness_thread_sources ORDER BY ordinal")
+            .fetch_all(&lib.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        paths,
+        [
+            own(CODE, "Archive/Exam/"),
+            own(CODE, "Exam prep/"),
+            own(CODE, "Archive/Exam/notes.md"),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn a_folder_move_updates_every_row_under_it() {
     let lib = Lib::new("drive-move-folder").await;
     let a = lib.file(&own(CODE, "Exam/notes.md"), b"# n").await;

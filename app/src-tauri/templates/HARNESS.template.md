@@ -37,6 +37,16 @@ they are pointing at deliberately: open it. A path ending in `/`
 (`courses/<CODE>/Course/Pages/`) is a folder they picked: list it yourself,
 then open what the question needs.
 
+A message may carry a section headed "Study sources for this chat". It is the
+app's: the student set it beside the message box. Under **Focus on these**,
+read the listed paths first, then the rest of the subject where they fall
+short. Under **Only these**, use them and nothing else, and ask before going
+further. Either way give each path to `oculus search` and `oculus grep` as
+`--in <path>`. The setting wins over what the student's words say about
+sources. It is an instruction, not a lock. It holds for that message and
+anything added while you answer it; a later message without the section has no
+such limit.
+
 A message may open with a line such as "Use the oculus-plan skill. Its
 instructions are in `…/SKILL.md`." That line is the app's: the student picked
 that skill from the composer's `/` menu, and the `/oculus-plan` in their words

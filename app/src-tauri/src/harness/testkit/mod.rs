@@ -36,6 +36,7 @@ mod rig;
 mod runs;
 mod scenario;
 mod snapshot;
+mod sources;
 mod steering;
 mod steps;
 mod stop;

@@ -227,6 +227,7 @@ pub async fn delete(conn: &mut SqliteConnection, id: i64) -> Result<(), String> 
     for sql in [
         "UPDATE harness_threads SET parent_thread_id = NULL WHERE parent_thread_id = ?1",
         "DELETE FROM chat_proposals WHERE thread_id = ?1",
+        "DELETE FROM harness_thread_sources WHERE thread_id = ?1",
         "DELETE FROM harness_items WHERE thread_id = ?1",
         "DELETE FROM harness_command_receipts WHERE thread_id = ?1",
         "DELETE FROM harness_handoffs WHERE thread_id = ?1",

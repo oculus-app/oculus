@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Provider } from "./providers";
 import type { ChatScope } from "./scope";
 import type { RunRow } from "./runs";
-import type { BridgeHealth, HarnessItem, HarnessRequest, QuestionAnswer, PermissionMode, QueuedMessage, TutorMode } from "./types";
+import type { BridgeHealth, HarnessItem, HarnessRequest, QuestionAnswer, PermissionMode, QueuedMessage, TutorMode, ChatSources } from "./types";
 import { openNotebookContext } from "@/lib/whiteboard/openNotebooks";
 import { takePickedSkills } from "./skills";
 import { useProposalStore } from "@/stores/chat/proposalStore";
@@ -33,6 +33,9 @@ export interface SendOptions {
   /** Only read on creation: the tutor mode the new chat starts in, picked
    *  before it had a thread (`draftStore`). */
   startTutorMode?: TutorMode;
+  /** Only read on creation: the study sources the new chat starts with,
+   *  picked the same way. */
+  startSources?: ChatSources;
 }
 
 /** How a message should reach a chat that is mid-turn (`Mode` in
@@ -119,6 +122,11 @@ export function harnessSetPermissionMode(threadId: number, mode: PermissionMode)
 /** What the chat's next run is: chat, a lesson or practice. */
 export function harnessSetTutorMode(threadId: number, mode: TutorMode): Promise<void> {
   return invoke("harness_set_tutor_mode", { commandId: commandId(), threadId, mode });
+}
+
+/** What the chat's next run is told to draw on, the whole list at once. */
+export function harnessSetSources(threadId: number, sources: ChatSources): Promise<void> {
+  return invoke("harness_set_sources", { commandId: commandId(), threadId, sources });
 }
 
 /** `harnessEditResend` without the send: resolves to the question's text. */

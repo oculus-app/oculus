@@ -239,7 +239,7 @@ export default function ChatPage() {
           if (activeRef.current != null) return extra;
           const drafts = useDraftStore.getState();
           const chosen = drafts.scopeFor(newKey, store.getState().subjects);
-          const first = { ...extra, startTutorMode: drafts.tutorModes[newKey] };
+          const first = { ...extra, startTutorMode: drafts.tutorModes[newKey], startSources: drafts.sources[newKey] };
           // None chosen: the composer holds the send, and Rust refuses one anyway.
           return chosen == null ? first : { ...first, chatScope: chosen };
         },
@@ -367,6 +367,7 @@ export default function ChatPage() {
       studioStyle
       skillPills={fresh}
       tutorControl={!makesVideo}
+      sourcesControl
       draftKey={activeId != null ? draftKey(activeId, "chat") : newKey}
       provider={activeProvider}
       model={selection.model}

@@ -47,6 +47,9 @@ pub struct SendOptions {
     /// The tutor mode a new chat starts in, picked the same way and read
     /// the same way. A run reads the chat's own off its row.
     pub start_tutor_mode: Option<crate::harness::tutor::TutorMode>,
+    /// The study sources a new chat starts with, picked the same way and read
+    /// the same way. A run reads the chat's own.
+    pub start_sources: Option<crate::harness::sources::ChatSources>,
     /// Set by the app, never the webview: this send is the follow-up of
     /// that card (`app/continuation.rs`), not something the student typed.
     #[serde(skip)]
@@ -220,7 +223,7 @@ mod tests {
     /// webview sent comes back, and nothing the app resolves is stored.
     #[test]
     fn the_sendable_fields_survive_a_round_trip_and_the_resolved_ones_are_left_out() {
-        let sent = r#"{"model":"opus","reasoningEffort":"high","chatScope":"general","context":"the moment","at":42,"skills":["revise"],"startMode":"quiet","startTutorMode":"learn"}"#;
+        let sent = r#"{"model":"opus","reasoningEffort":"high","chatScope":"general","context":"the moment","at":42,"skills":["revise"],"startMode":"quiet","startTutorMode":"learn","startSources":{"setting":"only","items":[{"fileId":7,"path":"courses/A/a.pdf"},{"path":"courses/A/Course/"}]}}"#;
         let mut o = opts(sent);
         o.scope = Some("COMP1".into());
         o.continuation = Some("12.0".into());
