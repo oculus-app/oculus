@@ -251,7 +251,8 @@ the direct path, because keyd talks only to Voyage's fixed origin.
 
 - **Embeddings answer a question**, at one cloud round trip per query, via
   `pages::retrieval::search_in` (a set of subject ids, since CLI prefix codes can
-  match a subject in two terms) or its wrapper `search`. The app has no
+  match a subject in two terms, and a set of file ids for `--in`, both applied in
+  the scan's SQL before the best pages are taken) or its wrapper `search`. The app has no
   semantic-search surface: chat is a CLI agent using `oculus search`
   ([cli.md](./cli.md)); the `search_pages` command is registered but unused.
 - **`pages_fts` answers a keystroke.** FTS5 over `pages.markdown` (migration

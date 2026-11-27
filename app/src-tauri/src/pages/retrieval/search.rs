@@ -18,16 +18,18 @@ pub async fn search(
     subject_id: Option<i64>,
 ) -> Result<Vec<SearchHit>, String> {
     let ids: Vec<i64> = subject_id.into_iter().collect();
-    search_in(db_file, query, limit, &ids).await
+    search_in(db_file, query, limit, &ids, &[]).await
 }
 
 /// `search`, but over a set of subjects (empty means every subject), so the
-/// CLI's prefix codes embed the query once.
+/// CLI's prefix codes embed the query once, and over `file_ids` alone when it
+/// names any.
 pub async fn search_in(
     db_file: &Path,
     query: String,
     limit: i64,
     subject_ids: &[i64],
+    file_ids: &[i64],
 ) -> Result<Vec<SearchHit>, String> {
     let (qvec, model, dim) = tauri::async_runtime::spawn_blocking(move || {
         let backend = embed::backend()?;
@@ -46,7 +48,26 @@ pub async fn search_in(
             qvec.len()
         ));
     }
-    rank(db_file, &qvec, &model, dim as i64, limit, subject_ids).await
+    rank(
+        db_file,
+        &qvec,
+        &model,
+        dim as i64,
+        limit,
+        subject_ids,
+        file_ids,
+    )
+    .await
+}
+
+/// ` AND column IN (…)`, or nothing for an empty list. Inlined: sqlx has no
+/// list binding, and these are i64s.
+fn among(column: &str, ids: &[i64]) -> String {
+    if ids.is_empty() {
+        return String::new();
+    }
+    let list: Vec<String> = ids.iter().map(|i| i.to_string()).collect();
+    format!(" AND {column} IN ({})", list.join(","))
 }
 
 pub(super) fn score_blob(blob: &[u8], qvec: &[f32]) -> Option<f32> {
@@ -72,17 +93,17 @@ pub(super) async fn rank(
     dim: i64,
     limit: i64,
     subject_ids: &[i64],
+    file_ids: &[i64],
 ) -> Result<Vec<SearchHit>, String> {
     let limit = limit.clamp(1, 50) as usize;
     let db = pool(db_file).await?;
     let mut tx = db.begin().await.map_err(|e| e.to_string())?;
-    // Inlined: sqlx has no list binding, and these are i64s.
-    let filter = if subject_ids.is_empty() {
-        String::new()
-    } else {
-        let list: Vec<String> = subject_ids.iter().map(|i| i.to_string()).collect();
-        format!(" AND f.subject_id IN ({})", list.join(","))
-    };
+    // In SQL, so both narrow the scan before the best `limit` are taken.
+    let filter = format!(
+        "{}{}",
+        among("f.subject_id", subject_ids),
+        among("f.id", file_ids)
+    );
     // The space predicate, in SQL so retired vectors are never decoded.
     let sql = format!(
         r#"

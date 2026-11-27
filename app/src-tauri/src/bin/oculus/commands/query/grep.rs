@@ -10,7 +10,21 @@ impl Ctx {
     pub(crate) fn grep(&self, args: &GrepArgs) -> Result<(), String> {
         let pool = self.db().ok_or("the library index lives in the database")?;
         let ids = self.subject_ids(&pool, &args.subject)?;
-        let files = filter_categories(self.library_files(&pool, &ids)?, &args.category)?;
+        let files = files_within(
+            self.library_files(&pool, &ids)?,
+            &self.data_dir,
+            &args.within,
+        )?;
+        let files = filter_categories(files, &args.category)?;
+        if !args.within.is_empty() {
+            if let Some(note) = unparsed_note(&files) {
+                // With nothing else to scan, "no matches" would be a lie.
+                if files.iter().all(unparsed) {
+                    return Err(note);
+                }
+                eprintln!("{note}");
+            }
+        }
         let pages = self.page_text(&pool, &ids)?;
         let re = build_regex(&args.pattern, args.fixed, args.case_sensitive)?;
         let limit = args.limit.max(1);

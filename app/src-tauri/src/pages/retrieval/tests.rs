@@ -112,6 +112,7 @@ async fn the_scan_never_sees_another_models_vectors() {
         embed::EMBED_DIM as i64,
         5,
         &[],
+        &[],
     )
     .await
     .unwrap();
@@ -134,6 +135,7 @@ async fn a_truncation_is_a_different_space_too() {
         embed::EMBED_MODEL,
         embed::EMBED_DIM as i64,
         5,
+        &[],
         &[],
     )
     .await
@@ -174,6 +176,7 @@ async fn the_subject_filter_still_applies_within_the_space() {
         embed::EMBED_DIM as i64,
         5,
         &[20],
+        &[],
     )
     .await
     .unwrap();
@@ -222,6 +225,7 @@ async fn a_top_level_files_pages_are_ranked_with_every_subjects() {
                 embed::EMBED_DIM as i64,
                 5,
                 ids,
+                &[],
             )
             .await
             .unwrap()
@@ -279,6 +283,7 @@ async fn a_current_artifact_ingests_without_a_backend_and_preserves_existing_tex
         embed::EMBED_MODEL,
         embed::EMBED_DIM as i64,
         1,
+        &[],
         &[],
     )
     .await
@@ -347,6 +352,7 @@ async fn limited_ranking_hydrates_the_best_pages_in_score_order() {
         embed::EMBED_DIM as i64,
         3,
         &[],
+        &[],
     )
     .await
     .unwrap();
@@ -408,4 +414,40 @@ async fn an_empty_index_is_zero_everywhere() {
     assert_eq!(stats.pages_stale, 0);
     assert!(stats.stale_models.is_empty());
     assert_eq!(stats.model.as_deref(), Some(embed::EMBED_MODEL));
+}
+
+/// The named files narrow the scan itself, so a better page elsewhere cannot
+/// take their places in the best `limit`.
+#[tokio::test]
+async fn a_file_filter_is_applied_before_the_best_pages_are_taken() {
+    let scratch = Scratch::new("retrieval-files");
+    let path = scratch.join("oculus.db");
+    let db = fixture(&path).await;
+    for (id, name) in [(1, "best.pdf"), (2, "wanted.pdf"), (3, "also.pdf")] {
+        add_file(&db, id, 10, name).await;
+    }
+    let mut middling = axis(0);
+    middling[1] = 1.0;
+    let dim = embed::EMBED_DIM as i64;
+    add_page(&db, 1, 1, &axis(0), embed::EMBED_MODEL, dim).await;
+    add_page(&db, 2, 1, &axis(1), embed::EMBED_MODEL, dim).await;
+    add_page(&db, 2, 2, &middling, embed::EMBED_MODEL, dim).await;
+    add_page(&db, 3, 1, &axis(2), embed::EMBED_MODEL, dim).await;
+    db.close().await;
+
+    let found = |subjects: &'static [i64], files: &'static [i64]| {
+        let path = path.clone();
+        async move {
+            rank(&path, &axis(0), embed::EMBED_MODEL, dim, 1, subjects, files)
+                .await
+                .unwrap()
+                .iter()
+                .map(|h| (h.file_id, h.page_no))
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(found(&[], &[]).await, [(1, 1)]);
+    assert_eq!(found(&[], &[2]).await, [(2, 2)]);
+    assert_eq!(found(&[10], &[2, 3]).await, [(2, 2)]);
+    assert!(found(&[20], &[2]).await.is_empty(), "outside the subject");
 }

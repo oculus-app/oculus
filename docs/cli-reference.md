@@ -464,6 +464,9 @@ Options:
   -s, --subject <SUBJECT_CODE>
           Restrict to one subject; prefix codes are fine (MULT20015)
 
+      --in <PATH>
+          Rank only this library file, or this folder when it ends in `/`. Repeatable
+
   -n, --limit <LIMIT>
           How many pages to return (1-50)
 
@@ -503,6 +506,9 @@ Options:
           Only these categories (home, syllabus, upload, document, whiteboard, notebook,
           page, assignment, quiz, announcement, ed, lessons, file, module, image,
           other). Repeatable
+
+      --in <PATH>
+          Search only this library file, or this folder when it ends in `/`. Repeatable
 
   -F, --fixed
           Treat the pattern as literal text, not a regular expression

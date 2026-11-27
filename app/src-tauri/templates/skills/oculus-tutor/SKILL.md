@@ -63,10 +63,11 @@ the setting or the list at any time; the newest instruction wins.
 - A file: `oculus read <path>`. Use `--pages` for a long PDF.
 - A folder (the path ends in `/`): list it with `ls` from `../courses/…`, then
   read what the topic needs.
-- `oculus search` and `oculus grep` narrow by subject, not by file. Run them
-  with `-s <CODE>`, and in Only mode **discard every hit whose path is not in
-  the list before you use it**. Search with `-n 50` so listed files are not
-  crowded out.
+- `oculus search` and `oculus grep` take `--in <path>`, once for each named file
+  or folder (end a folder with `/`). In Only mode every search carries them. In
+  Focus, search them first, then the subject with `-s <CODE>`.
+- `search --in` ranks only PDF and Office pages. Use `grep --in` for other
+  files.
 - In Only mode, do not open an unlisted file, even to check a detail.
 - A file you cannot read or that has no parsed text: say which, and ask for
   another. Do not fill the hole silently.

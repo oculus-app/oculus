@@ -190,6 +190,13 @@ rewriting itself in place is how a long run is told from a stuck one.
   text that exists only in `pages`. Ripgrep over `courses/` misses every slide
   deck. It scans in subject-then-path order and stops at its limit, so a
   truncated result is biased; `-c` narrows before the limit applies.
+- `--in <path>` (repeatable) narrows `search` and `grep` to named files, and to
+  folders when the path ends in `/` (`commands/query/within.rs`). A path may be
+  spelt `courses/…`, `../courses/…` or absolute, in any case if nothing matches
+  as spelt, and a document also goes by its parsed `.md` and an Office file's
+  converted PDF. A path that names nothing is an error, before `search` embeds
+  the query. Unparsed documents are named on stderr, and a call left with
+  nothing it can read exits 1.
 - `-c/--category` is one filter (`filter_categories`) behind `grep` and
   `files`, validated against `library::paths::CATEGORIES`. An unknown word is refused
   with the real list; a real category a subject lacks returns nothing.
