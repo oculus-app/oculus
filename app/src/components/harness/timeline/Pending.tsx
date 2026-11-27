@@ -25,8 +25,13 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useRunCommand } from "@/components/harness/composer/useRunCommand";
 import { Assistant } from "./MessageActions";
+import { TutorRow } from "../tutor/context";
 import { QuestionBubble } from "./QuestionBubble";
 import type { PendingActions } from "./types";
+
+/** A reply streaming with no row to come: its tutor blocks only say they are
+ *  being written. */
+const NO_ROW = { row: null, streaming: true };
 
 /** The turn in flight: reasoning and text with no row yet, or a steady
  *  "Working for 8s" (`quiet`; off while the run's fold shows its own clock).
@@ -56,7 +61,11 @@ export function LiveTail({
   return (
     <div className={cn(ANCHOR_ROW, "flex flex-col gap-2")}>
       {thinking && <LiveThinkingRow text={thinking} />}
-      {shown && <Assistant text={shown} />}
+      {shown && (
+        <TutorRow.Provider value={NO_ROW}>
+          <Assistant text={shown} />
+        </TutorRow.Provider>
+      )}
       {quiet && (
         <div className="mt-1 px-2 text-xs leading-5 tabular-nums text-muted-foreground">
           {waiting ? WAITING_LABEL[waiting] : <Working since={since} />}

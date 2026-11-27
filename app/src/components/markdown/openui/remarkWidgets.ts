@@ -5,8 +5,11 @@ import { visitParents } from "unist-util-visit-parents";
 /** The fences that share the widget counter: OpenUI's and the sandboxed ```widget. */
 const NUMBERED = /^(?:openui(?:-lang)?|widget)$/;
 
+/** The tutor's card blocks, counted apart from widgets. */
+const TUTOR = /^tutor-[\w-]+$/;
+
 /** Fences lifted out of a folded reply into its artifact row (`remarkFenceSplit`). */
-const SPLIT_FENCE = /^(?:openui(?:-lang)?|widget|ui)$/;
+const SPLIT_FENCE = /^(?:openui(?:-lang)?|widget|ui|tutor-[\w-]+)$/;
 
 /** Whether `text` may hold a widget or generative-UI fence: a superset of what
  *  `remarkFenceSplit` extracts (it also matches one inside a longer code block),
@@ -16,20 +19,24 @@ export const mayHoldWidget = (text: string | null | undefined) =>
 
 /**
  * Index widget fences in syntax order, independent of React render/StrictMode.
- * One counter for both kinds, so a reply's `widgetKey`s never collide.
+ * One counter for both kinds, so a reply's `widgetKey`s never collide. Tutor
+ * blocks are numbered the same way, as `tutorFences` counts them.
  */
 export function remarkWidgets() {
   return (tree: Root, file: VFile) => {
     let index = 0;
+    let tutor = 0;
     visitParents(tree, "code", (node) => {
-      if (!NUMBERED.test(node.lang ?? "")) return;
+      const card = TUTOR.test(node.lang ?? "");
+      if (!card && !NUMBERED.test(node.lang ?? "")) return;
       node.data ??= {};
       const raw = String(file.value).slice(node.position?.start.offset, node.position?.end.offset);
       const lines = raw.split("\n");
       const opening = /^\s*(`{3,}|~{3,})/.exec(lines[0] ?? "")?.[1];
       const closing = /^(?:[ \t]*>[ \t]*)*\s*(`{3,}|~{3,})\s*$/.exec(lines[lines.length - 1] ?? "")?.[1];
       const closed = lines.length > 1 && !!opening && !!closing && opening[0] === closing[0] && closing.length >= opening.length;
-      node.data.hProperties = { ...node.data.hProperties, "data-widget-index": index++, "data-fence-closed": closed };
+      const place = card ? { "data-tutor-index": tutor++ } : { "data-widget-index": index++ };
+      node.data.hProperties = { ...node.data.hProperties, ...place, "data-fence-closed": closed };
     });
   };
 }

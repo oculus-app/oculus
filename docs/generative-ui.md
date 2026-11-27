@@ -315,8 +315,8 @@ holds back an unclosed `$…$` formula during streaming.
   markdown source via `selectionMarkdown` (`app/src/lib/markdown/selection.ts`),
   while selecting inside the block copies the selected text or table.
 - **Find in chat.** `foldFindText` (`rows.ts`) strips `ui`, `openui`,
-  `openui-lang` and `widget` fences (matched case-sensitively) using the shared
-  CommonMark fence scanner (`scanMarkdownFences`) so collapsed work folds keep
+  `openui-lang`, `widget` and `tutor-` fences (matched case-sensitively) using the shared
+  CommonMark fence scanner (`scanMarkdownFences`, `app/src/lib/markdown/fences.ts`) so collapsed work folds keep
   surrounding prose (including after blockquoted or list-item fences) and do not
   open for text already visible in `ArtifactRow`; live DOM find (`useDomFind`)
   searches text inside rendered `.genui` blocks directly and re-searches when

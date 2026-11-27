@@ -1,0 +1,44 @@
+import type { ReactNode } from "react";
+import { blockKey } from "@/lib/harness/tutorCards";
+import { useTutorCards, useTutorRow } from "./context";
+import { QuestionCard } from "./QuestionCard";
+
+/** What a block shows while the reply is still writing it, by name; a name
+ *  not here shows nothing. */
+const WRITING: Record<string, string> = {
+  question: "Writing a question…",
+  result: "Marking your answer…",
+};
+
+/**
+ * A `~~~tutor-*` fence, reached from `MD_COMPONENTS.pre`: what the thread's
+ * cards say this block draws. `code` is the fence as code, for a block the
+ * app cannot read and for markdown that is not a chat reply.
+ */
+export function TutorBlock({
+  name,
+  index,
+  closed,
+  code,
+}: {
+  name: string;
+  index: number;
+  closed: boolean;
+  code: ReactNode;
+}) {
+  const row = useTutorRow();
+  const cards = useTutorCards();
+  if (!row) return code;
+  const drawn = row.row == null ? undefined : cards.blocks.get(blockKey(row.row, index));
+  // Its source never flashes while it arrives.
+  if (row.streaming && (!closed || !drawn)) {
+    const label = WRITING[name];
+    return label ? (
+      <div className="my-3 rounded-xl border border-border bg-card px-3.5 py-3 text-xs font-medium">
+        <span className="text-shimmer">{label}</span>
+      </div>
+    ) : null;
+  }
+  if (!drawn || drawn.draw === "source") return code;
+  return drawn.draw === "card" ? <QuestionCard card={drawn.card} /> : null;
+}

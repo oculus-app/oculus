@@ -57,6 +57,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/mentions/MentionInput.tsx`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
 | Tutor mode: the saved mode, the lines it puts before a prompt, the composer's control and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeControl.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
+| Tutor question cards: the blocks a reply carries, the fold that reads them over a thread's rows, and the card | `app/src/lib/harness/tutorCards.ts`, `app/src/components/harness/tutor/`, `app/src/lib/markdown/fences.ts`, `app/src-tauri/templates/skills/oculus-tutor/` |
 | Study sources: the saved setting and list, the prompt section, and the composer's control and picker | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
@@ -521,7 +522,8 @@ thread, so each Chat tab and the lecture dock hold their own. Retry links retain
 their original question row object, and work bundles compare their constituent
 row identities; appending a row leaves earlier rows memoised. `LiveTail` reads
 only running, thinking and assistant text, so tool output updates its tool row.
-A reply streaming a ` ```widget ` or ` ```ui ` fence is the one exception: `Timeline` draws
+A reply streaming a ` ```widget `, ` ```ui ` or [tutor card](#tutor-questions-are-cards)
+fence is the one exception: `Timeline` draws
 its text as the row it will become, a `Reply` with `stream` under the key the
 committed answer takes (`replyKey`, `streamingReply` in `rows.ts`) and with
 the committed item row's two-child shape (`[null, Item]` to match
@@ -532,8 +534,8 @@ and "Working for 8s". The commit swaps the row's item in the same render, so the
 widget's frame or the `ui` block's DOM nodes survive it
 ([widgets.md](./widgets.md#a-widget-draws-while-it-streams),
 [generative-ui.md](./generative-ui.md#a-ui-fence-draws-while-it-streams-and-survives-commit)). `Timeline`
-subscribes only to whether the text holds a `widget` or `ui` fence, which flips once a
-reply.
+subscribes only to whether the text holds such a fence, which flips once a
+reply, and to the tutor blocks that have closed, which change as each one does.
 When the turn is running with neither text nor reasoning, `LiveTail` in
 `app/src/components/harness/timeline/Pending.tsx` shows a steady muted
 "Working for 8s" (`Working.tsx`, timed from the running run's start, or
@@ -2004,7 +2006,9 @@ rule under it; the fold's rows sit flush beneath it as one list. Inside an open 
 rows in a row fold into one bundle, drawn at full strength (a bundle outside
 a fold fades until hovered).
 
-**Widget and `ui` fences never fold.** A folded reply that may hold an `openui`,
+**Widget and `ui` fences never fold.** Nor do [question
+cards](#tutor-questions-are-cards): a reply with a card to show gets the same
+`ArtifactRow`, and its tutor blocks leave nothing behind in the fold. A folded reply that may hold an `openui`,
 `widget` or `ui` fence (`mayHoldWidget`, a superset test, so uncertainty shows rather
 than hides) gets an `ArtifactRow` after the fold: the same reply through the
 same markdown pipeline with `remarkFenceSplit("artifacts")` after
@@ -3494,7 +3498,76 @@ Every new chat starts in Chat.
   a session left on another provider hears it on the way back. A rewind
   deletes the records with its runs.
 - **The method is the skill's.** Hiding answers, hints and verdicts are
-  instructions to the agent; the app enforces none of them.
+  instructions to the agent. The app enforces one of them: a Practice card
+  shows no key and no explanation until the problem is solved or shown
+  ([below](#tutor-questions-are-cards)).
+
+## Tutor questions are cards
+
+The tutor asks a multiple choice question by writing it in its reply, and the
+app draws it as a card (`QuestionCard`). The student answers by typing in the
+message box; nothing on a card sends. Other question types are plain text.
+
+A card is built from three fenced blocks, opened and closed with tildes so a
+code sample inside can use backticks. The skill (`oculus-tutor`, "Cards") is
+where the agent learns them. Each has `key: value` lines, then `---`, then a
+markdown body. They are not JSON, since a LaTeX backslash breaks a JSON string.
+
+| Block | Header | Body |
+| --- | --- | --- |
+| `tutor-question` | `id`, `kind` (`probe`, `prediction`, `check`, `practice`), `type: choice` | The question, then its options as the list the body ends with |
+| `tutor-result` | `id`, `verdict` (`correct`, `incorrect`, `partly`, `unknown`, `shown`, `withdrawn`), `pick`, `sure`, `correct`, `solved` | The student's thinking, or nothing |
+| `tutor-why` | `id` | One line for every option |
+
+`pick` and `correct` are option numbers from 1, and `pick`, `sure` and
+`correct` may be `none` or left out. The app letters the options A to D. The
+question block holds no answer key. Fields the app does not know are ignored.
+
+**The cards are read from the rows**, not stored: `foldTutor`
+(`app/src/lib/harness/tutorCards.ts`) reads the thread's replies in order, so a
+rewind or a deleted chat takes its cards with it, and no table or migration
+holds them. It is pure, for anything else that holds the rows.
+
+- **A result or why block belongs to the nearest question above it with its
+  id.** An id used again for a different question starts a new card and leaves
+  the old one as it was.
+- **A question written again moves to its latest block**: twice in one run, as
+  when an agent repeats its reply around a tool call, or shown again while it
+  is still open. A rewritten result moves the same way. The earlier block then
+  draws nothing.
+- **A graded card draws at its result block.** The question block draws the
+  open card until the question is finished, then nothing. Practice has one card
+  for each reply that grades it; other kinds have one result.
+- **A question is finished** by its first result, except in Practice, where it
+  takes a `correct`, `shown` or `withdrawn` verdict, or a `partly` one with
+  `solved: yes`. The newest question, while
+  unfinished, is the open one (`TutorFold.open`); an older unfinished one keeps
+  its card.
+- **Why** is the tutor's explanation, closed until opened. A probe's is locked
+  until the tutor sends it, and a Practice problem's until it is solved or
+  shown, even if a why block arrived early. `solved` counts on a `partly`
+  verdict alone, so a wrong answer cannot open one. A check or prediction with no why
+  block has no Why.
+- **The tick** is the result's `correct`, or the pick of a `correct` verdict. A
+  Practice attempt shows none while the problem is open, whatever `correct`
+  said; once it is solved or shown, every attempt's card does. A withdrawn
+  question marks nothing.
+- **A superseded attempt's replies are not read** (a restart steer replaced
+  them), and neither are the student's messages.
+- **A block the app cannot read stays as its source**: unclosed in a saved
+  reply, missing a field, an unreadable number, an option out of range, or a
+  result or why with no question. So a question is never lost.
+
+**In the timeline** a tutor fence is caught at `pre` (`TutorBlock`), numbered
+by `remarkWidgets` in the order `tutorFences` counts them, and looked up by row
+and number. Outside a chat reply, as in a library file, it is only code. A
+folded reply with a card to show draws it after the fold
+([Widget and `ui` fences never fold](#a-runs-work-folds-above-its-answer)).
+While a reply streams, a block not yet closed says "Writing a question…" or
+"Marking your answer…", never its source, and its card keeps its DOM when the
+reply commits. The thread list's preview leaves the blocks out
+(`flattenPreview`). Copy under an answer, and search over messages, keep the
+reply's source.
 
 ## A chat can name its sources
 

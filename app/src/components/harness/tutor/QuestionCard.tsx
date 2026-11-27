@@ -1,0 +1,178 @@
+import { useState, type ReactNode } from "react";
+import { CaretRight, LockSimple } from "@phosphor-icons/react";
+import { CompactMd } from "@/components/markdown/MdComponents";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import type { CardView, CardWhy, QuestionKind, Verdict } from "@/lib/harness/tutorCards";
+import { cn } from "@/lib/utils";
+import { TutorRow } from "./context";
+import { OptionContent, type OptionMark } from "./OptionContent";
+
+const KIND: Record<QuestionKind, string> = {
+  probe: "Probe",
+  prediction: "Prediction",
+  check: "Check",
+  practice: "Practice",
+};
+
+type Tone = "good" | "bad" | "caution" | "plain";
+
+const VERDICT: Record<Verdict, { label: string; tone: Tone }> = {
+  correct: { label: "Correct", tone: "good" },
+  incorrect: { label: "Incorrect", tone: "bad" },
+  partly: { label: "Partly correct", tone: "caution" },
+  unknown: { label: "Didn't know", tone: "plain" },
+  shown: { label: "Shown", tone: "plain" },
+  withdrawn: { label: "Withdrawn", tone: "plain" },
+};
+
+const CHIP: Record<Tone, string> = {
+  good: "bg-success/15 text-success",
+  bad: "bg-destructive/10 text-destructive",
+  caution: "bg-warning/15 text-warning",
+  plain: "bg-surface-raised text-muted-foreground",
+};
+
+const FILL: Record<Tone, string> = {
+  good: "bg-success",
+  bad: "bg-destructive",
+  caution: "bg-warning",
+  plain: "bg-muted-foreground",
+};
+
+const OPTION: Record<OptionMark, string> = {
+  right: "border-success/50 bg-success/[0.08]",
+  wrong: "border-destructive/50 bg-destructive/[0.06]",
+  miss: "border-warning/50 bg-warning/[0.08]",
+};
+
+const LOCKED: Record<"probe" | "practice", string> = {
+  probe: "Why unlocks after the probe. You'll see every explanation once your lesson plan is ready.",
+  practice: "Why unlocks later. Solve this problem or open the solution to see it.",
+};
+
+const FOOT =
+  "flex w-fit cursor-pointer items-center gap-1 rounded-md text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/25";
+
+/** A tutor's multiple choice question: open, or one graded answer to it. The
+ *  student answers in the message box; nothing here sends. */
+export function QuestionCard({ card }: { card: CardView }) {
+  const { question, result, correct, why } = card;
+  const verdict = result && VERDICT[result.verdict];
+  const prediction = question.kind === "prediction";
+  // A prediction never counts, so a miss is a caution, not an error.
+  const tone: Tone = verdict ? (prediction && verdict.tone === "bad" ? "caution" : verdict.tone) : "plain";
+
+  const markOf = (option: number): OptionMark | undefined => {
+    if (!result || result.verdict === "withdrawn") return undefined;
+    if (option === correct) return "right";
+    if (option !== result.pick) return undefined;
+    if (correct == null && result.verdict !== "incorrect") return undefined;
+    return prediction ? "miss" : "wrong";
+  };
+
+  return (
+    // Its own text is not the reply's: a tutor fence inside it is code.
+    <TutorRow.Provider value={null}>
+      <div
+        role="group"
+        aria-label={`${KIND[question.kind]} question`}
+        className="my-3 flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5"
+      >
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-semibold text-muted-foreground">{KIND[question.kind]}</span>
+          {verdict && (
+            <span className={cn("rounded-full px-2 py-px text-[10.5px] font-semibold leading-4", CHIP[tone])}>
+              {verdict.label}
+            </span>
+          )}
+        </div>
+        <CompactMd text={question.stem} className="text-[13px] font-medium leading-relaxed text-foreground" />
+        <ul className="flex flex-col gap-1.5">
+          {question.options.map((text, i) => {
+            const mark = markOf(i + 1);
+            return (
+              <li
+                key={i}
+                className={cn(
+                  "flex items-start gap-2.5 rounded-lg border px-3 py-2 text-[13px]",
+                  mark ? OPTION[mark] : "border-border",
+                  result && !mark ? "text-muted-foreground" : "text-foreground",
+                )}
+              >
+                <OptionContent index={i} text={text} mark={mark} />
+              </li>
+            );
+          })}
+        </ul>
+        {result?.sure != null && !prediction && <Sure value={result.sure} tone={tone} />}
+        {result?.thinking && (
+          <Fold label="Your thinking">
+            <CompactMd text={result.thinking} className="text-[13px] leading-relaxed text-foreground" />
+          </Fold>
+        )}
+        {why && <Why why={why} />}
+      </div>
+    </TutorRow.Provider>
+  );
+}
+
+/** How sure they said they were. */
+function Sure({ value, tone }: { value: number; tone: Tone }) {
+  return (
+    <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+      <span className="shrink-0">How sure</span>
+      <div
+        role="meter"
+        aria-label="How sure"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={value}
+        className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-raised"
+      >
+        <div className={cn("h-full rounded-full", FILL[tone])} style={{ width: `${value}%` }} />
+      </div>
+      <span className="shrink-0 tabular-nums">{value}%</span>
+    </div>
+  );
+}
+
+/** A closed line that opens what it names; the content mounts while open. */
+function Fold({ label, openLabel = label, children }: { label: string; openLabel?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={FOOT}>
+        <CaretRight
+          size={11}
+          weight="bold"
+          className={cn("shrink-0 transition-transform will-change-transform", open && "rotate-90")}
+        />
+        {open ? openLabel : label}
+      </button>
+      {open && children}
+    </div>
+  );
+}
+
+/** The tutor's explanation, or the lock saying when it comes. */
+function Why({ why }: { why: NonNullable<CardWhy> }) {
+  if (why.state === "open")
+    return (
+      <Fold label="Why" openLabel="Hide why">
+        <CompactMd text={why.body} className="text-[13px] leading-relaxed text-foreground" />
+      </Fold>
+    );
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label="Why, locked" className={FOOT}>
+          <LockSimple size={12} className="shrink-0" />
+          Why
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-3 text-xs leading-relaxed">
+        {LOCKED[why.until]}
+      </PopoverContent>
+    </Popover>
+  );
+}

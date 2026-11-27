@@ -229,6 +229,27 @@ the bar, "The subagent hasn’t stopped. Open the chat to force stop it.", whose
 link opens the child, where Force stop is. Approvals are answered in the
 child's chat, never on the card.
 
+## A question card shows one answer to a tutor's question
+
+`QuestionCard` (`app/src/components/harness/tutor/`) is a hairline-bordered
+rounded card in the reply: the kind's name and the verdict's chip, the question
+as compact markdown, the options as inert lettered rows (`OptionContent`,
+reusable where options are picked), then How sure, "Your thinking" and Why, the
+last two closed until pressed. What the blocks mean is in
+[harness.md](./harness.md#tutor-questions-are-cards).
+
+| Verdict | Chip |
+| --- | --- |
+| Correct | `success` |
+| Incorrect | `destructive`; `warning` on a prediction, which never counts |
+| Partly correct | `warning` |
+| Didn't know, Shown, Withdrawn | neutral |
+
+The right option has a tick on a `success` tint and a wrong pick a cross on the
+verdict's tint; the other options of a graded card are muted. The How sure bar
+takes the chip's colour, and a prediction has none. A locked Why has a lock and
+opens a popover saying when it unlocks, not a tooltip, so a click reaches it.
+
 ## One colour, two fonts, and a floating card
 
 Quiet and neutral by default: dead-grey whites (no warm or blue cast —

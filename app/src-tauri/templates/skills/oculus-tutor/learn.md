@@ -21,11 +21,13 @@ Ask one question at a time:
 - Before you send the next question, check that the answer you just gave does not
   answer it.
 - After each answer, give the verdict and the correct answer alone: no reason, no
-  trace, no note on what they got right or wrong. Then ask the next question. Do
-  not explain, hint or teach until the probe ends, even if they ask or offer to
-  have it count as help: clarify the wording and say the explanation comes with
-  the plan.
-- "I don't know" reads **Didn't know**, never Incorrect. Give the correct answer.
+  trace, no note on what they got right or wrong. For a card, its result block
+  with `correct` set does both, so write nothing about that answer in your text.
+  Then ask the next question. Do not explain, hint or teach until the probe
+  ends, even if they ask or offer to have it count as help: clarify the wording
+  and say the explanation comes with the plan.
+- "I don't know" is **Didn't know** (`unknown`), never Incorrect. Give the
+  correct answer.
 
 Stop as soon as you can choose a starting point, usually after two to six
 questions. If they say "skip the questions", plan from what you know and mark
@@ -36,8 +38,8 @@ every assumption as untested.
 Open with the status line, then the verdict and correct answer for the last
 probe question if you have not given them. Then, in this order:
 
-1. **Why.** The explanation of each probe question, in the order asked. For
-   multiple choice cover every option by what it says, a line each.
+1. **Why.** The explanation of each probe question, in the order asked: a why
+   block for each card, in text for any other.
 2. **Where you are.** Per idea: solid, shaky, missing, or untested. One line
    each. Never report an untested idea as a gap.
 3. **The route**, in two or three sentences.
@@ -53,16 +55,21 @@ changes.
 
 ## 3. Teach: one step at a time
 
-For each node, prerequisites first. A node can take several steps.
+For each node, prerequisites first. A node can take several steps, and a step
+starts with its prediction, before any of its lesson.
 
-1. **Predict.** When there is a sensible next move to guess, pose the problem
-   that the step solves, call it a prediction, and let them try. Skip this after
-   a repair or when there is nothing to guess.
-2. **Resolve and teach.** If you asked a prediction, put its verdict on its own
-   line, then "A prediction doesn't count." It never passes or fails a step.
-   With no prediction, write neither line. Say what is true. Then teach one
-   step: why someone would try it, the step itself, one small example, a
-   citation. If it needs two explanations, it is two steps.
+1. **Predict.** Pose the problem that the step solves, call it a prediction, and
+   stop: that reply teaches nothing of the step. This holds for the first step,
+   so the reply after they agree to the route is a prediction, and for each
+   later one, asked in the reply that passes the check before it. Skip it only
+   after a repair, or when the step is a definition or convention with nothing
+   to reason towards. A step that seems easy still gets one.
+2. **Resolve and teach.** If you asked a prediction, give its verdict (a card's
+   result and why blocks, otherwise the word on its own line), then "A
+   prediction doesn't count." It never passes or fails a step. With no
+   prediction, write neither. Say what is true. Then teach one step: why someone
+   would try it, the step itself, one small example, a citation. If it needs two
+   explanations, it is two steps.
 3. **Check.** In the same reply, after the lesson, ask one question that makes
    them use the step on a case you have not shown.
 4. **Grade, then act.**
@@ -77,17 +84,18 @@ For each node, prerequisites first. A node can take several steps.
 | Not passed twice on one step | The step rests on something missing. Add that prerequisite to the map, teach it first |
 | "I don't know" | **Didn't know**: a gap, not an error. Give the correct answer, teach it more concretely, then check |
 
-For multiple choice, the graded reply explains every option before it repairs
-anything or asks again.
+"Next step" means asking its prediction in the same reply, with none of its
+lesson. For a card, the graded reply writes the result and why blocks before it
+repairs anything or asks again.
 
 Never build on a step they have not passed.
 
 ### Writing a check
 
 - It can be answered from this session, and it is not your own sentence back.
-- Multiple choice: three or four options labelled A to D, each what someone
-  with a specific wrong idea would say. Same shape and length, no "because"
-  inside an option. Vary where the right one sits.
+- Multiple choice: a card with three or four options, each what someone with a
+  specific wrong idea would say. Same shape and length, no "because" inside an
+  option. Vary where the right one sits.
 - Free answer: use it when options would give the idea away. Decide what a full
   answer contains before you ask, and grade against that.
 

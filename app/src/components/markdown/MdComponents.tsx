@@ -11,6 +11,7 @@ import { FileChip } from "@/components/markdown/FileChip";
 import { HighlightedCode } from "@/components/markdown/HighlightedCode";
 import { ReferenceLink } from "@/components/markdown/ReferenceLink";
 import { Mermaid } from "@/components/markdown/Mermaid";
+import { TutorBlock } from "@/components/harness/tutor/TutorBlock";
 import { OPENUI_LANGS, OpenUIFence } from "@/components/markdown/openui/OpenUIFence";
 import { remarkFenceSplit, remarkWidgets, type FenceSplit } from "@/components/markdown/openui/remarkWidgets";
 import { WIDGET_LANG } from "@/components/markdown/widget/constants";
@@ -78,6 +79,9 @@ export function TerminalLine({ lines, className }: { lines: string[]; className?
     </div>
   );
 }
+
+/** A tutor card block's fence; the name is what follows `tutor-`. */
+const TUTOR_LANG = /(?:^|\s)language-tutor-([\w-]+)(?:\s|$)/;
 
 /** The source of a ```mermaid fence, or `null` for every other `<pre>`. The
  *  trailing newline is dropped — some mermaid grammars read it as an empty
@@ -223,7 +227,8 @@ export const MD_COMPONENTS: Components = {
   // A ```openui fence is a study widget (`openui/OpenUIFence.tsx`), caught
   // here too; a failed program keeps its source behind a disclosure. A ```widget
   // fence is a sandboxed TSX widget (`widget/WidgetFence.tsx`), which shows
-  // the `<pre>` only behind its Source toggle.
+  // the `<pre>` only behind its Source toggle. A ~~~tutor- fence is part of a
+  // question card (`harness/tutor/TutorBlock.tsx`).
   pre: ({ children, ...p }: any) => {
     const block = (
       <pre className="my-3" {...p}>
@@ -238,6 +243,17 @@ export const MD_COMPONENTS: Components = {
     if (isFence(el, OPENUI_LANGS)) {
       const closed = (el.props as Record<string, unknown>)["data-fence-closed"] === true;
       return <OpenUIFence source={widget ?? ""} closed={closed} blockIndex={index}>{block}</OpenUIFence>;
+    }
+    if (isFence(el, TUTOR_LANG)) {
+      const props = el.props as Record<string, unknown>;
+      return (
+        <TutorBlock
+          name={TUTOR_LANG.exec(String(props.className))![1]}
+          index={Number(props["data-tutor-index"] ?? 0)}
+          closed={props["data-fence-closed"] === true}
+          code={block}
+        />
+      );
     }
     // Matched before it has a line, so a fence just opened never shows as code.
     if (isFence(el, WIDGET_LANG)) return <WidgetFence source={fenceSource(children, WIDGET_LANG) ?? ""} blockIndex={index} code={block} />;
@@ -279,13 +295,15 @@ export const MD_COMPONENTS: Components = {
   ),
   // Where a folded reply's widget fence was: it is drawn once, below the
   // run's work (`remarkFenceSplit`).
+  // A tutor block leaves none: most of them draw nothing.
   ...({
-    "widget-pointer": (p: any) => (
-      <p className="my-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <ArrowDown size={12} className="shrink-0" />
-        {p["data-lang"] === "widget" ? "Widget shown below" : p["data-lang"] === "ui" ? "Visual shown below" : "Card shown below"}
-      </p>
-    ),
+    "widget-pointer": (p: any) =>
+      p["data-lang"].startsWith("tutor-") ? null : (
+        <p className="my-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <ArrowDown size={12} className="shrink-0" />
+          {p["data-lang"] === "widget" ? "Widget shown below" : p["data-lang"] === "ui" ? "Visual shown below" : "Card shown below"}
+        </p>
+      ),
   } as Components),
   // The sync's video tags (docs/viewers.md). Not HTML tags, so `Components`
   // doesn't list them; hast keeps the attribute names, so the props are

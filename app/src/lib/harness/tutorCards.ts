@@ -1,0 +1,357 @@
+/**
+ * The tutor's question cards. In a Learn or Practice chat the tutor writes
+ * `~~~tutor-*` blocks in its replies; the cards are built by reading a
+ * thread's reply rows in order, so nothing is stored and a rewind takes a
+ * card away with its rows. Pure, so anything holding the rows can ask.
+ * docs/harness.md, "Tutor questions are cards".
+ */
+import { scanMarkdownFences } from "@/lib/markdown/fences";
+import type { HarnessItem, HarnessRun } from "./types";
+
+const KINDS = ["probe", "prediction", "check", "practice"] as const;
+export type QuestionKind = (typeof KINDS)[number];
+
+const VERDICTS = ["correct", "incorrect", "partly", "unknown", "shown", "withdrawn"] as const;
+export type Verdict = (typeof VERDICTS)[number];
+
+/** One `tutor-*` fence of a reply, in order. `source` is what is between its
+ *  opening and closing lines. */
+export interface TutorFence {
+  name: string;
+  source: string;
+  closed: boolean;
+  start: number;
+  end: number;
+}
+
+export interface QuestionBlock {
+  id: string;
+  kind: QuestionKind;
+  stem: string;
+  options: string[];
+}
+
+/** `pick` and `correct` are option numbers from 1. */
+export interface ResultBlock {
+  id: string;
+  verdict: Verdict;
+  pick: number | null;
+  sure: number | null;
+  correct: number | null;
+  /** A partly correct answer that solves its practice problem. */
+  solved: boolean;
+  thinking: string;
+}
+
+export interface WhyBlock {
+  id: string;
+  body: string;
+}
+
+/** A question and the block that last wrote it. Ids can be reused, so `key`,
+ *  not `id`, says which question this is. */
+export interface TutorQuestion extends QuestionBlock {
+  key: string;
+  row: number;
+}
+
+export type CardWhy = { state: "open"; body: string } | { state: "locked"; until: "probe" | "practice" } | null;
+
+export interface CardView {
+  question: TutorQuestion;
+  /** Null while the card is the unanswered question. */
+  result: Pick<ResultBlock, "verdict" | "pick" | "sure" | "thinking"> | null;
+  /** The option to tick, once the app may show it. */
+  correct: number | null;
+  why: CardWhy;
+}
+
+/** What one block draws: its card, nothing (another block shows what it
+ *  says), or its source (a block the app cannot read). */
+export type Drawn = { draw: "card"; card: CardView } | { draw: "none" } | { draw: "source" };
+
+export interface TutorFold {
+  /** By `blockKey`. A superseded attempt's blocks have no entry. */
+  blocks: ReadonlyMap<string, Drawn>;
+  /** The rows with at least one block that draws something. */
+  rows: ReadonlySet<number>;
+  /** The question waiting for an answer: the newest one, while unfinished. */
+  open: TutorQuestion | null;
+}
+
+export const EMPTY_TUTOR_FOLD: TutorFold = { blocks: new Map(), rows: new Set(), open: null };
+
+/** A block's place: its row, and its index among that reply's tutor fences. */
+export const blockKey = (row: number, index: number) => `${row}:${index}`;
+
+const OPENING = /^(`{3,}|~{3,})/;
+const CLOSING = /^[ \t]{0,3}(`{3,}|~{3,})[ \t\r]*$/;
+
+export function tutorFences(text: string): TutorFence[] {
+  if (!text.includes("tutor-")) return [];
+  const out: TutorFence[] = [];
+  for (const { lang, start, end } of scanMarkdownFences(text)) {
+    if (!lang.startsWith("tutor-")) continue;
+    const lines = text.slice(start, end).split("\n");
+    const opening = OPENING.exec(lines[0])?.[1] ?? "";
+    const closing = lines.length > 1 ? CLOSING.exec(lines[lines.length - 1])?.[1] : undefined;
+    const closed = !!closing && closing[0] === opening[0] && closing.length >= opening.length;
+    const source = lines.slice(1, closed ? -1 : undefined).join("\n").replace(/\r/g, "");
+    out.push({ name: lang.slice("tutor-".length), source, closed, start, end });
+  }
+  return out;
+}
+
+/** Whether a reply may hold a card block: a superset of what `tutorFences`
+ *  finds, cheap enough for every row on every rebuild. */
+export const mayHoldTutorBlock = (text: string | null | undefined) =>
+  !!text && /(?:`{3,}|~{3,})[ \t]*tutor-/.test(text);
+
+/** `text` without its tutor blocks, for a line that shows a reply as prose. */
+export function stripTutorBlocks(text: string): string {
+  const fences = tutorFences(text);
+  if (!fences.length) return text;
+  let out = "";
+  let at = 0;
+  for (const f of fences) {
+    out += text.slice(at, f.start) + " ";
+    at = f.end;
+  }
+  return out + text.slice(at);
+}
+
+/** A streaming reply's tutor blocks that have closed, as a reply of their own
+ *  with the same block indices. It changes only when a block closes. */
+export function closedTutorBlocks(text: string): string {
+  const fences = tutorFences(text);
+  return fences
+    .filter((f, i) => f.closed || i < fences.length - 1)
+    .map((f) => (f.closed ? `~~~~tutor-${f.name}\n${f.source}\n~~~~` : "~~~tutor-unread\n~~~"))
+    .join("\n\n");
+}
+
+const FIELD = /^([A-Za-z][\w-]*)[ \t]*:(.*)$/;
+
+/** A block's `key: value` header and its body. The header ends at a `---`
+ *  line, or without one at the first line that is not a field. */
+export function readBlock(source: string): { fields: Record<string, string>; body: string } {
+  const lines = source.split("\n");
+  const rule = lines.findIndex((line) => /^---[ \t]*$/.test(line));
+  const fields: Record<string, string> = {};
+  let at = 0;
+  for (; at < (rule < 0 ? lines.length : rule); at++) {
+    const field = FIELD.exec(lines[at].trim());
+    if (field) fields[field[1].toLowerCase()] = field[2].trim();
+    else if (rule < 0 && lines[at].trim()) break;
+  }
+  const body = lines.slice(rule < 0 ? at : rule + 1).join("\n").replace(/^\n+/, "").trimEnd();
+  return { fields, body };
+}
+
+const OPTION = /^[-*][ \t]+(.*\S)/;
+
+/** The list a question's body ends with, and the text above it. A list that
+ *  is spaced out is read only when no tight one is there. */
+function splitOptions(body: string): { stem: string; options: string[] } {
+  const lines = body.split("\n");
+  const walk = (spaced: boolean) => {
+    const options: string[] = [];
+    let wrapped: string[] = [];
+    let from = lines.length;
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const option = OPTION.exec(lines[i]);
+      if (option) {
+        options.unshift([option[1], ...wrapped].join(" "));
+        wrapped = [];
+        from = i;
+      } else if (/^[ \t]+[^ \t`~]/.test(lines[i])) wrapped.unshift(lines[i].trim());
+      else if (!(spaced && !lines[i].trim())) break;
+    }
+    return { stem: lines.slice(0, from).join("\n").trim(), options };
+  };
+  const tight = walk(false);
+  return tight.options.length >= 2 ? tight : walk(true);
+}
+
+const oneOf = <T extends string>(all: readonly T[], value: string | undefined): T | undefined =>
+  all.find((v) => v === value?.toLowerCase());
+
+export function parseQuestion(source: string): QuestionBlock | null {
+  const { fields, body } = readBlock(source);
+  const kind = oneOf(KINDS, fields.kind);
+  if (!fields.id || !kind || fields.type?.toLowerCase() !== "choice") return null;
+  const { stem, options } = splitOptions(body);
+  return stem && options.length >= 2 ? { id: fields.id, kind, stem, options } : null;
+}
+
+/** An option number, null where the field says none, undefined where it says
+ *  something else. */
+function optionNumber(value: string | undefined): number | null | undefined {
+  if (!value || value.toLowerCase() === "none") return null;
+  return /^[1-9]\d?$/.test(value) ? Number(value) : undefined;
+}
+
+export function parseResult(source: string): ResultBlock | null {
+  const { fields, body } = readBlock(source);
+  const verdict = oneOf(VERDICTS, fields.verdict);
+  const pick = optionNumber(fields.pick);
+  const correct = optionNumber(fields.correct);
+  if (!fields.id || !verdict || pick === undefined || correct === undefined) return null;
+  const sure = /^(100|\d{1,2})[ \t]*%?$/.exec(fields.sure ?? "")?.[1];
+  const thinking = body.trim();
+  return {
+    id: fields.id,
+    verdict,
+    pick,
+    correct,
+    solved: fields.solved?.toLowerCase() === "yes",
+    sure: sure == null ? null : Number(sure),
+    thinking: thinking.toLowerCase() === "none" ? "" : thinking,
+  };
+}
+
+export function parseWhy(source: string): WhyBlock | null {
+  const { fields, body } = readBlock(source);
+  return fields.id && body.trim() ? { id: fields.id, body } : null;
+}
+
+interface Answer {
+  key: string;
+  row: number;
+  run: number | null;
+  result: ResultBlock;
+}
+
+interface Asked {
+  question: TutorQuestion;
+  run: number | null;
+  answers: Answer[];
+  why: string | null;
+}
+
+/** Whether a result ends a practice problem with its answer: solved, which a
+ *  partly correct one says for itself, or shown. */
+const settles = ({ verdict, solved }: ResultBlock) =>
+  verdict === "correct" || verdict === "shown" || (verdict === "partly" && solved);
+
+/** Practice stays open until it is solved, shown or withdrawn; any other
+ *  question closes with its first result. */
+function finished(asked: Asked): boolean {
+  if (asked.question.kind !== "practice") return asked.answers.length > 0;
+  return asked.answers.some(({ result }) => settles(result) || result.verdict === "withdrawn");
+}
+
+const sameQuestion = (a: QuestionBlock, b: QuestionBlock) =>
+  a.kind === b.kind && a.stem === b.stem && a.options.join("\n") === b.options.join("\n");
+
+/** The attempts a restart steer replaced: their replies are partial work. */
+function supersededAttempts(items: HarnessItem[], runs: Record<number, HarnessRun>): Set<number> {
+  const out = new Set<number>();
+  for (const item of items) {
+    if (item.kind !== "steer" || item.attempt_id == null || item.run_id == null) continue;
+    const active = runs[item.run_id]?.active_attempt_id;
+    if (active != null && item.attempt_id !== active) out.add(item.attempt_id);
+  }
+  return out;
+}
+
+function answerView(asked: Asked, { result }: Answer): CardView {
+  const practice = asked.question.kind === "practice";
+  // A practice problem's key and explanations wait for it to be solved or
+  // shown, whatever an earlier reply sent.
+  const settled = practice ? asked.answers.find((a) => settles(a.result))?.result : result;
+  const withdrawn = asked.answers.some(({ result }) => result.verdict === "withdrawn");
+  const gone = practice ? withdrawn : result.verdict === "withdrawn";
+  const correct =
+    gone || !settled ? null : (settled.correct ?? (settled.verdict === "correct" ? settled.pick : null));
+  let why: CardWhy = null;
+  if (!gone) {
+    if (practice && !settled) why = { state: "locked", until: "practice" };
+    else if (asked.why != null) why = { state: "open", body: asked.why };
+    else if (asked.question.kind === "probe") why = { state: "locked", until: "probe" };
+  }
+  const { verdict, pick, sure, thinking } = result;
+  return { question: asked.question, result: { verdict, pick, sure, thinking }, correct, why };
+}
+
+/**
+ * Reads the replies in order. A result or why block belongs to the nearest
+ * question above it with its id. A question written again (twice around a tool
+ * call, or shown again while open) moves to its latest block, and so does a
+ * rewritten result.
+ */
+export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun> = {}): TutorFold {
+  const replies = items.filter((i) => i.kind === "assistant" && mayHoldTutorBlock(i.content));
+  if (!replies.length) return EMPTY_TUTOR_FOLD;
+  const superseded = supersededAttempts(items, runs);
+  const blocks = new Map<string, Drawn>();
+  const rows = new Set<number>();
+  const all: Asked[] = [];
+  const byId = new Map<string, Asked>();
+  let newest: Asked | null = null;
+  const none = (key: string) => blocks.set(key, { draw: "none" });
+
+  for (const item of replies) {
+    if (item.attempt_id != null && superseded.has(item.attempt_id)) continue;
+    const run = item.run_id ?? null;
+    tutorFences(item.content ?? "").forEach((fence, index) => {
+      const key = blockKey(item.id, index);
+      const unread = () => {
+        blocks.set(key, { draw: "source" });
+        rows.add(item.id);
+      };
+      if (!fence.closed) return unread();
+      if (fence.name === "question") {
+        const block = parseQuestion(fence.source);
+        if (!block) return unread();
+        const question = { ...block, key, row: item.id };
+        const before = byId.get(block.id);
+        const sameRun = run != null && before?.run === run;
+        const again =
+          !!before &&
+          ((sameRun && sameQuestion(before.question, block)) ||
+            (!finished(before) && (sameRun || sameQuestion(before.question, block))));
+        if (before && again) {
+          none(before.question.key);
+          before.question = question;
+          before.run = run;
+          newest = before;
+        } else {
+          newest = { question, run, answers: [], why: null };
+          all.push(newest);
+          byId.set(block.id, newest);
+        }
+      } else if (fence.name === "result") {
+        const result = parseResult(fence.source);
+        const asked = result && byId.get(result.id);
+        const count = asked?.question.options.length ?? 0;
+        if (!result || !asked || (result.pick ?? 0) > count || (result.correct ?? 0) > count) return unread();
+        // Each practice reply is an attempt of its own; anything else has one result.
+        const replaced = asked.answers.filter((a) => asked.question.kind !== "practice" || (run != null && a.run === run));
+        for (const a of replaced) none(a.key);
+        asked.answers = [...asked.answers.filter((a) => !replaced.includes(a)), { key, row: item.id, run, result }];
+      } else if (fence.name === "why") {
+        const why = parseWhy(fence.source);
+        const asked = why && byId.get(why.id);
+        if (!why || !asked) return unread();
+        asked.why = why.body;
+        none(key);
+      } else unread();
+    });
+  }
+
+  for (const asked of all) {
+    const { question } = asked;
+    if (finished(asked)) none(question.key);
+    else {
+      blocks.set(question.key, { draw: "card", card: { question, result: null, correct: null, why: null } });
+      rows.add(question.row);
+    }
+    for (const answer of asked.answers) {
+      blocks.set(answer.key, { draw: "card", card: answerView(asked, answer) });
+      rows.add(answer.row);
+    }
+  }
+  const last = newest as Asked | null;
+  return { blocks, rows, open: last && !finished(last) ? last.question : null };
+}

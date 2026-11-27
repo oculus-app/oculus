@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import { copyAsMarkdown, dragAsMarkdown } from "@/lib/markdown/selection";
-import { waitingQuestions, waitingRequests, type HarnessItem, type Provider } from "@/lib/harness";
+import { closedTutorBlocks, foldTutor, waitingQuestions, waitingRequests, type HarnessItem, type Provider } from "@/lib/harness";
 import { useSignInStatus } from "@/hooks/agents/useSignInStatus";
 import { ANCHOR_ROW } from "@/hooks/ui/useStickToBottom";
 import { EXPANDABLE } from "@/lib/ui/expandable";
@@ -23,6 +23,7 @@ import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { useThreadViewed } from "@/hooks/agents/useThreadViewed";
 import { useThreadVideoSlug } from "@/hooks/studio/useThreadVideo";
 import { ChatSaveScope } from "../save/ChatSaveScope";
+import { TutorCards } from "@/components/harness/tutor/context";
 
 /** A committed row: an anchor for `useStickToBottom`, with off-screen layout
  *  skipped by `useRowVisibility`. Padding on all edges preserves focus rings. */
@@ -71,11 +72,11 @@ export const Timeline = memo(function Timeline({
   const runs = useHarnessStore((s) => (threadId == null ? undefined : s.runs[threadId]));
   // Flips twice a reply, not per token.
   const streaming = useHarnessStore((s) => threadId != null && !!s.live[threadId]?.streaming);
-  // A reply with a widget or ui fence streams as the row it will become, so its
-  // frame or DOM nodes survive the commit. Flips once a reply.
-  const streamsWidget = useHarnessStore((s) => threadId != null && hasStreamedFence(s.live[threadId]?.streaming ?? ""));
+  // A reply with a widget, ui or tutor fence streams as the row it will become,
+  // so its frame or DOM nodes survive the commit. Flips once a reply.
+  const streamsAsRow = useHarnessStore((s) => threadId != null && hasStreamedFence(s.live[threadId]?.streaming ?? ""));
   const streamRow = useMemo(() => {
-    if (!streamsWidget || threadId == null) return null;
+    if (!streamsAsRow || threadId == null) return null;
     const at = streamingReply(items);
     if (!at) return null;
     const item: HarnessItem = {
@@ -89,13 +90,21 @@ export const Timeline = memo(function Timeline({
       run_id: at.run,
     };
     return { key: replyKey(at.run, at.ordinal), item };
-  }, [streamsWidget, threadId, items]);
+  }, [streamsAsRow, threadId, items]);
   // Flips twice a thought, not per token.
   const thinking = useHarnessStore((s) => threadId != null && !!s.live[threadId]?.thinking);
   const videoSlug = useThreadVideoSlug(videoCard ? threadId : null);
+  // Changes only as a tutor block of the streaming reply closes.
+  const closedBlocks = useHarnessStore((s) =>
+    threadId == null ? "" : closedTutorBlocks(s.live[threadId]?.streaming ?? ""),
+  );
+  const tutor = useMemo(
+    () => foldTutor(streamRow && closedBlocks ? [...items, { ...streamRow.item, content: closedBlocks }] : items, runs),
+    [items, streamRow, closedBlocks, runs],
+  );
   const rows = useMemo(
-    () => buildRows(items, running, { runs, streaming, thinking, ...(videoSlug !== undefined && { video: { slug: videoSlug } }) }),
-    [items, running, runs, streaming, thinking, videoSlug],
+    () => buildRows(items, running, { runs, streaming, thinking, tutor, ...(videoSlug !== undefined && { video: { slug: videoSlug } }) }),
+    [items, running, runs, streaming, thinking, videoSlug, tutor],
   );
   // No run has worked on the video yet (a series part's new chat): the card leads.
   const leadingCard = videoSlug !== undefined && threadId != null && !rows.some((r) => r.kind === "video");
@@ -121,6 +130,7 @@ export const Timeline = memo(function Timeline({
     <AssistantSend.Provider value={running ? null : questions?.followUp ?? null}>
       <ModelNamesProvider threadId={threadId}>
       <ChatSaveScope subjectId={subjectId} running={running}>
+      <TutorCards.Provider value={tutor}>
       <div
         ref={rootRef}
         {...{ [EXPANDABLE]: "" }}
@@ -195,6 +205,7 @@ export const Timeline = memo(function Timeline({
           />
         )}
       </div>
+      </TutorCards.Provider>
       </ChatSaveScope>
       </ModelNamesProvider>
     </AssistantSend.Provider>
