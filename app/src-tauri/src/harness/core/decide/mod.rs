@@ -115,5 +115,6 @@ pub(in crate::harness) fn decide(
             answers.as_deref(),
         ),
         Kind::SetPermissionMode { mode } => respond::mode(state, *mode),
+        Kind::SetTutorMode { mode } => select::tutor_mode(state, *mode),
     }
 }

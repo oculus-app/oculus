@@ -449,6 +449,33 @@ fn a_repeated_first_message_makes_one_chat() {
     assert_eq!(receipt, (made.thread_id, "send".to_string()));
 }
 
+/// A tutor mode picked before the chat existed is saved with the new chat;
+/// without one it is Chat.
+#[test]
+fn a_first_message_starts_its_chat_in_the_tutor_mode_it_names() {
+    let mut bench = Bench::new("command-start-tutor-mode");
+    let mut learn = send("teach me");
+    if let Kind::Send { options, .. } = &mut learn {
+        options.start_tutor_mode = Some(crate::harness::tutor::TutorMode::Learn);
+    }
+    let (first, made) = command("new-learn", None, learn);
+    let (plain, plain_made) = command("new-chat", None, send("hi"));
+    bench.play(vec![first, plain]);
+    let (made, plain_made) = (bench.got(made).unwrap(), bench.got(plain_made).unwrap());
+    let mode = |id: i64| -> Option<String> {
+        bench
+            .runtime
+            .block_on(
+                sqlx::query_scalar("SELECT tutor_mode FROM harness_threads WHERE id = ?1")
+                    .bind(id)
+                    .fetch_one(&bench.pool),
+            )
+            .unwrap()
+    };
+    assert_eq!(mode(made.thread_id).as_deref(), Some("learn"));
+    assert_eq!(mode(plain_made.thread_id), None);
+}
+
 /// A mode picked before the chat existed is the new chat's from its first
 /// run; without one a chat asks.
 #[test]

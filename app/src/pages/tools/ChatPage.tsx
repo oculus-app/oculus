@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Composer } from "@/components/harness/composer/Composer";
 import { placeCaretAtEnd } from "@/components/harness/mentions/dom";
 import { DraftHero } from "@/components/harness/composer/DraftHero";
+import { TutorModeCards } from "@/components/harness/composer/TutorModeCards";
 import { NewThreadDialog } from "@/components/harness/threads/NewThreadDialog";
 import { ThreadTrail } from "@/components/harness/threads/ParentCrumb";
 import { RecentThreads } from "@/components/harness/threads/RecentThreads";
@@ -18,6 +19,7 @@ import { useThreadInfo } from "@/components/harness/threadInfo/useThreadInfo";
 import { useThreadActions } from "@/components/harness/threads/useThreadActions";
 import { useComposerSelection } from "@/components/harness/threads/useComposerSelection";
 import { useRouteThread } from "@/components/harness/threads/useRouteThread";
+import { useThreadVideoSlug } from "@/hooks/studio/useThreadVideo";
 import { useTabId } from "@/components/tabs/TabContext";
 import { PageHeader, PaneCornerAction } from "@/components/tabs/PaneHeader";
 import { DropOverlay } from "@/components/ui/layout/DropOverlay";
@@ -56,8 +58,8 @@ import { WARP_NAME } from "@/lib/ui/warp";
  * (`docs/harness.md`): the conversations column (`ThreadList`) beside a thread.
  * `?t=<id>` is that thread's timeline; `?d=<id>` is a new chat not yet sent
  * (bare `/chat` opens an empty one), a row above the list until it is: its
- * headline names the subject (`DraftHero`), the recent threads
- * (`RecentThreads`) below it. New thread and the headline's pill ask for the
+ * headline names the subject (`DraftHero`), with its mode cards
+ * (`TutorModeCards`) and the recent threads (`RecentThreads`) below it. New thread and the headline's pill ask for the
  * subject in `NewThreadDialog`. The composer is docked at the bottom of both,
  * with the skill pills above it on a new chat, and a new thread's will not
  * send until a subject or General is chosen. A thread making a Studio video
@@ -128,6 +130,8 @@ export default function ChatPage() {
   const activeSubject = thread ? thread.subject_id : scope == null ? null : scopeSubject(scope);
   const usage = useMemo(() => parseUsage(thread), [thread]);
   const rateLimits = useRateLimits(activeProvider);
+  // A chat that makes a video never tutors (Rust skips its mode too).
+  const makesVideo = useThreadVideoSlug(activeId) !== undefined;
 
   useEffect(() => {
     void useVideosStore.getState().reload();
@@ -233,9 +237,11 @@ export default function ChatPage() {
         text,
         () => {
           if (activeRef.current != null) return extra;
-          const chosen = useDraftStore.getState().scopeFor(newKey, store.getState().subjects);
+          const drafts = useDraftStore.getState();
+          const chosen = drafts.scopeFor(newKey, store.getState().subjects);
+          const first = { ...extra, startTutorMode: drafts.tutorModes[newKey] };
           // None chosen: the composer holds the send, and Rust refuses one anyway.
-          return chosen == null ? extra : { ...extra, chatScope: chosen };
+          return chosen == null ? first : { ...first, chatScope: chosen };
         },
         mode,
       ),
@@ -360,6 +366,7 @@ export default function ChatPage() {
     <Composer
       studioStyle
       skillPills={fresh}
+      tutorControl={!makesVideo}
       draftKey={activeId != null ? draftKey(activeId, "chat") : newKey}
       provider={activeProvider}
       model={selection.model}
@@ -429,7 +436,8 @@ export default function ChatPage() {
           >
             {fresh ? (
               <div key="recent" className="mx-auto w-full max-w-[760px]">
-                {subjectsLoaded && <DraftHero subjects={subjects} scope={scope} onChoose={onChoose} className="pt-10 pb-8" />}
+                {subjectsLoaded && <DraftHero subjects={subjects} scope={scope} onChoose={onChoose} className="pt-10 pb-6" />}
+                {subjectsLoaded && <TutorModeCards draftKey={newKey} className="pb-8" />}
                 <RecentThreads threads={threads} subjects={subjects} runningIds={runningIds} onOpen={onOpen} />
               </div>
             ) : (

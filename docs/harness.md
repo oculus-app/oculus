@@ -40,7 +40,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Live state and event folding | `app/src/stores/chat/harnessStore.ts`, `app/src/hooks/backend/useBackendEvents.ts` |
 | Row titles: a reasoning block's "Thought for 12s" and latest line, an `oculus …` command's "Checked widget" | `app/src/lib/harness/thought.ts`, `app/src/lib/harness/oculusCli.ts`, `app/src-tauri/src/harness/app/thought_clock.rs` |
 | Page, thread list, recent list, timeline, rows, composer | `app/src/pages/tools/ChatPage.tsx`, `app/src/components/harness/` (`threads/`, `timeline/`, `composer/`; recent list: `threads/RecentThreads.tsx`) |
-| Unsent text per thread (and per new chat), each new chat's chosen scope, and the new chats waiting as rows, kept across switches and relaunches | `app/src/stores/chat/draftStore.ts`, `app/src/components/harness/threads/list/DraftRows.tsx`, `app/src/components/harness/threads/list/useLeftDraft.ts` |
+| Unsent text per thread (and per new chat), each new chat's chosen scope and tutor mode, and the new chats waiting as rows, kept across switches and relaunches | `app/src/stores/chat/draftStore.ts`, `app/src/components/harness/threads/list/DraftRows.tsx`, `app/src/components/harness/threads/list/useLeftDraft.ts` |
 | Thread info: the card beside the chat, its corner button and popover, the Work registry; Read and Made derived from the rows | `app/src/components/harness/threadInfo/`, `app/src/lib/harness/threadInfo/` |
 | The video a thread makes: its card in the timeline, render tiles, inline player, Thread info's Work row; where the video is | `app/src/components/harness/video/`, `app/src/hooks/studio/useThreadVideo.ts`, `app/src/hooks/studio/useVideoProgress.ts`, `app/src/lib/studio/progress.ts`, `app/src/lib/studio/seriesView.ts`, `app/src/lib/studio/activity.ts` |
 | Proposal dispatch context and confirmed jobs | `app/src-tauri/src/harness/app/proposal_context.rs`, `app/src-tauri/src/harness/app/proposal_jobs/` |
@@ -56,6 +56,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The JSON in a model's reply (whole reply, fences, balanced brackets), for the jobs that want JSON back | `app/src-tauri/src/harness/reply_json.rs` |
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/mentions/MentionInput.tsx`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
+| Tutor mode: the saved mode, the lines it puts before a prompt, the composer's control and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeControl.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
 | Voice dictation and microphone capture (cleanup: [viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)) | `app/src/components/harness/dictation/`, `app/src/lib/dictation/recording.ts`, `app/src/lib/dictation/cleanup.ts`, `app/src/lib/dictation/groqUsage.ts` |
@@ -384,7 +385,9 @@ moved (`state::moved_here`: its journal lists moves), with how a path an
 older turn wrote reads now; a new install's brief has none of it. Skills
 hold domain workflows and syntax: `oculus-ui` owns OpenUI
 signatures, `oculus-plan` owns planning and amendments, `oculus-revision` owns
-study content and filing, and `oculus-widgets` owns TSX widgets and validation.
+study content and filing, `oculus-tutor` owns tutoring sessions (what they
+ask, how they grade and hint), and `oculus-widgets` owns TSX widgets and
+validation.
 `TASTE.template.md` owns standing preference promotion. A skill references
 these owners rather than restating their rules. The generated subject section
 in `manager/instructions.rs` supplies only the subject and its guidance path.
@@ -396,7 +399,8 @@ in `manager/instructions.rs` supplies only the subject and its guidance path.
 CLI puts the skill index in every turn, headless jobs included.
 
 **A skill is a folder of files.** `agents::docs::SKILLS` lists each skill's
-name and its files, `SKILL.md` first; `oculus-studio` also ships
+name and its files, `SKILL.md` first; `oculus-tutor` also ships `learn.md`
+and `practice.md`, one per mode, `oculus-studio` ships
 `reference.md` and `studio.d.ts` (`app/studio-core/studio.d.ts`),
 and `oculus-widgets` ships `widget.d.ts` (`app/widget-kit/widget.d.ts`) and
 four gallery widgets ([widgets.md](./widgets.md#the-agent-learns-widgets-from-oculus-widgets)),
@@ -1216,12 +1220,14 @@ the page writes it into the draft once and drops it from the route.
   same pencil before its subject (by its title in the Subject view) and the
   same tint.
 - A new chat's page: the composer docked at the bottom as in a
-  thread, and above it the headline that names the subject (`DraftHero`) over
-  the three latest threads (`RecentThreads`) — provider mark, title, a chip
-  naming its subject or General, the lecture or film glyph, age, and the newest message flattened to one
-  dimmer line, in the column rows' text levels (`getThreadPreviews`, one read for the list). The list stays
-  because it is the empty chat's only way back to a recent thread. The page
-  has its own scroller, since a thread's follows its bottom.
+  thread, and above it the headline that names the subject (`DraftHero`) and
+  the [mode cards](#a-chat-can-stay-in-tutor-mode) over the three latest
+  threads (`RecentThreads`) — provider mark, title, a chip naming its subject
+  or General, the lecture or film glyph, age, and the newest message flattened
+  to one dimmer line, in the column rows' text levels (`getThreadPreviews`, one
+  read for the list). The list stays because it is the empty chat's only way
+  back to a recent thread. The page has its own scroller, since a thread's
+  follows its bottom.
 - **A subagent is listed under its parent**, in a fold that remembers being
   open, and a folded parent shows what its children most need
   ([Subagents are child chats](#subagents-are-child-chats)).
@@ -1676,7 +1682,7 @@ text kept.
 Everything the student does to a chat is a `Command` (`core/command.rs`):
 `Send`, `Rewind`, `EditResend`, `DeleteThread`, `EditQueued`, `RemoveQueued`,
 `ReorderQueued`, `SteerQueued`, `Stop`, `Resume`, `ForceStop`, `SelectModel`,
-`Respond`, `SetPermissionMode`. A Tauri command in
+`Respond`, `SetPermissionMode`, `SetTutorMode`. A Tauri command in
 `app/src-tauri/src/harness/app/turns.rs` only builds one, with the id the webview minted for it
 (`commandId` in `lib/harness/commands.ts`), puts it on the consumer's bus
 (`BusMsg::Command`) and awaits the result. The consumer takes it through
@@ -3461,6 +3467,34 @@ every bridge as text (Claude one-offs also run with
 starts with one of its own commands, such as `/compact`, runs it). The brief (`HARNESS.template.md`) tells the agent
 what the line means.
 
+## A chat can stay in tutor mode
+
+The Chat page's composer holds a mode, **Chat, Learn or Practice**
+(`TutorModeControl`), and a new chat offers the same choice as three cards
+under its headline (`TutorModeCards`). The Overview's ask bar, the lecture
+dock and Studio's box have neither, and a chat making a Studio video shows no
+control. A lecture's thread set from the Chat page keeps its mode in the dock.
+Every new chat starts in Chat.
+
+- **The thread keeps the mode** (`harness_threads.tutor_mode`, NULL for Chat)
+  until the student changes it. `harness_set_tutor_mode` saves a pick at
+  once, mid-turn or not; before the thread exists it is the draft's
+  (`draftStore.tutorModes`), sent as `startTutorMode` with the first message.
+- **A run takes the mode in force when it starts**, so a queued message and a
+  card's continuation carry it. A message steered into a running turn does not.
+- **Learn and Practice put two lines before the prompt**
+  (`app/src-tauri/src/harness/app/tutor.rs`): the bridge's `invoke_skill` line for `oculus-tutor` (left out when the student's
+  chip already named it) and `Tutor mode: …`. The stored row keeps what the
+  student typed. A chat making a video gets neither.
+- **Chat says the session ended once.** Each run the provider hears records
+  the mode its prompt carried (`harness_runs.tutor_mode`; NULL is a run it
+  never heard). A Chat run says "Tutor mode is off" when the chat's newest
+  heard run, or the newest heard by the session it goes to, was tutoring, so
+  a session left on another provider hears it on the way back. A rewind
+  deletes the records with its runs.
+- **The method is the skill's.** Hiding answers, hints and verdicts are
+  instructions to the agent; the app enforces none of them.
+
 ## The empty box, earlier messages and the stash
 
 **The placeholder names both menus**: "Ask anything. @ files, / skills"
@@ -4296,9 +4330,8 @@ animates the pills out (`bar-swap-motion`) and swaps `StyleChip` into the same
 bar without shifting the composer; removing the last skill chip animates the
 pills back in. Studio's New video arrives with the chip already in the box
 ([studio-page.md](./studio-page.md#new-video-starts-a-chat)), so the bar opens
-straight on the style chip. Make a widget and Learn are disabled with Coming
-soon tooltips. Removing the chip from the box removes the skill from the next
-send.
+straight on the style chip. Make a widget is disabled with a Coming soon
+tooltip. Removing the chip from the box removes the skill from the next send.
 
 While that chip is present and the thread has no linked video, the style
 chip carries theme, Video/Reels and length. The local narration setup check

@@ -347,6 +347,10 @@ impl Consumer {
                 let told = HarnessEvent::PermissionMode { mode };
                 self.event(thread_id, provider, From::App, told, None, io);
             }
+            Applied::TutorMode(mode) => {
+                let told = HarnessEvent::TutorMode { mode };
+                self.event(thread_id, provider, From::App, told, None, io);
+            }
             Applied::Deleted => {
                 // Whatever its session still says is nobody's: the rows are
                 // gone, and a late event must not write new ones.

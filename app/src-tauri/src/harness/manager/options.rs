@@ -44,6 +44,9 @@ pub struct SendOptions {
     /// The mode a new chat starts with, picked in the composer before it
     /// had a thread. Read only on creation, which writes it to the row.
     pub start_mode: Option<crate::harness::requests::PermissionMode>,
+    /// The tutor mode a new chat starts in, picked the same way and read
+    /// the same way. A run reads the chat's own off its row.
+    pub start_tutor_mode: Option<crate::harness::tutor::TutorMode>,
     /// Set by the app, never the webview: this send is the follow-up of
     /// that card (`app/continuation.rs`), not something the student typed.
     #[serde(skip)]
@@ -217,7 +220,7 @@ mod tests {
     /// webview sent comes back, and nothing the app resolves is stored.
     #[test]
     fn the_sendable_fields_survive_a_round_trip_and_the_resolved_ones_are_left_out() {
-        let sent = r#"{"model":"opus","reasoningEffort":"high","chatScope":"general","context":"the moment","at":42,"skills":["revise"],"startMode":"quiet"}"#;
+        let sent = r#"{"model":"opus","reasoningEffort":"high","chatScope":"general","context":"the moment","at":42,"skills":["revise"],"startMode":"quiet","startTutorMode":"learn"}"#;
         let mut o = opts(sent);
         o.scope = Some("COMP1".into());
         o.continuation = Some("12.0".into());

@@ -446,6 +446,10 @@ pub enum HarnessEvent {
     PermissionMode {
         mode: crate::harness::requests::PermissionMode,
     },
+    /// What the chat's next run is: chat, a lesson or practice.
+    TutorMode {
+        mode: crate::harness::tutor::TutorMode,
+    },
     /// A session setting needs the student's attention.
     SessionNotice {
         text: String,

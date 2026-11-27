@@ -80,6 +80,12 @@ test("the chat's permission mode follows its event", () => {
   expect(useHarnessStore.getState().threads[0].permission_mode).toBe("auto");
 });
 
+test("the chat's tutor mode follows its event", () => {
+  useHarnessStore.setState({ threads: [{ id: THREAD, provider: "codex" } as never] });
+  useHarnessStore.getState().fold(told(2, null, { type: "tutor_mode", mode: "learn" }));
+  expect(useHarnessStore.getState().threads[0].tutor_mode).toBe("learn");
+});
+
 test("a reviewer's decision lands on its tool row's meta", async () => {
   answer = async () => ({
     revision: 1, runs: [], queued: [], requests: [],

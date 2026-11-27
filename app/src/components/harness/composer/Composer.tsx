@@ -22,6 +22,7 @@ import { QuestionPanel } from "@/components/harness/composer/QuestionPanel";
 import { QuestionEditor } from "@/components/harness/composer/QuestionEditor";
 import { useQuestionComposer } from "@/components/harness/composer/useQuestionComposer";
 import { PermissionModeControl } from "@/components/harness/composer/PermissionModeControl";
+import { TutorModeControl } from "@/components/harness/composer/TutorModeControl";
 import { canSend, UNSCOPED_PLACEHOLDER } from "@/components/harness/composer/sendGate";
 import { CompactSettings } from "@/components/harness/composer/settings/CompactSettings";
 import { useRunControls } from "@/components/harness/composer/useRunControls";
@@ -135,6 +136,7 @@ export function Composer({
   compact = false,
   studioStyle = false,
   skillPills = false,
+  tutorControl = false,
 }: {
   ref?: Ref<ComposerHandle>;
   /** Whose draft this box shows (`draftKey` in `stores/chat/draftStore.ts`). */
@@ -194,6 +196,8 @@ export function Composer({
   /** Show the quick skill pills in the fixed-height slot above the box while
    *  no skill chip is active; they swap out smoothly when a skill is picked. */
   skillPills?: boolean;
+  /** Offer Chat, Learn and Practice in the control row (Chat page only). */
+  tutorControl?: boolean;
 }) {
   /** The serialized message (chips as paths); emptiness checks read this. */
   const text = useDraftStore((s) => s.drafts[draftKey] ?? "");
@@ -549,6 +553,7 @@ export function Composer({
                 onOpenChange={tools.setModelOpen}
               />
               <PermissionModeControl threadId={threadId} provider={provider} />
+              {tutorControl && <TutorModeControl threadId={threadId} draftKey={draftKey} />}
               <div className="flex-1" />
               <UsageMeter usage={usage} rateLimits={rateLimits} />
               <DictationMic dictation={dictation} />

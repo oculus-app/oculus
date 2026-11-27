@@ -22,6 +22,7 @@ export * from "./requests";
 export * from "./requestRisk";
 export * from "./requestKeys";
 export * from "./permissionModes";
+export * from "./tutorModes";
 export * from "./announce";
 export * from "./usageLimit";
 export * from "./commands";

@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Provider } from "./providers";
 import type { ChatScope } from "./scope";
 import type { RunRow } from "./runs";
-import type { BridgeHealth, HarnessItem, HarnessRequest, QuestionAnswer, PermissionMode, QueuedMessage } from "./types";
+import type { BridgeHealth, HarnessItem, HarnessRequest, QuestionAnswer, PermissionMode, QueuedMessage, TutorMode } from "./types";
 import { openNotebookContext } from "@/lib/whiteboard/openNotebooks";
 import { takePickedSkills } from "./skills";
 import { useProposalStore } from "@/stores/chat/proposalStore";
@@ -30,6 +30,9 @@ export interface SendOptions {
   /** Only read on creation: the permission mode the new chat starts with,
    *  picked before it had a thread (`useNewChatMode`). */
   startMode?: PermissionMode;
+  /** Only read on creation: the tutor mode the new chat starts in, picked
+   *  before it had a thread (`draftStore`). */
+  startTutorMode?: TutorMode;
 }
 
 /** How a message should reach a chat that is mid-turn (`Mode` in
@@ -111,6 +114,11 @@ export function harnessRespond(threadId: number, requestId: number, optionId: st
 /** How the chat asks from its next run on. Rejects while a request waits. */
 export function harnessSetPermissionMode(threadId: number, mode: PermissionMode): Promise<void> {
   return invoke("harness_set_permission_mode", { commandId: commandId(), threadId, mode });
+}
+
+/** What the chat's next run is: chat, a lesson or practice. */
+export function harnessSetTutorMode(threadId: number, mode: TutorMode): Promise<void> {
+  return invoke("harness_set_tutor_mode", { commandId: commandId(), threadId, mode });
 }
 
 /** `harnessEditResend` without the send: resolves to the question's text. */

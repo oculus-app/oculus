@@ -27,6 +27,7 @@ pub mod reply_json;
 mod requests;
 pub mod store;
 mod transport;
+mod tutor;
 
 pub use cli::{discover, install, signin, update};
 pub use event::{HarnessEvent, Provider, ToolKind};

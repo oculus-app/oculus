@@ -621,6 +621,9 @@ export const useHarnessStore = create<HarnessState>((set, get) => ({
         case "permission_mode":
           touchThread({ permission_mode: event.mode });
           break;
+        case "tutor_mode":
+          touchThread({ tutor_mode: event.mode });
+          break;
         case "request_opened":
           // The row holds the id only; the request is in `requests`.
           push({ ...rowFrom(env, "request", ""), ref_id: String(event.request.id), content: null });

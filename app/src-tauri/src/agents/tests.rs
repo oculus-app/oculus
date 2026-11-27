@@ -252,6 +252,7 @@ fn stubs_are_written_once_and_then_left_alone() {
             "oculus-ui",
             "oculus-revision",
             "oculus-widgets",
+            "oculus-tutor",
             "oculus-studio"
         ]
     );

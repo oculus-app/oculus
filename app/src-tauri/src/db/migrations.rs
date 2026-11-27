@@ -1116,6 +1116,17 @@ CREATE INDEX IF NOT EXISTS idx_chat_saves_file ON chat_saves(file_id);
                         "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 71,
+            description: "chats: a chat's tutor mode, and the mode each run carried",
+            // A thread's NULL is Chat. A run's is written once the provider
+            // has its prompt (`harness/tutor.rs`).
+            sql: r#"
+ALTER TABLE harness_threads ADD COLUMN tutor_mode TEXT;
+ALTER TABLE harness_runs ADD COLUMN tutor_mode TEXT;
+                        "#,
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

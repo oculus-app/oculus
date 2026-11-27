@@ -84,6 +84,8 @@ type HarnessEvent =
   | { type: "request_updated"; request: HarnessRequest; waiting: number; waiting_questions?: number }
   /** How the chat asks from its next run on (`harnessSetPermissionMode`). */
   | { type: "permission_mode"; mode: PermissionMode }
+  /** What the chat's next run is (`harnessSetTutorMode`). */
+  | { type: "tutor_mode"; mode: TutorMode }
   /** The student wrote into the running run (`env.runId`): its `steer` row
    *  (`env.itemId`), whose `meta` is `SteerMeta`. `message` is the message's
    *  own identity, which a missed steer keeps in the queue. */
@@ -161,6 +163,8 @@ export interface HarnessThread {
   settled_at?: string | null;
   /** How the chat asks for what its sandbox blocks; `ask` when absent. */
   permission_mode?: PermissionMode;
+  /** Learn or Practice; null or absent is Chat. */
+  tutor_mode?: TutorMode | null;
   /** Its requests waiting on the student: read with the list (`reads.ts`),
    *  then the `waiting` of each request event. Approval and Input use the
    *  question subset below. */
@@ -179,6 +183,9 @@ export interface HarnessThread {
    *  started, or once its parent is deleted. */
   parent_id: number | null;
 }
+
+/** A chat's tutor mode (`TutorMode` in `harness/tutor.rs`). */
+export type TutorMode = "chat" | "learn" | "practice";
 
 /** Ask shows approvals, Quiet declines them unseen, and Auto uses the
  *  provider's native reviewer when available. */

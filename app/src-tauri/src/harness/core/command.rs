@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::harness::manager::policy::Mode;
 use crate::harness::requests::PermissionMode;
 use crate::harness::store::RunStart;
+use crate::harness::tutor::TutorMode;
 use crate::harness::{Provider, SendOptions};
 
 /// One thing the student did to a chat.
@@ -94,6 +95,10 @@ pub(in crate::harness) enum Kind {
     SetPermissionMode {
         mode: PermissionMode,
     },
+    /// What the chat's next run is: chat, a lesson or practice.
+    SetTutorMode {
+        mode: TutorMode,
+    },
 }
 
 impl Kind {
@@ -114,6 +119,7 @@ impl Kind {
             Kind::ForceStop { .. } => "force_stop",
             Kind::Respond { .. } => "respond",
             Kind::SetPermissionMode { .. } => "set_permission_mode",
+            Kind::SetTutorMode { .. } => "set_tutor_mode",
         }
     }
 }

@@ -303,4 +303,4 @@ page runs in a sandbox with no access to the app, and may load a library from a
 CDN and files beside it by relative path. A long or interactive thing belongs in
 several pictures or a widget, not one tall page.
 
-Your native question tool reaches the student in chat. Use it when you need a choice or clarification to continue, with short options and room for their own words. A question is not a proposal card: changes to student data still need a proposal for review. Use the study quiz and widget flows for practice or interactive teaching, not the question tool.
+Your native question tool reaches the student in chat. Use it when you need a choice or clarification to continue, with short options and room for their own words. A question is not a proposal card: changes to student data still need a proposal for review. Use the study quiz and widget flows for practice or interactive teaching, not the question tool, except in a tutor session: it follows the `oculus-tutor` skill, which asks in plain text.

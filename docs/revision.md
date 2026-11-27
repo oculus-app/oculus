@@ -155,6 +155,10 @@ problem. Difficulty has a fixed meaning: easy is recall; medium applies one
 method; hard is a multi-step or unseen problem. A paraphrased exam question is
 at least medium.
 
+A tutor practice session (the `oculus-tutor` skill) reads saved questions and
+may offer new ones as drafts. An answer given in chat records no attempt and
+moves no due date.
+
 Agent CLI additions and saved Quiz/Flashcards widgets create drafts. Quizzes
 lets the student edit, accept, suspend or delete them. Only active questions
 enter Review. The human `level` is independent of `fsrs_difficulty`.

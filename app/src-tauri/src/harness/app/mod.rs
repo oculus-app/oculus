@@ -26,6 +26,7 @@ pub(in crate::harness) mod steer;
 mod thought_clock;
 pub mod thread_files;
 pub mod turns;
+pub mod tutor;
 mod wake;
 
 pub use lifecycle::{init, reconcile, shutdown, sweep_strays};

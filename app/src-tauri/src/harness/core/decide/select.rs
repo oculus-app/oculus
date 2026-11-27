@@ -5,6 +5,7 @@
 
 use crate::harness::manager::transition::{background_alive, no_handoff, request_pending};
 use crate::harness::store::ThreadRow;
+use crate::harness::tutor::TutorMode;
 use crate::harness::Provider;
 
 use super::super::commit::Change;
@@ -66,6 +67,16 @@ pub(super) fn decide(
     }
     Ok(Decision::Commit(Plan {
         changes: change(row, provider, model, effort).into_iter().collect(),
+        text: None,
+    }))
+}
+
+/// A tutor mode is stored at once, like a pick, and the next run to start
+/// carries it.
+pub(super) fn tutor_mode(state: &State, mode: TutorMode) -> Result<Decision, String> {
+    state.thread.as_ref().ok_or("a tutor mode names a thread")?;
+    Ok(Decision::Commit(Plan {
+        changes: vec![Change::SetTutorMode { mode }],
         text: None,
     }))
 }

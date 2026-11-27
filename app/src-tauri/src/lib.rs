@@ -399,6 +399,7 @@ pub fn run() {
             harness::app::turns::harness_delete_thread,
             harness::app::requests::harness_respond,
             harness::app::requests::harness_set_permission_mode,
+            harness::app::tutor::harness_set_tutor_mode,
             harness::store::threads::harness_thread_viewed,
             harness::attach::harness_attach_image,
             harness::attach::harness_attach_file,

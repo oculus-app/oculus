@@ -6,6 +6,7 @@
 use sqlx::SqlitePool;
 
 use crate::harness::core::effect::{Runtime, Start};
+use crate::harness::tutor::{self, TutorMode};
 use crate::harness::{handoff, store};
 use crate::harness::{LectureBrief, SendError, SendOptions, StudioBrief};
 use crate::runtime::blocking::run as blocking;
@@ -122,6 +123,11 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
     let lecture = lecture_brief(&pool, &row).await;
     let studio_brief = studio_brief(&pool, &row).await;
     let permission_mode = crate::harness::requests::store::mode(&pool, thread_id).await?;
+    // A chat that makes a Studio video never tutors.
+    let tutor_mode = match studio_brief {
+        Some(_) => None,
+        None => Some(tutor::mode(&pool, thread_id).await?),
+    };
     let opts = SendOptions {
         model,
         reasoning_effort: effort,
@@ -146,8 +152,9 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
         binding: binding.map(|b| b.id),
         fresh: resume.is_none() && !keeps,
     };
+    let ids = (thread_id, run.run_id);
     let (mut text, mut cards) =
-        run_prompt(&pool, thread_id, provider, &typed, &opts, audience).await?;
+        run_prompt(&pool, ids, provider, tutor_mode, &typed, &opts, audience).await?;
     // Claim once; recovery below is safe only before the provider heard a
     // prompt. A failed prompt write is uncertain and is never retried.
     if !store::claim_start(&pool, &run).await? {
@@ -186,13 +193,27 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
                 recovered = true;
                 resume = None;
                 // A new binding and a session that has heard nothing.
-                (text, cards) =
-                    run_prompt(&pool, thread_id, provider, &typed, &opts, Audience::NEW).await?;
+                (text, cards) = run_prompt(
+                    &pool,
+                    ids,
+                    provider,
+                    tutor_mode,
+                    &typed,
+                    &opts,
+                    Audience::NEW,
+                )
+                .await?;
             }
             Err(SendError::Unsent(e) | SendError::ResumeFailed(e)) => {
                 return Err(Failure::Unsent(e))
             }
-            Err(SendError::Unknown(e)) => return Err(Failure::Unknown(e)),
+            Err(SendError::Unknown(e)) => {
+                // The agent may be tutoring now, so Chat must still end it.
+                if let Some(mode) = tutor_mode.filter(|m| *m != TutorMode::Chat) {
+                    note_tutor_mode(&pool, run.run_id, mode).await;
+                }
+                return Err(Failure::Unknown(e));
+            }
         }
     }
     if recovered {
@@ -208,15 +229,26 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
     if let Err(e) = store::mark_sent(&pool, &run).await {
         elog!("[oculus] harness run {}: {e}", run.run_id);
     }
+    if let Some(mode) = tutor_mode {
+        note_tutor_mode(&pool, run.run_id, mode).await;
+    }
     proposal_context::accepted(&pool, cards, run.run_id).await?;
     Ok(true)
 }
 
-/// [`prompt`] for a run, with the skills its send picked named.
+async fn note_tutor_mode(pool: &SqlitePool, run_id: i64, mode: TutorMode) {
+    if let Err(e) = tutor::heard(pool, run_id, mode).await {
+        elog!("[oculus] harness run {run_id}: tutor mode: {e}");
+    }
+}
+
+/// [`prompt`] for a run, with the skills its send picked named and, unless
+/// the chat never tutors (`mode` is None), its tutor mode's lines.
 async fn run_prompt(
     pool: &SqlitePool,
-    thread_id: i64,
+    (thread_id, run_id): (i64, i64),
     provider: crate::harness::Provider,
+    mode: Option<TutorMode>,
     typed: &str,
     opts: &SendOptions,
     audience: Audience,
@@ -231,6 +263,13 @@ async fn run_prompt(
     )
     .await?;
     let text = super::skills::name_picked_skills(provider, &opts.skills, text);
+    let text = match mode {
+        Some(mode) => {
+            let said = (typed, opts.skills.as_slice());
+            super::tutor::with_mode(pool, (thread_id, run_id), provider, mode, said, text).await?
+        }
+        None => text,
+    };
     Ok((text, cards))
 }
 
