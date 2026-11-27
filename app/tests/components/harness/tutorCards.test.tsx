@@ -305,6 +305,42 @@ describe("question cards in a thread", () => {
   });
 });
 
+const lesson = [
+  "~~~tutor-session\nmode: learn\nstage: plan\ngoal: Squeeze a sequence.\n---\n~~~",
+  "The route.",
+  "~~~tutor-map\n---\nn1 [passed] Bounded sequences\nn2 [todo] Sandwich theorem\nn1 --> n2\n~~~",
+].join("\n\n");
+
+describe("a lesson map in a thread", () => {
+  test("the session block draws nothing and the map names each step's status", async () => {
+    await show([item(1, "user", 1, "Teach me"), item(2, "assistant", 1, lesson)], [run(1, 2)]);
+    expect(row(2).textContent).toContain("The route.");
+    expect(row(2).textContent).not.toMatch(/tutor-|stage: plan|-->|Squeeze a sequence/);
+    expect(Array.from(row(2).querySelectorAll("li")).map((li) => li.textContent)).toEqual([
+      "Bounded sequences · Passed",
+      "Sandwich theorem · To do",
+    ]);
+    // A copied selection takes the block.
+    expect(row(2).querySelector("[data-md]")?.getAttribute("data-md")).toContain("~~~tutor-map\n---\nn1 [passed]");
+  });
+
+  test("a map in a reply written before a tool call draws after its fold", async () => {
+    const rows = [
+      item(1, "user", 1, "Teach me"),
+      item(2, "assistant", 1, lesson, { display_role: "commentary" }),
+      item(3, "tool", 1, "ok"),
+      item(4, "assistant", 1, "Start with this?", { display_role: "answer" }),
+    ];
+    await show(rows, [run(1, 4)]);
+    expect(host.textContent).toContain("Sandwich theorem · To do");
+  });
+
+  test("a map the app cannot read stays as its source", async () => {
+    await show([item(1, "user", 1, "Teach me"), item(2, "assistant", 1, "~~~tutor-map\nflowchart TD\n~~~")], [run(1, 2)]);
+    expect(row(2).textContent).toContain("flowchart TD");
+  });
+});
+
 describe("outside a chat reply", () => {
   test("a tutor block in a document is only code", async () => {
     await act(async () => {

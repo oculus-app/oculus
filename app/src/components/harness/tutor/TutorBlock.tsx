@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { blockKey } from "@/lib/harness/tutorCards";
 import { useTutorCards, useTutorRow } from "./context";
+import { LessonMap } from "./LessonMap";
 import { QuestionCard } from "./QuestionCard";
 
 /** What a block shows while the reply is still writing it, by name; a name
@@ -12,7 +13,7 @@ const WRITING: Record<string, string> = {
 
 /**
  * A `~~~tutor-*` fence, reached from `MD_COMPONENTS.pre`: what the thread's
- * cards say this block draws. `code` is the fence as code, for a block the
+ * fold says this block draws. `code` is the fence as code, for a block the
  * app cannot read and for markdown that is not a chat reply.
  */
 export function TutorBlock({
@@ -40,5 +41,6 @@ export function TutorBlock({
     ) : null;
   }
   if (!drawn || drawn.draw === "source") return code;
+  if (drawn.draw === "map") return <LessonMap map={drawn.map} source={drawn.source} />;
   return drawn.draw === "card" ? <QuestionCard card={drawn.card} /> : null;
 }

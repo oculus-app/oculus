@@ -260,6 +260,25 @@ solution as `xs` outline buttons, and on the right one muted line saying why
 nothing can be sent. An answer message in the thread is its bubble under small
 bordered tags (`AnswerTags`): "Answer B", "70% sure".
 
+## A lesson map marks every step in words
+
+`LessonMap` (`app/src/components/harness/tutor/`) is a flowchart in a
+hairline-bordered rounded card, drawn and opened large like any mermaid
+diagram. Each box has the step's label and its status in words, so shade is
+never the only mark. `styles/diagram.css` styles the boxes by status, with
+theme tokens:
+
+| Status | Word | Box |
+| --- | --- | --- |
+| todo | To do | `card`, hairline border |
+| current | Current | `brand-muted`, 3px `brand` border |
+| passed | Passed | `success` border |
+| told | Told | dashed `warning` border |
+| skipped | Skipped | `surface`, dashed border, muted label |
+
+What draws when is in
+[harness.md](./harness.md#the-session-and-its-lesson-map).
+
 ## One colour, two fonts, and a floating card
 
 Quiet and neutral by default: dead-grey whites (no warm or blue cast —

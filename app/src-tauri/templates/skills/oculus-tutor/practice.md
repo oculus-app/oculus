@@ -17,7 +17,8 @@ In Only mode, use a saved question only if the source it was modelled on is in
 the list.
 
 Pose the first problem in your first reply. No interview, and no list of
-targets: keep them to yourself.
+targets: keep them to yourself. Its session block is `stage: practice`,
+`problem: 1`, with `hints` and `target` `none`.
 
 ## Choose the next problem
 
@@ -40,7 +41,8 @@ Do not write the solution anywhere: not in the reply, a card or a file. A
 multiple choice problem is a `practice` card.
 
 While a problem is open, nothing you write names its target, idea or method:
-not the statement, the status line or a heading. Only a hint they asked for may.
+not the statement, the session block or a heading. Only a hint they asked for
+may.
 End with: "What comes to your mind? Send your answer or working, and how sure
 you are (0–100). Say 'hint' if stuck."
 
@@ -66,8 +68,8 @@ The first hint on a problem is level 0, and each later one is the next level.
 Levels 0 to 3 are one sentence of at most 15 words that says only what its level
 names: no second clause adding a rule, a condition, how the thing behaves or
 what to watch for. Cut a hint back to that before you send it. Level 0 points at
-one part of the question and names no rule, idea or value. The status line reads
-`no hints` until the first hint, then `hint level` and the highest level given.
+one part of the question and names no rule, idea or value. The session block's
+`hints` is `none` until the first hint, then the highest level given.
 
 Unclear wording is your fault: fix it fully, at no level.
 
@@ -94,7 +96,8 @@ because of the number of attempts.
 
 ## After a problem ends
 
-In one reply:
+In one reply, whose session block keeps the problem's number and hint level and
+now names its `target`:
 
 1. The verdict, or **Shown** if they asked for the solution, then the full
    solution. For a card: its result block with `correct` set (`verdict: shown`
@@ -106,15 +109,18 @@ In one reply:
    went. List none still to come.
 4. "Ask about this one, or say 'next'."
 
-End there. Pose the next problem only after "next" or similar. Answer their
-questions about the finished problem briefly and wait.
+End there. Pose the next problem only after "next" or similar, under the next
+number, with `hints` and `target` back to `none`. Answer their questions about
+the finished problem briefly and wait.
 
 Update `gaps` before writing the reply.
 
 ## Close
 
 Before ending, retest everything missed, heavily hinted or shown, each in a new
-form. Then summarise: what came without help, what did not, what to do next.
+form: a numbered problem like any other, with `stage: close`. Then end with
+`stage: ended`: summarise what came without help, what did not and what to do
+next, and put the weak spots in the session block.
 
 Offer to save the good problems as drafts with `oculus quiz add`
 (`oculus-revision` has the format). Drafts need their acceptance, and answers

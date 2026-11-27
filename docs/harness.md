@@ -57,7 +57,8 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/mentions/MentionInput.tsx`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
 | Tutor mode: the saved mode, the lines it puts before a prompt, the composer's control and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeControl.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
-| Tutor question cards: the blocks a reply carries, the fold that reads them over a thread's rows, and the card | `app/src/lib/harness/tutorCards.ts`, `app/src/components/harness/tutor/`, `app/src/lib/markdown/fences.ts`, `app/src-tauri/templates/skills/oculus-tutor/` |
+| Tutor question cards: the blocks a reply carries, the fold that reads them over a thread's rows, and the card | `app/src/lib/harness/tutorCards.ts`, `app/src/lib/harness/tutorBlocks.ts`, `app/src/components/harness/tutor/`, `app/src/lib/markdown/fences.ts`, `app/src-tauri/templates/skills/oculus-tutor/` |
+| The tutor's session: its blocks, the session the fold keeps, and the lesson map a reply draws | `app/src/lib/harness/tutorSession.ts`, `app/src/components/harness/tutor/LessonMap.tsx`, `app/src/styles/diagram.css` |
 | The tutor's answer panel: the answer message, the panel's rules, its flow and the unsent pick | `app/src/lib/harness/tutorAnswers.ts`, `app/src/components/harness/tutor/AnswerPanel.tsx`, `app/src/components/harness/tutor/useThreadTutor.ts`, `app/src/components/harness/composer/useTutorAnswer.ts`, `app/src/stores/chat/draftStore.ts` |
 | Study sources: the saved setting and list, the prompt section, and the composer's control and picker | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
@@ -3526,6 +3527,8 @@ markdown body. They are not JSON, since a LaTeX backslash breaks a JSON string.
 `correct` may be `none` or left out. The app letters the options A to D. The
 question block holds no answer key. Fields the app does not know are ignored.
 
+Two more blocks tell [the session](#the-session-and-its-lesson-map).
+
 **The cards are read from the rows**, not stored: `foldTutor`
 (`app/src/lib/harness/tutorCards.ts`) reads the thread's replies and the
 student's [answer messages](#the-answer-panel) in order, so a rewind or a
@@ -3572,11 +3575,11 @@ is pure, for anything else that holds the rows.
 **In the timeline** a tutor fence is caught at `pre` (`TutorBlock`), numbered
 by `remarkWidgets` in the order `tutorFences` counts them, and looked up by row
 and number. Outside a chat reply, as in a library file, it is only code. A
-folded reply with a card to show draws it after the fold
+folded reply with a card or a lesson map to show draws it after the fold
 ([Widget and `ui` fences never fold](#a-runs-work-folds-above-its-answer)).
-While a reply streams, a block not yet closed says "Writing a question…" or
-"Marking your answer…", never its source, and its card keeps its DOM when the
-reply commits. The thread list's preview leaves the blocks out
+While a reply streams, a block not yet closed never shows its source: a
+question says "Writing a question…", a result "Marking your answer…" and any
+other block nothing. A card keeps its DOM when the reply commits. The thread list's preview leaves the blocks out
 (`flattenPreview`). Copy under an answer, and search over messages, keep the
 reply's source.
 
@@ -3628,6 +3631,57 @@ recalls the thinking alone.
   only its thinking in the box.
 - **Digits 1–9 pick** in the focused pane while focus is on nothing or inside
   the panel, as in the agent's question tray.
+
+## The session and its lesson map
+
+In a Learn or Practice session the tutor also writes where the session is, in
+two blocks fenced like [the cards'](#tutor-questions-are-cards). The skill
+(`oculus-tutor`, "Session blocks") is where the agent learns them. It writes no
+status line.
+
+| Block | Written | Holds |
+| --- | --- | --- |
+| `tutor-session` | First in every reply of a session | `stage` (`probe`, `plan`, `teach`, `practice`, `close`, `ended`), `mode` (`learn`, `practice`), `goal`, `step`, `problem`, `hints` (0 to 5), `target`; the body of an `ended` one is the weak spots, a line each |
+| `tutor-map` | At the plan, and when a step, a link or a status changes | The whole map: `id [status] label` lines (`todo`, `current`, `passed`, `told`, `skipped`) in teaching order, then `a --> b` lines, `a` needed before `b` |
+
+`close` is the wrap-up (unchecked steps, retests) and `ended` the reply that
+closes the session. `step` is a node's id. `target` is what a practice problem
+tested, written once it has ended.
+
+**`foldTutor` keeps one session**, the chat's latest (`TutorFold.session`, built
+by `app/src/lib/harness/tutorSession.ts`), read from the same rows as the cards,
+so a rewind or a relaunch lands on what the thread shows. It is null until a
+block tells one.
+
+- **The newest session block is the whole state.** A field it leaves out,
+  writes as `none` or gets wrong is unknown; nothing carries over from an older
+  block. Fields the app does not know are ignored; the skill has the agent note
+  sources the student typed in one.
+- **The map is the newest map block**, with the node `step` names as its current
+  one when another node is marked current.
+- **A new session starts** at a block of the other mode, or, after an `ended`
+  one, at the next reply's first block that is not `ended`. It starts with no
+  map, no weak spots and no results. A switch to Chat writes no block, so the
+  session is still there on the way back.
+- **`counts`** are the session's check and practice questions, each by its
+  latest verdict. Probes, predictions and withdrawn questions are left out, and
+  a question with no card gives none.
+- **A target is not told while a practice card is open**, whatever the block
+  said.
+
+**In a reply** a session block draws nothing. A map block draws `LessonMap` when
+it is the session's first, or when its steps, their order or its arrows differ
+from the map before it; a change of status alone draws nothing. A map written
+again within a run moves to the latest block. A drawn map keeps its own block's
+statuses. A block the app cannot read stays as its source: no valid `stage`; or,
+in a map, a line that is neither a node nor an arrow, an unknown status, an id
+used twice or an arrow to no node.
+
+**The map is mermaid** the app writes itself (`lessonMapSource`): its own node
+ids, labels as plain text, and each node's status as a word in the box
+(`Mermaid`, so it opens large to pan and zoom). A copied selection takes the
+block. `LessonMapViewer` opens a map large from outside a reply. Where nothing
+can draw it, the steps are a list. The lecture dock draws maps too.
 
 ## A chat can name its sources
 

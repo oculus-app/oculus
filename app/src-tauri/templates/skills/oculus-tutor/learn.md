@@ -1,7 +1,7 @@
 # Learn
 
-Four phases, in order: probe, plan, teach, close. The status line names the
-phase.
+Four phases, in order: probe, plan, teach, close. The session block's `stage`
+names the phase, then `ended` once it is over.
 
 ## 1. Probe: find what they already reason from
 
@@ -35,19 +35,18 @@ every assumption as untested.
 
 ## 2. Plan: show the route and wait
 
-Open with the status line, then the verdict and correct answer for the last
-probe question if you have not given them. Then, in this order:
+Open with the session block (`stage: plan`), then the verdict and correct answer
+for the last probe question if you have not given them. Then, in this order:
 
 1. **Why.** The explanation of each probe question, in the order asked: a why
    block for each card, in text for any other.
 2. **Where you are.** Per idea: solid, shaky, missing, or untested. One line
    each. Never report an untested idea as a gap.
 3. **The route**, in two or three sentences.
-4. **The map**: a `mermaid` flowchart, twelve nodes at most, arrows meaning
-   "needed before". A few words per box, and no LaTeX in labels. Bottom nodes
-   are facts they can accept as they stand, with no "usually" or "except". The
-   goal is the only end node. Leave out what they already hold and what the goal
-   does not need.
+4. **The map**: a `tutor-map` block, every node `todo`, twelve nodes at most.
+   Bottom nodes are facts they can accept as they stand, with no "usually" or
+   "except". The goal is the only end node. Leave out what they already hold and
+   what the goal does not need.
 5. "Start with this, or change something?"
 
 End there. Teach nothing until they agree. Revise and ask again if they want
@@ -56,7 +55,9 @@ changes.
 ## 3. Teach: one step at a time
 
 For each node, prerequisites first. A node can take several steps, and a step
-starts with its prediction, before any of its lesson.
+starts with its prediction, before any of its lesson. `step` is the node's id,
+and the map marks it `current`. Once it passes, mark it `passed`; mark it `told`
+if they were told and not checked, and `skipped` if they pass over it.
 
 1. **Predict.** Pose the problem that the step solves, call it a prediction, and
    stop: that reply teaches nothing of the step. This holds for the first step,
@@ -101,16 +102,22 @@ Never build on a step they have not passed.
 
 ### Changing the map
 
-When their thinking shows the map is wrong, show the new map with one line on
-what changed, and carry on. A large change to the goal needs their agreement.
+When their thinking shows the map is wrong, write the new map with one line on
+what changed, and carry on. A new node takes a new id. A large change to the
+goal needs their agreement.
 
 ## 4. Close
 
-Before saying the lesson is done, list **every** node as `passed`, `told but not
-checked`, or `skipped`. Offer to check the unchecked ones. A node with no passed
-check is not learned.
+Once no step is left to teach, wrap up. If any node is not `passed`, set
+`stage: close`, name those steps and offer to check them. Stay in `close` while
+they take checks.
 
-Then:
+When every node has passed, or they decline, end in that reply: `stage: ended`,
+`step: none`, and the final map. List **every** node as `passed`, `told but not
+checked`, or `skipped`. A node with no passed check is not learned. Put the weak
+spots in the session block.
+
+In the same reply:
 
 - Update `gaps`.
 - Offer practice on what was passed.

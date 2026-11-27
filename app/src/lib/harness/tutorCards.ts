@@ -1,14 +1,27 @@
 /**
  * The tutor's question cards. In a Learn or Practice chat the tutor writes
- * `~~~tutor-*` blocks in its replies; the cards are built by reading a
- * thread's rows in order, the student's answer messages with them, so nothing
- * is stored and a rewind takes a card away with its rows. Pure, so anything
- * holding the rows can ask. docs/harness.md, "Tutor questions are cards".
+ * `~~~tutor-*` blocks in its replies; the cards, and the session they belong
+ * to (`tutorSession.ts`), are built by reading a thread's rows in order, the
+ * student's answer messages with them, so nothing is stored and a rewind takes
+ * a card away with its rows. Pure, so anything holding the rows can ask.
+ * docs/harness.md, "Tutor questions are cards".
  */
 import { scanMarkdownFences } from "@/lib/markdown/fences";
 import { splitPastedText } from "./attachments";
 import { parseAnswer, type AnswerMessage } from "./tutorAnswers";
+import { oneOf, readBlock } from "./tutorBlocks";
+import {
+  followSession,
+  noCounts,
+  parseMap,
+  parseSession,
+  type LessonMapData,
+  type SessionReply,
+  type TutorSession,
+} from "./tutorSession";
 import type { HarnessItem, HarnessRun } from "./types";
+
+export { readBlock };
 
 const KINDS = ["probe", "prediction", "check", "practice"] as const;
 export type QuestionKind = (typeof KINDS)[number];
@@ -72,9 +85,14 @@ export interface CardView {
   why: CardWhy;
 }
 
-/** What one block draws: its card, nothing (another block shows what it
- *  says), or its source (a block the app cannot read). */
-export type Drawn = { draw: "card"; card: CardView } | { draw: "none" } | { draw: "source" };
+/** What one block draws: its card, its lesson map with the block's source,
+ *  nothing (another block shows what it says, or the app shows it elsewhere),
+ *  or its source (a block the app cannot read). */
+export type Drawn =
+  | { draw: "card"; card: CardView }
+  | { draw: "map"; map: LessonMapData; source: string }
+  | { draw: "none" }
+  | { draw: "source" };
 
 export interface TutorFold {
   /** By `blockKey`. A superseded attempt's blocks have no entry. */
@@ -84,9 +102,11 @@ export interface TutorFold {
   /** The question waiting for an answer: the newest one, while unfinished
    *  and, outside Practice, not answered by a message whose run completed. */
   open: TutorQuestion | null;
+  /** The chat's latest session, null before any block tells one. */
+  session: TutorSession | null;
 }
 
-export const EMPTY_TUTOR_FOLD: TutorFold = { blocks: new Map(), rows: new Set(), open: null };
+export const EMPTY_TUTOR_FOLD: TutorFold = { blocks: new Map(), rows: new Set(), open: null, session: null };
 
 /** A block's place: its row, and its index among that reply's tutor fences. */
 export const blockKey = (row: number, index: number) => `${row}:${index}`;
@@ -137,24 +157,6 @@ export function closedTutorBlocks(text: string): string {
     .join("\n\n");
 }
 
-const FIELD = /^([A-Za-z][\w-]*)[ \t]*:(.*)$/;
-
-/** A block's `key: value` header and its body. The header ends at a `---`
- *  line, or without one at the first line that is not a field. */
-export function readBlock(source: string): { fields: Record<string, string>; body: string } {
-  const lines = source.split("\n");
-  const rule = lines.findIndex((line) => /^---[ \t]*$/.test(line));
-  const fields: Record<string, string> = {};
-  let at = 0;
-  for (; at < (rule < 0 ? lines.length : rule); at++) {
-    const field = FIELD.exec(lines[at].trim());
-    if (field) fields[field[1].toLowerCase()] = field[2].trim();
-    else if (rule < 0 && lines[at].trim()) break;
-  }
-  const body = lines.slice(rule < 0 ? at : rule + 1).join("\n").replace(/^\n+/, "").trimEnd();
-  return { fields, body };
-}
-
 const OPTION = /^[-*][ \t]+(.*\S)/;
 
 /** The list a question's body ends with, and the text above it. A list that
@@ -179,9 +181,6 @@ function splitOptions(body: string): { stem: string; options: string[] } {
   const tight = walk(false);
   return tight.options.length >= 2 ? tight : walk(true);
 }
-
-const oneOf = <T extends string>(all: readonly T[], value: string | undefined): T | undefined =>
-  all.find((v) => v === value?.toLowerCase());
 
 export function parseQuestion(source: string): QuestionBlock | null {
   const { fields, body } = readBlock(source);
@@ -225,6 +224,8 @@ export function parseWhy(source: string): WhyBlock | null {
 interface Answer {
   key: string;
   row: number;
+  /** Where its row sits among the rows. */
+  at: number;
   run: number | null;
   result: ResultBlock;
 }
@@ -324,6 +325,19 @@ function answerView(asked: Asked, { result }: Answer): CardView {
   return { question: asked.question, result: { verdict, pick, sure, thinking }, correct, why };
 }
 
+/** The check and practice questions graded from row `start`, each counted by
+ *  its latest verdict; a withdrawn one counts for nothing. */
+function countResults(all: Asked[], start: number) {
+  const counts = noCounts();
+  for (const { question, answers } of all) {
+    const last = answers[answers.length - 1];
+    if (!last || last.at < start || (question.kind !== "check" && question.kind !== "practice")) continue;
+    const { verdict } = last.result;
+    if (verdict !== "withdrawn" && !answers.some((a) => a.result.verdict === "withdrawn")) counts[verdict]++;
+  }
+  return counts;
+}
+
 /**
  * Reads the rows in order. A result, why block or answer message belongs to
  * the nearest question above it with its id. A question written again (twice
@@ -337,6 +351,8 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
   const rows = new Set<number>();
   const all: Asked[] = [];
   const byId = new Map<string, Asked>();
+  const follow = followSession();
+  const maps: { key: string; row: number; source: string }[] = [];
   let newest: Asked | null = null;
   const none = (key: string) => blocks.set(key, { draw: "none" });
 
@@ -349,6 +365,7 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
     }
     if (item.kind !== "assistant" || !mayHoldTutorBlock(item.content)) return;
     if (item.attempt_id != null && superseded.has(item.attempt_id)) return;
+    const reply: SessionReply = { at, run, sessions: [], maps: [] };
     tutorFences(item.content ?? "").forEach((fence, index) => {
       const key = blockKey(item.id, index);
       const unread = () => {
@@ -385,16 +402,36 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
         const replaced = asked.answers.filter((a) => asked.question.kind !== "practice" || (run != null && a.run === run));
         for (const a of replaced) none(a.key);
         const exact = { ...result, ...exactly(asked, run) };
-        asked.answers = [...asked.answers.filter((a) => !replaced.includes(a)), { key, row: item.id, run, result: exact }];
+        asked.answers = [...asked.answers.filter((a) => !replaced.includes(a)), { key, row: item.id, at, run, result: exact }];
       } else if (fence.name === "why") {
         const why = parseWhy(fence.source);
         const asked = why && byId.get(why.id);
         if (!why || !asked) return unread();
         asked.why = why.body;
         none(key);
+      } else if (fence.name === "session") {
+        const session = parseSession(fence.source);
+        if (!session) return unread();
+        reply.sessions.push(session);
+        none(key);
+      } else if (fence.name === "map") {
+        const map = parseMap(fence.source);
+        if (!map) return unread();
+        reply.maps.push({ key, map });
+        maps.push({ key, row: item.id, source: fence.source });
       } else unread();
     });
+    follow.read(reply);
   });
+
+  for (const { key, row, source } of maps) {
+    const map = follow.maps.get(key);
+    if (!map) none(key);
+    else {
+      blocks.set(key, { draw: "map", map, source });
+      rows.add(row);
+    }
+  }
 
   for (const asked of all) {
     const { question } = asked;
@@ -409,7 +446,15 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
     }
   }
   const last = newest as Asked | null;
-  return { blocks, rows, open: last && !finished(last) && !heard(last, runs) ? last.question : null };
+  const open = last && !finished(last) && !heard(last, runs) ? last.question : null;
+  const told = follow.latest();
+  // An open problem's target is not told, whatever the block said.
+  const session: TutorSession | null = told && {
+    ...told.session,
+    ...(open?.kind === "practice" && { target: null }),
+    counts: countResults(all, told.start),
+  };
+  return { blocks, rows, open, session };
 }
 
 /** `fold` with the block at `key` drawing nothing: what a surface that shows
