@@ -9,6 +9,7 @@ import {
   parseResult,
   stripTutorBlocks,
   tutorFences,
+  withoutCard,
   type CardView,
   type TutorFold,
 } from "@/lib/harness/tutorCards";
@@ -314,5 +315,106 @@ describe("the other readers of a reply", () => {
     const line = flattenPreview(text);
     expect(line).toContain("What comes to your mind?");
     expect(line).not.toMatch(/tutor-|verdict|id: q/);
+  });
+});
+
+function sent(id: number, content: string, run: number | null = id, kind: HarnessItem["kind"] = "user"): HarnessItem {
+  return { ...reply(id, content, run), kind };
+}
+
+const ran = (id: number, status: HarnessRun["status"]): HarnessRun => ({
+  id,
+  status,
+  delivery: "delivered",
+  answer_item_id: null,
+  started_ms: 0,
+  ended_ms: null,
+});
+
+describe("answer messages", () => {
+  const answered = 'Answer to q1: option 2, "It is 0"\nHow sure: 85\nExactly my words.';
+  const open = reply(1, say(ask("q1")));
+
+  test("the open question says where it was first asked and by which run", () => {
+    const fold = foldTutor([open, reply(3, say(ask("q1")), 3)]);
+    expect(fold.open).toMatchObject({ id: "q1", row: 3, key: "3:0", since: "1:0", run: 3 });
+  });
+
+  test("a graded card shows what was sent, over the tutor's copy", () => {
+    const fold = foldTutor([open, sent(2, answered, 2), reply(3, say(grade("q1", "incorrect", ["pick: 1", "sure: 70"], "Loose.")), 2)]);
+    expect(at(fold, 3).result).toEqual({ verdict: "incorrect", pick: 2, sure: 85, thinking: "Exactly my words." });
+  });
+
+  test("a result in another run keeps the tutor's reading", () => {
+    const fold = foldTutor([open, sent(2, answered, 2), sent(4, "and the answer is C", 4), reply(5, say(grade("q1", "correct", ["pick: 3"])), 4)]);
+    expect(at(fold, 5).result).toMatchObject({ pick: 3, thinking: "My reason." });
+  });
+
+  test("\"I don't know\" has no pick, and a hint overrides nothing", () => {
+    const unknown = foldTutor([open, sent(2, "Answer to q1: I don't know", 2), reply(3, say(grade("q1", "unknown", ["pick: 1", "correct: 3"], "")), 2)]);
+    expect(at(unknown, 3).result).toMatchObject({ pick: null, sure: null, thinking: "" });
+    const practice = reply(1, say(ask("q1", "practice")));
+    const hinted = foldTutor([practice, sent(2, "Answer to q1: hint", 2), reply(3, say(grade("q1", "incorrect", ["pick: 1"])), 2)]);
+    expect(at(hinted, 3).result).toMatchObject({ pick: 1, thinking: "My reason." });
+  });
+
+  test("a pick no option has is not taken", () => {
+    const fold = foldTutor([open, sent(2, 'Answer to q1: option 9, "x"', 2), reply(3, say(grade("q1", "incorrect")), 2)]);
+    expect(at(fold, 3).result?.pick).toBe(1);
+  });
+
+  test("pasted cards in the thinking show as code", () => {
+    const message = `${answered}\n\n<pasted_text>\nx = 1\n</pasted_text>`;
+    const fold = foldTutor([open, sent(2, message, 2), reply(3, say(grade("q1", "incorrect")), 2)]);
+    expect(at(fold, 3).result?.thinking).toBe("Exactly my words.\n\n````\nx = 1\n````");
+  });
+
+  test.each(["probe", "prediction", "check"])("a %s closes once its answer's run completes, keeping its card", (kind) => {
+    const items = [reply(1, say(ask("q1", kind))), sent(2, answered, 2), reply(3, "No block here.", 2)];
+    const done = foldTutor(items, { 2: ran(2, "completed") });
+    expect(done.open).toBeNull();
+    expect(at(done, 1).result).toBeNull();
+    for (const status of ["running", "interrupted", "failed"] as const) {
+      expect(foldTutor(items, { 2: ran(2, status) }).open?.id).toBe("q1");
+    }
+  });
+
+  test("a steered answer counts, a side question and a hint do not", () => {
+    const done = { 2: ran(2, "completed") };
+    expect(foldTutor([open, sent(2, "Answer to q1: I don't know", 2, "steer")], done).open).toBeNull();
+    expect(foldTutor([open, sent(2, "What does bounded mean?", 2)], done).open?.id).toBe("q1");
+    expect(foldTutor([open, sent(2, "Answer to q1: hint", 2)], done).open?.id).toBe("q1");
+    expect(foldTutor([open, sent(2, answered.replace("q1", "q9"), 2)], done).open?.id).toBe("q1");
+  });
+
+  test("a question written again after an answer is open again", () => {
+    const fold = foldTutor([open, sent(2, answered, 2), reply(3, say(ask("q1")), 2)], { 2: ran(2, "completed") });
+    expect(fold.open?.key).toBe("3:0");
+  });
+
+  test("a practice problem stays open through a completed wrong answer", () => {
+    const fold = foldTutor([reply(1, say(ask("q1", "practice"))), sent(2, answered, 2), reply(3, say(grade("q1", "incorrect")), 2)], {
+      2: ran(2, "completed"),
+    });
+    expect(fold.open?.id).toBe("q1");
+  });
+});
+
+describe("a card shown elsewhere", () => {
+  test("its block draws nothing, and its row goes when nothing else draws", () => {
+    const fold = foldTutor([reply(1, say(ask("q1")))]);
+    const without = withoutCard(fold, "1:0");
+    expect(draws(without, 1)).toBe("none");
+    expect(without.rows.has(1)).toBe(false);
+    expect(without.open?.id).toBe("q1");
+    expect(draws(fold, 1)).toBe("card");
+  });
+
+  test("a row with another card keeps it", () => {
+    const fold = foldTutor([reply(1, say(ask("q1"))), reply(2, say(grade("q1", "correct"), ask("q2")))]);
+    const without = withoutCard(fold, fold.open!.key);
+    expect(without.rows.has(2)).toBe(true);
+    expect(draws(without, 2, 0)).toBe("card");
+    expect(draws(without, 2, 1)).toBe("none");
   });
 });

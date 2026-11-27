@@ -234,7 +234,7 @@ child's chat, never on the card.
 `QuestionCard` (`app/src/components/harness/tutor/`) is a hairline-bordered
 rounded card in the reply: the kind's name and the verdict's chip, the question
 as compact markdown, the options as inert lettered rows (`OptionContent`,
-reusable where options are picked), then How sure, "Your thinking" and Why, the
+shared with the answer panel), then How sure, "Your thinking" and Why, the
 last two closed until pressed. What the blocks mean is in
 [harness.md](./harness.md#tutor-questions-are-cards).
 
@@ -249,6 +249,16 @@ The right option has a tick on a `success` tint and a wrong pick a cross on the
 verdict's tint; the other options of a graded card are muted. The How sure bar
 takes the chip's colour, and a prediction has none. A locked Why has a lock and
 opens a popover saying when it unlocks, not a tooltip, so a click reaches it.
+
+The open question docks on the Chat page's composer instead (`AnswerPanel`),
+in the composer frame's tray above any request tray: the kind's name and an
+`xs` Open or Hide; the question and its options in a box capped at
+`min(36vh, 22rem)` that scrolls and fades; options as buttons, the picked one
+with a brand border and tint; How sure as a `Slider` in steps of 5, faded and
+reading "Not set" until touched; then "I don't know" (dashed) or Hint and Show
+solution as `xs` outline buttons, and on the right one muted line saying why
+nothing can be sent. An answer message in the thread is its bubble under small
+bordered tags (`AnswerTags`): "Answer B", "70% sure".
 
 ## One colour, two fonts, and a floating card
 

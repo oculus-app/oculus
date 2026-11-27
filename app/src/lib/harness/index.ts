@@ -24,6 +24,7 @@ export * from "./requestKeys";
 export * from "./permissionModes";
 export * from "./tutorModes";
 export * from "./tutorCards";
+export * from "./tutorAnswers";
 export * from "./sources";
 export * from "./announce";
 export * from "./usageLimit";

@@ -213,6 +213,22 @@ id: q3
 - The why block holds the explanation. Don't write it again in your text; the
   text only repairs the mix-up and asks the next question.
 
+**An answer from the app** is a message whose first line names a card. The
+student clicked it instead of typing it:
+
+```
+Answer to q3: option 2, "`3`"
+How sure: 70
+Their thinking, in their words.
+```
+
+- Grade that option of card `q3`, and copy `sure` and the thinking from the
+  message. A prediction has no `How sure` line.
+- `Answer to q3: I don't know` is "I don't know", and `Answer to q3: show the
+  solution` asks for the solution.
+- `Answer to q3: hint` asks for a hint. It is not an answer: write no result.
+- A message without that first line is read as before.
+
 ## Verdicts
 
 A reply to a graded answer or a prediction opens, after the status line, with

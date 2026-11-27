@@ -1,11 +1,13 @@
 /**
  * The tutor's question cards. In a Learn or Practice chat the tutor writes
  * `~~~tutor-*` blocks in its replies; the cards are built by reading a
- * thread's reply rows in order, so nothing is stored and a rewind takes a
- * card away with its rows. Pure, so anything holding the rows can ask.
- * docs/harness.md, "Tutor questions are cards".
+ * thread's rows in order, the student's answer messages with them, so nothing
+ * is stored and a rewind takes a card away with its rows. Pure, so anything
+ * holding the rows can ask. docs/harness.md, "Tutor questions are cards".
  */
 import { scanMarkdownFences } from "@/lib/markdown/fences";
+import { splitPastedText } from "./attachments";
+import { parseAnswer, type AnswerMessage } from "./tutorAnswers";
 import type { HarnessItem, HarnessRun } from "./types";
 
 const KINDS = ["probe", "prediction", "check", "practice"] as const;
@@ -49,10 +51,14 @@ export interface WhyBlock {
 }
 
 /** A question and the block that last wrote it. Ids can be reused, so `key`,
- *  not `id`, says which question this is. */
+ *  not `id`, says which block this is, and `since`, its first block's key,
+ *  which question, however often it is written again. */
 export interface TutorQuestion extends QuestionBlock {
   key: string;
   row: number;
+  since: string;
+  /** The run whose reply wrote that block. */
+  run: number | null;
 }
 
 export type CardWhy = { state: "open"; body: string } | { state: "locked"; until: "probe" | "practice" } | null;
@@ -75,7 +81,8 @@ export interface TutorFold {
   blocks: ReadonlyMap<string, Drawn>;
   /** The rows with at least one block that draws something. */
   rows: ReadonlySet<number>;
-  /** The question waiting for an answer: the newest one, while unfinished. */
+  /** The question waiting for an answer: the newest one, while unfinished
+   *  and, outside Practice, not answered by a message whose run completed. */
   open: TutorQuestion | null;
 }
 
@@ -222,10 +229,20 @@ interface Answer {
   result: ResultBlock;
 }
 
+/** An answer message the student sent to a question: its place among the
+ *  rows and the run it started. */
+interface Sent {
+  answer: AnswerMessage;
+  at: number;
+  run: number | null;
+}
+
 interface Asked {
   question: TutorQuestion;
-  run: number | null;
+  /** Where its latest block sits among the rows. */
+  at: number;
   answers: Answer[];
+  sent: Sent[];
   why: string | null;
 }
 
@@ -239,6 +256,39 @@ const settles = ({ verdict, solved }: ResultBlock) =>
 function finished(asked: Asked): boolean {
   if (asked.question.kind !== "practice") return asked.answers.length > 0;
   return asked.answers.some(({ result }) => settles(result) || result.verdict === "withdrawn");
+}
+
+/** A Learn question is answered once a run for a pick or "I don't know"
+ *  completes, so a result the tutor forgot never asks it twice. An answer
+ *  from before the question was written again does not count. */
+function heard(asked: Asked, runs: Record<number, HarnessRun>): boolean {
+  if (asked.question.kind === "practice") return false;
+  return asked.sent.some(
+    ({ answer, at, run }) =>
+      at > asked.at &&
+      (answer.said.kind === "option" || answer.said.kind === "unknown") &&
+      run != null &&
+      runs[run]?.status === "completed",
+  );
+}
+
+const FENCE = "````";
+
+/** What a graded card takes from the answer message its result replies to,
+ *  over the tutor's copy: null where the message says nothing exact. */
+function exactly(
+  asked: Asked,
+  run: number | null,
+): Pick<ResultBlock, "pick" | "sure" | "thinking"> | null {
+  if (run == null) return null;
+  const answer = asked.sent.filter((s) => s.run === run && s.answer.said.kind !== "hint").pop()?.answer;
+  if (!answer) return null;
+  const pick = answer.said.kind === "option" ? answer.said.pick : null;
+  if ((pick ?? 0) > asked.question.options.length) return null;
+  // Pasted cards show as code blocks, so their lines survive.
+  const { text, pasted } = splitPastedText(answer.thinking);
+  const thinking = [text, ...pasted.map((p) => `${FENCE}\n${p}\n${FENCE}`)].filter(Boolean).join("\n\n");
+  return { pick, sure: answer.sure, thinking };
 }
 
 const sameQuestion = (a: QuestionBlock, b: QuestionBlock) =>
@@ -275,14 +325,13 @@ function answerView(asked: Asked, { result }: Answer): CardView {
 }
 
 /**
- * Reads the replies in order. A result or why block belongs to the nearest
- * question above it with its id. A question written again (twice around a tool
- * call, or shown again while open) moves to its latest block, and so does a
- * rewritten result.
+ * Reads the rows in order. A result, why block or answer message belongs to
+ * the nearest question above it with its id. A question written again (twice
+ * around a tool call, or shown again while open) moves to its latest block,
+ * and so does a rewritten result.
  */
 export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun> = {}): TutorFold {
-  const replies = items.filter((i) => i.kind === "assistant" && mayHoldTutorBlock(i.content));
-  if (!replies.length) return EMPTY_TUTOR_FOLD;
+  if (!items.some((i) => i.kind === "assistant" && mayHoldTutorBlock(i.content))) return EMPTY_TUTOR_FOLD;
   const superseded = supersededAttempts(items, runs);
   const blocks = new Map<string, Drawn>();
   const rows = new Set<number>();
@@ -291,9 +340,15 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
   let newest: Asked | null = null;
   const none = (key: string) => blocks.set(key, { draw: "none" });
 
-  for (const item of replies) {
-    if (item.attempt_id != null && superseded.has(item.attempt_id)) continue;
+  items.forEach((item, at) => {
     const run = item.run_id ?? null;
+    if (item.kind === "user" || item.kind === "steer") {
+      const answer = parseAnswer(item.content);
+      if (answer) byId.get(answer.id)?.sent.push({ answer, at, run });
+      return;
+    }
+    if (item.kind !== "assistant" || !mayHoldTutorBlock(item.content)) return;
+    if (item.attempt_id != null && superseded.has(item.attempt_id)) return;
     tutorFences(item.content ?? "").forEach((fence, index) => {
       const key = blockKey(item.id, index);
       const unread = () => {
@@ -304,20 +359,20 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
       if (fence.name === "question") {
         const block = parseQuestion(fence.source);
         if (!block) return unread();
-        const question = { ...block, key, row: item.id };
+        const question = { ...block, key, row: item.id, since: key, run };
         const before = byId.get(block.id);
-        const sameRun = run != null && before?.run === run;
+        const sameRun = run != null && before?.question.run === run;
         const again =
           !!before &&
           ((sameRun && sameQuestion(before.question, block)) ||
             (!finished(before) && (sameRun || sameQuestion(before.question, block))));
         if (before && again) {
           none(before.question.key);
-          before.question = question;
-          before.run = run;
+          before.question = { ...question, since: before.question.since };
+          before.at = at;
           newest = before;
         } else {
-          newest = { question, run, answers: [], why: null };
+          newest = { question, at, answers: [], sent: [], why: null };
           all.push(newest);
           byId.set(block.id, newest);
         }
@@ -329,7 +384,8 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
         // Each practice reply is an attempt of its own; anything else has one result.
         const replaced = asked.answers.filter((a) => asked.question.kind !== "practice" || (run != null && a.run === run));
         for (const a of replaced) none(a.key);
-        asked.answers = [...asked.answers.filter((a) => !replaced.includes(a)), { key, row: item.id, run, result }];
+        const exact = { ...result, ...exactly(asked, run) };
+        asked.answers = [...asked.answers.filter((a) => !replaced.includes(a)), { key, row: item.id, run, result: exact }];
       } else if (fence.name === "why") {
         const why = parseWhy(fence.source);
         const asked = why && byId.get(why.id);
@@ -338,7 +394,7 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
         none(key);
       } else unread();
     });
-  }
+  });
 
   for (const asked of all) {
     const { question } = asked;
@@ -353,5 +409,16 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
     }
   }
   const last = newest as Asked | null;
-  return { blocks, rows, open: last && !finished(last) ? last.question : null };
+  return { blocks, rows, open: last && !finished(last) && !heard(last, runs) ? last.question : null };
+}
+
+/** `fold` with the block at `key` drawing nothing: what a surface that shows
+ *  that question elsewhere gives its replies. */
+export function withoutCard(fold: TutorFold, key: string): TutorFold {
+  if (fold.blocks.get(key)?.draw !== "card") return fold;
+  const blocks = new Map(fold.blocks).set(key, { draw: "none" });
+  const row = Number(key.slice(0, key.lastIndexOf(":")));
+  const drawsMore = [...blocks].some(([k, drawn]) => drawn.draw !== "none" && k.startsWith(`${row}:`));
+  const rows = drawsMore ? fold.rows : new Set([...fold.rows].filter((r) => r !== row));
+  return { ...fold, blocks, rows };
 }

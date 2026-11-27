@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import { copyAsMarkdown, dragAsMarkdown } from "@/lib/markdown/selection";
-import { closedTutorBlocks, foldTutor, waitingQuestions, waitingRequests, type HarnessItem, type Provider } from "@/lib/harness";
+import { waitingQuestions, waitingRequests, withoutCard, type HarnessItem, type Provider } from "@/lib/harness";
 import { useSignInStatus } from "@/hooks/agents/useSignInStatus";
 import { ANCHOR_ROW } from "@/hooks/ui/useStickToBottom";
 import { EXPANDABLE } from "@/lib/ui/expandable";
@@ -24,6 +24,7 @@ import { useThreadViewed } from "@/hooks/agents/useThreadViewed";
 import { useThreadVideoSlug } from "@/hooks/studio/useThreadVideo";
 import { ChatSaveScope } from "../save/ChatSaveScope";
 import { TutorCards } from "@/components/harness/tutor/context";
+import { useDockedQuestion, useThreadTutor } from "@/components/harness/tutor/useThreadTutor";
 
 /** A committed row: an anchor for `useStickToBottom`, with off-screen layout
  *  skipped by `useRowVisibility`. Padding on all edges preserves focus rings. */
@@ -53,12 +54,16 @@ export const Timeline = memo(function Timeline({
   questions,
   pending,
   videoCard = false,
+  docked = false,
 }: {
   items: HarnessItem[];
   threadId: number | null;
   running: boolean;
   /** Draw the thread's Studio video as a card among its rows. */
   videoCard?: boolean;
+  /** The composer below docks the tutor's open question (`AnswerPanel`), so
+   *  the replies leave its card out. */
+  docked?: boolean;
   /** Stable for the life of the page — see `Item`. */
   questions?: QuestionActions;
   pending?: PendingActions;
@@ -94,13 +99,11 @@ export const Timeline = memo(function Timeline({
   // Flips twice a thought, not per token.
   const thinking = useHarnessStore((s) => threadId != null && !!s.live[threadId]?.thinking);
   const videoSlug = useThreadVideoSlug(videoCard ? threadId : null);
-  // Changes only as a tutor block of the streaming reply closes.
-  const closedBlocks = useHarnessStore((s) =>
-    threadId == null ? "" : closedTutorBlocks(s.live[threadId]?.streaming ?? ""),
-  );
+  const cards = useThreadTutor(threadId, items);
+  const dockedQuestion = useDockedQuestion(docked ? threadId : null, cards);
   const tutor = useMemo(
-    () => foldTutor(streamRow && closedBlocks ? [...items, { ...streamRow.item, content: closedBlocks }] : items, runs),
-    [items, streamRow, closedBlocks, runs],
+    () => (dockedQuestion ? withoutCard(cards, dockedQuestion.key) : cards),
+    [cards, dockedQuestion],
   );
   const rows = useMemo(
     () => buildRows(items, running, { runs, streaming, thinking, tutor, ...(videoSlug !== undefined && { video: { slug: videoSlug } }) }),

@@ -21,6 +21,8 @@ import { useRequestTray } from "@/components/harness/composer/requestTray/useReq
 import { QuestionPanel } from "@/components/harness/composer/QuestionPanel";
 import { QuestionEditor } from "@/components/harness/composer/QuestionEditor";
 import { useQuestionComposer } from "@/components/harness/composer/useQuestionComposer";
+import { useTutorAnswer } from "@/components/harness/composer/useTutorAnswer";
+import { AnswerPanel } from "@/components/harness/tutor/AnswerPanel";
 import { PermissionModeControl } from "@/components/harness/composer/PermissionModeControl";
 import { TutorModeControl } from "@/components/harness/composer/TutorModeControl";
 import { SourcesControl } from "@/components/harness/composer/sources/SourcesControl";
@@ -35,6 +37,7 @@ import {
   defaultSelection,
   enterKey,
   modClick,
+  parseAnswer,
   type DeliveryMode,
   providerLabel,
   type Provider,
@@ -43,6 +46,7 @@ import {
 } from "@/lib/harness";
 import { useProviderModels } from "@/hooks/agents/useProviderModels";
 import { useAttachments } from "@/hooks/agents/useAttachments";
+import { stripAttachmentRefs } from "@/lib/harness/attachments";
 import { AttachmentStrip } from "@/components/harness/attachments/AttachmentStrip";
 import { useDraftStore } from "@/stores/chat/draftStore";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
@@ -54,6 +58,8 @@ import { isMac } from "@/lib/platform";
 
 /** The empty box's hint, naming its two menus. */
 export const COMPOSER_PLACEHOLDER = "Ask anything. @ files, / skills";
+/** The hint while a tutor's question is docked: the box takes the thinking. */
+export const ANSWER_PLACEHOLDER = "What comes to your mind?";
 
 /**
  * The chat box: text, then model picker / usage / send+stop. Enter sends,
@@ -64,7 +70,8 @@ export const COMPOSER_PLACEHOLDER = "Ask anything. @ files, / skills";
  * empty the main button resumes it. A rewind hands its question back as
  * `restore`. A waiting question or approval is a tray on top of the box in
  * its frame (`ComposerFrame`); an empty box's Enter and Escape answer an
- * approval (`useRequestTray`).
+ * approval (`useRequestTray`). A tutor's open question docks above them
+ * (`AnswerPanel`): with an option picked, Send answers it with the box's words.
  * Scope is chosen above the box, only while the thread is new; a new Chat
  * thread chooses it in `NewThreadDialog` and, while it has none,
  * the box is `unscoped`: it keeps collecting but will not send. `@` mentions
@@ -139,6 +146,7 @@ export function Composer({
   skillPills = false,
   tutorControl = false,
   sourcesControl = false,
+  tutorDock = false,
 }: {
   ref?: Ref<ComposerHandle>;
   /** Whose draft this box shows (`draftKey` in `stores/chat/draftStore.ts`). */
@@ -171,8 +179,9 @@ export function Composer({
   onProvider: (p: Provider) => void;
   onModel: (m: string | null) => void;
   onReasoning: (level: string | null) => void;
-  /** `mode`: how the message enters a running turn; none on an idle chat. */
-  onSend: (text: string, mode?: DeliveryMode, extra?: SendOptions) => void;
+  /** `mode`: how the message enters a running turn; none on an idle chat. A
+   *  returned string is why the send was refused. */
+  onSend: (text: string, mode?: DeliveryMode, extra?: SendOptions) => unknown;
   /** Stop the run the box showed (null: a turn the CLI started itself). */
   onStop: (runId: number | null) => Promise<void> | void;
   /** Lift the hold on the open thread's queue; without it the box never
@@ -202,6 +211,8 @@ export function Composer({
   tutorControl?: boolean;
   /** Offer the chat's study sources there too (Chat page only). */
   sourcesControl?: boolean;
+  /** Dock the tutor's open question on the box (Chat page only). */
+  tutorDock?: boolean;
 }) {
   /** The serialized message (chips as paths); emptiness checks read this. */
   const text = useDraftStore((s) => s.drafts[draftKey] ?? "");
@@ -254,7 +265,18 @@ export function Composer({
   takeBackRef.current = att.takeBack;
   useEffect(() => {
     if (!restore) return;
-    const rest = takeBackRef.current(restore.text);
+    // An answer goes back into the panel; only its thinking into the box.
+    const answer = tutorDock ? parseAnswer(restore.text) : null;
+    if (answer?.said.kind === "option") {
+      useDraftStore.getState().setTutorPick(draftKey, {
+        id: answer.id,
+        question: null,
+        pick: answer.said.pick,
+        sure: answer.sure,
+        open: true,
+      });
+    }
+    const rest = takeBackRef.current(answer ? answer.thinking : restore.text);
     if (rest) ref.current?.prepend(rest);
     onRestored?.();
   }, [restore, onRestored]);
@@ -289,6 +311,16 @@ export function Composer({
   const asked = useQuestionComposer(threadId, draftKey);
   const question = tray ? null : asked;
   const frameRef = useRef<HTMLDivElement>(null);
+  const tutor = useTutorAnswer({
+    enabled: tutorDock,
+    threadId,
+    draftKey,
+    running,
+    held: tray ? "approval" : question ? "question" : null,
+    // A picture or a file alone is not thinking.
+    thought: att.texts.length > 0 || stripAttachmentRefs(text).trim().length > 0,
+    onSend: (message, extra) => onSend(message, undefined, extra),
+  });
 
   const ready = text.trim().length > 0 || att.items.length > 0 || att.texts.length > 0;
   const mode = useSendMode({ threadId, running, text });
@@ -308,7 +340,8 @@ export function Composer({
    *  kept as is. */
   const send = async (flip: boolean) => {
     if (unscoped) return onChooseScope?.();
-    if (dictation.busy || sending.current) return;
+    // Enter passes the button's state by: a half-made answer is never sent.
+    if (dictation.busy || sending.current || tutor?.needs) return;
     sending.current = true;
     try {
     const skills = ref.current?.pickedSkills() ?? [];
@@ -320,6 +353,7 @@ export function Composer({
     notePickedSkills(message, skills);
     ref.current?.clear();
     mentions.close();
+    if (tutor?.answering) return tutor.answer(message, { ...extra, skills });
     // Rust re-checks the mode against the turn as it is when the send lands.
     onSend(message, mode.modeFor(flip), { ...extra, skills });
     } finally { sending.current = false; }
@@ -381,7 +415,9 @@ export function Composer({
           ? busyPlaceholder({ approval: asking ? (tray?.request.provider ?? provider) : null, plain: mode.plain, steer: mode.steer })
           : unscoped
             ? UNSCOPED_PLACEHOLDER
-            : (placeholder ?? COMPOSER_PLACEHOLDER)
+            : tutor
+              ? ANSWER_PLACEHOLDER
+              : (placeholder ?? COMPOSER_PLACEHOLDER)
       }
     />
   );
@@ -389,17 +425,32 @@ export function Composer({
     <SendControls
       large={compact}
       stop={controls.stop}
-      send={question ? { kind: "send", label: question.primaryLabel, disabled: !question.ready || question.busy } : controls.send}
+      send={
+        question
+          ? { kind: "send", label: question.primaryLabel, disabled: !question.ready || question.busy }
+          : tutor?.answering
+            ? { kind: "send", label: "Send answer", disabled: !!tutor.needs || (controls.send?.disabled ?? true) }
+            : controls.send
+      }
       onStop={controls.stopNow}
       onSend={question ? question.primary : (e) => void send(modClick(e, isMac))}
       onResume={controls.resumeNow}
     />
   );
-  const trayNode = question ? (
+  const requestNode = question ? (
     <QuestionPanel flow={question} onOther={() => focusTextBox(frameRef.current)} />
   ) : tray ? (
     <RequestTray tray={tray} />
   ) : null;
+  // The tutor's question stays above a request's tray, read-only meanwhile.
+  const trayNode = tutor ? (
+    <>
+      <AnswerPanel flow={tutor} />
+      {requestNode && <div className="border-t border-border">{requestNode}</div>}
+    </>
+  ) : (
+    requestNode
+  );
   const frame = {
     ref: frameRef,
     dropping: att.dropping && !dropRef,

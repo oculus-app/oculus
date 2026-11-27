@@ -5,6 +5,7 @@ import type { PastedText } from "@/lib/harness/attachments";
 import { stripControlChars } from "@/lib/harness/controlChars";
 import { isChatScope, liveScope, type ChatScope } from "@/lib/harness/scope";
 import { isChatSources, NO_SOURCES } from "@/lib/harness/sources";
+import type { TutorPick } from "@/lib/harness/tutorAnswers";
 import type { ChatSources, TutorMode } from "@/lib/harness/types";
 
 /** One string per composer: an empty box is no entry. */
@@ -22,6 +23,9 @@ type TutorModes = Record<string, TutorMode>;
 /** A new thread's study sources, per composer: nothing picked is no entry. */
 type Sources = Record<string, ChatSources>;
 
+/** The unsent answer to a tutor's open question, per composer. */
+type TutorPicks = Record<string, TutorPick>;
+
 /** Pictures attached to a draft, as `./attachments/…` paths: the shelf of
  *  thumbnails. A PDF or text file is only its chip, so it is never here. */
 type Shelves = Record<string, string[]>;
@@ -36,6 +40,7 @@ const SHELVES_KEY = "oculus.chatShelves";
 const NEW_CHATS_KEY = "oculus.chatNewChats";
 const TUTOR_MODES_KEY = "oculus.chatTutorModes";
 const SOURCES_KEY = "oculus.chatSources";
+const TUTOR_PICKS_KEY = "oculus.chatTutorPicks";
 /** The single new-chat draft key from before each new chat had an id. */
 const LEGACY_NEW = "new:chat";
 
@@ -110,6 +115,21 @@ export const storedTutorModes = (): TutorModes => read(TUTOR_MODES_KEY, isTutori
 /** The study sources as storage holds them: what a launch reads. */
 export const storedSources = (): Sources => read(SOURCES_KEY, isChatSources);
 
+const isTutorPick = (v: unknown): v is TutorPick => {
+  if (v == null || typeof v !== "object") return false;
+  const p = v as TutorPick;
+  return (
+    typeof p.id === "string" &&
+    (p.question === null || typeof p.question === "string") &&
+    (p.pick === null || isNumber(p.pick)) &&
+    (p.sure === null || isNumber(p.sure)) &&
+    (p.open === null || typeof p.open === "boolean")
+  );
+};
+
+/** The unsent answers as storage holds them: what a launch reads. */
+export const storedTutorPicks = (): TutorPicks => read(TUTOR_PICKS_KEY, isTutorPick);
+
 /** A new chat's id: short, sortable enough, and safe in a query string. */
 function newId(): string {
   return Date.now().toString(36) + Math.floor(Math.random() * 36 ** 4).toString(36).padStart(4, "0");
@@ -143,7 +163,16 @@ function initial() {
     write(SHELVES_KEY, shelves);
     write(NEW_CHATS_KEY, newChats);
   }
-  return { drafts, pastes, scopes, shelves, newChats, tutorModes: storedTutorModes(), sources: storedSources() };
+  return {
+    drafts,
+    pastes,
+    scopes,
+    shelves,
+    newChats,
+    tutorModes: storedTutorModes(),
+    sources: storedSources(),
+    tutorPicks: storedTutorPicks(),
+  };
 }
 
 interface DraftState {
@@ -154,6 +183,7 @@ interface DraftState {
   newChats: NewChats;
   tutorModes: TutorModes;
   sources: Sources;
+  tutorPicks: TutorPicks;
   /** A fresh new chat, returning its id. New chats holding nothing are
    *  dropped first, so leaving an empty one behind leaves no row. */
   openNewChat: () => string;
@@ -177,6 +207,7 @@ interface DraftState {
   setTutorMode: (key: string, mode: TutorMode) => void;
   /** The study sources a new thread's composer will start its chat with. */
   setSources: (key: string, sources: ChatSources) => void;
+  setTutorPick: (key: string, pick: TutorPick) => void;
 }
 
 /**
@@ -287,6 +318,11 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     else next[key] = sources;
     write(SOURCES_KEY, next);
     set({ sources: next });
+  },
+  setTutorPick: (key, pick) => {
+    const next = { ...get().tutorPicks, [key]: pick };
+    write(TUTOR_PICKS_KEY, next);
+    set({ tutorPicks: next });
   },
 }));
 

@@ -2,17 +2,11 @@ import { useState, type ReactNode } from "react";
 import { CaretRight, LockSimple } from "@phosphor-icons/react";
 import { CompactMd } from "@/components/markdown/MdComponents";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { CardView, CardWhy, QuestionKind, Verdict } from "@/lib/harness/tutorCards";
+import type { CardView, CardWhy, Verdict } from "@/lib/harness/tutorCards";
 import { cn } from "@/lib/utils";
 import { TutorRow } from "./context";
 import { OptionContent, type OptionMark } from "./OptionContent";
-
-const KIND: Record<QuestionKind, string> = {
-  probe: "Probe",
-  prediction: "Prediction",
-  check: "Check",
-  practice: "Practice",
-};
+import { QUESTION_KIND } from "./kinds";
 
 type Tone = "good" | "bad" | "caution" | "plain";
 
@@ -53,8 +47,8 @@ const LOCKED: Record<"probe" | "practice", string> = {
 const FOOT =
   "flex w-fit cursor-pointer items-center gap-1 rounded-md text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/25";
 
-/** A tutor's multiple choice question: open, or one graded answer to it. The
- *  student answers in the message box; nothing here sends. */
+/** A tutor's multiple choice question: open, or one graded answer to it.
+ *  Nothing here sends: the message box and the answer panel do. */
 export function QuestionCard({ card }: { card: CardView }) {
   const { question, result, correct, why } = card;
   const verdict = result && VERDICT[result.verdict];
@@ -75,11 +69,11 @@ export function QuestionCard({ card }: { card: CardView }) {
     <TutorRow.Provider value={null}>
       <div
         role="group"
-        aria-label={`${KIND[question.kind]} question`}
+        aria-label={`${QUESTION_KIND[question.kind]} question`}
         className="my-3 flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5"
       >
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold text-muted-foreground">{KIND[question.kind]}</span>
+          <span className="text-[11px] font-semibold text-muted-foreground">{QUESTION_KIND[question.kind]}</span>
           {verdict && (
             <span className={cn("rounded-full px-2 py-px text-[10.5px] font-semibold leading-4", CHIP[tone])}>
               {verdict.label}

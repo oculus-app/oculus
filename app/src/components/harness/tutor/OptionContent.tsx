@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
  *  a prediction, which never counts). */
 export type OptionMark = "right" | "wrong" | "miss";
 
-const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+export const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 /** One option's insides: its letter, its text and its mark. The box around it
  *  is the caller's. */

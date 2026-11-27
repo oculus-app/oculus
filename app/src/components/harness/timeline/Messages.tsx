@@ -8,7 +8,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { fmtClock, sqliteUtcToMs } from "@/lib/format/format";
-import { answerModel, briefFrom, mayHoldTutorBlock, messageAt, questionProvider, unpromptedAfter, type HarnessItem, type Provider } from "@/lib/harness";
+import { answerModel, briefFrom, mayHoldTutorBlock, messageAt, parseAnswer, questionProvider, unpromptedAfter, type HarnessItem, type Provider } from "@/lib/harness";
 import { useCapabilities } from "@/hooks/agents/useCapabilities";
 import { ProviderMark } from "@/components/icons/ProviderMark";
 import { useModelName } from "./ModelNames";
@@ -58,6 +58,7 @@ export const User = memo(function User({
     <QuestionBubble
       msgId={item.id}
       text={text}
+      answer={parseAnswer(text)}
       when={fmtClock(sqliteUtcToMs(item.created_at))}
       at={messageAt(item)}
       onSubmit={edit ? (next) => edit(item.id, next) : undefined}

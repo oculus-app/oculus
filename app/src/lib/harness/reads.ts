@@ -1,7 +1,7 @@
 import { getDb, getSetting } from "@/lib/db";
 import { splitLibraryPaths } from "@/lib/files/libraryPaths";
 import type { Provider } from "./providers";
-import type { HarnessThread, RateWindow } from "./types";
+import type { HarnessThread, RateWindow, TutorMode } from "./types";
 import { stripTutorBlocks } from "./tutorCards";
 
 /** A thread's `settled_at`: when its latest run ended. Only a run that ran
@@ -149,6 +149,22 @@ async function readLines(sql: string, ids: number[]): Promise<Map<number, string
     if (text) out.set(r.thread_id, text);
   }
   return out;
+}
+
+/** The tutor mode a run's prompt carried; null for a run that recorded none,
+ *  or one that cannot be read. */
+export async function getRunTutorMode(runId: number): Promise<TutorMode | null> {
+  try {
+    const db = await getDb();
+    const rows = await db.select<{ tutor_mode: TutorMode | null }[]>(
+      "SELECT tutor_mode FROM harness_runs WHERE id = $1",
+      [runId],
+    );
+    return rows[0]?.tutor_mode ?? null;
+  } catch (e) {
+    console.error("could not read a run's tutor mode", e);
+    return null;
+  }
 }
 
 /** Each thread's newest message, either side's, as one line (`flattenPreview`);

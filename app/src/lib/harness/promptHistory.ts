@@ -1,4 +1,5 @@
 import { splitAttachments, splitPastedText, stripAttachmentRefs } from "./attachments";
+import { parseAnswer } from "./tutorAnswers";
 
 /**
  * Recalling earlier messages into an empty composer with ArrowUp and
@@ -22,9 +23,10 @@ export interface PromptHistoryPosition {
 /** A sent message as the box would take it back: its pasted blocks, its
  *  line of picture paths and every attachment chip in its sentence are
  *  dropped (they were cards, thumbnails and files, not words, as T3 strips
- *  its references), library mentions and skills stay. */
+ *  its references), library mentions and skills stay. An answer to a tutor's
+ *  question gives its thinking alone. */
 export function recallablePrompt(message: string): string {
-  const { text: unpictured } = splitAttachments(message);
+  const { text: unpictured } = splitAttachments(parseAnswer(message)?.thinking ?? message);
   return stripAttachmentRefs(splitPastedText(unpictured).text).trim();
 }
 

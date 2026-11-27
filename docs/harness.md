@@ -58,6 +58,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
 | Tutor mode: the saved mode, the lines it puts before a prompt, the composer's control and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeControl.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
 | Tutor question cards: the blocks a reply carries, the fold that reads them over a thread's rows, and the card | `app/src/lib/harness/tutorCards.ts`, `app/src/components/harness/tutor/`, `app/src/lib/markdown/fences.ts`, `app/src-tauri/templates/skills/oculus-tutor/` |
+| The tutor's answer panel: the answer message, the panel's rules, its flow and the unsent pick | `app/src/lib/harness/tutorAnswers.ts`, `app/src/components/harness/tutor/AnswerPanel.tsx`, `app/src/components/harness/tutor/useThreadTutor.ts`, `app/src/components/harness/composer/useTutorAnswer.ts`, `app/src/stores/chat/draftStore.ts` |
 | Study sources: the saved setting and list, the prompt section, and the composer's control and picker | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
@@ -3506,7 +3507,9 @@ Every new chat starts in Chat.
 
 The tutor asks a multiple choice question by writing it in its reply, and the
 app draws it as a card (`QuestionCard`). The student answers by typing in the
-message box; nothing on a card sends. Other question types are plain text.
+message box, or on the Chat page through
+[the answer panel](#the-answer-panel); nothing on a card sends. Other question
+types are plain text.
 
 A card is built from three fenced blocks, opened and closed with tildes so a
 code sample inside can use backticks. The skill (`oculus-tutor`, "Cards") is
@@ -3524,9 +3527,10 @@ markdown body. They are not JSON, since a LaTeX backslash breaks a JSON string.
 question block holds no answer key. Fields the app does not know are ignored.
 
 **The cards are read from the rows**, not stored: `foldTutor`
-(`app/src/lib/harness/tutorCards.ts`) reads the thread's replies in order, so a
-rewind or a deleted chat takes its cards with it, and no table or migration
-holds them. It is pure, for anything else that holds the rows.
+(`app/src/lib/harness/tutorCards.ts`) reads the thread's replies and the
+student's [answer messages](#the-answer-panel) in order, so a rewind or a
+deleted chat takes its cards with it, and no table or migration holds them. It
+is pure, for anything else that holds the rows.
 
 - **A result or why block belongs to the nearest question above it with its
   id.** An id used again for a different question starts a new card and leaves
@@ -3540,9 +3544,13 @@ holds them. It is pure, for anything else that holds the rows.
   for each reply that grades it; other kinds have one result.
 - **A question is finished** by its first result, except in Practice, where it
   takes a `correct`, `shown` or `withdrawn` verdict, or a `partly` one with
-  `solved: yes`. The newest question, while
-  unfinished, is the open one (`TutorFold.open`); an older unfinished one keeps
-  its card.
+  `solved: yes`. The newest question, while unfinished, is the open one
+  (`TutorFold.open`); an older unfinished one keeps its card.
+- **Outside Practice an answer also closes it**: once the run for an answer
+  message with an option or "I don't know" completes, the question is no longer
+  open, so a result the tutor forgot never asks it twice. Its card stays. A
+  stopped or failed run leaves it open, and so does a question written again
+  after the answer.
 - **Why** is the tutor's explanation, closed until opened. A probe's is locked
   until the tutor sends it, and a Practice problem's until it is solved or
   shown, even if a why block arrived early. `solved` counts on a `partly`
@@ -3553,7 +3561,10 @@ holds them. It is pure, for anything else that holds the rows.
   said; once it is solved or shown, every attempt's card does. A withdrawn
   question marks nothing.
 - **A superseded attempt's replies are not read** (a restart steer replaced
-  them), and neither are the student's messages.
+  them). Of the student's messages only answer messages are.
+- **A graded card shows what the student sent.** A result in the run of an
+  answer message takes its pick, How sure and thinking from the message, over
+  the tutor's copy. For a typed answer the card shows the result's.
 - **A block the app cannot read stays as its source**: unclosed in a saved
   reply, missing a field, an unreadable number, an option out of range, or a
   result or why with no question. So a question is never lost.
@@ -3568,6 +3579,55 @@ While a reply streams, a block not yet closed says "Writing a question…" or
 reply commits. The thread list's preview leaves the blocks out
 (`flattenPreview`). Copy under an answer, and search over messages, keep the
 reply's source.
+
+### The answer panel
+
+While a question is open, the Chat page docks it on the composer
+(`AnswerPanel`, flow `useTutorAnswer`): the question, its options, a How sure
+slider and, by kind, "I don't know" (probe, prediction, check) or Hint and Show
+solution (practice). The student picks an option, writes their thinking in the
+message box and sends. The lecture dock has no panel.
+
+**An answer is an ordinary message**, stored as shown and built and read by
+`app/src/lib/harness/tutorAnswers.ts`:
+
+```
+Answer to q3: option 1, "Nothing can be concluded"
+How sure: 70
+The two bounds are different.
+```
+
+The option's text is flattened to one line, a prediction has no `How sure`
+line, and the panel's words send `Answer to q3: I don't know`,
+`Answer to q3: hint` or `Answer to q3: show the solution` alone, leaving the box
+as it is. A message in this shape typed by hand counts too. The thread draws one
+as tags over the thinking; Copy and Edit keep the whole message, and ArrowUp
+recalls the thinking alone.
+
+- **With an option picked in the open panel, Send is an answer**; otherwise it
+  is an ordinary message, so the student can ask about the question. Picking
+  the option again clears it.
+- **An answer is sent whole or not at all.** It needs How sure set (it has no
+  default; a prediction is not asked) and words or a pasted card in the box. A
+  picture or file alone is not thinking.
+- **A check arrives closed**, behind Open; every other kind arrives open. A
+  closed panel answers nothing.
+- **The panel is read-only** while the agent works, an approval or an agent's
+  question waits (their tray sits below it), any message waits in the queue,
+  and between a press and its row, so one question is not answered twice.
+- **Which question it shows**: the open one. A question asked in Learn or
+  Practice leaves the panel when the student switches the chat to Chat, read
+  from its run's `tutor_mode`, and returns with the mode; one from a session
+  the skill started in Chat docks.
+- **The replies leave the docked question's card out** (`withoutCard`), also
+  while it streams. Where no panel shows it, the reply draws the card.
+- **The unsent pick, slider and open state** are kept per composer
+  (`draftStore.tutorPicks`) across chat switches and relaunches. Sending clears
+  the pick, and a refused send gives it back.
+- **Rewind to an answer** puts its option and How sure back in the panel and
+  only its thinking in the box.
+- **Digits 1–9 pick** in the focused pane while focus is on nothing or inside
+  the panel, as in the agent's question tray.
 
 ## A chat can name its sources
 
@@ -3617,7 +3677,8 @@ subject Overview's ask bar passes its own.
 **ArrowUp in an empty box recalls earlier messages** of the open thread
 (`usePromptHistory`, `lib/harness/promptHistory.ts`, after T3's
 `composerPromptHistory`): its user rows only, oldest to newest, a repeat of
-the one before collapsed, each with its pasted blocks (`splitPastedText`),
+the one before collapsed, each with an answer message's header
+(`parseAnswer`), its pasted blocks (`splitPastedText`),
 picture line (`splitAttachments`) and attachment chips (`stripAttachmentRefs`,
 as T3 strips its references; the files went with that message) dropped and
 its mentions and skills kept as chips. ArrowUp walks back, ArrowDown forward and past the newest to an empty

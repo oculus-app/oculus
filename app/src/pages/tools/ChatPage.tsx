@@ -368,6 +368,7 @@ export default function ChatPage() {
       skillPills={fresh}
       tutorControl={!makesVideo}
       sourcesControl
+      tutorDock
       draftKey={activeId != null ? draftKey(activeId, "chat") : newKey}
       provider={activeProvider}
       model={selection.model}
@@ -450,6 +451,7 @@ export default function ChatPage() {
                   questions={questions}
                   pending={pending}
                   videoCard
+                  docked
                 />
               </div>
             )}
