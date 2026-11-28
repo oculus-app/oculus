@@ -926,7 +926,8 @@ maths-heavy replies mounts a page at a time.
   `RetainedRow` renders into a stable portal host. `useRowVisibility` watches
   row boxes within 200px of the scroller; outside that range it detaches the
   host and leaves a fixed-height box using the last observed content height.
-  Opening a thread draws its newest rows bottom up, in the frame before the
+  Opening a thread (or its first read replacing every borrowed row) draws
+  its newest rows bottom up, in the frame before the
   jump to the bottom, until they fill the view and that 200px, and skips the
   rows above outright: left to `content-visibility: auto`, they would draw a
   frame after the jump at their 160px estimates, and the thread would paint
@@ -1099,7 +1100,9 @@ the page writes it into the draft once and drops it from the route.
 - The store keeps only a count per thread (`holds`, via `hold` / `unhold`), so
   the dock's `release` cannot empty rows a Chat tab is reading. `hold` borrows
   the outgoing thread's rows until the read lands, or every switch flashes an
-  empty timeline.
+  empty timeline. Hovering a thread row for 60ms reads it ahead (`prefetch`,
+  `threads/prefetch.ts`), so a first open usually finds its rows cached; a
+  `hold` shares a read already in flight, and borrows over its empty claim.
 - A route naming a thread the store has not read (older than its newest, a
   restored tab, a ⌘-click from search) is read by id and kept
   (`useRouteThread`); one that read finds nothing walks back to bare

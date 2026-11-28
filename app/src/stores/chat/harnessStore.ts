@@ -113,8 +113,11 @@ interface HarnessState {
   /** The view moved off it. Rows stay cached for an instant switch back, but
    *  the thread is no longer protected from `release`. */
   unhold: (id: number) => void;
-  /** Read a thread's rows and queue into the map (`hold` calls it). */
+  /** Read a thread's rows and queue into the map (`hold` calls it); a read
+   *  already in flight is shared. */
   load: (id: number) => Promise<void>;
+  /** Read a thread's rows ahead of opening it (a hovered row), if none are. */
+  prefetch: (id: number) => void;
   setProvider: (p: Provider) => void;
   setModel: (m: string | null) => void;
   setReasoning: (level: string | null) => void;
@@ -152,6 +155,8 @@ const pending = new Map<number, PendingDeltas>();
 let lastSequence = 0;
 /** Envelopes per thread that arrived while `load` was reading its rows. */
 const loading = new Map<number, HarnessEnvelope[]>();
+/** Each read in flight, so a hold after a hover's prefetch shares it. */
+const reading = new Map<number, Promise<void>>();
 /** The revision each held thread's rows were read at (`harnessLoad`). An
  *  envelope at or below it tells of rows the snapshot already holds. */
 const loaded = new Map<number, number>();
@@ -316,8 +321,9 @@ export const useHarnessStore = create<HarnessState>((set, get) => ({
       holds: { ...s.holds, [id]: (s.holds[id] ?? 0) + 1 },
       // Borrow the outgoing thread's rows while reading: no rows is the empty
       // composer's state, so a switch would flash it.
+      // A prefetch still reading holds only its claim: borrow over it too.
       items:
-        id in s.items || borrowFrom == null || !s.items[borrowFrom]
+        (id in s.items && !(loading.has(id) && s.items[id] === EMPTY)) || borrowFrom == null || !s.items[borrowFrom]
           ? s.items
           : { ...s.items, [id]: s.items[borrowFrom] },
     }));
@@ -334,54 +340,63 @@ export const useHarnessStore = create<HarnessState>((set, get) => ({
       return { holds };
     }),
 
-  load: async (id) => {
-    // Claim the key first: "held" is the test the guards below and `apply` make.
-    if (!(id in get().items)) set((s) => ({ items: { ...s.items, [id]: EMPTY } }));
-    // Guard against a release mid-read. A failed read still writes `[]` to
-    // replace any borrowed rows.
-    // What arrives during the read may be newer than it: re-fold it on top.
-    const during: HarnessEnvelope[] = [];
-    loading.set(id, during);
-    const snapshot = await harnessLoad(id).catch(() => null);
-    loading.delete(id);
-    if (!(id in get().items)) return;
-    if (snapshot) loaded.set(id, snapshot.revision);
-    else loaded.delete(id);
-    const rows = snapshot?.items ?? [];
-    const runs = snapshot ? Object.fromEntries(snapshot.runs.map((r) => [r.id, runFromRow(r)])) : NO_RUNS;
-    const waiting: QueuedMessage[] = snapshot?.queued ?? [];
-    const asked = snapshot ? Object.fromEntries((snapshot.requests ?? []).map((r) => [r.id, r])) : NO_REQUESTS;
-    set((s) => ({
-      items: { ...s.items, [id]: rows },
-      runs: { ...s.runs, [id]: runs },
-      queued: { ...s.queued, [id]: waiting },
-      requests: { ...s.requests, [id]: asked },
-      questionDrafts: pruneQuestionDrafts(s.questionDrafts, id, (request) => asked[request]?.status === "pending" || asked[request]?.delivery === "sending"),
-    }));
-    // Only what the snapshot does not hold yet: `fold` skips the rest by revision.
-    for (const env of during) get().fold(env, true);
-    if (!snapshot) return;
-    // The streaming answer is the snapshot's draft, then every delta told at
-    // or above its revision (the draft holds the ones below), up to the
-    // next row that takes the text. Deltas that arrived during the read
-    // were folded as they came, so the tail is rebuilt, not appended.
-    get().flushLive();
-    let streaming = snapshot.draft?.text ?? "";
-    for (const env of during) {
-      const fresh = env.revision == null || env.revision >= snapshot.revision;
-      const newer = env.revision == null || env.revision > snapshot.revision;
-      if (env.event.type === "assistant_delta") streaming += fresh ? env.event.text : "";
-      else if (newer && TAKES_STREAM.has(env.event.type)) streaming = "";
-    }
-    // A run the snapshot shows going out or being answered is a turn in
-    // flight, whatever this view had heard of it.
-    const answering = liveRunId(runs) != null;
-    set((s) => {
-      const prev = s.live[id];
-      if (!prev && !streaming && !answering) return s;
-      const base = prev ?? IDLE;
-      return { live: { ...s.live, [id]: { ...base, running: base.running || answering, streaming } } };
-    });
+  load: (id) => {
+    const pending = reading.get(id);
+    if (pending) return pending;
+    const read = (async () => {
+      // Claim the key first: "held" is the test the guards below and `apply` make.
+      if (!(id in get().items)) set((s) => ({ items: { ...s.items, [id]: EMPTY } }));
+      // Guard against a release mid-read. A failed read still writes `[]` to
+      // replace any borrowed rows.
+      // What arrives during the read may be newer than it: re-fold it on top.
+      const during: HarnessEnvelope[] = [];
+      loading.set(id, during);
+      const snapshot = await harnessLoad(id).catch(() => null);
+      loading.delete(id);
+      if (!(id in get().items)) return;
+      if (snapshot) loaded.set(id, snapshot.revision);
+      else loaded.delete(id);
+      const rows = snapshot?.items ?? [];
+      const runs = snapshot ? Object.fromEntries(snapshot.runs.map((r) => [r.id, runFromRow(r)])) : NO_RUNS;
+      const waiting: QueuedMessage[] = snapshot?.queued ?? [];
+      const asked = snapshot ? Object.fromEntries((snapshot.requests ?? []).map((r) => [r.id, r])) : NO_REQUESTS;
+      set((s) => ({
+        items: { ...s.items, [id]: rows },
+        runs: { ...s.runs, [id]: runs },
+        queued: { ...s.queued, [id]: waiting },
+        requests: { ...s.requests, [id]: asked },
+        questionDrafts: pruneQuestionDrafts(s.questionDrafts, id, (request) => asked[request]?.status === "pending" || asked[request]?.delivery === "sending"),
+      }));
+      // Only what the snapshot does not hold yet: `fold` skips the rest by revision.
+      for (const env of during) get().fold(env, true);
+      if (!snapshot) return;
+      // The streaming answer is the snapshot's draft, then every delta told at
+      // or above its revision (the draft holds the ones below), up to the
+      // next row that takes the text. Deltas that arrived during the read
+      // were folded as they came, so the tail is rebuilt, not appended.
+      get().flushLive();
+      let streaming = snapshot.draft?.text ?? "";
+      for (const env of during) {
+        const fresh = env.revision == null || env.revision >= snapshot.revision;
+        const newer = env.revision == null || env.revision > snapshot.revision;
+        if (env.event.type === "assistant_delta") streaming += fresh ? env.event.text : "";
+        else if (newer && TAKES_STREAM.has(env.event.type)) streaming = "";
+      }
+      // A run the snapshot shows going out or being answered is a turn in
+      // flight, whatever this view had heard of it.
+      const answering = liveRunId(runs) != null;
+      set((s) => {
+        const prev = s.live[id];
+        if (!prev && !streaming && !answering) return s;
+        const base = prev ?? IDLE;
+        return { live: { ...s.live, [id]: { ...base, running: base.running || answering, streaming } } };
+      });
+    })().finally(() => reading.delete(id));
+    reading.set(id, read);
+    return read;
+  },
+  prefetch: (id) => {
+    if (!(id in get().items)) void get().load(id);
   },
 
   // Agents share no model ids or levels, so a switch replaces both.

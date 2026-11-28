@@ -9,6 +9,7 @@ import { activityLine } from "@/lib/harness/activity";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { cn } from "@/lib/utils";
 import { pressOpen } from "@/lib/ui/pressOpen";
+import { prefetchOnHover } from "./prefetch";
 import { VideoGlyph } from "./parts";
 import { PreviewLine } from "./PreviewLine";
 import { RowMenu } from "./RowMenu";
@@ -87,6 +88,7 @@ export const ThreadRow = memo(function ThreadRow({
         data-tab-href={chatHref(t.id, t.title)}
         aria-current={active ? "page" : undefined}
         {...pressOpen(() => onOpen(t.id))}
+        {...prefetchOnHover(t.id)}
         className="flex w-full min-w-0 flex-col px-2.5 pt-1.5 pb-[7px] text-left"
       >
         <span

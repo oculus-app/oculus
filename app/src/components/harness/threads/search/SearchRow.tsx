@@ -7,6 +7,7 @@ import { shortAge } from "@/lib/activity/recents";
 import { chatHref, PROVIDERS, type ThreadSearchResult } from "@/lib/harness";
 import { cn } from "@/lib/utils";
 import { pressOpen } from "@/lib/ui/pressOpen";
+import { prefetchOnHover } from "../prefetch";
 import { ROW_META, ROW_PREVIEW, ROW_TITLE, TITLE_READ, TITLE_READ_ACTIVE } from "../rowType";
 import { Snippet } from "./Snippet";
 
@@ -30,6 +31,7 @@ export const SearchRow = memo(function SearchRow({
       data-tab-href={chatHref(r.id, r.title)}
       aria-current={active ? "page" : undefined}
       {...pressOpen(() => onOpen(r))}
+      {...prefetchOnHover(r.id)}
       className={cn(
         "flex w-full min-w-0 flex-col rounded-lg px-2.5 pt-1.5 pb-[7px] text-left",
         active ? "bg-sidebar-item-active" : "hover:bg-sidebar-item-hover",

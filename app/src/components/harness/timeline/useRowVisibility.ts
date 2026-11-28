@@ -98,6 +98,7 @@ export function useRowVisibility(rootRef: RefObject<HTMLDivElement | null>, thre
 
     // Direct children only: appending history must not walk the maths DOM.
     let initial = true;
+    let opening = 0;
     const sync = () => {
       for (const row of rows) {
         if (row.parentElement === root) continue;
@@ -110,6 +111,9 @@ export function useRowVisibility(rootRef: RefObject<HTMLDivElement | null>, thre
         content?.host.removeEventListener("scroll", content.onScroll, true);
         contents.delete(row);
       }
+      // Every row replaced (a first read landing over borrowed rows) is an
+      // opening too, not rows arriving after one.
+      const fresh = initial || rows.size === 0;
       for (const child of root.children) {
         if (!(child instanceof HTMLElement) || !child.classList.contains("skip-offscreen") || rows.has(child)) continue;
         const host = child.firstElementChild;
@@ -126,16 +130,19 @@ export function useRowVisibility(rootRef: RefObject<HTMLDivElement | null>, thre
         // A row arriving later (a reply committed, a page of history) starts
         // drawn: `content-visibility: auto` would lay it out at its 160px
         // estimate for the first frame, after the anchoring has run.
-        if (expanded || !initial) show(child);
+        if (expanded || !fresh) show(child);
         resize.observe(child);
         visibility.observe(child);
+      }
+      // A row's content renders after this commit (`RetainedRow`); the frame's
+      // callbacks run before the jump to the bottom and the first paint.
+      if (fresh && rows.size) {
+        cancelAnimationFrame(opening);
+        opening = requestAnimationFrame(openAtBottom);
       }
     };
     sync();
     initial = false;
-    // A row's content renders after this commit (`RetainedRow`); the frame's
-    // callbacks run before the jump to the bottom and the first paint.
-    const opening = requestAnimationFrame(openAtBottom);
     const changes = new MutationObserver(sync);
     changes.observe(root, { childList: true });
     const off = onExpand(root, ({ upToId }) => {
