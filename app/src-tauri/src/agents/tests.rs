@@ -418,6 +418,30 @@ fn every_skill_opens_with_its_own_name_and_a_description() {
     }
 }
 
+/// The tutor's ending rule: ending a session withdraws only a card still open
+/// and unanswered. A graded question (a Practice retry included) is never
+/// withdrawn, because the app drops a withdrawn problem from the score
+/// (`countResults` in `tutorCards.ts`).
+#[test]
+fn the_tutor_withdraws_only_an_unanswered_card_when_a_session_ends() {
+    let tutor = SKILLS.iter().find(|s| s.name == "oculus-tutor").unwrap();
+    let doc = tutor.files[0]
+        .1
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        doc.contains("However it ends, close only a card that is still open and unanswered, with a `withdrawn` result"),
+        "no rule for how every ending closes open cards"
+    );
+    assert!(doc.contains("A graded question, an open retry of it included, keeps its result and gets no result block"));
+    assert!(doc.contains(
+        "`withdrawn` (the question was faulty, or the session ended with it open and unanswered)"
+    ));
+    // The stop bullet no longer closes every open card with `withdrawn`.
+    assert!(!doc.contains("close its card with a `withdrawn`"));
+}
+
 /// opencode finds skills through `skills.paths` in its config, relative to
 /// the `agents/` cwd: every skill's folder must sit under one of them.
 #[test]

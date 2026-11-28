@@ -26,7 +26,9 @@ export interface MentionInputHandle {
   removeToken(start: number): void;
   /** The names of the skill chips in the box, in order. */
   pickedSkills(): string[];
-  clear(): void;
+  /** Empty the box. `focus` puts the caret in it even if focus was elsewhere
+   *  (the Send button); left out, focus stays where it was. */
+  clear(focus?: boolean): void;
   /** Everything typed swapped for `text`, its chips drawn, the caret at the end. */
   replace(text: string): void;
   /** Put handed-back text in front of what is typed, mentions restored to chips. */

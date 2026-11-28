@@ -357,8 +357,8 @@ The student's thinking, copied in their own words.
 
 - `verdict`: `correct`, `incorrect`, `partly` (written answers only), `unknown`
   (they didn't know, or in Learn asked to be told), `shown` (Practice only: they
-  asked for the solution) or `withdrawn` (the question was faulty, or they
-  stopped with it open).
+  asked for the solution) or `withdrawn` (the question was faulty, or the session
+  ended with it open and unanswered).
 - `pick`: the option number they chose, or `none`. `sure`: their number, or
   `none`; a prediction's is `none`.
 - Under `---` copy only their reasoning: the option goes on `pick` and the number
@@ -578,10 +578,14 @@ else in the shared instructions still applies.
 - "Stop", or "End the session" (the app's **End session** button): end in that
   reply, with no retest or check first. Give a short summary, update `gaps`, and
   write an `ended` session block. Do not give the answer to a question that is
-  still open; close its card with a `withdrawn` result.
+  still open.
 - "Finish", "wrap up", "I'm done" or the like asks for the wrap-up, not for an
   abrupt end: go to `close` (retest what was missed, in practice) and end after
   it. If they then say "stop" or "skip the retest", end at once.
+- However it ends, close only a card that is still open and unanswered, with a
+  `withdrawn` result: it counts for nothing. A graded question, an open retry of
+  it included, keeps its result and gets no result block: withdrawing it would
+  drop it from the score.
 
 ## Memory
 

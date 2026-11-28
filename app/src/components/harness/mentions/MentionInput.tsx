@@ -520,8 +520,8 @@ export function MentionInput({
       if (!el) return [];
       return readEditor(el, null).chunks.flatMap((c) => (c.kind === "skill" ? [c.name] : []));
     },
-    clear() {
-      commit([], 0);
+    clear(focus) {
+      commit([], 0, focus);
     },
     replace(text) {
       const next = normalize(toChunks(text, skills ?? undefined));

@@ -144,7 +144,9 @@ function runRows(
   if (!state) return stepRows(segment, false, out);
   // A continuation heads its run like a question, but nothing re-asks it.
   const head = segment[0].kind === "user" || segment[0].kind === "continuation" ? segment[0] : null;
-  const rest = head ? segment.slice(1) : segment;
+  const body = head ? segment.slice(1) : segment;
+  const echo = state === "failed" ? errorEcho(body, run) : undefined;
+  const rest = echo ? body.filter((i) => i !== echo) : body;
   const stretches = splitAtAttempts(rest, run?.active_attempt_id);
   const tail = stretches[stretches.length - 1];
   let answer: HarnessItem | undefined;
@@ -201,6 +203,17 @@ function runRows(
       else if (!folded.has(item)) out.push({ kind: "item", item, dim: false });
     }
   });
+}
+
+/** The reply that only repeats the run's error row. The Claude CLI writes a
+ *  spent usage limit as a reply and then as the failed result, so it would show
+ *  as a "Partial response" and again as the error. Matched by text, so a real
+ *  partial reply, which differs from the error, is kept. */
+function errorEcho(body: HarnessItem[], run: HarnessRun | undefined): HarnessItem | undefined {
+  const reply = body.find((i) => i.id === run?.answer_item_id) ?? body.find((i) => i.display_role === "answer");
+  const said = reply?.kind === "assistant" ? reply.content?.trim() : "";
+  if (!said) return undefined;
+  return body.some((i) => i.kind === "error" && i.content?.trim() === said) ? reply : undefined;
 }
 
 interface Stretch {

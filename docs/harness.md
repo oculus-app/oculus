@@ -1992,7 +1992,7 @@ carries its run's question (`asked`), which Retry sends again.
 | Working (the thread's last run, live) | "Working for 8s", steady, open; a running step stays unbundled; the tail's "Working for" defers to it | the latest committed reply while it is the newest thing the run did, without Copy or Retry; none once a tool, reasoning or streaming text follows it, when it folds as narration |
 | Completed | "Worked for 23s", closed | Copy and Retry |
 | Stopped | "You stopped after 23s", open | headed "Partial response", then the divider "Run interrupted · Stopped by you" |
-| Failed | "Failed after 23s", open | "Partial response", then the error or sign-in card |
+| Failed | "Failed after 23s", open | "Partial response", then the error or sign-in card; a reply that only repeats the error's words (a spent usage limit arrives as both) is not drawn, so the error shows once |
 | Ended with no stored interval | "Work details" | as its status says |
 
 An answer's row of time, model, Copy and Retry is always shown; a
@@ -3652,6 +3652,9 @@ is pure, for anything else that holds the rows.
   Practice attempt shows none while the problem is open, whatever `correct`
   said; once it is solved or shown, every attempt's card does. A withdrawn
   question marks nothing.
+- **A withdrawn question leaves the score**, whatever it was graded before
+  (`countResults`). So when a session ends, the skill has the tutor withdraw only
+  a card still unanswered, never a graded question or an open retry of one.
 - **A superseded attempt's replies are not read** (a restart steer replaced
   them). Of the student's messages only answer messages, the two that answer
   a [types card](#a-chat-chooses-its-question-types) and a
@@ -4370,7 +4373,11 @@ chapter list inline — rebuilt on every send and before any spawn.
   player unmounts on tab switch. The playhead reaches the chip as a stable ref,
   so nothing re-renders the memoised transcript. Lecture docks and Chat tabs
   use counted `hold`/`unhold` ownership of cached rows; closing one view does
-  not release a thread still displayed by another.
+  not release a thread still displayed by another. The box is keyed by its
+  draft, so a send that starts a thread replaces it; a send from the box (or its
+  Send button) puts the caret in the new one (`useKeepFocus`), unless the student
+  pressed or focused something else first. Otherwise focus falls to the page and
+  the next keys are the player's shortcuts.
 
 ## A notebook the student has open rides the prompt
 

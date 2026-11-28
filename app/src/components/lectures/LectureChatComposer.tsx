@@ -9,6 +9,7 @@ import { placeCaretAtEnd } from "@/components/harness/mentions/dom";
 import { ComposerMenu } from "@/components/harness/mentions/ComposerMenu";
 import { useComposerTools } from "@/components/harness/composer/useComposerTools";
 import { useComposerStash } from "@/components/harness/composer/useComposerStash";
+import { useKeepFocus } from "@/components/harness/composer/useKeepFocus";
 import { StashMenu } from "@/components/harness/composer/StashMenu";
 import { usePromptHistory } from "@/hooks/agents/usePromptHistory";
 import { notePickedSkills } from "@/lib/harness/skills";
@@ -245,13 +246,18 @@ export function LectureChatComposer({
 
   // While a file is still being written the box is kept as it was. `flip`:
   // ⌘ was held, the opposite of the chat's follow-up behaviour.
-  const send = async (flip: boolean) => {
+  const keepFocus = useKeepFocus(wrapRef, draftKey);
+  const send = async (flip: boolean, clicked = false) => {
     if (dictation.busy) return;
     const message = await att.prepare(text);
     if (message == null) return;
 
     notePickedSkills(message, ref.current?.pickedSkills() ?? []);
-    ref.current?.clear();
+    // The student is typing in the box (or pressed its Send): they stay there,
+    // even when the send starts a thread and the box is replaced for it.
+    const stay = clicked || !!wrapRef.current?.contains(document.activeElement);
+    ref.current?.clear(stay);
+    if (stay && threadId == null) keepFocus();
     mentions.close();
     // Rust re-checks the mode against the turn as it is when the send lands.
     onSend(message, mode.modeFor(flip));
@@ -370,7 +376,7 @@ export function LectureChatComposer({
             <DictationMic dictation={dictation} />
             <SendControls stop={controls.stop}
               send={question ? { kind: "send", label: question.primaryLabel, disabled: !question.ready || question.busy } : controls.send}
-              onStop={controls.stopNow} onSend={question ? question.primary : (e) => void send(modClick(e, isMac))} onResume={controls.resumeNow} />
+              onStop={controls.stopNow} onSend={question ? question.primary : (e) => void send(modClick(e, isMac), true)} onResume={controls.resumeNow} />
           </div>
         </div>}
       </ComposerFrame>
