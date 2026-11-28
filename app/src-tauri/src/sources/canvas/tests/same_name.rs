@@ -143,7 +143,7 @@ fn two_files_with_one_name_are_both_kept_at_stable_paths() {
     assert_eq!((downloads(&r, 11), downloads(&r, 22)), (1, 1));
 
     // A lost path record costs nothing: both are found where they are.
-    std::fs::remove_file(r.dir.join("file-paths.json")).unwrap();
+    std::fs::remove_file(crate::library::paths::file_paths_path(&r.dir)).unwrap();
     let third = sync(&r);
     assert_eq!(third[&11], (FIRST.to_string(), "unchanged"));
     assert_eq!(third[&22], (SECOND.to_string(), "unchanged"));
@@ -164,7 +164,7 @@ fn overwritten(r: &Rig, kept: Remote) {
         })
         .collect();
     std::fs::write(
-        r.dir.join("file-manifest.json"),
+        crate::library::paths::file_manifest_path(&r.dir),
         serde_json::to_string(&manifest).unwrap(),
     )
     .unwrap();
@@ -223,7 +223,7 @@ fn files_of_equal_size_are_checked_against_their_bytes() {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, SAME_B.2).unwrap();
     std::fs::write(
-        r.dir.join("file-manifest.json"),
+        crate::library::paths::file_manifest_path(&r.dir),
         r#"{"11": ["2026-10-01T00:00:11Z", 9], "22": ["2026-10-01T00:00:22Z", 9]}"#,
     )
     .unwrap();

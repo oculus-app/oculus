@@ -9,19 +9,20 @@ import { Bundle, Item } from "./ItemRows";
 import { ArtifactRow, ContextDrift } from "./Messages";
 import { RunWorkGroup } from "./RunWorkGroup";
 import { LiveTail, Pending } from "./Pending";
-import { buildRows, replyKey, streamingReply } from "./rows";
+import { buildRows, hasStreamedFence, replyKey, streamingReply } from "./rows";
 import type { PendingActions, QuestionActions } from "./types";
 import { useRowWindow } from "./useRowWindow";
 import { useRowVisibility } from "./useRowVisibility";
 import { RetainedRow } from "./RetainedRow";
+import { RenderTile } from "../video/RenderTile";
+import { VideoCard } from "../video/VideoCard";
 import { ModelNamesProvider, RunDividerRow } from "./ModelNames";
 import { ThreadAnnouncer } from "./ThreadAnnouncer";
 import { AssistantSend } from "@/components/markdown/openui/assistant";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { useThreadViewed } from "@/hooks/agents/useThreadViewed";
-
-/** A ```widget fence opening in streamed text. */
-const WIDGET_FENCE = /(^|\n)[ \t]*(`{3,}|~{3,})[ \t]*widget\b/;
+import { useThreadVideoSlug } from "@/hooks/studio/useThreadVideo";
+import { ChatSaveScope } from "../save/ChatSaveScope";
 
 /** A committed row: an anchor for `useStickToBottom`, with off-screen layout
  *  skipped by `useRowVisibility`. Padding on all edges preserves focus rings. */
@@ -31,8 +32,11 @@ export type { PendingActions, QuestionActions } from "./types";
 
 /**
  * The thread as a list. Each run is its question, one "Worked for 12s" fold
- * of its work, the widget fences of folded replies, then its one answer and
- * any outcome row (`buildRows`). Rows from before runs, and turns the agent
+ * of its work, the widget fences of folded replies and its render tiles
+ * (`RenderTile`), then its one answer and
+ * any outcome row (`buildRows`). With `videoCard`, the video the thread is
+ * making is a card (`VideoCard`) under the fold of the last run that worked
+ * on it, or above the rows before any has. Rows from before runs, and turns the agent
  * started itself, keep the older shape: a finished step of two or more tool
  * or reasoning rows folds into one summary row ("Explored 3 files").
  *
@@ -47,10 +51,13 @@ export const Timeline = memo(function Timeline({
   running,
   questions,
   pending,
+  videoCard = false,
 }: {
   items: HarnessItem[];
   threadId: number | null;
   running: boolean;
+  /** Draw the thread's Studio video as a card among its rows. */
+  videoCard?: boolean;
   /** Stable for the life of the page — see `Item`. */
   questions?: QuestionActions;
   pending?: PendingActions;
@@ -64,9 +71,9 @@ export const Timeline = memo(function Timeline({
   const runs = useHarnessStore((s) => (threadId == null ? undefined : s.runs[threadId]));
   // Flips twice a reply, not per token.
   const streaming = useHarnessStore((s) => threadId != null && !!s.live[threadId]?.streaming);
-  // A reply with a widget fence streams as the row it will become, so the
-  // fence's frame boots once and survives the commit. Flips once a reply.
-  const streamsWidget = useHarnessStore((s) => threadId != null && WIDGET_FENCE.test(s.live[threadId]?.streaming ?? ""));
+  // A reply with a widget or ui fence streams as the row it will become, so its
+  // frame or DOM nodes survive the commit. Flips once a reply.
+  const streamsWidget = useHarnessStore((s) => threadId != null && hasStreamedFence(s.live[threadId]?.streaming ?? ""));
   const streamRow = useMemo(() => {
     if (!streamsWidget || threadId == null) return null;
     const at = streamingReply(items);
@@ -83,10 +90,15 @@ export const Timeline = memo(function Timeline({
     };
     return { key: replyKey(at.run, at.ordinal), item };
   }, [streamsWidget, threadId, items]);
+  // Flips twice a thought, not per token.
+  const thinking = useHarnessStore((s) => threadId != null && !!s.live[threadId]?.thinking);
+  const videoSlug = useThreadVideoSlug(videoCard ? threadId : null);
   const rows = useMemo(
-    () => buildRows(items, running, { runs, streaming }),
-    [items, running, runs, streaming],
+    () => buildRows(items, running, { runs, streaming, thinking, ...(videoSlug !== undefined && { video: { slug: videoSlug } }) }),
+    [items, running, runs, streaming, thinking, videoSlug],
   );
+  // No run has worked on the video yet (a series part's new chat): the card leads.
+  const leadingCard = videoSlug !== undefined && threadId != null && !rows.some((r) => r.kind === "video");
   // The oldest waiting request's row, approval or question: always mounted
   // (`useRowWindow`).
   const waitingRow = useHarnessStore((s) => {
@@ -96,20 +108,19 @@ export const Timeline = memo(function Timeline({
       .sort((a, b) => a.id - b.id)[0];
     return oldest?.item_id ?? null;
   });
-  const last = rows[rows.length - 1];
-  // A working fold already says so; the tail's "Working…" would repeat it.
-  // A waiting request's row sits below its run's fold, which then says
-  // "Waiting for approval" or "Waiting for your answer" for both.
-  const folding = (last?.kind === "work" && last.state === "running") ||
-    (waitingRow != null && rows.some((r) => r.kind === "work" && r.state === "running"));
+  // A working fold already says so; the tail's "Working…" would repeat it,
+  // even with a narration or a waiting request's row drawn below the fold.
+  const folding = rows.some((r) => r.kind === "work" && r.state === "running");
   // Every view of a thread (a Chat tab, the lecture dock) draws it here.
   useThreadViewed(threadId);
   const { start, rootRef, sentinelRef } = useRowWindow(rows, threadId, waitingRow);
   useRowVisibility(rootRef, threadId);
   const shown = start ? rows.slice(start) : rows;
+  const subjectId = useHarnessStore((s) => s.threads.find((t) => t.id === threadId)?.subject_id ?? null);
   return (
     <AssistantSend.Provider value={running ? null : questions?.followUp ?? null}>
       <ModelNamesProvider threadId={threadId}>
+      <ChatSaveScope subjectId={subjectId} running={running}>
       <div
         ref={rootRef}
         {...{ [EXPANDABLE]: "" }}
@@ -118,6 +129,7 @@ export const Timeline = memo(function Timeline({
         onDragStart={dragAsMarkdown}
       >
         {start > 0 && <div ref={sentinelRef} aria-hidden className="h-px shrink-0" />}
+        {leadingCard && <VideoCard key={threadId} threadId={threadId} />}
         {shown.map((r) =>
           r.kind === "bundle" ? (
             <RetainedRow key={r.id} className={ROW}>
@@ -131,12 +143,21 @@ export const Timeline = memo(function Timeline({
             <RetainedRow key={r.id} className={ROW}>
               <ArtifactRow item={r.item} />
             </RetainedRow>
+          ) : r.kind === "render" ? (
+            <RetainedRow key={r.id} className={ROW}>
+              <RenderTile item={r.item} />
+            </RetainedRow>
+          ) : r.kind === "video" ? (
+            <RetainedRow key={r.id} className={ROW}>
+              {threadId != null && <VideoCard threadId={threadId} />}
+            </RetainedRow>
           ) : (
             <RetainedRow key={r.key ?? r.item.id} className={ROW} questionId={r.item.kind === "user" ? r.item.id : undefined}>
               {r.change && <RunDividerRow change={r.change} />}
               <Item
                 item={r.item}
                 dim={r.dim}
+                running={running && !r.dim}
                 actions={questions}
                 asked={r.asked}
                 onSignIn={setSignIn}
@@ -148,6 +169,9 @@ export const Timeline = memo(function Timeline({
           // In the same keyed list as the rows, under the key its committed row takes.
           streamRow ? (
             <RetainedRow key={streamRow.key} className={ROW}>
+              {/* Committed item rows have `[divider, Item]` children; keep that
+                  two-child shape here, or commit remounts the row's contents. */}
+              {null}
               <Item item={streamRow.item} dim={false} actions={questions} role="provisional" stream />
             </RetainedRow>
           ) : [],
@@ -171,6 +195,7 @@ export const Timeline = memo(function Timeline({
           />
         )}
       </div>
+      </ChatSaveScope>
       </ModelNamesProvider>
     </AssistantSend.Provider>
   );

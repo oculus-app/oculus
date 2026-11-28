@@ -21,8 +21,8 @@ source. This file is only the rules; the reasons behind them live in `docs/`.
 - Run `cargo fmt` in `app/src-tauri` before committing Rust; CI fails on
   `cargo fmt --check`.
 - In a new worktree run `bun run worktree:warm` before any cargo command;
-  iterate with `cargo check`, test with `cargo test --lib <filter>`
-  (`docs/development.md`).
+  iterate with `cargo check`, test with `cargo test -p <crate> --lib <filter>`
+  (`docs/development.md#the-rust-crates`).
 - Plans, stages and team issues live in the private `oculus-app/team` repo
   (Linear is the board); team members install its skills per its README.
 
@@ -52,7 +52,7 @@ source. This file is only the rules; the reasons behind them live in `docs/`.
   (`docs/harness.md`)
 - Retrieval embeds page images, not text. (`docs/retrieval.md`)
 - UI work: read `docs/ui.md` first — design tokens, the
-  primitives' sizes, no toasts, no native date inputs, page zoom, and the
+  primitives' sizes, when a toast fits, no native date inputs, page zoom, and the
   WebKit drag traps. Screenshot the running app after UI changes
   (`docs/development.md`).
 

@@ -12,6 +12,7 @@ import HomePage from "@/pages/start/HomePage";
 import NewTabPage from "@/pages/start/NewTabPage";
 import SubjectTasksRedirect from "@/pages/work/SubjectTasksRedirect";
 import SubjectsRedirect from "@/pages/start/SubjectsRedirect";
+import VideoRedirect from "@/pages/studio/VideoRedirect";
 import { LegacyFilesRedirect } from "@/pages/subject/files/LegacyFilesRedirect";
 
 /** Paths stay synchronous for matching and ⌘-click; page modules load only
@@ -87,32 +88,41 @@ export const routes: RouteObject[] = [
           { path: "uploads", element: <LegacyFilesRedirect tab="uploads" /> },
         ],
       },
+      // A top-level file as a whole page: it has no subject. A dot-name, as
+      // Recent is, so no folder Drive shows can take the route.
+      { path: "drive/.file", lazy: page(() => import("@/pages/subject/files/FilePage")) },
       {
-        // Every subject's folders: the nav column (My Drive, Recent, the
-        // tree) beside the browser; the splat is the folder under `courses/`.
+        // The data folder: the nav column (My Drive, Recent, the tree)
+        // beside the browser; the splat is the data-dir-relative folder
+        // (`app/src/lib/drive/routes.ts`). Routes saved before that
+        // (`drive/<code>/…`, `drive/recent`) are redirected by the page.
         path: "drive",
         element: <DriveLayout />,
         children: [
           { index: true, lazy: page(() => import("@/pages/drive/DriveFolderPage")) },
-          { path: "recent", caseSensitive: true, lazy: page(() => import("@/pages/drive/DriveRecentPage")) },
+          { path: ".recent", lazy: page(() => import("@/pages/drive/DriveRecentPage")) },
           { path: "*", lazy: page(() => import("@/pages/drive/DriveFolderPage")) },
         ],
       },
       {
-        // Videos: the nav column (`StudioLayout`) beside New video, the
-        // grid, one video's detail and its thread, the Components playground
-        // and the Themes page.
+        // Videos: the nav column (`StudioLayout`) beside the grid, one
+        // video's detail, the Components playground, the Themes page and
+        // Pronunciation. Any
+        // other path below a video's opens the video, and any other Studio
+        // path the grid.
         path: "studio",
         element: <StudioLayout />,
         children: [
-          { index: true, lazy: page(() => import("@/pages/studio/NewVideoPage")) },
+          { index: true, element: <Navigate to="videos" replace /> },
           { path: "videos", lazy: page(() => import("@/pages/studio/VideosPage")) },
           { path: "videos/:slug", lazy: page(() => import("@/pages/studio/VideoPage")) },
-          { path: "videos/:slug/thread", lazy: page(() => import("@/pages/studio/VideoThreadPage")) },
+          { path: "videos/:slug/*", element: <VideoRedirect /> },
           { path: "components", lazy: page(() => import("@/pages/studio/ComponentsPage")) },
           { path: "components/:name", lazy: page(() => import("@/pages/studio/ComponentsPage")) },
           { path: "themes", lazy: page(() => import("@/pages/studio/ThemesPage")) },
           { path: "themes/:name", lazy: page(() => import("@/pages/studio/ThemesPage")) },
+          { path: "pronunciation", lazy: page(() => import("@/pages/studio/PronunciationPage")) },
+          { path: "*", element: <Navigate to="/studio/videos" replace /> },
         ],
       },
       { path: "sync", lazy: page(() => import("@/pages/tools/SyncPage")) },
@@ -137,7 +147,7 @@ export const routes: RouteObject[] = [
           { path: "transcription", lazy: page(() => import("@/pages/settings/library/TranscriptionPage")) },
           { path: "voice", element: <Navigate to="../narration" replace /> },
           { path: "narration", lazy: page(() => import("@/pages/settings/studio/NarrationPage")) },
-          { path: "pronunciation", lazy: page(() => import("@/pages/settings/studio/PronunciationPage")) },
+          { path: "pronunciation", element: <Navigate to="/studio/pronunciation" replace /> },
           { path: "word-timing", lazy: page(() => import("@/pages/settings/studio/WordTimingPage")) },
           // Legacy paths that restored tabs and Recent entries may carry.
           { path: "ai", element: <Navigate to="../agents" replace /> },

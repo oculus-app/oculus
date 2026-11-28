@@ -2,9 +2,10 @@
 
 A ` ```widget ` fence in a reply is a small TSX program the agent wrote for one
 question, run in a sandboxed frame inside the reply and built from the Oculus
-kit so it looks like the app. ` ```openui ` explains inline with charts,
-small layouts and bound controls, and shows live student data, proposals,
-jobs and quizzes that feed reviews
+kit so it looks like the app. ` ```ui ` draws inline figures, comparisons,
+fixed-data charts and derivations ([generative-ui.md](./generative-ui.md));
+` ```openui ` draws proposals, jobs, live student data, quizzes, flashcards and
+slider-driven formula explorers with computed charts
 ([harness.md](./harness.md#openui-fences-draw-interactive-study-widgets));
 a widget illustrates a picture with its own rules.
 The agent learns to write one from the `oculus-widgets` skill and checks it
@@ -60,17 +61,19 @@ request includes the original `openui` fence through `fixRequest` in
 validation contract are in
 [harness.md](./harness.md#openui-fences-draw-interactive-study-widgets).
 
-## OpenUI reads local student data and illustrates short lessons
+## OpenUI reads local student data and runs formula explorers
 
-Use OpenUI for a small chart or seeded simulation beside the prose it explains,
-a standalone `Question` that reveals its explanation after a choice, or the
-student's live data. A widget illustrates something that needs its own rules
-(geometry, physics, a game); it cannot read the app's database. OpenUI's
-`Query` reads local rows through the same data layer as the Live components,
-using the CLI's JSON field names, and refreshes after edits. It never makes a
-network request or a write; changes still require proposal cards. Query
-failures stay in the fence with Retry. Tool names, arguments and simulation
-limits live in [harness.md](./harness.md#openui-queries-read-local-rows-and-refresh-after-edits).
+Use OpenUI for a formula slider or seeded simulation with computed charts
+(`Explorer`), a standalone `Question` that reveals its explanation after a
+choice, a quiz or flashcard deck, proposals and jobs, or the student's live
+data. A widget
+illustrates something that needs its own rules (geometry, physics, a game);
+it cannot read the app's database. OpenUI's `Query` reads local rows through
+the same data layer as the Live components, using the CLI's JSON field names,
+and refreshes after edits. It never makes a network request or a write;
+changes require proposal cards. Query failures stay in the fence with Retry.
+Tool names, arguments and simulation limits live in
+[harness.md](./harness.md#openui-queries-read-local-rows-and-refresh-after-edits).
 
 ## A widget draws while it streams
 
@@ -191,7 +194,8 @@ The frame posts `{ type: "oculus-widget", kind, … }` to its parent:
 | `height` | `height` (CSS px, rounded up) | the runtime, whenever `#root` resizes |
 | `state` | `state`, the whole object | the runtime, 200 ms after the last change |
 | `error` | `phase` (`kit`, `csp`, `runtime`, `render`), `message` | the guard script, or the runtime's error boundary |
-| `overflow` | `width`, `frameWidth` | the runtime, when content is wider than the frame |
+| `overflow` | `width`, `frameWidth` | the runtime, when content becomes wider than the frame |
+| `fits` | — | the runtime, when content that overflowed fits again; the parent drops the overflow error |
 | `ask` | `id`, `prompt`, `schema` (an object) | `oculus/ask`'s `ask` |
 | `send` | `id`, `text` | `oculus/ask`'s `send` |
 
@@ -232,11 +236,14 @@ maximum — except past `WIDGET_HEIGHT_BUDGET` (560 CSS px), where the frame is
 clipped at the budget and the widget shows an overflow error. Content that
 needs more room goes on `Pages`. Before the first report the card shows a
 spinner; the last height per source is kept so a remount starts at its size.
+The runtime draws a committed widget synchronously (`flushSync`) before its
+first report, so a remounted frame never reports its empty root's 0 and
+collapses between its remembered height and its real one.
 
-Expand opens a dialog with a second frame at the inline frame's width (so it
-lays out the same) and its full reported height, scaled with a CSS transform
-to fit the window. A transform, not CSS `zoom`, keeps pointer input inside the
-frame exact.
+Expand opens a dialog with a second frame laid out at 960 CSS px (or the
+window's width) and its full reported height, never scaled: the card keeps
+its size and top edge while the content changes height, and the dialog
+scrolls when the widget is taller than the window.
 
 ## State is saved per fence and seeds the next document
 
@@ -560,13 +567,14 @@ the value: `$.steps[2].tex: expected string`, `$["a b"]: expected number`.
 ## The agent learns widgets from `oculus-widgets`
 
 The brief's "Showing a picture or a page" (`HARNESS.template.md`) routes by
-what the answer needs: ` ```openui ` for inline explanations, recall, live data and
-changes, ` ```widget ` for geometry, physics or algorithm illustrations, and
-`outputs/` for a static picture or page. It names the skill and stops there,
-since every CLI reads the brief into every thread. Its "Diagrams" section
-sends "how does X work" about a mechanism, and a cycle, to a widget rather
-than mermaid: the route is decided in the brief, and an agent that never
-opens the skill never sees the skill's own routing table. `oculus-ui` and
+what the answer needs: prose by default, ` ```ui ` for shapes, comparisons,
+charts, discrete step-through states and derivations (taught inline in the
+brief), ` ```widget ` for 3D, simulations and typed-input programs,
+` ```openui ` for formula sliders, quizzes, flashcards, live student data and
+proposals, and `outputs/` for a saved picture or standalone page. For widgets
+and OpenUI cards it names the skill and stops there, since every CLI reads the
+brief into every thread; the route is decided in the brief because an agent that
+never opens a skill never sees the skill's own routing table. `oculus-ui` and
 `oculus-revision` point at the same split.
 
 `oculus-widgets` is one skill for every CLI (the skills folder,
@@ -677,4 +685,4 @@ The frontend builds the URL from `media_server_info`.
 - Never copy a `widgetStore` entry into a saved artifact — its Allow belongs to that fence; save `entryState` or the last reported state.
 - Never give a saved widget a chat key (`thread:row:fence`) — `prune` would drop its grant with that thread's.
 - List every `oculus-widgets` file in `SKILLS` — `write_skill` deletes an unlisted one from the agent's skill folder.
-- After changing a gallery example or the transpiler's output, run `WIDGET_BLESS=1 cargo test widget_gallery` — the bun test builds frames from the fixtures.
+- After changing a gallery example or the transpiler's output, run `WIDGET_BLESS=1 cargo test -p oculus-core widget_gallery` — the bun test builds frames from the fixtures.

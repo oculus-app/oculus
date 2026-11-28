@@ -260,7 +260,7 @@ impl Engine {
     }
 
     fn edit_manifest(&self, edit: impl FnOnce(&mut HashMap<String, (String, u64)>)) {
-        let path = self.data_dir.join("file-manifest.json");
+        let path = crate::library::paths::file_manifest_path(&self.data_dir);
         let mut on_disk: HashMap<String, (String, u64)> = std::fs::read_to_string(&path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())

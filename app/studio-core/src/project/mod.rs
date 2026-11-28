@@ -22,7 +22,10 @@ pub use narration::{
     CuedPause, CuedWord, LOW_CONFIDENCE, MANIFEST_PATH, Manifest, ManifestGap, ManifestPause,
     ManifestScene, ManifestWord, WordCues,
 };
-pub use script::{MAX_PAUSE, Script, ScriptPause, ScriptSection};
+pub use script::{
+    DEFAULT_BREATH, MAX_BREATH, MAX_PAUSE, Script, ScriptBreath, ScriptPause, ScriptReading,
+    ScriptSection, strip_readings,
+};
 pub use timeline::Timeline;
 pub use video::valid_subject;
 pub use video::{FRAME_RATES, SceneSpec, Video, Voice, VoiceEngine};
@@ -50,6 +53,25 @@ pub struct Library {
     pub subjects: Option<PathBuf>,
     pub subject: Option<String>,
     pub theme: Option<String>,
+}
+
+impl Library {
+    /// The theme a video uses through its subject, global and bundled cascade.
+    pub fn resolve_theme(&self, dir: &Path, subject: Option<&str>, name: &str) -> Result<Theme> {
+        let subject = self.subject.as_deref().or(subject);
+        if let Some(s) = subject
+            && !valid_subject(s)
+        {
+            return Err(StudioError::Project {
+                path: dir.join("video.json"),
+                message: format!("subject `{s}` must be a course code's folder name"),
+            });
+        }
+        let subject_dir = subject
+            .zip(self.subjects.as_ref())
+            .map(|(s, root)| root.join(s));
+        resolve_theme(dir, name, subject_dir.as_deref(), self)
+    }
 }
 
 #[derive(Clone)]
@@ -87,32 +109,16 @@ impl Project {
     }
 
     pub fn load_unnarrated_with(dir: impl AsRef<Path>, library: &Library) -> Result<Project> {
-        let dir = dir.as_ref().to_path_buf();
-        let path = dir.join("video.json");
-        let json = std::fs::read_to_string(&path).map_err(|e| StudioError::io(&path, e))?;
-        let script = read_script(&dir)?;
-        let video: Video = serde_json::from_str(&json)
-            .map_err(|e| e.to_string())
-            .and_then(|v| video::check(&v, script.is_some()).map(|()| v))
-            .map_err(|message| StudioError::Project {
-                path: path.clone(),
-                message,
-            })?;
-        let subject = library.subject.clone().or_else(|| video.subject.clone());
-        if let Some(s) = &subject
-            && !valid_subject(s)
-        {
-            return Err(StudioError::Project {
-                path: path.clone(),
-                message: format!("subject `{s}` must be a course code's folder name"),
-            });
-        }
+        let mut project = Self::load_timing_inputs(dir.as_ref(), library)?;
+        let dir = &project.dir;
+        let subject = library
+            .subject
+            .clone()
+            .or_else(|| project.video.subject.clone());
         let subject_dir = match (&subject, &library.subjects) {
             (Some(s), Some(subjects)) => Some(subjects.join(s)),
             _ => None,
         };
-        let name = library.theme.as_deref().unwrap_or(&video.theme);
-        let theme = resolve_theme(&dir, name, subject_dir.as_deref(), library)?;
         let mut sources: Vec<(String, Arc<dyn ComponentSource>)> = vec![(
             "project".to_owned(),
             Arc::new(FolderComponents::new(dir.join("components"))),
@@ -129,11 +135,37 @@ impl Project {
                 Arc::new(FolderComponents::new(global.join("components"))),
             ));
         }
+        project.components = Arc::new(CascadeComponents::new(sources));
+        Ok(project)
+    }
+
+    /// Read timing without component sources or assets. Script freshness and
+    /// the resolved theme's narration tokens use the same rules as rendering.
+    pub fn read_timeline_with(dir: impl AsRef<Path>, library: &Library) -> Result<Timeline> {
+        let mut project = Self::load_timing_inputs(dir.as_ref(), library)?;
+        project.manifest = Manifest::read(&project.dir)?;
+        project.timeline()
+    }
+
+    fn load_timing_inputs(dir: &Path, library: &Library) -> Result<Project> {
+        let dir = dir.to_path_buf();
+        let path = dir.join("video.json");
+        let json = std::fs::read_to_string(&path).map_err(|e| StudioError::io(&path, e))?;
+        let script = read_script(&dir)?;
+        let video: Video = serde_json::from_str(&json)
+            .map_err(|e| e.to_string())
+            .and_then(|v| video::check(&v, script.is_some()).map(|()| v))
+            .map_err(|message| StudioError::Project {
+                path: path.clone(),
+                message,
+            })?;
+        let name = library.theme.as_deref().unwrap_or(&video.theme);
+        let theme = library.resolve_theme(&dir, video.subject.as_deref(), name)?;
         Ok(Project {
             dir,
             video,
             theme,
-            components: Arc::new(CascadeComponents::new(sources)),
+            components: Arc::new(CascadeComponents::new(Vec::new())),
             script,
             manifest: None,
         })

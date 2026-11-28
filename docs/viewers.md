@@ -9,11 +9,12 @@ library video in the media player, a video's transcript, and a web page.
 | Piece | Location |
 | --- | --- |
 | Markdown, maths, mermaid, lightbox, PDF | `app/src/components/markdown/`, `app/src/components/ui/lightbox/Lightbox.tsx`, `app/src/components/files/pdf/`, `app/src/lib/pdf/pdfView.ts`, `app/src/lib/pdf/pdfFind.ts` |
+| A PDF that can't be shown; an Office file's PDF made on open | `app/src/components/files/pdf/PdfNotice.tsx`, `app/src/lib/pdf/pdfNotice.ts`, `app/src/components/files/pdf/DocPdfGate.tsx`, `app/src/lib/pdf/docPdf.ts`, `app/src-tauri/src/sync/doc_pdf.rs` |
 | Inline file, web and planning references; hover metadata | `app/src/components/markdown/FileChip.tsx`, `app/src/components/markdown/ReferenceLink.tsx`, `app/src/components/markdown/ReferencePreview.tsx`, `app/src/components/markdown/referenceDetails.ts`, `app/src/lib/files/referenceAppearance.ts` |
 | The maths engine: loading, rendering, `rehypeMaths`, the visual field's edit model (`field.ts`) and the geometry of source-mapped maths (`geometry/`: where each caret stop is drawn, which stop a press lands on, a selection's bands); KaTeX's CSS and fonts | `app/src/lib/maths/`, `app/src/styles/katex/` |
 | Whiteboard and notebook files | `app/src/components/whiteboard/`, `app/src/lib/whiteboard/`; [drawing-whiteboard.md](./drawing-whiteboard.md) |
 | A parsed PDF's faces: PDF, Markdown | `app/src/components/files/FileViewer.tsx`, `app/src/components/files/FileMarkdown.tsx`, `app/src/components/files/pdf/pdfMdLink.ts`, `app/src/lib/pdf/pdfBlocks.ts` |
-| An Ed lesson's view: the slide sidebar and pane, a challenge slide's Open in Ed strip, the index reader, statuses Ed answered this session | `app/src/components/lessons/`, `app/src/hooks/data/useLessonIndex.ts`, `app/src/lib/ed/lessons.ts`, `app/src/lib/ed/slideStatus.ts`, `app/src/lib/ed/views.ts` |
+| An Ed lesson's view: the slide sidebar and pane, a challenge slide's Description \| Workspace strip and read-only workspace, the index reader, statuses Ed answered this session | `app/src/components/lessons/`, `app/src/hooks/data/useLessonIndex.ts`, `app/src/lib/ed/lessons.ts`, `app/src/lib/ed/slideStatus.ts`, `app/src/lib/ed/views.ts`, `app/src/lib/ed/workspace.ts` |
 | The code editor and a library source file's read-only view | `app/src/components/code/`, `app/src/components/files/CodeFileViewer.tsx`, `fileLanguage` in `app/src/components/documents/editor/syntax/codeLanguages.ts`, `CODE_EXTS` in `app/src/lib/files/fileTypes.ts` |
 | Media player: clock, controls, keys, fullscreen, captions, dock frame, cue list | `app/src/components/media/`, `app/src/lib/lectures/media/`, `app/src/stores/lectures/playerPrefsStore.ts`, `app/src/hooks/lectures/useTranscriptDock.ts` |
 | Lecture player: two sources, playback owner, chapters, chat | `app/src/components/lectures/`, `app/src/lib/lectures/playback/`, `app/src/lib/lectures/playbackOwner.ts` |
@@ -24,8 +25,10 @@ library video in the media player, a video's transcript, and a web page.
 | Transcribe from a player | `app/src/hooks/lectures/useTranscription.ts`, `app/src/components/media/TranscribeEmpty.tsx` |
 | Transcript search and source-index mapping | `app/src/hooks/lectures/useTranscriptSearch.ts` |
 | Microphone clip transcription | `app/src-tauri/src/transcribe/dictation.rs` |
+| Groq's allowance as its answers report it (`groq_usage`) | `app/src-tauri/src/transcribe/groq_usage.rs`, `app/src/lib/dictation/groqUsage.ts`, `app/src/components/harness/dictation/GroqUsageToast.tsx` |
+| Dictation cleanup: Groq's Qwen, S1-mini, the `llama-server` sidecar, the commands | `app/src-tauri/src/transcribe/cleanup/`, `app/scripts/build-llama.mjs`, `app/src/lib/dictation/cleanup.ts` |
 | Transcription of videos without captions | `app/src-tauri/src/transcribe/`, `app/src-tauri/src/providers/groq.rs`, `app/src/lib/lectures/transcribe/` |
-| Settings → Transcription: the language, the engine list and each engine's dialog | `app/src/components/settings/transcription/TranscriptionSection.tsx`, `app/src/components/settings/transcription/GroqDialog.tsx`, `app/src/components/settings/transcription/OnDeviceSpeech.tsx`, `app/src/components/settings/transcription/LocalWhisper.tsx` |
+| Settings → Transcription: the language, the engine list, each engine's dialog and dictation cleanup | `app/src/components/settings/transcription/TranscriptionSection.tsx`, `app/src/components/settings/transcription/GroqDialog.tsx`, `app/src/components/settings/transcription/OnDeviceSpeech.tsx`, `app/src/components/settings/transcription/LocalWhisper.tsx`, `app/src/components/settings/transcription/DictationCleanup.tsx`, `app/src/components/settings/transcription/GroqCard.tsx` |
 | The on-device speech helper | `app/src-tauri/speech/main.swift`, `app/scripts/build-speech.mjs`, `app/src-tauri/src/transcribe/engines/apple.rs` |
 | Local Whisper: the engine, its model files | `app/src-tauri/src/transcribe/engines/whisper.rs`, `app/src-tauri/src/transcribe/engines/whisper_models/`, `app/scripts/build-whisper.mjs` |
 | Native light/dark preference for browser pages | `app/src-tauri/src/shell/native_layer/page_theme.rs`, `app/src/lib/ui/themes/apply.ts` |
@@ -43,11 +46,27 @@ classes work even when there are no dollar delimiters.
   `FileMarkdown` with it, extended by `FileViewer`'s
   `useLibraryMdComponents` to resolve in-file links, and without the front
   matter a scraped thread or lesson carries (`stripFrontmatter`); chat replies through
-  `CompactMd`, with `rehypeMaths` only when `hasMath` finds a delimiter. `normalizeMath` rewrites
-  `\(…\)` / `\[…\]` to `$…$` / `$$…$$` because CommonMark eats the backslash
-  first. An inline `<code>` holding only a citation (`app/src/lib/citations/`)
+  `CompactMd`, with `rehypeMaths` only when `hasMath` finds a delimiter.
+  `normalizeMath` (`app/src/lib/markdown/math.ts`) rewrites the source so
+  remark-math reads the maths as written: `\(…\)` / `\[…\]` become dollars
+  (CommonMark eats the backslash first); a `$$` sharing its line with TeX
+  (`$$\begin{aligned}`, `\end{aligned}$$ Then…`) gets its own line, since
+  remark-math drops the opener's text and never closes on the other; a price
+  (`$5 and $10`, `$5-$10`) is escaped; `\$` inside `$…$` becomes `{\char36}`,
+  which `rehypeMaths` turns back (`restoreDollars`), because remark-math closes a
+  formula on any `$`; and a `|` in a formula in a table row becomes `\vert`,
+  since GFM splits the row first. The dollar rules are `scanMaths`
+  (`app/src/lib/markdown/mathScan.ts`), which `ui` blocks share.
+  `bun scripts/maths-lint.ts` (from `app/`) replays every reply in `oculus.db`
+  through this pipeline and KaTeX and lists the formulas that fail and the TeX
+  left as prose; each rule above came from a run of it. An inline `<code>` holding only a citation (`app/src/lib/citations/`)
   renders as `FileChip`. `![alt](path)` naming a library picture or HTML
-  page renders it in place (`OutputEmbed.tsx`).
+  page renders it in place (`OutputEmbed.tsx`); in a chat, a picture from the
+  agent's workspace keeps a 28px line under it for its alt and Save to Drive…,
+  and a page has the action in its header. In replies, `outputs/x.svg`
+  and `./outputs/x.svg` both name a file under the agent’s `outputs/` folder.
+  A query such as `?v=2` stays on the image URL, outside the encoded disk
+  path. PDF page and lecture time fragments locate the cited passage; any other `#` or `?` is part of the file name.
 - **A fenced code block is syntax-coloured** by `HighlightedCode`
   (`app/src/components/markdown/HighlightedCode.tsx`) with the note editor's
   grammars and palette (`codeLanguage`, `codeStyle`). The fence's tag picks the
@@ -157,6 +176,8 @@ classes work even when there are no dollar delimiters.
   are deliberately *unlayered* — in `@layer base` they would lose to the
   utilities they override. **`InlineMd` flattens blocks** because chapter
   summaries sit inside buttons, and a `<p>` in a `<button>` closes it early.
+  A sent message is `QuestionMd`, the same components with fences kept as
+  code ([harness.md](./harness.md)).
 - **Maths is drawn by the maths engine**, a WebAssembly build of a Rust port
   of KaTeX 0.18.5 (`app/math-core/`; [development.md](./development.md#the-maths-wasm-is-built-not-committed))
   behind KaTeX's `renderToString` in `app/src/lib/maths/`, so the markup and
@@ -182,7 +203,8 @@ classes work even when there are no dollar delimiters.
   as markdown: any extension in `CODE_EXTS`, each held by a test to a grammar
   `fileLanguage` knows. See [the code editor](#one-code-editor-for-source-files).
 - **A file with a web `source_url` has an Open in Canvas / Open in Ed button**
-  (`OpenOriginal` in `FilePage`'s header, ⌘-click for a new tab). A synced
+  (`OpenOriginal`, ⌘-click for a new tab): at the end of a PDF's toolbar
+  row, or floating over a page's top right corner (`PaneCornerAction`). A synced
   Canvas page or Ed thread is our markdown of it; the button opens the
   original, with its embeds and styling, beside it through `openLink`. Ed
   thread and slide files also carry an `[Open in Ed]` line in their text.
@@ -262,7 +284,17 @@ classes work even when there are no dollar delimiters.
     and arrowheads by id.
 - **`Lightbox.tsx` pans with its container's scroll and zooms with a
   `transform`**; every input moves a target the painted scale eases toward, so
-  bursts compose.
+  bursts compose. Its toolbar may lead with one action for what it shows
+  (`actions`, `LightboxToolbar`'s `lead`, drawn with its divider only once it
+  renders a button): a chat picture's Save to Drive…
+  ([harness.md](./harness.md#saving-a-chat-output-to-drive)).
+- **A picture opens on its file page as an `<img>`**: a synced image, and a
+  picture of the student's own (`isPictureFile`: PNG, JPEG, GIF, WebP, AVIF,
+  SVG), so a chat picture saved to Drive opens beside the page like a PDF
+  rather than in the system viewer (`openFileSmart`). An SVG is active
+  content: it is only ever an `<img>`, never inlined. An HTML page of the
+  student's still opens in the system browser, as a reply's page does from
+  its Open externally; in the app it runs only in a reply's sandboxed frame.
 - **`PDFViewer` is ours, over Rust's `pdf_*` commands**
   (`app/src/components/files/pdf/`, invoke wrappers and caches in
   `app/src/lib/pdf/pdfView.ts`). It opens a file by its library-relative path;
@@ -273,11 +305,19 @@ classes work even when there are no dollar delimiters.
   last one lets go; a password-protected one says so in the viewer body.
   - **Layout is arithmetic, not measurement** (`layout.ts`): continuous
     scroll, single page, or a spread pairing 1|2, 3|4, chosen in the toolbar
-    and remembered. Scroll offsets, the page range, the fit and the zoom
+    (`PdfToolbar`: layout and the page box) and remembered. The toolbar row
+    is always the viewer's own, in the main pane and the side panel; the
+    host hands it the controls for the row's right end (`PdfToolbarEnd`,
+    `app/src/components/files/pdf/toolbarEnd.tsx`): the file page's PDF |
+    Markdown and Draw. The Markdown face, and an Office file still
+    converting, keep a row of the same height for those alone
+    (`PdfEndToolbar`), so switching faces never moves them. Scroll offsets, the page range, the fit and the zoom
     anchor all come from the page sizes, since page zoom scales
     `getBoundingClientRect` ([ui.md](./ui.md#gotchas)).
-  - **Zoom** is absolute (100% is printed size), 10%–1000%, by toolbar,
-    ⌘-wheel or pinch about the pointer; a pinch arrives as both `ctrlKey`
+  - **Zoom** is absolute (100% is printed size), 10%–1000%, by the pill
+    floating over the pages' bottom left corner (`PdfZoom`: out, the size,
+    which fits the page on a click, in; see-through over a blur of the page
+    until hovered or focused), ⌘-wheel or pinch about the pointer; a pinch arrives as both `ctrlKey`
     wheel and `gesture*` events, and only the gesture zooms. Until the reader
     zooms, the size fits the view and follows its resizes: a portrait page
     fills the width, a wider one fits whole, capped at 125%. The old rasters
@@ -328,7 +368,8 @@ classes work even when there are no dollar delimiters.
   - **Rust's half is `app/src-tauri/src/library/pdf_view/`, on the pure-Rust
     renderer hayro**, opened and rendered through
     `app/src-tauri/src/library/pdf_render/`, which the embedder shares. A path
-    must sit under `courses/` or `agents/` in the data directory.
+    must sit under `courses/` or the workspace, `.oculus/agents/`, in the data
+    directory (`agents::readable`).
     The four most recent documents stay open, keyed by path and modification
     time. Renders and text extraction share half the cores, each on its own
     big-stack thread so a deeply nested page cannot overflow a stack and abort
@@ -343,9 +384,31 @@ classes work even when there are no dollar delimiters.
     included. Errors are codes: `not-found`, `encrypted`, `invalid`,
     `outside-library`, `page-out-of-range`, `invalid-size`, `too-large`,
     `render-failed`.
+- **A PDF that can't be shown says why, calmly** (`PdfNotice`, copy in
+  `app/src/lib/pdf/pdfNotice.ts`): a warning glyph in `warning` on its soft
+  tint, a title and one plain reason, centred on the card, and at most one
+  outline button. A code is never the headline: `not-found` reads "This
+  file isn't on disk" (a synced file: the next sync downloads it again,
+  since no single-file download exists; an own file: it may have moved
+  outside Oculus), `encrypted` and `invalid` offer Show in Finder,
+  `outside-library` offers nothing, and anything else keeps its sentence
+  with Try again, which opens the document afresh (`pdfView` keeps no
+  failed open).
+- **An Office file opens once its converted PDF is on disk** (`DocPdfGate`,
+  `ensureDocPdf` in `app/src/lib/pdf/docPdf.ts`). `ensure_doc_pdf` resolves
+  at once when the PDF is there; when it is missing (a file dropped in with
+  Finder, written by a chat agent, carried by the library move) it converts
+  it, or waits on the parse already converting it, and says so on its
+  channel, so "Converting to PDF…" shows only while a conversion runs. It
+  converts without parsing, so a skipped file stays skipped. A failure is
+  the notice with Convert again: "This file couldn't be converted to PDF",
+  or "LibreOffice is needed to show this file" when there is no LibreOffice,
+  with Download LibreOffice opening its download page in the browser
+  (`LIBREOFFICE_DOWNLOAD`, `lib/pdf/pdfNotice.ts`)
+  ([parsing.md](./parsing.md#an-office-file-without-its-pdf-is-converted-first)).
 
-- **A parsed PDF has two faces, PDF | Markdown** (`PdfMdToggle` in the file
-  page's header, state in `usePdfMd`). One shows at a time. A citation with
+- **A parsed PDF has two faces, PDF | Markdown** (`PdfMdToggle` at the end
+  of the PDF's toolbar row, state in `usePdfMd`). One shows at a time. A citation with
   a page turns Markdown to PDF.
   - **The Markdown face renders the `.pages.json` record**, not the `.md`
     (`buildBlockDoc` in `app/src/lib/pdf/pdfBlocks.ts`; [parsing.md](./parsing.md)
@@ -406,14 +469,35 @@ whose list has slides (`useLessonIndex`), its body is `LessonView`
   PDF, any other slide's `.md`, both found by path beside the index
   (`slideFiles`). A slide whose rows a sync has not stored yet says so
   quietly. Links inside a slide open beside the page, as any file's do.
-- **Every challenge slide shows its `.md` read-only** (a slide with a
-  `challenge_id`, `code` or `jupyter`): the brief, the Files list of the
-  student's workspace as Ed holds it and each small text file's copy, all
-  written by the sync ([sync.md](./sync.md)). A file's link opens
-  `CodeFileViewer`, which never edits. Over it, a 40px strip
-  (`ChallengeHeader`) holds an Open in Ed pill that opens the slide's `url`
-  from the index (`openLinkOut`: an in-app tab, ⌘-click the system
-  browser), since Run, Mark and editing happen on Ed.
+- **A challenge slide switches Description | Workspace, as Ed does** (a
+  slide with a `challenge_id`, `code` or `jupyter`: `isChallengeSlide`). A
+  40px strip over it (`ChallengeHeader`) holds the switch (`PillTabs`) and an
+  Open in Ed pill that opens the slide's `url` from the index
+  (`openLinkOut`: an in-app tab, ⌘-click the system browser), since editing,
+  Run and Mark happen on Ed. Each slide opens on Description: its `.md`, the
+  brief, through `FileViewer`. With Workspace shown, a Resync pill before
+  Open in Ed fetches the challenge's files from Ed now (`resyncWorkspace`,
+  [sync.md](./sync.md)); while it runs it shows a spinner and is disabled, until Rust answers.
+  The outcome is a muted line beside it, "Up to date" or "2 updated · 1 new
+  · 1 removed", that fades after four seconds; a failure stays as short
+  `text-destructive` text, the whole message in its tooltip. Nothing is
+  uploaded to Ed.
+- **Workspace shows the challenge's synced files, read-only**
+  (`WorkspacePane`): the rows under the slide's folder `<NN>-<slide-slug>/`
+  beside its `.md` (`slideWorkspace`, [sync.md](./sync.md)), as Ed's tree in
+  a 208px column (`WorkspaceTree`: folders first, then files, each by name,
+  workspace-relative), and the chosen file beside it, the first until one is
+  picked. Each column is its own one scroller; ↑/↓ step through the files.
+  Showing a file stamps it accessed. The shown file remounts when a sync or
+  Resync rewrites it (its key holds `content_changed_at`), so it reads the
+  new bytes and the tree stays as it is. A slide whose folder holds no rows yet
+  says so quietly. Nothing in the pane edits (`WorkspaceFileView`, by
+  `workspaceView`): an image shows as itself, a PDF in `PDFViewer`, a video
+  in a bare `<video>` (the library's player would write a transcript into
+  the mirror), Office files, spreadsheets, archives and audio as a "No
+  preview" note, and every other file — source, `.ipynb`, `.md`, `.txt`,
+  `.csv`, files without an extension — as its text in `CodeFileViewer`; one
+  that is not UTF-8 text gets the same note.
 - **The slide rides in the URL** (`&slide=<Ed id>`, written with
   `replace`), so a restored tab or Back reopens it; without one the view
   opens on the first slide not completed (by the synced index, so a tick
@@ -474,23 +558,28 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   system viewer), where `VideoFileViewer` renders its own `<video>`. Its
   captions are the sibling `<video>.vtt`, and one that exists but won't read
   is an error, never a Transcribe offer. The element pauses when its tab goes
-  to the back, since nothing parks it, and keeps no position.
+  to the back, since nothing parks it, and keeps no position. A
+  `drive-changed` naming the file in `added` (a Studio re-render replacing
+  it) reloads the element on a fresh URL; one naming its `.vtt` re-reads the
+  captions.
 - **A Studio render uses it two ways** (`VideoPlayer`, see
   [studio-page.md](./studio-page.md)): on a video's detail page with a dock
   (Script and Scenes in a `MediaDock`, sharing the dock size and open state
   with lectures but keeping its own side, passed as `dockSide`; `dockKeepWidth` asks the picture to keep more than
-  300px beside a side dock), and on its thread page without one. `dock` and
+  300px beside a side dock), and inside a chat thread without one
+  ([harness.md](./harness.md#a-studio-thread-carries-its-video)). `dock` and
   `dockLabel` are optional, and with no dock there is no dock button, no
   resize handle and T does nothing; `captions={false}` leaves out the captions
-  button. `useLibraryPlayback` is what `VideoFileViewer` and Studio's element
-  share: pause with the tab, and one sound across lectures and library videos.
+  button. `useLibraryPlayback` is what `VideoFileViewer`, Studio's element
+  and a chat card's narration clip share: pause with the tab, and one sound
+  across lectures and library media.
 - **Course ▸ Media holds the downloaded videos** from module links and
   Canvas-page embeds. Drive lists them as files alongside any `.vtt`
   captions. The Modules page offers downloads for module videos that have
   no local copy.
 - **One sound at a time**: a library video playing pauses the lecture
-  (`pauseLecturePlayback`) and other library videos; a lecture's leader
-  playing pauses every registered library video (`registerLibraryVideo` in
+  (`pauseLecturePlayback`) and other library media; a lecture's leader
+  playing pauses every registered library element (`registerLibraryVideo` in
   `app/src/lib/lectures/media/library.ts`).
 - **A video without a transcript offers Transcribe** in its Transcript tab
   (`TranscribeEmpty`). Runs live in `useTranscription`, outside React, so a
@@ -619,13 +708,115 @@ lecture player shows bottom-right in the frame once the lecture is over.
 transcription without running inference. `dictation_transcribe` accepts a
 nonempty clip of at most 24 MiB, writes it into the pipeline's scratch
 directory, decodes it with ffmpeg, and reuses the engine-order and chunking
-logic. It returns joined segment text with no timestamps or VTT file; scratch
+logic. It returns `{ text, groqUsage? }`: the joined segment text with no
+timestamps or VTT file, and, when Groq transcribed it, Groq's reading of its
+allowance from that answer ([below](#groqs-answers-say-how-much-allowance-is-left)); scratch
 audio is removed on success and failure. No speech is an error. The macOS
 `app/src-tauri/Info.plist` supplies the microphone permission description for
 the WebView's capture request; `app/src-tauri/Entitlements.plist` grants
 audio input to the hardened release bundle. The composer owns recording and
-the subsequent
-[cleanup job](./harness.md#dictation-adds-an-editable-message-to-the-draft).
+the subsequent cleanup
+([harness.md](./harness.md#dictation-adds-an-editable-message-to-the-draft)).
+
+## Dictation cleanup: Groq or S1-mini, as chosen
+
+`dictation_cleanup` (`app/src-tauri/src/transcribe/cleanup/`) turns a
+transcript of 1 to 100,000 bytes into the message the speaker meant. The
+`transcribe` settings row's `cleanup` and `cleanupFallback` keys (`Choice`
+in `cleanup/mod.rs`) say how:
+
+- **The model**: `groq` (Groq's Qwen), `s1Mini` (S1-mini by Superwhisper)
+  or `off`, which returns the transcript as heard without reading a key or
+  loading a model.
+- **The fallback**: when on, the other model answers if the chosen one is
+  not set up (no key, not downloaded, or S1-mini on Windows and Linux) or
+  its call fails for any reason (a 429 included; nothing is retried).
+- **The default** is Groq with the fallback on. `auto`, the default's older
+  stored name, a missing or unknown model, read as Groq; a missing
+  `cleanupFallback` is on for those and off for a model stored by name, as
+  those meant before the key existed.
+
+`run` reads each route only when an attempt needs it: S1-mini with no
+fallback never touches keyd or the keychain, Groq never loads S1-mini unless
+it is the fallback and Groq did not answer, and Off reads neither.
+
+- **Groq** reads the transcription key the way transcription reads it
+  (`settings::groq_auth`): through `oculus-keyd` when it is installed, so the
+  key never enters the app, else from the keychain. It is one chat
+  completion to `qwen/qwen3.8-27b` (`groq.rs`): temperature 0,
+  `reasoning_effort: "none"`, `max_tokens` 900 (the free tier's output cap
+  is 1,000), the brief in `brief.rs` as the system message and
+  `<transcript>…</transcript>` as the user message. The brief resolves
+  self-corrections, drops fillers, keeps the speaker's words and tone, writes
+  numbers as digits and spoken maths as `$…$`, and keeps every part in its
+  own language and script. A reply cut off at the cap is a failure.
+- **Errors**: without the fallback, the chosen model's failure surfaces, or
+  for one not set up, what to set up. With it, a failure the other could not
+  cover surfaces; both failing names both in the order tried ("Groq: …;
+  S1-mini: …"); neither set up says to add a Groq API key or download S1-mini
+  in Settings → Transcription (on Windows and Linux, a Groq key only). The
+  composer then offers Use original transcript, and Open Transcription
+  settings, which opens that page in its setup dialog
+  ([harness.md](./harness.md#dictation-adds-an-editable-message-to-the-draft)).
+
+S1-mini is a 0.6B normaliser (Qwen3-0.6B fine-tuned; Apache 2.0 plus a term
+that it is always named "S1-mini" by "Superwhisper", written exactly so).
+`s1/` runs it through llama.cpp's `llama-server`:
+
+- **Input** is the format it was trained on, word for word: its own system
+  prompt, then a user message of the control line
+  `[Styling: semi-formal] [Structure: lists] [Context: general]`, a newline
+  and the transcript (`s1/text.rs`). Temperature 0. Thinking is off through
+  the chat template — `--jinja --reasoning off`, which in the pinned
+  llama.cpp sets the template's `enable_thinking` to false and opens the
+  assistant turn with the empty `<think>\n\n</think>\n\n` the model expects
+  (`--reasoning-budget 0` degrades it).
+- **Output** is capped at 1.3 × the input's tokens + 32, the tokens estimated
+  as characters ÷ 4 (an overestimate: 445 characters of speech are 88
+  tokens); a reply that hits the cap is a loop and fails. An empty reply —
+  filler-only speech — is an answer.
+- **Length**: a transcript over about 1,000 estimated tokens is cut after
+  sentence ends (or line breaks; a run-on sentence between words), each
+  piece cleaned on its own, and the pieces joined with a space, or a blank
+  line beside a piece that holds a list.
+- **English only**: when the transcription language is set to another
+  language, or the transcript has letters outside the Latin script, the
+  transcript comes back unchanged and the model never runs.
+- **Files**: `s1-mini-q4_k_m.gguf` (484,219,808 bytes) with the repo's
+  `LICENSE` and `NOTICE`, which must stay beside it, pinned to commit
+  `34add00a` of `superwhisper/s1-mini-GGUF` with their sizes and SHA-256s
+  (`s1/model.rs`), downloaded on request into `<app data>/models/s1-mini/`
+  through the same model-pack downloader as Studio's
+  (`runtime::onnx::Pack`), licence first. Never bundled.
+- **The server** starts on first use on 127.0.0.1 at a port the OS picks,
+  with `-m <model> -c 4096 -np 1 --temp 0 --jinja --reasoning off --alias
+  oculus-s1-mini`, its output in `llama-server.log` beside the model; it
+  loads in about 0.3 s and holds about 1 GB (RSS) with Metal, and a cleanup
+  takes 0.05–0.3 s. `dictation_warm`, called when a recording starts, loads it
+  early when S1-mini is the model, or Groq's fallback and Groq has no key; it
+  does nothing otherwise, nor when S1-mini is not installed or when the
+  language is not English. It stops after 5 minutes without a request, when
+  S1-mini is removed and when the app exits (`RunEvent::Exit`). It runs under
+  a `/bin/sh` watchdog that holds a pipe from the app and kills the server
+  when the pipe closes, so a crashed or force-quit app takes its server with
+  it; at launch, `sweep_strays` kills any process of ours carrying the alias
+  that launchd adopted.
+- **Platforms**: the sidecar is built for macOS only
+  ([development.md](./development.md#llama-server-is-built-from-a-pinned-release)).
+  On Windows and Linux S1-mini is unavailable and only Groq cleans.
+
+Settings → Transcription's Dictation cleanup block calls these; none but
+`dictation_cleanup` calls Groq's chat endpoint:
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `dictation_cleanup_status` | — | `{ choice: "groq" \| "s1Mini" \| "off", fallback, engine: "groq" \| "s1Mini" \| "off" \| "none", groq: { configured, model, error? }, s1Mini: { name: "S1-mini", by: "Superwhisper", label: "S1-mini by Superwhisper", status: "missing" \| "downloading" \| "present", bytes, unavailable?, running, englishOnly } }` — `choice` is the stored model and `fallback` whether the other steps in; `engine` is what a cleanup tries first under them, `none` when it has nothing set up; `unavailable` says why S1-mini cannot run here (another OS, or no helper in a dev checkout) |
+| `dictation_s1_download` | — | resolves when the three files are on disk; rejects with `cancelled` on a cancel. Progress arrives as `dictation-s1-progress` events: `{ phase: "downloading" \| "complete" \| "cancelled" \| "error", received, total, error? }` |
+| `dictation_s1_cancel` | — | `boolean`: a download was running |
+| `dictation_s1_remove` | — | bytes freed; stops the server first |
+| `dictation_warm` | — | `void`; the composer calls it at record start |
+| `dictation_cleanup` | `{ transcript }` | `{ text, groqUsage? }`: the cleaned message, possibly empty, and Groq's reading of its allowance when Groq answered ([below](#groqs-answers-say-how-much-allowance-is-left)) |
+| `groq_usage` | — | `{ models: [Reading] }`, the latest reading of each Groq model used since launch; memory only |
 
 ## Videos without captions are transcribed
 
@@ -669,14 +860,15 @@ and `whisper-cli` is found, Apple's on-device recogniser on macOS when it is
 on and its helper is found. With none, the run fails at once and says to set
 one up in Settings → Transcription.
 
-- **One settings row, `transcribe`**, holds the order, the language and each
-  engine's switch:
+- **One settings row, `transcribe`**, holds the order, the language, each
+  engine's switch and the dictation cleanup model and fallback:
   `{"order": ["groq", "whisper", "apple"], "language", "groq": {"enabled"},
-  "whisper": {"enabled", "model"}, "apple": {"enabled"}}`, parsed once per
+  "whisper": {"enabled", "model"}, "apple": {"enabled"}, "cleanup",
+  "cleanupFallback"}`, parsed once per
   run by `settings_from` in `settings/mod.rs` and mirrored by `parseTranscribeSettings`
   in `app/src/lib/lectures/transcribe/settings.ts`. A missing row, key or mistyped value reads
   as its default — the default order, every engine on, the default language,
-  the model `pick` chooses. An order keeps known names once each and appends
+  the model `pick` chooses, Groq cleanup with S1-mini as its fallback. An order keeps known names once each and appends
   any missing in the default order. Unknown keys survive both Rust and
   Settings, which rewrites the whole row (`writeTranscribeSettings`).
 - **One language for every engine.** `language` is `auto`, a locale such as
@@ -708,13 +900,37 @@ one up in Settings → Transcription.
   The select offers Auto-detect, then on-device speech's locales when it
   lists them — the one engine that needs a region — else bare codes, English
   first, with a region shown only where a language has several
-  (`languageOptions`). The list is one bordered group in run order: a row
+  (`languageOptions`). Each choice leads with its region's flag
+  (`localeFlag`; a bare code takes the region it is most spoken in, Auto-detect
+  a globe, and Windows, which draws flag emoji as letters, none); the popup
+  shows about ten rows and scrolls, and typing a name jumps to it. The list is one bordered group in run order: a row
   drags to a new place (`useStripReorder`) or moves with the arrow keys on its
   handle, and carries a one-line status, its switch, and a button opening the
   engine's dialog — Groq's key, Whisper's models, on-device speech's
   availability and downloaded languages. Model downloads are held by the page
   (`useWhisperDownloads`), so a row's status follows one after its dialog
   closes.
+- **Below the engines, Dictation cleanup** (`DictationCleanup`) is one
+  bordered group of rows. Model is a select of Groq · Qwen 3.8 27B, S1-mini
+  by Superwhisper and Off, each behind its mark (S1-mini offered on macOS
+  only, unless already chosen), with a line saying what it does now or, as a
+  warning, what to set up (`modelLine`). Fallback is a switch naming the
+  model that steps in, warning when it is on but not set up
+  (`fallbackLine`); it is not shown for Off or off macOS. Last is S1-mini's
+  download row, Studio's `PackDownloadRow` with Superwhisper's mark (size,
+  English only, runs on this Mac; Download with a percentage, a bar and
+  Cancel, then Delete behind a confirmation), with `unavailable` as a
+  warning beneath when its helper is missing; on Windows and Linux the row
+  is not shown.
+- **Groq leads the page** (`GroqCard`), since one key serves transcription
+  and cleanup: its bolt, whether a key is saved, what it does, and Manage or
+  Set up, which opens the same key dialog as the engine row. With a key, it
+  lists the latest `groq_usage` reading, a figure per role through
+  `usageRows` behind the toast's microphone and sparkle ("1,997 of 2,000
+  transcriptions left today · resets in 3h 12m"), in the warning colour under
+  a tenth, and until Groq has answered since launch, a line saying so.
+- **Each engine row leads with its mark**: Groq's bolt, OpenAI's blossom for
+  Whisper, and Apple's logo for on-device speech.
 
 ### Groq: Whisper over HTTPS
 
@@ -739,6 +955,34 @@ unless it is `auto` (`app/src-tauri/src/transcribe/engines/groq.rs`).
   Both routes hand back the same status, headers and body, so the 429, 401
   and 413 messages read one way; keyd's own refusals say oculus-keyd could
   not send the request.
+
+### Groq's answers say how much allowance is left
+
+Every successful Groq answer — a transcription or a dictation cleanup, on
+either route — carries `x-ratelimit-*` headers, which `Groq::post` hands to
+`groq_usage::record` (`app/src-tauri/src/transcribe/groq_usage.rs`): requests
+per day (`limit-requests`, `remaining-requests`, `reset-requests`) and tokens
+per minute (`limit-tokens`, `remaining-tokens`, `reset-tokens`), per model.
+The latest reading of each model is kept in memory with when it was read;
+nothing is stored and no request is made to read it. A refusal keeps no
+reading.
+
+- **A reading** is `{ model, role: "transcription" | "cleanup",
+  requestsLimit?, requestsRemaining?, requestsReset?, tokensLimit?,
+  tokensRemaining?, tokensReset?, readAt }`: a missing or unreadable header
+  leaves its field absent; a response with none keeps no reading. Resets are
+  seconds after `readAt` (ms since the epoch), read from Groq's `7.66s`,
+  `2m59.56s` form (`duration_secs`).
+- **Audio seconds per day**, Whisper's real cap on the free tier, has no
+  header, so it is never shown.
+- **A dictation step returns its own reading**: `dictation_transcribe` when
+  Groq transcribed the clip, `dictation_cleanup` when Groq cleaned it, each
+  only if the reading was taken during that call (`groq_usage::mark` before,
+  `since` after). In `app/src/lib/dictation/groqUsage.ts`, the dictation
+  toast takes them through `usageRows` (a figure per reading: its requests
+  per day, else its tokens per minute), as does Settings' Groq card; both
+  warn under a tenth of a limit
+  ([harness.md](./harness.md#dictation-adds-an-editable-message-to-the-draft)).
 
 ### On-device speech: a Swift helper
 
@@ -885,6 +1129,10 @@ without a dark theme retain their own colours.
 - **History is one row per URL, ranked by frecency**, recorded on load
   *finish* (one row per redirect chain). `historyUrl` drops the fragment, and
   the whole query if any part looks like a credential.
+- **The address field leads with the page's icon** (`SiteIcon`: the host's
+  cached favicon, else a globe, a magnifier for a search or an empty tab).
+  While the suggestions are open it is the highlighted row's icon, the row
+  Enter goes to.
 - **macOS pages claim to be Safari** (`PAGE_USER_AGENT`) so UA-sniffing sites
   serve their full pages; Windows keeps WebView2's default user agent.
   An `initialization_script` reports a real
@@ -899,26 +1147,40 @@ without a dark theme retain their own colours.
 ### Downloads wait for a destination while their bytes arrive
 
 Every accepted browser download goes to
-`downloads/.incoming/<pid>-<id>/<name>` in the data directory, never the user's
+`.oculus/downloads/.incoming/<pid>-<id>/<name>` in the data directory, never the user's
 Downloads folder (`app/src-tauri/src/shell/browser/downloads/stage.rs`). The
 hook must name its destination synchronously and WebKit starts writing at
 once, so the Save dialog asks while bytes arrive. Delivery waits for both the
 last byte and a choice, whichever comes second (`Downloads`):
 
-- **In Oculus** imports into a subject through `import_into` in
+- **In Drive** imports into any folder of Drive's a file can land in
+  (`drive_target`: the top level, a subject's root, or a folder of the
+  student's in either) through `import_file_as` / `import_into` in
   `app/src-tauri/src/library/files/uploads.rs`, the same path as picked
-  uploads: into `Dest`'s optional `target_dir` (a folder of the student's in
-  that subject, checked by `own_target`), else the subject's root. The Save
-  dialog picks it under the subject select: the subject's folder tree
-  (`DriveTree` with `onPick`), where synced folders can't be picked, on the
-  subject's root until the student picks another; its hint names where the
-  file lands. `useBrowserDownloads` calls `recordUploads` in
-  `app/src/lib/files/uploads.ts` through `createSavedRecorder` in
-  `app/src/lib/browser/downloads/recordSaved.ts`: it claims each
-  download once, skips an existing `files` row (including after a frontend
-  reload), and starts the parse for pipeline files whose import has no
-  conversion error. An Office conversion failure still leaves the upload
-  saved, with its warning.
+  uploads, so a taken name with other bytes steps aside to ` (2)` and the
+  same bytes keep their name and parse. `Dest` is
+  `{ kind: "drive", target_dir, name? }`, `name` only when the student
+  edited the file's; the row then shows the name it landed under. The
+  dialog opens with a folder already chosen, drawn as a `Trail` from My
+  Drive: the subject of the tab's Canvas course page, else the last folder
+  any Drive picker confirmed (`drive_picker_last_destination`), else the top
+  level (`app/src/lib/browser/downloads/destination.ts`), stepped up to the
+  nearest folder that takes files when it is gone or synced. Save lands it
+  there; **Change…** opens the Drive picker over the dialog with the name to
+  edit, and the picker's Save is the save (a cancel leaves the dialog as it
+  was). `useBrowserDownloads` writes the row through `recordUploads` in
+  `app/src/lib/files/uploads.ts` via `createSavedRecorder` in
+  `app/src/lib/browser/downloads/recordSaved.ts`, under the subject or the
+  top level the saved path is in (`homeOf`): it claims each download once,
+  skips an existing `files` row (including after a frontend reload), and
+  starts the parse for pipeline files whose import has no conversion error.
+  The row's id goes to `useBrowserDownloadsStore`'s `files`, so the list
+  acts on the file after a move or rename in Drive. An Office conversion
+  failure still leaves the upload saved, with its warning. A folder in a
+  subject Oculus doesn't know has no home, so Save refuses it before choosing
+  (`landingProblem` in `destination.ts`); a saved download no home holds
+  says so once on its row (`unrecorded` in the store) and is not retried,
+  while any other failure to record is tried again on the next list.
 - **On this Mac/PC** opens the native save panel, initially in Downloads with
   the safe name suggested.
   `app/src-tauri/src/shell/browser/downloads/deliver.rs` moves the file,
@@ -928,8 +1190,8 @@ last byte and a choice, whichever comes second (`Downloads`):
   discarded and deletes only at `Finished`; it cannot cancel the transfer.
 
 Every save needs an explicit choice: `useBrowserPrefsStore` remembers only
-the preselected destination and subject. A Canvas course URL in the credited
-tab preselects that course's subject ahead of the remembered one
+which answer, In Drive or On this Mac, to preselect. A Canvas course URL in
+the credited tab names its subject
 (`app/src/lib/browser/downloads/subjectGuess.ts`), checking the institution's
 Canvas host when known. `app/src-tauri/src/shell/browser/downloads/sweep.rs`
 clears staging at startup except folders whose PID belongs to another live
@@ -1002,7 +1264,24 @@ rule (also when its tab has closed).
 `DownloadsButton` appears after the first download this session and stays
 after clearing the list. Its one dot is brand-coloured while a choice waits,
 otherwise destructive-coloured for an unseen failed or refused download;
-opening the list acknowledges problems. A waiting row opens the dialog.
+opening the list acknowledges problems. A waiting row opens the dialog. A
+saved row says where it went as a `Trail`, from its subject when it is in
+one, and every settled row has one ⋮ menu (`DownloadMenu`). Saved to Drive:
+Open, Show in Drive (a new tab on its folder), Show in Finder, Clear from
+list and Delete, which asks nothing: it sends the file to the Trash through
+Drive's `delete_entries`, with the toast's Undo
+([frontend.md](./frontend.md#a-delete-goes-to-the-system-trash-with-undo-until-its-toast-closes));
+the row hides while the delete is pending, comes back on Undo and clears
+once the delete is final. Each finds the file by its row id
+(`app/src/pages/tools/browser/downloads/savedFile.ts`), and a file gone
+since just leaves the list. Delete is offered only for a file the download
+wrote, once its row id is known (`mayDelete` in
+`app/src/lib/browser/downloads/deletable.ts`): a download whose bytes were
+already in the folder (`ImportOutcome.existed`) landed on the student's own
+copy. A file whose size on disk no longer matches its row (`stillRowFile`) is
+another file now, so Delete only clears the list. Saved on the Mac: Open,
+Show in Finder, Clear from list. Failed, refused or discarded: Clear from
+list.
 
 `useBrowserDownloads`, mounted once in `AppLayout`, mirrors the whole list
 from `browser-downloads` into `useBrowserDownloadsStore`. States are `receiving`,

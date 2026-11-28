@@ -2,18 +2,23 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { RenderPreset } from "@/lib/studio/render";
 
-// Studio's videos under `<data>/studio/videos/<slug>/`
-// (`app/src-tauri/src/studio/commands/videos.rs`). A slug is `[a-z0-9-]+`.
+// Studio's videos under `<data>/.oculus/studio/videos/<slug>/`
+// (`app/src-tauri/src/studio/commands/videos/`). A slug is `[a-z0-9-]+`.
 
-/** Mirrors `videos::VideoRow` plus the thread link. */
+/** Mirrors the app command's `VideoView`. */
 export interface VideoRow {
   slug: string;
   /** Absolute folder. */
   dir: string;
+  /** What the video is called: video.json's `title`, else its title card's,
+   *  else the slug spelled out (`videos::video_title`). */
   title: string;
   subject: string | null;
   /** null when video.json does not load; `problem` says why. */
   scenes: number | null;
+  series: string | null;
+  /** Current 1-based position in the series outline. */
+  part: number | null;
   /** A narration manifest exists; it may be stale. */
   narrated: boolean;
   /** File names in `renders/`: `draft.mp4`, `final.mp4`, … */
@@ -23,36 +28,62 @@ export interface VideoRow {
   problem: string | null;
   /** The harness thread that made it, if any. */
   threadId: number | null;
+  /** Length once every scene has valid timing, including silent holds. */
+  seconds: number | null;
+}
+
+export interface SeriesPart {
+  slug: string;
+  title: string;
+  question: string;
+  number: number;
+  exists: boolean;
+  made: boolean;
+  /** Populated when the folder exists and its video names this series. */
+  video: VideoRow | null;
+}
+
+export interface StudioSeries {
+  slug: string;
+  title: string;
+  subject: string | null;
+  theme: string;
+  parts: SeriesPart[];
+  /** Newest outline or matching part modification, in epoch seconds. */
+  modified: number | null;
+}
+
+export interface VideoList {
+  videos: VideoRow[];
+  series: StudioSeries[];
+}
+
+export function listVideosAndSeries(subject?: string | null): Promise<VideoList> {
+  return invoke<VideoList>("studio_videos", { subject: subject ?? null });
 }
 
 /** Videos newest first; `subject` is a course code. */
 export function listVideos(subject?: string | null): Promise<VideoRow[]> {
-  return invoke<VideoRow[]>("studio_videos", { subject: subject ?? null });
-}
-
-export interface NewVideoOptions {
-  title?: string;
-  subject?: string | null;
-  /** Defaults to the subject's default theme, else `default`. */
-  theme?: string;
-  /** 1080x1920 instead of 1920x1080. */
-  portrait?: boolean;
-}
-
-/** Scaffolds a video; the slug comes from the title and is unique. */
-export function newVideo(options: NewVideoOptions): Promise<{ slug: string; dir: string }> {
-  return invoke("studio_new_video", { options });
+  return listVideosAndSeries(subject).then((list) => list.videos);
 }
 
 /** One scene of a video, in order. Times are seconds and null until the
- *  video is narrated. */
+ *  whole video has valid timing (holds or current narration). */
 export interface SceneInfo {
   id: string | null;
   component: string;
+  /** The scene's `title` prop, when it has one. */
+  title: string | null;
+  /** Its component resolves (the video's own, the subject's or the global
+   *  library's); false while the agent has yet to write it. */
+  built: boolean;
   start: number | null;
   duration: number | null;
   /** The scene's narration, from `script.md`'s `## id` section. */
   text: string | null;
+  /** Absolute path to its narration clip (a `.wav` under `narration/`),
+   *  when one matches its current text; null for a silent scene. */
+  audio: string | null;
 }
 
 /** One export preset's file. */
@@ -77,17 +108,50 @@ export interface VideoDetail {
   voice: string | null;
   /** video.json's `captions`: the renders have captions drawn into the picture. */
   captions: boolean;
+  /** Why the narration no longer gives every scene a length (the script
+   *  changed after narrating); null when it does, or there is none. */
+  timingProblem: string | null;
+  /** When `script.md` and the narration manifest were last written, in
+   *  seconds since the epoch; null while there is none. */
+  scriptModified: number | null;
+  narrationModified: number | null;
   scenes: SceneInfo[];
   renders: RenderFile[];
+}
+
+/** The video's length in seconds, once every scene has one. */
+export function videoSeconds(detail: VideoDetail): number | null {
+  const last = detail.scenes[detail.scenes.length - 1];
+  return last?.start != null && last.duration != null ? last.start + last.duration : null;
 }
 
 export function videoDetail(slug: string): Promise<VideoDetail> {
   return invoke<VideoDetail>("studio_video_detail", { slug });
 }
 
+/** Moves the video's whole folder to the Trash (the Recycle Bin on Windows)
+ *  and drops its thread link. Rejects with a sentence fit to show, for
+ *  instance while a render of it runs. */
+export function deleteVideo(slug: string): Promise<void> {
+  return invoke("studio_video_delete", { slug });
+}
+
 /** Turns the captions in the picture on or off (video.json's `captions`). */
 export function setCaptions(slug: string, on: boolean): Promise<void> {
   return invoke("studio_set_captions", { slug, on });
+}
+
+/** Writes video.json's theme. `theme` is a name in effect for the video's
+ *  subject; rejects with a sentence otherwise, or while a render or a
+ *  narration of the video runs. */
+export function setVideoTheme(slug: string, theme: string): Promise<void> {
+  return invoke("studio_set_theme", { slug, theme });
+}
+
+/** Writes the video's own narration voice; null clears it, so the video
+ *  follows Settings → Studio → Narration. Rejects as `setVideoTheme` does. */
+export function setVideoVoice(slug: string, voice: string | null): Promise<void> {
+  return invoke("studio_set_voice", { slug, voice });
 }
 
 /** The WebVTT text beside the video's `preset` render. */
@@ -110,13 +174,4 @@ export async function studioFrame(slug: string, at: FrameAt, width: number): Pro
 export async function studioThumbnail(slug: string): Promise<Blob> {
   const bytes = await invoke<ArrayBuffer>("studio_thumbnail", { slug });
   return new Blob([bytes], { type: "image/png" });
-}
-
-/** What a studio thread carries with its first message; mirrors
- *  `SendOptions.studio` in `lib/harness/commands.ts`. */
-export interface StudioSend {
-  slug: string;
-  /** Target length in seconds. */
-  lengthSecs?: number;
-  format?: "video" | "reels";
 }

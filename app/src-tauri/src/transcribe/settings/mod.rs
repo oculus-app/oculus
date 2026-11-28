@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use super::cleanup::Choice;
 use super::engine::{Engine, ENGINES, NO_ENGINE};
 use super::engines::{apple, groq, whisper};
 
@@ -9,9 +10,10 @@ use super::engines::{apple, groq, whisper};
 /// (`parseTranscribeSettings` in `app/src/lib/lectures/transcribe/settings.ts` mirrors it):
 ///
 /// `{"order": [...], "language": string, "groq": {"enabled"},
-///   "whisper": {"enabled", "model"}, "apple": {"enabled"}}`
+///   "whisper": {"enabled", "model"}, "apple": {"enabled"}, "cleanup": string,
+///   "cleanupFallback": bool}`
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Settings {
+pub struct Settings {
     /// Each of [`ENGINES`] once, in the order a run tries them.
     pub order: Vec<&'static str>,
     pub language: Language,
@@ -20,13 +22,15 @@ pub(crate) struct Settings {
     /// A catalogue id; `None` lets `whisper_models::pick` choose.
     pub whisper_model: Option<String>,
     pub apple: bool,
+    /// How dictation is tidied (`cleanup` and `cleanupFallback`).
+    pub cleanup: Choice,
 }
 
 /// The one language every engine transcribes in: `auto`, a locale such as
 /// `en_AU`, or a bare language code; `None` is the default, English in the
 /// Mac's region.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Language(Option<String>);
+pub struct Language(Option<String>);
 
 impl Language {
     /// Whisper's `-l`: the locale's language part, or `auto`. The default is
@@ -55,9 +59,10 @@ impl Language {
 
 /// A missing row or key, or a value of the wrong type, reads as its default:
 /// the default order, every engine on, the default language, the model
-/// `pick` chooses. Without a top-level `language`, the older per-engine
-/// `apple.locale`, then `whisper.language`, stands in for it.
-pub(crate) fn settings_from(row: Option<&str>) -> Settings {
+/// `pick` chooses, Groq cleaning dictation with S1-mini as its fallback. Without a top-level
+/// `language`, the older per-engine `apple.locale`, then `whisper.language`,
+/// stands in for it.
+pub fn settings_from(row: Option<&str>) -> Settings {
     let row = row.and_then(|row| serde_json::from_str::<serde_json::Value>(row).ok());
     let at = |path: &[&str]| {
         path.iter()
@@ -91,6 +96,10 @@ pub(crate) fn settings_from(row: Option<&str>) -> Settings {
         whisper: enabled("whisper"),
         whisper_model: text(&["whisper", "model"]),
         apple: enabled("apple"),
+        cleanup: Choice::from_setting(
+            text(&["cleanup"]).as_deref(),
+            at(&["cleanupFallback"]).and_then(|v| v.as_bool()),
+        ),
     }
 }
 
@@ -128,28 +137,31 @@ fn groq_engine(
     if !settings.groq {
         return Err("Groq is turned off in Settings → Transcription".into());
     }
-    let broker = crate::providers::credentials::Credentialed::at(data_dir);
-    let auth = match broker.has(crate::providers::groq::SECRET) {
-        Ok(true) => groq::Auth::Keyd(broker),
-        Ok(false) => return Err(NO_GROQ_KEY.into()),
-        Err(crate::providers::credentials::KeydError::Absent) => {
-            let key = key()
-                .map_err(|e| format!("The keychain refused to give out the Groq API key ({e})"))?
-                .ok_or(NO_GROQ_KEY)?;
-            groq::Auth::Direct(key)
-        }
-        Err(crate::providers::credentials::KeydError::Keychain(e)) => {
-            return Err(format!(
-                "The keychain refused to give out the Groq API key ({e})"
-            ))
-        }
-        Err(e) => {
-            return Err(format!(
-                "oculus-keyd, which holds the Groq API key, could not check it: {e}"
-            ))
-        }
-    };
+    let auth = groq_auth(data_dir, key)?.ok_or(NO_GROQ_KEY)?;
     Ok(groq::Groq::new(auth, settings.language.groq()))
+}
+
+/// How a Groq request gets its key: through keyd when it is installed (in
+/// `data_dir`) and holds one, else the keychain's key from `key`, asked only
+/// while keyd is absent. `Ok(None)` is no key anywhere.
+pub(in crate::transcribe) fn groq_auth(
+    data_dir: &Path,
+    key: impl FnOnce() -> Result<Option<String>, String>,
+) -> Result<Option<groq::Auth>, String> {
+    let broker = crate::providers::credentials::Credentialed::at(data_dir);
+    match broker.has(crate::providers::groq::SECRET) {
+        Ok(true) => Ok(Some(groq::Auth::Keyd(broker))),
+        Ok(false) => Ok(None),
+        Err(crate::providers::credentials::KeydError::Absent) => Ok(key()
+            .map_err(|e| format!("The keychain refused to give out the Groq API key ({e})"))?
+            .map(groq::Auth::Direct)),
+        Err(crate::providers::credentials::KeydError::Keychain(e)) => Err(format!(
+            "The keychain refused to give out the Groq API key ({e})"
+        )),
+        Err(e) => Err(format!(
+            "oculus-keyd, which holds the Groq API key, could not check it: {e}"
+        )),
+    }
 }
 
 /// The configured engines in the order set in Settings, or `only` that one.

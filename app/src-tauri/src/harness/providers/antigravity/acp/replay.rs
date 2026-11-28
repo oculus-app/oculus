@@ -1,11 +1,14 @@
 //! A recorded `agy acp` session, opened already: the replay starts at the
 //! first prompt. A request of ours other than `session/prompt` is answered
 //! with its manifest response as it is written; a prompt's reply is in the
-//! recording. `$LIBRARY` in a recorded frame is the replay's library.
+//! recording. `$LIBRARY` in a recorded frame is the replay's library, and
+//! `$LIBRARY/agents`, the chat's folder when the recordings were made, is
+//! the chat's folder now (`agents::agents_dir`).
 
 use std::path::Path;
 use std::sync::{Arc, Weak};
 
+use crate::harness::requests::PermissionMode;
 use serde_json::{json, Value};
 
 use crate::harness::child::{ChildProc, ThreadSpawn};
@@ -18,26 +21,32 @@ use super::session::AcpSession;
 /// `frame` with `$LIBRARY` in its strings replaced by `root`.
 pub(in crate::harness) fn place(frame: &Value, root: &Path) -> Value {
     match frame {
-        Value::String(s) => Value::String(s.replace("$LIBRARY", &root.display().to_string())),
+        Value::String(s) => Value::String(
+            s.replace(
+                "$LIBRARY/agents",
+                &crate::agents::agents_dir(root).display().to_string(),
+            )
+            .replace("$LIBRARY", &root.display().to_string()),
+        ),
         Value::Array(a) => a.iter().map(|v| place(v, root)).collect(),
         Value::Object(o) => o.iter().map(|(k, v)| (k.clone(), place(v, root))).collect(),
         v => v.clone(),
     }
 }
 
-/// The recorded session, with nothing under a raw log, as a one-off turn
-/// when `one_off`.
+/// The recorded session, with nothing under a raw log, with its native mode, or
+/// a one-off turn when no chat mode is supplied.
 pub(in crate::harness) fn session(
     outbound: Outbound,
     sink: Sink,
     native_session: &str,
     root: &Path,
-    one_off: bool,
+    chat_mode: Option<&str>,
 ) -> Arc<AcpSession> {
     let first_id = outbound.next_rpc_id().unwrap_or(1);
     let base = ThreadSpawn {
         bin: "agy".into(),
-        cwd: root.join("agents"),
+        cwd: crate::agents::agents_dir(root),
         library: root.to_path_buf(),
         resume: Some(native_session.to_string()),
         model: None,
@@ -57,9 +66,9 @@ pub(in crate::harness) fn session(
         }
         Ok(())
     }));
-    let session = AcpSession::new(proc, first_id, sink, &base, one_off);
+    let session = AcpSession::new(proc, first_id, sink, &base, chat_mode.is_none(), true);
     *reply_to.lock().unwrap() = Arc::downgrade(&session);
-    session.opened_for_replay();
+    session.opened_for_replay(chat_mode == Some("auto"));
     session
 }
 
@@ -68,8 +77,9 @@ pub(in crate::harness) fn bridge(
     sink: Sink,
     native_session: &str,
     root: &Path,
+    mode: &str,
 ) -> Bridge {
-    let session = session(outbound, sink, native_session, root, false);
+    let session = session(outbound, sink, native_session, root, Some(mode));
     let (reading, closing, root) = (session.clone(), session.clone(), root.to_path_buf());
     Bridge {
         handle: Handle::Antigravity(session),
@@ -80,19 +90,46 @@ pub(in crate::harness) fn bridge(
 
 /// Synthetic setup replay: unlike captured turn excerpts this drives the
 /// production initialize/load/new path, including explicit RPC errors.
-pub(in crate::harness) fn opening_bridge(
+pub(in crate::harness) fn open_session(
     outbound: Outbound,
     sink: Sink,
     resume: Option<&str>,
     root: &Path,
+) -> Result<Arc<AcpSession>, super::OpenError> {
+    open_session_with_options(outbound, sink, resume, root, &Default::default())
+}
+
+pub(in crate::harness) fn opening_with_options(
+    outbound: Outbound,
+    sink: Sink,
+    resume: Option<&str>,
+    root: &Path,
+    opts: &crate::harness::SendOptions,
 ) -> Result<Bridge, super::OpenError> {
+    let session = open_session_with_options(outbound, sink, resume, root, opts)?;
+    let (reading, closing, root) = (session.clone(), session.clone(), root.to_path_buf());
+    Ok(Bridge {
+        handle: Handle::Antigravity(session),
+        inbound: Box::new(move |frame| reading.inbound(&place(frame, &root))),
+        eof: Box::new(move || closing.closed()),
+    })
+}
+
+fn open_session_with_options(
+    outbound: Outbound,
+    sink: Sink,
+    resume: Option<&str>,
+    root: &Path,
+    opts: &crate::harness::SendOptions,
+) -> Result<Arc<AcpSession>, super::OpenError> {
     let base = ThreadSpawn {
         bin: "agy".into(),
+        // The recordings' manifests name the old folder in `session/new`.
         cwd: root.join("agents"),
         library: root.into(),
         resume: resume.map(String::from),
-        model: None,
-        effort: None,
+        model: opts.model.clone(),
+        effort: opts.reasoning_effort.clone(),
         env: Vec::new(),
         raw_log: None,
     };
@@ -111,16 +148,11 @@ pub(in crate::harness) fn opening_bridge(
         }
         Ok(())
     }));
-    let session = AcpSession::new(proc, 1, sink, &base, false);
+    let session = AcpSession::new(proc, 1, sink, &base, false, false);
     *reply_to.lock().unwrap() = Arc::downgrade(&session);
-    if let Err(e) = session.open(&base, "") {
+    if let Err(e) = session.open(&base, "", PermissionMode::Ask) {
         session.kill();
         return Err(e);
     }
-    let (reading, closing, root) = (session.clone(), session.clone(), root.to_path_buf());
-    Ok(Bridge {
-        handle: Handle::Antigravity(session),
-        inbound: Box::new(move |frame| reading.inbound(&place(frame, &root))),
-        eof: Box::new(move || closing.closed()),
-    })
+    Ok(session)
 }

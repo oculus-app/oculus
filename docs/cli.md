@@ -21,6 +21,26 @@ agent queries and plans through. Flags are in
 | `keyd` and the app's startup install | `app/src-tauri/src/bin/oculus/commands/keyd.rs`, `app/src-tauri/src/auth/keyd/`; the platform registrations in `app/keyd/core/src/platform/macos/registrar.rs` and `app/keyd/core/src/platform/windows/registrar.rs` |
 | Headless writes to the scrape tables | `app/src-tauri/src/db/store/` |
 | Repo copy of the reference | `app/scripts/gen-cli-docs.mjs` |
+| Chat row coverage check | `app/scripts/check-cli-rows.ts`, `app/tests/repo/oculusCliRows.test.ts` |
+
+## Every command gets a chat row
+
+A new command path gets its own entry in `app/src/lib/harness/oculusCli.ts`,
+which words its row in chat, or a place in that file's `cliExclusions` with the
+reason it never runs from chat. Nested verbs need exact entries too: a
+family's entry (`studio voices`, `memory`) covers only its own path, and must be
+marked `group` so the lookup walks on to its verbs; otherwise an unknown verb
+would borrow the family's wording.
+
+`app/scripts/check-cli-rows.ts` reads the paths from the generated
+[cli-reference.md](./cli-reference.md) and prints one warning block naming
+missing rows, stale keys, stale exclusions and wrong `group` flags. Dev
+preflight runs it after regenerating the reference; `tests/repo/oculusCliRows.test.ts`
+runs it in CI, where the block is a warning annotation on `oculusCli.ts`.
+A gap never fails either. A missing reference, one that doesn't parse as clap
+help, or one with fewer than 110 command paths fails the test; preflight
+reports it and carries on. How chat uses the registry is in
+[harness.md](./harness.md#the-timeline-never-re-renders-per-token).
 
 ## What a command writes decides how careful it is
 
@@ -29,28 +49,28 @@ agent queries and plans through. Flags are in
 | `run`, `index`, `auth` | Copies of what the university has | A bad run is repaired by running it again |
 | `search`, `grep`, `read`, `files`, `calendar`, `list`, `status` | Nothing | Safe for any caller |
 | `project`, `task`, `tag` | The student's own plans | No upstream copy: unknown columns are refused, batches are one transaction, `task rm` and `tag rm` say in `--help` there is no undo |
-| `memory` | Agents' notes in `agents/memories/` | Files, not rows, because the thread writing them cannot open the database. A bucket keeps 12; `append` and `fold` keep it to pages ([harness.md](./harness.md)) |
+| `memory` | Agents' notes in `.oculus/agents/memories/` | A bucket keeps 12 pages. `write` protects existing text, and `append` and `fold` let agents work within the cap ([harness.md](./harness.md#memory)) |
 | `lecture chapters`, `lecture end` | Derived rows, regenerable from the recording | They spend model quota, so an existing result is kept unless `--force` |
 | `transcribe` | `<video>.vtt` beside a library video, nothing in the database | Tries the engines in the order set in Settings → Transcription (Groq, local Whisper, on-device speech by default); Groq spends the free-tier audio allowance, the other two run on this Mac. An existing `.vtt` is kept unless `--force` ([viewers.md](./viewers.md#videos-without-captions-are-transcribed)) |
-| `studio new` | A video folder, `<app data>/studio/videos/<slug>/` | Refuses a slug that exists ([studio.md](./studio.md#videos-live-in-the-data-directory)) |
-| `studio list` | Nothing | Reads each video's folder |
-| `studio agents` | Nothing | Reads the `job_models` settings row: each agent's Studio subagent models and the call that starts one ([harness.md](./harness.md#subagents)) |
+| `studio new` | A video folder, `<app data>/studio/videos/<slug>/` | Takes `--theme NAME`, otherwise the subject default; refuses an existing slug, or unconfigured narration unless `--scratch` (a scratch video, never linked to a chat) ([studio.md](./studio.md#videos-live-in-the-data-directory)) |
+| `studio series new`, `add`, `show`, `recap` | `new` and `add` write the outline, `show` and `recap` read it | Part numbers come from outline order. `studio new --series` scaffolds an entry with its shared subject and theme. `recap` also prints the script of the part before, for a part's own chat ([studio.md](./studio.md#a-series-keeps-its-parts-in-order)) |
+| `studio list` | Nothing | Reads each video's folder and its position in any series |
 | `studio frame`, `studio strip`, `studio gallery` | PNGs, in the video folder's `out/` unless `-o`/`--out` says elsewhere | Read the video and the libraries: no database, no network ([studio.md](./studio.md)) |
 | `studio lint`, `studio brief`, `studio beats`, `studio components list`, `studio components show` | Nothing in the video folder | `lint` renders and lays out every scene (or `--scene`'s) in memory and exits 1 on any error, never on a warning or note |
 | `studio components promote`, `studio themes promote`, `studio components seed` | A file in the global or a subject's library under `<app data>/studio/` | The library's previous text goes to its `.history/` first; nothing prunes it ([studio.md](./studio.md#libraries-cascade-project-subject-global)) |
-| `studio render` | `renders/<preset>.mp4` in the video folder unless `-o` says elsewhere (the `.vtt` captions beside it, when the video is narrated), and segments, the narration track and `renders.json` under its `.cache/` | Asks ffmpeg for its encoders, decoders and demuxers, runs it once per segment it renders and once to join; no network; deletes cache files no preset's last render uses ([studio.md](./studio.md#rendering-a-video)) |
-| `studio narrate` | `narration/manifest.json` and `narration/<key>.wav` in the video folder; reads the `voice` settings row | Runs Kokoro or calls the TTS server for each scene whose text, voice or phonemes changed, and saves the manifest after each; deletes clips nothing names ([studio.md](./studio.md#narration-is-made-by-oculus-studio-narrate)) |
+| `studio render` | `renders/<preset>.mp4` in the video folder unless `-o` says elsewhere (the `.vtt` captions beside it, when the video is narrated), and segments, the narration track and `renders.json` under its `.cache/`; a final or small render of a Studio video (no `-o`) also into Drive: over its linked file, else in `--to` or `Videos` in its subject (made if missing), with its `files` rows and the `studio_exports` link | Asks ffmpeg for its encoders, decoders and demuxers, runs it once per segment it renders and once to join; no network; deletes cache files no preset's last render uses ([studio.md](./studio.md#rendering-a-video)) |
+| `studio narrate` | `narration/manifest.json` and `narration/<key>.wav` in the video folder; reads the `voice` settings row | Runs Kokoro or calls the TTS server for each scene whose text, voice or phonemes changed, and saves the manifest after each; deletes clips nothing names ([studio.md](./studio.md#narration-makes-clips-and-word-times)) |
 | `studio tts` | One WAV, `tts.wav` unless `-o` says elsewhere | One clip; nothing else |
 | `studio slide` | `assets/slides/<name>.png`, `<name>.page.png` and `<name>.json` in the video folder | Reads the database for FILE, the PDF and its parse record; renders with hayro ([studio.md](./studio.md#slides-crop-a-library-pdf-page)) |
 | `studio blocks` | Nothing, or the `--png` file | Reads the database for FILE, the PDF and its parse record |
 | `studio g2p` | Nothing | Reads the G2P pack and the lexicon files only ([studio.md](./studio.md#kokoro-reads-text-through-the-g2p)) |
-| `studio pronounce suggest` | One file under `<app data>/studio/pronunciations/<CODE or _library>/` | Replaces an earlier suggestion for the same word; never writes a lexicon, which only the student's decision in the app does ([studio.md](./studio.md#the-student-reviews-the-agents-suggested-readings)) |
+| `studio pronounce suggest` | One file under `<app data>/studio/pronunciations/<CODE or _library>/` | Replaces an earlier suggestion for the same word; never writes a lexicon, which only the student's decision or edit in the app does ([studio.md](./studio.md#the-student-reviews-the-agents-suggested-readings)) |
 | `studio pronounce list` | Nothing | Reads the suggestion files |
 | `studio voices download`, `studio voices delete` | Kokoro's `voice-kokoro` and `g2p-en-us` packs (101 MB) and its 20 voices (510 KB each) in `<app data>/models/voice/`; named voices or `--all` touch only voices | Checked against their pinned sha256 before they get their names; `voices` alone writes nothing |
 | `studio aligner download`, `studio aligner delete` | The aligner model in `<app data>/models/align/` (378 MB) | Checked against its pinned sha256 before it gets its name; `status` writes nothing |
 | `widget check` | Nothing | Reads one TSX file or stdin; exits 1 on any finding ([widgets.md](./widgets.md#checking-a-widget-before-it-is-sent)) |
 | `library migrate` | Moves an old library into the Drive tree and rewrites its paths; `--dry-run` writes nothing | Every command that reads or writes the library runs the same move first when it finds the old layout (not `keyd` or `docs`), and exits 1 if it fails ([library-move.md](./library-move.md)) |
-| `docs` | The library's `agents/` folder | [Below](#oculus-docs-writes-the-agents-folder) |
+| `docs` | The library's `.oculus/agents/` folder | [Below](#oculus-docs-writes-the-agents-folder) |
 | `keyd install`, `keyd uninstall` | macOS: the LaunchAgent, copied helper app and stamp; Windows: uninstall stops the verified resident broker and removes its registration and stamp, while CLI install cannot start it | Keeps the vault and its master key ([below](#keyd-lifetime-follows-the-platform)) |
 | `keyd status` | Nothing | Pings keyd; macOS launchd can activate it, while Windows only checks an existing broker. Prints no secret |
 | `agent` | Nothing recorded | One turn through the app's own bridges; `--subject` appends the picker's scope ([harness.md](./harness.md)) |
@@ -89,7 +109,8 @@ which brings an existing database's schema up before rewriting its paths
   [calendar](./calendar.md), then processes files written during that scrape.
   It uses `index`'s PDF-backed file list, which excludes files marked skipped.
   It parses files serially, using the converted sibling PDF for Office
-  documents and keeping the Office file as the library row. `--no-embed`
+  documents (made first when it is missing) and keeping the Office file as
+  the library row. `--no-embed`
   leaves the parse step enabled. `--no-parse` ends the run after the scrape
   and calendar refresh.
 - Subject codes match on prefix (`MULT20015` finds `MULT20015_2026_SM2`),
@@ -105,7 +126,7 @@ which brings an existing database's schema up before rewriting its paths
 
 On macOS, `keyd install` registers a LaunchAgent. A keyd whose signed helper
 app is nested in Oculus runs in place; any other has its whole helper app
-copied to `bin/Oculus Helper.app` in the data dir and swapped in with one
+copied to `.oculus/bin/Oculus Helper.app` in the data dir and swapped in with one
 rename. `--from` takes the helper app or the keyd inside it, and refuses a
 keyd outside a helper app. Without `--from` it takes the keyd in the CLI's
 bundle, or in a debug CLI the output of `bun run keyd` in its checkout
@@ -178,7 +199,7 @@ rewriting itself in place is how a long run is told from a stuck one.
   sheets, and with no rows yet `read` prints its `.md` from disk.
 - `read` on a notebook (a `notebook` row) prints page-picture paths, not text:
   `commands/query/notebook.rs` reads the manifest the app writes under
-  `whiteboard-pages/<file id>/` (`library::paths::notebook`) and lists each page's
+  `.oculus/whiteboard-pages/<file id>/` (`library::paths::notebook`) and lists each page's
   PNG with its age. A page whose picture is missing from disk is left out; with
   none left, or none ever written, it fails and says how to get them. A
   `whiteboard` row is not text and has no pictures, and `read` says so.
@@ -255,14 +276,58 @@ video work remain available. This gate is a confirmation rule, not a sandbox
 security boundary: [harness.md](./harness.md) describes the containment and
 how shared provider servers propagate it.
 
+## Memory writes protect existing text
+
+`oculus memory append` adds a line, or changes the line identified by
+`--replace <fragment>`. A whole-page rewrite uses
+`oculus memory write NAME --replace --body FILE` with the complete body. Use
+`-s CODE` on either command to work in a subject's bucket.
+
+`write` compares the final body after adding `--why`, `--how`, and
+`--link`. It trims leading and trailing whitespace on both sides for
+comparison. Interior whitespace, including line endings, is significant.
+Creating a memory, filling an empty body, and editing front matter alone
+work without `--replace`. Metadata-only edits preserve the body bytes.
+
+Successful `write --json` emits one object on stdout.
+
+```json
+{"name":"gaps","path":"/path/to/gaps.md","subject":"CODE","created":false,"indexed":3,"outcome":"metadata_updated"}
+```
+
+`subject` is omitted for the cross-subject bucket. `indexed` counts the
+memories in the bucket. `created` is true only for the `created` outcome.
+
+| `outcome` | Meaning |
+| --- | --- |
+| `created` | A new memory file was written |
+| `metadata_updated` | The front matter changed and the body stayed the same |
+| `body_replaced` | An existing file's body changed, including a fill of an empty body |
+| `unchanged` | The front matter and body match the existing file. The derived index is refreshed if needed |
+
+A refusal exits 1, leaves stdout empty, and preserves the file and
+`MEMORY.md` byte for byte. In human output it prints the current body and
+the commands for adding a line or replacing the whole body. With `--json`
+it writes one object to stderr.
+
+```json
+{"error":"This memory already has text. Use `oculus memory append` to add a line or `oculus memory write --replace` to rewrite the whole body.","code":"body_replacement_required","current_body":"- Existing line.\n"}
+```
+
+A malformed or invalid UTF-8 file is refused even with `--replace`.
+The JSON error contains `error`, `code: "invalid_existing_memory"`, and
+`path`. Other errors use the CLI's `{"error":"..."}` shape.
+
 ## `oculus docs` writes the agents folder
 
-It fills `agents/` in the data directory so an agent in a course folder needs
-no explanation of Oculus. Everything but the CLI reference is written by
+It fills `.oculus/agents/` in the data directory, the workspace every chat
+thread runs in and where a terminal agent starts, so an agent there needs
+no explanation of Oculus. Like every command it runs the launch moves first
+([library-move.md](./library-move.md#they-run-before-anything-touches-the-data-dir)). Everything but the CLI reference is written by
 `app/src-tauri/src/agents/`, which every sync also calls ([sync.md](./sync.md)).
 
 ```
-<data>/agents/
+<data>/.oculus/agents/
   AGENTS.md  OCULUS-CLI.md  OCULUS.md  TASTE.md
   memories/MEMORY.md             cross-subject bucket
   memories/<code>/MEMORY.md      one subject's bucket
@@ -270,9 +335,8 @@ no explanation of Oculus. Everything but the CLI reference is written by
   .claude/skills/<name> → ../../skills/<name>
   .agents/skills/<name> → ../../skills/<name>
 <data>/courses/<code>/
-  AGENTS.md → ../../agents/AGENTS.md
   .oculus/agents/INSTRUCTIONS.md hand-written; nothing writes it
-  .oculus/agents/memories → ../../../../agents/memories/<code>
+  .oculus/agents/memories → ../../../../.oculus/agents/memories/<code>
 ```
 
 Each file has one of four lifetimes:
@@ -287,17 +351,20 @@ Each file has one of four lifetimes:
   memories beside it. Prose under a heading, or missing headings, is reported
   and left alone rather than guessed at.
 - **Linked, never clobbered**: Unix links are relative, so the library can
-  move. Windows copies `AGENTS.md` and skills with a content-hash sidecar: a
+  move. Windows copies skills with a content-hash sidecar: a
   managed copy refreshes with the generated source, while a user edit is
-  preserved. Subject memory directories use Windows junctions. A wrong Unix
-  target is relinked; a real file is left with a warning. A real
+  preserved. Subject memory directories use Windows junctions. A memories
+  link that aims elsewhere is relinked. A real
   `agents/memories/` folder in a course has its files moved into the bucket
-  before it becomes a link.
+  before it becomes a link. A subject's root holds no `AGENTS.md` of the
+  app's: every thread starts in the workspace, and the sweep removes a link
+  (or Windows managed copy) an earlier layout left there, never a file or
+  link of the student's.
 
 Skills are one directory reached three ways: Claude Code scans
 `.claude/skills` and Codex `.agents/skills`, both walking up from the working
 directory, and opencode reads a `skills.paths` config key. Nothing is written
-to a home directory. Both memory buckets sit under `agents/` because a chat
+to a home directory. Both memory buckets sit under the workspace because a chat
 thread may write it, and a subject's `.oculus/` is protected
 ([harness.md](./harness.md)).
 

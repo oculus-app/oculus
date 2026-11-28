@@ -13,7 +13,7 @@
 //! `fixtures/harness/` came from there.
 
 pub mod app;
-pub mod attach;
+pub use oculus_core::harness::attach;
 mod child;
 pub mod cli;
 mod core;
@@ -26,7 +26,6 @@ mod providers;
 pub mod reply_json;
 mod requests;
 pub mod store;
-pub mod studio_agents;
 mod suggest;
 mod transport;
 
@@ -36,7 +35,7 @@ pub use manager::write_opencode_config;
 pub use manager::{
     instructions, run_once, thread_cwd, thread_sections, Generation, Harness, LectureBrief,
     OneSink, OwnTurns, RawLog, Release, RewindTo, SendError, SendOptions, Sinks, Steered,
-    StudioBrief, StudioSend,
+    StudioBrief,
 };
 pub use providers::{antigravity, claude, codex, opencode};
 

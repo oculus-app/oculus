@@ -67,6 +67,7 @@ impl Aligner for Stub {
 /// `texts` is every text it was asked to speak, in order.
 struct FakeSpeaker {
     ready: bool,
+    fail_broken: Cell<bool>,
     texts: RefCell<Vec<String>>,
 }
 
@@ -74,6 +75,7 @@ impl FakeSpeaker {
     fn new() -> Self {
         Self {
             ready: true,
+            fail_broken: Cell::new(true),
             texts: RefCell::new(Vec::new()),
         }
     }
@@ -101,7 +103,7 @@ impl Speaker for FakeSpeaker {
 
     fn speak(&self, text: &str) -> Result<Speech, String> {
         self.texts.borrow_mut().push(text.to_owned());
-        if text.contains("broken") {
+        if self.fail_broken.get() && text.contains("broken") {
             return Err("the speaker failed: engine exploded".into());
         }
         let wav = tone(0.1 * text.split_whitespace().count() as f64);
@@ -283,6 +285,14 @@ fn a_failure_keeps_the_scenes_before_it() {
     let m = manifest(&dir);
     assert_eq!(m.scenes.keys().collect::<Vec<_>>(), ["a"]);
     assert!(dir.join("narration").join(&m.scenes["a"].audio).is_file());
+
+    speaker.fail_broken.set(false);
+    let resumed = run(&dir, &speaker, &Stub::new(), &Options::default());
+    assert_eq!(
+        outcomes(&resumed),
+        [("a", Outcome::Cached), ("b", Outcome::Narrated)]
+    );
+    assert_eq!(speaker.spoken().len(), 3);
 }
 
 #[test]
@@ -344,7 +354,7 @@ fn a_speaker_that_is_not_ready_fails_before_any_clip() {
     video(&dir, SCRIPT);
     let speaker = FakeSpeaker {
         ready: false,
-        texts: RefCell::new(Vec::new()),
+        ..FakeSpeaker::new()
     };
     let stub = Stub::new();
     let error = narrate(
@@ -663,4 +673,256 @@ fn a_pause_is_cut_into_the_silence_between_its_words() {
     assert!(c.abs_diff(14_400) <= 60, "its middle, of equal quiet: {c}");
     assert_eq!(clip::cut(&samples, rate, &words, 0), 0);
     assert_eq!(clip::cut(&samples, rate, &words, 2), samples.len());
+}
+
+/// 0.5 s of tone, `gap` seconds of silence, 0.4 s of tone, and the two
+/// words either side of the silence.
+fn two_words(gap: f64) -> (Vec<f32>, [WordTime; 2]) {
+    let tone = |n: usize| (0..n).map(|i| ((i as f32) * 0.05).sin() * 0.3);
+    let quiet = (gap * 24_000.0) as usize;
+    let samples = tone(12_000)
+        .chain(std::iter::repeat_n(0.0, quiet))
+        .chain(tone(9_600))
+        .collect();
+    let word = |index: usize, start: f64, end: f64| WordTime {
+        index,
+        text: "w".into(),
+        start,
+        end,
+        confidence: -0.5,
+    };
+    (samples, [word(0, 0.0, 0.5), word(1, 0.5 + gap, 0.9 + gap)])
+}
+
+#[test]
+fn a_breath_tops_up_the_silence_the_voice_left() {
+    let (samples, words) = two_words(0.1);
+    let ups = breath::top_ups(&samples, 24_000, &words, &[(1, 0.3)]);
+    assert_eq!(ups.len(), 1);
+    assert_eq!(ups[0].zeros, 4_800, "0.3 s wanted, 0.1 s there");
+    assert_eq!(ups[0].at, 13_200, "the middle of the silence");
+    assert!(ups[0].breath && ups[0].words == 1);
+
+    let covered = breath::top_ups(&samples, 24_000, &words, &[(1, 0.12)]);
+    assert!(
+        covered.is_empty(),
+        "never shortened, and 20 ms is not added"
+    );
+    let edges = breath::top_ups(&samples, 24_000, &words, &[(0, 0.3), (2, 0.3)]);
+    assert!(
+        edges.is_empty(),
+        "no word before the first or after the last"
+    );
+}
+
+#[test]
+fn a_breath_where_the_voice_ran_on_is_cut_at_the_quietest_moment() {
+    let (mut samples, mut words) = two_words(0.0);
+    (words[0].end, words[1].start) = (0.45, 0.55);
+    for s in &mut samples[11_880..12_120] {
+        *s *= 0.2;
+    }
+    let ups = breath::top_ups(&samples, 24_000, &words, &[(1, 0.25)]);
+    assert_eq!(ups.len(), 1);
+    assert_eq!(ups[0].zeros, 6_000, "no silence there, so all of it");
+    assert!(ups[0].at.abs_diff(12_000) <= 120, "{}", ups[0].at);
+}
+
+#[test]
+fn breaths_move_the_words_after_them_and_are_in_the_key() {
+    let dir = Scratch::new("narrate-breath");
+    video(
+        &dir,
+        "## a\nWe follow, [breath 0.3] um, the gradient.\n\n## b\nOne small step.\n",
+    );
+    let speaker = FakeSpeaker::new();
+    let stub = Stub::new();
+    let report = run(&dir, &speaker, &stub, &Options::default());
+    assert_eq!(report.scenes[0].pauses, 0, "a breath is not a pause");
+    assert_eq!(speaker.spoken()[0], "We follow, um, the gradient.");
+
+    let m = manifest(&dir);
+    let a = &m.scenes["a"];
+    assert_eq!(a.text, "We follow, [breath 0.3] um, the gradient.");
+    assert!(a.pauses.is_empty());
+    assert!((a.duration - 0.8).abs() < 1e-9, "{}", a.duration);
+    assert!((a.words[1].end - 0.2).abs() < 1e-9 && (a.words[2].start - 0.5).abs() < 1e-9);
+    let clip = decode_wav(&std::fs::read(dir.join("narration").join(&a.audio)).unwrap()).unwrap();
+    assert!(clip.samples[4_800..12_000].iter().all(|&s| s == 0.0));
+
+    video(
+        &dir,
+        "## a\nWe follow, [breath 0.2] um, the gradient.\n\n## b\nOne small step.\n",
+    );
+    let again = run(&dir, &speaker, &stub, &Options::default());
+    assert_eq!(
+        outcomes(&again),
+        [("a", Outcome::Narrated), ("b", Outcome::Cached)],
+        "a breath's length is in the key"
+    );
+}
+
+#[test]
+fn a_reading_goes_to_the_speaker_and_the_words_stay_as_written() {
+    let dir = Scratch::new("narrate-reading");
+    video(
+        &dir,
+        "## a\nThe table [records](verb) it, in [use](noun).\n\n## b\nOne small step.\n",
+    );
+    let speaker = FakeSpeaker::new();
+    run(&dir, &speaker, &Stub::new(), &Options::default());
+    assert_eq!(
+        speaker.spoken()[0],
+        "The table [records](verb) it, in [use](noun)."
+    );
+
+    let m = manifest(&dir);
+    let a = &m.scenes["a"];
+    assert_eq!(a.text, "The table [records](verb) it, in [use](noun).");
+    let words: Vec<&str> = a.words.iter().map(|w| w.text.as_str()).collect();
+    assert_eq!(words, ["The", "table", "records", "it,", "in", "use."]);
+    let project = studio_core::Project::load(&*dir).unwrap();
+    let captions: Vec<String> = project
+        .caption_cues()
+        .unwrap()
+        .into_iter()
+        .flat_map(|c| c.lines)
+        .collect();
+    assert_eq!(
+        captions.join(" "),
+        "The table records it, in use. One small step.",
+        "captions show the words, never a reading"
+    );
+
+    let key = a.key.clone();
+    video(
+        &dir,
+        "## a\nThe table [records](noun) it, in [use](noun).\n\n## b\nOne small step.\n",
+    );
+    let again = run(&dir, &speaker, &Stub::new(), &Options::default());
+    assert_eq!(
+        outcomes(&again),
+        [("a", Outcome::Narrated), ("b", Outcome::Cached)]
+    );
+    assert_ne!(manifest(&dir).scenes["a"].key, key);
+}
+
+#[test]
+fn a_server_is_given_the_words_as_written() {
+    assert_eq!(
+        studio_core::strip_readings("The table [records](verb) it, in [use](noun)."),
+        "The table records it, in use."
+    );
+}
+
+#[test]
+fn status_matches_the_clip_keys_without_speaking() {
+    use crate::studio::voice::{Engine, VoiceSettings};
+
+    let dir = Scratch::new("narrate-status");
+    video(&dir, SCRIPT);
+    let fake = FakeSpeaker::new();
+    run(&dir, &fake, &Stub::new(), &Options::default());
+
+    let server = voice();
+    let settings = VoiceSettings {
+        engine: Some(Engine::Server),
+        base_url: Some(server.base_url),
+        model: Some(server.model),
+        voice: Some(server.voice),
+        ..VoiceSettings::default()
+    };
+    let read =
+        |settings: &VoiceSettings| status(&Project::load_unnarrated(&*dir).unwrap(), settings);
+    let current = read(&settings);
+    assert_eq!((current.scenes, current.stale), (2, 0));
+    assert_eq!(current.engine.as_deref(), Some("server"));
+    assert_eq!(current.voice.as_deref(), Some("af_heart"));
+
+    let mut new_voice = settings.clone();
+    new_voice.voice = Some("a_different_voice".into());
+    assert_eq!(read(&new_voice).stale, 2);
+
+    video(
+        &dir,
+        "## a\nFollow the gradient.\n\n## b\nOne small step at a time.\n",
+    );
+    assert_eq!(read(&settings).stale, 1);
+
+    let m = manifest(&dir);
+    std::fs::remove_file(dir.join("narration").join(&m.scenes["b"].audio)).unwrap();
+    assert_eq!(read(&settings).stale, 2);
+
+    let no_voice = read(&VoiceSettings::default());
+    assert_eq!(
+        serde_json::to_value(no_voice).unwrap(),
+        json!({
+            "engine": null, "voice": null, "scenes": 2, "stale": 2,
+            "problem": "no narration engine: choose Kokoro or a TTS server in Settings -> Studio -> Narration"
+        })
+    );
+
+    std::fs::remove_file(dir.join("script.md")).unwrap();
+    let no_script = read(&settings);
+    assert_eq!((no_script.scenes, no_script.stale), (0, 0));
+    assert!(no_script.problem.unwrap().contains("no script.md"));
+}
+
+#[test]
+fn cancel_finishes_the_scene_in_flight_and_stops_before_the_next() {
+    let dir = Scratch::new("narrate-cancel");
+    video(&dir, SCRIPT);
+    let project = Project::load_unnarrated(&*dir).unwrap();
+    let fake = FakeSpeaker::new();
+    let cancel = AtomicBool::new(false);
+    let mut events = Vec::new();
+    let result = narrate_project(
+        &project,
+        &fake,
+        &Stub::new(),
+        &Options::default(),
+        Some(&cancel),
+        &mut |event| match event {
+            Progress::Start { id, n, of } => {
+                events.push(format!("start {id} {n}/{of}"));
+                cancel.store(true, Ordering::Relaxed);
+            }
+            Progress::Done { scene, n, of } => {
+                events.push(format!("{:?} {} {n}/{of}", scene.outcome, scene.id));
+                assert!(manifest(&dir).scenes.contains_key(&scene.id));
+            }
+            Progress::Reset(why) => panic!("{why}"),
+        },
+    )
+    .unwrap();
+    assert!(result.is_none());
+    assert_eq!(events, ["start a 1/2", "Narrated a 1/2"]);
+    assert_eq!(fake.spoken(), ["We follow the gradient."]);
+    assert_eq!(manifest(&dir).scenes.keys().collect::<Vec<_>>(), ["a"]);
+
+    let mut events = Vec::new();
+    narrate_project(
+        &project,
+        &fake,
+        &Stub::new(),
+        &Options::default(),
+        None,
+        &mut |event| match event {
+            Progress::Start { id, n, of } => events.push(format!("start {id} {n}/{of}")),
+            Progress::Done { scene, n, of } => {
+                events.push(format!("{:?} {} {n}/{of}", scene.outcome, scene.id));
+            }
+            Progress::Reset(why) => panic!("{why}"),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        events,
+        [
+            "start a 1/2",
+            "Cached a 1/2",
+            "start b 2/2",
+            "Narrated b 2/2"
+        ]
+    );
 }

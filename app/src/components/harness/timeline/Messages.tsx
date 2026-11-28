@@ -8,12 +8,13 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { fmtClock, sqliteUtcToMs } from "@/lib/format/format";
-import { answerModel, messageAt, questionProvider, unpromptedAfter, type HarnessItem, type Provider } from "@/lib/harness";
+import { answerModel, briefFrom, messageAt, questionProvider, unpromptedAfter, type HarnessItem, type Provider } from "@/lib/harness";
 import { useCapabilities } from "@/hooks/agents/useCapabilities";
 import { ProviderMark } from "@/components/icons/ProviderMark";
 import { useModelName } from "./ModelNames";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { Action, Assistant, CopyAction, MessageActions } from "./MessageActions";
+import { BriefFrom } from "./BriefFrom";
 import { QuestionBubble } from "./QuestionBubble";
 import { SystemDivider } from "./SystemDivider";
 import type { QuestionActions } from "./types";
@@ -22,10 +23,9 @@ import { mayHoldWidget } from "@/components/markdown/openui/remarkWidgets";
 import { WidgetRow } from "@/components/markdown/openui/state";
 import { WidgetStream } from "@/components/markdown/widget/stream/context";
 
-/** Whether a question can be taken back (Edit, Rewind, Retry): Rust asks its
- *  own run's provider to forget it, so that bridge's `rewind` decides, not
- *  the chat's current agent. Undefined `question` (a reply with no question)
- *  cannot. */
+/** Whether a question can be taken back (Edit, Rewind, Retry): Rust rewinds
+ *  its own run's provider, so that bridge's `rewind` decides, not the chat's
+ *  current agent. Undefined `question` (a reply with no question) cannot. */
 function useRewinds(question: HarnessItem | undefined): boolean {
   const provider = useHarnessStore((s): Provider | null => {
     if (!question) return null;
@@ -34,7 +34,7 @@ function useRewinds(question: HarnessItem | undefined): boolean {
   });
   // Hooks are unconditional: a missing provider reads one and ignores it.
   const rewind = useCapabilities(provider ?? "claude").rewind;
-  return provider != null && rewind;
+  return provider != null && rewind != null;
 }
 
 /** Busy is read from the store here, not passed in: it changes twice a turn,
@@ -51,6 +51,8 @@ export const User = memo(function User({
   const text = item.content ?? "";
   const edit = busy || !rewinds ? undefined : actions?.edit;
   const rewind = busy || !rewinds ? undefined : actions?.rewind;
+  // A subagent's brief reads as its parent chat's, not the student's.
+  const from = briefFrom(item);
   return (
     <QuestionBubble
       msgId={item.id}
@@ -59,6 +61,7 @@ export const User = memo(function User({
       at={messageAt(item)}
       onSubmit={edit ? (next) => edit(item.id, next) : undefined}
       onRewind={rewind ? () => rewind(item.id) : undefined}
+      from={from == null ? undefined : <BriefFrom parentId={from} />}
     />
   );
 });
@@ -105,7 +108,7 @@ export const Reply = memo(function Reply({
         </WidgetStream.Provider>
       </WidgetRow.Provider>
       {!stream && (
-        <MessageActions when={fmtClock(sqliteUtcToMs(item.created_at))} side="left">
+        <MessageActions when={fmtClock(sqliteUtcToMs(item.created_at))} side="left" shown>
           {item.run_id != null && <AnswerModel thread={item.thread_id} run={item.run_id} />}
           {settled && <CopyAction text={text} />}
           {settled && retry && asked && !busy && (

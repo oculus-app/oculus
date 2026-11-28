@@ -7,12 +7,18 @@
 //! Apple's on-device recogniser — are tried in the order set in Settings →
 //! Transcription ([`Settings`]). A later engine answers only when an earlier
 //! one is unconfigured or rate-limited; any other failure surfaces
+//!
+//! Microphone clips take the same engines (`dictation`); `cleanup` turns
+//! their transcript into the message the speaker meant. `groq_usage` keeps
+//! what Groq's answers said of its allowance.
 
 pub mod app;
-pub(crate) mod audio;
+pub mod audio;
+pub mod cleanup;
 pub mod dictation;
 mod engine;
 mod engines;
+pub mod groq_usage;
 mod pipeline;
 mod settings;
 mod vtt;
@@ -20,4 +26,4 @@ mod vtt;
 pub use engine::{engine_label, Engine, EngineError, Segment, ENGINES};
 pub use engines::whisper_models;
 pub use pipeline::{resolve, run, vtt_path, Outcome, Step};
-pub(crate) use settings::{settings_from, Settings};
+pub use settings::{settings_from, Settings};

@@ -1,12 +1,11 @@
 //! Rust's answer to `session/request_permission`, before anyone is asked.
-//! Under `agy acp` this is the only gate: the agent's own rules neither skip
-//! nor block a request (stage 5 probe), so what Rust allows runs and what it
-//! refuses does not. In `default` mode every write and every command asks.
+//! In `default` every write and command asks. In `auto` this policy only
+//! sees the requests agy forwards. The student's global rules do not apply.
 //!
 //! - A write naming a protected path (`protected.rs`, by way of
 //!   `requests/policy.rs`) or the database is refused, unseen.
 //! - A write whose every path is under the chat's write root (`agents/`,
-//!   `studio/`) or in a subject's own files (`policy::in_own_zone`) is
+//!   `studio/`) or in the student's own files (`policy::agent_writes`) is
 //!   allowed, unseen, and so is a plain `oculus …` or `ls …`.
 //! - Anything else is put to the student (a request), or refused where
 //!   nobody can be asked.
@@ -25,6 +24,8 @@ pub(super) enum Verdict {
     Allow,
     /// Answered Deny, nobody asked, for the reason given (logged).
     Deny(String),
+    /// The protected path whose write was refused.
+    Protected(String),
     /// The student decides, where a student can be asked.
     Ask(NewRequest),
 }
@@ -80,7 +81,7 @@ pub(super) fn options() -> Vec<RequestOption> {
 
 /// Every path a call names: its `locations` (which agy resolves through
 /// symlinks), its diffs' paths and its input's path fields.
-fn paths_of(call: &Value) -> Vec<String> {
+pub(super) fn paths_of(call: &Value) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut push = |p: Option<&str>| {
         if let Some(p) = p.filter(|p| !p.trim().is_empty()) {
@@ -145,7 +146,7 @@ fn changes(call: &Value, paths: &[String], delete: bool) -> Value {
 /// `paths` made absolute. agy runs its commands from the library root, not
 /// the chat's folder, so a relative path is read against both, and each
 /// reading must pass: the stricter answer stands.
-fn absolute_paths(paths: &[String], library: &Path, cwd: &Path) -> Vec<String> {
+pub(super) fn absolute_paths(paths: &[String], library: &Path, cwd: &Path) -> Vec<String> {
     let mut out = Vec::new();
     for p in paths {
         match Path::new(p).is_absolute() {
@@ -174,13 +175,13 @@ pub(super) fn allowed_command(line: &str) -> bool {
 /// The database and its sidecars (`oculus.db-wal`, `-shm`, a journal): an
 /// agent writes them only through `oculus`.
 fn database(library: &Path, cwd: &Path, paths: &[String]) -> Option<String> {
-    let library = policy::resolve(library);
+    let state = policy::resolve(&crate::library::paths::state_dir(library));
     paths
         .iter()
         .find(|p| {
             let full = absolute(cwd, p);
             let full = policy::resolve(&full);
-            full.parent() == Some(library.as_path())
+            full.parent() == Some(state.as_path())
                 && full
                     .file_name()
                     .is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with("oculus.db"))
@@ -196,14 +197,11 @@ fn absolute(cwd: &Path, path: &str) -> PathBuf {
     }
 }
 
-/// Whether `path` is inside one of `roots`, compared with case: a folder
-/// spelt differently is asked about, not let through.
-fn within(roots: &[PathBuf], cwd: &Path, path: &str) -> bool {
-    let path = policy::resolve(&absolute(cwd, path));
-    roots.iter().any(|root| {
-        let root = policy::resolve(root);
-        path != root && path.starts_with(&root)
-    })
+pub(super) fn writes(call: &Value) -> bool {
+    matches!(call["kind"].as_str(), Some("edit" | "delete" | "move"))
+        || call["name"]
+            .as_str()
+            .is_some_and(|name| WRITE_TOOLS.contains(&name))
 }
 
 /// Rust's answer to one `session/request_permission`'s params, for a chat
@@ -227,25 +225,18 @@ pub(super) fn judge(params: &Value, library: &Path, cwd: &Path) -> Verdict {
             paths,
         })
     };
-    let writes =
-        matches!(kind.as_str(), "edit" | "delete" | "move") || WRITE_TOOLS.contains(&name.as_str());
-    if writes {
+    if writes(call) {
         let paths = absolute_paths(&paths_of(call), library, cwd);
         if paths.is_empty() {
             return Verdict::Deny("a write that names no path cannot be checked".into());
         }
         if let Some(p) = policy::protected(library, cwd, &paths) {
-            return Verdict::Deny(format!("it writes the protected path {p}"));
+            return Verdict::Protected(p);
         }
         if let Some(p) = database(library, cwd, &paths) {
             return Verdict::Deny(format!("it writes the database ({p})"));
         }
-        let mut roots = vec![cwd.to_path_buf()];
-        roots.extend(crate::library::paths::agent_write_dirs(library));
-        if paths
-            .iter()
-            .all(|p| within(&roots, cwd, p) || policy::in_own_zone(library, cwd, p))
-        {
+        if paths.iter().all(|p| policy::agent_writes(library, cwd, p)) {
             return Verdict::Allow;
         }
         let payload = json!({

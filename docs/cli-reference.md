@@ -1326,23 +1326,27 @@ Write a memory — front matter, dates and index included.
 **This is the way to remember something, rather than writing the markdown by hand.** A
 memory is two files — the fact, and a line in that folder's `MEMORY.md` — and the second
 is the one that gets skipped, which is the one that decides whether the next
-conversation ever opens the first. Here the index is rewritten from the files every
-time, so it cannot go stale, and the front matter is built from the flags: pass the fact
-and how it is filed, and `name`, `created`, `updated` and the index are not yours to
-remember.
+conversation ever opens the first. Here the index is refreshed from the files on a
+successful write, and the front matter is built from the flags: pass the fact and how it
+is filed, and `name`, `created`, `updated` and the index are not yours to remember.
 
 **Filing is `-s` or nothing.** A fact that names one subject takes `-s <CODE>` and lands
 in that subject's bucket — always, including when it came up in a conversation scoped to
 nothing. Without `-s` it goes in the cross-subject bucket, which is for the student
 themselves and for what spans subjects.
 
-**A name that is already filed is updated, not duplicated**, keeping its `created` date
-and anything this call leaves out. That is what makes the store a record of what is true
-rather than a log of what was said.
+**An existing body is protected.** If the final body differs from existing text, the
+command refuses, shows the current body, and exits 1. Use `oculus memory append` for a
+line or `--replace` for a deliberate whole-body rewrite. A write can fill an empty body
+or update front matter without `--replace`. The comparison trims surrounding whitespace
+and keeps interior whitespace significant.
 
 **A bucket keeps twelve at most.** Past that a new name is refused with the names filed
-there: the fact is a line in one of them (`memory append`), a rewrite of one, or room
-made by `memory fold`.
+there. Use `memory append` or make room with `memory fold`.
+
+A successful write reports created, metadata updated, body replaced (including a fill),
+or unchanged. With `--json` the `outcome` is `created`, `metadata_updated`,
+`body_replaced`, or `unchanged`.
 
 The body is one line as `--text`, or a file with `--body` (`-` for stdin) — the shell an
 in-app agent runs through refuses a newline inside an argument, so anything with
@@ -1388,6 +1392,9 @@ Options:
 
       --body <FILE>
           The fact, from a file — or `-` for stdin
+
+      --replace
+          Allow replacing the entire body of a memory that already has text
 
       --why <TEXT>
           Why it is true, or why it matters. Required for feedback and project
@@ -1834,11 +1841,13 @@ Usage: oculus studio <COMMAND>
 
 Commands:
   new         Make a new video under `<app data>/studio/videos/<SLUG>/`
+  series      Outline a series of small videos, one question per part
   list        List the videos under `<app data>/studio/videos/`
+  title       Rename a video
   frame       Render one frame of a video to a PNG
   strip       Render frames across a stretch of a video as one contact-sheet PNG
   lint        Check a whole video, or one scene, without writing to its folder
-  brief       Print one scene builder's whole input
+  brief       Print a scene's context, word times and check commands
   beats       Print what changes on screen in one scene, as a timeline
   gallery     Render every example of a component as a still
   slide       Crop a region of a library PDF page into a video's assets
@@ -1851,7 +1860,6 @@ Commands:
   g2p         Show how Kokoro reads text: each word's phonemes and who read it
   pronounce   Suggest how Kokoro should say a word, for the student to review
   voices      List Kokoro's voices, or download or delete them and its packs
-  agents      Which models a chat agent's Studio subagents run on, and how to start one
   aligner     Download, check or delete the narration aligner model (378 MB)
   help        Print this message or the help of the given subcommand(s)
 
@@ -1865,12 +1873,14 @@ Options:
 ```
 Make a new video under `<app data>/studio/videos/<SLUG>/`
 
-Writes `video.json` (1920x1080, or 1080x1920 with `--portrait`, 30 fps, the default
-theme, the subject, and one silent `TitleCard` scene holding `--title`), an empty
-`script.md`, and empty `components/` and `assets/`, then prints the folder. The default
-theme is the `defaultTheme` in the subject library's `library.json`, else the global
-library's, else `default`, and video.json names it. Every other `oculus studio` command
-takes the slug in place of the folder. Refuses a slug that exists.
+Writes `video.json` (`--title` as its `title`, 1920x1080, or 1080x1920 with
+`--portrait`, 30 fps, the default theme, the subject, and one silent `TitleCard` scene
+holding `--title`), an empty `script.md`, and empty `components/` and `assets/`, then
+prints the folder. The default theme is the `defaultTheme` in the subject library's
+`library.json`, else the global library's, else `default`, and video.json names it.
+Every other `oculus studio` command takes the slug in place of the folder. Refuses a
+slug that exists, and refuses when narration is not set up (no voice resolves) unless
+`--scratch`.
 
 oculus studio new gradient-descent --subject COMP30027 --title "Gradient descent"
 
@@ -1881,15 +1891,141 @@ Arguments:
           The video's name: lowercase letters, digits and `-`
 
 Options:
+      --series <SERIES>
+          Make this outline entry using the series' subject, theme and (unless
+          overridden) title
+
+      --theme <NAME>
+          Theme name; omitted uses the subject's default
+
       --subject <CODE>
           The course the video belongs to; its library is read before the global one
 
       --title <TITLE>
-          The title card's text (default: the slug, spaced)
+          The video and title card's name (default: the outline title for a part,
+          otherwise the spaced slug)
 
       --portrait
           1080x1920 instead of 1920x1080
 
+      --scratch
+          A scratch video for checking a component or theme: never narrated, so
+          narration need not be set up, and never linked to the chat that made it
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+### `oculus studio series`
+
+```
+Outline a series of small videos, one question per part
+
+Usage: oculus studio series <COMMAND>
+
+Commands:
+  new    Create an empty outline with shared subject and theme
+  add    Add a question to the outline without creating a video folder
+  show   Show each part's number, title, question, slug and render status
+  recap  What a part's own chat needs before making it: the outline, this part, and the
+         script of the part before
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+#### `oculus studio series new`
+
+```
+Create an empty outline with shared subject and theme
+
+Usage: oculus studio series new [OPTIONS] --title <TITLE> <SLUG>
+
+Arguments:
+  <SLUG>
+          Series folder name: lowercase letters, digits and `-`, up to 64 characters
+
+Options:
+      --title <TITLE>
+          The series' display title
+
+      --subject <CODE>
+          Course code inherited by each part
+
+      --theme <THEME>
+          Omitted uses the subject or global default
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+#### `oculus studio series add`
+
+```
+Add a question to the outline without creating a video folder
+
+Usage: oculus studio series add [OPTIONS] --title <TITLE> --question <QUESTION> <SERIES>
+
+Arguments:
+  <SERIES>
+          The series slug
+
+Options:
+      --title <TITLE>
+          The part's outline title and default video title
+
+      --question <QUESTION>
+          The question this video answers
+
+      --slug <SLUG>
+          The video's slug (derived from its title when omitted)
+
+      --at <N>
+          Insert at this 1-based part number (default: append)
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+#### `oculus studio series show`
+
+```
+Show each part's number, title, question, slug and render status
+
+Usage: oculus studio series show <SERIES>
+
+Arguments:
+  <SERIES>
+          The series slug
+
+Options:
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+#### `oculus studio series recap`
+
+```
+What a part's own chat needs before making it: the outline, this part, and the script of
+the part before
+
+Prints the series' title, subject and theme, every part's line as `show` prints it, this
+part's number, title, slug and question, and the part before's `script.md` in full. When
+the part before is not made yet, or this is the first part, one line says so. Only the
+spoken script is printed, never scene code. Writes nothing.
+
+Usage: oculus studio series recap <SERIES> <PART>
+
+Arguments:
+  <SERIES>
+          The series slug
+
+  <PART>
+          The part's number in the outline, or its slug
+
+Options:
   -h, --help
           Print help (see a summary with '-h')
 ```
@@ -1900,8 +2036,10 @@ Options:
 List the videos under `<app data>/studio/videos/`
 
 One line per video: its slug, subject, scene count, whether it has narration
-(`narrated`; `lint` says whether it is current), the renders in its `renders/` and when
-it last changed. A folder whose video.json does not load is listed with the reason.
+(`narrated`; `lint` says whether it is current), the renders in its `renders/`, when it
+last changed, its title and any series and part number. The title is video.json's
+`title`, else the first scene's text when it is a `TitleCard`, else the slug spelled
+out. A folder whose video.json does not load is listed with the reason.
 
 Usage: oculus studio list [OPTIONS]
 
@@ -1909,6 +2047,31 @@ Options:
       --subject <CODE>
           Only this course's videos
 
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+### `oculus studio title`
+
+```
+Rename a video
+
+Sets video.json's `title`, the name the Videos grid, the chat and `oculus studio list`
+show, and changes nothing else: the folder and its slug stay, and so do the title card
+and the rest of video.json, as written.
+
+oculus studio title shor-breaks-rsa "How Shor breaks RSA"
+
+Usage: oculus studio title <DIR> <TITLE>
+
+Arguments:
+  <DIR>
+          The video folder (or its slug)
+
+  <TITLE>
+          The new name
+
+Options:
   -h, --help
           Print help (see a summary with '-h')
 ```
@@ -2044,20 +2207,26 @@ moment. For a narrated video it also checks `script.md` (sections no scene match
 not written as it is said) and the narration (missing or stale clips, unscripted
 speech). When the video narrates with Kokoro it also reads every section as `narrate`
 will: a missing `g2p-en-us` pack, a lexicon entry that is not valid, a word with no
-phonemes or a sentence too long for Kokoro is an error.
+phonemes, a reading its word cannot take or a sentence too long for Kokoro is an error.
 
 Each scene that renders is then laid out every 0.2 s and at each cue word (never
-painted) for warnings: a node past the frame's edge (`off_frame`), narration over a
-frame where nothing changes for more than 2.5 s or an empty opening (`still`),
-everything kept small in one half of the frame for more than 3 s (`half_frame`), and a
-Math down to a piece or two, or a tiny mark alone, at the end (`fragment`). Each names
-its time span and the words said in it.
+painted). The slide look is an error: a Text or Math under 1/27 of the frame's shorter
+side (40 px at 1080p) for over a second (`small_text`), everything shown in a box under
+60% of the frame's width or 50% of its height for over 3 s (`sparse`), and a Text in the
+top 15% for over 80% of a scene outside `TitleCard` (`scene_title`). So is a scene whose
+narration runs over 30 s (`long_scene`) and a video of over 4 narrated scenes or 150 s
+without `"long": true` (`long_video`). Warnings: a node past the frame's edge
+(`off_frame`), narration over a frame where nothing changes for more than 8 s or an
+empty opening (`still`), and a Math down to a piece or two, or a tiny mark alone, at the
+end (`fragment`). Each names its time span and the words said in it.
 
 Three levels: `error` (exits 1, so it can gate a render), `warning` and `note` (a word
 the aligner was unsure of, a word Kokoro's guesser read); warnings and notes never
-change the exit code. Errors print one a line in full; repeats of a warning or note in
-one scene print as one line with a count and the first few. `--json` gives one entry per
-issue with its `level`.
+change the exit code. Errors print first, then warnings, then notes, one problem a line
+(where, what, the fix), a scene's repeats of one note kind on one line with a count and
+the first few. At most 15 lines print, each cut to 120 characters and a fix that repeats
+said once, then one line counting what was left out; `--all` prints every problem in
+full. `--json` gives one entry per issue with its `level`.
 
 See `oculus studio frame --help` for what a video folder holds.
 
@@ -2074,6 +2243,9 @@ Options:
           Only this scene (its id in video.json, or its index counting from 0), with its
           component and the video settings it renders with
 
+      --all
+          Print every problem in full, not the first 15 lines cut short
+
   -h, --help
           Print help (see a summary with '-h')
 ```
@@ -2081,17 +2253,18 @@ Options:
 ### `oculus studio brief`
 
 ```
-Print one scene builder's whole input
+Print a scene's context, word times and check commands
 
-For one scene: its index, component and props; the scenes before and after it, whether
-their components exist yet, and what their storyboard entries say under `Carries in:`
-and `Hands on:`; its own `storyboard.md` entry verbatim (from its `### <id>` heading to
-the next heading or `---`); the `notes/` files the entry names, else every file in
-`notes/`; its narration, one line per sentence, each word with the time `word()` returns
-for it (scene seconds, the theme's lead included) and each pause after its word at the
-time `pause()` returns; and the exact `strip`, `frame` and `gallery` calls that check
-it, `-o` paths absolute. Stale or missing narration prints its error and the script text
-instead. Reads only the folder.
+For one scene: its index, component and props; the scenes before and after it and
+whether their components exist yet; the `notes/` files its `storyboard.md` entry names,
+else every file in `notes/`; its narration, one line per sentence from the sentence's
+start, each word but a function word followed by the time `word()` returns for it, as
+`gradient(1.36)` (scene seconds, the theme's lead included), and each pause after its
+word with the time `pause()` returns, as `[pause 1.0 s](14.47)`; and the exact `lint`,
+`beats`, `strip`, `frame` and `gallery` calls that check it, `-o` paths absolute. Stale
+or missing narration prints its error instead. The text leaves out what the agent wrote
+itself (the storyboard entry, the neighbours' `Carries in:` and `Hands on:`, the
+script); `--json` has them. Reads only the folder.
 
 oculus studio brief shor --scene squares
 
@@ -2120,13 +2293,18 @@ Lays the scene out every 0.2 s and at each cue word (never painted) and lists, p
 (or per Math, or per TSX line for nodes with no key near them), when it appears,
 vanishes, moves (centre more than 8 px), resizes, recolours or is rewritten, each with
 the words said then, and each `[pause]` with its length. Numbered keys doing the same
-thing at the same moment share a line (`d12-d14`). A builder checks a beat table against
-it as text instead of reading a strip. At most 80 lines print; `--json` gives every beat
-as `{index, id, component, length, beats: [{t, end, event, who, detail, words}]}`.
+thing at the same moment share a beat (`d12-d14`). A builder checks a beat table against
+it as text instead of reading a strip. It prints a summary of at most 20 lines: one per
+moment (the beats that start together, the closest moments merged into a span when there
+are more), each event with the keys it moves. `--key` prints every beat of one key, and
+of the keys under it (`toy` takes `toy/left`), with where it lands; `--json` gives every
+beat as `{index, id, component, length, beats: [{t, end, event, who, detail, words}]}`.
 
 oculus studio beats shor --scene squares
 
-Usage: oculus studio beats --scene <ID|N> <DIR>
+oculus studio beats shor --scene squares --key eq
+
+Usage: oculus studio beats [OPTIONS] --scene <ID|N> <DIR>
 
 Arguments:
   <DIR>
@@ -2135,6 +2313,9 @@ Arguments:
 Options:
       --scene <ID|N>
           The scene: its id in video.json, or its index counting from 0
+
+      --key <K>
+          Every beat of this key (and the keys under it), not the summary
 
   -h, --help
           Print help (see a summary with '-h')
@@ -2508,15 +2689,29 @@ when the video is narrated. With video.json's `"captions": true` the captions ar
 burned into the frames. Before anything renders, ffmpeg is asked what it was built with:
 a missing encoder or demuxer is an error naming it.
 
+A final or small render of a Studio video is the student's video, so it also goes into
+Drive, its captions beside it: over the file it went to last time, wherever the student
+has moved or renamed it, else into `--to`, else into `Videos` in the video's subject
+(`Videos` at the top level for a video with no subject), made if missing, named after
+the video's title. A draft, or a render written with `-o`, never goes to Drive.
+
 Render never narrates: run `oculus studio narrate` first, or it stops with the stale
 narration's scene. A frame that fails stops the render, naming its time and scene; an
 ffmpeg failure quotes ffmpeg.
 
+In a terminal it prints the plan, a frame progress line about every two seconds, each
+scene rendered or cached, the files written and a summary. Piped (as an agent runs it)
+it prints only the plan, one line per scene rendered and the mp4 written. Last comes
+`saved to Drive:` or `replaced in Drive:` and the file's path: tell the student where it
+is.
+
 oculus studio render lectures/week-4
 
-oculus studio render lectures/week-4 --final -o ~/Desktop/week-4.mp4
+oculus studio render lectures/week-4 --final
 
-oculus studio render lectures/week-4 --preset small
+oculus studio render lectures/week-4 --preset small --to "Videos/Shorts"
+
+oculus studio render lectures/week-4 --final -o ~/Desktop/week-4.mp4
 
 Usage: oculus studio render [OPTIONS] <DIR>
 
@@ -2535,7 +2730,13 @@ Options:
           The export preset: draft, final or small
 
   -o, --out <OUT>
-          Where to write the file (default: `<DIR>/renders/<preset>.mp4`)
+          Where to write the file (default: `<DIR>/renders/<preset>.mp4`). A render
+          written elsewhere is not saved to Drive
+
+      --to <FOLDER>
+          The Drive folder a final or small render goes to (default: the file it went to
+          last time, else `Videos` in the video's subject), relative to the data folder
+          or absolute inside it; made if missing
 
       --threads <T>
           Frame-rendering threads (default: half the cores, capped to keep their memory
@@ -2559,15 +2760,17 @@ its words are timed against the script with the aligner model (`oculus studio al
 download` fetches it once). The manifest then gives each narrated scene its length and
 its `word()` cues; `frame`, `strip` and `lint` read it. A section is said and timed
 whole, then each `[pause]` is spliced in as exact silence between the words either side
-of it.
+of it, and each `[breath]` tops up the silence after its word to its length. A reading
+(`[records](verb)`) tells Kokoro how to say that one word; the word is timed, cued and
+captioned as it is written, and a server says it as written.
 
-A clip's key hashes its text with its pauses, the engine, the voice and speed, the
-server and model or Kokoro's model and the text's phonemes, and the aligner model, so a
-run only makes scenes whose text, voice or reading changed (a lexicon edit re-narrates
-the scenes it changes); the rest print `cached`. Scenes run one at a time in video order
-and the manifest is saved after each, so a failure keeps the scenes before it; the
-command then exits 1 naming the failed scene. At the end, entries for scenes no longer
-narrated and clips nothing names are deleted.
+A clip's key hashes its text with its readings, pauses and breaths, the engine, the
+voice and speed, the server and model or Kokoro's model and the text's phonemes, and the
+aligner model, so a run only makes scenes whose text, voice or reading changed (a
+lexicon edit re-narrates the scenes it changes); the rest print `cached`. Scenes run one
+at a time in video order and the manifest is saved after each, so a failure keeps the
+scenes before it; the command then exits 1 naming the failed scene. At the end, entries
+for scenes no longer narrated and clips nothing names are deleted.
 
 Per scene it prints the id, `narrated` or `cached`, the clip's length, its word count
 and pauses, and as warnings the words the aligner was unsure of and any speech the
@@ -2575,7 +2778,9 @@ script lacks (a mangled or added word: reword it, or listen). `lint` notes the u
 words and fails on the added speech. With Kokoro, every word the guesser read is then a
 `note: check pronunciation` with its scene and script.md line, and the state of any
 suggestion for it: listen to it, and suggest a reading for a doubtful one with `oculus
-studio pronounce suggest`. Notes never change the exit code.
+studio pronounce suggest`. Every unmarked word the dictionary reads more than one way is
+a `note: check reading` with the reading picked and the mark for the other: write the
+mark in script.md when the wrong one was picked. Notes never change the exit code.
 
 oculus studio narrate lectures/week-4
 
@@ -2679,14 +2884,19 @@ Options:
 Show how Kokoro reads text: each word's phonemes and who read it
 
 Reads `TEXT` as `narrate --engine kokoro` would, without synthesising: each word with
-its phonemes and its source, `lexicon` (an entry in a lexicon.json), `dict` (misaki's US
-dictionary and its rules), `rule` (a heteronym's reading picked by its neighbours) or
-`guess` (the guesser, worth a listen), then the phoneme string Kokoro is given. The
-lexicon is the global library's (`<app data>/studio/library/lexicon.json`) with the
-subject's over it (`<app data>/studio/subjects/<CODE>/lexicon.json`): the subject is
-`--subject`, else the video's (`--video`, or the current folder when it holds a
-`video.json`). Needs the `g2p-en-us` pack (`oculus studio voices download`). A lexicon
-entry that is not valid fails, naming its file and key.
+its phonemes and its source, `marked` (a reading written on it, as `[records](verb)`),
+`lexicon` (an entry in a lexicon.json), `dict` (misaki's US dictionary and its rules),
+`rule` (a heteronym's reading picked by its neighbours) or `guess` (the guesser, worth a
+listen), then the phoneme string Kokoro is given. A word the dictionary reads more than
+one way lists its other readings with the mark that picks each. `TEXT` may hold
+readings: a part of speech (`noun`, `verb`, `adjective`, `adverb`) for such a word,
+`letter` or `article` for `a`, a respelling in real words (`[softmax](SOFT-max)`) or
+`/phonemes/`. The lexicon is the global library's (`<app
+data>/studio/library/lexicon.json`) with the subject's over it (`<app
+data>/studio/subjects/<CODE>/lexicon.json`): the subject is `--subject`, else the
+video's (`--video`, or the current folder when it holds a `video.json`). Needs the
+`g2p-en-us` pack (`oculus studio voices download`). A lexicon entry that is not valid
+fails, naming its file and key.
 
 oculus studio g2p "Nesterov and RMSProp adapt the step size."
 
@@ -2716,10 +2926,10 @@ Suggest how Kokoro should say a word, for the student to review
 
 The lexicon (`lexicon.json`) is written only by the app: an agent that doubts a guessed
 word suggests a reading with `suggest`, and the student hears the word's sentence both
-ways in Settings -> Studio -> Pronunciation and accepts the suggestion, keeps the guess,
-or marks it wrong with a note. An accepted reading or a kept guess goes into the
-subject's lexicon (the global library's for a video with no subject) and applies at the
-next `narrate`. `list` shows what is still waiting and what was marked wrong.
+ways in Studio -> Pronunciation and accepts the suggestion, keeps the guess, or marks it
+wrong with a note. An accepted reading or a kept guess goes into the subject's lexicon
+(the global library's for a video with no subject) and applies at the next `narrate`.
+`list` shows what is still waiting and what was marked wrong.
 
 Usage: oculus studio pronounce <COMMAND>
 
@@ -2746,8 +2956,7 @@ find `WORD` (any case; `Word's` counts): its first guessed place, else its first
 recording how Kokoro reads it now, its sentence, scene and script.md line. A word the
 narration never says fails. The suggestion is stored as pending under the video's
 subject, replacing an earlier one for the same word; it prints the reading's phonemes.
-The student reviews it in Settings -> Studio -> Pronunciation. Needs the `g2p-en-us`
-pack.
+The student reviews it in Studio -> Pronunciation. Needs the `g2p-en-us` pack.
 
 oculus studio pronounce suggest momentum Nesterov NESS-ter-off
 
@@ -2881,29 +3090,6 @@ Arguments:
 Options:
       --all
           Every voice
-
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
-### `oculus studio agents`
-
-```
-Which models a chat agent's Studio subagents run on, and how to start one
-
-For each agent, or only `--agent`'s: the `studio-research` and `studio-scene` roles, the
-model and effort Settings -> Jobs gives that agent (its first entry in "Studio research"
-and "Studio scenes"), and the exact call that agent makes to start one. A role with no
-entry for the agent is off: the agent does that work itself. agy's subagents take no
-model, so agy always does it itself. Reads only the settings.
-
-oculus studio agents --agent codex
-
-Usage: oculus studio agents [OPTIONS]
-
-Options:
-      --agent <AGENT>
-          Only this agent: claude, codex, opencode or antigravity
 
   -h, --help
           Print help (see a summary with '-h')
@@ -3658,9 +3844,10 @@ Options:
 ```
 Write the agent-facing docs into the library
 
-Fills `agents/` in the data directory: `OCULUS-CLI.md`, rendered from this binary's own
-`--help` so it can never drift from the flags it documents, one `AGENTS.md` symlinked
-into every course folder, and the skills.
+Fills `.oculus/agents/` in the data directory: `OCULUS-CLI.md`, rendered from this
+binary's own `--help` so it can never drift from the flags it documents, the one
+`AGENTS.md` every thread reads there, and the skills. Each course folder's memories are
+linked into that folder's store.
 
 It also brings the two generated-but-shared files up to date. `TASTE.md`'s guidance is
 re-rendered with the preferences you wrote in it carried across — a file that is half

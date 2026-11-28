@@ -15,6 +15,7 @@ and stable Rust, plus the MSVC toolchain, Windows SDK and WebView2.
 | The dev wrapper, preflight and cross-shell test runner | `app/scripts/dev.mjs`, `app/scripts/predev.mjs`, `app/scripts/test.mjs` |
 | Vendored browser engine bindings | `app/src-tauri/vendor/wry/`, `app/src-tauri/vendor/wry/VENDORED.md`, `app/src-tauri/Cargo.toml` |
 | The app and CLI dev profile | `[profile.dev]` in `app/src-tauri/Cargo.toml` |
+| The Rust crates: the workspace and its shared dependencies, the layers' manifests, their roots, and core's calls up ([below](#the-rust-crates)) | `app/src-tauri/Cargo.toml`, `app/src-tauri/crates/`, `app/src-tauri/src/core_root.rs`, `app/src-tauri/src/harness_root.rs`, `app/src-tauri/src/lib.rs`, `app/src-tauri/src/runtime/upper.rs` |
 | Keeps the dev CLI current through a session | `app/scripts/watch-cli.mjs` |
 | Warms a new worktree from the main checkout's build | `app/scripts/warm-worktree.mjs` |
 | Native binary fetcher (ffmpeg) | `app/scripts/fetch-ffmpeg.mjs` |
@@ -22,6 +23,7 @@ and stable Rust, plus the MSVC toolchain, Windows SDK and WebView2.
 | Builds the editor core's wasm for dev shadow mode | `app/scripts/build-editor-wasm.mjs` |
 | Compiles the on-device speech helper | `app/scripts/build-speech.mjs`, `app/src-tauri/speech/main.swift` |
 | Builds whisper.cpp's `whisper-cli` from a pinned release | `app/scripts/build-whisper.mjs` |
+| Builds llama.cpp's `llama-server`, which runs S1-mini, from a pinned release | `app/scripts/build-llama.mjs` |
 | Builds, signs and (main checkout only) installs the dev `oculus-keyd` helper app | `app/scripts/build-keyd.mjs`, `app/scripts/keyd-build.mjs`, `app/keyd/.cargo/config.toml` |
 | The helper app's Info.plist | `app/keyd/bundle/Info.plist` |
 | Builds, signs and stages the release helper app the bundle ships | `app/scripts/stage-keyd.mjs`, `app/scripts/keyd-build.mjs` |
@@ -33,6 +35,8 @@ and stable Rust, plus the MSVC toolchain, Windows SDK and WebView2.
 | Builds the maths engine to WebAssembly | `app/scripts/build-math.mjs`, `app/math-core/` |
 | Stages the CLI into the bundle | `app/scripts/stage-cli.mjs` |
 | Regenerates `docs/cli-reference.md` | `app/scripts/gen-cli-docs.mjs` |
+| Measures Studio videos and agent token use ([studio-eval.md](./studio-eval.md)) | `app/scripts/studio-eval/` |
+| Replays chat history through the reply's maths pipeline and lists what fails ([viewers.md](./viewers.md)) | `app/scripts/maths-lint.ts` |
 | How an agent thread finds `oculus` | `app/src-tauri/src/harness/cli/discover/` |
 | Windows native manifest, Store manifest template and MSIX packaging | `app/src-tauri/windows-app-manifest.xml`, `app/src-tauri/windows/AppxManifest.xml`, `app/src-tauri/windows/logo.svg`, `app/scripts/windows-icons.mjs`, `app/scripts/package-msix.mjs`, `app/scripts/package-msix.ps1`, `app/scripts/package-msix.test.mjs` |
 | ffmpeg licence notices, source offer and the Windows release gate | `app/src-tauri/ffmpeg-notices/README.md` |
@@ -54,6 +58,7 @@ bun run docs:cli      # rebuild the release CLI, regenerate docs/cli-reference.m
 bun run ffmpeg        # fetch ffmpeg into app/src-tauri/binaries/
 bun run speech        # compile the on-device speech helper there (macOS)
 bun run whisper       # build whisper.cpp's whisper-cli there (macOS, needs cmake)
+bun run llama         # build llama.cpp's llama-server there (macOS, needs cmake)
 bun run editor-wasm   # the editor core's wasm for dev shadow mode (docs/editor-core.md)
 bun run keyd          # build and sign the dev oculus-keyd; install it from the main checkout
 bun run stage-keyd    # build and sign the release oculus-keyd the bundle ships, into binaries/
@@ -79,7 +84,7 @@ It is bun's lifecycle hook for `dev`. `beforeDevCommand` calls
 `app/scripts/dev.mjs`, which supplies `OCULUS_CLI_WATCH=1` in the child
 environment before running bun, so every `tauri dev` runs it on either OS. In order it
 runs `bun install`, fetches ffmpeg, compiles the speech helper,
-`whisper-cli`, the maths wasm and the whiteboard wasm, builds the
+`whisper-cli`, `llama-server`, the maths wasm and the whiteboard wasm, builds the
 device-sharing companion page when its inputs changed
 ([device-sharing.md](./device-sharing.md#desktop-ui); never fatal), builds the
 chat widgets' kit when its inputs changed ([widgets.md](./widgets.md); never
@@ -92,8 +97,10 @@ pinned `wasm-bindgen` CLI, and never fatal), builds and signs the dev
 keyd only as
 [below](#oculus-keyd-is-built-apart-so-its-signature-only-changes-with-its-source),
 regenerates [cli-reference.md](./cli-reference.md) (written only when the help
-changed), and runs `oculus docs` to refresh the library's agent docs. The last
-two are non-fatal: a machine whose app has never run has no library to fill.
+changed), checks it against the chat row registry when it regenerated
+([cli.md](./cli.md#every-command-gets-a-chat-row)), and runs `oculus docs` to
+refresh the library's agent docs. The last three are non-fatal: a machine whose
+app has never run has no library to fill.
 `OCULUS_SKIP_PREDEV=1` skips it all for a vite-only session.
 
 There is one preflight per checkout. A stopped `tauri dev` leaves its
@@ -117,13 +124,13 @@ where a SHA-256 is pinned, any other bytes before installing anything.
 
 `cargo test` and `bun run cli` go through neither Tauri nor `predev`, so on a
 fresh checkout run `bun run ffmpeg` and (on macOS)
-`bun run speech` and `bun run whisper` yourself.
+`bun run speech`, `bun run whisper` and `bun run llama` yourself.
 
 ## The app and CLI share one dev profile
 
 The app and CLI use the dev profile in `app/src-tauri/Cargo.toml`:
-dependencies at `opt-level = 3` without debug info, and the app crate at
-`debug = 1` without optimisation. The manifest profile applies wherever
+dependencies at `opt-level = 3` without debug info, and the workspace's own
+crates ([below](#the-rust-crates)) at `debug = 1` without optimisation. The manifest profile applies wherever
 Cargo runs. The CLI scripts also run Cargo from `app/src-tauri` so they
 read the same config and sccache wrapper as Tauri's app build.
 The app library emits only an `rlib` for the desktop app and CLI.
@@ -146,12 +153,57 @@ crate's leftover debug objects (hundreds of thousands of them, minutes to
 clone), and leaves a worktree that already has `target/debug` alone. It
 clones only on macOS. The T3 Code project runs it on every new worktree.
 
-The app crate is about 200k lines in one crate, so even an incremental
-build recompiles all of it: about 15 s for `cargo check` and 35 s for
-`cargo test --no-run`, which builds the library twice (rlib and test
-harness) and both binaries' test harnesses. While iterating, use
-`cargo check`; to run tests, use `cargo test --lib <filter>` (only the
-`oculus` binary has its own tests); run `cargo clippy` once at the end.
+## The Rust crates
+
+`app/src-tauri/Cargo.toml` is a workspace of three crates, each rebuilt
+only when it or a crate below it changes:
+
+| Crate | Root | Holds |
+| --- | --- | --- |
+| `oculus-core` | `src/core_root.rs` | agents, auth, db, embed, library, pages, parse, providers, revision, runtime, sources, studio, sync, transcribe, `elog!`, `test_support` |
+| `oculus-harness` | `src/harness_root.rs` | harness, lectures, proposals, widgets |
+| `app` (`app_lib`, both binaries) | `src/lib.rs` | shell, companion, `run()` and the command registry |
+
+The layers' manifests are in `app/src-tauri/crates/<name>/`, but their
+modules stay under `src/`: each manifest's `[lib] path` names its root
+there, and a root's `mod` lines resolve beside it. Each upper root
+re-exports the one below whole (`pub use oculus_core::*`), so `crate::db`
+reads the same in every crate and the CLI's `app_lib::…` paths still
+resolve. `#[tauri::command]` functions in any crate register in `lib.rs`'s
+`generate_handler!` by those paths. Dependencies are declared once, in
+`[workspace.dependencies]`; the profiles and `[patch]` apply only from the
+workspace root.
+
+Core names nothing above it. A file of an upper module that core needs
+(`harness/attach.rs`, `widgets/check/`, `widgets/transpile.rs`,
+`companion/assets/mime.rs`, `shell/browser/scope.rs` and
+`shell/browser/labels.rs`) is compiled into core at the same module path by
+`core_root.rs`, and its owning module re-exports it; editing one rebuilds
+core. The calls core makes up (ending the agents, clearing the browser's
+cookies, rendering opencode's config) go through `runtime::upper`, which
+`app_lib::bind_layers` fills in first thing in the app's `run()` and the
+CLI's `main`; a call before that panics.
+
+`test_support` is compiled for core's tests and under core's
+`test-support` feature, which the upper crates' dev-dependencies enable.
+The core and harness build scripts point `CARGO_MANIFEST_DIR` back at
+`app/src-tauri`, where their sources live, so `env!("CARGO_MANIFEST_DIR")`
+paths resolve alike in every crate; core's also hashes
+`STUDIO_RENDER_BUILD`, and the app's runs tauri-build.
+
+An edit recompiles its crate and every crate above it. Measured with
+incremental `cargo check`: a function body in `harness` about 4 s, a new
+method on `HarnessEvent` about 5 s, any edit in `shell` about 1 s, a body in
+`library` (core) about 4 s. Of a harness edit's check, the app crate
+takes about 1.5 s. `cargo test --no-run` after a harness edit takes 5 to
+9 s, and `cargo test --no-run -p oculus-harness --lib` 2 to 6 s.
+
+While iterating, use `cargo check`. To run tests, scope them to the crate:
+`cargo test -p oculus-harness --lib <filter>` (or `-p oculus-core`, or
+`--lib` alone for the app; only the `oculus` binary has its own tests).
+All three crates are the workspace's default members, so a plain
+`cargo test`, `cargo check` or `cargo clippy` from `app/src-tauri` covers
+them all; run `cargo clippy --all-targets` once at the end, as CI does.
 
 ## The speech helper is compiled, not fetched
 
@@ -184,6 +236,24 @@ to the building CPU, and without OpenMP, so the binary links only system
 libraries and frameworks; the script checks `otool -L` and fails otherwise.
 Its floor is macOS 13.3, upstream's own. Like `apple-speech` it is a macOS-only
 `externalBin` through `tauri.macos.conf.json`.
+
+## llama-server is built from a pinned release
+
+`bun run llama` (`app/scripts/build-llama.mjs`) builds llama.cpp's
+`llama-server`, which runs S1-mini for dictation cleanup
+([viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)), the way
+`bun run whisper` builds `whisper-cli`: the release tarball named by `BUILD`
+(`b12359`), refused unless it matches `SHA256`, only the `llama-server`
+target, into `binaries/llama-server-<host triple>`, cached in
+`app/node_modules/.cache/llama.cpp/`. Static, Metal's shaders embedded,
+generic CPU code, no OpenMP, and no network code — no OpenSSL, no web UI
+fetched from Hugging Face — so it links only system libraries (checked with
+`otool -L`). A tarball has no git history, so the script passes the build
+number and commit to cmake; it skips while `--version` reports both, and
+`--force` rebuilds. To upgrade, change `BUILD`, `COMMIT` and `SHA256`
+together, and check that `--reasoning off` still opens the assistant turn
+with an empty think block (`/apply-template` shows the prompt). macOS only,
+an `externalBin` through `tauri.macos.conf.json`.
 
 ## The maths wasm is built, not committed
 
@@ -287,7 +357,7 @@ CLI already built. `stage-keyd` precedes `stage-cli`, which bootstraps the CLI
 sidecar before tauri-build checks every `externalBin`. Native CI checks code
 and staging; installer creation and validation run in `release.yml`.
 
-The app's Windows dev-dependency enables keyd core's `test-support` for scripted
+Each crate's Windows dev-dependency enables keyd core's `test-support` for scripted
 brokers in release tests. `app/src-tauri/src/test_support/keyd.rs` registers
 only its isolated Windows test endpoint, for the fake's lifetime. A registered
 endpoint still requires the pipe server's live PID to be this test process;
@@ -509,7 +579,7 @@ is built to give the same bytes for the same source:
   leaves keyd alone, while an edit to the helper's Info.plist or icon changes
   its signature and costs one keychain prompt like a keyd update.
 - **A dev and a bundled keyd on one Mac** share the LaunchAgent label and the
-  socket. Dev's program is inside `<data_dir>/bin/Oculus Helper.app`, the
+  socket. Dev's program is inside `<data_dir>/.oculus/bin/Oculus Helper.app`, the
   bundle's inside the `.app`, so whichever installed last owns it, and
   `oculus keyd status` says which. Their code hashes differ, so switching
   costs a prompt.
@@ -521,7 +591,7 @@ is built to give the same bytes for the same source:
   core's sources and manifests, keyd's `Cargo.lock`, its cargo config, and
   the helper's Info.plist and icon;
   `oculus-keyd source-hash` prints it and `oculus keyd install` writes it to
-  `bin/oculus-keyd.stamp` in the data dir. The script installs only from the
+  `.oculus/bin/oculus-keyd.stamp` in the data dir. The script installs only from the
   main checkout (`git rev-parse --git-dir` equals `--git-common-dir`), so a
   worktree build never takes over the LaunchAgent, and then through `oculus
   keyd install --if-changed`, which does nothing when the stamp already
@@ -594,6 +664,69 @@ and it goes with that fallback.
   build step in `keyd-build.mjs`, and a CI row. If anything outside
   `platform/` has to change, the seam is wrong: fix it in core first.
 
+## Only the installed app moves a library on its own
+
+Every checkout, the main one and each worktree, runs against the one data
+directory. The launch move that puts the app's own files into `.oculus/`
+([library-move.md](./library-move.md#the-apps-own-files-move-into-the-state-folder))
+changes that folder for good, so it runs untold only in the installed app: a
+binary whose real path sits in an app bundle (an MSIX package on Windows).
+Every other binary, the app or the CLI, debug or release, `target/release/oculus`
+and the `~/.local/bin/oculus` link to it, moves a library not yet moved only
+when `OCULUS_STATE_MOVE=1` is set. Without it the binary changes nothing and
+refuses to start, saying why. A new install has nothing to move and needs no
+variable.
+
+What the scripts run, on a library not yet moved:
+
+- `bun run tauri dev` (`predev.mjs`): `oculus --version` (clap answers before
+  the move), then in the main checkout only, with the variable set, `oculus
+  keyd install --if-changed` (which moves it), `oculus docs --stdout` and
+  `oculus docs`. In a worktree, `oculus docs` refuses, the preflight carries
+  on, and the app then refuses in a dialog.
+- `bun run docs:cli` and `bun run tauri build` (its `beforeBuildCommand`
+  runs `stage-cli`, which runs nothing, and `docs:cli --staged`): only
+  `oculus docs --stdout`, which reads and writes nothing in the data folder.
+- `bun run cli:install`: `oculus docs` from the release build, which
+  refuses, having changed nothing.
+- `bun run cli:dev`, `stage-keyd`: build only (`stage-keyd` asks the keyd
+  it built for its `source-hash`).
+
+`app/scripts/predev.mjs` sets the variable when the checkout is the main one
+(`isMainCheckout` in `app/scripts/keyd-build.mjs`: `git rev-parse --git-dir`
+equals `--git-common-dir`, the test the keyd install uses). The preflight's
+own CLI calls (`oculus keyd install --if-changed`, `oculus docs`) then make
+the move before the app starts, since every command runs it first. In a
+worktree the preflight's `oculus docs` is refused and the preflight carries
+on; the app then refuses in a dialog.
+
+## Rust run against a scratch home, never the live data directory
+
+`data_dir()` has no override: on macOS it is `dirs::data_dir()`, which reads
+`$HOME`. Tests use `test_support::Scratch`, but non-test helpers they reach
+(`UsageLedger::shared`, the model `dir()`s) call the real `data_dir()`, and a
+built `oculus` always does. So anything built from a branch that changes
+paths or adds a launch move is built with the real `HOME` and run with it
+redirected:
+
+```sh
+cargo test --no-run                      # build, real HOME
+HOME=/Users/<you>/.scratch-home <test binary or target/debug/oculus> …
+```
+
+- Check first, on an empty scratch home, that `oculus status` prints that
+  folder on its `library` line.
+- Keep the scratch home's path short: past about 40 bytes
+  `.oculus/keyd.sock` no longer fits a unix socket path and the socket falls
+  back to `.keyd.sock` at the top; past 47 neither fits.
+- Never run `oculus keyd install` or `uninstall` there, nor anything else
+  that reaches `launchctl`, a state move with `OCULUS_STATE_MOVE=1` included:
+  `launchctl` acts on the user's GUI domain by label, not on `HOME`, and
+  would unload the live agent. The move's broker step is a trait
+  (`library::migrate::state::Broker`) so its tests never touch launchd.
+- A copy of a library must keep its `.library-move/` folder, or a build
+  takes it for one from before the Drive move.
+
 ## Template edits reach the library only through `oculus docs`
 
 The agent-facing files — `AGENTS.md`, the skills, `OCULUS-CLI.md`, `TASTE.md`'s
@@ -641,8 +774,9 @@ The OpenUI skill signatures can be regenerated with `bun run docs:widgets` after
 - rust-analyzer sharing `app/src-tauri/target/` takes cargo's build lock and stalls the preflight's builds. The repo's `.zed/settings.json` sets rust-analyzer's `cargo.targetDir` to `true`, which moves it to `target/rust-analyzer`; other editors need the same setting.
 - Anything under `app/src-tauri/` changing, templates included, rebuilds and relaunches the dev app.
 - React's dev build records a `performance.measure` entry per component render and WebKit never drops them, so without clearing the dev webview grows by gigabytes over a session. `app/src/lib/platform/devPerfEntries.ts` clears them in dev; a production build records none.
+- In dev, editing a file re-stamps every module that imports it, however far up, while the running window reloads only the nearest component file. A page loaded for the first time after that (every route is lazy) imports the re-stamped modules as second copies, so a `createContext` or other module state in one of them is no longer the one the mounted tree provides: the page throws or quietly reads the default until the window reloads. A context shared across lazy pages therefore lives in a file that imports no app code at runtime (`app/src/layouts/subjectPanel.ts`, `app/src/components/tabs/TabContext.tsx`). A production build has one copy of everything.
 - A dev rebuild SIGTERMs the app past Tauri's Exit event, so agent subprocesses can outlive it ([harness.md](./harness.md)).
-- `eprintln!` panics once stderr is a closed pipe, as it is for an app a dead `tauri dev` left running, and a panic inside a WebKit or Objective-C callback aborts the app. The app crate logs with `elog!` (`app/src-tauri/src/elog.rs`), which drops the write error; tests and the CLI binary keep `eprintln!`.
+- `eprintln!` panics once stderr is a closed pipe, as it is for an app a dead `tauri dev` left running, and a panic inside a WebKit or Objective-C callback aborts the app. Every crate logs with `elog!` (`app/src-tauri/src/elog.rs`, exported from `oculus-core`), which drops the write error; tests and the CLI binary keep `eprintln!`.
 - Adding `app/keyd` to a workspace, or building it outside `app/keyd`, changes its bytes and brings back the keychain prompt.
 - An OS call outside `app/keyd/core/src/platform/` in keyd's or the app's keyd code fails `bun run test`, and on Linux CI fails the build.
 - Deleting `~/Library/Application Support/com.tchan.oculus` is a full reset, sign-in included.

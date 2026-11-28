@@ -1,9 +1,5 @@
 use super::*;
-use crate::{
-    db::projects,
-    harness::{store, Provider},
-    test_support::Scratch,
-};
+use crate::{db::projects, test_support::Scratch};
 use serde_json::{json, Value};
 use sqlx::{Row, SqlitePool};
 
@@ -17,11 +13,20 @@ async fn setup() -> (SqlitePool, i64, i64) {
         sqlx::raw_sql(migration.sql).execute(&pool).await.unwrap();
     }
     sqlx::query("INSERT INTO subjects (id,code,name,is_current) VALUES (1,'COMP10001_2026_SM2','Subject',1)").execute(&pool).await.unwrap();
-    let thread = store::create_thread(&pool, Provider::Codex, None, Some(1), None, "hello")
-        .await
-        .unwrap();
+    let thread = create_thread(&pool, Some(1)).await;
     let item = reply(&pool, thread).await;
     (pool, thread, item)
+}
+/// The row `harness::store::create_thread` writes for a Codex thread.
+async fn create_thread(pool: &SqlitePool, subject_id: Option<i64>) -> i64 {
+    sqlx::query(
+        "INSERT INTO harness_threads (provider, subject_id, title, status) VALUES ('codex', ?1, 'hello', 'idle')",
+    )
+    .bind(subject_id)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_rowid()
 }
 async fn reply(pool: &SqlitePool, thread: i64) -> i64 {
     sqlx::query(
@@ -450,9 +455,7 @@ async fn concurrent_connections_apply_exactly_once_with_foreign_keys_enabled() {
             .unwrap();
     }
     drop(migrating);
-    let t = store::create_thread(&pool, Provider::Codex, None, None, None, "hello")
-        .await
-        .unwrap();
+    let t = create_thread(&pool, None).await;
     let i = reply(&pool, t).await;
     let v = json!({"project":null,"items":[{"title":"Exactly once"}]});
     let p = card(&pool, t, i, "NewTasks", &v).await;
@@ -691,4 +694,40 @@ fn every_card_takes_an_optional_text_follow_up() {
     let long = "x".repeat(2_001);
     assert!(validate_shape("Sync", &json!({"subjects": [], "then": long})).is_err());
     assert!(validate_shape("Sync", &json!({"subjects": [], "next": then})).is_err());
+}
+
+/// A Subagent card a quit interrupted takes a new agent, model and level
+/// for Start again, and nothing else; any other decided card takes none.
+#[tokio::test]
+async fn an_interrupted_subagent_card_takes_a_new_selection_only() {
+    let (pool, thread, item) = setup().await;
+    let state = json!({"title": "Week 3", "task": "Summarise week 3", "provider": "codex",
+                       "model": "gpt-6.2-sol", "effort": "minimal"});
+    let p = card(&pool, thread, item, "Subagent", &state).await;
+    let mut interrupted = state.clone();
+    interrupted["job"] = json!({"phase": "error", "interrupted": true});
+    sqlx::query("UPDATE chat_proposals SET status = 'created', state = ?1")
+        .bind(interrupted.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut fitted = interrupted.clone();
+    fitted["effort"] = json!("medium");
+    assert_eq!(
+        edit(&pool, &p.id, &fitted).await.unwrap().state["effort"],
+        "medium"
+    );
+    let mut briefed = fitted.clone();
+    briefed["task"] = json!("Something else");
+    assert!(edit(&pool, &p.id, &briefed).await.is_err());
+    let mut finished = fitted.clone();
+    finished["job"] = json!({"phase": "error", "ended": "failed"});
+    sqlx::query("UPDATE chat_proposals SET state = ?1")
+        .bind(finished.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut other = finished.clone();
+    other["effort"] = json!("high");
+    assert!(edit(&pool, &p.id, &other).await.is_err());
 }

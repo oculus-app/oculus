@@ -26,7 +26,7 @@ pub use one_off::run_once;
 pub(in crate::harness) use one_off::OneOff;
 pub use opencode_config::write_opencode_config;
 pub(in crate::harness) use options::validate_effort;
-pub use options::{LectureBrief, SendOptions, StudioSend};
+pub use options::{LectureBrief, SendOptions};
 pub use queue::OwnTurns;
 pub use raw_log::RawLog;
 pub use release::Release;
@@ -66,6 +66,7 @@ pub struct Harness {
     /// Codex events with no thread — the account's rate-limit windows.
     /// `None` headless, where nothing is listening.
     codex_account_sink: Mutex<Option<Sink>>,
+    antigravity_account_sink: Mutex<Option<Sink>>,
     /// opencode events that name no session; same role, same thread id 0.
     opencode_default_sink: Mutex<Option<Sink>>,
     /// Claude Code's last catalogue, keyed by the binary's resolved path and
@@ -92,6 +93,7 @@ impl Harness {
             codex: Mutex::new(None),
             opencode: Mutex::new(None),
             codex_account_sink: Mutex::new(None),
+            antigravity_account_sink: Mutex::new(None),
             opencode_default_sink: Mutex::new(None),
             claude_models: Mutex::new(None),
             suggest: Mutex::new(crate::harness::suggest::Suggestions::default()),
@@ -102,6 +104,10 @@ impl Harness {
     /// Where Codex's account-scoped events go, set once at startup.
     pub fn set_codex_account_sink(&self, sink: Sink) {
         *self.codex_account_sink.lock().unwrap() = Some(sink);
+    }
+
+    pub fn set_antigravity_account_sink(&self, sink: Sink) {
+        *self.antigravity_account_sink.lock().unwrap() = Some(sink);
     }
 
     /// The same, for opencode's events that name no session.
@@ -129,7 +135,8 @@ impl Harness {
 
 /// Opens a recorded session on the sink of the generation minted for it.
 #[cfg(test)]
-type ReplaySpawn = Box<dyn FnOnce(Sink) -> Result<Handle, SendError> + Send>;
+type ReplaySpawn =
+    Box<dyn FnOnce(Sink, Option<&str>, &SendOptions) -> Result<Handle, SendError> + Send>;
 
 #[cfg(test)]
 impl Harness {
@@ -153,20 +160,32 @@ impl Harness {
         provider: crate::harness::Provider,
         spawn: impl FnOnce(Sink) -> Handle + Send + 'static,
     ) {
-        self.replay_spawns
-            .lock()
-            .unwrap()
-            .insert((thread, provider), Box::new(move |sink| Ok(spawn(sink))));
+        self.replay_spawns.lock().unwrap().insert(
+            (thread, provider),
+            Box::new(move |sink, _, _| Ok(spawn(sink))),
+        );
     }
     pub(in crate::harness) fn replay_spawn_result(
         &self,
         thread: i64,
         provider: crate::harness::Provider,
-        spawn: impl FnOnce(Sink) -> Result<Handle, SendError> + Send + 'static,
+        spawn: impl FnOnce(Sink, Option<&str>) -> Result<Handle, SendError> + Send + 'static,
     ) {
-        self.replay_spawns
-            .lock()
-            .unwrap()
-            .insert((thread, provider), Box::new(spawn));
+        self.replay_spawns.lock().unwrap().insert(
+            (thread, provider),
+            Box::new(move |sink, resume, _| spawn(sink, resume)),
+        );
+    }
+
+    pub(in crate::harness) fn replay_spawn_with_options(
+        &self,
+        thread: i64,
+        provider: crate::harness::Provider,
+        spawn: impl FnOnce(Sink, &SendOptions) -> Result<Handle, SendError> + Send + 'static,
+    ) {
+        self.replay_spawns.lock().unwrap().insert(
+            (thread, provider),
+            Box::new(move |sink, _, opts| spawn(sink, opts)),
+        );
     }
 }

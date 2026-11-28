@@ -1,28 +1,15 @@
-#[macro_use]
-mod elog;
+//! The app: the window, the in-app browser and device sharing, over
+//! `oculus-harness` and `oculus-core`, whose modules are re-exported whole so
+//! `app_lib::db` and the rest resolve for the `oculus` CLI
+//! (docs/development.md#the-rust-crates).
 
-pub mod agents;
-pub mod auth;
+#[macro_use(elog)]
+extern crate oculus_core;
+
+pub use oculus_harness::*;
+
 pub mod companion;
-pub mod db;
-pub mod embed;
-pub mod harness;
-pub mod lectures;
-pub mod library;
-pub mod pages;
-pub mod parse;
-pub mod proposals;
-pub mod providers;
-pub mod revision;
-pub mod runtime;
 pub mod shell;
-pub mod sources;
-pub mod studio;
-pub mod sync;
-#[cfg(test)]
-mod test_support;
-pub mod transcribe;
-pub mod widgets;
 
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -32,14 +19,25 @@ use lectures::Echo360Cache;
 use sync::scrape::ScrapeCancel;
 use sync::subjects::SubjectsState;
 
+/// Hand core the harness and shell functions it calls but cannot name
+/// (`runtime::upper`). First thing in every entry point: the app's [`run`]
+/// and the `oculus` CLI's `main`.
+pub fn bind_layers() {
+    runtime::upper::bind(runtime::upper::Upper {
+        stop_agents: harness::app::shutdown,
+        write_opencode_config: harness::write_opencode_config,
+        clear_browser_sessions: |app, then| shell::browser::clear_sessions(app, then),
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Before anything opens a file in the data dir (`storage::storage_start_over`).
-    library::storage::finish_start_over(&library::paths::data_dir());
-    // An old library moves into the Drive tree before any window, job or
-    // watcher can touch it (docs/library-move.md); a failure is said in
+    bind_layers();
+    // Before anything opens a file in the data dir: the app's own files move
+    // into the state folder, Start over finishes, and an old library moves
+    // into the Drive tree (docs/library-move.md). A failure is said in
     // `setup` and the app closes.
-    let library_move = library::migrate::at_startup(&library::paths::data_dir());
+    let library_move = library::at_launch(&library::paths::data_dir());
     if let Err(e) = &library_move {
         elog!("[oculus] library move failed: {e}");
     }
@@ -79,6 +77,9 @@ pub fn run() {
             // Give the parse and embed seams a window to emit progress to;
             // headless (CLI) runs never bind, so their emits are no-ops.
             parse::events::bind(app.handle().clone());
+            sync::doc_pdf::bind(app.handle().clone());
+            // A delete's Undo toast hears when the delete is final.
+            library::drive::ops::delete::bind(app.handle().clone());
             embed::events::bind(app.handle().clone());
 
             // WebKit won't play <video> from the asset protocol (see lectures/media.rs).
@@ -104,6 +105,8 @@ pub fn run() {
             harness::app::reconcile(app.handle());
             // opencode servers left behind by an app that was killed, not quit.
             harness::app::sweep_strays();
+            // S1-mini servers whose watchdog was killed with the app.
+            transcribe::cleanup::commands::sweep_strays();
             // Clear `running` markers left by lecture job runs cut short.
             lectures::chapters::app::reconcile(app.handle());
             lectures::lecture_end::app::reconcile(app.handle());
@@ -144,7 +147,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_sql::Builder::new()
-                .add_migrations("sqlite:oculus.db", db::migrations::all())
+                .add_migrations(library::paths::DB_URL, db::migrations::all())
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
@@ -156,6 +159,7 @@ pub fn run() {
             proposals::proposal_inspect,
             harness::app::proposal_jobs::metadata::proposal_job_info,
             harness::app::proposal_jobs::lifecycle::proposal_job_start,
+            harness::app::proposal_jobs::subagent::proposal_subagent_stop,
             auth::commands::get_auth_status,
             auth::commands::check_canvas_session,
             auth::commands::launch_canvas_auth,
@@ -172,6 +176,7 @@ pub fn run() {
             sync::subjects::get_subjects,
             sync::scrape::scrape_content,
             sync::scrape::cancel_scrape,
+            sync::scrape::workspace::ed_resync_workspace,
             sync::scrape::videos::canvas_download_video,
             sync::scrape::videos::canvas_cancel_video,
             sync::scrape::embeds::commands::echo360_embed_info,
@@ -179,14 +184,16 @@ pub fn run() {
             sync::scrape::embeds::commands::echo360_embed_cancel,
             sources::oembed::web_video_info,
             sync::scrape::parse_file,
+            sync::doc_pdf::ensure_doc_pdf,
             sync::scrape::parse_skip,
             library::drive::commands::list_folder,
             library::drive::commands::drive_notebook_cover,
             library::drive::ops::commands::create_folder,
             library::drive::ops::commands::rename_entry,
             library::drive::ops::commands::move_entries,
-            library::drive::ops::commands::delete_entries,
-            library::drive::ops::commands::delete_preview,
+            library::drive::ops::delete::commands::delete_entries,
+            library::drive::ops::delete::commands::drive_delete_finish,
+            library::drive::ops::delete::commands::drive_delete_undo,
             library::drive::ops::commands::copy_to_own,
             library::drive::ops::reconcile::reconcile_own_files,
             sync::scrape::parse_prioritise,
@@ -195,6 +202,8 @@ pub fn run() {
             library::files::commands::open_course_file,
             library::files::commands::scan_parsed_files,
             library::files::uploads::import_uploads,
+            harness::app::save_to_drive::drive_savable,
+            harness::app::save_to_drive::drive_save_copy,
             library::files::whiteboards::export::export_whiteboard_image,
             library::files::whiteboards::imports::whiteboard_open_library_pdf,
             library::files::whiteboards::images::whiteboard_read_dropped_image,
@@ -246,7 +255,13 @@ pub fn run() {
             transcribe::app::transcribe_video,
             transcribe::dictation::dictation_status,
             transcribe::dictation::dictation_transcribe,
-            harness::app::dictation::dictation_cleanup,
+            transcribe::cleanup::commands::dictation_cleanup,
+            transcribe::cleanup::commands::dictation_warm,
+            transcribe::cleanup::commands::dictation_cleanup_status,
+            transcribe::cleanup::commands::dictation_s1_download,
+            transcribe::cleanup::commands::dictation_s1_cancel,
+            transcribe::cleanup::commands::dictation_s1_remove,
+            transcribe::groq_usage::groq_usage,
             harness::app::revision::revision_mark_answer,
             revision::revision_record_review,
             revision::revision_save_items,
@@ -281,14 +296,28 @@ pub fn run() {
             studio::commands::pronunciations::studio_pronunciation_decide,
             studio::commands::pronunciations::studio_pronunciation_wrong,
             studio::commands::pronunciations::studio_pronunciation_sample,
+            studio::commands::pronunciations::studio_pronunciation_history,
+            studio::commands::pronunciations::studio_pronunciation_revert,
+            studio::commands::lexicon::studio_lexicon_list,
+            studio::commands::lexicon::studio_lexicon_set,
+            studio::commands::lexicon::studio_lexicon_remove,
+            studio::commands::lexicon::studio_lexicon_sample,
+            studio::commands::lexicon::studio_lexicon_check,
             studio::commands::render::studio_render,
+            studio::commands::render::studio_export_suggestion,
             studio::commands::render::studio_render_cancel,
             studio::commands::render::studio_exports,
             studio::commands::videos::studio_set_captions,
+            studio::commands::videos::studio_set_theme,
+            studio::commands::videos::studio_set_voice,
+            studio::commands::videos::narration::studio_narration_status,
+            studio::commands::videos::narration::studio_narrate,
+            studio::commands::videos::narration::studio_narrate_cancel,
             studio::commands::videos::studio_render_captions,
             studio::commands::videos::studio_videos,
-            studio::commands::videos::studio_new_video,
             studio::commands::videos::studio_video_detail,
+            studio::commands::videos::studio_video_delete,
+            studio::commands::videos::studio_render_delete,
             studio::commands::videos::studio_frame,
             studio::commands::videos::studio_thumbnail,
             studio::commands::themes::studio_themes,
@@ -376,6 +405,8 @@ pub fn run() {
             harness::attach::harness_attach_image,
             harness::attach::harness_attach_file,
             harness::attach::harness_attachments_exist,
+            harness::app::thread_files::harness_thread_attachments,
+            harness::app::thread_files::harness_delete_attachments,
             lectures::chapters::app::lecture_find_chapters,
             lectures::chapters::app::lecture_grab_frames,
             lectures::chapters::app::lecture_thumbnail,
@@ -425,11 +456,14 @@ pub fn run() {
             ) {
                 tauri::async_runtime::spawn_blocking(runtime::network::refresh);
             }
-            // Don't let a CLI agent or a whiteboard share outlive the app.
+            // Don't let a CLI agent, a whiteboard share or S1-mini's server outlive the app.
             if matches!(event, tauri::RunEvent::Exit) {
                 harness::app::shutdown(app_handle);
                 companion::commands::shutdown(app_handle);
+                transcribe::cleanup::commands::shutdown();
                 library::files::whiteboards::authority::global().close_all();
+                // A delete whose Undo toast was still up is final.
+                library::drive::ops::delete::commands::finish_all_at_exit();
             }
         });
 }

@@ -49,7 +49,7 @@ impl Engine {
         };
 
         let _guard = CHOOSING.lock().unwrap_or_else(PoisonError::into_inner);
-        let record = self.data_dir.join("file-paths.json");
+        let record = paths::file_paths_path(&self.data_dir);
         let mut owners: BTreeMap<String, i64> = std::fs::read_to_string(&record)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())

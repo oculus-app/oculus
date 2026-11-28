@@ -24,13 +24,25 @@ import {
   VideoCamera,
   Warning,
   Wrench,
+  Cards,
+  Exam,
+  Shapes,
+  TreeStructure,
+  PuzzlePiece,
+  Database,
+  Waveform,
 } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
+import { Fold } from "@/components/ui/Fold";
+import { useClipMotion } from "@/hooks/ui/useClipMotion";
 import { Button } from "@/components/ui/button";
 import { CodeText, CompactMd } from "@/components/markdown/MdComponents";
 import { ImageLightbox } from "@/components/ui/lightbox/Lightbox";
-import { isImagePath } from "@/lib/harness/attachments";
+import { useDataDir } from "@/hooks/backend/useDataDir";
+import { readPicturePath } from "./readPicture";
+import { unwrapShell } from "@/lib/harness/cliArgs";
 import {
+  awaitedToolVerb,
   describeOculusCli,
   latestThought,
   parseToolMeta,
@@ -38,6 +50,7 @@ import {
   reviewView,
   summariseOculusCli,
   thoughtLabel,
+  toolAwaitsApproval,
   toolVerb,
   type CliIcon,
   type HarnessItem,
@@ -46,8 +59,10 @@ import {
 } from "@/lib/harness";
 import { libraryPath, openLibraryPath } from "@/lib/files/openFile";
 import { useVisibleAnimation } from "@/hooks/ui/useVisibleAnimation";
+import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { cn } from "@/lib/utils";
 import { useOverflows } from "./useOverflows";
+import { SaveToDriveAction } from "../save/SaveToDriveAction";
 
 /** Timeline work rows (tool call, reasoning, error): `[icon] [title] [status]`,
  *  expanding to detail on click. Rows stack flat wherever they sit — a run's
@@ -79,6 +94,14 @@ export const CLI_ICON: Record<CliIcon, Icon> = {
   lecture: VideoCamera,
   studio: FilmSlate,
   library: BookOpen,
+  cheat: Cards,
+  quiz: Exam,
+  artifact: Shapes,
+  topic: TreeStructure,
+  widget: PuzzlePiece,
+  index: Database,
+  agent: UsersThree,
+  voice: Waveform,
 };
 
 export function RowShell({
@@ -95,6 +118,7 @@ export function RowShell({
   children,
   defaultOpen = false,
   flush,
+  save,
 }: {
   icon?: Icon;
   title: string;
@@ -116,6 +140,9 @@ export function RowShell({
   /** Children are rows themselves (a bundle's steps): no inset, so they line
    *  up with the header. */
   flush?: boolean;
+  /** The row wrote `em`: a file the agent made in its workspace offers
+   *  Save to Drive… on hover (the agent's own files offer nothing). */
+  save?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const shimmer = useVisibleAnimation<HTMLSpanElement>(!!live);
@@ -147,7 +174,9 @@ export function RowShell({
           aria-expanded={open}
           onClick={() => canOpen && setOpen((o) => !o)}
           className={cn(
-            "flex min-w-0 shrink gap-1.5 text-left",
+            // Beside a path link the verb holds and the link truncates.
+            "flex min-w-0 gap-1.5 text-left",
+            em && path ? "shrink-0" : "shrink",
             wrap ? "items-start" : "items-center",
             canOpen ? "cursor-pointer" : "cursor-default",
           )}
@@ -195,6 +224,14 @@ export function RowShell({
           </button>
         )}
         {trailing}
+        {save && path && (
+          <SaveToDriveAction
+            path={path}
+            look="row"
+            reveal="group-hover/row:opacity-100 group-focus-within/row:opacity-100"
+            className="ml-auto"
+          />
+        )}
         {canOpen && (
           <button
             type="button"
@@ -213,7 +250,9 @@ export function RowShell({
           </button>
         )}
       </div>
-      {open && children && <div className={flush ? undefined : "px-2 pb-1 pt-0.5"}>{children}</div>}
+      <Fold open={open && !!children}>
+        <div className={flush ? undefined : "px-2 pb-1 pt-0.5"}>{children}</div>
+      </Fold>
     </div>
   );
 }
@@ -231,8 +270,11 @@ function args(input: unknown): [string, string][] {
 
 /** A Read of a picture shows the picture. Only paths under the asset scope
  *  (`tauri.conf.json`) load; anything else fails and falls back to the args. */
-function ReadPicture({ path, onFail }: { path: string; onFail: () => void }) {
+function ReadPicture({ raw, fallback }: { raw: string; fallback: React.ReactNode }) {
+  const path = readPicturePath(raw, useDataDir());
+  const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
+  if (!path || failed) return fallback;
   const src = convertFileSrc(path);
   return (
     <>
@@ -246,7 +288,7 @@ function ReadPicture({ path, onFail }: { path: string; onFail: () => void }) {
         <img
           src={src}
           alt={path}
-          onError={onFail}
+          onError={() => setFailed(true)}
           className="block max-h-72 w-auto max-w-full"
         />
       </button>
@@ -264,6 +306,7 @@ const DETAIL_MAX_H = 288;
 function ToolDetail({ lead, output }: { lead?: string; output: string }) {
   const [open, setOpen] = useState(false);
   const [body, long] = useOverflows(`${lead ?? ""}\n${output}`, true, DETAIL_MAX_H);
+  const animateNext = useClipMotion(body, open);
   const clipped = long && !open;
   return (
     <div className="rounded-md bg-surface">
@@ -283,7 +326,10 @@ function ToolDetail({ lead, output }: { lead?: string; output: string }) {
           type="button"
           data-copy-skip
           aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => {
+            animateNext();
+            setOpen((o) => !o);
+          }}
           className="flex cursor-pointer items-center gap-1 px-3 pb-1.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
         >
           {open ? "Show less" : "Show more"}
@@ -297,48 +343,53 @@ function ToolDetail({ lead, output }: { lead?: string; output: string }) {
 export const ToolRow = memo(function ToolRow({
   item,
   liveOutput,
+  running = true,
   dim,
 }: {
   item: HarnessItem;
   /** Output still streaming, before the row's `meta.output` is written. */
   liveOutput?: string;
+  running?: boolean;
   dim?: boolean;
 }) {
   const meta = parseToolMeta(item);
   const kind: ToolKind = meta.kind ?? "other";
   const done = meta.ok != null;
+  // A waiting approval holds this call: it has not started, so no spinner.
+  const awaited = useHarnessStore((s) => !done && toolAwaitsApproval(s.requests[item.thread_id], item.ref_id));
   const failed = meta.ok === false;
   const output = meta.output ?? liveOutput ?? "";
   const entries = args(meta.input);
   const isCommand = kind === "bash" || kind === "oculus_cli";
   const command = isCommand
-    ? entries.find(([k]) => k === "command")?.[1]
+    ? (meta.name === "commandExecution" && item.content && unwrapShell(item.content)) ||
+      entries.find(([key]) => key === "command")?.[1]
     : undefined;
-  const [pictureFailed, setPictureFailed] = useState(false);
-  const readPath =
-    kind === "read" ? entries.find(([k]) => k === "file_path" || k === "path")?.[1] : undefined;
-  const picture = readPath && !pictureFailed && isImagePath(readPath) ? readPath : null;
-  // An `oculus …` call says what it did ("Saved a memory"); its command
-  // stays in the detail below.
+  const input = meta.input as Record<string, unknown> | null;
+  const readPath = kind === "read" && (input?.file_path ?? input?.path ?? input?.Path ?? input?.AbsolutePath);
   const cliActions = useMemo(
-    () => (kind === "oculus_cli" ? describeOculusCli(item.content ?? "") : []),
-    [kind, item.content],
+    () => kind === "oculus_cli" ? describeOculusCli(item.content ?? "", meta, running) : [],
+    [kind, item.content, meta, running],
   );
-  const cli = summariseOculusCli(cliActions, done);
+  const cli = summariseOculusCli(cliActions);
+  const cliStatus = cliActions[0]?.state;
   // A plain command is its own label; the detail is then its output alone.
   const label = !cli && command ? command : undefined;
   const lead = label ? undefined : command ?? (entries.length > 0 ? entries.map(([k, v]) => `${k}: ${v}`).join("\n") : undefined);
+  const detail = lead || output ? <ToolDetail lead={lead} output={output} /> : null;
   // The CLI decided this call itself (Auto's reviewer, or a deny rule);
   // said quietly, never asked.
   const review = reviewView(meta.review);
   return (
     <RowShell
       icon={cli ? CLI_ICON[cli.icon] : TOOL_ICON[kind]}
-      title={cli ? cli.title : toolVerb(kind, done, meta.name)}
+      title={cli ? cli.title : awaited ? awaitedToolVerb(kind, meta.name) : toolVerb(kind, done, meta.name)}
       code={label}
       em={label ? undefined : cli ? cli.em : (item.content ?? undefined)}
-      live={!!cli && !done}
+      live={cliStatus === "live" && !awaited}
+      tone={cliStatus === "failed" || cliStatus === "refused" ? "error" : "default"}
       dim={dim && done}
+      save={kind === "write" || kind === "edit"}
       expandable={entries.length > 0 || output.length > 0 || !!review}
       trailing={
         <>
@@ -347,7 +398,7 @@ export const ToolRow = memo(function ToolRow({
               {review.label}
             </span>
           )}
-          {cli && !done ? null : !done ? (
+          {cli || awaited ? null : !done ? (
             <CircleNotch size={12} className="shrink-0 animate-spin" />
           ) : failed && !review ? (
             <span className="shrink-0 text-[11px] text-destructive">failed</span>
@@ -356,11 +407,7 @@ export const ToolRow = memo(function ToolRow({
       }
     >
       {review && <ReviewNote review={review} />}
-      {picture ? (
-        <ReadPicture path={picture} onFail={() => setPictureFailed(true)} />
-      ) : lead || output ? (
-        <ToolDetail lead={lead} output={output} />
-      ) : null}
+      {typeof readPath === "string" ? <ReadPicture key={readPath} raw={readPath} fallback={detail} /> : detail}
     </RowShell>
   );
 });

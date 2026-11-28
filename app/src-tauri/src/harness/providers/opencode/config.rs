@@ -15,20 +15,17 @@ pub struct OneOffPrompts<'a> {
     pub lecture_end: &'a str,
 }
 
-/// Write `agents/opencode.json`: the permissions, the system prompts and the
-/// Studio subagents (`studio_agents::opencode_agents_fragment`). Rewritten on
-/// every server start, since all three carry the library's paths or settings.
+/// Write the library's permissions and system prompts before every server start.
 pub fn write_config(
     directory: &Path,
     library: &Path,
     prompt: &str,
     one_off: &OneOffPrompts,
-    subagents: &str,
 ) -> Result<PathBuf, String> {
     std::fs::create_dir_all(directory)
         .map_err(|e| format!("cannot create {}: {e}", directory.display()))?;
     let path = directory.join(CONFIG_NAME);
-    std::fs::write(&path, render_config(library, prompt, one_off, subagents))
+    std::fs::write(&path, render_config(library, prompt, one_off))
         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     Ok(path)
 }
@@ -36,9 +33,8 @@ pub fn write_config(
 /// Text substitution, never a parse/re-serialize: the ruleset is ordered
 /// (last rule wins) and `serde_json`'s map sorts keys, which would silently
 /// invert the containment. Values are JSON-escaped.
-fn render_config(library: &Path, prompt: &str, one_off: &OneOffPrompts, subagents: &str) -> String {
+fn render_config(library: &Path, prompt: &str, one_off: &OneOffPrompts) -> String {
     CONFIG_TEMPLATE
-        .replace("\"{{SUBAGENTS}}\": null,", subagents)
         .replace(
             "{{LIBRARY}}",
             &json_fragment(&crate::library::paths::slash_path(library)),
@@ -50,10 +46,6 @@ fn render_config(library: &Path, prompt: &str, one_off: &OneOffPrompts, subagent
         )
         .replace("\"{{NAMING_PROMPT}}\"", &json_string(one_off.naming))
         .replace("\"{{WRITER_PROMPT}}\"", &json_string(one_off.writer))
-        .replace(
-            "\"{{DICTATION_PROMPT}}\"",
-            &json_string(crate::harness::app::dictation::INSTRUCTIONS),
-        )
         .replace(
             "\"{{LECTURE_END_PROMPT}}\"",
             &json_string(one_off.lecture_end),
@@ -79,8 +71,7 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::super::{
-        AGENT, DICTATION_AGENT, LECTURE_END_AGENT, NAMING_AGENT, REVISION_AGENT, WIDGET_AGENT,
-        WRITER_AGENT,
+        AGENT, LECTURE_END_AGENT, NAMING_AGENT, REVISION_AGENT, WIDGET_AGENT, WRITER_AGENT,
     };
     use super::*;
 
@@ -98,7 +89,6 @@ mod tests {
                 writer: "w",
                 lecture_end: "l",
             },
-            "",
         );
         let v: Value = serde_json::from_str(&rendered).expect("the template renders valid JSON");
         assert!(v.get("sandbox").is_none());
@@ -135,7 +125,6 @@ mod tests {
                 writer: "w",
                 lecture_end: "l",
             },
-            "",
         );
         let rules: Vec<(String, String)> = rendered
             .lines()
@@ -179,9 +168,10 @@ mod tests {
         decision
     }
 
-    /// Every subject's own files are allowed, `*.json` among them, while its
-    /// `Course/` and `.oculus/`, the subjects' folder itself and anything in
-    /// it outside a subject stay denied.
+    /// Every subject's own files and the student's own at the top are
+    /// allowed, `*.json` among them, while a subject's `Course/` and
+    /// `.oculus/`, the subjects' folder itself, anything in it outside a
+    /// subject and the launch moves' records stay denied.
     #[test]
     fn the_own_zone_is_allowed_and_course_and_oculus_are_denied() {
         let lib = "/Users/x/Library/Application Support/com.tchan.oculus";
@@ -193,17 +183,26 @@ mod tests {
                 writer: "w",
                 lecture_end: "l",
             },
-            "",
         );
         for inner in [
             "courses/A/notes.md",
             "courses/A/Exam prep/deep/summary.md",
             "courses/B/data.json",
             "courses/A/board.whiteboard",
-            "studio/videos/v/video.json",
+            ".oculus/studio/videos/v/video.json",
+            "Receipts/march.pdf",
+            "timetable.png",
+            "notes.json",
+            "New folder/a.md",
         ] {
             let path = format!("{lib}/{inner}");
             assert_eq!(edit_decision(&rendered, &path), "allow", "{inner}");
+        }
+        // A file in the cwd is matched by its relative path, which no rule
+        // naming the library reaches: the state folder's `*.json` deny does
+        // not take the workspace's own files with it.
+        for inside in ["notes.md", "outputs/data.json", "attachments/a.png"] {
+            assert_eq!(edit_decision(&rendered, inside), "allow", "{inside}");
         }
         for inner in [
             "courses/A/Course/Files/a.pdf",
@@ -212,51 +211,21 @@ mod tests {
             "courses/A/.oculus/agents/INSTRUCTIONS.md",
             "courses/A",
             "courses/loose.pdf",
-            "canvas-session/x",
-            "oculus.db",
-            "settings.json",
+            ".oculus/canvas-session/x",
+            ".oculus/derived/Receipts/order/order.md",
+            ".oculus/oculus.db",
+            ".oculus/oculus.db-wal",
+            ".oculus/settings.json",
+            ".oculus/vault.bin",
+            ".oculus/.vault.bin.42.tmp",
+            ".oculus/okta-sign-in.log",
+            ".oculus/bin/Oculus Helper.app/Contents/MacOS/oculus-keyd",
+            ".library-move/done",
+            ".library-move/journal.json",
         ] {
             let path = format!("{lib}/{inner}");
             assert_eq!(edit_decision(&rendered, &path), "deny", "{inner}");
         }
-    }
-
-    /// The Studio subagents land in `agent` beside the primary ones, as
-    /// subagents on their job's model with no permission of their own, so
-    /// they run under the parent session's.
-    #[test]
-    fn the_studio_subagents_are_rendered_from_the_jobs() {
-        use crate::harness::jobs::{Job, JobSelection};
-        use crate::harness::studio_agents::{assigned, opencode_agents_fragment};
-        let roles = assigned(crate::harness::Provider::Opencode, |job| match job {
-            Job::StudioScene => vec![JobSelection {
-                provider: crate::harness::Provider::Opencode,
-                model: "openrouter/strong".into(),
-                reasoning_effort: Some("high".into()),
-            }],
-            _ => Vec::new(),
-        });
-        let rendered = render_config(
-            Path::new("/Users/x/Library/Application Support/oculus"),
-            "p",
-            &OneOffPrompts {
-                naming: "n",
-                writer: "w",
-                lecture_end: "l",
-            },
-            &opencode_agents_fragment(&roles),
-        );
-        let v: Value = serde_json::from_str(&rendered).expect("the template renders valid JSON");
-        let scene = &v["agent"]["studio-scene"];
-        assert_eq!(scene["mode"], "subagent");
-        assert_eq!(scene["model"], "openrouter/strong");
-        assert_eq!(scene["variant"], "high");
-        assert!(scene.get("permission").is_none());
-        assert!(
-            v["agent"].get("studio-research").is_none(),
-            "off: not defined"
-        );
-        assert_eq!(v["agent"][AGENT]["mode"], "primary");
     }
 
     /// Pins the rule shapes that work: siblings of `agents/` denied one by one,
@@ -271,7 +240,6 @@ mod tests {
                 writer: "You complete \"notes\".",
                 lecture_end: "You find where lectures end.",
             },
-            "",
         );
         let v: Value = serde_json::from_str(&rendered).expect("the template renders valid JSON");
 
@@ -284,10 +252,10 @@ mod tests {
             "courses/**",
             "courses/*/Course/*",
             "courses/*/.oculus/*",
-            "canvas-session/**",
-            "oculus.db*",
-            "vault.bin*",
-            ".vault.bin.*",
+            ".oculus/canvas-session/**",
+            ".oculus/oculus.db*",
+            ".oculus/vault.bin*",
+            ".oculus/.vault.bin.*",
         ] {
             let key = format!("/Users/x/Library/Application Support/oculus/{sib}");
             assert_eq!(edit[&key], "deny", "{sib}");
@@ -318,10 +286,6 @@ mod tests {
         // denied `task` by opencode unless its agent allows it.
         assert_eq!(v["permission"]["task"], "allow");
         assert_eq!(v["subagent_depth"], 1);
-        assert!(
-            v["agent"].get("{{SUBAGENTS}}").is_none(),
-            "the placeholder is always replaced"
-        );
         // Parity with Claude and Codex.
         for key in ["webfetch", "websearch"] {
             assert_eq!(v["permission"][key], "allow", "{key}");
@@ -338,10 +302,6 @@ mod tests {
         // The one-off agents are hidden, tool-less (a trailing `*` deny is the
         // last rule for every tool) and carry their own prompt.
         for (agent, prompt) in [
-            (
-                DICTATION_AGENT,
-                crate::harness::app::dictation::INSTRUCTIONS,
-            ),
             (REVISION_AGENT, crate::harness::app::revision::INSTRUCTIONS),
             (NAMING_AGENT, "You name conversations."),
             (WRITER_AGENT, "You complete \"notes\"."),

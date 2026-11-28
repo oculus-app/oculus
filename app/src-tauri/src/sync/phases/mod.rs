@@ -12,3 +12,5 @@ mod modules;
 mod output;
 mod placement;
 mod videos;
+
+pub use ed_workspace::Mirrored;

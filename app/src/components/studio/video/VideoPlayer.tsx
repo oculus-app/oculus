@@ -17,16 +17,19 @@ const FRAME = "overflow-hidden rounded-xl border border-border bg-black";
  * With a `dock` (the detail page's, labelled `dockLabel` on the bar) the
  * frame holds the picture and the dock, and takes the height that keeps the
  * picture 16:9 beside it (`useDockedFrameHeight`), within the window. Without
- * one (the thread page) the frame is the picture alone.
+ * one (a chat's inline player) the frame is the picture alone.
  */
 export function VideoPlayer({
   playback,
   dock,
   dockLabel,
+  controls,
 }: {
   playback: VideoPlayback;
   dock?: ReactNode;
   dockLabel?: string;
+  /** Buttons for the control bar, before the dock button. */
+  controls?: ReactNode;
 }) {
   const { player, shown, src, setEl, chapters, hasCaptions } = playback;
   const frame = useDockedFrameHeight(player);
@@ -61,6 +64,7 @@ export function VideoPlayer({
         captions={hasCaptions}
         dock={dock}
         dockLabel={dockLabel}
+        controls={controls}
         // Under the control bar, so the dock button still folds and opens it.
         overlay={
           !shown && (

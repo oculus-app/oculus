@@ -8,14 +8,24 @@ use serde::Serialize;
 
 use crate::harness::Provider;
 
+/// How the bridge removes a question and later turns from the agent's
+/// context: `Native` asks the CLI to drop them from its session, `Fresh`
+/// gives the session up so the next send starts one with only the kept rows.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Rewind {
+    Native,
+    Fresh,
+}
+
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Capabilities {
     pub provider: Provider,
     /// Stop ends the running turn and the session answers with its terminal.
     pub interrupt: bool,
-    /// The CLI can drop a question, and what followed, from its own context.
-    pub rewind: bool,
+    /// Whether a rewind edits the native session or starts the next run fresh.
+    pub rewind: Rewind,
     /// One server process answers every chat of this provider, so a forced
     /// stop of one chat ends the others' turns too.
     pub shared_process: bool,
@@ -38,8 +48,7 @@ pub struct Capabilities {
     pub approvals: bool,
     /// Native question callbacks can be answered by the student.
     pub questions: bool,
-    /// The CLI's own reviewer decides requests in the chat's Auto mode,
-    /// and the student is never asked. Where false, Auto behaves as Ask.
+    /// Auto uses the CLI's native reviewer. It may still ask the student.
     pub auto_review: bool,
     /// An answer can allow more than the one call ("Always allow this
     /// exact command in this chat"); each option's `scope` says how much.
@@ -49,14 +58,14 @@ pub struct Capabilities {
     pub mode_switch_in_session: bool,
 }
 
-/// One bridge's flags. Antigravity (`agy acp`) has no way back to an
-/// earlier message.
+/// One bridge's capabilities.
 pub const fn of(provider: Provider) -> Capabilities {
-    let (rewind, shared_process) = match provider {
-        Provider::Claude => (true, false),
-        Provider::Codex | Provider::Opencode => (true, true),
-        Provider::Antigravity => (false, false),
+    let rewind = match provider {
+        Provider::Claude | Provider::Codex | Provider::Opencode => Rewind::Native,
+        // `agy acp` has no way back to an earlier message.
+        Provider::Antigravity => Rewind::Fresh,
     };
+    let shared_process = matches!(provider, Provider::Codex | Provider::Opencode);
     Capabilities {
         provider,
         interrupt: true,
@@ -76,13 +85,6 @@ pub const fn of(provider: Provider) -> Capabilities {
             provider,
             Provider::Claude | Provider::Codex | Provider::Antigravity
         ),
-        // Codex: recorded on 0.169.0 (`codex-approval-*`, `codex-auto-review*`,
-        // `codex-session-grant`, `codex-mode-switch`). Claude: on 2.1.325
-        // (`claude-approval-*`, `claude-auto-*`), approve once only; its
-        // mode is fixed at spawn, so a change restarts the session.
-        // Antigravity over ACP: on 1.5.9 (`antigravity-acp-*`), approve
-        // once only, no reviewer; the CLI holds no mode, so a change needs
-        // no restart. opencode's probe is stage 2.4.
         approvals: matches!(
             provider,
             Provider::Codex | Provider::Claude | Provider::Antigravity
@@ -91,7 +93,8 @@ pub const fn of(provider: Provider) -> Capabilities {
             provider,
             Provider::Codex | Provider::Claude | Provider::Antigravity
         ),
-        auto_review: matches!(provider, Provider::Codex | Provider::Claude),
+        auto_review: matches!(provider, Provider::Codex | Provider::Claude)
+            || (cfg!(target_os = "macos") && matches!(provider, Provider::Antigravity)),
         session_grants: matches!(provider, Provider::Codex),
         mode_switch_in_session: matches!(provider, Provider::Codex | Provider::Antigravity),
     }
@@ -127,6 +130,7 @@ pub const fn fixture(provider: Provider, flag: Flag) -> Option<&'static str> {
         (Provider::Claude, Flag::Approvals) => Some("claude-approval-escape"),
         (Provider::Claude, Flag::AutoReview) => Some("claude-auto-classifier"),
         (Provider::Antigravity, Flag::Interrupt) => Some("antigravity-acp-cancel"),
+        (Provider::Antigravity, Flag::AutoReview) => Some("antigravity-acp-auto-command"),
         (Provider::Antigravity, Flag::Approvals) => Some("antigravity-acp-full-turn"),
         (Provider::Antigravity, Flag::ModeSwitchInSession) => {
             Some("antigravity-acp-command-decline")
@@ -211,13 +215,20 @@ mod tests {
     fn todays_flags_are_what_the_bridges_do() {
         let rewinds: Vec<Provider> = all()
             .into_iter()
-            .filter(|c| c.rewind)
+            .filter(|c| c.rewind == Rewind::Native)
             .map(|c| c.provider)
             .collect();
         assert_eq!(
             rewinds,
             [Provider::Claude, Provider::Codex, Provider::Opencode]
         );
+        let fresh = of(Provider::Antigravity);
+        assert_eq!(fresh.rewind, Rewind::Fresh);
+        for caps in all().into_iter().filter(|c| c.rewind == Rewind::Fresh) {
+            assert!(caps.provider_handoff);
+            assert!(fixture(caps.provider, Flag::ProviderHandoff).is_some_and(recorded));
+        }
+        assert_eq!(serde_json::to_value(fresh).unwrap()["rewind"], "fresh");
         let shared: Vec<Provider> = all()
             .into_iter()
             .filter(|c| c.shared_process)
@@ -227,6 +238,7 @@ mod tests {
         assert!(all().iter().all(|c| c.interrupt));
         let wire = serde_json::to_value(of(Provider::Codex)).unwrap();
         assert_eq!(wire["provider"], "codex");
+        assert_eq!(wire["rewind"], "native");
         assert_eq!(wire["sharedProcess"], true);
         assert_eq!(wire["activeSteering"], true);
         let steering: Vec<Provider> = all()
@@ -257,9 +269,9 @@ mod tests {
             [Provider::Codex, Provider::Opencode, Provider::Antigravity]
         );
         assert!(of(Provider::Antigravity).approvals);
-        assert!(
-            !of(Provider::Antigravity).auto_review,
-            "agy has no reviewer"
+        assert_eq!(
+            of(Provider::Antigravity).auto_review,
+            cfg!(target_os = "macos")
         );
     }
 }

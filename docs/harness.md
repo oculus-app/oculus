@@ -3,7 +3,10 @@
 Chat is a coding agent the student already has — Claude Code, Codex, opencode
 or Antigravity (`agy`) — run as a subprocess from the library's `agents/`
 folder, writing there and in the student's own files, its output folded into
-one timeline. Claude Code, Codex and `agy` carry
+one timeline. That folder, `studio/` and the database are in the data dir's
+state folder, `.oculus/`
+([architecture.md](./architecture.md#the-apps-own-files-are-in-one-state-folder));
+on this page `agents/`, `studio/` and `oculus.db` name them there. Claude Code, Codex and `agy` carry
 the student's subscription; opencode carries whatever `opencode auth` holds and
 is the app's only API path. The shape is bb's (get-bb/bb) without plugins: one
 bridge per provider, one event stream, a timeline that only sees the stream.
@@ -17,7 +20,8 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Tauri commands (setup, models, turns, suggestions) | `app/src-tauri/src/harness/app/` |
 | The event enum, tool classification (`classify`) and answer selection | `app/src-tauri/src/harness/event/mod.rs`, `app/src-tauri/src/harness/event/classify.rs`, `app/src-tauri/src/harness/event/answer.rs` |
 | Bridges: Claude (`claude -p`), Codex (`app-server`), opencode (`serve`), Antigravity (`agy acp`) | `app/src-tauri/src/harness/providers/claude/`, `app/src-tauri/src/harness/providers/codex/`, `app/src-tauri/src/harness/providers/opencode/`, `app/src-tauri/src/harness/providers/antigravity/` (`acp/`) |
-| Paths no agent may write and the own zone it may; each CLI's rendering (Claude's settings, Codex's writable roots, opencode's ruleset, what Rust answers agy); taking back the agy rules earlier versions wrote | `app/src-tauri/src/harness/protected.rs`, `app/src-tauri/src/harness/providers/claude/settings.rs`, `writable_roots` in `app/src-tauri/src/harness/providers/codex/mod.rs`, `app/src-tauri/templates/OPENCODE.template.json`, `app/src-tauri/src/harness/providers/antigravity/acp/policy.rs`, `app/src-tauri/src/harness/providers/antigravity/cleanup.rs` |
+| Antigravity's account quota probe and window mapping | `app/src-tauri/src/harness/providers/antigravity/limits/` |
+| Protected library paths and the student's own files, including Antigravity's folder guard; each CLI's rendering (Claude's settings, Codex's writable roots, opencode's ruleset, what Rust answers agy); taking back the agy rules earlier versions wrote | `app/src-tauri/src/harness/protected.rs`, `app/src-tauri/src/harness/providers/claude/settings.rs`, `writable_roots` in `app/src-tauri/src/harness/providers/codex/mod.rs`, `app/src-tauri/templates/OPENCODE.template.json`, `app/src-tauri/src/harness/providers/antigravity/acp/policy.rs`, `app/src-tauri/src/harness/providers/antigravity/cleanup.rs` |
 | Finding, installing, updating and signing in the CLIs | `app/src-tauri/src/harness/cli/discover/`, `app/src-tauri/src/harness/cli/install/`, `app/src-tauri/src/harness/cli/update/`, `app/src-tauri/src/harness/cli/signin/` |
 | …their frontend | `app/src/hooks/agents/useBridgeHealth.ts`, `app/src/hooks/agents/useSignInStatus.ts`, `app/src/components/settings/agents/InstallAgentDialog.tsx`, `app/src/components/settings/agents/UpdateAgents.tsx`, `app/src/components/harness/SignInDialog.tsx`, `app/src/pages/settings/integrations/AgentsPage.tsx` |
 | Hidden native processes, Windows job ownership and npm shim resolution | `app/src-tauri/src/runtime/platform/` |
@@ -30,33 +34,35 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Recorded provider output the bridge tests replay | `app/src-tauri/fixtures/harness/` |
 | Provider table (`PROVIDERS`), platform capabilities, types, commands | `app/src/lib/harness/registry.ts`, `app/src/lib/harness/availability.ts`, `app/src/lib/harness/` |
 | What an agent asks mid-turn: the request table, its live routes, the protected-path check, the `Respond` and permission-mode commands | `app/src-tauri/src/harness/requests/`, `app/src-tauri/src/harness/core/decide/respond.rs`, `app/src-tauri/src/harness/app/consumer/requests.rs`, `app/src-tauri/src/harness/app/requests.rs` |
-| …their frontend: the row, the answer bar, the question panel, the mode control, what each shows | `app/src/components/harness/timeline/request/`, `app/src/components/harness/composer/RequestBar.tsx`, `app/src/components/harness/composer/QuestionPanel.tsx`, `app/src/components/harness/composer/useQuestionComposer.ts`, `app/src/components/harness/composer/PermissionModeControl.tsx`, `app/src/components/harness/composer/usePermissionMode.ts`, `app/src/stores/chat/newChatMode.ts`, `app/src/lib/harness/requests.ts`, `app/src/lib/harness/questions.ts`, `app/src/lib/harness/permissionModes.ts` |
+| …their frontend: the row, the composer's frame and its approval and question trays, the risk chips and keys, the mode control, what each shows | `app/src/components/harness/timeline/request/`, `app/src/components/harness/composer/ComposerFrame.tsx`, `app/src/components/harness/composer/requestTray/`, `app/src/components/harness/composer/QuestionPanel.tsx`, `app/src/components/harness/composer/question/`, `app/src/components/harness/composer/useQuestionComposer.ts`, `app/src/stores/chat/requestReveal.ts`, `app/src/lib/harness/requestRisk.ts`, `app/src/lib/harness/requestKeys.ts`, `app/src/components/harness/composer/PermissionModeControl.tsx`, `app/src/components/harness/composer/usePermissionMode.ts`, `app/src/stores/chat/newChatMode.ts`, `app/src/lib/harness/requests.ts`, `app/src/lib/harness/questions.ts`, `app/src/lib/harness/permissionModes.ts` |
 | A thread's selection, what a send does to its session (`decide_transition`), and the context handoff | `app/src-tauri/src/harness/core/decide/select.rs`, `app/src-tauri/src/harness/manager/transition.rs`, `app/src-tauri/src/harness/handoff/`, `app/src-tauri/src/harness/store/bindings.rs`, `app/src-tauri/src/harness/store/switching.sql` |
 | What each bridge can do (Stop, rewind, steering, switching), declared in Rust and read by the webview | `app/src-tauri/src/harness/providers/capabilities.rs`, `app/src/lib/harness/capabilities.ts`, `app/src/hooks/agents/useCapabilities.ts` |
 | Live state and event folding | `app/src/stores/chat/harnessStore.ts`, `app/src/hooks/backend/useBackendEvents.ts` |
-| Row titles: a reasoning block's "Thought for 12s" and latest line, an `oculus …` command's "Saved a memory" | `app/src/lib/harness/thought.ts`, `app/src/lib/harness/oculusCli.ts`, `app/src-tauri/src/harness/app/thought_clock.rs` |
+| Row titles: a reasoning block's "Thought for 12s" and latest line, an `oculus …` command's "Checked widget" | `app/src/lib/harness/thought.ts`, `app/src/lib/harness/oculusCli.ts`, `app/src-tauri/src/harness/app/thought_clock.rs` |
 | Page, thread list, recent list, timeline, rows, composer | `app/src/pages/tools/ChatPage.tsx`, `app/src/components/harness/` (`threads/`, `timeline/`, `composer/`; recent list: `threads/RecentThreads.tsx`) |
-| Unsent text per thread (and per new-thread box), and a new thread's chosen scope, kept across switches and relaunches | `app/src/stores/chat/draftStore.ts` |
-| Thread info: the card beside the chat, its header button and popover, the Work registry; Read and Made derived from the rows | `app/src/components/harness/threadInfo/`, `app/src/lib/harness/threadInfo/` |
+| Unsent text per thread (and per new chat), each new chat's chosen scope, and the new chats waiting as rows, kept across switches and relaunches | `app/src/stores/chat/draftStore.ts`, `app/src/components/harness/threads/list/DraftRows.tsx`, `app/src/components/harness/threads/list/useLeftDraft.ts` |
+| Thread info: the card beside the chat, its corner button and popover, the Work registry; Read and Made derived from the rows | `app/src/components/harness/threadInfo/`, `app/src/lib/harness/threadInfo/` |
+| The video a thread makes: its card in the timeline, render tiles, inline player, Thread info's Work row; where the video is | `app/src/components/harness/video/`, `app/src/hooks/studio/useThreadVideo.ts`, `app/src/hooks/studio/useVideoProgress.ts`, `app/src/lib/studio/progress.ts`, `app/src/lib/studio/seriesView.ts`, `app/src/lib/studio/activity.ts` |
 | Proposal dispatch context and confirmed jobs | `app/src-tauri/src/harness/app/proposal_context.rs`, `app/src-tauri/src/harness/app/proposal_jobs/` |
+| Subagents: starting a child chat, waiting for its report, stopping it ([below](#subagents-are-child-chats)) | `app/src-tauri/src/harness/app/children/` |
 | Local OpenUI Query tools and event refresh | `app/src/components/markdown/openui/query/` |
 | Seeded simulation and maths functions | `app/src/components/markdown/openui/functions/` |
 | Interactive reply fences, study widgets and their persisted progress | `app/src/components/markdown/openui/`, `app/src/stores/chat/widgetStore.ts` |
+| Generative UI (` ```ui ` fences: repair, sanitise, morph, maths, vocabulary CSS) | `app/src/components/markdown/genui/` |
 | Model picker and its catalogue hook | `app/src/components/harness/composer/ModelPicker.tsx`, `app/src/components/harness/composer/model/` (the menu, its rows, `modelSummary`), `app/src/hooks/agents/useProviderModels.ts` |
 | Settings → opencode: the provider and model tables, the connect flow, the offered-model gate | `app/src/pages/settings/integrations/OpencodePage.tsx`, `app/src/components/settings/agents/opencode/`, `app/src/components/settings/agents/OpencodeConnectDialog.tsx`, `app/src/lib/harness/opencodeCatalogue.ts` |
 | Per-job models | `app/src-tauri/src/harness/jobs.rs`, `JOBS` in `app/src/lib/db/jobModels.ts`, `app/src/components/settings/jobs/`, `app/src/hooks/agents/useJobAudit.ts` |
-| Subagents (Studio's research and scene helpers) | `app/src-tauri/src/harness/studio_agents.rs`, `app/src-tauri/templates/STUDIO_*.template.md`, `oculus studio agents` (`app/src-tauri/src/bin/oculus/commands/studio/agents.rs`) |
 | One-off turns (`Harness::one_off`, `Harness::one_turn`): thread names, the editor's inline suggestions (`document_suggest`), where a lecture ends, a widget's `ask` (stoppable by id) | `app/src-tauri/src/harness/manager/one_off.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src-tauri/src/harness/app/suggest.rs`, `app/src-tauri/src/harness/suggest/`, `app/src-tauri/src/lectures/lecture_end/`, `app/src-tauri/src/widgets/ask/` |
 | The JSON in a model's reply (whole reply, fences, balanced brackets), for the jobs that want JSON back | `app/src-tauri/src/harness/reply_json.rs` |
-| `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/mentions/MentionInput.tsx`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
+| `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/mentions/MentionInput.tsx`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
-| Studio's thread column and New video box, which use `Composer`'s `leading` (chips after the subject's) and `placeholder` | `app/src/components/studio/thread/ThreadColumn.tsx`, `app/src/components/studio/new/NewVideo.tsx` ([studio-page.md](./studio-page.md)) |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
-| Voice dictation, microphone capture and cleanup job | `app/src/components/harness/dictation/`, `app/src/lib/dictation/recording.ts`, `app/src-tauri/src/harness/app/dictation.rs` |
+| Voice dictation and microphone capture (cleanup: [viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)) | `app/src/components/harness/dictation/`, `app/src/lib/dictation/recording.ts`, `app/src/lib/dictation/cleanup.ts`, `app/src/lib/dictation/groqUsage.ts` |
 | Send, queue, stop and resume controls shared by both composers, the rule that picks them, and the held-queue notice | `app/src/components/harness/composer/SendControls.tsx`, `app/src/lib/harness/runControls.ts`, `app/src/components/harness/composer/useRunControls.ts`, `app/src/components/harness/composer/ThreadBanners.tsx` |
 | Steer or queue into a running turn: the send mode, ⌘↩ and ⌘⇧↩, "Send now", the steer row, Settings → Chat | `app/src/pages/settings/integrations/ChatPage.tsx`, `app/src/lib/harness/sendMode.ts`, `app/src/components/harness/composer/useSendMode.ts`, `app/src/hooks/agents/useSteerKind.ts`, `app/src/components/harness/timeline/SteerRow.tsx`, `app/src/stores/chat/chatPrefsStore.ts`, `app/src/components/settings/chat/FollowUpSection.tsx` |
-| Files pasted or dropped into a composer: writing them, their chips, the shelf, their names | `app/src-tauri/src/harness/attach.rs`, `app/src/hooks/agents/useAttachments.ts`, `app/src/hooks/gestures/useFileDrop.ts`, `app/src/components/markdown/AttachmentChip.tsx`, `app/src/components/harness/attachments/AttachmentStrip.tsx`, `app/src/stores/chat/attachmentNames.ts` |
+| Files pasted or dropped into a composer: writing them, their chips, the shelf, their names, deleting them with their chat | `app/src-tauri/src/harness/attach.rs`, `app/src-tauri/src/harness/app/thread_files.rs`, `app/src/components/harness/threads/DeleteThreadDialog.tsx`, `app/src/hooks/agents/useAttachments.ts`, `app/src/hooks/gestures/useFileDrop.ts`, `app/src/components/markdown/AttachmentChip.tsx`, `app/src/components/harness/attachments/AttachmentStrip.tsx`, `app/src/stores/chat/attachmentNames.ts` |
+| Saving a chat output to Drive: what may be saved, the copy, the control and the saved-state link ([below](#saving-a-chat-output-to-drive)) | `app/src-tauri/src/harness/protected/savable.rs`, `app/src-tauri/src/harness/app/save_to_drive.rs`, `app/src/components/harness/save/`, `app/src/stores/chat/chatSaveStore.ts`, `app/src/lib/db/chatSaves.ts` |
 | Long pastes held as text cards: format, card, editor and viewer | `app/src/lib/harness/attachments.ts`, `app/src/components/harness/attachments/PastedText.tsx`, `app/src/components/harness/attachments/PastedTextEditor.tsx` |
 | Library paths and attachments in rows and prose (`splitLibraryPaths`); copy as markdown | `app/src/lib/files/libraryPaths.ts`, `app/src/lib/files/openFile.ts`, `app/src/lib/markdown/selection.ts` |
 | Timeline window, off-screen layout, scroll anchoring, the expand protocol | `app/src/components/harness/timeline/useRowWindow.ts`, `app/src/components/harness/timeline/rowWindow.ts`, `app/src/components/harness/timeline/useRowVisibility.ts`, `app/src/components/harness/timeline/RetainedRow.tsx`, `app/src/hooks/ui/useStickToBottom.ts`, `app/src/lib/ui/followTimeline.ts`, `app/src/lib/ui/scrollAnchor.ts`, `app/src/lib/ui/expandable.ts` |
@@ -64,10 +70,10 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 
 **A bridge's capabilities are one struct.** `providers/capabilities.rs`
 (`Capabilities`, `of`) says per bridge whether Stop ends a turn
-(`interrupt`), whether the CLI can take a question back (`rewind`), whether
+(`interrupt`), how a question is taken back (`rewind`: `native` or `fresh`), whether
 one server process serves every chat (`shared_process`: Codex, opencode),
 whether a live session takes another model with its next turn
-(`model_switch_in_session`: Codex, opencode), whether the bridge can take
+(`model_switch_in_session`: Codex, opencode, Antigravity), whether the bridge can take
 over a chat another provider started (`provider_handoff`,
 [Changing provider mid-chat](#changing-provider-mid-chat)), the request
 flags ([Requests](#requests): `approvals`, `auto_review`,
@@ -109,8 +115,9 @@ Completed frames' `narration_block_indexes` identify narration, with a
 defensive signature-kind fallback when that metadata is absent: narration is
 assistant text in block order, ordinary thinking is reasoning, and empty
 narration is a `DeliveryGap` (see [Each send is a run](#each-send-is-a-run)), never text. Summaries do not guarantee verbatim prose or rendered
-fences, so `HARNESS.template.md`'s Output section says a card belongs in text
-written after the last tool call; it prescribes no other ordering.
+fences, so `HARNESS.template.md`'s Output section says a `ui` block, card or
+widget belongs in text written after the last tool call; it prescribes no other
+ordering.
 Tool-less one-off jobs (including thread naming and lecture-end) retain their
 display policy: no thinking flags or summary setting, with
 `CLAUDE_CODE_THINKING_DISPLAY_UPDATES=0`.
@@ -146,30 +153,67 @@ display policy: no thinking flags or summary setting, with
 - **`run_once` is the headless shape** — no thread, no rows; its jobs
   ([chapters.md](./chapters.md)) keep the turn's selected answer
   (`lecture_jobs::reply`, see [One answer per run](#one-answer-per-run)) and
-  do their own database write in Rust.
+  do their own database write in Rust. Nobody can answer a headless turn, so
+  `drain_turn` declines every `RequestAsked` through its route
+  (`Route::withdraw`) and the turn carries on.
 - Chat's old tables (`llm_usage`, `chats`, `chat_messages`) have no readers.
 
 ## Every thread runs from `agents/`; it writes there and in the student's own files
 
 A thread rooted at the library would write straight into every subject's
-`Course/` under `acceptEdits`. So every thread runs from `agents/`, and each
+`Course/` under `acceptEdits`. So every thread runs from `agents/`
+(`<data>/.oculus/agents`, from where a subject is `../../courses/<code>/`;
+`agents::from_workspace` spells it), and each
 CLI is given, its own way, what else it may write: the database's three files
 and `studio/` (below), and the **own zone** — every subject's files and
-folders beside its `Course/` and `.oculus/` (`layout::Zone::Own`), written
-without a request. What stays protected is one list in `protected.rs`: each
+folders beside its `Course/` and `.oculus/`, and the student's own folders
+and files at the data dir's top beside `courses/` and the dot-names
+(`layout::agent_own`: `Zone::Own`, less a name that folds to a dot-name or a
+reserved one and the old state folders' names, `layout::OLD_STATE_NAMES`),
+written without a request. The rule is read when the write happens, not
+from a list made at the thread's start, so a top-level folder the student
+makes in Drive mid-chat, or one the agent makes because it was asked to, is
+writable in the same chat on every CLI (each row below says when). `HARNESS.template.md` tells
+agents those top-level folders are the student's and theirs to write in when
+asked, and that a file the student asks to keep goes there or in the
+subject's folder, not `outputs/`. Antigravity's native Auto approves its own writes, so on
+macOS a folder guard refuses them on the protected paths
+([below](#antigravity-asks-over-acp)).
+The protected paths are listed in `protected.rs`: each
 subject's `Course/` and `.oculus/` (`subject_dirs`, the layout's
 `reserved_names`), the subjects' folder itself and anything in it outside a
-subject, the `canvas-session/` folder (`library_dirs`), the root files
-by pattern (the vault and its lock and temp files among them, so an agent
-cannot delete or truncate the sealed sessions) and the workspace folders. agy
-names the files instead.
+subject, the launch moves' `.library-move/` and the state folder's
+`canvas-session/`, `bin/` (keyd's installed helper, which launchd runs)
+and `derived/` (the top level's parse records, as each subject's `.oculus/`
+holds its own) (`library_dirs`), its files by pattern (`state_file_globs`, including the
+vault and its lock and temp files) and the workspace folders
+(`workspace_dir_rels`), and at the top every dot-name but `.assets/` and
+the old state folders' names (`top_level_denies`). Rust's request check
+(`requests/policy.rs`) is one rule outside the state folder: anything not in
+the own zone is protected, so every dot-name at the top is. It reads the
+real path: `..` worked out and every symlink followed, a dangling one to the
+target a write through it would create, so a link at the top to `~/.ssh`,
+`.oculus/` or a subject's `Course/` is judged as what it points at, never
+as the student's folder. The state folder is
+never protected whole: the database's files, `agents/` and `studio/` are in
+it, so its rules name folders and one-segment file patterns, and a Claude
+`Edit` deny on the folder would cancel `allowWrite` for all three.
 
 | CLI | The own zone | `Course/` and `.oculus/` |
 | --- | --- | --- |
-| Claude | `<data>/courses` in `sandbox.filesystem.allowWrite`; `--add-dir` and `acceptEdits` take its edits unasked | `Edit(//<data>/courses/*/Course)` and `…/Course/**`, the same for `.oculus` (`*` is one segment, so a subject synced mid-thread is covered), plus `Edit(//<data>/courses/<code>/Course)` and `…/.oculus` named for each subject on disk at spawn, which makes the sandbox refuse moving that subject's folder; the CLI merges `Edit` denies into `denyWrite` |
-| Codex | Each subject's top-level own entries on disk at the thread's start (`layout::own_top_level`), one writable root each: `workspace-write`'s roots cannot leave out a folder beneath them, so a subject's folder is never a root. A new file or folder at a subject's top level is a request | Never a writable root |
-| opencode | `"{{LIBRARY}}/courses/*/*": "allow"` after the root-file denies (opencode's `*` crosses `/`, and `{{LIBRARY}}/*.json` would refuse a student's `.json`) | `"{{LIBRARY}}/courses/*/Course"` and `…/Course/*`, the same for `.oculus`, all `deny`, after it; `{{LIBRARY}}/courses/**` denies the rest of `courses/` first. A crossing `*` also refuses a folder named `Course` deeper in the student's own files |
-| Antigravity | Rust allows a write unseen when every path is in it (`requests::policy::in_own_zone`) | Refused unseen (`requests::policy::protected`) |
+| Claude | `<data>/courses` and the student's own entries at the top in `sandbox.filesystem.allowWrite`, their folders, `courses/` and Studio as `--add-dir` (from one read of the top level at launch, so the three agree); never the data dir itself, which holds `.oculus/` (the CLI grants an added folder's writes, not only its reads, measured on 2.1.332), so the library is read through a `Read(//<data>/**)` allow instead. A top-level entry made later is added with an `apply_flag_settings` control request before each send and after each tool result (`providers/claude/grants.rs`), so the next command in the same turn can write it; the file tools' write to a new top-level folder comes to Rust as a prompt and is allowed unseen. The CLI keeps a grant for the session and does not follow one that later became a symlink (measured). the folders `library_dirs` names (`.library-move/**`, `.oculus/canvas-session/**`, `.oculus/bin/**`, `.oculus/derived/**`) are `Edit` denies | `Edit(//<data>/courses/*/Course)` and `…/Course/**`, the same for `.oculus` (`*` is one segment, so a subject synced mid-thread is covered), plus `Edit(//<data>/courses/<code>/Course)` and `…/.oculus` named for each subject on disk at spawn, which makes the sandbox refuse moving that subject's folder; the CLI merges `Edit` denies into `denyWrite` |
+| Codex | The own entries on disk at the top of each subject and of the data dir (`layout::own_top_level`, no symlinks), one writable root each, read again for every `turn/start`'s `sandboxPolicy`: the app-server takes a sandbox policy per turn and no other way (`turn/settings/update` has no sandbox field), so an entry made mid-turn is a root from the next turn. Within the turn, its file tool's change and a `request_permissions` grant naming only own files are allowed unseen by Rust. In "Don't ask" Codex sends no approval callbacks, so there it cannot make a new folder at the top at all, by shell or file tool: the student makes it in Drive, and it is a root from the next turn. `workspace-write`'s roots cannot leave out a folder beneath them, so neither a subject's folder nor the data dir is ever a root, and a shell `mkdir` at the top is refused. A root cannot be swapped for a symlink to widen the grant (measured on 0.170 with `command/exec` and the turn's `sandboxPolicy`, no model): the sandbox refuses removing or renaming a folder root, and a file root swapped for a link is refused as written, after which Codex refuses every command while a root is a symlink ("symlinked writable roots are not supported"), so it checks its roots for each command and fails closed. A `grantRoot` an approved file change adds is a root like any other | Never a writable root |
+| opencode | `"*": "allow"` covers the top level, matched when the edit is made, so a new folder there is writable at once; `{{LIBRARY}}/.*` and each old state folder's name are denied after it, `.assets` re-allowed; `"{{LIBRARY}}/courses/*/*": "allow"` after the denies (opencode's `*` crosses `/`); the state folder's file denies are `{{LIBRARY}}/.oculus/*.json` and the like, which a file in the cwd, matched by its relative path, never meets. `{{LIBRARY}}/.library-move/**` and `…/.oculus/bin/**` are denied | `"{{LIBRARY}}/courses/*/Course"` and `…/Course/*`, the same for `.oculus`, all `deny`, after it; `{{LIBRARY}}/courses/**` denies the rest of `courses/` first. A crossing `*` also refuses a folder named `Course` deeper in the student's own files |
+| Antigravity | Rust allows requests naming only own files, at the top as in a subject, judged when agy asks. Native Auto can make the edit itself; the folder guard also refuses `.library-move/`, `.oculus/bin/`, any other dot-name at the top but `.oculus/` and `.assets/`, and the old state folders' names. | Rust refuses requests naming these folders, and the folder guard (`acp/guard.rs`) has macOS refuse the write itself, whoever approved it |
+
+**`courses/` itself is not held the same way everywhere.** The request
+policy refuses a loose file in `courses/` and a new folder there on every
+CLI, and Codex (no root there) and Antigravity's guard (`courses(/[^/]+)?$`)
+refuse the write too. Claude's sandbox and `--add-dir` grant `courses/`
+whole, less each subject's `Course/` and `.oculus/`, so its shell and file
+tools can write `courses/loose.pdf` or make `courses/New/` without asking; a
+deny on `courses/*` would cancel the grant on every subject. opencode refuses
+a loose file (`courses/**`) but allows `courses/New/x` (`courses/*/*`).
 
 Codex 0.169's permission profiles (`[permissions.<name>.filesystem]`, with a
 `deny` mode) might express the subtree less two folders, but the app-server
@@ -177,14 +221,17 @@ refuses a profile its legacy `sandboxPolicy` cannot represent, and the
 schema is unmeasured; the bridge keeps the measured legacy policy.
 
 Folder names compare without case on the student's disk. Rust's checks
-(`zone_of`, `policy.rs`) ignore case; Claude's sandbox matches its patterns
-without case where the volume does; opencode's rule match is by spelling, so
-`courses/x/course/…` gets past it.
+(`zone_of`, `policy.rs`) ignore case, and `agent_own` also folds each name
+(NFKC, trimmed), so `．oculus` or ` courses` is not the student's; Claude's
+sandbox matches its patterns without case where the volume does; opencode's
+rule match is by spelling, so `courses/x/course/…` or `Agents/` gets past
+it.
 
 - **Claude**: its sandbox with the cwd, the own zone and the two holes below
-  as write roots, `--add-dir` for reads (without it `ls ../courses` is
-  refused), and `Edit` denies on protected paths so `--add-dir` doesn't pull
-  them into `acceptEdits`. What that leaves undecided comes to the host as a
+  as write roots, a `Read` allow on the library for reads (`ls`, `cat` and
+  the Read tool then need no prompt), the own zone's folders as `--add-dir`
+  so its file tools edit them unasked, and `Edit` denies on protected paths
+  so `--add-dir` doesn't pull them into `acceptEdits`. What that leaves undecided comes to the host as a
   permission prompt and is asked of the student by the chat's mode
   ([Claude asks over its control channel](#claude-asks-over-its-control-channel));
   a one-off turn runs `--permission-prompts none`, since nobody is there to
@@ -198,13 +245,19 @@ without case where the volume does; opencode's rule match is by spelling, so
   a redirect. Rule shapes: a leading `"*": "deny"` beats every later allow;
   the *last* rule decides whether the tool is offered at all, so an allow comes
   last; a path inside the session directory is written relative to it.
-- **Antigravity**: `agy acp` asks before every write and command, and Rust
-  answers each request first ([Antigravity asks over ACP](#antigravity-asks-over-acp)).
+- **Antigravity** asks before every write and command in Ask and Don't ask.
+  In native Auto, agy decides which requests to forward to Rust, and the
+  folder guard refuses writes to the protected paths either way.
+  [Antigravity asks over ACP](#antigravity-asks-over-acp).
   Nothing is written to the student's own agy settings.
 
-Each bridge's tests pin its rules: an own file in two subjects (a `.json`
+Tests for each bridge's path rules cover an own file in two subjects (a `.json`
 among them) writable, `Course/` and `.oculus/` refused in every subject,
-including one that did not exist at spawn where the rule is a glob.
+including one that did not exist at spawn where the rule is a glob, and a
+folder made at the top after the thread started writable while a dot-name,
+an old state folder's name, a folded name and a symlink at the top are not
+(`requests/policy.rs`, `claude/grants.rs`, `codex/tests.rs`,
+`protected.rs` for opencode's template, `acp/guard.rs` and `acp/tests.rs`).
 
 **A file an agent writes in the own zone is on disk, not yet in the index.**
 Drive lists the disk, so it shows at once. Its `files` row comes when the
@@ -226,7 +279,8 @@ not the folder — it holds keyd's vault.
 component and theme libraries live there ([studio.md](./studio.md#videos-live-in-the-data-directory)),
 and it holds no secrets. `library::paths::agent_write_dirs` names it once;
 the manager creates it before a spawn, and each CLI renders it: `allowWrite`
-for Claude; a writable root for Codex (`codex::writable_roots`, which keeps
+and `--add-dir` for Claude, so its file tools edit a scene unasked as its
+shell does; a writable root for Codex (`codex::writable_roots`, which keeps
 only paths that exist, the database's absent sidecars included);
 `"{{LIBRARY}}/studio/**": "allow"` in opencode's template, after every
 library deny, since opencode's `*` crosses `/` and the last matching rule
@@ -237,7 +291,7 @@ through `oculus studio components|themes promote`, which keeps the old text
 in `.history/`; the sandbox cannot tell the CLI from a direct edit, so that
 is a skill rule, a speed bump like the `sqlite3` deny, not a wall.
 
-**The CLI stays the only door.** Claude merges `Edit(...)` denies into its
+**Database access through the CLI.** Claude merges `Edit(...)` denies into its
 sandbox's `denyWrite`, so an `oculus.db*` deny would cancel the grant; instead
 `sqlite3` is denied by name (`Bash(sqlite3:*)`) — a speed bump, not a wall.
 opencode keeps its `oculus.db*` deny. `Bash(oculus:*)` is allowed by name
@@ -248,10 +302,11 @@ project|task` call. `is_oculus_cli` only checks the first words, and
 `cd … && oculus task list` reads as Bash. Proposal commands also notify
 open boards after their committed writes.
 
-**The child's environment is edited.** `ANTHROPIC_API_KEY`/`OPENAI_API_KEY`
-are stripped so a shell key cannot move a subscription onto API billing, and so
-opencode (which reads both) shows the same catalogue from a terminal as from
-the Dock. `CLAUDECODE`/`CLAUDE_CODE_ENTRYPOINT` are stripped because the CLI
+**The child's environment is edited.** `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`
+and Google's three (`GEMINI_API_KEY`, `GOOGLE_API_KEY`,
+`GOOGLE_GENERATIVE_AI_API_KEY`) are stripped so a shell key cannot move a
+subscription onto API billing, and so opencode (which reads them all) shows the
+same catalogue from a terminal as from the Dock. `CLAUDECODE`/`CLAUDE_CODE_ENTRYPOINT` are stripped because the CLI
 refuses to nest. The `oculus` binary's directory goes first on PATH, so a
 stale dev binary shows up as `unrecognized subcommand`
 ([development.md](./development.md)). Claude's auto-memory is off. Every child also gets `OCULUS_AGENT=1`:
@@ -267,8 +322,9 @@ shared server inherits it at spawn for its shell children.
 and the other keyed commands connect to keyd's Unix socket from inside the
 agent's sandbox
 ([architecture.md](./architecture.md#oculus-keyd-is-the-only-process-meant-to-read-its-key)).
-The socket is `keyd_core::paths::socket(library)`, `keyd.sock` in the data
-dir: the path `Client::at` dials and keyd's launchd registration binds, and
+The socket is `keyd_core::paths::socket(library)`, `.oculus/keyd.sock` in
+the data dir (`.keyd.sock` at its top when that would not fit a socket
+path): the path `Client::at` dials and keyd's launchd registration binds, and
 the harness takes its library from the same `paths::data_dir()` as the CLI.
 No deny list covers it. What each CLI needs was measured on the CLI itself:
 
@@ -276,7 +332,7 @@ No deny list covers it. What each CLI needs was measured on the CLI itself:
 | --- | --- | --- |
 | Claude | `sandbox.network.allowUnixSockets` naming that one socket, never `allowAllUnixSockets`; without it the connect fails with EPERM | `settings_json`, `claude.rs` |
 | Codex | the `workspace-write` policy's network access, since Codex has no per-socket grant; without it the connect is EPERM | `network_access` in thread config and `networkAccess` on every turn's `sandboxPolicy`, `codex.rs` |
-| Antigravity | nothing beyond `--sandbox`; Rust allows a plain `oculus …` unasked | `launch_args`, `acp/policy.rs` |
+| Antigravity | nothing: the folder guard allows every connect, and without the guard `--sandbox` does; Rust allows a plain `oculus …` unasked | `launch_args`, `acp/policy.rs` |
 | opencode | nothing: it has no sandbox, and `bash` allows `oculus *` | `OPENCODE.template.json` |
 
 Each bridge's tests pin its row, and that nothing it denies covers the socket.
@@ -308,6 +364,10 @@ system prompt, so the brief is the `oculus` agent's prompt in
 per-call append (opencode), the per-thread half rides the first user
 message.
 
+opencode's chat config allows `task` and sets `subagent_depth: 1`, so a
+chat can start a subagent one level deep. The hidden one-off agents deny
+all tools, including `task`.
+
 **Each instruction has one owner.** `AGENTS.template.md` holds library use,
 teaching and memory for both terminal and in-app agents. The brief references
 `./AGENTS.md` and asks the agent to read it if it is not already loaded.
@@ -316,11 +376,15 @@ its [Project instructions setting](https://code.claude.com/docs/en/memory#agents
 with `CLAUDE.md` taking precedence in the default fallback mode. The explicit
 read instruction also covers sessions without native loading.
 
-`HARNESS.template.md` holds only app context, sandbox rules and output:
-rendered fence placement, maths, citations, attachments and visual selection.
-Skills hold domain workflows and syntax: `oculus-ui` owns OpenUI signatures,
-`oculus-plan` owns planning and amendments, `oculus-revision` owns study
-content and filing, and `oculus-widgets` owns TSX widgets and validation.
+`HARNESS.template.md` holds app context, sandbox rules and output: rendered
+fence placement, maths, citations, attachments, visual selection and the
+` ```ui ` fence grammar (inline so the agent needs no skill read before writing
+a block). Its `{{MOVED}}` line is filled only for a library the state move
+moved (`state::moved_here`: its journal lists moves), with how a path an
+older turn wrote reads now; a new install's brief has none of it. Skills
+hold domain workflows and syntax: `oculus-ui` owns OpenUI
+signatures, `oculus-plan` owns planning and amendments, `oculus-revision` owns
+study content and filing, and `oculus-widgets` owns TSX widgets and validation.
 `TASTE.template.md` owns standing preference promotion. A skill references
 these owners rather than restating their rules. The generated subject section
 in `manager/instructions.rs` supplies only the subject and its guidance path.
@@ -333,7 +397,7 @@ CLI puts the skill index in every turn, headless jobs included.
 
 **A skill is a folder of files.** `agents::docs::SKILLS` lists each skill's
 name and its files, `SKILL.md` first; `oculus-studio` also ships
-`reference.md`, `build.md` and `studio.d.ts` (`app/studio-core/studio.d.ts`),
+`reference.md` and `studio.d.ts` (`app/studio-core/studio.d.ts`),
 and `oculus-widgets` ships `widget.d.ts` (`app/widget-kit/widget.d.ts`) and
 four gallery widgets ([widgets.md](./widgets.md#the-agent-learns-widgets-from-oculus-widgets)),
 which `SKILL.md` tells the agent to open when it needs them, so only the
@@ -452,14 +516,18 @@ thread, so each Chat tab and the lecture dock hold their own. Retry links retain
 their original question row object, and work bundles compare their constituent
 row identities; appending a row leaves earlier rows memoised. `LiveTail` reads
 only running, thinking and assistant text, so tool output updates its tool row.
-A reply streaming a ` ```widget ` fence is the one exception: `Timeline` draws
+A reply streaming a ` ```widget ` or ` ```ui ` fence is the one exception: `Timeline` draws
 its text as the row it will become, a `Reply` with `stream` under the key the
-committed answer takes (`replyKey`, `streamingReply` in `rows.ts`), and that
+committed answer takes (`replyKey`, `streamingReply` in `rows.ts`) and with
+the committed item row's two-child shape (`[null, Item]` to match
+`[RunDividerRow, Item]`, so React keeps the subtree instead of remounting it on
+commit), and that
 row reads the text per delta in place of `LiveTail`, which keeps the reasoning
 and "Working for 8s". The commit swaps the row's item in the same render, so the
-widget's frame survives it
-([widgets.md](./widgets.md#a-widget-draws-while-it-streams)). `Timeline`
-subscribes only to whether the text holds a widget fence, which flips once a
+widget's frame or the `ui` block's DOM nodes survive it
+([widgets.md](./widgets.md#a-widget-draws-while-it-streams),
+[generative-ui.md](./generative-ui.md#a-ui-fence-draws-while-it-streams-and-survives-commit)). `Timeline`
+subscribes only to whether the text holds a `widget` or `ui` fence, which flips once a
 reply.
 When the turn is running with neither text nor reasoning, `LiveTail` in
 `app/src/components/harness/timeline/Pending.tsx` shows a steady muted
@@ -499,7 +567,15 @@ still update the picker.
   divider, sized to content and folded behind Show more past 288px, never a
   scroller of its own.
 - **A shell command is its own label**, in mono, wrapping in full while
-  open; its detail is the output alone.
+  open, with the output in its detail. For a Codex command, the classifier
+  reads one literal `-lc` or `-c` script passed to zsh, bash or sh. A simple
+  `oculus` call or chain gets CLI wording, including one that folds or drops
+  stderr (`2>&1`, `2>/dev/null`) or reads stdin from a file or heredoc, since
+  its exit status and stdout stay its own. Pipes, other redirects and
+  substitutions keep the full script visible. Unknown or ambiguous wrappers keep the wire
+  command. Approvals use the recorded command and working directory. A stored
+  row whose title is the wrapper is unwrapped the same way when it renders
+  (`unwrapShell` in `app/src/lib/harness/cliArgs.ts`).
 - **A reasoning row has the Brain glyph.** Finished, it reads "Thought for 12s"
   and opens to the thought as muted markdown; while it streams, `LiveTail`
   shows a shimmering "Thinking" (`text-shimmer`) and the thought's latest
@@ -507,14 +583,24 @@ still update the picker.
   opencode's part clock, else the consumer loop's `ThoughtClock` from the
   block's first delta. A block with no deltas, or a row from before, reads
   "Thought". A bundle of thoughts alone sums them.
-- **An `oculus …` row says what it did** — "Saved a memory", "Searched the
-  library for", "Moved 7 tasks to" — from `describeOculusCli`, which reads
-  the shell line (chains counted, pipes and redirects dropped) and gives each
-  command a glyph and a bundle clause ("saved 2 memories"). The command
-  leads the opened row's detail, muted above the output; a running one shimmers its verb. An
-  unrecognised command reads "Ran oculus" with its subcommand. A command
-  that changes the library (a memory, a task, a project, a sync, a render)
-  is marked `writes`.
+- **An `oculus …` row labels the command and its result.** The exact path in
+  `app/src/lib/harness/oculusCli.ts` supplies the icon, verb, emphasised subject
+  and bundle tally. The running verb shimmers beside a steady icon. The same
+  widget check reads “Checking widget” in the thread list and “Checked widget”
+  on completion. Expanding the row shows the command and its output. A new
+  command gets its own entry or an exclusion with its reason; dev preflight
+  and CI warn about any command without one
+  ([cli.md](./cli.md#every-command-gets-a-chat-row)).
+- A memory write reports creation, metadata update, body replacement, no change
+  or refusal when its result identifies one. A missing result at the end of a
+  run reads “Command stopped”. Failed calls and refused student-owned writes
+  keep their glyph in both the row and its bundle. Confirmation belongs to the
+  proposal card. Authentication and credential broker commands belong to the
+  student's terminal and share the unknown-command fallback.
+- An `&&` chain can count its successful calls. Other command separators can
+  mask an earlier failure, so the row names the chain. A failed chain has one
+  result. A question batch with returned IDs counts each question in the bundle;
+  without IDs the row counts the batch.
 - **A bundle names two things** (`bundleLabel` in `rows.ts`): one count per
   category, the two that rank highest in the order first seen, then
   "performed N other actions", joined with "and" — "Ran 3 commands, edited 2
@@ -526,15 +612,31 @@ still update the picker.
   of replies alone keeps its own label.
 - **A Read of a picture expands to the picture** (`ReadPicture` in
   `WorkRow.tsx`), click for the lightbox. It loads over the asset protocol, so
-  only `courses/` and `agents/` under the data dir show; any other path fails
-  to load and the row falls back to its args.
+  the scope includes notebook snapshots in `.oculus/whiteboard-pages/` alongside
+  the library, `.oculus/agents/` and `.oculus/studio/videos/`
+  ([architecture.md](./architecture.md#the-data-directory)). A stored Read
+  names a path as it was written, so `readPicture.ts` resolves a state folder
+  spelled at the data dir's top, and `canvas-pages/`, to where the picture is
+  (`stateRel` in `app/src/lib/files/statePaths.ts`).
+  A missing image leaves the recorded arguments and tool output visible.
 - **A citation opens the file at the cited spot.** One grammar
   (`app/src/lib/citations/`) reads an inline code span, a link's href or a
-  bare path in prose: `courses/…`, `../courses/…`, `agents/…`, absolute,
-  agent-cwd `./x`, plus `:97-120` / `#L97-L120` / `#page=12`. It is
+  bare path in prose: `courses/…`, up to two leading `../` onto it
+  (`../../courses/…` from the cwd), the workspace as `.oculus/agents/…` or,
+  as older rows spell it, `agents/…`, absolute, agent-cwd `./x`, plus `:97-120` / `#L97-L120` / `#page=12`.
+  A student's own file at the data dir's top is `../../<folder>/…` from the
+  cwd or absolute under the data dir (never a dot-name, nor a name an older
+  row spells at the top for the app's: `agents`, `studio`,
+  `whiteboard-pages`, `canvas-pages`, and the old recordings root `lectures`,
+  `namesOldStateFolder`), and in a composer mention (`topLevel`,
+  `splitLibraryPaths`) its plain data-dir-relative path when it holds a `/`
+  or ends in a document's extension. It is
   shape-only and decodes first (the data dir has a space); a course-relative
-  path into a synced folder (`Course/Files/…`) or a bare filename is a *tail*, rendered as code until one cached
-  `LIKE '%/<tail>'` finds a unique row. A line of a parsed `.md` maps to its
+  path into a synced folder (`Course/Files/…`), a bare filename or a file in
+  folders (`Receipts/march.pdf`) is a *tail*, rendered as code until one cached
+  lookup (`LIKE '%/<tail>'`, or the path itself for a top-level row) finds a
+  unique row, so a code path stays code. `openCitation` opens a top-level file
+  in the app like a subject's (`isLibraryPath`). A line of a parsed `.md` maps to its
   PDF page because the `.md` is the `.pages.json` pages joined with `\n\n`;
   `openCitation` opens the file there in the side panel and `PDFViewer` marks
   the line's text in the text layer (`citation-hit`). Unmatched schemeless
@@ -565,33 +667,45 @@ still update the picker.
   stops at 100,000 CSS px (about 178 screens at 560 px), a last stop for
   nonlinear runaway layout; an isolated long report below that gets its full
   height. Expand keeps the page's normal full-window layout and scrolling;
-  Open externally opens the original file. The brief asks for one screen of
-  content, no viewport sizing, and several pictures or a widget on `Pages`
-  for longer material.
+  Open externally opens the original file. The brief asks for a short page,
+  no viewport sizing, and several pictures or a widget for long or interactive
+  material.
 - **Codex web search** completes with no `status` — absent means it ran — and
   `ToolFinished`'s optional `title` fills in the query `item/started` lacked.
 - **Copy/drag out is markdown** (`lib/markdown/selection.ts`).
-- **Maths**: the brief asks for `$…$`/`$$…$$`; `normalizeMath` rewrites
-  `\(…\)`/`\[…\]`, which CommonMark eats before remark-math.
-  The brief also bans a bare `|` in maths inside a table (the table splits the
-  cell first); agents use `\lvert`/`\rvert`.
+- **Maths**: the brief asks for `$…$`/`$$…$$` and no bare `|` in maths inside a
+  table; `normalizeMath` repairs what replies get wrong anyway
+  ([viewers.md](./viewers.md)).
 - **Thread notices sit in one lane above the composer** (`BannerLane`, fed by
   `ThreadBanners` for the open thread in Chat, the lecture dock and a Studio
   video's thread): an
   ordered stack of cards, each a toned glyph, a title, a muted description,
   pill actions and an optional close. Never a toast, and nothing times out.
 - **Usage is a ring of the nearest limit** (`UsageMeter.tsx`): the plan
-  window closest to running out, the 5-hour session's or the week's
+  window closest to running out, such as a 5-hour or weekly quota
   (`nearestLimit` in `app/src/lib/harness/usageLimit.ts`, the one
   `usageSummary` and the usage-limit notice both read), named in its title.
-  Usage is plan limits only: an agent without plan windows (opencode,
-  Antigravity) shows no ring, and the context window lives in the settings
-  list's strip and the thread info card. Its popover lists every window with
-  its reset. Spend is
-  hidden, as subscriptions aren't billed per token. Claude context is the last
-  `assistant` usage, since `result.usage` sums the turn. Codex windows are read
-  on server start and page open (`harness_refresh_rate_limits`, which never
-  starts a server).
+  Usage is plan limits only: an agent without plan windows (opencode)
+  shows no ring, and the context window lives in the settings list's strip
+  and the thread info card. Its popover lists every window with its reset.
+  Spend is hidden, as subscriptions aren't billed per token. Claude context
+  is the last `assistant` usage, since `result.usage` sums the turn. Codex
+  windows are read on server start and page open
+  (`harness_refresh_rate_limits`, which never starts a server).
+
+  Antigravity's windows are one 5-hour and one weekly quota per model family
+  (Gemini, Claude & GPT, Argon), read after each agy turn and on page open
+  (`antigravity/limits/`, one probe at a time). It POSTs
+  `v1internal:retrieveUserQuotaSummary` to Google's daily and production
+  Cloud Code hosts with agy's own access token; the daily host's reading of
+  a bucket wins for a personal sign-in, production's otherwise. Google
+  answers 403 unless the User-Agent starts with `antigravity/`. agy keeps the
+  token in the login keychain (`gemini` / `antigravity`) through go-keyring,
+  whose item trusts only `/usr/bin/security`, so the probe runs that tool and
+  no keychain prompt appears; elsewhere it reads the CLI's
+  `antigravity-oauth-token` file. The token is never refreshed: within a
+  minute of expiry the probe is skipped and the saved windows stay until
+  agy's next turn renews it.
 
 **Names cost a turn outside the thread.** No CLI emits a title, so
 `Harness::name_thread` runs one on the `threadNaming` job's model;
@@ -607,9 +721,12 @@ animation frame without re-keying `Renderer`, so its store survives the
 stream. `remarkWidgets` records whether the closing fence has arrived;
 `isStreaming` stays true until both the fence closes and its reply commits.
 
-The library in `app/src/components/markdown/openui/library.ts` admits
-Flashcards, Quiz, reveal Questions, Steps, Explorer, the explain chart and
-layout kits, PageRef and Ask, with Stack and Text for composition.
+The library in `app/src/components/markdown/openui/library.ts` registers
+proposals and jobs, live student-data components, Flashcards, Quiz, reveal
+Questions, Steps, Explorer (with Slider, Toggle, Select, Input, Button, Value
+and computed charts: Line, Bar, Histogram, Scatter with Series, Distribution),
+PageRef and Ask, with Stack and Text for composition, alongside layout
+components, Donut and legacy Chart for stored replies.
 `streamVerdict` tolerates incomplete
 props and unresolved references; components show More coming rows as their
 children arrive. Runtime errors are held while streaming. Once streaming
@@ -644,44 +761,48 @@ does not persist progress. Both kinds offer Save to Revision after streaming end
 `Timeline` supplies `AssistantSend` from its follow-up action, so an Ask
 button's `@ToAssistant` uses the same thread in Chat, Studio and the lecture
 dock. Ask is hidden while running and outside a conversation. `PageRef` uses
-the ordinary citation chips and file-opening path. The agent learns the fence
-grammar from `app/src-tauri/templates/skills/oculus-ui/SKILL.md`, registered in
+the ordinary citation chips and file-opening path. The agent learns the OpenUI fence grammar from
+`app/src-tauri/templates/skills/oculus-ui/SKILL.md`, registered in
 `app/src-tauri/src/agents/docs.rs` and named in the harness brief, whose
-"Showing a picture or a page" sends recall, the student's data and changes
-and inline explanations to ` ```openui `, a picture with its own rules to ` ```widget `
-(the `oculus-widgets` skill) and a static picture or page to `outputs/`. Widget primitives follow the
+"Showing a picture or a page" keeps prose as the default and routes shapes,
+comparisons, charts, discrete step-through states and derivations to ` ```ui `
+(taught inline in the brief, [generative-ui.md](./generative-ui.md#the-agent-brief-teaches-the-grammar-directly)),
+3D, simulations and typed-input programs to ` ```widget ` (the `oculus-widgets`
+skill), formula sliders, quizzes, flashcards, live student data and proposals
+to ` ```openui `, and saved pictures or standalone pages to `outputs/`. Widget primitives follow the
 [UI tokens](./ui.md#study-widgets-use-the-replys-primitives-and-semantic-tokens).
 
-## The explain kit fits between paragraphs
+## The card grammar teaches cards, recall, explorers and live reads
 
-The agent writes several small OpenUI fences, each immediately after the
-sentence it illustrates: prose, a population histogram, prose, a slider that
-resamples means, then a standalone Question reveal. Each program writes root
-first, variables next, then children in reading order and leaf data last.
-`prompt.ts` in `app/src/components/markdown/openui/` owns this guidance and
-`bun run docs:widgets` regenerates the shared `oculus-ui` skill from it.
+`prompt.ts` in `app/src/components/markdown/openui/` generates the shared
+`oculus-ui` skill (`bun run docs:widgets`). It teaches proposals and jobs,
+`Query` and live components, `Flashcards`, `Quiz`, standalone reveal
+`Question`s, `Steps`, and `Explorer` with bound controls (`Slider`, `Toggle`,
+`Select`, `Input`, `Button`), `Value`, computed charts (`Line`, `Bar`,
+`Histogram`, `Scatter`/`Series`, `Distribution`) and seeded functions. Charts in
+`oculus-ui` are taught only as children of `Explorer` plotting values computed
+from `$variables` or seeded functions; fixed-data charts use `[data-chart]` in a
+` ```ui ` fence ([generative-ui.md](./generative-ui.md)). Each program writes
+`root` first, `$variables` next, then children in reading order and leaf data
+last.
 
-`app/src/components/markdown/openui/components/charts/` draws Bar, Histogram, multi-series Line (with an
-optional area fill), Scatter, Donut (a ring), and Distribution with shaded
-ranges and an optional mean. Charts accept numbers or `{x,y}` points;
-named Series compare up to five lines or point sets. Histogram accepts raw
-values or `@Bins` output. Axis labels carry units; one series has no legend. Horizontal category
-bars and ring labels include values; other plots provide hover readouts. Density ranges merge before their
-area is calculated. SVG marks use chart tokens, starting with indigo, and
-enter only during streaming, respecting reduced motion. Accessible tables
-carry the plotted data. `Chart(points, xLabel, yLabel, kind)` remains registered
-for stored fences; new prompts teach the family.
-
-`app/src/components/markdown/openui/components/layout/` uses the reply's primitives: Panel, Columns, List, Table,
-Stat, Badge, Progress, Tabs/Tab, Callout, Button, Toggle, Select and Input.
-Panel supplies the titled card because Card names a flashcard. Consecutive
-stats and pills share rows, avoiding a separate Row signature. Columns wrap
-through CSS grid without measuring the viewport; tables scroll horizontally.
 Bound controls use literal `$variable` defaults and preserve runtime state;
-Input also reflects programmatic changes. Button allows only `@ToAssistant`,
-`@Set` and `@Run` (or chains of them), and controls are disabled while streaming.
-Unresolved content uses the shared shimmer states in `Streaming.tsx`.
-Live components keep their existing reads and compact entity-specific views.
+`Input` also reflects programmatic changes. `Button` allows only
+`@ToAssistant`, `@Set` and `@Run` (or chains of them), and controls are disabled
+while streaming. Unresolved content uses the shared shimmer states in
+`Streaming.tsx`. Live components keep their compact entity-specific views.
+
+Layout components (`Panel`, `Columns`, `List`, `Table`, `Stat`, `Badge`,
+`Progress`, `Tabs`/`Tab`, `Callout` in
+`app/src/components/markdown/openui/components/layout/`), `Donut`
+(`app/src/components/markdown/openui/components/charts/Donut.tsx`) and legacy
+`Chart` (`app/src/components/markdown/openui/components/Chart.tsx`) stay
+registered in `library.ts` so stored fences validate and draw, and are filtered
+out of `oculus-ui` by `prompt.ts` because inline explanation and fixed-data
+charts use ` ```ui ` fences ([generative-ui.md](./generative-ui.md)). The chart
+components in `app/src/components/markdown/openui/components/charts/` draw SVG
+marks on semantic chart tokens (starting with indigo, with hover readouts and
+accessible data tables) and are shared with `ui` blocks' `[data-chart]` hosts.
 
 ## OpenUI queries read local rows and refresh after edits
 
@@ -729,7 +850,7 @@ distribution. Defaults are normal `{mean:0, sd:1}`, binomial
 Omitted seed is 0. Samples and means return at most 400 values; Means refuses
 more than 200,000 draws, including underlying Bernoulli draws for binomial.
 `@Bins(values, count)` returns at most 400 `{x:centre, y:count}` points for
-Chart bars, including the upper edge. Empty bins input returns an empty
+`Histogram` bars, including the upper edge. Empty bins input returns an empty
 array; constant input uses a unit-wide domain. `@Mean` and population
 `@StdDev` take 1–400 values. Invalid inputs return null. Fixed seeds make a
 slider change the sample size reproducibly, without consuming ambient
@@ -781,8 +902,9 @@ maths-heavy replies mounts a page at a time.
   `JumpToLatest` is shared by Chat, the lecture dock and Studio: an arrow over
   a nearly opaque, blurred surface. It appears after 16px of separation,
   stays at a fixed position, and fades out at the bottom over 150ms (instantly
-  with reduced motion). Native rubber-band overscroll does not reveal it or
-  trigger anchor corrections.
+  with reduced motion). Native rubber-band overscroll does not reveal it,
+  trigger anchor corrections or record an anchor, and input during it only
+  releases following.
   Resize handling samples pending native movement before correcting layout,
   so it cannot undo a scroll whose event has not arrived yet.
 - **The view is anchored by hand**, because WebKit has no `overflow-anchor`.
@@ -804,6 +926,11 @@ maths-heavy replies mounts a page at a time.
   `RetainedRow` renders into a stable portal host. `useRowVisibility` watches
   row boxes within 200px of the scroller; outside that range it detaches the
   host and leaves a fixed-height box using the last observed content height.
+  Opening a thread draws its newest rows bottom up, in the frame before the
+  jump to the bottom, until they fill the view and that 200px, and skips the
+  rows above outright: left to `content-visibility: auto`, they would draw a
+  frame after the jump at their 160px estimates, and the thread would paint
+  a screen too high before following down.
   Resizing does not lay out or restyle those detached maths and text trees.
   Revealing reattaches the same host, so expanded tools and edits survive;
   native scroll offsets inside the host are recorded on scroll and restored.
@@ -897,18 +1024,26 @@ message, because Claude's trims the leading space that says "new word".
 **Thread info** is a small card at the top right of an open thread
 (`components/harness/threadInfo/`). It is not the side panel, which is the
 split-screen stack beside a page ([shell.md](./shell.md#the-side-panel-is-a-stack-of-items-beside-the-page)).
-The button at the end of the chat header shows or hides it; the choice is kept
-in `oculus-thread-info-shown` (`useStoredState`), hidden until the student
-shows it.
+Its button floats in the top right corner of the thread area
+(`PaneCornerAction`, [ui.md](./ui.md#one-colour-two-fonts-and-a-floating-card)),
+since the chat has no row under its header; an open thread's scroller starts
+below it, so the first message is never under it. The button shows or hides
+the card; the choice is kept in `oculus-thread-info-shown` (`useStoredState`),
+hidden until the student shows it.
 
 - **It floats only inside the chat pane.** While the timeline's scroller is
   wide enough (`threadInfoFloats` in `threadInfo/layout.ts`: the rail's 44px
   gutter, a column of at least 640px and the card's 304px reserve), the
   scroller and the composer take that reserve as right padding, so the column
   moves left and narrows rather than sitting under the card. The card keeps
-  clear of the scroller's scrollbar. With less room (a narrow window, the side
-  panel open), or when the card is taller than the pane, the button opens the
-  same card as its popover, aligned to the pane's right edge. Nothing floats
+  clear of the scroller's scrollbar. A new thread and an open one share one
+  scroller, so when the first send brings the card in, the column and
+  composer ease over (200 ms) as the card fades in; a thread opened cold is
+  measured before paint and draws in place. The card sits under the
+  button (`CARD_TOP`), so it fits only while the pane has room for both. With
+  less room (a narrow window, the side panel open), or when the card is
+  taller than that, the button opens the same card as its popover, where the
+  floating card would be. Nothing floats
   over another pane ([shell.md](./shell.md)).
 - **It never scrolls.** Each list shows five rows and ends in "Show N more".
 - **Every row opens its thing as a file chip does**: beside the chat
@@ -917,14 +1052,35 @@ shows it.
   call; model names come from the catalogues already read
   (`useProviderModels` with `start: false`).
 
-The first group has no heading: the **Work** rows, then the thread's subject
+The first group has no heading: the thread's subject
 (`SubjectIcon` and `displayCode`, opening the subject), its model and
 reasoning, and its context-window use as tokens ("46k / 1M", the share in
-its title) over a bar tinted like the usage ring (`usageTint`). **Work** is a registry (`threadInfo/work.ts`): a feature
+its title) over a bar tinted like the usage ring (`usageTint`). A subagent's
+card puts a row naming the chat it came from before those rows, opening that
+chat. A chat with children has a headed **Agents** group
+before Read (`threadInfo/AgentRows.tsx`), absent when it has none: each child
+newest first, as its agent's mark, its title over its model's name (from the
+catalogues already read), and its state in words, opening the child as every
+row does. The state is `agentState` (`app/src/lib/harness/children.ts`):
+Waiting for approval, Waiting for your answer, Working, then how its latest
+run ended — Failed, Stopped or Done — from `last_run`, read with the list
+(`THREAD_COLUMNS`) and kept by `turn_finished`; Not started before any run
+has. Working comes from the child's live entry, or its row's `running`
+status when it has none yet. Children older than the threads read are read once by parent
+(`getChildThreads`) and kept in the store, which keeps their states live;
+`loadThreads` reads them again with a held chat, so a reload of the list
+keeps them.
+
+**Work** is a registry (`threadInfo/work.ts`): a feature
 calls `registerWorkKind({ id, useRows })` at module load, and `useRows` is a
 hook that returns that kind's rows for the thread (glyph, title, status in
-words, the route it opens). No kind is registered yet; with no rows the group
-draws nothing.
+words, the route it opens). Its rows lead the **Made** group above the files
+the thread wrote (and show **Made** even when no files are listed); with no
+rows from any kind, Work draws nothing. The one
+kind is the video the thread is making (`components/harness/video/workKind.ts`):
+its card's title and status line, opening the page of the video (a
+series' part) the card follows
+([A Studio thread carries its video](#a-studio-thread-carries-its-video)).
 
 **Read** and **Made** are projected from the thread's rows by
 `deriveThreadInfo` (`lib/harness/threadInfo/derive.ts`), with no query, one
@@ -941,7 +1097,8 @@ folder (`Course/Recordings/<date>-<slug>/`, `recordingOf`) is that lecture,
 looked up by `lectures.folder_rel`. Read keeps to `courses/`,
 `agents/attachments/` and `agents/outputs/`, so the agent's own
 instructions, skills and memories are not listed; a file the thread made is
-listed under Made only. A Studio file
+listed under Made only. A file Made in the workspace offers Save to Drive…
+([below](#saving-a-chat-output-to-drive)). A Studio file
 opens its video, component or theme page. A failed or refused call counts for
 neither; a running one does. An `oculus read` of a fragment rather than a
 full path is not listed, since naming it takes a lookup.
@@ -953,9 +1110,10 @@ full path is not listed, since naming it takes a lookup.
 back walks the threads that tab has shown (opening pushes; a rename or the
 composer becoming a thread replaces). `n` is there because `tabInfo` titles a
 tab from its path alone; it is written once the thread is known and again when
-the name lands. Bare `/chat` may carry `s=<id|general>`, an entry point's
-scope for the new thread ([Subject scope](#subject-scope-and-)); the page
-writes it into the draft once and drops it from the route.
+the name lands. A new chat not yet sent is `/chat?d=<id>` (below); bare
+`/chat` takes the newest empty one or makes one. A new chat may carry
+`s=<id|general>`, an entry point's scope ([Subject scope](#subject-scope-and-));
+the page writes it into the draft once and drops it from the route.
 
 - The store keeps only a count per thread (`holds`, via `hold` / `unhold`), so
   the dock's `release` cannot empty rows a Chat tab is reading. `hold` borrows
@@ -965,44 +1123,54 @@ writes it into the draft once and drops it from the route.
   restored tab, a ⌘-click from search) is read by id and kept
   (`useRouteThread`); one that read finds nothing walks back to bare
   `/chat` — only after the list has loaded, or a restored tab drops its
-  thread.
+  thread. A read that fails is not a deleted thread: it is tried again,
+  waiting 250 ms and doubling to 30 s, from 250 ms again for another id.
 - The conversations column (`ThreadList`, its bodies in `threads/list/`) is
   a `SideNav`, the subject page's column ([ui.md](./ui.md)), 284px by
   default. Its header is the search field (`SideNavSearch`) with the
   new-chat button at its right, lit while no thread is open, and under them
-  the view switch, two tabs with icons (Recents, a clock; Subject, a book)
-  remembered per device (`oculus-chat-list-view`; any stored value but
-  `subject` opens on Recents, `readThreadView`). It resizes, and ⌘⌥B or the
+  the threads grouped by subject. It resizes, and ⌘⌥B or the
   toggle in the page header beside the title (`ChatPage` owns the panel
   state) folds it away entirely. The chord acts only in the
   tab in front, since the subject column answers it too. Its resize handle
   goes with it, so it can't clash with a side panel's; the toggle or ⌘⌥B
   brings it back.
-- **Recents view** (`RecentsBody`): every thread newest first by
-  `updated_at`, with no headings (the tab names it), so Working, Approval,
-  Question and Failed stay in place by time and nothing jumps to the top.
-  It draws 5 rows (`RECENTS_FIRST`) and adds 10 whenever a sentinel under
-  the last row nears view (an `IntersectionObserver`), so it scrolls without
-  a button. The store reads the newest 100 (`THREAD_PAGE`) plus one, which
-  says whether older ones exist; once the rows drawn reach them, the
-  sentinel raises the limit by another 100 (`showMoreThreads`). A thread a view holds that is older than those read
+- **Reading threads**: the store reads the newest 100 (`THREAD_PAGE`) plus
+  one, which says whether older ones exist; a group's Show more raises the
+  limit by another 100 (`showMoreThreads`). A thread a group holds that is older than those read
   is read by id and kept in the store (`loadThreads`, `getThreadsByIds`), and
-  opening a search hit lists it at once (`keep`).
-- **Subject view** (`SubjectBody`): the same threads the store has read,
+  opening a search hit lists it at once (`keep`). A thread Rust started
+  itself, a subagent's chat, has no send from the webview to follow with a
+  read: its first event that is not a streamed delta reads its row by id and
+  lists it (`adoptThread.ts`), reading once more when an event lands during
+  the read, so the Chat column, the card and thread info show it at once.
+  Every read of thread rows, the list's and an adoption's, records what
+  happens meanwhile (`RowWatch` in `harnessStore.ts`): what events and a
+  model pick change on a row (a status, an approval's count, a title,
+  `updated_at`) is laid over the row the read returns, a thread deleted
+  meanwhile is dropped from it and its children lose their `parent_id`, so
+  a read never undoes a newer event. A thread heard from during a list read
+  (or before the first one) that the read missed keeps the row it was
+  adopted with, or is adopted when the read lands. An account-level event
+  (thread id 0) reads nothing.
+- **Subject groups** (`SubjectBody`): the threads the store has read,
   grouped by subject (`groupBySubject`, General for none or a deleted
-  subject), groups in dragged order (`oculus-chat-groups-order`; a group
-  never placed sorts above, by recency), each folding
-  (`oculus-chat-groups-collapsed`), five rows then Show n more. A group
-  header is the subject's glyph and short code, so its rows drop their
-  subject line; its right slot is the count, a working ring while folded
+  subject), rows newest first by `updated_at` so a status never jumps a row
+  to the top, groups in dragged order (`oculus-chat-groups-order`; a group
+  never placed sorts above, by recency; a header held at the column's top or
+  bottom scrolls it, `edgeScroll`), each folding
+  (`oculus-chat-groups-collapsed`) with the timeline's fold ease
+  (`Fold`), five rows then Show n more; a folded
+  group reopens at five. A group
+  header is the subject's glyph and short code, so a row is two lines, its
+  title and status, then its newest message (`ThreadRow`); its right slot is the count, the Working dashed circle while folded
   over a running thread, and `+` on hover, a new chat in that group's scope
   (`chatHref`'s `?s=`). Once a group shows every thread read, its Show more
   calls `showMoreThreads` while older threads exist, so a subject's older
   chats arrive a hundred threads at a time; a subject whose threads are all
   older than those read has no group until then.
-- **Search** replaces the view while the field holds text: debounced
-  150 ms (`debouncedSearch`, a stale answer never lands), the view switch
-  steps aside, Esc or × clears,
+- **Search** replaces the groups while the field holds text: debounced
+  150 ms (`debouncedSearch`, a stale answer never lands), Esc or × clears,
   Enter opens the first result. No ⌘ key: ⌘K is the app's Search. A
   result is a row's three lines: subject and age, title, and the snippet. FTS
   wraps hits in private-use markers (`HIT_OPEN`/`HIT_CLOSE`), so a
@@ -1011,7 +1179,8 @@ writes it into the draft once and drops it from the route.
   line.
 - **A thread row is three lines** (`ThreadRow`): the subject's glyph and
   `displayCode` (General for none) with the status or the age at the right
-  ("25m", `shortAge`); the title, with the lecture glyph; and the newest
+  ("25m", `shortAge`); the title, with the lecture glyph or, for a thread
+  making a Studio video, the film glyph (`VideoGlyph`); and the newest
   message from either side, flattened, with the provider mark at the
   right. The Subject view moves the right slot onto the title's line. Line
   three is the thread's question while it asks one (`getPendingQuestions`),
@@ -1019,26 +1188,63 @@ writes it into the draft once and drops it from the route.
   (`activityLine`: "Reading week-7.pdf", "Thinking"). Previews are one read
   for the list (`useThreadPreviews`), redone when a listed thread's
   `updated_at` or waiting-question count changes, never per token. A
+  preview draws its chips, not the text on the wire (`PreviewLine`, also the
+  draft rows' and `RecentThreads`' line): a mention or attachment as its
+  glyph and underlined name, a `/name` the catalogue holds as a `SkillChip`,
+  a link as its words, none with a hover or a click, since the row is one
+  hit target. `flattenPreview` strips markdown but keeps the backticks of a
+  fence that is wholly a library path or an attachment, so the line can
+  find them; `useSkillNames` reads the catalogue if no composer has. A
   title is bright and medium while the thread is Done, Approval, Question
   or Failed, dimmed otherwise, and always a step brighter and larger than
-  the preview (`threads/rowType.ts`, [ui.md](./ui.md)). Hover shows a ⋯
-  menu (open in a new tab, and delete, which arms the row's inline
-  confirm). It has no surface of its own: the line under it (the subject's,
-  or the title's in the Subject view) fades out at its end and hides its
-  status or age while it shows (`UNDER_ACTIONS`). While the column folds,
+  the preview (`threads/rowType.ts`, [ui.md](./ui.md)). A row opens on
+  the press, as a tab does, and keeps focus where it was, so the composer's
+  ring holds (`pressOpen`, `app/src/lib/ui/pressOpen.ts`; also draft,
+  search and recent rows); its highlight moves with no fade. Hover shows a ⋯
+  menu (open in a new tab, and delete, which asks first and offers to delete
+  the files only that chat attached, [below](#attachments-are-files-in-agentsattachments)); the menu is not modal, so the row stays hovered when it closes. It has no surface of its own: the line under it (the subject's,
+  or the title's in the Subject view) fades out at its end (`UNDER_ACTIONS`),
+  and its status or age hands off to the ⋯: the one leaving fades at once,
+  the other 80 ms later, so both never show together (`HIDDEN_UNDER_ACTIONS`,
+  `ROW_ACTIONS`). While the column folds,
   the subject glyph stays longest with the status dot on its corner; in the
   Subject view the dot sits by the title.
-- Bare `/chat` is a new thread: the composer docked at the bottom as in a
+- **Every New is a new chat with a row of its own** (`draftStore.newChats`,
+  `oculus.chatNewChats`: id → when it was opened; its composer's key is
+  `newChatKey(id)`). New makes one and opens the subject dialog over it; a
+  Subject group's "+" makes one in that subject. Above the list, in both
+  views and over a divider, `DraftRows` draws each new chat holding words, a
+  pasted card or a picture (`hasDraft`; blank text is nothing, since an
+  emptied box keeps a lone line break), newest first. The list shows the
+  draft of the composer its tab has open only as the tab found it
+  (`useLeftDraft`, `listsOpenDraft`): a new chat gets no row, and a thread no
+  pencil, until a tab has left it holding something, and the open new chat's
+  row keeps the scope and line it had, so typing draws nothing in the list.
+  Going elsewhere lists what the composer holds; emptying it (send, discard
+  or clearing the box) unlists it until it is left again. A row is a pencil
+  (`DRAFT_MARK`), its scope ("No subject yet" until chosen) and its first
+  line with its chips drawn (`PreviewLine`), on a faint warning tint while it is not open (`DRAFT_TINT`); hover
+  offers × Discard. One emptied loses its row, and the next New forgets it
+  (`openNewChat`). Rows and the divider grow in and fold away
+  (`row-presence`, docs/ui.md), a leaving row still showing what it held;
+  Discard folds the row first and forgets the draft once it has gone. Sending forgets the new chat once the tab shows
+  the thread it became. A thread whose composer holds unsent words wears the
+  same pencil before its subject (by its title in the Subject view) and the
+  same tint.
+- A new chat's page: the composer docked at the bottom as in a
   thread, and above it the headline that names the subject (`DraftHero`) over
   the three latest threads (`RecentThreads`) — provider mark, title, a chip
-  naming its subject or General, age, and the newest message flattened to one
+  naming its subject or General, the lecture or film glyph, age, and the newest message flattened to one
   dimmer line, in the column rows' text levels (`getThreadPreviews`, one read for the list). The list stays
   because it is the empty chat's only way back to a recent thread. The page
   has its own scroller, since a thread's follows its bottom.
+- **A subagent is listed under its parent**, in a fold that remembers being
+  open, and a folded parent shows what its children most need
+  ([Subagents are child chats](#subagents-are-child-chats)).
 - **Each listed thread shows one status** (`StatusPill` in `threads/`, from
   `threadStatus` in `app/src/lib/harness/threadStatus.ts`), first match
   wins: Approval (warning), Question (warning, question-mark glyph), Working
-  (brand, T3's dashed ring turning slowly, still under reduced motion, and
+  (brand, a still dashed circle, and
   the run's elapsed time ticking in its own leaf, `Elapsed`), Failed
   (destructive: the thread's last run failed, until its next one), Done
   (success: unread). Brand means Working only. The timer counts from
@@ -1438,9 +1644,10 @@ both composers (Chat's and the lecture dock's).
   `harnessSteerQueued`; one at a time, and Rust's refusal is said under the
   waiting messages.
 - **An approval waiting.** Where a send would steer, the empty box reads
-  "Send a message to decline and redirect the agent": Rust declines the
-  request and steers with the words. Where it would queue, the box keeps
-  "Waiting for your approval… a message waits its turn".
+  "Or tell Codex what to do instead" (the asking agent's name,
+  `declinePlaceholder`): Rust declines the request and steers with the
+  words. Where it would queue, the box keeps "Waiting for your approval… a
+  message waits its turn".
 - **A question waiting** keeps the box as its typed answer
   ([In the chat](#in-the-chat)); nothing is steerable, so "Send now" is
   not offered.
@@ -1545,8 +1752,9 @@ from the app, which settles the run. A send whose commit fails wrote
 nothing; the chat gets the error row and a failed turn's end with no run.
 
 **A command that needs the provider's answer first is decided twice.**
-Rewind and edit-and-resend ask the provider to forget the question before
-the rows go, and the rows' fate depends on the answer. The decider returns
+A native rewind or edit-and-resend asks the provider to forget the question
+before the rows go, and the rows' fate depends on the answer (a fresh one
+asks nothing and commits at once). The decider returns
 `Decision::Ask`; the consumer holds the chat (a message sent meanwhile
 waits its turn, so it cannot be among the rows the rewind takes; the hold
 is the parked command itself), performs
@@ -1689,8 +1897,15 @@ is stored, so it cannot end a turn twice. Settlement:
 6. For a completed run that is `incomplete` with no error row, writes one
    `delivery_notice` row: "The agent finished, but its answer did not reach
    Oculus." (no answer) or "Some earlier reply text did not reach Oculus.
-   This reply may be incomplete." (a gap). A stop or failure already has its
-   row, so it gets none.
+   This reply may be incomplete." (a gap). A run with no answer whose
+   request was declined says that instead: "The agent stopped after Oculus
+   refused a write to a protected folder." when Rust declined a protected
+   path unseen, else "The agent stopped after its request was declined."
+   An unseen decline has no request row, so the bridge or the consumer
+   reports it as `RequestDeclined` and the open run carries the reason
+   (`RunScope::declined`) to `settle`; a student's decline is read from the
+   run's resolved request. A stop or failure already has its row, so it
+   gets none.
 
 The consumer then emits `DeliveryNotice` (with its row) and `RunSettled`
 (answer id, work ids, delivery, the run's status and its stored
@@ -1752,7 +1967,10 @@ the thread's `revision`, which is what a reload compares
 projection of the rows and the thread's runs. A run's contiguous rows become,
 in order: its question; one fold (`RunWorkGroup.tsx`) holding every earlier
 reply, reasoning and tool row; one `artifacts` row per folded reply that may
-hold a widget fence; then its answer and its outcome rows (delivery notice,
+hold a widget fence; a `render` tile for its latest render of a Studio
+video, and the thread's video card if this is the last run that worked on
+it ([A Studio thread carries its video](#a-studio-thread-carries-its-video));
+then its answer and its outcome rows (delivery notice,
 stop, error, refusal, compaction) in their stored order. The answer is the
 run's `answer_item_id`, so a reply startup recovery left without a role
 still folds. A run with no work (a plain reply) has no fold. The answer row
@@ -1760,11 +1978,16 @@ carries its run's question (`asked`), which Retry sends again.
 
 | Run | Fold | Answer |
 | --- | --- | --- |
-| Working (the thread's last run, live) | "Working for 8s", steady, open; a running step stays unbundled; the tail's "Working for" defers to it | the latest committed reply, without Copy or Retry; none while text streams |
+| Working (the thread's last run, live) | "Working for 8s", steady, open; a running step stays unbundled; the tail's "Working for" defers to it | the latest committed reply while it is the newest thing the run did, without Copy or Retry; none once a tool, reasoning or streaming text follows it, when it folds as narration |
 | Completed | "Worked for 23s", closed | Copy and Retry |
 | Stopped | "You stopped after 23s", open | headed "Partial response", then the divider "Run interrupted · Stopped by you" |
 | Failed | "Failed after 23s", open | "Partial response", then the error or sign-in card |
 | Ended with no stored interval | "Work details" | as its status says |
+
+An answer's row of time, model, Copy and Retry is always shown; a
+question's actions appear on hover. Clicking a fold's header eases its rows
+open or shut (`useFoldMotion.ts`: height, a fade and a 4px drop, about
+200 ms); a find opens a fold at once.
 
 A run the student steered splits its work at each steer
 ([Steering from the composer](#steering-from-the-composer)): native steers
@@ -1785,20 +2008,19 @@ started at the question's envelope), never a sum of tool or thought times.
 The working clock is its own component, so the second hand re-renders one
 line. A student's open or close of a fold is kept per thread and run in
 `stores/chat/runFolds.ts`, so it survives the row leaving the window and the
-run settling, and a rewind forgets the thread's choices. The header carries a
-full-width hairline under it, open or closed; the fold's rows sit flush
-beneath it as one list. Inside an open fold, two or more tool or reasoning
+run settling, and a rewind forgets the thread's choices. The header has no
+rule under it; the fold's rows sit flush beneath it as one list. Inside an open fold, two or more tool or reasoning
 rows in a row fold into one bundle, drawn at full strength (a bundle outside
 a fold fades until hovered).
 
-**Widget fences never fold.** A folded reply that may hold an `openui` or
-`widget` fence (`mayHoldWidget`, a superset test, so uncertainty shows rather
+**Widget and `ui` fences never fold.** A folded reply that may hold an `openui`,
+`widget` or `ui` fence (`mayHoldWidget`, a superset test, so uncertainty shows rather
 than hides) gets an `ArtifactRow` after the fold: the same reply through the
 same markdown pipeline with `remarkFenceSplit("artifacts")` after
-`remarkWidgets`, which keeps only the numbered fences. Inside the fold the
+`remarkWidgets` and `remarkUi`, which keeps only those fences. Inside the fold the
 reply renders with `remarkFenceSplit("prose")`, each fence replaced by
-"Card shown below" / "Widget shown below". Both parse the whole reply, so a
-fence keeps its original index and `WidgetRow` keeps the originating row:
+"Card shown below" / "Widget shown below" / "Visual shown below". Both parse the whole reply, so `openui` and `widget`
+fences keep their original index and `WidgetRow` keeps the originating row:
 `widgetKey`, the proposal id (`row.block`) and Undo are those the unfolded
 reply had, and the card mounts once whether the fold is open or not. Nothing
 is reserialised or evaluated to split; an invalid fence falls back to its
@@ -1892,7 +2114,7 @@ next send resumes the thread by session id under a new generation.
 | Reason | Who releases | A turn the session left open |
 | --- | --- | --- |
 | `Stopped` | `Harness::force_stop`, for a turn whose CLI ignored Stop: the chat's own session, and on Codex and opencode every session of the server that is then killed | interrupted, and the thread's queue held |
-| `Replaced` | `ensure`, when the send needs another session ([`decide_transition`](#changing-provider-mid-chat)): a different reasoning level, a different model on Claude or Antigravity, or another provider; an Antigravity rule allowed or revoked | interrupted |
+| `Replaced` | `ensure`, when the send needs another session ([`decide_transition`](#changing-provider-mid-chat)): a different reasoning level, a different model or permission mode on Claude, or another provider | interrupted |
 | `Exited` | `ensure`, finding the session dead | failed |
 | `Deleted` | the `DeleteThread` command's `Release` effect, after its commit; the consumer has already stopped hearing the session (`RunScope::silence`), so nothing it still says writes a row | forgotten with the thread's rows |
 | `Quit` | `Harness::shutdown` | left for the next startup's repair |
@@ -1938,19 +2160,27 @@ CLI is told no, and the request is never shown, when:
 - it names a protected path, or a folder that holds the library or a
   subject's `Course/`, since a grant there reaches every protected folder
   inside (`requests/policy.rs` against `protected.rs`; relative paths are
-  read against `agents/`). A path in a subject's own files is not protected:
-  where a CLI's sandbox could not grant it (a new top-level file under
-  Codex), the student is asked. A
+  read against `agents/`). A
   shell command cannot be
   checked this way, so its payload says it runs outside the sandbox; the
   name denies and `OCULUS_AGENT` keep refusing inside an approved command;
 - its session has ended (the event arrives stale), or it cannot be saved.
 
+The CLI is told yes, and the request is never shown or saved, in every mode,
+when it is a file change, or a grant of file access with no network in it,
+whose every path an agent writes by design, on its real path
+(`policy::agent_writes`: the chat's folder, Studio or the own zone, which
+Antigravity's policy uses too; `policy::own_grant`; Codex's `grantRoot` is
+one of its paths): those are the agent's to write, and a folder made at the
+top since the thread started is in the own zone.
+
 **An answer is a command.** `Respond { request_id, option_id, feedback, answers }`
 (`harness_respond`) is decided against the saved request: refused when it
 is not this chat's, was already answered, has ended (with its reason), its
 route is gone ("The agent that asked has gone …"), the option is not one it
-offers, or it carries feedback (no bridge takes one yet). The commit's
+offers, or it carries feedback (no bridge takes one yet). While the run is
+being stopped an approval takes only its decline; an allowing option is
+refused ("This turn is being stopped …"). The commit's
 conditional `UPDATE … WHERE status = 'pending'` is the claim, so of two
 panes clicking, one lands and the other is refused; the same command id
 again returns the first result. The commit sets `delivery = 'sending'`;
@@ -1983,29 +2213,29 @@ An ended request's `responder` is `not_resumable` and its answer is
 refused. An answer still `sending` when its session ends becomes
 `uncertain`.
 
-**How a chat asks** is `harness_threads.permission_mode`: `ask` (the
-default), `quiet` ("Don't ask": declined without a prompt, as one-off jobs
-always are) or `auto` (the CLI's own reviewer decides and the student is
-never asked; a bridge with no reviewer, `auto_review` false, asks as `ask`).
-`SetPermissionMode` (`harness_set_permission_mode`) stores it at once and
-tells `PermissionMode`; it is refused while a request waits ("Answer the
-waiting request before changing how this chat asks."). The consumer reads
-the saved mode as each request arrives, so a change mid-turn decides the
-turn's next approval: under `quiet` it is declined unseen, under `ask` or
-`auto` it is shown. Auto's reviewer is a launch setting (Codex's on each
-`turn/start`, Claude's at spawn), so a switch to or from `auto` takes effect
-from the next turn's start, and on Claude, whose mode is fixed at spawn, by
-restarting the session for it. The start step
+**How a chat asks** is saved in `harness_threads.permission_mode`. Ask
+(`ask`, the default) shows approvals. Don't ask (`quiet`) declines them
+unseen, as one-off jobs do. Auto (`auto`) uses Codex's approvals reviewer,
+Claude's classifier or [Antigravity's native Auto](#antigravity-asks-over-acp)
+when the sign-in offers it and the folder guard is on. opencode has no reviewer or approval callbacks,
+so blocked actions are declined in every mode.
+
+`SetPermissionMode` (`harness_set_permission_mode`) stores the choice and
+tells `PermissionMode`. A waiting request must be answered first. For
+requests that reach the consumer, the saved mode takes effect immediately.
+It declines approvals unseen under `quiet` and shows eligible requests
+under `ask` and `auto`. The provider takes a mode change on the next turn.
+Codex reads it on `turn/start`, Antigravity before `session/prompt`, and
+Claude at spawn, so changing Claude's mode restarts its session. The start step
 reads it off the row (`SendOptions::permission_mode`), as does a rewind
 that respawns the session, and it is part of
 the session's reuse key ([`decide_transition`](#changing-provider-mid-chat)).
 A new chat starts under the mode its composer showed before it existed
 (`useNewChatMode` in `app/src/stores/chat/`, the session's, like its model
-pick): `useThreadActions`' and Studio's New video's creating sends carry it
+pick): `useThreadActions`' creating sends carry it
 as `SendOptions::start_mode`, which `create` in `core/commit.rs` writes to
 the row in the transaction that makes the thread, so the first run reads it
-as every later one does. A bridge whose `approvals` flag is false declines approvals, whatever
-the mode. `questions` separately gates question support.
+as every later one does. The separate `questions` flag controls question support.
 
 `harness_load` returns the thread's requests (`requests`), and the webview
 keeps them per thread (`requests` in `harnessStore`), replaced by each
@@ -2076,57 +2306,118 @@ What the student sees is decided in `app/src/lib/harness/requests.ts`,
 `components/harness/timeline/request/` and the composer's pieces.
 
 - **The row** (`RequestRow`, the `request` item) reads its request from the
-  store. While it waits it is a card: "Codex wants to run a command" (or
-  to change files, more access, the network; a child agent's request names
-  it, "Codex's subagent child_probe …"), then per action the whole command
-  with its folder, each file with its kind and diff (`DiffBlock`, Show more
-  past 240px), one line per access asked for, or what a tool call will do
-  with its arguments (`FoldBlock`, the same fold), the agent's reason, and
-  "Runs outside the sandbox" only where the payload's `outsideSandbox` is
-  true. Settled, it is one work-row line: Approved, Always allowed,
-  Declined, Expired or Cancelled with what was asked, and under it Rust's
-  reason, an option's scope, "Sending your answer…" or the delivery
-  uncertain warning; opened, the whole request. It is not work, so
-  `buildRows` keeps it outside the run's fold, and the oldest waiting one's
-  row is always inside the mounted window (`useRowWindow`'s `keep`).
-- **The answer** is given beside the composer (`RequestBar`, in `Composer`
-  and the lecture dock's box): what is asked in one line, "1 of 2" when
-  more wait, Decline and Approve, and an option that reaches past the call
-  (Codex's "Always allow this exact command") under More with its scope.
-  It answers the oldest waiting request; a click sends one
-  `harnessRespond` and the bar is inert until it returns. A refusal is
-  Rust's sentence under the bar. A delivery that failed comes back pending
-  with "Your answer did not reach Codex. Answer again." on its row.
-- **A question** is answered in a panel on top of the composer
-  (`QuestionPanel`, in `Composer` and the lecture dock's box), driven by
-  `useQuestionComposer`. It takes the oldest waiting question request and
-  shows one question at a time: its header, "1/2" when there are more, the
-  text, and radio rows (single choice) or checkbox rows (multiple) with each
-  option's description and a key cap. Digits 1–9 pick, except while focus is
-  in an input, a textarea or an editable box, and only in the focused pane
-  of the tab in front with focus on nothing or inside the panel, so split
-  panes never both take a digit; a single choice moves to the
-  next question after 200 ms. The typed answer is the composer itself: while
-  a question waits the box is a separate editor for that question's text
-  (`QuestionEditor`), with "Type your answer", or only "Choose an option
-  above" when the question takes no typed answer. Enter and the send arrow
+  store. While it waits it is one work-row line (`WaitingRow`): a steady
+  amber dot, "Waiting for you" and what is asked (a command as code),
+  closed until opened. Opened, it says who asks ("Codex wants to run a
+  command", or to change files, more access, the network; a child agent's
+  request names it, "Codex's subagent child_probe …"), then per action the
+  whole command with its folder, each file with its kind and diff
+  (`DiffBlock`, Show more past 240px), one line per access asked for, or
+  what a tool call will do with its arguments (`FoldBlock`, the same
+  fold), the agent's reason, and "Runs outside the sandbox" only where the
+  payload's `outsideSandbox` is true. A note that warns ("Your answer did
+  not reach Codex. Answer again.") shows under the line without opening.
+  Settled, it is one work-row line: Approved, Always allowed, Declined,
+  Expired or Cancelled with what was asked, and under it Rust's reason, an
+  option's scope, "Sending your answer…" or the delivery uncertain
+  warning; opened, the whole request. It is not work, so `buildRows` keeps
+  it outside the run's fold, and the oldest waiting one's row is always
+  inside the mounted window (`useRowWindow`'s `keep`).
+- **The tool row a waiting approval holds** (its `ref_id` is the
+  approval's `payload.tool`, `toolAwaitsApproval`) has not started: no
+  spinner, and a command's verb is "Wants to run" (`awaitedToolVerb`)
+  rather than "Running". Each row reads that through a store selector that
+  returns a boolean, so an unrelated request never redraws it.
+- **The answer** is given in a tray on top of the composer, inside the
+  same rounded border (`ComposerFrame`, in `Composer`, its compact bar and
+  the lecture dock's box; `RequestTray` over `useRequestTray`). It answers
+  the oldest waiting approval: the agent's mark, the title, risk chips,
+  and "1 of 3" with a dot per request when more wait, two card edges
+  peeking above the frame; then the whole ask (`TrayBody`): the command
+  after a `$` with "in" its folder, each file with its kind and "+3 −1"
+  over its diff (three files, then "n more files"), the access lines, the
+  tool call and the agent's reason (the chips say what reaches the network
+  or leaves the sandbox). A
+  command, a diff or a tool's arguments past 140px is clipped with a faded
+  edge and never opens in the tray: "Show all in the conversation"
+  (`useRequestReveal`) opens the request's row and scrolls it into view.
+  Below, each session grant (Codex's "Always allow this exact command") is
+  a quiet button with its scope in its tooltip (past two, under More),
+  then Deny and Allow. A click sends one `harnessRespond` and the tray is
+  inert until it returns; a refusal is Rust's sentence inside it. A
+  delivery that failed comes back pending, with the row's warning. An
+  approval outranks a question here as in the sidebar: while one waits the
+  question's tray waits behind it.
+- **The tray's tone** (`requestRisk`, a display hint that decides nothing)
+  is `danger` for a command with a destructive word anywhere on its line
+  (after `;`, `&&`, `||`, `|` or at the start, Codex's shell wrapper read
+  through): `rm` "Deletes files", `sudo` "Runs as admin", `curl` or `wget`
+  with `sh`, `bash` or `zsh` "Runs a downloaded script", a forced `git
+  push`, `git reset --hard` or `git clean` "Discards git work", `dd`,
+  `mkfs` or `diskutil erase…` "Writes to a disk", `chmod -R` or `chown -R`
+  "Changes permissions", `kill`, `pkill` or `killall` "Stops processes"; and
+  for anything outside the sandbox that reaches the network. It is `safe`,
+  one green "Read-only" chip, only for a single command from a short
+  read-only list (`which`, `ls`, `cat`, `grep`, `rg`, …) inside the
+  sandbox, with no network and no chaining, redirect or substitution
+  character on the line, or for a tool call that only reads. Anything else
+  is `caution`, with an amber chip per fact: Writes (or Deletes), Network,
+  Outside sandbox, More access; a plain command gets none. A danger tray is
+  washed red.
+- **The tray's keys**: Allow shows ↵ and Deny shows esc; on a danger
+  request ↵ moves to Deny, the filled button, and Allow is an outline in
+  red with no key. Enter takes that default and Escape denies
+  (`trayKeyAction`) only on a plain keypress (no modifier, not held, not
+  composing, not already taken) once the request has been on screen for
+  400ms, with focus in the composer's own editor while it is empty and its
+  `@`/`/` menu shut, or on nothing in particular or the tray, in the
+  focused pane of the tab in front; Enter on a focused button presses that
+  button. With text in the box Enter sends as before, and the menu's
+  Escape only closes the menu.
+- **A question** is answered in a tray in the same frame (`QuestionPanel`,
+  driven by `useQuestionComposer`). It takes the oldest waiting question
+  request and shows one question at a time. Its header is the agent's mark
+  and a step pill per question by its header ("Question 2" without one):
+  the current one brand-tinted, earlier ones checked, each a button back
+  to it, later ones muted; one question shows its header as plain text.
+  Skip, at the right ("Dismiss this question without answering"),
+  dismisses the request when it has one question, and otherwise marks that
+  question dismissed and moves on; every question dismissed is the request
+  dismissed. Then the text, and each option as a card: a key chip with its
+  digit, the label, a "Recommended" badge where the agent's label ends in
+  "(Recommended)" (`splitRecommended`; the raw label is what is sent), the
+  description, and once picked a brand border, the chip filled and a
+  check; radios for a single choice, checkboxes for several, with "n
+  selected" by the button. Where the question takes a typed answer, a
+  dashed "Something else… type it below" card comes last, with the next
+  digit, and focuses the box; it shows as picked while the box holds text.
+  Digits 1–9 pick, except while focus is in an input, a textarea or an
+  editable box, and only in the focused pane of the tab in front with
+  focus on nothing or inside the tray, so split panes never both take a
+  digit; a single choice moves to the next question after 200 ms. The
+  typed answer is the composer itself: while a question waits the box is a
+  separate editor for that question's text (`QuestionEditor`), with "Or
+  write your own answer" beside options, "Type your answer" without them,
+  or only "Choose an option above" when the question takes no typed
+  answer. Enter, the tray's button (with its ↵ cap) and the send arrow
   answer (Next, then Send answer or Send answers); they never send a
   message, and the message draft, its attachments and the stash wait
   underneath. On a single choice a typed answer replaces the pick, and a
   pick made after typing moves the typed text to the message draft, said in
-  a muted line. "Dismiss question without answering" dismisses the request
-  when it has one question, and otherwise marks that question dismissed and
-  moves on; every question dismissed is the request dismissed. Back returns
-  to an earlier question. The whole request goes in one `harnessRespond`;
-  Rust's refusal is a red line inside the panel. A question whose session is
-  gone (`responder: "message"`) reads "Answer in a new message" on its last
-  button. Drafts are `harnessStore.questionDrafts`, so a chat switch or a
-  reload reopens at the first unanswered question.
-- **A question's row** (`QuestionRow`) waits as a card naming who asks
-  ("Codex asks 2 questions") with each question's header, text and options,
-  and, on a lost session, that the answer goes as a new message. Answered,
-  it stays open: each question, muted, over its answer, or "Dismissed".
-  A whole dismissal, an expiry or a cancellation is one line with the first
+  a muted line. Back returns to the question before. The whole request
+  goes in one `harnessRespond`; Rust's refusal is a red line inside the
+  tray. A question whose session is gone (`responder: "message"`) reads
+  "Answer in a new message" on its last button. Drafts are
+  `harnessStore.questionDrafts`, so a chat switch or a reload reopens at
+  the first unanswered question.
+- **A question's row** (`QuestionRow`) waits as one line like an
+  approval's, with a brand dot: "Waiting for your answer" and the question
+  (or "2 questions"), opening to who asks ("Codex asks 2 questions") and
+  each question's header, text and options, and, on a lost session, that
+  the answer goes as a new message. Answered, it is "You answered Codex"
+  over a two-column list: each question's header (or its text) muted, its
+  answers as chips without "(Recommended)", or "Skipped". A whole
+  dismissal, an expiry or a cancellation is one line with the first
   question, opening to all of them. Like an approval's, it is kept out of
   the run's fold and its waiting row stays mounted.
 - **While a request waits** the run's fold and the live tail read "Waiting
@@ -2134,19 +2425,23 @@ What the student sees is decided in `app/src/lib/harness/requests.ts`,
   they would say "Working for 8s" (`runWaitingOn`, an approval first); the
   announcer says "Needs approval" or "Needs your input" and the sidebar
   shows Approval or Question. While only an approval waits the box stays
-  usable. Where a send would steer, it declines the request and steers
-  with the words ([Steering from the composer](#steering-from-the-composer)); elsewhere it
+  usable, and its empty Enter and Escape answer the tray (above). Where a
+  send of typed words would steer, it declines the request and steers
+  with them, the box saying "Or tell Codex what to do instead"
+  ([Steering from the composer](#steering-from-the-composer)); elsewhere it
   queues behind the request. `harnessRespond` carries no feedback: Rust
   refuses it.
 - **The mode control** (`PermissionModeControl`, after the model picker;
   its state is `usePermissionMode`, which the compact composer's settings
   menu shares) is an icon-only button showing the chat's mode
   (its name in the tooltip) and opens a "Permission mode" menu of Ask, Auto
-  and Don't ask, each with a one-line description. Where the bridge has no
-  reviewer (`autoReview` false) Auto says it asks as Ask; on Claude,
-  "Classifier decides"; where it has no `approvals` a warning icon in the
-  menu's header says, in its tooltip, that the agent cannot ask yet. A pick
-  is saved with
+  and Don't ask, each with a one-line description. Auto reads “The agent's
+  reviewer decides” for Codex, “Classifier decides” for Claude, “Antigravity's
+  own Auto decides” for Antigravity and “opencode has no reviewer” for
+  opencode. In every mode the header's warning tooltip for Antigravity says
+  “In Auto, Antigravity approves its own edits and commands. Oculus cannot
+  keep it out of Course folders or the database there.” For opencode the
+  tooltip explains that blocked actions are declined in every mode. A pick is saved with
   `harnessSetPermissionMode`; Rust's refusal (a request waiting) shows at
   the top of the open menu. In a composer with no thread yet it shows, and
   a pick sets, the mode the new chat starts with (`useNewChatMode`, above).
@@ -2154,11 +2449,12 @@ What the student sees is decided in `app/src/lib/harness/requests.ts`,
   approved" or "Reviewer denied" (Codex), "Approved by Claude's classifier"
   or "Refused by Claude's classifier" quietly at its right, and opened, the
   risk and the rationale, with "you were not asked (Auto)". A Claude call a
-  deny rule refused (a protected path, `sqlite3`), in any mode, says "Refused
-  by a rule", and opened, that Oculus keeps agents out of it in every mode.
+  deny rule refused (a protected path, `sqlite3`), or an Antigravity write
+  to a protected path that failed, in any mode, says "Refused by a rule",
+  and opened, that the rule applies in every permission mode.
   None of these ever becomes a request.
 - A reload reads the requests with the rows, so a live request comes back
-  as a waiting row the bar answers, and one the restart ended as Expired
+  as a waiting row the tray answers, and one the restart ended as Expired
   with "The app was closed."
 - **A Claude request** reads "Claude Code wants to run a command" (or to
   change a file, to reach the network). A command shows no folder: the
@@ -2169,7 +2465,7 @@ What the student sees is decided in `app/src/lib/harness/requests.ts`,
   arguments as JSON; its title is "wants to read outside its folders", "to
   fetch a web page", "to search the web", or "to use github". A subagent's
   request names it by its type, "Claude Code's subagent wire-probe …". Only
-  Approve and Decline: nothing under More.
+  Deny and Allow: no session grant.
 - A `permission` row is a refusal from Antigravity's old print mode, kept
   as history (`PermissionCard`, with nothing to allow); Antigravity asks
   through requests now ([below](#antigravity-asks-over-acp)).
@@ -2261,9 +2557,11 @@ a change restarts the session at the next send.
   the reason, `outsideSandbox` only when it sets `dangerouslyDisableSandbox`);
   a file tool (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) writing outside
   the allowed folders, as a file change judged by the file it writes: its
-  `paths` are the file and the prompt's `blocked_path`. The folder the CLI's
-  `addDirectories` suggestion names is never granted, so it is not checked,
-  and an unprotected file at the library's root is asked; and
+  `paths` are the file and the prompt's `blocked_path` (the real file, when
+  the path runs through a symlink). The folder the CLI's
+  `addDirectories` suggestion names is never granted, so it is not checked;
+  a file in the own zone, at the library's top or in a folder made there
+  mid-chat, is allowed unseen, and one outside the library is asked; and
   `SandboxNetworkAccess`, a new host for a sandboxed command (payload
   `host`; its call id is not the command's). Any other tool is a `tool`
   request with the tool's `name` and a `kind`: `read` (`Read`, `Glob`,
@@ -2282,7 +2580,7 @@ a change restarts the session at the next send.
 - **What reaches a prompt.** No rule in the launch refuses a read, a web
   call or an MCP tool first: the deny rules are `Edit(…)` for the protected
   paths and `Bash(sqlite3:*)`. Reads inside `agents/` and the library
-  (`--add-dir`) never prompt; the rest come to Rust in Ask and Don't ask
+  (the `Read` allow) never prompt; the rest come to Rust in Ask and Don't ask
   (which declines them unseen), and in Auto only what the classifier leaves.
   A chat does not pass `--strict-mcp-config`, so the student's own MCP
   servers load and their calls come as requests; a one-off turn has no
@@ -2308,12 +2606,14 @@ a change restarts the session at the next send.
 
 ### Antigravity asks over ACP
 
-Antigravity runs as `agy acp --sandbox --add-dir <library>`, one process
+Antigravity runs as `agy acp --add-dir <library>` inside the
+[folder guard](#the-folder-guard) on macOS, and as
+`agy acp --sandbox --add-dir <library>` where there is no guard, one process
 per chat, speaking the Agent Client Protocol (JSON-RPC 2.0 on stdio).
 `initialize` must name `agy` 1.5.9 or newer (`acp::MIN_VERSION`), the one
 the bridge was recorded against; an older one fails the spawn with how to
-update it. Recorded on `agy` 1.5.9 (`fixtures/harness/antigravity-acp-*`, from
-the stage 5 probe; replayed by `testkit/agy_requests.rs`).
+update it. `testkit/agy_requests.rs` replays the 1.5.9 default-mode and
+1.5.14 Auto recordings in `fixtures/harness/antigravity-acp-*`.
 `providers/antigravity/acp/`: `client.rs` (requests and replies by id),
 `session.rs`, `updates.rs` (the timeline), `policy.rs` and `route.rs`.
 
@@ -2328,13 +2628,29 @@ the stage 5 probe; replayed by `testkit/agy_requests.rs`).
   level and mode, so `configure` follows every new session and every
   load: `session/set_model` with the slug (`gemini-3.8-flash-low`, as
   `models::model_slug` folds a level in), `session/set_config_option
-  thought_level` when only a level is set, and `session/set_mode default`.
-  `agy acp` takes no `--model` or `--effort`.
+  thought_level` when only a level is set, then `session/set_mode`.
+  Both session replies report `modes.currentModeId` and
+  `modes.availableModes`. Oculus selects `auto` for a chat saved in Auto
+  only if the session is guarded and the reply lists that id. Otherwise it
+  selects `default`, including for Ask, Don't ask and every one-off turn.
+  With no `modes` field there are no known ids. If Auto is unavailable,
+  Oculus logs and shows one note per session: “Antigravity's Auto is not
+  available on this sign-in, so it asks.”, or without the guard
+  “Antigravity's Auto needs Oculus's folder guard, which is not available
+  here, so it asks.”
+  A live mode change sends `session/set_mode` before the next prompt only
+  if the effective mode id changes. `agy acp` takes no `--model` or `--effort`.
   If the saved `session/load` fails before any prompt, the start step gives
   up that binding, starts `session/new`, and sends the same budgeted full
   transcript handoff a provider switch sends, with the student's message.
   Earlier runs retain their old binding; this run and later sends use the
-  new session id. A timeline note says Antigravity started a new session.
+  new session id. A timeline note says the provider started a new session.
+  The recovery is the send's, not Antigravity's (`SendError::ResumeFailed`
+  in `app/send.rs`): any provider that reports a saved session it cannot
+  load gets it, once per send. opencode reports one when it has no such
+  session for the folder (`AttachError::Missing` in
+  `providers/opencode/session.rs`: a 404, or an answer that is not that
+  session); any other failure to attach fails the send.
   Stop/delete wins over recovery, setup failures fail the send, and a prompt
   write with uncertain delivery is never retried.
 - **A turn** is one `session/prompt`; its reply ends it (`end_turn`,
@@ -2381,23 +2697,74 @@ in every approval mode. Multi, typed, dismiss and Stop wire cases are derived,
 not live recordings; the recorded single-choice exchange establishes native
 accept and continuation.
 
-**Rust's answer is the only gate.** In mode `default` every write and
-every command sends `session/request_permission` first, and under ACP
-`agy` neither skips nor blocks one for a rule in the student's global
-settings (stage 5 probe, rules-canonical): what Rust allows runs. So the
-policy (`policy.rs`, `judge`) answers before anyone is asked:
+**In Ask and Don't ask, Rust's answer is the only gate for approvals.**
+In ACP mode `default` every write and command sends
+`session/request_permission`. The student's global agy rules do not
+decide these requests.
+
+**In native Auto, agy approves edits and commands itself.** The workspace
+includes the entire library through `--add-dir`, and on agy 1.5.16 a
+file-tool write outside it (the home folder, `/private/tmp`) runs without a
+request too (1.5.14 asked first, which is what the recording holds). Rust
+sees only what agy chooses to forward, so the protected paths are held by
+the folder guard instead. The guard does not cover the database, which the
+`oculus` CLI agy runs must write, or files outside the library: in an
+Antigravity Auto chat those are agy's own judgement. The probe recordings
+are in `data/plans/chat/chat-experience/assets/probes-2026-11-22-agy-auto/`.
+
+#### The folder guard
+
+`acp/guard.rs` starts every agy ACP process, one-off turns included, as
+`/usr/bin/sandbox-exec -p <profile> agy acp --add-dir <library>`. The
+profile allows everything and denies `file-write*` on the paths
+`protected.rs` lists, as anchored regexes over the library's real path:
+the `library_dirs`, each subject's `Course/` and `.oculus/` (any subject,
+so one synced mid-chat is covered), the subjects folder and any entry
+directly in it (a subject cannot be created, deleted or renamed), the root
+state folder's files by pattern, the app-owned folders in `agents/`, every
+other dot-name at the top but `.assets/` and `.keyd.sock` (a `require-not`
+pair, as Seatbelt has no lookahead) and the old state folders' names. Never
+the state folder itself, `oculus.db*`, keyd's socket, `studio/` or an own-zone file. Seatbelt has no
+case flag, so each letter is a class (`[Cc][Oo]…`). A second rule denies
+unlinking `agents/`, the state folder, the library and its ancestors, which the regexes are
+anchored to. agy and everything it starts inherit the profile: its file
+tool, a redirect, `rm`, `mv` and a script it runs all get "Operation not
+permitted" (measured 2026-11-25 on agy 1.5.16, macOS 26.3).
+
+- **Where it exists.** macOS, when a probe shows `sandbox-exec` can start a
+  write restriction (`guard::available`, cached; it cannot when Oculus
+  itself runs inside a sandbox). Elsewhere the session is unguarded: it
+  launches with agy's `--sandbox`, never selects `auto`, and
+  `auto_review` is false off macOS, so the mode menu says Auto asks.
+- **agy's own terminal sandbox cannot nest.** It is `sandbox-exec` too, and
+  macOS refuses a second one (`sandbox_apply: Operation not permitted`,
+  exit 71), so a guarded launch omits `--sandbox`. In `auto` agy sandboxes
+  commands regardless and retries with `BypassSandbox`; the guarded brief
+  (`ANTIGRAVITY_GUARD.template.md`, appended to the session's brief) tells
+  it to pass `BypassSandbox: true` from the first call, and that a refusal
+  on a protected path is final.
+- **A refused write reads as one.** A failed write tool naming a protected
+  path becomes `ToolReviewed` with source `rule` (`updates.rs`, which keeps
+  each call's paths across updates and its permission request), whether
+  Rust declined agy's request or macOS refused the write. agy ends the
+  turn silently after a decline, so the run's notice says why
+  ([settlement](#one-answer-per-run)).
+
+In every mode, `acp/policy.rs` applies `judge` to each request agy sends.
 
 | Request | Answer |
 | --- | --- |
 | a write (ACP kind `edit`, `delete`, `move`, or a writing tool) naming a protected path (`requests/policy.rs` over `protected.rs`), a folder that holds the library, or the database (`oculus.db*` at the library root) | Deny, unseen |
 | a write that names no path | Deny, unseen: it cannot be checked |
-| a write whose every path (its `locations`, which agy resolves through symlinks, its diffs' and its input's) is under `agents/` or `studio/`; a relative path is read from both the library root and `agents/`, and both readings must pass | Allow, unseen |
+| a write whose every path (its `locations`, which agy resolves through symlinks, its diffs' and its input's) is under `agents/`, `studio/` or in the own zone, in a subject or at the top (a folder made there mid-chat included), on its real path; a relative path is read from both the library root and `agents/`, and both readings must pass | Allow, unseen |
 | a plain `oculus …` (including `BypassSandbox`), or `ls …` inside the sandbox; neither may contain `;`, `&`, `|`, redirects, substitution or escapes | Allow, unseen |
 | any other write, command, read, fetch or tool | a request: `file_change` with the diffs, `command` (with `outsideSandbox` when it sets `BypassSandbox`), or `tool` (`read`, `fetch`, `other`) |
 
 A request then goes where every bridge's does: the consumer declines it
-unseen in Don't ask, with no turn open, or for a protected path; Auto asks
-as Ask (`auto_review` false: agy has no reviewer). A one-off turn asks
+unseen in Don't ask, with no turn open, or for a protected path. In Ask and
+Auto, the student sees the remaining requests: in native Auto, whatever agy
+still forwards (1.5.14 forwarded a write outside the workspace, 1.5.16 does
+not). A one-off turn asks
 nobody: what the policy does not allow is refused. Options are Approve
 once (`allow_once`) and Decline (`reject_once`), the only two agy offers;
 there are no session grants. The answer is `{outcome: selected, optionId}`
@@ -2409,15 +2776,16 @@ replace; a refused write is `failed` and the turn's end then cancels it.
 A request agy makes of a client service (`fs/*`, `terminal/*`, anything
 else) is refused with `-32601`.
 
-**agy's terminal sandbox** (`--sandbox`) runs a command from the library
-root, not the session's `cwd`, and refuses its writes there (EPERM; measured
-2026-11-16 on 1.5.9, and it let a write to `/private/tmp` through). A
-command that fails on the sandbox is retried by the agent with
-`BypassSandbox`. Rust allows a plain `oculus …` retry unasked so it can
+**agy's terminal sandbox** (`--sandbox`, an unguarded session's) runs a
+command from the library root, not the session's `cwd`, and refuses its
+writes there (EPERM; measured 2026-11-16 on 1.5.9, and it let a write to
+`/private/tmp` through). A
+command that fails on the sandbox can be retried by the agent with
+`BypassSandbox`. When agy sends a permission request, Rust allows a plain `oculus …` retry unasked so it can
 write `oculus.db`. This matches Claude, whose sandbox permits database writes
 and whose rules allow `Bash(oculus:*)`: the CLI's `OCULUS_AGENT` guard protects
-the library on every bridge. `ls` remains sandbox-only; a bypassed `ls` or
-any command with shell syntax still asks.
+Oculus CLI operations on every bridge. For requests Rust receives, a bypassed
+`ls` or any command with shell syntax goes to the consumer.
 
 `agy acp` has no `--disable-slash-commands`. A message starting with one of
 agy's own slash commands, such as `/compact`, runs that command.
@@ -2442,24 +2810,24 @@ student wrote for their own terminal does not hold in a chat.
 Edit, Retry and Rewind truncate at a row (`harness::store::truncate`, announced as
 `Rewound`); Edit/Retry then send in the same commit (`harness_edit_resend`,
 the `EditResend` command), Rewind returns the
-words to the composer (`harness_rewind`). No branching; idle threads only; not
-offered where the `rewind` capability of the bridge that answered the
-question (its run's provider, `questionProvider`) is false (Antigravity),
-whichever agent the chat is on now. That provider rewinds first
-([Changing provider mid-chat](#changing-provider-mid-chat)), resuming an
-exited session without a turn:
+words to the composer (`harness_rewind`). These actions are available in idle
+chats once the capabilities of the provider that answered the question are
+known (its run's provider, `questionProvider`). A native rewind resumes an
+exited session if needed. A fresh-session rewind takes effect in the
+truncation commit and starts a session on the next send.
 
-| | Call | Names |
+| Provider | Rewind | Target |
 | --- | --- | --- |
 | Claude | `control_request` / `rewind_conversation` | the user message's uuid, plus the newest question's as `last_seen_user_message_uuid` (without it the CLI refuses past any later turn: `stale_target`) |
 | Codex | `thread/revert` | the turn to revert before |
 | opencode | `POST /session/{id}/revert` | the message to drop, inclusive; lands on the next prompt |
+| Antigravity | none: a fresh session (`agy acp` has no way back to an earlier message) | nothing is asked. The truncation commit clears the binding's saved id and ends its live session; the next send opens `session/new` with a `full` handoff of the kept rows, and `Rewound` says `context: true` |
 
 An edit may name the provider the composer shows (`harness_edit_resend`'s
 `provider`): the new run then starts there, with the handoff that provider
 is owed, in the same commit as the rewind.
 
-The id is stored on the question row as `anchor` (from `TurnAnchor`) when the
+For native rewinds, the id is stored on the question row as `anchor` (from `TurnAnchor`) when the
 turn goes out: Codex's `turn/start` reply, opencode's first user
 `message.updated`. Claude never echoes it, so `anchor_for` walks
 `~/.claude/projects/<slug>/<session>.jsonl` up from the first answer (slug =
@@ -2555,10 +2923,10 @@ from the thread's live session and the run's selection, in this order:
 | another provider's | `CreateWithHandoff` | the old session is released (`Replaced`) and the target's is spawned or resumed |
 | same provider, another reasoning level | `RestartAndResume` | released and resumed under the new level |
 | same provider, another model | `SwitchModelInSession` where `model_switch_in_session` is true: Codex's next `turn/start` and opencode's next prompt name it. Else `RestartAndResume` | |
-| same provider, another permission mode | `SwitchModeInSession` where `mode_switch_in_session` is true (Codex names it on its next `turn/start`) or the bridge has no `approvals` (it reads no mode, so the mode is only recorded). Else `RestartAndResume` (Claude, whose mode is fixed at spawn) | |
+| same provider, another permission mode | `SwitchModeInSession` where `mode_switch_in_session` is true (Codex names it on its next `turn/start`, Antigravity sets it before the next prompt) or the bridge has no `approvals` (it reads no mode, so the mode is only recorded). Else `RestartAndResume` (Claude, whose mode is fixed at spawn) | |
 | the same selection and mode | `Reuse` | |
 
-A rewind brings up the question's provider the same way, without regard to
+A native rewind brings up the question's provider the same way, without regard to
 model or level.
 
 **A session that has not seen the chat is handed it.** Each provider's
@@ -2630,37 +2998,51 @@ The student's new message:
   binding covers nothing again (`bindings::forget_unnamed`).
 - **A CLI command carries none.** A message starting with `/` must stay
   first in its prompt, so its handoff waits for the next message.
+- **Cards follow the session.** Card outcomes ride prompts ("Cards in this
+  thread"), never rows, so no block carries them. A card counts as told
+  only to the session of the run that told it
+  ([Proposal context](#proposal-context-is-read-at-dispatch-and-confirmation-lives-in-rust)),
+  so a session taking over is told the decided cards with its first
+  prompt, as many as the section's cap holds, and the rest with the next:
+  after a switch, a session given up, a session replaced without a handoff,
+  and the Antigravity load-failure restart, whose start step reads the
+  prompt again for its new binding.
 - **Views are told.** `Handoff { run_id, kind, status, from, omitted }`
   goes out when the run is written and again when it settles, and
   `harness_load` returns it on the run (`RunHandoff`, `handoffLabel` and
   `runSwitch` in `lib/harness/switching.ts`).
 
 **A rewind goes to the session that holds the question.** The question's
-own run names its binding (`bindings::holder`), so `Rewind` and `EditResend`
-ask that provider's session to forget it, by the question's anchor,
-whichever provider the chat is on now; `Harness::rewind` brings that
-provider's session up, ending another's. In the commit that removes the
-rows (`bindings::rewound`):
+own run names its binding (`bindings::holder`), whichever provider the chat
+is on now. For a native rewind, `Harness::rewind` brings up that provider's
+session and asks it to forget the question by its anchor. A fresh-session
+rewind needs neither a live session nor an anchor. In the commit that
+removes the rows (`bindings::rewound`):
 
-- **The holder keeps its session** and is marked as having seen only what
-  it had before that run: every earlier run, or, when the run's prompt
-  carried a handoff, what it had seen before the handoff, since the
-  provider's rewind takes the handoff back with the question. Its next run
-  is handed those runs again.
+- **A native holder keeps its session.** Its coverage goes back to the
+  run before the question, or to the coverage it had before the question's
+  handoff. Its next run is handed any missing runs again.
+- **A fresh holder gives up its session.** Its native id and coverage are
+  cleared and its live session is ended (`Effect::Forget`, detached on the
+  consumer before an edit's run can reuse it), so `Rewound` says
+  `context: true`. Its next prompt opens a new session with a `full`
+  handoff of the surviving rows, when any remain. A holder given up
+  earlier is cleared the same way, with nothing live to end.
 - **Every other binding that saw the question or anything after it holds
   context erased by the rewind.** Its native session is cleared and it
   covers nothing, so its next use starts fresh with a `full` handoff; a
   live session of that provider is ended (`Effect::Forget`).
 - **Handoff rows of the removed runs go with them** (`store::truncate`).
 
-Where the holder's session cannot be asked (no anchor, no session, or one
+Where a native holder's session cannot be asked (no anchor, no session, or one
 given up since), the rows go anyway and `Rewound { context: false }` says
 so, as in a one-provider chat.
 
 `switching.rs` in the testkit replays these through recorded bridges:
 Claude → Codex → Claude → Codex, the dropped middle, the send that cannot
 fit, the crash on either side of the start step, a message queued before a
-switch, and the refusals. Its rig lets every bridge take a handoff
+switch, the refusals, and an edit at an Antigravity question in a chat
+Claude started, resent on Antigravity or on Claude. Its rig lets every bridge take a handoff
 (`Harness::allow_handoff_everywhere`), which no production path can.
 
 ### In the composer and the timeline
@@ -2679,8 +3061,8 @@ The decisions are pure functions in `lib/harness/switching.ts`, tested in
   what it was sent with. When Rust refuses, the pick is dropped and its
   sentence is kept (`refused`) until the next pick or send.
 - **The picker offers every agent for the life of a chat.**
-  `useComposerSelection` gives the Chat page, the lecture dock and Studio's
-  thread column the same four things: the selection, the refusal, the agent
+  `useComposerSelection` gives the Chat page and the lecture dock the same
+  four things: the selection, the refusal, the agent
   a pending switch leaves (`pendingSwitch`), and which agents are locked
   (`useSwitchLock`, `switchLocked` against the thread's saved provider, as
   Rust checks it). A locked tab is dimmed and opens a note, "{agent} — start
@@ -2689,8 +3071,7 @@ The decisions are pure functions in `lib/harness/switching.ts`, tested in
   other agent. A pending switch says "Switches from {agent} with your next
   message." under the tabs, and the trigger's title ends "from your next
   message". A refusal shows in the open picker, or above the box once it is
-  closed; never a toast. Studio's thread column locks every other agent
-  (`LOCK_OTHERS`) and still saves model and level picks.
+  closed; never a toast.
 - **The reasoning dial reads the thread.** An open thread's level is its
   `effort`; a thread from before levels were stored reads the session's
   dial, which every level pick also sets.
@@ -2701,7 +3082,11 @@ The decisions are pure functions in `lib/harness/switching.ts`, tested in
   changed, the model, the level, "High reasoning → Max reasoning" when the
   level is all that changed), then "Context handoff" or "Context handoff
   pending" (`handoffLabel`) and how many earlier messages were left out,
-  in the danger tone when the handoff failed. A handoff with no switch (a
+  in the danger tone when the handoff failed. A switch of agent leads with
+  the handoff instead, then each side marked with its agent's logo
+  (`ProviderMark`) in place of the agent's name, which the logo carries on
+  hover: "⇆ Context handoff · [mark] Opus 5.5 · Medium → [mark] Gemini 4
+  Neon · High". A handoff with no switch (a
   session that started over) is the handoff alone. A level is compared only
   where both runs recorded one, so a chat's first run after levels were
   stored draws nothing.
@@ -2768,15 +3153,38 @@ provider-verified model (Meta's Muse Spark) fails once in the timeline.
 
 Chat, Studio and the lecture dock have a microphone beside Send. Recording
 replaces its toolbar with a live amplitude trace, elapsed time, Cancel and
-Finish. Finish stops the microphone, transcribes the clip through the same
-engine order and language as videos ([viewers.md](./viewers.md#dictation-transcribes-private-microphone-clips)),
-then runs the `dictationCleanup` job in a separate one-off session. The brief
-allows only hesitation and accidental repetition removal plus punctuation,
-capitalization, spacing and paragraph cleanup. It keeps the original wording,
-language, script, slang and mixed-language speech, with no translation,
-paraphrasing or grammar rewriting. Dictated requests remain text to preserve. The cleaned text appends to the existing draft; it
-never sends automatically. Settings → Jobs selects its model and fallbacks,
-defaulting to a small model.
+Finish. Starting a recording calls `dictation_warm`, which loads the local
+cleanup model while the student speaks when it is the one that will answer.
+Finish stops the microphone, transcribes the clip through the same engine
+order and language as videos
+([viewers.md](./viewers.md#dictation-transcribes-private-microphone-clips)),
+then `dictation_cleanup` rewrites the transcript as the message the speaker
+meant, by the model chosen in Settings → Transcription (Groq by default, or
+S1-mini by Superwhisper on this Mac), with the other answering when the
+fallback is on and the chosen one is not set up or fails; Off leaves the
+transcript as heard
+([viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)).
+It is not a chat job and has no row in Settings → Jobs. The cleaned text
+appends to the existing draft; it never sends automatically.
+
+When Groq transcribed or cleaned the dictation, a toast at the top centre of
+the window (`GroqUsageToast`, from `DictationFeedback`; built on `Toast`,
+[ui.md](./ui.md#one-colour-two-fonts-and-a-floating-card)) says in one
+pill-shaped line what Groq's answers left of its allowance: Groq's bolt
+(`GroqIcon`) in a round badge, "Groq left today", then a figure per role
+Groq reported (`usageRows`), a microphone before "1,999 transcriptions" and a
+sparkle before "1,996 cleanups", counts in `tabular-nums`. A model whose
+answer had no daily figure shows its tokens this minute, and then each
+figure names its own window. A figure under a tenth of its limit turns the
+warning colour, its icon and the badge with it, and adds ", resets in 3h 12m"
+when Groq gave a reset
+([viewers.md](./viewers.md#groqs-answers-say-how-much-allowance-is-left)).
+It shows only once the dictation has settled and closes after 6 s, which
+the ring around its × counts down (paused while hovered or focused), or
+sooner on Escape or the ×; the next dictation replaces it, and Use original
+transcript keeps it. Sending and switching drafts
+leave it be. It never appears after a dictation Groq took no part in
+(S1-mini, local Whisper, on-device speech, or Off).
 
 A read-only readiness check opens transcription setup when no engine is ready.
 The microphone is owned by one composer across split panes. Clips stop after
@@ -2789,9 +3197,10 @@ recording or conversion is pending; typing and attachments stay available.
 
 Failures keep the clip in memory for Retry transcription, or the successful
 transcript for Retry cleanup and Use original transcript. Dismiss releases
-both. An empty cleanup model chain surfaces the job's Settings hint and keeps
-the original transcript. No dictation creates a thread or timeline row.
-opencode uses the hidden, tool-denied `oculus-dictation` agent.
+both. When a cleanup fails, `dictation_cleanup_status` (read-only) says
+whether the chosen cleanup has anything set up; if not, the error also offers Open
+Transcription settings, the setup dialog whose button is then Retry cleanup. A cleanup that comes back empty (filler-only speech) shows the same
+choices. No dictation creates a thread or timeline row.
 
 ## Per-job models
 
@@ -2802,7 +3211,7 @@ which has no default anywhere. A stored Claude job
 selection resolves to its Windows default in memory without rewriting the
 stored setting; supported provider selections keep their saved model and level.
 
-Chaptering, the lecture end, thread naming, dictation cleanup, document
+Chaptering, the lecture end, thread naming, document
 suggestions, revision marking and widget questions each name an ordered list
 of models (agent, model and level) in a Settings → Jobs
 row using `ModelPicker`. The first runs; when its run fails for any reason —
@@ -2837,8 +3246,9 @@ expensive model. The registry is one `settings` value, `job_models`, read by
 `jobs.rs` and written by `jobModels.ts`, which must parse it alike: each job's
 key holds an array (entries that don't parse are dropped one by one), or a
 single selection object, still read as a one-model list. A missing or unreadable
-value or key is the job's default; both sides carry the defaults and must agree
-(a new job is a `Job` variant plus entries in `JOBS` and `DEFAULT_JOB_MODELS`).
+value or key is the job's default. Unknown job keys are ignored. Both sides
+carry the defaults and must agree (a new job is a `Job` variant plus entries
+in `JOBS` and `DEFAULT_JOB_MODELS`).
 On the CLI, `--provider`/`--model`/`--effort` override the first model and drop
 the fallbacks for one run.
 
@@ -2868,57 +3278,6 @@ opencode tab links to Settings → opencode, whose opening starts it. It is aske
 again when `harnessOpencodeModels` next answers (`OPENCODE_RUNNING_EVENT`) —
 the composer or the opencode page starting it.
 
-**The two Studio jobs hold a model per agent, not fallbacks.** "Studio
-research" (`studioResearch`) and "Studio scenes" (`studioScene`) are the
-models a chat agent's [subagents](#subagents) run on while it makes a video.
-Nothing tries them in order: an agent's subagents take the first entry for
-that agent (`jobs::for_agent`), and an agent with none does the work itself.
-Their `JOBS` rows carry `perAgent`, which offers only the agents whose
-subagents take a model (not agy) and words the row and dialog for it ("Add a
-model for another agent"). The defaults name Claude and Codex (Haiku 5.5 and
-GPT-6-Luna for research; Opus 5.5 and GPT-6.1-Sol at high for scenes);
-opencode's models depend on the student's providers, so opencode has none
-until one is picked.
-
-## Subagents
-
-A chat agent may start helpers: the `oculus-studio` skill has a director
-fan research and scene building out to them. The two roles are
-`harness::studio_agents::ROLES`, `studio-research` and `studio-scene`.
-`studio-research`'s system prompt (`templates/STUDIO_RESEARCH.template.md`)
-points at the skill's "Research" section. `studio-scene`, which builds,
-fixes and reviews a scene, gets `STUDIO_SCENE.template.md`, then the
-skill's `build.md`, then the builder's sections of `reference.md`
-(`BUILDER_SECTIONS`: Components to Looking, and Slides, not the director's video.json,
-script.md, Narrate, Pronunciation, Render and Libraries), cut at their
-`## ` headings from the same compiled-in files the skill ships, so a
-builder reads no file for them and every builder starts from the same
-system prompt. A test fails when a named heading is missing. Each CLI starts a
-subagent its own way, so each gets the job's model its own way; `oculus
-studio agents [--agent A]` prints, per agent, the model and the exact call,
-which the skill tells the agent to use as printed.
-
-| CLI | How a subagent starts | Where the model comes from | Measured |
-| --- | --- | --- | --- |
-| Claude | the `Agent` tool, `subagent_type: "studio-scene"` | `--agents` at spawn: one definition per role with a model, its full id and `effort` (the tool's own `model` takes only an alias) | One Haiku turn under `acceptEdits`, `--permission-prompts none` and the sandboxed settings: the definitions loaded and the subagent's `Write` and `Bash` ran under the parent's mode and sandbox, no denial. Subagents run in the background by default: the turn ended with a `result` while the helper ran, and the CLI then started a turn of its own on the completion notice, so the skill asks for `run_in_background: false` |
-| Codex | `spawn_agent` with `model`, `reasoning_effort`, `fork_turns: "none"` | the call itself; Codex sets `model` only when a skill or the user asks, which the skill does. No role prompt: the scene brief opens with a sentence naming `build.md` and the builder's sections (`codex_scene_opening`, the same words in `SKILL.md` and `oculus studio agents`) | One `gpt-6-luna` turn through `app-server` with the thread's `workspace-write` policy and `approvalPolicy: never`: the child wrote under the writable roots, no server request, the parent waited (`wait`) and answered. 4 slots including the parent; a finished child holds its slot until `close_agent` |
-| opencode | the `task` tool, `subagent_type: "studio-scene"` | named agents in `opencode.json` (`mode: subagent`, `model`, `variant`), written from the jobs at each server start | Not run live. Read from opencode 1.18's task tool: `subagent_depth` counts parents, so 1 lets the thread's session spawn and a subagent not; a subagent session takes its parent's permissions, with `task` and `todowrite` denied unless its agent allows them |
-| agy | none | `invoke_subagent` takes a type name and no model | Not run: with no way to give the job's model, Studio starts none on agy and the agent does the work itself |
-
-opencode's template sets `subagent_depth: 1` and `task: allow` for this; the
-named agents carry no `permission` of their own, so they are never wider
-than the thread. The hidden one-off agents keep `"*": "deny"`, `task`
-included. A role off for an agent is left out of its definitions, and
-`oculus studio agents` says to do that role's work in order.
-
-A change in Settings → Jobs reaches Claude's definitions at the thread's
-next spawn and opencode's at its server's next start; Codex reads it per
-call, from `oculus studio agents`.
-
-Studio role prompts reuse the brief's Chat shell section through
-`studio_agents.rs`'s section extractor. They receive sandbox rules without
-the chat's teaching, proposal or output instructions.
-
 ## Memory
 
 Memory lives in `agents/` — `TASTE.md`, `memories/`, `memories/<CODE>/`
@@ -2926,11 +3285,13 @@ Memory lives in `agents/` — `TASTE.md`, `memories/`, `memories/<CODE>/`
 `AGENTS.template.md` owns the read, write and answer guidance;
 `TASTE.template.md` owns which preferences earn a standing instruction.
 
-`oculus memory` (`app/src-tauri/src/agents/memory/`, [cli.md](./cli.md)) writes
-file and index together. A bucket keeps `CAP` (12) memories; a new name past
-the cap is refused with a list of its existing pages. `append` adds or
-`--replace`s a line; `fold` rewrites overlapping pages with a supplied body,
-and `move` honours the cap. `list` shows each bucket's fullness.
+`oculus memory` (`app/src-tauri/src/agents/memory/`) writes file and index
+together. A bucket keeps `CAP` (12) memories. A new name past the cap is
+refused with a list of the existing pages. `append` adds or edits a line,
+`write --replace` authorizes a whole-body rewrite, and `fold` merges
+overlapping pages with a supplied body. `move` honours the cap and `list`
+shows each bucket's fullness. See the
+[write outcomes and refusal format](./cli.md#memory-writes-protect-existing-text).
 
 The shared instructions do not prescribe an order between answering and memory saves or other tool work. Rendered fence
 placement comes from the app brief's Output section; skills refer to that
@@ -2958,32 +3319,30 @@ until one is chosen. The subject is a pill that opens the same dialog, and it
 drops under "What should we work on?" when the one-line sentence is wider
 than the column ([ui.md](./ui.md)). An open thread's header has no pill.
 
-`SubjectPicker` is the compact chip Studio's New video shows above its
-composer for a subject of its own: a searchable popover of the same rows,
-past terms' under a fold that a search or a past choice opens, each row's
-full name as its tooltip and label.
-
 **Until then the composer is `unscoped`**: words, pictures and pasted cards
-collect, but Enter and the send button do nothing and the placeholder reads
-"Choose a subject above to start a chat". The choice belongs to the draft
+collect, the placeholder reads "Choose a subject above to start a chat", and
+Enter or the send button opens the subject dialog instead of sending
+(`onChooseScope`); the words wait in the box for the next press. The choice belongs to the draft
 (`oculus.chatScopes` in `draftStore`, keyed like drafts: `"general"` or a
 subject id, never null, so no entry is unchosen and General is a choice of
 its own). It outlives a thread switch and a relaunch, a deleted subject's id
 reads as unchosen, and creating the thread forgets it, so the next new chat
-asks again. Every Chat tab's new thread shares one draft key, and so one
-choice. An entry point names the scope in the route instead, with no dialog:
-a group's "+" opens `/chat?s=<id|general>`, and a revision artifact's Ask about this
-`/chat?s=<id>` when the artifact has a subject. The lecture dock is always
-its lecture's subject and Studio's threads their video's; neither shows the
-headline.
+asks again. Each new chat has its own draft key, and so its own choice; tabs
+showing the same new chat share it. An entry point names the scope in the
+route instead, with no dialog: a group's "+" opens a new chat with
+`s=<id|general>`, a revision artifact's Ask about this a new chat holding
+its question, with `s=<id>` when the artifact has a subject, and Studio's
+New video a new chat holding the `oculus-studio` chip, with `s=<id>` in the
+subject its grid shows and `c=1`, which opens the dialog once on arrival
+(after the subjects load) with that subject highlighted. The lecture dock is always its lecture's subject and
+does not show the headline.
 
 **Rust holds the same line.** A send that creates a plain Chat thread must
 name its scope (`chatScope`: `"general"` or a subject id; `ChatScope` in
 `manager/options.rs`), and `harness_send` refuses one that does not before
 it writes any row, so a missed entry point can never file into General
-silently. A lecture's creation takes its lecture's subject and a Studio
-video's its own `subjectId`; a send to an existing thread, General ones
-included, is never checked. Studio's Ask for a change starts a plain thread,
+silently. A lecture's creation takes its lecture's subject; a send to an
+existing thread, General ones included, is never checked. Studio's Ask for a change starts a plain thread,
 so it names its scope too ([studio-page.md](./studio-page.md)).
 
 **`@` inserts a library path**, not content — the path is what `oculus read`
@@ -3020,7 +3379,24 @@ underlined, `referenceRestClass`, with no hover since a click there belongs to
 the caret), which is why `MentionInput.tsx` is a contenteditable:
 the DOM is the source of truth while typing, React re-renders only on
 structural changes (bumping `key`), and `revealCaret` scrolls the box because
-a contenteditable follows its caret only for edits it made. The menu anchors
+a contenteditable follows its caret only for edits it made. Every atomic
+`contenteditable="false"` chip (`FileChip`, `AttachmentChip`, `SkillChip`)
+keeps an editable text node on both sides — `normalize` in `mentions/chunks.ts`
+for committed chunks and `ensureChipGuards` in `mentions/dom.ts` on live edits,
+focus, clicks and `selectionchange` — resolving clicks or selections inside a
+chip to the nearest editable edge (`chipSideForPoint`), merging adjacent text
+guards, stepping across chips with ArrowLeft/ArrowRight (`moveCaretPastChip`)
+and unstalling wrapped ArrowUp/ArrowDown (`stepVerticallyPastChip`), deleting
+chips through the chunk model (`removeChipByOrdinal`), and owning undo/redo
+history (`editRouting.ts`) so typing, chip insertions and deletions undo and
+redo cleanly without WebKit DOM drift. Structural redraws defer during IME
+composition and never steal focus or collapse an active range when a late skill
+catalogue resolves; typing or pasting non-whitespace directly against a skill
+chip inserts a separating space so the draft keeps its skill identity. Copy and
+cut write the selection as the message spells it and, beside it, as chunks
+(`mentions/clipboard.ts`), because WebKit's own copy takes a chip's drawn
+label; a paste carrying those chunks puts the chips back, and any other
+paste is plain text. The menu anchors
 on a range over the trigger character and its query, since a collapsed
 range's rect can be zeros in WebKit, and clamps to the root element's box.
 The box refuses control characters (`lib/harness/controlChars.ts`): WebKit can
@@ -3053,8 +3429,7 @@ A `/` at the start of a word opens one menu with two groups, "Commands" then
 be a path: `1/2`, `a/b` and `and/or` never open it, nor does `/usr/bin` or
 `/etc/hosts` (a second slash anywhere in the word, past the caret too). There
 is no `$` trigger, since students type `$` for maths, and no `#`. Both
-composers share it through `useComposerTools`, and so do Studio's New video
-and thread column, which use `Composer`.
+composers share it through `useComposerTools`.
 
 - **Ranking** is T3's (`lib/search/ranking.ts`): exact, prefix, a match at a
   word boundary, anywhere, then a fuzzy subsequence; a name before a
@@ -3074,7 +3449,9 @@ and thread column, which use `Composer`.
 - **A typed `/word` is text.** Enter with the menu showing no rows sends it
   as typed. Only chips are skills: the composer notes its chips' names for
   the text it sends (`notePickedSkills`), and `harnessSend` passes them as
-  `SendOptions.skills`.
+  `SendOptions.skills`. A sent message does not record which words were
+  chips, so its bubble and a list row's preview draw a chip by the draft's
+  rule: any `/name` the catalogue holds.
 
 **`harness_skills` scans four folders** (`app/src-tauri/src/harness/app/skills.rs`):
 `agents/.claude/skills` and `agents/.agents/skills` (Oculus), then
@@ -3106,8 +3483,8 @@ what the line means.
 
 **The placeholder names both menus**: "Ask anything. @ files, / skills"
 (`COMPOSER_PLACEHOLDER`), "Ask about this lecture. @ files, / skills" in the
-lecture dock. A running turn's own hint and the unscoped one win; Studio's
-New video and thread column pass their own.
+lecture dock. A running turn's own hint and the unscoped one win; the
+subject Overview's ask bar passes its own.
 
 **ArrowUp in an empty box recalls earlier messages** of the open thread
 (`usePromptHistory`, `lib/harness/promptHistory.ts`, after T3's
@@ -3145,6 +3522,12 @@ and survives a relaunch, a stash and a thread switch. `harness_attach_image`
 (clipboard bytes, with the name the clipboard gave) and `harness_attach_file`
 (a dropped path) answer `./attachments/<name>`; a task body writes its
 pictures the same way. Nothing deletes a file whose draft was never sent.
+Deleting a chat can take its attachments with it (`DeleteThreadDialog`, a
+ticked box): `harness_thread_attachments` lists the stamped names the chat's
+messages and queue mention that no other chat does, and
+`harness_delete_attachments`, run after the chat's rows are gone, checks again
+and removes only what is still unnamed (`thread_files.rs`). What the agent
+made in `outputs/` stays.
 The claimed filename never reaches disk: `write_file` sniffs the bytes — a
 picture, `%PDF-` as `.pdf`, or UTF-8 with no control byte but tabs, line
 breaks, form feed and escape as text, which keeps
@@ -3154,9 +3537,11 @@ timestamp and the cap is 20 MB. Anything else is refused: "Only pictures,
 PDFs and text files can be attached — use @ for a course file." A note's
 pictures go through `write_image`, which takes pictures only.
 `agents/attachments/` must itself be a folder there once links are resolved,
-or nothing is written; `harness_attachments_exist` reads only inside it,
+or nothing is written; `harness_attachments_exist` reads only inside it
+(a path is `.oculus/agents/attachments/<name>`, or `agents/attachments/<name>`
+as older rows spell it),
 refusing an absolute path, a `..` and a link that leads out. `assetProtocol.scope` in
-`app/src-tauri/tauri.conf.json` must name `agents/` or every picture (and
+`app/src-tauri/tauri.conf.json` must name `.oculus/agents/` or every picture (and
 every page an agent made) draws broken; a dropped file is scoped by Tauri on
 delivery.
 
@@ -3185,12 +3570,21 @@ the lecture dock with `SendControls`): the typed text with its chips' paths
 in place, each pasted text's block, then any shelf picture no chip names on
 a trailing line of paths (`withShelf`), blank-line separated, so nothing
 attached is dropped. A send waits while a file is still being written. An
-`unscoped` box still collects chips and shelf pictures and still refuses to
-send.
+`unscoped` box still collects chips and shelf pictures and asks for a
+subject instead of sending.
 
 **The sent bubble draws the same chips in its prose** (`liftPictures`,
 `QuestionBubble`): a click opens a picture in the lightbox and a PDF or text
-file in the system's viewer, and a copy writes the path. Every picture is
+file in the system's viewer, and a copy writes the path. Its words are
+markdown (`QuestionMd`, in the bubble's `.md-compact` box): emphasis, lists,
+tables, highlighted code and maths as a reply draws them, with three
+differences. A line break typed inside a paragraph stays one
+(`remarkLineBreaks`); a `/name` the catalogue holds is a `SkillChip`
+(`remarkSkills`, `timeline/questionRemark.ts`), copied as `/name`; and a
+fence is only ever code, so nothing a student typed draws a diagram, a
+widget or generated UI. Typed HTML reads as text. A subagent's brief and a
+queued message draw the same way, the queued one in its muted colour
+(`.md-question`). Every picture is
 also in the row above the words, as T3's transcript keeps every image. A
 trailing line of nothing but picture paths is lifted out of the prose
 instead: it is a shelf picture no chip named, and how older messages carried
@@ -3213,6 +3607,84 @@ name a file at `./attachments/…` where the sentence refers to it, and the
 agent reads it with its own file tools. How each CLI reads a PDF is its own
 and no recorded turn under `fixtures/harness/` shows any of the four doing
 it yet, so the brief says nothing per bridge.
+
+## Saving a chat output to Drive
+
+A picture, page or file an agent made in its workspace, or a file the
+student attached, can be kept: **Save to Drive…** opens the Drive picker
+(`pickDriveFolder`) on the chat's subject folder, or the top level for a
+chat with none, with the file's name to edit; the copy lands there with a
+row, and the control then reads **Open in Drive**, which opens the copy as
+Drive does (`openFileSmart`; a picture beside the chat,
+[viewers.md](./viewers.md)). The control changing is the confirmation: no
+toast. Saving is only ever an option, so a refused or failed copy leaves
+the control as it was, **Save to Drive…** in its normal look, to try again;
+the last failure's reason is its tooltip (`saveWords`), and nothing turns
+red.
+
+**What may be saved is one Rust predicate, `protected::savable`**, beside the
+lists of the workspace's own files: anything in the workspace but a dot-name
+at any depth (the CLIs' folders), the folders of `WORKSPACE_DIRS` (skills
+and the links to them) and `AGENT_DIRS` (`memories/`, `threads/`), and the
+files of `WORKSPACE_FILES` at its top (the generated docs, `TASTE.md`,
+`OCULUS.md`, opencode's config, `CLAUDE.md`, `GEMINI.md`), all matched
+without case. A path in a reply is model output, so `savable` takes only a
+`.oculus/agents/…` path of plain segments (no `..`, `.` or empty step),
+opens it from the data dir one step at a time, each with `openat` and
+`O_NOFOLLOW` (`open_unlinked`), so no link at any step is followed, wants a
+regular file with one hard link, then canonicalises it and checks the result
+again inside the canonical workspace. `drive_save_copy` first refuses a
+folder whose home has no row (`known_home`: a folder in `courses/` of no
+subject Oculus knows would take a copy that never gets one), then asks `savable`
+itself, never trusting an earlier answer or the frontend, and reads the
+bytes through a handle reached the same way that must be the inode `savable`
+saw, never a fresh lookup of the path (`Savable::read`), so a file or a
+folder above it swapped for a link after the check reads nothing. A file over
+512 MB (`MAX_SAVE_BYTES`) is refused before it is read, since the copy is
+made in memory; the bytes go in through `import_bytes_as`, under the import
+lock. The tests in `protected/savable/tests.rs` hold a memory, `TASTE.md`,
+`AGENTS.md`, a skill, a thread log and a CLI config folder refused directly,
+in another case, through `..`, through a symlink in `outputs/` and through a
+folder swapped for a link after the check, and the database, the vault and
+anything outside the workspace refused.
+
+**The agent's own files show no control at all**, no disabled button and no
+hint: `drive_savable` answers null for them and the control renders nothing.
+A file already in the library needs no save and shows nothing new; its link
+opens it as before. An old chat's path (`agents/outputs/…`, or the absolute
+path before the state folder) reads as the same `.oculus/agents/…` path
+(`fullCitation`), so its picture offers the same control.
+
+**One control, `SaveToDriveAction`, in four places**, only inside a chat
+(`ChatSaveScope`, around the timeline and Thread info's Made):
+
+| Where | Look |
+| --- | --- |
+| Under a picture in a reply (`EmbedImage`) | a 28px line from the first draw, the alt on the left, the action fading in on hover at the right; nothing covers the picture and the reply never shifts |
+| The picture's lightbox | leads the toolbar, before the zoom |
+| A page in a reply (`EmbedPage`) | an icon in its header |
+| A Write or Edit row (`ToolRow`), a file chip's hover card, Made | at the row's end on hover; an icon over Made's `New` |
+| A question's hover row | an icon for one attachment, a menu naming each for several; the bubble's lightbox has it too |
+
+**What is saved is remembered by source path** in `chat_saves` (migration
+70): the copy's `files.id` and the source's size and modification time when
+it was copied. A save stands for the file only while the source still has
+that stamp, since agents reuse names in `outputs/`. Every view asks through
+`useChatSaves`, which gathers the paths that mount in one tick into one
+`drive_savable` call and one query (the timeline mounts its newest rows and
+pages older ones in, so a thread asks in a few batches, never per row), and
+when a turn ends or Drive changes asks again about the paths a mounted row
+shows (`showSave`), forgetting the rest, so it holds no more states than
+there are rows on screen. The
+query joins `files`: a copy deleted from Drive drops out and the source
+offers Save to Drive… again; a copy moved in Drive keeps its id and is still
+found.
+
+**An agent asked to keep a file writes it there itself**: no CLI verb.
+`HARNESS.template.md` says a file the student asks to keep goes straight into
+the subject's folder or a top-level folder, and `outputs/` is for what a
+reply shows; the turn-end reconcile gives it its row
+([frontend.md](./frontend.md#own-files-written-outside-the-app-get-rows)).
 
 ### Pasted text is a card, sent inline
 
@@ -3304,16 +3776,137 @@ open the `.notebook` file itself ([drawing-whiteboard.md](./drawing-whiteboard.m
 ## A Studio thread carries its video
 
 A thread that makes a Studio video is linked to its folder by a
-`studio_videos` row, written when `harness_send` creates the thread with
-`SendOptions.studio` ([studio.md](./studio.md#a-video-has-a-thread)). Like the
+`studio_videos` row, written when a successful `oculus studio new` tool
+completion prints its folder under the video root ([studio.md](./studio.md#a-video-has-a-thread)). Like the
 lecture, the link is read back on every send and before any spawn
 (`studio_brief` in `harness/app/send.rs`, a rewind's included), and
 `instructions()` / `thread_sections()` append the "The video being made"
 section after the subject and lecture ones: the absolute folder, format,
 theme, subject library and length target read from video.json and the link,
-and the order of work (direct it with the skill, draft, ask before the
-final). It is the per-thread half the opencode bridge sends ahead
-of the first message.
+and the order of work (make it with the skill, render the draft, never the
+final, which is the student's Export). It is the per-thread half the opencode bridge sends ahead
+of the first message. A video linked mid-thread is newer than the session:
+each live session remembers the brief it received (`Live::studio`), including
+any series outline, folder and render states. When the brief changes, `Harness::send` appends the
+section to that one send's prompt (`studio::late_section`, every provider
+alike) and records it, so it rides once. A send whose write fails carries it
+again.
+
+**The video card.** A linked thread shows `VideoCard`
+(`components/harness/video/`) as a row of its timeline (`buildRows`'s
+`video` row, Chat only: `Timeline`'s `videoCard`): under the fold of the last
+run that made a Studio call on the video, before that run's answer, so it
+reads as part of the response and moves down when a later turn works on the
+video again. The row keeps one id, so the move keeps the card's state. Until
+a run has made such a call (a series part's new chat) the card leads the
+timeline. The app draws it from the link, the folder's
+detail (`studio_video_detail`) and `renderStore`; the agent never writes it.
+Collapsed it is the thumbnail, the title and one status line: a brand spinner
+while the agent works ("Writing the script", "Building scenes · 4 of 7",
+"Narrating", "Rendering draft · 64%"), a green check with the length once a
+draft or the final is ready, red when a step failed. A 2px bar on its bottom
+edge fills while scenes build or a render reports a fraction, and sweeps
+(`progress-sweep`) for the agent's own render, which reports none. The thumbnail and title open the video's page beside the chat
+(`openVideoBeside`, as a file chip opens its file; ⌘-click a new tab), and so
+do the card's last button and a button on its player's control bar. Nothing
+opens it on its own, not a render's end nor a turn's. Its chevron button opens
+the progress timeline (**Script**, **Scenes**, **Narration**, **Draft**,
+**Final**), where each step shows when it finished or what it is doing and
+shows the artifact it produced flat under its title, in the step's column
+beside the rail, with row dividers and no box of its own:
+
+- **Script** (`StepScript`) lists each scene's number, title, length once timed
+  and selectable words from `script.md`.
+- **Scenes** (`Storyboard`) shows one scene's still at a time (`studio_frame`
+  through `useSceneStill`), arrows and a numbered chip per scene (dashed while
+  the scene's component is not written), the scene's title, start, length and
+  narration, and "Play from this scene", which opens the rendered video step
+  and starts playback there.
+- **Narration** (`StepNarration`) shows the voice and total length over each
+  scene's start time and duration. A row whose scene has a clip
+  (`SceneInfo.audio`, the `.wav` under `narration/` that matches its current
+  text) plays that clip in place, render or not (`useNarrationClip`: one
+  hidden `<audio>` through `mediaSrc`, its URL versioned by
+  `narrationModified`). One clip plays at a time: the playing row turns
+  brand with a Stop icon, a second click stops it, another row switches to
+  its clip, and collapsing the step stops it. The element shares the app's
+  one sound (`useLibraryPlayback`), so it pauses a render or lecture that is
+  playing and they pause it. A silent scene's row is not a button.
+- **Draft** and **Final** show Play when that preset's render exists and grow
+  the inline player (`InlineVideo`: Studio's `VideoPlayer` without a dock,
+  playing that step's preset and sharing the app's one sound through
+  `useLibraryPlayback`) directly inside the step; Final, until it exists,
+  points at Export on the video's page. A failure keeps its sentence on its
+  step.
+
+**A series' card.** Each part of a series is made in its own chat (Make
+this part opens one, [studio-page.md](./studio-page.md#videos-and-the-detail),
+or the series' chat hands it to a [subagent](#a-subagent-card-starts-a-child-chat)),
+and that chat's card follows its part (`useThreadVideo`, `seriesForThread`):
+the part whose folder is linked to the thread, else the part the chat was
+opened for (`seriesMakeStore`), whose folder may not exist yet. The chat that
+planned the series is linked to part 1 and reads as part 1's chat. The title
+is the series'; the thumbnail, storyboard, progress and bar are the part's,
+and the status line names it ("Part 1/5 ready · 1:48", "Part 2/5 ·
+Narrating"; "Starting" while the chat runs before the part's folder exists,
+`partStatus`, `seriesStatusLabel`). Under the card's player the series'
+Parts outline is always shown (`SeriesCardParts` over Studio's
+`PartsOutline`): a made row plays that part in the card's player
+(`CardPlayer`, lit "Playing") without changing which part the status is
+about, never beside, each part being made in its own chat says "Making…",
+and **Make this part** on the next part not made opens a new chat for that
+part with the request in its box, unsent (`useMakeSeriesPart`). A chat keeps
+its first video, so a part asked for by typing in another part's chat is
+proposed as a Subagent card (the brief's series section and the
+`oculus-studio` skill say so): the child's own `studio new --series` links
+the part to the child, whose card follows it, and the series' card lists it
+"Making…" while the child's turn runs. A child chat is never told to
+propose one (`StudioBrief::child`): a subagent cannot start another, so its
+brief points another part to the series' own chat or its Studio page. The open-beside buttons open the page
+of the part the card follows, or, on the player's control bar, of the part playing.
+Thread info's Work row follows the card.
+
+`videoProgress` (`lib/studio/progress.ts`) is the one derivation the card,
+the Work row and a part's page share (`useVideoProgress`), a pure function of the detail, the thread's running
+state, the app's render and the thread's latest Studio call on the video
+(`lastStudioAction`, `lib/studio/activity.ts`, which reads the command in any
+provider's spelling, Codex's `zsh -lc` included). Files say what is done:
+script sections, scenes whose component resolves (`SceneInfo.built`), a
+narration whose times hold (a stale one, `timingProblem`, waits rather than
+failing), the draft and final renders. The call running now (the thread's
+last tool row, unfinished) says what is happening; between calls, a running
+turn that has touched the video (`touchesVideo`: a Studio call on it, or a
+tool row naming its folder) shows its next step working, and a turn about
+anything else leaves the card as it is. Only a render or a narration can
+fail the video (`failedStep`): each step is judged by its latest attempt, so
+a retry that works clears it, and a failed check such as `lint` is the agent
+finding something to fix. A failure, or an app render's, shows only once the
+turn has ended, on its own step (a render's on Draft or Final by its
+preset), since while it runs the agent is still dealing with it. A detail
+that will not read says "Can't read the video" and names no step, and
+reloads the video list: a folder deleted (in Finder, say) leaves the list,
+and the card with it.
+`useVideoProgress` re-reads the detail whenever a tool call finishes, the
+turn ends or the folder's modified time moves. Every view of a video shares
+one read per slug (`useVideoDetail`): the card, its Work row and the page
+beside it asking in the same task make one `studio_video_detail` call.
+A slug no view shows any more is forgotten, so the next view reads afresh.
+
+**A render is a tile.** The thread's latest successful `oculus studio render`
+of each video and preset is lifted out of its run's fold as a `render` row
+(`buildRows`), drawn by `RenderTile`: the thumbnail, "Rendered draft",
+the length and size, and Play, which grows the same inline player in the
+tile on that preset. Earlier renders of the same preset wrote the same file,
+so they stay plain tool rows in the fold. Renders of the video the thread's
+card shows get no tile: the card's Play is that render. A row holding media is never
+detached by `useRowVisibility` (only skipped, `content-visibility: hidden`),
+so it pauses the row's `<video>` and `<audio>` as it scrolls out of sight
+(a row holding the focus or a fullscreen player, one a text selection
+crosses, or one a find or rail jump asked for stays drawn); a row the window drops unmounts its
+player, which pauses it. One inline player is open per pane
+(`useOneInlinePlayer`): Play on another card or tile in the same pane closes
+the open one, so a single player answers that pane's media keys; one in
+another tab stays open, paused by the app's one sound.
 
 ## The subject Overview's ask bar starts a thread
 
@@ -3328,13 +3921,17 @@ level, on any of the four agents.
 
 - **`compact` is one bar that never changes shape.** The text with the
   hint cut to one line, then a settings button, the mic and send. Focus and
-  typing change nothing but its height: it grows as the text wraps, its
-  17px corners a pill on one line, and the controls hold the bottom-right
-  corner. A click on the bar outside its buttons puts the caret at the end.
-  Attachments, the stash, notices, a waiting question's panel and the
-  sign-in line sit above the bar; a question's typed answer takes the
-  text's place in it, and dictation's strip takes the controls' place at
-  the bar's own height. Without `compact`, the box is the full composer.
+  typing change nothing but its height: a 44px bar on one line (16px
+  corners, its controls a 32px row: `SendControls` and `DictationMic` take
+  `large`), it grows as the text wraps, and the controls hold the
+  bottom-right corner. Studio's Ask for a change is the same bar
+  ([studio-page.md](./studio-page.md#the-components-playground)). A
+  click on the bar outside its buttons puts the caret at the end.
+  Attachments, the stash, notices and the sign-in line sit above the bar,
+  and a waiting request's tray sits on top of it inside its border; a
+  question's typed answer takes the text's place in it, and dictation's
+  strip takes the controls' place at
+  the same 32px height. Without `compact`, the box is the full composer.
 - **The settings button stands in for the control row**
   (`settings/CompactSettings.tsx`). Its title names agent, model and level
   (`modelSummary`), and it opens one popover whose pages change in place
@@ -3403,10 +4000,32 @@ cannot overwrite a reset or switch. Rewind and thread deletion prune parked
 drafts alongside widget progress. Original snapshots stay in SQLite.
 
 Every start (`send::prompt`, the one place a prompt's text is finalised)
-reads pending cards and newly decided statuses after the
-lecture moment, appending "Cards in this thread" to the provider prompt.
-The user row keeps only the student's typed text. Pending cards repeat on
-every send; decided cards repeat until a send is accepted. A conditional
+reads the cards the session it goes to has not been told, after the
+lecture moment, appending "Cards in this thread" to the provider prompt
+(`app/proposal_context.rs`). The user row keeps only the student's typed
+text. Pending cards repeat on every send. A decided card is listed until a
+send that listed it is accepted, which writes its status to `told` and the
+run to `told_run_id` (migration 67). After that it is left out only of a
+send to the session that heard that run: the run still exists (a rewind
+deletes it and clears `told_run_id` on its cards), it went out on the
+binding this send goes out on (`harness_runs.binding_id`), that binding
+still covers it (`covered_through`), and no full handoff has gone to the
+binding since, as one only goes to a session that has seen nothing. A send
+with no native id to resume whose live session cannot take it as it is
+(`Harness::keeps_session`, asked before the prompt is written: a new
+reasoning level for a session that never named itself) lists every card.
+Nothing clears `told`, so a Stop that withdraws a run before its provider
+hears it neither repeats nor loses a card. Cards told before migration 67
+count as told by the newest run a session had seen.
+
+A continuation's own card is always listed, since its prompt points there
+for the outcome: a sibling card's continuation may have told it already.
+The list holds at most `CARDS_CAP`, 24,000 bytes of JSON: one Subagent
+report at its 12,000-character cap and a few small cards, beside a
+handoff's 16,000. The continued card is always included, then the newest
+first while they fit (at least one, so a card larger than the cap still
+goes out), and a last line says how many older cards are not listed;
+those are not marked told, so they come with a later send. A conditional
 `told` write matches the exact status and state sent, so an edit or Undo while
 a provider accepts the request cannot mark a newer version seen. Queued
 messages read cards when released, after any intervening Create click.
@@ -3434,7 +4053,7 @@ in memory, never in proposal rows. Completion clears `told` so the next message
 reports the outcome. Startup preserves the run identity and start time, marks
 interrupted jobs as errors with the reason, and keeps the card decided. Its
 finish stamp is reconciliation time, so an interrupted card shows no duration.
-Jobs have no Undo or amendments; retry needs a fresh proposal and confirmation.
+Jobs have no Undo or amendments; retry needs a fresh proposal and confirmation, except a Subagent card a quit interrupted ([Start again](#a-subagent-card-starts-a-child-chat)).
 
 `proposals/jobProgress.ts` under `app/src/components/markdown/openui/` maps Sync
 to its owned run's subject and phase, Reparse to parse-store file counts and
@@ -3467,7 +4086,10 @@ A second settle, a second view, or a rewind or thread delete past the card
 claims nothing. The claim then joins the thread's queue like a message, as
 a queued run with origin `continuation`: out at
 once on an idle thread, or behind the running turn and whatever already
-waits, never listed in the composer's queue.
+waits, never listed in the composer's queue. A card settles only once, so
+a claim whose run cannot be queued is not retried: it becomes `skipped` with
+`NOT_QUEUED`, and the card's views are sent its state, which says the agent
+did not continue.
 
 When its turn comes `store::begin` turns the claim into the run in the same
 transaction (`phase: "started"`, `run_id`), or refuses with `NOT_CLAIMED` and
@@ -3490,6 +4112,170 @@ app closed during (`job.interrupted`) is `skipped` too: neither ever runs
 later, and the card shows the reason under its body (`CardFrame`'s `note`).
 
 
+## Subagents are child chats
+
+A chat can hand a piece of work to a **child chat**: a thread of its own, on
+any installed agent and model, whose `harness_threads.parent_thread_id`
+(migration 66) names the chat it came from. `harness/app/children/` makes
+one, waits for its report and stops it, the same way on all four bridges.
+The CLIs' own subagents are another thing: one tool row, their work unseen.
+
+- **Start.** `children::start(state, command_id, Brief { parent, text,
+  provider, model, effort })` builds a `Send` with no thread and puts it
+  through [the one command path](#one-command-path), so the child, its first
+  run and the brief's row land in one commit, and returns the child's
+  thread id once they have; the run goes out after. The send carries the
+  parent's `subject_id`, the parent's permission mode as `start_mode`, and
+  `parent_thread_id`, which only Rust sets (`#[serde(skip)]` on
+  `SendOptions`). The child gets its own binding and session like any new
+  chat. The model is always named. The same `command_id` again returns the
+  same child.
+- **One level deep.** A parent that has a parent is refused with
+  `ONE_LEVEL` ("This chat is a subagent itself, and a subagent cannot start
+  another one."), and nothing is written.
+- **The brief is the parent's.** Its `user` row has `meta.fromThread`, the
+  parent's id, and its `UserMessage` carries `from_thread`, which the live
+  row stores the same way (`UserMeta`, `briefFrom` in
+  `app/src/lib/harness/meta.ts`). Only the creating send is marked: a later
+  message in the child, an edit of the brief, or a brief a restart put back
+  in the queue reads as the student's.
+- **Wait.** `children::wait(state, child)` returns the `Report` of the
+  child's first run: `status` (`completed`, `interrupted`, `failed`),
+  `answer` (the row `store::settle_run` chose; on a stop or a failure, what
+  had arrived) and `reason` (the run's error or notice row, or a fixed
+  sentence). A completed run with no answer reports, in order: the newest
+  error or notice row it left that says more than `NO_ANSWER`; else
+  `NO_ANSWER` when its text was lost on the way (an unresolved delivery
+  gap, with or without a notice row); else `NO_REPORT` ("The subagent
+  finished without a report. Open its chat to see what it did."). It is
+  read from the saved rows. `Waiters`, held by
+  `HarnessState`, is only the wakes per child, which the consumer fires
+  (`ConsumerIo::ended`) after every settle of the thread's runs, after a
+  rewind of its rows, and when the thread is deleted; a woken wait reads
+  the report again, and a wait
+  registers before it reads, so a settle between the two is never missed.
+  A wait that returns drops its wake. The report is one query, so a child
+  deleted while it is read reports deleted, not rewound. A rewind past the
+  brief reports `interrupted` ("taken back past its brief") as it lands, so
+  the card's wait is over before a later run of the child settles; nothing
+  reads that chat's report after its job has ended.
+  Only the run's own settle wakes it, never a raw `TurnFinished`, and later
+  runs (a message the student sends in the child, a turn Claude starts
+  itself) never change the report. A force stop or exit of a shared Codex
+  or opencode server closes the child's open run as it does any chat's
+  (`end_session`), so the wait returns `interrupted` rather than hangs. A
+  deleted child reports `interrupted`.
+- **Stop.** `children::stop(state, command_id, child)` is `Kind::Stop` on
+  the child's first run. The turn ends by its own terminal, and the wait
+  reports `interrupted`.
+- **Waits live in memory.** After a restart none is left. `wait` waits at
+  startup's gate, so a run a quit left open has been closed by `reconcile`
+  and reports `interrupted` with its notice ("Oculus closed before this
+  reply finished. What arrived is kept."); a brief the quit caught before it
+  was sent, held in the child's queue, reports `interrupted` too.
+- **Deleting the parent leaves its children as ordinary chats.**
+  `store::threads::delete` clears their `parent_thread_id`, since the
+  column's `ON DELETE SET NULL` needs `foreign_keys`, and the store's
+  `removed` clears it on the children it lists in the same update. The webview reads the
+  column as `HarnessThread.parent_id` (`THREAD_COLUMNS` in
+  `app/src/lib/harness/reads.ts`); a deleted parent's children are listed
+  at the Chat column's top level.
+
+Nothing caps how many children run, and a child's usage is its own.
+
+**A child reads as a child wherever it is drawn** (`app/src/lib/harness/children.ts`):
+
+- **In the Chat column** a child is listed under its parent and leaves the
+  top level of its subject group (`nestChildren`, one level
+  deep). A child whose parent is not among the threads read, or was
+  deleted, is an ordinary chat. The parent's row is followed by a fold line,
+  a caret and "2 subagents" (`threads/list/ChildRows.tsx`), shut until opened
+  and remembered open per device (`oculus-chat-children-open`, parent ids);
+  opening a child opens its parent's fold. Open, the children are two-line
+  rows (no subject line, which is the parent's) indented on a hairline guide,
+  newest first. Folded, the parent's row takes the most urgent of its
+  children's statuses when it outranks its own (`childAttention`, then
+  `withChildren` in `threadStatus.ts`: Approval, then Question, then Working;
+  a child's Done or Failed stays on its own row), with no timer for a
+  child's Working. A Subject group's folded ring counts a working child.
+- **On its page** the header has a crumb to the parent before the child's
+  title, marked with the parent's agent (`ThreadTrail`), and the brief row
+  (`meta.fromThread`) is drawn full width on the left, on the page's ground,
+  under "From ⟨parent's title⟩", which opens the parent beside the chat
+  (`BriefFrom`), drawn once above the brief's pasted cards and words, so a
+  brief that is only a pasted block still names it. A deleted parent's brief reads "From a chat that was
+  deleted", with no link. A parent not among the threads read is read by id
+  and kept (`useRouteThread`).
+- **In thread info** a parent has an **Agents** group and a child a row
+  naming its parent ([Thread info](#thread-info-sits-beside-the-chat)).
+
+## A Subagent card starts a child chat
+
+The agent hands work to a child with a `Subagent(title, task, then?)` job
+card in an `openui` fence (the `oculus-ui` skill says when one is worth it
+and what its brief needs). Nothing starts a child but the student's Start,
+which is also the consent for the one continuation turn its `then` asks for.
+
+- **The selection is the card's.** Pending, the card shows the parent
+  chat's composer selection (`useComposerSelection`) on its model pill, and
+  a pick writes `provider`, `model` and `effort` into the card's state
+  (`kind_keys` in `db/proposals/state.rs`). Start writes the pill's
+  selection, so the state always names the model the child runs on. Start
+  is off until an agent, a model and a level are named and that agent's
+  catalogue has loaded (`pickReady` in `proposals/subagent.ts`). For a
+  model the catalogue lists, the level must be one it takes, or none when
+  it takes none, and a level it lacks (the parent's, kept when only the
+  model changed) shows as its default, or none (`fitLevel`); a model it
+  does not list needs only a named level, which the pill shows as named
+  (`modelSummary`), so the pill shows the level Start writes. Start again
+  on a card a quit interrupted runs the same check on the saved selection
+  and saves a fitted level first: `proposal_edit` takes a new agent, model
+  and level on such a card, and nothing else. The pill lists catalogues as
+  Settings → Jobs does (`useProviderModels` with `start: false`) and
+  probes nothing.
+- **The job** is `proposal_jobs/subagent.rs`. `claim` refuses a card whose
+  chat is itself a child with `children::ONE_LEVEL` before anything is
+  written, so the card stays pending and says why. `run` starts the child
+  with the card's task as its brief (command id `subagent:<card>:<started_at>`,
+  so a retried start is the same child), writes `job.child` at once and
+  publishes the card, waits on `children::wait` with no timeout of its own,
+  writes `job.ended` (the report's status) and finishes with the answer as
+  `job.result`, or the reason as `job.error`. A completed run with no
+  answer is an error too, with the report's reason. Every job kind's
+  finish (`lifecycle::save_finish`) is one conditional update of the card's
+  state with nothing read first: a card that is gone finishes nothing, and a
+  write that fails is tried again with a doubling wait before it is an error.
+- **What the parent is told.** The result goes under "Cards in this thread"
+  in the card's `job` (`proposal_context.rs`), so the continuation reads
+  the report there ("Subagent finished — continuing"). It is cut at
+  `REPORT_CAP` (12,000 characters), ending with a line saying it was cut and
+  that the whole report is in the subagent's chat.
+- **Cancel** is `proposal_subagent_stop`, `children::stop` on the card's
+  child. A child that does not answer the stop is force stopped from its
+  own chat: the card says so once the stop is overdue
+  ([ui.md](./ui.md#the-subagent-card)). The job then ends as `error` with `ended: interrupted`, and a card
+  with a `then` still continues once, as a cancelled Sync's does: its line
+  reads "Subagent stopped — continuing" and the prompt says the card was
+  stopped, not that it failed.
+- **Several cards in one reply** start one child each, and each one's
+  finish settles its own card: every continuation joins the parent's queue
+  and they run one after another (`testkit/subagent_cards.rs`).
+- **A quit** leaves the job `interrupted` (`proposal_jobs::reconcile`) and
+  its continuation `skipped`. That card alone can be claimed again from
+  `created`: Start again starts a new child under a fresh claim, with a
+  fresh continuation. The first child's chat stays. The webview drops a
+  snapshot whose `job.started_at` is older than the one it shows
+  (`proposalStore.receive`), so a late reply from the first claim never
+  brings its child back.
+- **A rewind past the card** stops its running child: `Change::Truncate`
+  reads the running cards' children before it deletes their rows
+  (`subagent::running`), and the consumer sends each child's first run a
+  stop (`Consumer::stop_child`). The child's chat stays. A rewind between
+  the claim and `job.child` finds the card gone when the child is
+  recorded, and the job stops the child itself (`subagent::keep`); so does
+  a failed write of `job.child`, since a card that cannot name its child
+  has no Cancel, and the job ends with the write's error.
+
 ## Revision writes and submitted answers have separate paths
 
 The `oculus-revision` skill drafts course-style questions as unaccepted items and offers condensed `NewCheatNotes` proposals after concept explanations. The `revisionMarking` job marks a submitted written answer in one tool-less turn, with strict rubric JSON validation. State, scheduling and error behavior are in [revision.md](./revision.md).
@@ -3498,7 +4284,7 @@ Live Task/TaskList, Deadline/Upcoming, Lecture, StudioVideo, CheatNote and Revie
 
 ## Gotchas
 
-- Never pass `agy` `--dangerously-skip-permissions`: it answers every permission request before Rust sees one, and Rust's answer is Antigravity's only containment.
+- Never pass `agy` `--dangerously-skip-permissions`: it would suppress the requests Ask and Don't ask depend on, and those native Auto still forwards.
 - Never put an `Edit` deny on `oculus.db*` in Claude's settings — it cancels the write grant and every board write fails readonly.
 - Never grant the library folder instead of the three database files — it exposes keyd's vault.
 - Never let Settings make a billed call, or start opencode anywhere but its own page or the onboarding opencode card's Connect button — see [No model is ever probed](#no-model-is-ever-probed).
@@ -3517,3 +4303,27 @@ Live Task/TaskList, Deadline/Upcoming, Lecture, StudioVideo, CheatNote and Revie
 - Never give an agent's HTML embed `allow-same-origin` — the page would run with the app's origin and reach the Tauri IPC.
 - Thread-row delete commits on `mousedown` — WebKit blurs the focused confirm on press and unmounts it before `click`.
 - The thread list reserves its gutter with `overflow-y: scroll`; `scrollbar-gutter: stable` is a no-op in this WebKit.
+
+## A fresh thread offers skill pills
+
+On a new chat, `SkillPills` sits in a fixed-height single-row bar (`h-8`,
+horizontally scrollable at narrow widths) directly
+above the docked composer (`Composer`'s `skillPills` prop) and inserts
+`oculus-studio` as the same skill chunk as the slash menu. Picking a skill
+animates the pills out (`bar-swap-motion`) and swaps `StyleChip` into the same
+bar without shifting the composer; removing the last skill chip animates the
+pills back in. Studio's New video arrives with the chip already in the box
+([studio-page.md](./studio-page.md#new-video-starts-a-chat)), so the bar opens
+straight on the style chip. Make a widget and Learn are disabled with Coming
+soon tooltips. Removing the chip from the box removes the skill from the next
+send.
+
+While that chip is present and the thread has no linked video, the style
+chip carries theme, Video/Reels and length. The local narration setup check
+runs before clearing the draft, with missing settings linked under the box.
+`studioStyle` travels with queued sends and becomes user-row `meta.studio`;
+its context rides the provider prompt. `harness/store/studio.rs` recognises
+all four shell dialects, validates the printed folder with `video_in`, and
+links it atomically with the successful tool completion. It reads length
+from that tool's run's initiating message; another creation never replaces
+a thread's video or takes a video from another thread.
