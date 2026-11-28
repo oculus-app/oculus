@@ -26,7 +26,7 @@ pub struct OpencodeSessionOpts {
     pub variant: Option<String>,
     /// The per-thread part of the brief, sent ahead of the first message.
     pub brief: String,
-    /// [`super::AGENT`], [`super::NAMING_AGENT`], [`super::WRITER_AGENT`] or [`super::LECTURE_END_AGENT`].
+    /// [`super::AGENT`], [`super::NAMING_AGENT`] or [`super::LECTURE_END_AGENT`].
     pub agent: &'static str,
 }
 

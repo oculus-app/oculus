@@ -7,7 +7,6 @@ import type { DocumentLease } from "@/lib/notes/documentSessions";
 import type { DbFile } from "@/lib/db";
 
 import type { EditorMode } from "../DocumentControls";
-import { suggestCompartment, suggestExtension, type SuggestConfig } from "../editor/chrome/aiSuggest";
 import { activeFormats, NO_FORMATS, sameFormats, toggleLink, type ActiveFormats } from "../editor/commands";
 import { liveCompartment, modeExtension, noteExtensions } from "../editor/core/extensions";
 import { hostCompartment, noteHost, type NoteHost } from "../editor/core/host";
@@ -15,7 +14,7 @@ import { syncLiveFocus } from "../editor/live-preview/livePreview";
 
 /**
  * The CodeMirror view: made once the session's text has loaded, reconfigured
- * as the suggestion toggle, host and mode change, and destroyed with it.
+ * as the host and mode change, and destroyed with it.
  * Returns the view and the formats at its selection, for the toolbar.
  */
 export function useNoteView({
@@ -27,9 +26,6 @@ export function useNoteView({
   mode,
   host,
   hostRef,
-  suggestions,
-  suggestionsRef,
-  suggestConfig,
   pastePictures,
 }: {
   loadedId: number | null;
@@ -40,9 +36,6 @@ export function useNoteView({
   mode: EditorMode;
   host: NoteHost;
   hostRef: RefObject<NoteHost>;
-  suggestions: boolean;
-  suggestionsRef: RefObject<boolean>;
-  suggestConfig: SuggestConfig;
   pastePictures: (pictures: File[]) => boolean;
 }) {
   const [view, setView] = useState<EditorView | null>(null);
@@ -72,7 +65,6 @@ export function useNoteView({
           noteExtensions({
             live: modeRef.current === "live",
             host: hostRef.current,
-            suggest: suggestExtension(suggestionsRef.current, suggestConfig),
             onUpdate,
             onPictures: pastePictures,
           }),
@@ -94,14 +86,7 @@ export function useNoteView({
       viewRef.current = null;
       setView(null);
     };
-  }, [loadedId, pastePictures, suggestConfig, leaseRef, viewRef, editorRef, toolbarRef, hostRef, suggestionsRef]);
-
-  // Off destroys the plugin, which cancels anything in flight.
-  useEffect(() => {
-    viewRef.current?.dispatch({
-      effects: suggestCompartment.reconfigure(suggestExtension(suggestions, suggestConfig)),
-    });
-  }, [suggestions, suggestConfig, viewRef]);
+  }, [loadedId, pastePictures, leaseRef, viewRef, editorRef, toolbarRef, hostRef]);
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: hostCompartment.reconfigure(noteHost.of(host)) });

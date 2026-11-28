@@ -19,11 +19,11 @@ mod stoppable;
 mod studio;
 pub(in crate::harness) mod transition;
 
+#[cfg(test)]
 pub(in crate::harness) use handle::Handle;
 pub use handle::{RewindTo, Steered};
 pub use instructions::{instructions, thread_cwd, thread_sections};
 pub use one_off::run_once;
-pub(in crate::harness) use one_off::OneOff;
 pub use opencode_config::write_opencode_config;
 pub(in crate::harness) use options::validate_effort;
 pub use options::{LectureBrief, SendOptions};
@@ -72,8 +72,6 @@ pub struct Harness {
     /// Claude Code's last catalogue, keyed by the binary's resolved path and
     /// mtime (the list only moves when the CLI does). A sign-in drops it.
     claude_models: Mutex<Option<ClaudeCatalogue>>,
-    /// The document editor's suggestion turn in flight and its warm spare.
-    pub(in crate::harness) suggest: Mutex<crate::harness::suggest::Suggestions>,
     /// One-off turns stoppable by id (`stoppable.rs`).
     stoppable: Mutex<stoppable::Stoppable>,
 }
@@ -96,7 +94,6 @@ impl Harness {
             antigravity_account_sink: Mutex::new(None),
             opencode_default_sink: Mutex::new(None),
             claude_models: Mutex::new(None),
-            suggest: Mutex::new(crate::harness::suggest::Suggestions::default()),
             stoppable: Mutex::new(stoppable::Stoppable::default()),
         }
     }

@@ -17,7 +17,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | --- | --- |
 | Manager, which threads are in a turn their CLI started (`OwnTurns`), how a message is delivered mid-turn (`resolve_delivery`), `run_once`, per-thread `instructions` | `app/src-tauri/src/harness/manager/` (`queue.rs`, `policy.rs`, `one_off.rs`, `instructions.rs`) |
 | Messages that wait their turn, as queued runs | `app/src-tauri/src/harness/store/queue.rs` |
-| Tauri commands (setup, models, turns, suggestions) | `app/src-tauri/src/harness/app/` |
+| Tauri commands (setup, models, turns) | `app/src-tauri/src/harness/app/` |
 | The event enum, tool classification (`classify`) and answer selection | `app/src-tauri/src/harness/event/mod.rs`, `app/src-tauri/src/harness/event/classify.rs`, `app/src-tauri/src/harness/event/answer.rs` |
 | Bridges: Claude (`claude -p`), Codex (`app-server`), opencode (`serve`), Antigravity (`agy acp`) | `app/src-tauri/src/harness/providers/claude/`, `app/src-tauri/src/harness/providers/codex/`, `app/src-tauri/src/harness/providers/opencode/`, `app/src-tauri/src/harness/providers/antigravity/` (`acp/`) |
 | Antigravity's account quota probe and window mapping | `app/src-tauri/src/harness/providers/antigravity/limits/` |
@@ -52,7 +52,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Model picker and its catalogue hook | `app/src/components/harness/composer/ModelPicker.tsx`, `app/src/components/harness/composer/model/` (the menu, its rows, `modelSummary`), `app/src/hooks/agents/useProviderModels.ts` |
 | Settings → opencode: the provider and model tables, the connect flow, the offered-model gate | `app/src/pages/settings/integrations/OpencodePage.tsx`, `app/src/components/settings/agents/opencode/`, `app/src/components/settings/agents/OpencodeConnectDialog.tsx`, `app/src/lib/harness/opencodeCatalogue.ts` |
 | Per-job models | `app/src-tauri/src/harness/jobs.rs`, `JOBS` in `app/src/lib/db/jobModels.ts`, `app/src/components/settings/jobs/`, `app/src/hooks/agents/useJobAudit.ts` |
-| One-off turns (`Harness::one_off`, `Harness::one_turn`): thread names, the editor's inline suggestions (`document_suggest`), where a lecture ends, a widget's `ask` (stoppable by id) | `app/src-tauri/src/harness/manager/one_off.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src-tauri/src/harness/app/suggest.rs`, `app/src-tauri/src/harness/suggest/`, `app/src-tauri/src/lectures/lecture_end/`, `app/src-tauri/src/widgets/ask/` |
+| One-off turns (`Harness::one_off`, `Harness::one_turn`): thread names, where a lecture ends, a widget's `ask` (stoppable by id) | `app/src-tauri/src/harness/manager/one_off.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src-tauri/src/lectures/lecture_end/`, `app/src-tauri/src/widgets/ask/` |
 | The JSON in a model's reply (whole reply, fences, balanced brackets), for the jobs that want JSON back | `app/src-tauri/src/harness/reply_json.rs` |
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/mentions/MentionInput.tsx`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
@@ -969,12 +969,12 @@ maths-heavy replies mounts a page at a time.
 
 ## One-off turns
 
-Naming, the editor's suggestions, the lecture-end job and a widget's `ask`
+Naming, the lecture-end job and a widget's `ask`
 share `Harness::one_off`: a session outside any thread, no rows, no raw log,
 closed (an opencode session deleted) after its turn. Its brief is Claude's
 `--append-system-prompt`, Codex's `developerInstructions` or `agy`'s
 `systemPrompt.append`; opencode takes it as a hidden agent's prompt
-(`oculus-namer`, `oculus-writer`, `oculus-lecture-end`, `oculus-widget` and
+(`oculus-namer`, `oculus-lecture-end`, `oculus-widget` and
 the others in `agents/opencode.json`). Claude runs with `--tools ""`, no skills, no MCP and
 no persisted session, and Codex's thread is `ephemeral`; the opencode agents
 end on a `"*": "deny"`. Codex and `agy` cannot drop their tools, so the brief
@@ -992,32 +992,13 @@ timeout.
 
 A turn the student can stop runs inside a `StopScope`
 (`Harness::stop_scope(id)`, `manager/stoppable.rs`).
-`Harness::stop_one_off(id)` cancels its turn the way suggestions are
-cancelled (below), repeats the cancel after the prompt is written, keeps any
+`Harness::stop_one_off(id)` cancels its turn — Claude and `agy` are killed,
+Codex and opencode interrupted — repeats the cancel after the prompt is
+written, since a server ignores an interrupt for a turn it has not started, keeps any
 later turn under that id from starting (so no fallback model runs), and the
 stopped turn answers None. Dropping the scope frees the id; quitting stops
 every open one. A widget's `ask` is its one user
 ([widgets.md](./widgets.md#oculusask-asks-a-model-or-the-chat-once-the-student-allows-it)).
-
-**Suggestions** (`document_suggest`, the `documentSuggestions` job) are one
-short turn per pause in typing. The prompt carries the note's path, up to
-4000 characters before the caret and 1500 after, and what the character before
-the caret means for spacing; a caret inside a word costs no turn. `clean`
-strips quotes, fences, labels and echoes of the text either side, and keeps one
-line of at most 30 words. The streamed deltas are read, not the committed
-message, because Claude's trims the leading space that says "new word".
-
-- **Only the newest request is wanted.** A new `request_id` (or
-  `document_suggest_cancel`) cancels the turn in flight — Claude and `agy` are
-  killed, Codex and opencode interrupted — and the stopped call answers `""`.
-  The cancel is repeated after the prompt is written, since a server ignores
-  an interrupt for a turn it has not started. An older id arriving late answers
-  `""` without a turn.
-- **One warm process.** Claude and `agy` read the prompt off stdin, so after
-  each request the next one's process is spawned and left waiting; a different
-  provider, model or level discards it. Codex and opencode only open a
-  thread/session on their running server. The first suggestion is cold.
-- No timeout: a provider error rejects with its message.
 
 ## Thread info sits beside the chat
 
@@ -3211,15 +3192,13 @@ which has no default anywhere. A stored Claude job
 selection resolves to its Windows default in memory without rewriting the
 stored setting; supported provider selections keep their saved model and level.
 
-Chaptering, the lecture end, thread naming, document
-suggestions, revision marking and widget questions each name an ordered list
+Chaptering, the lecture end, thread naming, revision marking and widget
+questions each name an ordered list
 of models (agent, model and level) in a Settings → Jobs
 row using `ModelPicker`. The first runs; when its run fails for any reason —
-the CLI won't start, the turn errors, the reply is empty or rejected (an empty
-suggestion is an answer, not a failure) — the next one runs (`jobs::try_each`), and when all fail the error names each
+the CLI won't start, the turn errors, the reply is empty or rejected — the next one runs (`jobs::try_each`), and when all fail the error names each
 model's failure. Only the model's turn is retried: chaptering does not detect
-or grab frames again, and document suggestions keep their warm spare for the
-first model only.
+or grab frames again.
 
 A turn that reports an error fails even if it spoke first: Claude's "session
 limit" notice arrives as a reply plus an error, and is never kept as the job's

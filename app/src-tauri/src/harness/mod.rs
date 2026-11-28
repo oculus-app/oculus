@@ -26,7 +26,6 @@ mod providers;
 pub mod reply_json;
 mod requests;
 pub mod store;
-mod suggest;
 mod transport;
 
 pub use cli::{discover, install, signin, update};

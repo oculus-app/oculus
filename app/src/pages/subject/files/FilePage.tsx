@@ -8,11 +8,9 @@ import { drawingKindOf } from "@/lib/whiteboard/drawingKinds";
 import { markEdViewed } from "@/lib/ed/views";
 import {
   DocumentControls,
-  SUGGEST_IDLE,
   type DocumentActions,
   type EditorMode,
   type SaveStatus,
-  type SuggestStatus,
 } from "@/components/documents/DocumentControls";
 import { FileViewer, PdfMdToggle, usePdfMd } from "@/components/files/FileViewer";
 import { MarkdownUnavailable } from "@/components/files/ParseState";
@@ -34,7 +32,6 @@ import {
 import { useLocateHighlight } from "@/hooks/find/useLocateHighlight";
 import { LoadingFill } from "@/components/ui/layout/PageParts";
 import { PaneCornerAction, PaneHeaderRow } from "@/components/tabs/PaneHeader";
-import { useDocumentPrefsStore } from "@/stores/documents/documentPrefsStore";
 import type { DbFile } from "@/lib/db";
 
 const WhiteboardEditor = lazy(() => import("@/components/whiteboard/WhiteboardEditor"));
@@ -109,10 +106,6 @@ export default function SubjectFilePage() {
 
   const [mode, setMode] = useState<EditorMode>("live");
   const [status, setStatus] = useState<SaveStatus>({ state: "idle" });
-  const suggestions = useDocumentPrefsStore((s) => s.suggestions);
-  const setSuggestions = useDocumentPrefsStore((s) => s.setSuggestions);
-  const loadDocumentPrefs = useDocumentPrefsStore((s) => s.load);
-  const [suggestStatus, setSuggestStatus] = useState<SuggestStatus>(SUGGEST_IDLE);
   const [history, setHistory] = useState(false);
   /** The mounted editor's, for the toolbar's Save version. */
   const documentActions = useRef<DocumentActions | null>(null);
@@ -120,12 +113,6 @@ export default function SubjectFilePage() {
     documentActions.current
       ? documentActions.current.saveVersion(label)
       : Promise.reject(new Error("The note is still loading."));
-  useEffect(() => {
-    if (isDocument) void loadDocumentPrefs();
-  }, [isDocument, loadDocumentPrefs]);
-  const toggleSuggestions = (on: boolean) => {
-    setSuggestions(on).catch(console.error);
-  };
 
   // Direct navigation (restored tab, deep link) bypasses openFileSmart, so
   // record the access here. Keyed on id: the refresh the record triggers
@@ -188,9 +175,6 @@ export default function SubjectFilePage() {
           mode={mode}
           onMode={setMode}
           status={status}
-          suggestions={suggestions}
-          onSuggestions={toggleSuggestions}
-          suggestStatus={suggestStatus}
           history={history}
           onHistory={setHistory}
           onSaveVersion={saveVersion}
@@ -208,8 +192,6 @@ export default function SubjectFilePage() {
               mode={mode}
               onMode={setMode}
               onStatus={setStatus}
-              suggestions={suggestions}
-              onSuggestStatus={setSuggestStatus}
               history={history}
               onHistory={setHistory}
               actions={documentActions}

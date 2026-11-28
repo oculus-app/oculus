@@ -27,8 +27,6 @@ pub enum Job {
     LectureEnd,
     /// The one-line naming turn after a thread's first exchange.
     ThreadNaming,
-    /// The document editor's inline completion (`document_suggest`).
-    DocumentSuggestions,
     RevisionMarking,
     /// A chat widget's `ask` from `oculus/ask` (`widgets::ask`).
     WidgetAsk,
@@ -41,7 +39,6 @@ impl Job {
             Job::LectureChapters => "lectureChapters",
             Job::LectureEnd => "lectureEnd",
             Job::ThreadNaming => "threadNaming",
-            Job::DocumentSuggestions => "documentSuggestions",
             Job::RevisionMarking => "revisionMarking",
             Job::WidgetAsk => "widgetAsk",
         }
@@ -53,7 +50,6 @@ impl Job {
             Job::LectureChapters => "Lecture chapters",
             Job::LectureEnd => "Lecture end",
             Job::ThreadNaming => "Chat thread names",
-            Job::DocumentSuggestions => "Document suggestions",
             Job::RevisionMarking => "Revision marking",
             Job::WidgetAsk => "Widget questions",
         }
@@ -86,12 +82,7 @@ pub fn default_chain(job: Job) -> Vec<JobSelection> {
         model: model.into(),
         reasoning_effort: effort.map(Into::into),
     };
-    if cfg!(windows)
-        && matches!(
-            job,
-            Job::LectureEnd | Job::ThreadNaming | Job::DocumentSuggestions
-        )
-    {
+    if cfg!(windows) && matches!(job, Job::LectureEnd | Job::ThreadNaming) {
         return vec![one(Provider::Codex, "gpt-5.6-luna", Some("medium"))];
     }
     match job {
@@ -100,10 +91,6 @@ pub fn default_chain(job: Job) -> Vec<JobSelection> {
         Job::LectureEnd => vec![one(Provider::Claude, "claude-haiku-4-5-20251001", None)],
         // Haiku declares no effort levels, so none is asked for.
         Job::ThreadNaming => vec![one(Provider::Claude, "claude-haiku-4-5-20251001", None)],
-        // Sonnet 5.5: `sonnet` in the CLI's catalogue, stored resolved.
-        Job::DocumentSuggestions => {
-            vec![one(Provider::Claude, "claude-sonnet-5-5", Some("medium"))]
-        }
         Job::RevisionMarking => vec![one(Provider::Codex, "gpt-6-luna", Some("medium"))],
         Job::WidgetAsk => Vec::new(),
     }
@@ -383,7 +370,7 @@ mod tests {
             (Provider::Codex, "gpt-5.6-luna", Some("xhigh"))
         );
         #[cfg(windows)]
-        for job in [Job::ThreadNaming, Job::LectureEnd, Job::DocumentSuggestions] {
+        for job in [Job::ThreadNaming, Job::LectureEnd] {
             let picked = first(job);
             assert_eq!(
                 (picked.provider, picked.model.as_str(), picked.effort()),
@@ -404,23 +391,13 @@ mod tests {
                 (Provider::Claude, "claude-haiku-4-5-20251001", None)
             );
             assert_eq!(Job::LectureEnd.key(), "lectureEnd");
-            let d = first(Job::DocumentSuggestions);
-            assert_eq!(
-                (d.provider, d.model.as_str(), d.effort()),
-                (Provider::Claude, "claude-sonnet-5-5", Some("medium"))
-            );
         }
     }
 
     #[cfg(windows)]
     #[test]
     fn native_windows_jobs_do_not_resolve_a_stored_claude_selection() {
-        for job in [
-            Job::LectureChapters,
-            Job::LectureEnd,
-            Job::ThreadNaming,
-            Job::DocumentSuggestions,
-        ] {
+        for job in [Job::LectureChapters, Job::LectureEnd, Job::ThreadNaming] {
             let raw = format!(
                 r#"{{"{}":{{"provider":"claude","model":"claude-opus-5","reasoningEffort":"max"}}}}"#,
                 job.key()
@@ -466,20 +443,6 @@ mod tests {
     #[test]
     fn a_stored_key_for_no_job_is_ignored() {
         let body = r#"{"dictationCleanup":[{"provider":"opencode","model":"small","reasoningEffort":null}]}"#;
-        assert!(is_default(
-            &from_json(body, Job::ThreadNaming),
-            Job::ThreadNaming
-        ));
-    }
-
-    #[test]
-    fn document_suggestions_have_their_own_registry_key() {
-        let body = r#"{"documentSuggestions":[{"provider":"opencode","model":"openrouter/x","reasoningEffort":null}]}"#;
-        let chain = from_json(body, Job::DocumentSuggestions);
-        assert_eq!(
-            (chain[0].provider, chain[0].model.as_str()),
-            (Provider::Opencode, "openrouter/x")
-        );
         assert!(is_default(
             &from_json(body, Job::ThreadNaming),
             Job::ThreadNaming

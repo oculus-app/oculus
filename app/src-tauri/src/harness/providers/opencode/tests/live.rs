@@ -64,7 +64,6 @@ fn a_real_opencode_runs_a_v1_thread_end_to_end() {
         "You are a test agent. Do exactly what the message asks, briefly.",
         &OneOffPrompts {
             naming: "You name conversations.",
-            writer: "You complete notes.",
             lecture_end: "You find where lectures end.",
         },
     )

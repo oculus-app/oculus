@@ -13,7 +13,6 @@ import {
 
 import { imageFiles } from "@/lib/harness/attachments";
 
-import { suggestCompartment } from "../chrome/aiSuggest";
 import { noteKeymap } from "../commands";
 import { findExtension } from "../chrome/find";
 import { hostCompartment, linkAt, noteHost, type NoteHost } from "./host";
@@ -61,8 +60,6 @@ const linkClicks = EditorView.domEventHandlers({
 export function noteExtensions(opts: {
   live: boolean;
   host: NoteHost;
-  /** `suggestExtension(...)`; the toggle reconfigures `suggestCompartment`. */
-  suggest: Extension;
   onUpdate: (update: ViewUpdate) => void;
   onPictures: (files: File[]) => boolean;
   placeholder?: string;
@@ -106,7 +103,6 @@ export function noteExtensions(opts: {
     unclippedTooltips,
     hostCompartment.of(noteHost.of(opts.host)),
     liveCompartment.of(modeExtension(opts.live)),
-    suggestCompartment.of(opts.suggest),
     noFunctionKeyText,
     linkClicks,
     EditorView.domEventHandlers({

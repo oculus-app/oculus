@@ -11,7 +11,6 @@ export type JobId =
   | "lectureChapters"
   | "lectureEnd"
   | "threadNaming"
-  | "documentSuggestions"
   | "revisionMarking"
   | "widgetAsk";
 
@@ -51,12 +50,6 @@ export const JOBS: {
     description:
       "Name chats after the first reply.",
   },
-  {
-    id: "documentSuggestions",
-    label: "Document suggestions",
-    description:
-      "Suggest note completions as you type.",
-  },
   { id: "revisionMarking", label: "Revision marking", description: "Mark submitted answers against their model answer and rubric." },
   {
     id: "widgetAsk",
@@ -77,7 +70,6 @@ export const DEFAULT_JOB_MODELS: JobModels = {
   lectureChapters: [{ provider: "codex", model: "gpt-5.6-luna", reasoningEffort: "xhigh" }],
   lectureEnd: [{ provider: "claude", model: "claude-haiku-4-5-20251001", reasoningEffort: null }],
   threadNaming: [{ provider: "claude", model: "claude-haiku-4-5-20251001", reasoningEffort: null }],
-  documentSuggestions: [{ provider: "claude", model: "claude-sonnet-5-5", reasoningEffort: "medium" }],
   revisionMarking: [{ provider: "codex", model: "gpt-6-luna", reasoningEffort: "medium" }],
   // Agent-written code spends on it, so it stays off until a model is chosen.
   widgetAsk: [],

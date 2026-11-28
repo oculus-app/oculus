@@ -7,11 +7,10 @@ use super::CONFIG_NAME;
 
 const CONFIG_TEMPLATE: &str = include_str!("../../../../templates/OPENCODE.template.json");
 
-/// The hidden agents' prompts, one per [`super::NAMING_AGENT`], [`super::WRITER_AGENT`] and
+/// The hidden agents' prompts, one per [`super::NAMING_AGENT`] and
 /// [`super::LECTURE_END_AGENT`].
 pub struct OneOffPrompts<'a> {
     pub naming: &'a str,
-    pub writer: &'a str,
     pub lecture_end: &'a str,
 }
 
@@ -45,7 +44,6 @@ fn render_config(library: &Path, prompt: &str, one_off: &OneOffPrompts) -> Strin
             &json_string(crate::harness::app::revision::INSTRUCTIONS),
         )
         .replace("\"{{NAMING_PROMPT}}\"", &json_string(one_off.naming))
-        .replace("\"{{WRITER_PROMPT}}\"", &json_string(one_off.writer))
         .replace(
             "\"{{LECTURE_END_PROMPT}}\"",
             &json_string(one_off.lecture_end),
@@ -70,9 +68,7 @@ fn json_fragment(s: &str) -> String {
 mod tests {
     use serde_json::{json, Value};
 
-    use super::super::{
-        AGENT, LECTURE_END_AGENT, NAMING_AGENT, REVISION_AGENT, WIDGET_AGENT, WRITER_AGENT,
-    };
+    use super::super::{AGENT, LECTURE_END_AGENT, NAMING_AGENT, REVISION_AGENT, WIDGET_AGENT};
     use super::*;
 
     /// opencode has no OS sandbox, so `oculus` reaches keyd's socket with no
@@ -86,7 +82,6 @@ mod tests {
             "p",
             &OneOffPrompts {
                 naming: "n",
-                writer: "w",
                 lecture_end: "l",
             },
         );
@@ -122,7 +117,6 @@ mod tests {
             "p",
             &OneOffPrompts {
                 naming: "n",
-                writer: "w",
                 lecture_end: "l",
             },
         );
@@ -180,7 +174,6 @@ mod tests {
             "p",
             &OneOffPrompts {
                 naming: "n",
-                writer: "w",
                 lecture_end: "l",
             },
         );
@@ -237,7 +230,6 @@ mod tests {
             "# Working inside Oculus\n\n\"quoted\" \\ backslash",
             &OneOffPrompts {
                 naming: "You name conversations.",
-                writer: "You complete \"notes\".",
                 lecture_end: "You find where lectures end.",
             },
         );
@@ -304,7 +296,6 @@ mod tests {
         for (agent, prompt) in [
             (REVISION_AGENT, crate::harness::app::revision::INSTRUCTIONS),
             (NAMING_AGENT, "You name conversations."),
-            (WRITER_AGENT, "You complete \"notes\"."),
             (LECTURE_END_AGENT, "You find where lectures end."),
             (WIDGET_AGENT, crate::widgets::ask::INSTRUCTIONS),
         ] {

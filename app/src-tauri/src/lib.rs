@@ -400,8 +400,6 @@ pub fn run() {
             harness::app::requests::harness_respond,
             harness::app::requests::harness_set_permission_mode,
             harness::store::threads::harness_thread_viewed,
-            harness::app::suggest::document_suggest,
-            harness::app::suggest::document_suggest_cancel,
             harness::attach::harness_attach_image,
             harness::attach::harness_attach_file,
             harness::attach::harness_attachments_exist,

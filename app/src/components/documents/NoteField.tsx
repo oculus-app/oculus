@@ -254,7 +254,6 @@ export function NoteField({
             noteExtensions({
               live: true,
               host: hostRef.current,
-              suggest: [],
               onUpdate,
               onPictures: pastePictures,
               placeholder,

@@ -25,7 +25,7 @@ maths is [editor-maths.md](./editor-maths.md).
 
 It lives in `app/src/components/documents/editor/`; nothing is re-serialised.
 `DocumentEditor/` owns the view, title and mode and loads only for a
-student document; its save word, versions, suggestions and mode sit in the
+student document; its save word, versions and mode sit in the
 file page's toolbar row under its header,
 `app/src/components/documents/DocumentControls.tsx` (a `PaneToolbar`). `FilePage` keys the
 whole editor by row id: image attachments belong to one note, while a
@@ -272,34 +272,12 @@ selected.
   click opens the file (⌘ in a new tab) without moving the caret; the source
   shows while the selection touches the span. Raw mode shows the text.
 
-## AI suggestions are ghost text at the caret
-
-They come from `app/src/components/documents/editor/chrome/aiSuggest.ts` and are off
-by default
-(`document_suggestions_enabled`; the topbar's `SuggestToggle`, shared by
-every note through `documentPrefsStore`). 500 ms after an edit, with one
-empty caret not mid-word, outside code and frontmatter and with no
-completion open, up to 4000 characters before the caret and 1500 after go to
-`document_suggest` on the `documentSuggestions` job's model. An answer
-lands only if it is the newest request and the text and caret are
-unchanged. Tab or → takes it (one undo step; without a ghost → is plain caret movement), Mod-→ the next word, Esc drops it;
-typing its front eats it, anything else drops it. Its keymap is
-`Prec.highest` but passes without a ghost, so the note's and snippets' Tab
-are untouched. In Live mode, complete inline and display maths in the ghost
-renders with the note's maths engine (`chrome/ghostMath.ts`); code, escaped
-delimiters and invalid or incomplete maths stay as source. Raw mode shows
-the original text. Acceptance always inserts the original markdown and
-LaTeX. A preview redraws when the maths engine becomes ready.
-Blur, toggle-off and note switch call
-`document_suggest_cancel`. A failure is a red dot on the toggle until a
-request succeeds.
-
 ## `NoteField` is the note editor as a form field
 
 `app/src/components/documents/NoteField.tsx` serves markdown kept in a
 database row — the task body ([projects.md](./projects.md)) — or a chat
 composer's pasted text, kept with its draft. Live mode
-only, with no session, title, Raw mode or AI suggestions; the caller
+only, with no session, title or Raw mode; the caller
 supplies the `@` subject, picture resolution and picture writes. At rest it
 reads as prose; focus anywhere in its React tree — including the
 `Toolbar`'s portaled Select and table popover, whose focus events bubble

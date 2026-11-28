@@ -11,18 +11,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { DocumentVersion } from "@/lib/notes/documentVersions";
 import { cn } from "@/lib/utils";
 import { useActivePaneId } from "@/stores/shell/tabStore";
-import { SuggestToggle } from "./SuggestToggle";
 
 export type EditorMode = "live" | "raw";
-
-/** What the suggestions toggle shows: a request in flight, and the last
- *  failure until a request succeeds. */
-export interface SuggestStatus {
-  pending: boolean;
-  error: string | null;
-}
-
-export const SUGGEST_IDLE: SuggestStatus = { pending: false, error: null };
 
 /** The toolbar's status word; `idle` is blank. */
 export type SaveStatus =
@@ -49,15 +39,12 @@ const SAVED_VERSION_MS = 2500;
 const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
 /** A note's toolbar row under the host page's header: the save word on the
- *  left; Save version, the history toggle, the AI-suggestions toggle and the
- *  Live/Raw pills on the right. */
+ *  left; Save version, the history toggle and the Live/Raw pills on the
+ *  right. */
 export function DocumentControls({
   mode,
   onMode,
   status,
-  suggestions,
-  onSuggestions,
-  suggestStatus,
   history,
   onHistory,
   onSaveVersion,
@@ -65,9 +52,6 @@ export function DocumentControls({
   mode: EditorMode;
   onMode: (mode: EditorMode) => void;
   status: SaveStatus;
-  suggestions: boolean;
-  onSuggestions: (on: boolean) => void;
-  suggestStatus: SuggestStatus;
   history: boolean;
   onHistory: (open: boolean) => void;
   onSaveVersion: (label?: string) => Promise<DocumentVersion>;
@@ -110,7 +94,6 @@ export function DocumentControls({
             >
               <ClockCounterClockwise size={14} weight={history ? "bold" : "regular"} />
             </Button>
-            <SuggestToggle on={suggestions} onChange={onSuggestions} status={suggestStatus} />
           </div>
           <PillTabs tabs={MODES} value={mode} onChange={onMode} />
         </>

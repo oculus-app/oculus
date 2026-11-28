@@ -14,13 +14,12 @@ import { Toolbar } from "../editor/chrome/Toolbar";
 import { useEditorFind } from "../editor/chrome/useEditorFind";
 import { HistoryPanel } from "../HistoryPanel";
 import { NoteColumn } from "../NoteColumn";
-import type { DocumentActions, EditorMode, SaveStatus, SuggestStatus } from "../DocumentControls";
+import type { DocumentActions, EditorMode, SaveStatus } from "../DocumentControls";
 import { DocumentMeta } from "./DocumentMeta";
 import { useNoteHost } from "./useNoteHost";
 import { useNotePictures } from "./useNotePictures";
 import { useNoteSession } from "./useNoteSession";
 import { useNoteShortcuts } from "./useNoteShortcuts";
-import { useNoteSuggest } from "./useNoteSuggest";
 import { useNoteTitle } from "./useNoteTitle";
 import { useNoteView } from "./useNoteView";
 
@@ -44,8 +43,6 @@ export function DocumentEditor({
   mode,
   onMode,
   onStatus,
-  suggestions,
-  onSuggestStatus,
   history = false,
   onHistory,
   actions,
@@ -56,9 +53,6 @@ export function DocumentEditor({
   mode: EditorMode;
   onMode: (mode: EditorMode) => void;
   onStatus: (status: SaveStatus) => void;
-  /** Inline AI suggestions (`../editor/chrome/aiSuggest.ts`) on or off. */
-  suggestions: boolean;
-  onSuggestStatus: (status: SuggestStatus) => void;
   /** The version history panel, opened from the host's toolbar. */
   history?: boolean;
   onHistory?: (open: boolean) => void;
@@ -82,7 +76,6 @@ export function DocumentEditor({
   const subject = subjects.find((s) => s.id === file.subject_id) ?? null;
   const { host, hostRef } = useNoteHost(file, files, fileRef);
   const { attachError, pastePictures, attachPaths, pickImages } = useNotePictures(fileRef, viewRef);
-  const { suggestionsRef, suggestConfig } = useNoteSuggest(fileRef, suggestions, onSuggestStatus);
   const { view, active } = useNoteView({
     loadedId,
     leaseRef,
@@ -92,9 +85,6 @@ export function DocumentEditor({
     mode,
     host,
     hostRef,
-    suggestions,
-    suggestionsRef,
-    suggestConfig,
     pastePictures,
   });
   const { title, setTitle, titleRef, commitTitle, onTitleKeyDown } = useNoteTitle({

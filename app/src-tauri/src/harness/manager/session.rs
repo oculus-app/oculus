@@ -405,7 +405,6 @@ impl Harness {
 
     /// Everything, on quit.
     pub fn shutdown(&self) {
-        self.drop_suggestions();
         self.stop_all_one_offs();
         let ids: Vec<i64> = self.live.lock().unwrap().keys().copied().collect();
         for id in ids {
