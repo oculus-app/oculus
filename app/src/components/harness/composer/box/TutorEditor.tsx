@@ -50,7 +50,11 @@ export function TutorEditor({
     <div
       ref={box.attach}
       className="flex min-w-0 flex-col gap-1"
-      style={box.rich && limit != null ? { maxHeight: limit, height: expanded ? limit : undefined } : undefined}
+      style={
+        box.rich && limit != null
+          ? { maxHeight: limit, height: expanded ? limit : undefined, minHeight: box.hold ?? undefined }
+          : undefined
+      }
     >
       {/* A written answer's rows are its boxes'; the Ask box has no menu. */}
       {box.rich && !box.writing && (

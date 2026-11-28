@@ -54,6 +54,14 @@ export function useTutorBox({
   const limit =
     paneSize && wrapSize && regionSize ? boxLimit(paneSize.height, wrapSize.height - regionSize.height) : null;
 
+  // Answer draws a box per part and Ask one plain box, so Ask holds the height
+  // Answer last had or the panel above would move under the pointer.
+  const answerHeight = useRef<{ key: string; height: number } | null>(null);
+  if (shape.writing && tutor && regionSize) answerHeight.current = { key: tutor.question.key, height: regionSize.height };
+  const asking = !!tutor?.written && tutor.open && !tutor.locked && tutor.tab === "ask";
+  const held = answerHeight.current;
+  const hold = asking && tutor && held?.key === tutor.question.key ? held.height : null;
+
   const regionRef = useRef<HTMLDivElement | null>(null);
   const attach = useCallback((el: HTMLDivElement | null) => {
     regionRef.current = el;
@@ -87,6 +95,8 @@ export function useTutorBox({
     toggle: () => setExpanded((e) => !e),
     /** Null until measured: the box keeps its usual cap. */
     limit,
+    /** The least height the Ask box takes, null where nothing needs holding. */
+    hold,
     attach,
     focus: () => focusTextBox(regionRef.current),
   };

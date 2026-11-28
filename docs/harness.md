@@ -3668,7 +3668,9 @@ folded reply with a card or a lesson map to show draws it after the fold
 While a reply streams, a block not yet closed never shows its source: a
 question says "Writing a question…", a result "Marking your answer…", a types
 block "Suggesting question types…" and any other block nothing. A card keeps its DOM when the reply commits. The thread list's preview leaves the blocks out
-(`flattenPreview`), and reads a reply that is only a question as its stem. Copy under an answer, and search over messages, keep the
+(`flattenPreview`), and reads a reply that is only a question as its stem; maths in a preview is
+plain text (`plainMathIn`), and a generated thread name holding TeX is refused
+(`clean_title`). Copy under an answer, and search over messages, keep the
 reply's source.
 
 ### The answer panel
@@ -3721,8 +3723,10 @@ message, and ArrowUp recalls a thinking alone, never a written answer.
 - **The panel is read-only** while the agent works, an approval or an agent's
   question waits (their tray sits below it), any message waits in the queue,
   and between a press and its row, so one question is not answered twice.
-- **A written question's Ask tab keeps the How sure row's height**, hidden and
-  inert, so the box below does not move between Answer and Ask.
+- **A written question's Ask tab keeps the Answer tab's height**: the How sure
+  row stays, hidden and inert, and the box below takes at least the height the
+  part boxes last had (`hold`, `useTutorBox`), so nothing under the pointer
+  moves between Answer and Ask.
 - **Which question it shows**: the open one. A question asked in Learn or
   Practice leaves the panel when the student switches the chat to Chat, read
   from its run's `tutor_mode`, and returns with the mode; one from a session

@@ -2,6 +2,7 @@ import { getDb, getSetting } from "@/lib/db";
 import { splitLibraryPaths } from "@/lib/files/libraryPaths";
 import type { Provider } from "./providers";
 import type { HarnessThread, RateWindow, TutorMode } from "./types";
+import { plainMathIn } from "./plainMath";
 import { newestQuestionStem, stripTutorBlocks } from "./tutorCards";
 
 /** A thread's `settled_at`: when its latest run ended. Only a run that ran
@@ -122,7 +123,7 @@ export function questionsSql(count: number): string {
  *  `PreviewLine` to draw as a chip. */
 function plain(text: string): string {
   const kept: string[] = [];
-  return text
+  return plainMathIn(text)
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`[^`\n]+`/g, (fence) => {
       if (splitLibraryPaths(fence)[0]?.kind === "text") return fence;
