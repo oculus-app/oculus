@@ -115,7 +115,8 @@ to the formula:
   metrics) with a zero-width range just inside the braces or brackets (after
   `\left`'s delimiter), where the edit model's stop for that slot is. Styling
   it is the view's. A group the parser makes up (`aligned`'s spacing `{}`)
-  has no location and no placeholder.
+  has no location and no placeholder of its own; a cell holding only that
+  group counts as empty and draws one, so the caret has a box after `1&`.
 
 `katex/src/source_map.rs` holds the mapping; `katex/tests/source_map.rs` and
 the oracle's `--source-map` check it.

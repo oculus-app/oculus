@@ -66,8 +66,9 @@ fn html_builder(
             (None, None),
         )?;
         // An explicit empty group (`{}`, `\frac{}{}`'s parts, an empty cell)
-        // is a slot the edit field draws.
-        if group.body.is_empty()
+        // is a slot the edit field draws. So is an `aligned` cell holding
+        // only the spacing `{}` the parser made up.
+        if group.body.iter().all(made_up_empty)
             && let Some(placeholder) = source_map::placeholder(ctx, options, group.loc.as_ref())?
         {
             body.push(placeholder.into());
@@ -75,6 +76,12 @@ fn html_builder(
         let span = make_span("mord", body, Some(options), None);
         Ok(span.into())
     }
+}
+
+/// An empty group with no source location: one the parser inserted, such as
+/// the `{}` `aligned` puts at the start of every second cell.
+const fn made_up_empty(node: &AnyParseNode) -> bool {
+    matches!(node, AnyParseNode::OrdGroup(g) if g.loc.is_none() && g.body.is_empty())
 }
 
 /// MathML builder for ordgroup nodes

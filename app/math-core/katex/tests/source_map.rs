@@ -402,6 +402,27 @@ fn matrix_with_an_empty_cell() {
 }
 
 #[test]
+fn aligned_empty_cells() {
+    // A left-aligned cell holds `aligned`'s made-up spacing `{}`, a
+    // right-aligned one nothing: either way it is empty and draws the slot.
+    for (tex, slots) in [
+        ("\\begin{aligned}1&\\end{aligned}", vec![17]),
+        ("\\begin{aligned}1&=x&\\end{aligned}", vec![20]),
+        ("\\begin{aligned}1&=\\end{aligned}", vec![]),
+        // A typed `{}` is its own slot; the cell draws no second one.
+        ("\\begin{aligned}1&{}\\end{aligned}", vec![18]),
+    ] {
+        let m = check(tex);
+        let got: Vec<usize> = m
+            .iter()
+            .filter(|m| m.placeholder)
+            .map(|m| m.range.0)
+            .collect();
+        assert_eq!(got, slots, "{tex}");
+    }
+}
+
+#[test]
 fn glyphs_of_different_nodes_stay_apart() {
     let m = check("ab");
     assert_eq!((leaf(&m, "a"), leaf(&m, "b")), ((0, 1), (1, 2)));

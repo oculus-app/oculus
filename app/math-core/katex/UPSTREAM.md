@@ -120,7 +120,8 @@ back to the source. `../oracle/render.ts --source-map` and
 - `SymbolNode` has a hand-written `Debug` that omits the new fields when
   unset, so the spec tests' debug snapshots stand.
 - `functions/ordgroup.rs` and `functions/text.rs`: an explicit empty group
-  (`{}`, an empty cell, `\sqrt[]`'s index) or `\text{}` draws the
+  (`{}`, an empty cell, `\sqrt[]`'s index, an `aligned` cell holding only
+  the parser's spacing `{}`) or `\text{}` draws the
   placeholder: AMS `\square` (real metrics) with class `oc-placeholder` and a
   zero-width range just inside its braces or brackets. So does an empty
   `\left…\right` body (`functions/delimsizing.rs`), at its `body_loc`.
