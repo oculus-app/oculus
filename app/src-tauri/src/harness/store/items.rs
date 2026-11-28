@@ -106,6 +106,10 @@ pub async fn truncate(
         format!("DELETE FROM harness_attempts WHERE run_id IN ({runs})"),
         // A run's id can be taken again: no card may stay told by a gone one.
         format!("UPDATE chat_proposals SET told_run_id = NULL WHERE told_run_id IN ({runs})"),
+        // Nor a side window's message by one: it is told again.
+        format!("UPDATE tutor_side_messages SET told_run_id = NULL WHERE told_run_id IN ({runs})"),
+        // The side chats of the questions that go.
+        "DELETE FROM tutor_side_messages WHERE thread_id = ?1 AND anchor_item >= ?2".into(),
         "DELETE FROM harness_runs WHERE thread_id = ?1 AND initiating_item_id >= ?2".into(),
     ] {
         sqlx::query(&sql)

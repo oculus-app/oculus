@@ -98,7 +98,9 @@ export function useSessionPanel({
     [live, chat, locked, paused, refused, say],
   );
 
-  if (!thread || !session) return { info, actions, header: null, tabs: undefined, viewer: null };
+  // The thread's cards, for the side windows over the pane.
+  const cards = { fold, ready: own.length > 0, tutoring: !chat };
+  if (!thread || !session) return { info, actions, cards, header: null, tabs: undefined, viewer: null };
   const mode = sessionMode(session, tutorMode.mode);
   const code = subjects.find((s) => s.id === thread.subject_id)?.code ?? null;
   const tabs: SessionTabs = {
@@ -149,5 +151,5 @@ export function useSessionPanel({
       onOpenChange={(open) => setMapOf(open ? thread.id : null)}
     />
   );
-  return { info, actions, header, tabs, viewer };
+  return { info, actions, cards, header, tabs, viewer };
 }

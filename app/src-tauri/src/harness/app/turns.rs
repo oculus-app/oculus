@@ -125,7 +125,9 @@ pub async fn harness_edit_resend(
         thread_id: Some(thread_id),
         kind,
     });
-    edited.await.map(|_| ())
+    edited.await?;
+    stop_sides(&state, thread_id, Some(item_id)).await;
+    Ok(())
 }
 
 /// Take the thread back to just before a question and hand the question
@@ -142,7 +144,21 @@ pub async fn harness_rewind(
         thread_id: Some(thread_id),
         kind: Kind::Rewind { item_id },
     });
-    Ok(rewound.await?.text.unwrap_or_default())
+    let text = rewound.await?.text.unwrap_or_default();
+    stop_sides(&state, thread_id, Some(item_id)).await;
+    Ok(text)
+}
+
+/// Stop the side window turns about questions that have just left a chat.
+async fn stop_sides(state: &HarnessState, thread_id: i64, from: Option<i64>) {
+    let harness = state.harness.clone();
+    let stopped = crate::runtime::blocking::run(move || {
+        harness.stop_sides(thread_id, from);
+        Ok(())
+    });
+    if let Err(e) = stopped.await {
+        elog!("[oculus] harness thread {thread_id}: side windows: {e}");
+    }
 }
 
 /// A thread as a reload reads it: rows, runs, what waits in its queue, the
@@ -307,5 +323,7 @@ pub async fn harness_delete_thread(
         thread_id: Some(thread_id),
         kind: Kind::DeleteThread,
     });
-    deleted.await.map(|_| ())
+    deleted.await?;
+    stop_sides(&state, thread_id, None).await;
+    Ok(())
 }

@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { EMPTY_TUTOR_FOLD, type TutorFold } from "@/lib/harness/tutorCards";
+import { EMPTY_TUTOR_FOLD, type SideQuestion, type TutorFold } from "@/lib/harness/tutorCards";
 import type { HarnessItem } from "@/lib/harness/types";
 
 /** The thread's cards, from `Timeline`. */
@@ -43,3 +43,15 @@ export interface TutorActions {
 }
 export const TutorActionsContext = createContext<TutorActions | null>(null);
 export const useTutorActions = () => useContext(TutorActionsContext);
+
+/** What a card's ? does, from a surface that holds side windows (the Chat
+ *  page). Null elsewhere, where it is not drawn. */
+export interface TutorSides {
+  threadId: number;
+  /** The `since` of each question whose window is open. */
+  open: ReadonlySet<string>;
+  /** Open a question's window, or close the one that is open. */
+  toggle: (of: SideQuestion) => void;
+}
+export const TutorSideContext = createContext<TutorSides | null>(null);
+export const useTutorSides = () => useContext(TutorSideContext);

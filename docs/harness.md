@@ -52,7 +52,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Model picker and its catalogue hook | `app/src/components/harness/composer/ModelPicker.tsx`, `app/src/components/harness/composer/model/` (the menu, its rows, `modelSummary`), `app/src/hooks/agents/useProviderModels.ts` |
 | Settings → opencode: the provider and model tables, the connect flow, the offered-model gate | `app/src/pages/settings/integrations/OpencodePage.tsx`, `app/src/components/settings/agents/opencode/`, `app/src/components/settings/agents/OpencodeConnectDialog.tsx`, `app/src/lib/harness/opencodeCatalogue.ts` |
 | Per-job models | `app/src-tauri/src/harness/jobs.rs`, `JOBS` in `app/src/lib/db/jobModels.ts`, `app/src/components/settings/jobs/`, `app/src/hooks/agents/useJobAudit.ts` |
-| One-off turns (`Harness::one_off`, `Harness::one_turn`): thread names, where a lecture ends, a widget's `ask` (stoppable by id) | `app/src-tauri/src/harness/manager/one_off.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src-tauri/src/lectures/lecture_end/`, `app/src-tauri/src/widgets/ask/` |
+| One-off turns (`Harness::one_off`, `Harness::one_turn`): thread names, where a lecture ends, a widget's `ask` and a side window's reply (both stoppable) | `app/src-tauri/src/harness/manager/one_off.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src-tauri/src/lectures/lecture_end/`, `app/src-tauri/src/widgets/ask/` |
 | The JSON in a model's reply (whole reply, fences, balanced brackets), for the jobs that want JSON back | `app/src-tauri/src/harness/reply_json.rs` |
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/mentions/MentionInput.tsx`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
@@ -63,6 +63,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The tutor's answer panel: the answer message, the panel's rules, its flow and the unsent pick | `app/src/lib/harness/tutorAnswers.ts`, `app/src/components/harness/tutor/AnswerPanel.tsx`, `app/src/components/harness/tutor/useThreadTutor.ts`, `app/src/components/harness/composer/useTutorAnswer.ts`, `app/src/stores/chat/draftStore.ts` |
 | The session panel: the session chip, the session card and its sources, the summary card and the buttons | `app/src/lib/harness/tutorPanel.ts`, `app/src/components/harness/tutor/useSessionPanel.tsx`, `app/src/components/harness/tutor/SessionPanel.tsx`, `app/src/components/harness/tutor/SummaryCard.tsx`, `app/src/components/harness/tutor/SessionHeader.tsx`, `app/src/components/harness/tutor/PanelSources.tsx`, `app/src/components/harness/composer/useSendGuard.ts`, `app/src/components/harness/threadInfo/` |
 | Pause to ask: the saved pause, its command and prompt line, the bar above the box and the empty send | `app/src-tauri/src/harness/tutor/pause.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/src/harness/app/send.rs`, `app/src/lib/harness/tutorPause.ts`, `app/src/components/harness/composer/useTutorPause.ts`, `app/src/components/harness/tutor/PauseBar.tsx` |
+| A finished question's side window: its saved chat, turn and prompts, the section the main chat is told, withdrawing a faulty question, and the window | `app/src-tauri/src/harness/tutor/side/`, `app/src-tauri/src/harness/app/side.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src/lib/harness/tutorSide.ts`, `app/src/lib/db/tutorSide.ts`, `app/src/stores/chat/sideStore.ts`, `app/src/components/harness/tutor/side/`, `app/src/components/harness/tutor/WithdrawnCard.tsx` |
 | Study sources: the saved setting and list, the prompt section, and the composer's control and picker | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
@@ -982,8 +983,9 @@ maths-heavy replies mounts a page at a time.
 
 ## One-off turns
 
-Naming, the lecture-end job and a widget's `ask`
-share `Harness::one_off`: a session outside any thread, no rows, no raw log,
+Naming, the lecture-end job, a widget's `ask` and a
+[side window](#a-finished-question-has-a-side-window) share
+`Harness::one_off`: a session outside any thread, no rows, no raw log,
 closed (an opencode session deleted) after its turn. Its brief is Claude's
 `--append-system-prompt`, Codex's `developerInstructions` or `agy`'s
 `systemPrompt.append`; opencode takes it as a hidden agent's prompt
@@ -1004,14 +1006,16 @@ one per command and shuts it down after. Naming keeps its own 90-second
 timeout.
 
 A turn the student can stop runs inside a `StopScope`
-(`Harness::stop_scope(id)`, `manager/stoppable.rs`).
+(`Harness::stop_scope(id)`, or `side_scope(chat)` for a side window,
+`manager/stoppable.rs`).
 `Harness::stop_one_off(id)` cancels its turn — Claude and `agy` are killed,
 Codex and opencode interrupted — repeats the cancel after the prompt is
 written, since a server ignores an interrupt for a turn it has not started, keeps any
 later turn under that id from starting (so no fallback model runs), and the
 stopped turn answers None. Dropping the scope frees the id; quitting stops
-every open one. A widget's `ask` is its one user
-([widgets.md](./widgets.md#oculusask-asks-a-model-or-the-chat-once-the-student-allows-it)).
+every open one. A widget's `ask` uses it
+([widgets.md](./widgets.md#oculusask-asks-a-model-or-the-chat-once-the-student-allows-it)),
+and so does a side window, whose turns are also found by their chat.
 
 ## Thread info sits beside the chat
 
@@ -3571,7 +3575,8 @@ ticked.
 The tutor asks a question by writing it in its reply, and the app draws it as
 a card (`QuestionCard`). The student answers by typing in the message box, or
 on the Chat page through [the answer panel](#the-answer-panel); nothing on a
-question card sends.
+question card sends. A finished card's ? opens its
+[side window](#a-finished-question-has-a-side-window).
 
 A card is built from three fenced blocks, opened and closed with tildes so a
 code sample inside can use backticks. The skill (`oculus-tutor`, "Cards") is
@@ -3621,7 +3626,8 @@ is pure, for anything else that holds the rows.
   for each reply that grades it; other kinds have one result.
 - **A question is finished** by its first result, except in Practice, where it
   takes a `correct`, `shown` or `withdrawn` verdict, or a `partly` one with
-  `solved: yes`. The newest question, while unfinished, is the open one
+  `solved: yes`. One the student
+  [withdrew](#a-finished-question-has-a-side-window) is finished too. The newest question, while unfinished, is the open one
   (`TutorFold.open`); an older unfinished one keeps its card.
 - **Outside Practice an answer also closes it**: once the run for an answer
   message with an option, a written answer or "I don't know" completes, the question is no longer
@@ -3638,8 +3644,9 @@ is pure, for anything else that holds the rows.
   said; once it is solved or shown, every attempt's card does. A withdrawn
   question marks nothing.
 - **A superseded attempt's replies are not read** (a restart steer replaced
-  them). Of the student's messages only answer messages and the two that answer
-  a [types card](#a-chat-chooses-its-question-types) are.
+  them). Of the student's messages only answer messages, the two that answer
+  a [types card](#a-chat-chooses-its-question-types) and a
+  [withdrawal](#a-finished-question-has-a-side-window) are.
 - **A graded card shows what the student sent.** A result in the run of an
   answer message takes its pick, How sure and thinking from the message, over
   the tutor's copy, and a written answer is drawn as typed (`WrittenAnswer`):
@@ -3919,6 +3926,90 @@ block to read. Chat mode, a chat making a video and the lecture dock have none.
   marks an answer, takes questions, and teaches and asks nothing new. Hint, Show
   solution, "I don't know" and **Use these** stay on.
 
+## A finished question has a side window
+
+On the Chat page every finished question card ends in a **?**. It opens a small
+floating chat about that one question (`app/src/components/harness/tutor/side/`),
+which the student can use while the main chat works. The lecture dock has none.
+
+**Which cards have one** (`TutorFold.sides`): a finished question's, on each of
+its cards. A probe's waits until the probe has ended (its why has arrived, or a
+session block past `probe` has followed it), so a window cannot get round the
+locked Why. A Practice problem is finished only once it is solved, shown or
+withdrawn. The open question has none. The ? turns brand-coloured and counts the
+student's messages once the window has any, and pressing it again closes the
+window.
+
+**The window** floats over the chat pane and stays inside it.
+
+| Action | Does |
+| --- | --- |
+| Open | The default place: the bottom right of the chat column, above the message box and clear of floating Thread info, 360 × 400; in a pane under 720px, 300 × 320. No window goes over the chat header or the session's row under it |
+| A second ? | Replaces an unpinned window. A pinned one stays, and the new one opens to its left, or a step up and left where there is no room |
+| Drag the header, or an edge or corner | Moves or resizes it, to no less than 260 × 220 |
+| **Pin** | Keeps it open beside another. A pinned window is still there after a relaunch, where it was left (`oculus.chatSideWindows`) |
+| Close, or Esc inside it | Closes it. The chat stays, and the next ? opens at the default place and size |
+
+Enter sends and Shift+Enter starts a line. The foot names the chat's model and
+says that each send is a model call. While a reply is on its way the window
+shows "Thinking…" and its send button stops that reply alone. A stopped or
+failed send keeps the student's message, with **Ask again** or **Try again**,
+which is another model call.
+
+**Each question keeps its own chat** (`tutor_side_messages`), named by the
+thread, the question's id and the row of its first block, so a reused id starts
+a new chat. A window reads no other.
+
+**A send is one [one-off turn](#one-off-turns)** (`tutor_side_ask`,
+`app/src-tauri/src/harness/app/side.rs`) on the chat's agent, model and level,
+outside the chat's own turns, so two windows and a main run can all answer at
+once. One window runs one turn at a time. It has no tools, so it opens and cites
+no course files, and the reply arrives whole. The webview reads what the turn
+needs off the cards (`sideContext`): the question, its result and Why, and the
+open question. The turn's message carries those and the window's earlier
+messages; the student's message is saved before it and the reply after it.
+
+**What a window may say is its brief**
+(`app/src-tauri/src/harness/tutor/side/prompt.rs`), and only an instruction to
+the agent:
+
+- Answers are a sentence or two, longer only when a follow-up asks. A request
+  for a full explanation of the finished question gets a full one, even in the
+  first message, still leaving out anything that would answer an open one.
+- The finished question is open to discuss.
+- While a question is open, the window does not solve it, rule out options, say
+  whether a proposed answer is right, give its last step or work a near-copy of
+  it. It may clarify the wording, define a term, explain a related idea or nudge,
+  leaving the reasoning the question tests to the student.
+- It uses no tools. Codex and `agy` cannot drop theirs in a one-off turn, so
+  there too this is an instruction, and opencode's hidden agent
+  (`oculus-side-window`) denies all.
+
+**The main chat is told what was asked.** A run's prompt carries an "Asked in
+side windows" section, after the study sources and ahead of "Cards in this
+thread", with every message it has not been told, grouped by question. It says to
+take the questions as evidence of the student's thinking and the window's
+explanations as no evidence of understanding. A message is cut to 500 characters
+for the student and 300 for the window, and the section keeps the newest 4000
+characters, counting what it leaves out. Each message is marked told by the run
+whose prompt the provider took (`told_run_id`), so it goes once; a send that
+fails leaves it for the next. A steered message carries no section.
+
+**Rewind, Edit and deleting the chat** remove the chats of the questions that
+leave and stop their turns. A message told by a run that is rewound away is told
+again. A window whose question is no longer finished closes.
+
+**A faulty question** can be withdrawn from its window ("Question is faulty",
+then a confirm step), in a tutoring chat, while no newer question has its id.
+Nothing judges whether it is faulty. **Withdraw** sends an ordinary message to
+the main chat, "Q2 is faulty. Withdraw it and ask a replacement.", which waits
+in the queue while a run is going. The fold reads that message, waiting or sent:
+the question is no longer open, its cards collapse to one line that keeps the ?
+(`WithdrawnCard`), and its result counts for nothing. The window says it is
+withdrawn and keeps its chat. Removing the waiting message, or a rewind that
+takes it, brings the card back. Asking the replacement is the skill's
+(`oculus-tutor`, "Side windows").
+
 ## A chat can name its sources
 
 Beside the mode, the Chat page's composer holds the chat's **study sources**
@@ -3946,7 +4037,9 @@ in the dock, and a subagent's chat starts on the whole subject.
   rule.
 - **Every run carries a "Study sources for this chat" section**, added in
   `prompt` after the student's words, a lecture's moment or a card's
-  continuation alike, and ahead of "Cards in this thread". It is read when the
+  continuation alike, and ahead of what
+  [side windows](#a-finished-question-has-a-side-window) were asked and "Cards
+  in this thread". It is read when the
   run starts and is never part of the stored row; a steered message carries
   none. The whole subject, an empty list and a list with nothing usable add
   nothing, so the section says it holds only for its own message.

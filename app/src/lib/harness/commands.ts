@@ -4,6 +4,7 @@ import type { ChatScope } from "./scope";
 import type { RunRow } from "./runs";
 import type { BridgeHealth, HarnessItem, HarnessRequest, QuestionAnswer, PermissionMode, QueuedMessage, TutorMode, ChatSources } from "./types";
 import { sentTypes, type TutorType } from "./tutorTypes";
+import type { SideChat, SideContext } from "./tutorSide";
 import { openNotebookContext } from "@/lib/whiteboard/openNotebooks";
 import { takePickedSkills } from "./skills";
 import { useProposalStore } from "@/stores/chat/proposalStore";
@@ -146,6 +147,18 @@ export function harnessSetTutorPaused(threadId: number, paused: boolean): Promis
 /** What the chat's next run is told to draw on, the whole list at once. */
 export function harnessSetSources(threadId: number, sources: ChatSources): Promise<void> {
   return invoke("harness_set_sources", { commandId: commandId(), threadId, sources });
+}
+
+/** Send `text` in a side window's chat, or with null ask its unanswered
+ *  message again. Resolves once the reply is saved, or false where the turn
+ *  was stopped; rejects with why it failed. */
+export function harnessSideAsk(chat: SideChat, context: SideContext, text: string | null): Promise<boolean> {
+  return invoke<boolean>("tutor_side_ask", { chat, context, text });
+}
+
+/** Stop the reply a side window is waiting for. */
+export function harnessSideStop(chat: SideChat): Promise<void> {
+  return invoke("tutor_side_stop", { chat });
 }
 
 /** `harnessEditResend` without the send: resolves to the question's text. */

@@ -403,6 +403,8 @@ pub fn run() {
             harness::app::tutor::harness_set_tutor_types,
             harness::app::tutor::harness_set_tutor_paused,
             harness::app::sources::harness_set_sources,
+            harness::app::side::tutor_side_ask,
+            harness::app::side::tutor_side_stop,
             harness::store::threads::harness_thread_viewed,
             harness::attach::harness_attach_image,
             harness::attach::harness_attach_file,

@@ -7,6 +7,7 @@ use sqlx::SqlitePool;
 
 use crate::harness::core::effect::{Runtime, Start};
 use crate::harness::tutor::pause::{self, Carried};
+use crate::harness::tutor::side;
 use crate::harness::tutor::{self, TutorMode};
 use crate::harness::{handoff, store};
 use crate::harness::{LectureBrief, SendError, SendOptions, StudioBrief};
@@ -154,8 +155,7 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
         fresh: resume.is_none() && !keeps,
     };
     let ids = (thread_id, run.run_id);
-    let (mut text, mut cards, mut carried) =
-        run_prompt(&pool, ids, provider, tutor_mode, &typed, &opts, audience).await?;
+    let mut ready = run_prompt(&pool, ids, provider, tutor_mode, &typed, &opts, audience).await?;
     // Claim once; recovery below is safe only before the provider heard a
     // prompt. A failed prompt write is uncertain and is never retried.
     if !store::claim_start(&pool, &run).await? {
@@ -164,8 +164,8 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
     let mut recovered = false;
     loop {
         let outgoing = match handoff::store::outgoing(&pool, run.run_id).await? {
-            Some(block) => handoff::history::with_block(&block, &text),
-            None => text.clone(),
+            Some(block) => handoff::history::with_block(&block, &ready.text),
+            None => ready.text.clone(),
         };
         let (h, sinks) = (rt.harness.clone(), sinks_for(&rt.bus, thread_id, provider));
         let (send_opts, send_resume) = (opts.clone(), resume.clone());
@@ -188,13 +188,13 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
                     "[oculus] {}: starting a fresh session after load failed: {e}",
                     provider.label()
                 );
-                if !handoff::store::restart(&pool, &run, &text).await? {
+                if !handoff::store::restart(&pool, &run, &ready.text).await? {
                     return Ok(false);
                 }
                 recovered = true;
                 resume = None;
                 // A new binding and a session that has heard nothing.
-                (text, cards, carried) = run_prompt(
+                ready = run_prompt(
                     &pool,
                     ids,
                     provider,
@@ -233,14 +233,17 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
     if let Some(mode) = tutor_mode {
         note_tutor_mode(&pool, run.run_id, mode).await;
     }
-    match pause::accepted(&pool, thread_id, carried).await {
+    if let Err(e) = side::store::told(&pool, run.run_id, &ready.sides).await {
+        elog!("[oculus] harness run {}: side windows: {e}", run.run_id);
+    }
+    match pause::accepted(&pool, thread_id, ready.carried).await {
         Ok(Some(paused)) => (super::sink_for(&rt.bus, thread_id, provider))(
             crate::harness::HarnessEvent::TutorPaused { paused },
         ),
         Ok(None) => {}
         Err(e) => elog!("[oculus] harness run {}: tutor pause: {e}", run.run_id),
     }
-    proposal_context::accepted(&pool, cards, run.run_id).await?;
+    proposal_context::accepted(&pool, ready.cards, run.run_id).await?;
     Ok(true)
 }
 
@@ -248,6 +251,15 @@ async fn note_tutor_mode(pool: &SqlitePool, run_id: i64, mode: TutorMode) {
     if let Err(e) = tutor::heard(pool, run_id, mode).await {
         elog!("[oculus] harness run {run_id}: tutor mode: {e}");
     }
+}
+
+/// A run's prompt, and what to settle once its provider has it.
+struct Ready {
+    text: String,
+    cards: Cards,
+    carried: Carried,
+    /// The side window messages it tells the agent.
+    sides: Vec<i64>,
 }
 
 /// [`prompt`] for a run, with the skills its send picked named and, unless
@@ -261,8 +273,8 @@ async fn run_prompt(
     typed: &str,
     opts: &SendOptions,
     audience: Audience,
-) -> Result<(String, Cards, Carried), String> {
-    let (text, cards) = prompt(
+) -> Result<Ready, String> {
+    let (text, cards, sides) = prompt(
         pool,
         thread_id,
         typed,
@@ -279,7 +291,12 @@ async fn run_prompt(
         }
         None => (text, Carried::Nothing),
     };
-    Ok((text, cards, carried))
+    Ok(Ready {
+        text,
+        cards,
+        carried,
+        sides,
+    })
 }
 
 /// What the provider is sent for a run, and the one place its text is
@@ -287,9 +304,10 @@ async fn run_prompt(
 /// (a lecture's moment, a notebook) rides the prompt, or the timeline would
 /// show it. A continuation's row is its line ("Sync finished — continuing");
 /// its prompt is the card's outcome and the agent's own follow-up. Every run,
-/// a continuation too, then carries the chat's study sources. "Cards in this
-/// thread" comes last, read now (after any click made while it waited) for the
-/// session `audience` names.
+/// a continuation too, then carries the chat's study sources and what was
+/// asked in side windows since the agent was last told, whose ids are
+/// returned. "Cards in this thread" comes last, read now (after any click made
+/// while it waited) for the session `audience` names.
 pub(in crate::harness) async fn prompt(
     pool: &SqlitePool,
     thread_id: i64,
@@ -297,7 +315,7 @@ pub(in crate::harness) async fn prompt(
     card: Option<&str>,
     context: Option<&str>,
     audience: Audience,
-) -> Result<(String, Cards), String> {
+) -> Result<(String, Cards, Vec<i64>), String> {
     let text = match (card, context) {
         (Some(card), _) => super::continuation::prompt(pool, card).await?,
         (None, Some(c)) => {
@@ -306,7 +324,11 @@ pub(in crate::harness) async fn prompt(
         (None, None) => typed.to_string(),
     };
     let sources = super::sources::section(pool, thread_id).await?;
+    let untold = side::store::untold(pool, thread_id).await?;
+    let sides = side::prompt::section(&untold);
     let cards = proposal_context::read(pool, thread_id, card, audience).await?;
-    let text = format!("{text}{sources}{}", cards.section);
-    Ok((text, cards))
+    let text = format!("{text}{sources}{sides}{}", cards.section);
+    // Those left out for length are told of too, as a count, so each goes once.
+    let told = untold.iter().map(|m| m.id).collect();
+    Ok((text, cards, told))
 }

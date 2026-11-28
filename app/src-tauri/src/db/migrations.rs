@@ -1163,6 +1163,29 @@ ALTER TABLE harness_threads ADD COLUMN tutor_paused TEXT;
                         "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 75,
+            description: "chats: the side chats about a tutor's finished questions",
+            // `anchor_item` is the question's first row, which tells a reused
+            // `question` id apart. `told_run_id` is the main chat's run that
+            // was told the message (`harness/tutor/side/`).
+            sql: r#"
+CREATE TABLE tutor_side_messages (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    thread_id   INTEGER NOT NULL REFERENCES harness_threads(id) ON DELETE CASCADE,
+    anchor_item INTEGER NOT NULL,
+    question    TEXT    NOT NULL,
+    stem        TEXT    NOT NULL,
+    role        TEXT    NOT NULL,
+    text        TEXT    NOT NULL,
+    told_run_id INTEGER REFERENCES harness_runs(id) ON DELETE SET NULL,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_tutor_side_messages_chat
+    ON tutor_side_messages(thread_id, anchor_item, question);
+                        "#,
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

@@ -15,7 +15,8 @@ import { ThreadInfoButton } from "@/components/harness/threadInfo/ThreadInfoButt
 import "@/components/harness/video/workKind";
 import { ThreadInfoCard, type ThreadInfoProps } from "@/components/harness/threadInfo/ThreadInfoCard";
 import { CARD_TOP, GAP, PAD, RAIL, RESERVE } from "@/components/harness/threadInfo/layout";
-import { TutorActionsContext } from "@/components/harness/tutor/context";
+import { TutorActionsContext, TutorSideContext } from "@/components/harness/tutor/context";
+import { useSideWindows } from "@/components/harness/tutor/side/useSideWindows";
 import { useSessionPanel } from "@/components/harness/tutor/useSessionPanel";
 import { useThreadActions } from "@/components/harness/threads/useThreadActions";
 import { useComposerSelection } from "@/components/harness/threads/useComposerSelection";
@@ -384,6 +385,19 @@ export default function ChatPage() {
   const columnRef = useRef<HTMLDivElement>(null);
   const [dropping, setDropping] = useState(false);
 
+  // The tutor cards' side windows, floating over this pane. A withdrawn
+  // question's message waits behind a running turn.
+  const side = useSideWindows({
+    thread,
+    ...tutor.cards,
+    paneRef: columnRef,
+    dockRef: composerRef,
+    aside: floating ? RESERVE : 0,
+    session: !!tutor.header,
+    running,
+    send: useCallback((text: string) => send(text, "queue"), [send]),
+  });
+
   const composer = (
     <Composer
       studioStyle
@@ -469,15 +483,17 @@ export default function ChatPage() {
             ) : (
               <div key="thread" ref={scroll.inner} className="mx-auto w-full max-w-[760px]">
                 <TutorActionsContext.Provider value={tutor.actions}>
-                  <Timeline
-                    items={items}
-                    threadId={activeId}
-                    running={running}
-                    questions={questions}
-                    pending={pending}
-                    videoCard
-                    docked
-                  />
+                  <TutorSideContext.Provider value={side.sides}>
+                    <Timeline
+                      items={items}
+                      threadId={activeId}
+                      running={running}
+                      questions={questions}
+                      pending={pending}
+                      videoCard
+                      docked
+                    />
+                  </TutorSideContext.Provider>
                 </TutorActionsContext.Provider>
               </div>
             )}
@@ -518,6 +534,7 @@ export default function ChatPage() {
           </div>
         </div>
 
+        {side.layer}
         {tutor.viewer}
         <DropOverlay show={dropping} label="Drop to attach a picture" />
         <NewThreadDialog

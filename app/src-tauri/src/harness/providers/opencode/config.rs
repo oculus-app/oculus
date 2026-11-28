@@ -52,6 +52,10 @@ fn render_config(library: &Path, prompt: &str, one_off: &OneOffPrompts) -> Strin
             "\"{{WIDGET_PROMPT}}\"",
             &json_string(crate::widgets::ask::INSTRUCTIONS),
         )
+        .replace(
+            "\"{{SIDE_PROMPT}}\"",
+            &json_string(crate::harness::tutor::side::prompt::INSTRUCTIONS),
+        )
 }
 
 fn json_string(s: &str) -> String {
@@ -68,7 +72,9 @@ fn json_fragment(s: &str) -> String {
 mod tests {
     use serde_json::{json, Value};
 
-    use super::super::{AGENT, LECTURE_END_AGENT, NAMING_AGENT, REVISION_AGENT, WIDGET_AGENT};
+    use super::super::{
+        AGENT, LECTURE_END_AGENT, NAMING_AGENT, REVISION_AGENT, SIDE_AGENT, WIDGET_AGENT,
+    };
     use super::*;
 
     /// opencode has no OS sandbox, so `oculus` reaches keyd's socket with no
@@ -298,6 +304,10 @@ mod tests {
             (NAMING_AGENT, "You name conversations."),
             (LECTURE_END_AGENT, "You find where lectures end."),
             (WIDGET_AGENT, crate::widgets::ask::INSTRUCTIONS),
+            (
+                SIDE_AGENT,
+                crate::harness::tutor::side::prompt::INSTRUCTIONS,
+            ),
         ] {
             assert_eq!(v["agent"][agent]["hidden"], true, "{agent}");
             assert_eq!(v["agent"][agent]["permission"]["*"], "deny", "{agent}");

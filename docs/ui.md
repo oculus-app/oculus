@@ -275,6 +275,23 @@ above the composer. Paused, it is a `brand-muted` "Paused" pill (a ghost button
 with `aria-pressed` while it can still be pressed off) beside an `xs` filled
 Continue ([harness.md](./harness.md#a-lesson-can-be-paused)).
 
+## A side window floats inside the chat pane
+
+A finished question card ends in a round 28px **?**: a hairline pill, `brand`
+once its chat has messages (with their count) and `brand-muted` while its window
+is open. `SideWindow` (`app/src/components/harness/tutor/side/`) is a `popover`
+panel with a hairline border and `shadow-lg`, over the chat pane at `z-30` and
+under dialogs and popovers. Its header is the drag handle, holding the question,
+Pin (filled and `brand` while pinned) and Close; eight invisible edge and corner
+handles resize it. The student's messages are `surface-raised` bubbles and the
+replies compact markdown, both selectable, and a drag-select stays inside the
+window. Drags use `useFrameDrag` on layout pixels, which page zoom does not
+scale, and the box is saved only when a drag ends. A pane that shrinks draws the
+window inside it and keeps the saved box. It opens and closes with
+`popup-motion`, and takes focus only when the student opened it. Sizes and
+places are in
+[harness.md](./harness.md#a-finished-question-has-a-side-window).
+
 ## A lesson map marks every step in words
 
 `LessonMap` (`app/src/components/harness/tutor/`) is a flowchart in a

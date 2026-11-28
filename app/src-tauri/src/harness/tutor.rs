@@ -3,10 +3,12 @@
 //! Chat, and `tutor_types`, NULL for Suggested) and whether the student
 //! paused it (`pause`). All are read when a run starts; each run the provider
 //! hears records the mode its prompt carried (`harness_runs.tutor_mode`), so
-//! the end of a session is said once. The prompt's lines are `app/tutor.rs`'s.
+//! the end of a session is said once. The prompt's lines are `app/tutor.rs`'s;
+//! a finished question's side window is `side`.
 //! See docs/harness.md, "A chat can stay in tutor mode".
 
 pub mod pause;
+pub mod side;
 
 use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};

@@ -76,6 +76,8 @@ impl Harness {
         agent: &'static str,
     ) -> Result<OneOff, String> {
         let provider = sel.provider;
+        // Empty is the provider's own default, as an unchosen chat's is.
+        let model = Some(sel.model.clone()).filter(|m| !m.is_empty());
         let (tx, rx) = mpsc::channel::<HarnessEvent>();
         let sink: Sink = Arc::new(move |ev| {
             let _ = tx.send(ev);
@@ -89,7 +91,7 @@ impl Harness {
                 cwd,
                 library: self.data_dir.clone(),
                 resume: None,
-                model: Some(sel.model.clone()),
+                model: model.clone(),
                 effort: sel.reasoning_effort.clone(),
                 env: discover::child_env(),
                 raw_log: None,
@@ -115,7 +117,7 @@ impl Harness {
                 let opts = CodexThreadOpts {
                     cwd,
                     writes_library: false,
-                    model: Some(sel.model.clone()),
+                    model,
                     reasoning_effort: sel.reasoning_effort.clone(),
                     instructions: instructions.to_string(),
                     ephemeral: true,
@@ -131,7 +133,7 @@ impl Harness {
                 // opencode has no per-session instructions, so the brief is
                 // the hidden agent's prompt (`opencode::write_config`).
                 let sopts = OpencodeSessionOpts {
-                    model: Some(sel.model.clone()),
+                    model,
                     variant: sel.reasoning_effort.clone(),
                     brief: String::new(),
                     agent,

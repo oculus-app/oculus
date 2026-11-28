@@ -1,34 +1,53 @@
 import { useEffect, useMemo, useState } from "react";
-import { closedTutorBlocks, dockable, foldTutor, type HarnessItem, type TutorFold, type TutorQuestion } from "@/lib/harness";
+import {
+  closedTutorBlocks,
+  dockable,
+  foldTutor,
+  parseWithdraw,
+  type HarnessItem,
+  type TutorFold,
+  type TutorQuestion,
+} from "@/lib/harness";
 import { getRunTutorMode } from "@/lib/harness/reads";
 import type { TutorMode } from "@/lib/harness/types";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { streamingReply } from "../timeline/rows";
 
 /** A thread's cards over `items`, with the closed blocks of the reply still
- *  streaming read as the row it will become (id -1). The timeline and the
- *  answer panel both ask, so they agree on the open question. */
+ *  streaming read as the row it will become (id -1), and a waiting message
+ *  that withdraws a question as sent. The timeline and the answer panel both
+ *  ask, so they agree on the open question. */
 export function useThreadTutor(threadId: number | null, items: HarnessItem[]): TutorFold {
   const runs = useHarnessStore((s) => (threadId == null ? undefined : s.runs[threadId]));
   // Changes only as a tutor block of the streaming reply closes.
   const closed = useHarnessStore((s) =>
     threadId == null ? "" : closedTutorBlocks(s.live[threadId]?.streaming ?? ""),
   );
+  // A card collapses as its question is withdrawn, though a running turn
+  // makes the message wait; removed from the queue, it comes back.
+  const withdrawals = useHarnessStore((s) =>
+    threadId == null
+      ? ""
+      : (s.queued[threadId] ?? []).flatMap((q) => (parseWithdraw(q.text) ? [q.text.trim()] : [])).join("\n"),
+  );
   return useMemo(() => {
     const at = closed && threadId != null ? streamingReply(items) : null;
-    if (!at) return foldTutor(items, runs);
-    const streaming: HarnessItem = {
-      id: -1,
+    const unsent = (id: number, kind: "assistant" | "user", content: string, run?: number | null): HarnessItem => ({
+      id,
       thread_id: threadId!,
-      kind: "assistant",
+      kind,
       ref_id: null,
-      content: closed,
+      content,
       meta: null,
       created_at: "",
-      run_id: at.run,
-    };
-    return foldTutor([...items, streaming], runs);
-  }, [items, threadId, runs, closed]);
+      run_id: run,
+    });
+    const extra = [
+      ...(at ? [unsent(-1, "assistant", closed, at.run)] : []),
+      ...(withdrawals ? withdrawals.split("\n").map((text, i) => unsent(-2 - i, "user", text)) : []),
+    ];
+    return foldTutor(extra.length ? [...items, ...extra] : items, runs);
+  }, [items, threadId, runs, closed, withdrawals]);
 }
 
 /** The mode a run carried, read once the caller needs it; undefined until

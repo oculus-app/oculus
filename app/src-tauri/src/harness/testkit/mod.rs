@@ -45,4 +45,5 @@ mod subagent_cards;
 mod switching;
 mod tutor;
 mod tutor_pause;
+mod tutor_side;
 mod upgrade;

@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { TutorRow } from "./context";
 import { OptionContent, type OptionMark } from "./OptionContent";
 import { QUESTION_KIND } from "./kinds";
+import { AskButton, useHasSide } from "./side/AskButton";
 import { WrittenAnswer } from "./WrittenAnswer";
 
 type Tone = "good" | "bad" | "caution" | "plain";
@@ -56,6 +57,9 @@ export function QuestionCard({ card }: { card: CardView }) {
   const prediction = question.kind === "prediction";
   const written = isWritten(question);
   const marks = result?.marks;
+  const side = useHasSide(question.since);
+  // An open question's card has none, whatever its id's other cards have.
+  const ask = !!result && side;
   // A prediction never counts, so a miss is a caution, not an error.
   const tone: Tone = verdict ? (prediction && verdict.tone === "bad" ? "caution" : verdict.tone) : "plain";
 
@@ -110,16 +114,24 @@ export function QuestionCard({ card }: { card: CardView }) {
         )}
         {marks && marks.parts.length > 0 && <PartMarks parts={marks.parts} />}
         {result?.sure != null && !prediction && <Sure value={result.sure} tone={tone} />}
-        {result?.thinking && (
-          <Fold label={written ? "Your answer" : "Your thinking"}>
-            {result.asTyped ? (
-              <WrittenAnswer body={result.thinking} />
-            ) : (
-              <CompactMd text={result.thinking} className="text-[13px] leading-relaxed text-foreground" />
-            )}
-          </Fold>
+        {/* The ? ends the footer, level with its last line. */}
+        {(result?.thinking || why || ask) && (
+          <div className="flex items-end gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+              {result?.thinking && (
+                <Fold label={written ? "Your answer" : "Your thinking"}>
+                  {result.asTyped ? (
+                    <WrittenAnswer body={result.thinking} />
+                  ) : (
+                    <CompactMd text={result.thinking} className="text-[13px] leading-relaxed text-foreground" />
+                  )}
+                </Fold>
+              )}
+              {why && <Why why={why} />}
+            </div>
+            {ask && <AskButton since={question.since} />}
+          </div>
         )}
-        {why && <Why why={why} />}
       </div>
     </TutorRow.Provider>
   );

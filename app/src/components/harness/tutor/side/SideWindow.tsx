@@ -1,0 +1,166 @@
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { DotsSixVertical, PushPin, X } from "@phosphor-icons/react";
+import { InlineMd } from "@/components/markdown/MdComponents";
+import { capturePress, useFrameDrag } from "@/hooks/gestures/useFrameDrag";
+import type { SideQuestion, TutorQuestion } from "@/lib/harness/tutorCards";
+import {
+  clampBox,
+  dragBox,
+  HANDLES,
+  NARROW_PANE,
+  questionName,
+  sideChat,
+  sideContext,
+  sideKey,
+  withdrawMessage,
+  type Box,
+  type Handle,
+  type Pane,
+} from "@/lib/harness/tutorSide";
+import { cn } from "@/lib/utils";
+import { NO_SIDE, useSideStore, type SideWin } from "@/stores/chat/sideStore";
+import { SideFooter } from "./SideFooter";
+import { SideMessages } from "./SideMessages";
+
+const GRIP: Record<Handle, string> = {
+  n: "inset-x-3 top-0 h-1.5 cursor-ns-resize",
+  s: "inset-x-3 bottom-0 h-1.5 cursor-ns-resize",
+  e: "inset-y-3 right-0 w-1.5 cursor-ew-resize",
+  w: "inset-y-3 left-0 w-1.5 cursor-ew-resize",
+  nw: "left-0 top-0 size-3 cursor-nwse-resize",
+  ne: "right-0 top-0 size-3 cursor-nesw-resize",
+  sw: "bottom-0 left-0 size-3 cursor-nesw-resize",
+  se: "bottom-0 right-0 size-3 cursor-nwse-resize",
+};
+
+const HEAD_BUTTON =
+  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/25";
+
+/** What the windows of one chat share. */
+export interface SideSurface {
+  threadId: number;
+  /** The question waiting for an answer in the main chat. */
+  open: TutorQuestion | null;
+  /** The chat is tutoring, so a faulty question can be withdrawn. */
+  tutoring: boolean;
+  running: boolean;
+  /** Who answers, and the model a send calls. */
+  agent: string;
+  model: string;
+  /** Send to the main chat; resolves to why it was refused. */
+  send: (text: string) => Promise<string | null>;
+}
+
+/** One question's side window: floats in the chat pane, dragged by its header
+ *  and resized from any edge or corner. */
+export function SideWindow({
+  surface,
+  win,
+  of,
+  pane,
+}: {
+  surface: SideSurface;
+  win: SideWin;
+  of: SideQuestion;
+  pane: Pane;
+}) {
+  const { threadId, open } = surface;
+  const chat = sideChat(threadId, of);
+  const state = useSideStore((s) => s.chats[sideKey(chat)] ?? NO_SIDE);
+  const store = useSideStore.getState;
+  const name = questionName(of.question.id);
+
+  // The box while a drag is on; saved once, at its end.
+  const [moving, setMoving] = useState<Box | null>(null);
+  const drag = useRef<{ by: Handle | "move"; x: number; y: number; from: Box; to: Box } | null>(null);
+  const box = moving ?? clampBox(win.box, pane);
+  const grab = (by: Handle | "move") => (e: ReactPointerEvent) => {
+    if (capturePress(e)) drag.current = { by, x: e.clientX, y: e.clientY, from: box, to: box };
+  };
+  useFrameDrag({
+    active: () => !!drag.current,
+    move: ({ clientX, clientY }) => {
+      const d = drag.current!;
+      d.to = dragBox(d.from, d.by, clientX - d.x, clientY - d.y, pane);
+      setMoving(d.to);
+    },
+    end: () => {
+      const d = drag.current!;
+      drag.current = null;
+      setMoving(null);
+      if (d.to !== d.from) store().place(threadId, win.since, d.to);
+    },
+  });
+
+  const close = () => store().close(threadId, win.since);
+  const ask = (text: string | null) => void store().ask(chat, sideContext(of, open), text);
+
+  return (
+    <div
+      role="dialog"
+      aria-label={`Side question ${name}`}
+      data-side={win.since}
+      data-select-scope
+      data-state={win.closing ? "closed" : "open"}
+      style={{ left: box.x, top: box.y, width: box.w, height: box.h, zIndex: win.z }}
+      className="popup-motion pointer-events-auto absolute flex flex-col rounded-xl border border-border bg-popover text-popover-foreground shadow-lg [--popup-origin:bottom_right] will-change-[opacity,scale]"
+      onPointerDownCapture={() => store().front(threadId, win.since)}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }}
+    >
+      <div
+        className="flex shrink-0 cursor-grab items-center gap-1.5 border-b border-border-subtle py-1.5 pl-2 pr-1.5 active:cursor-grabbing"
+        onPointerDown={(e) => {
+          if (!(e.target as Element).closest("button")) grab("move")(e);
+        }}
+      >
+        <DotsSixVertical size={14} className="shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-semibold text-foreground">{`Side question · ${name}`}</p>
+          <p className="truncate text-[11px] text-muted-foreground">
+            <InlineMd text={of.question.stem} />
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-label="Pin window"
+          aria-pressed={win.pinned}
+          title="Pin: keep open beside another"
+          onClick={() => store().pin(threadId, win.since)}
+          className={cn(HEAD_BUTTON, win.pinned && "text-brand hover:text-brand")}
+        >
+          <PushPin size={15} weight={win.pinned ? "fill" : "regular"} />
+        </button>
+        <button type="button" aria-label="Close window" title="Close" onClick={close} className={HEAD_BUTTON}>
+          <X size={14} />
+        </button>
+      </div>
+      <SideMessages
+        chat={state}
+        name={name}
+        openName={open && questionName(open.id)}
+        withdrawn={of.faulty}
+        agent={surface.agent}
+        onRetry={() => ask(null)}
+      />
+      <SideFooter
+        chat={state}
+        name={name}
+        meta={pane.width < NARROW_PANE ? surface.model : `${surface.model} · each send is a model call`}
+        withdrawable={surface.tutoring && of.withdrawable}
+        running={surface.running}
+        onDraft={(draft) => store().setDraft(chat, draft)}
+        onSend={() => ask(state.draft)}
+        onStop={() => void store().stop(chat)}
+        onWithdraw={() => surface.send(withdrawMessage(of.question.id))}
+      />
+      {HANDLES.map((handle) => (
+        <div key={handle} aria-hidden className={cn("absolute", GRIP[handle])} onPointerDown={grab(handle)} />
+      ))}
+    </div>
+  );
+}

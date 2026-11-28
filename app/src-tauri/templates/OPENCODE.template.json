@@ -99,6 +99,13 @@
       "description": "Answers a chat widget's request with JSON",
       "prompt": "{{WIDGET_PROMPT}}",
       "permission": { "*": "deny" }
+    },
+    "oculus-side-window": {
+      "mode": "primary",
+      "hidden": true,
+      "description": "Answers a side window about a tutor's finished question",
+      "prompt": "{{SIDE_PROMPT}}",
+      "permission": { "*": "deny" }
     }
   }
 }

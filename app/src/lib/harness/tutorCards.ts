@@ -10,6 +10,7 @@ import { scanMarkdownFences } from "@/lib/markdown/fences";
 import { splitAttachments, splitPastedText, withAttachments } from "./attachments";
 import { parseAnswer, type AnswerMessage } from "./tutorAnswers";
 import { oneOf, readBlock } from "./tutorBlocks";
+import { parseWithdraw } from "./tutorSide";
 import { orderTypes, parseTypesReply, TUTOR_TYPES, type TutorType, type TypesReply } from "./tutorTypes";
 import {
   followSession,
@@ -119,12 +120,31 @@ export interface CardView {
   why: CardWhy;
 }
 
-/** What one block draws: its card, its lesson map with the block's source, an
- *  ended session's summary, a types card, nothing (another block shows what it
- *  says, or the app shows it elsewhere), or its source (a block the app cannot
- *  read). */
+/** A finished question, as its side window reads it. */
+export interface SideQuestion {
+  /** The question's `since`, which names it. */
+  since: string;
+  /** The row of its first block, which with its id names its saved chat. */
+  anchor: number;
+  question: TutorQuestion;
+  /** As the card of the answer that finished it shows it. */
+  result: CardResult | null;
+  correct: number | null;
+  why: string | null;
+  /** The student withdrew it as faulty. */
+  faulty: boolean;
+  /** It may be withdrawn: no newer question has its id, so a message naming
+   *  it still means it, and it is not withdrawn already. */
+  withdrawable: boolean;
+}
+
+/** What one block draws: its card, the line a withdrawn question leaves, its
+ *  lesson map with the block's source, an ended session's summary, a types
+ *  card, nothing (another block shows what it says, or the app shows it
+ *  elsewhere), or its source (a block the app cannot read). */
 export type Drawn =
   | { draw: "card"; card: CardView }
+  | { draw: "withdrawn"; question: TutorQuestion }
   | { draw: "map"; map: LessonMapData; source: string }
   | { draw: "summary"; summary: TutorSession }
   | { draw: "types"; proposal: TypesCardView }
@@ -149,6 +169,9 @@ export interface TutorFold {
   summaryCard: string | null;
   /** A types card waits for the student, so no help is asked for. */
   typesWaiting: boolean;
+  /** By `since`, the questions that have a side window: each finished one,
+   *  a probe's only once the probe has ended. */
+  sides: ReadonlyMap<string, SideQuestion>;
 }
 
 export const EMPTY_TUTOR_FOLD: TutorFold = {
@@ -160,6 +183,7 @@ export const EMPTY_TUTOR_FOLD: TutorFold = {
   planMap: null,
   summaryCard: null,
   typesWaiting: false,
+  sides: new Map(),
 };
 
 /** A block's place: its row, and its index among that reply's tutor fences. */
@@ -360,6 +384,10 @@ interface Asked {
   answers: Answer[];
   sent: Sent[];
   why: string | null;
+  /** The student's message withdrew it. */
+  faulty: boolean;
+  /** A session block past the probe has followed it. */
+  probeOver: boolean;
 }
 
 /** Whether a result ends a practice problem with its answer: solved, which a
@@ -368,8 +396,9 @@ const settles = ({ verdict, solved }: ResultBlock) =>
   verdict === "correct" || verdict === "shown" || (verdict === "partly" && solved);
 
 /** Practice stays open until it is solved, shown or withdrawn; any other
- *  question closes with its first result. */
+ *  question closes with its first result. A faulty one is closed. */
 function finished(asked: Asked): boolean {
+  if (asked.faulty) return true;
   if (asked.question.kind !== "practice") return asked.answers.length > 0;
   return asked.answers.some(({ result }) => settles(result) || result.verdict === "withdrawn");
 }
@@ -452,13 +481,38 @@ function answerView(asked: Asked, { result }: Answer): CardView {
  *  counted by its latest verdict there; a withdrawn one counts for nothing. */
 function countResults(all: Asked[], start: number, end = Infinity) {
   const counts = noCounts();
-  for (const { question, answers } of all) {
+  for (const { question, answers, faulty } of all) {
     const last = answers.filter((a) => a.at < end).pop();
     if (!last || last.at < start || (question.kind !== "check" && question.kind !== "practice")) continue;
     const { verdict } = last.result;
-    if (verdict !== "withdrawn" && !answers.some((a) => a.result.verdict === "withdrawn")) counts[verdict]++;
+    if (!faulty && verdict !== "withdrawn" && !answers.some((a) => a.result.verdict === "withdrawn")) counts[verdict]++;
   }
   return counts;
+}
+
+/** A finished question as its side window reads it, or null where it has
+ *  none yet: a probe's Why stays locked until the probe ends, so its window
+ *  waits too. */
+function sideOf(asked: Asked, latest: boolean): SideQuestion | null {
+  const { question, answers, faulty } = asked;
+  const anchor = Number(question.since.slice(0, question.since.indexOf(":")));
+  const probing = question.kind === "probe" && asked.why == null && !asked.probeOver;
+  // A row still streaming has no id to save a chat under.
+  if (!finished(asked) || anchor <= 0 || (probing && !faulty)) return null;
+  const answer =
+    (question.kind === "practice" ? answers.find((a) => settles(a.result)) : undefined) ?? answers[answers.length - 1];
+  const view = answer ? answerView(asked, answer) : null;
+  const withdrawn = answers.some((a) => a.result.verdict === "withdrawn");
+  return {
+    since: question.since,
+    anchor,
+    question,
+    result: view?.result ?? null,
+    correct: view?.correct ?? null,
+    why: view?.why?.state === "open" ? view.why.body : null,
+    faulty,
+    withdrawable: latest && !faulty && !withdrawn,
+  };
 }
 
 /**
@@ -495,6 +549,11 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
       if (answer) byId.get(answer.id)?.sent.push({ answer, at, run });
       const reply = parseTypesReply(item.content);
       if (reply) settle(reply);
+      const faulty = parseWithdraw(item.content);
+      if (faulty) {
+        const asked = [...byId].find(([id]) => id.toLowerCase() === faulty)?.[1];
+        if (asked) asked.faulty = true;
+      }
       return;
     }
     if (item.kind !== "assistant" || !mayHoldTutorBlock(item.content)) return;
@@ -523,7 +582,7 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
           before.at = at;
           newest = before;
         } else {
-          newest = { question, at, answers: [], sent: [], why: null };
+          newest = { question, at, answers: [], sent: [], why: null, faulty: false, probeOver: false };
           all.push(newest);
           byId.set(block.id, newest);
           // The session moved on. A question beside its card, in one run, did not.
@@ -535,6 +594,8 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
         const asked = result && byId.get(result.id);
         const count = asked?.question.options.length ?? 0;
         if (!result || !asked || (result.pick ?? 0) > count || (result.correct ?? 0) > count) return unread();
+        // Withdrawn by the student: the card's line says it all.
+        if (asked.faulty) return none(key);
         // Each practice reply is an attempt of its own; anything else has one result.
         const replaced = asked.answers.filter((a) => asked.question.kind !== "practice" || (run != null && a.run === run));
         for (const a of replaced) none(a.key);
@@ -550,6 +611,7 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
         const session = parseSession(fence.source);
         if (!session) return unread();
         reply.sessions.push({ key, block: session });
+        if (session.stage !== "probe") for (const asked of all) asked.probeOver = true;
         none(key);
         sessionRows.set(key, item.id);
       } else if (fence.name === "types") {
@@ -581,8 +643,20 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
     }
   }
 
+  const sides = new Map<string, SideQuestion>();
   for (const asked of all) {
     const { question } = asked;
+    const side = sideOf(asked, byId.get(question.id) === asked);
+    if (side) sides.set(question.since, side);
+    if (asked.faulty) {
+      // One line, where its last card was.
+      const at = asked.answers[asked.answers.length - 1] ?? question;
+      none(question.key);
+      for (const answer of asked.answers) none(answer.key);
+      blocks.set(at.key, { draw: "withdrawn", question });
+      rows.add(at.row);
+      continue;
+    }
     if (finished(asked)) none(question.key);
     else {
       blocks.set(question.key, { draw: "card", card: { question, result: null, correct: null, why: null } });
@@ -619,6 +693,7 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
     planMap: session?.stage === "plan" ? told!.drawn : null,
     summaryCard: told?.card ?? null,
     typesWaiting: waiting != null,
+    sides,
   };
 }
 
