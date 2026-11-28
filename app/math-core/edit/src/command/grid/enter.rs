@@ -1,6 +1,7 @@
-//! Enter in an array cell (`aligned`, `cases`, a matrix): a new row.
+//! Enter and Backspace on array rows (`aligned`, `cases`, a matrix):
+//! adding a row of empty cells and removing an all-empty row.
 
-use super::{find::read_array, write::cell_path};
+use super::{find::read_array, model::Piece, write::cell_path};
 use crate::{
     command::{Target, finish, splice::splice},
     field::{Field, Outcome, Selection},
@@ -53,4 +54,63 @@ pub fn array_row(field: &Field, cell: SlotId) -> Outcome {
         return Outcome::none(field);
     }
     outcome
+}
+
+/// Backspace at the start of the first cell of an all-empty row in an
+/// array of more than one row removes that row, caret at the end of the
+/// row before (or at the first cell's start when row 0 is removed).
+pub fn remove_array_row(field: &Field, cell: SlotId) -> Option<Outcome> {
+    let stops = field.stops();
+    let (Some((slot, atom)), SlotKind::Cell { row, col: 0 }) =
+        (stops.owner(cell), stops.slot(cell).kind)
+    else {
+        return None;
+    };
+    let array = read_array(field, slot, atom)?;
+    if array.cells.len() <= 1 || !array.cells[row].iter().all(|&c| stops.slot(c).is_empty()) {
+        return None;
+    }
+    let mut model = array.model;
+    // An empty last cell's stop sits against `\end{...}`, so the newline
+    // closing a block-laid-out array sits at the end of the row's last `&`.
+    if row + 1 == model.rows.len()
+        && model.tail.is_empty()
+        && let Some(Piece::Kept(sep)) = model.rows[row].seps.last()
+    {
+        let tail_ws = &sep[sep.trim_end().len()..];
+        if let Some(nl) = tail_ws.find('\n') {
+            tail_ws[nl..].clone_into(&mut model.tail);
+        }
+    }
+    model.remove_row(row);
+    let written = model.write();
+    let (target_row, target_col, at_end) = if row > 0 {
+        let prev = row - 1;
+        let last_col = model.rows[prev].cells.len().checked_sub(1)?;
+        (prev, last_col, true)
+    } else {
+        (0, 0, false)
+    };
+    let cell_range = written.cells.get(target_row)?.get(target_col)?;
+    let spliced = splice(field, slot, array.content, &written.text);
+    let offset = spliced.at
+        + if at_end {
+            cell_range.end
+        } else {
+            cell_range.start
+        };
+    let target = Target::Slot {
+        path: cell_path(
+            &stops.slot(slot).path,
+            atom,
+            model.index(target_row, target_col),
+        ),
+        offset,
+    };
+    let mut outcome = finish(field, spliced.source, &target);
+    if outcome.changes.is_empty() {
+        return None;
+    }
+    outcome.isolate = true;
+    Some(outcome)
 }

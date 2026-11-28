@@ -28,7 +28,7 @@ use crate::{
 use find::grid_at;
 use model::{Model, Piece};
 
-pub use enter::array_row;
+pub use enter::{array_row, remove_array_row};
 pub use find::MATRIX_ENVS;
 pub(super) use find::read_array;
 pub use layout::top_break;

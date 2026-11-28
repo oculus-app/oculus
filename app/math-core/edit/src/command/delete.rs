@@ -137,6 +137,9 @@ fn slot_edge(field: &Field, slot: SlotId, back: bool) -> Outcome {
         if back && let Some(outcome) = grid::backspace(field) {
             return outcome;
         }
+        if back && let Some(outcome) = grid::remove_array_row(field, slot) {
+            return outcome;
+        }
         let head = field.selection().head;
         let first = row == 0 && col == 0;
         let last = stops.atom_slots(parent, atom).last() == Some(&slot);

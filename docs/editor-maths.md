@@ -154,7 +154,8 @@ Text runs, inline maths and nested argument slots keep a literal `\&`;
 `\&` typed as a control symbol is literal in display maths too.
 
 Backspace at the start of an `aligned` cell, or Delete at the end of the
-cell before it, removes the `&` and joins those cells. A row leaves the
+cell before it, removes the `&` and joins those cells. Backspace at the
+start of an empty row's first cell removes the row. A row leaves the
 alignment once its last point is gone: only consecutive rows still holding
 points share an `aligned` wrapper. Removing every point leaves plain
 `\\` rows. Removing points through a selection does the same cleanup,

@@ -300,3 +300,48 @@ fn an_ampersand_fills_an_empty_next_cell_rather_than_adding_one() {
         true,
     );
 }
+
+#[test]
+fn backspace_in_the_first_cell_of_an_empty_array_row_removes_the_row() {
+    check_all(
+        &[
+            (
+                r"\begin{aligned}a&=b\\c&=d\\|&\end{aligned}",
+                &["bs"],
+                r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
+            ),
+            (
+                r"\begin{aligned}a&=b\\|&\\c&=d\end{aligned}",
+                &["bs"],
+                r"\begin{aligned}a&=b|\\c&=d\end{aligned}",
+            ),
+            (
+                r"\begin{aligned}|&\\c&=d\end{aligned}",
+                &["bs"],
+                r"\begin{aligned}|c&=d\end{aligned}",
+            ),
+            (
+                r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
+                &["enter", "bs"],
+                r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
+            ),
+            (
+                "\\begin{aligned}\na&=b \\\\\nc&=d|\n\\end{aligned}",
+                &["enter", "bs"],
+                "\\begin{aligned}\na&=b \\\\\nc&=d|\n\\end{aligned}",
+            ),
+            (
+                r"\begin{cases}a&b\\|&\end{cases}",
+                &["bs"],
+                r"\begin{cases}a&b|\end{cases}",
+            ),
+            // A non-empty row only steps back to the previous row.
+            (
+                r"\begin{aligned}a&=b\\|&d\end{aligned}",
+                &["bs"],
+                r"\begin{aligned}a&=b|\\&d\end{aligned}",
+            ),
+        ],
+        true,
+    );
+}
