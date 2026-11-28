@@ -101,6 +101,7 @@ export function SourcePicker({
         aria-pressed={listed.has(sourceKey(source))}
         onClick={() => onChange(toggleSource(items, source))}
         style={inset(depth)}
+        title={file.relative_path}
         className={ROW}
       >
         {/* The folder arrow's column, left blank so glyphs line up. */}
@@ -136,6 +137,7 @@ export function SourcePicker({
           onClick={() => onChange(toggleSource(items, source))}
           onKeyDown={keys}
           style={inset(depth)}
+          title={folder.path}
           className={ROW}
         >
           {/* Not a button: the row is one, and WebKit drops a nested button's clicks. */}

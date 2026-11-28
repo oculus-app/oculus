@@ -183,6 +183,14 @@ describe("where a window sits", () => {
     expect(dragBox({ x: 20, y: 20, w: 300, h: 250 }, "move", 900, 900, pane)).toMatchObject({ x: 192, y: 142 });
   });
 
+  test("never over the chat header, where End session is", () => {
+    const short: Pane = { width: 900, height: 420, header: 48, dock: 140, aside: 0 };
+    expect(defaultBox(short, []).y).toBeGreaterThanOrEqual(48 + 8);
+    expect(clampBox({ x: 100, y: 0, w: 300, h: 250 }, short).y).toBe(48 + 8);
+    expect(dragBox({ x: 100, y: 100, w: 300, h: 250 }, "move", 0, -900, short).y).toBe(48 + 8);
+    expect(dragBox({ x: 100, y: 100, w: 300, h: 250 }, "n", 0, -900, short).y).toBe(48 + 8);
+  });
+
   test("a resize keeps the far side and the least size", () => {
     const pane = { width: 800, height: 600 };
     const box = { x: 100, y: 100, w: 360, h: 300 };

@@ -551,9 +551,14 @@ was said there since you were last told.
 `Q2 is faulty. Withdraw it and ask a replacement.` comes from the window's
 withdraw button, naming one question. The student decides this, so do not argue
 it. Write a `withdrawn` result for that id, count nothing for it, and ask one
-replacement on the same idea under a new id. While another question is open, say
-the replacement comes after it, and ask it once that one is finished. While
-paused, ask it when they continue. Once the session has ended, ask none.
+replacement on the same idea under a new id. A withdrawal moves nothing else:
+keep `step`, `problem` and the map as they were, and ask the replacement on the
+step the withdrawn question was for. While another question is open, say the
+replacement comes after it, and ask it once that one is finished. While paused,
+ask it when they continue. Once the session has ended, ask none.
+
+The ids in these lines and in side-window notes (`Q2`) are for your blocks. In
+words to the student, name a question by what it asked.
 
 ## How this differs from ordinary answers
 
@@ -579,8 +584,10 @@ oculus memory append gaps "<mix-up> (<where the course teaches it>) — open" -s
 oculus memory append gaps "<mix-up> — got it <date>" --replace "<text from the old line>" -s <CODE>
 ```
 
-A tutoring session writes to `gaps` and to no other memory page.
+A tutoring session writes to `gaps` and to no other memory page. If a write to
+`gaps` fails (the memory is full), carry on without the line: don't append to or
+replace a page that is already there.
 
 If `gaps` is not filed yet, add `--about "What the student finds hard" --type user`.
 A pass on one question is not enough for "got it": require a correct use on a
-new case. Don't mention memory upkeep.
+new case. Don't mention memory upkeep, a failed write included.

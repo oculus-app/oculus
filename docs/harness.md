@@ -917,7 +917,10 @@ maths-heavy replies mounts a page at a time.
   stays at a fixed position, and fades out at the bottom over 150ms (instantly
   with reduced motion). Native rubber-band overscroll does not reveal it,
   trigger anchor corrections or record an anchor, and input during it only
-  releases following.
+  releases following. A scroller that itself grew (the answer box shrinking
+  back) with `scrollTop` left past its new bottom is layout, not a rubber
+  band: it is clamped to the bottom, or the timeline draws blank space under
+  its last row until the next scroll.
   Resize handling samples pending native movement before correcting layout,
   so it cannot undo a scroll whose event has not arrived yet.
 - **The view is anchored by hand**, because WebKit has no `overflow-anchor`.
@@ -3665,7 +3668,7 @@ folded reply with a card or a lesson map to show draws it after the fold
 While a reply streams, a block not yet closed never shows its source: a
 question says "Writing a question…", a result "Marking your answer…", a types
 block "Suggesting question types…" and any other block nothing. A card keeps its DOM when the reply commits. The thread list's preview leaves the blocks out
-(`flattenPreview`). Copy under an answer, and search over messages, keep the
+(`flattenPreview`), and reads a reply that is only a question as its stem. Copy under an answer, and search over messages, keep the
 reply's source.
 
 ### The answer panel
@@ -3718,6 +3721,8 @@ message, and ArrowUp recalls a thinking alone, never a written answer.
 - **The panel is read-only** while the agent works, an approval or an agent's
   question waits (their tray sits below it), any message waits in the queue,
   and between a press and its row, so one question is not answered twice.
+- **A written question's Ask tab keeps the How sure row's height**, hidden and
+  inert, so the box below does not move between Answer and Ask.
 - **Which question it shows**: the open one. A question asked in Learn or
   Practice leaves the panel when the student switches the chat to Chat, read
   from its run's `tutor_mode`, and returns with the mode; one from a session
@@ -3757,8 +3762,9 @@ they are (`useTutorBox`, `app/src/components/harness/composer/box/`;
   Esc then Tab leaves. A picture goes to the shelf; another file is refused.
 - **A written answer's boxes** are the same fields (`AnswerEditor`): one, or
   one for each part under **Part (a)** and so on, each text or code by its own
-  menu. Each starts as text. Code opens in the question's language, else the
-  one last chosen in that chat, else plain.
+  menu. Each starts as text, and an empty box after the first says "Your
+  answer to part (b)". Code opens in the question's language, else the one last
+  chosen in that chat, else plain.
 - **Sending.** In code, and in a multi-part answer, Return adds a line and ⌘↩
   sends, by the chat's follow-up behaviour: it flips nothing. ⌘⇧↩ still steers
   the oldest waiting message. Short and numeric text answers send on Return.
@@ -3947,7 +3953,7 @@ window.
 | --- | --- |
 | Open | The default place: the bottom right of the chat column, above the message box and clear of floating Thread info, 360 × 400; in a pane under 720px, 300 × 320. No window goes over the chat header or the session's row under it |
 | A second ? | Replaces an unpinned window. A pinned one stays, and the new one opens to its left, or a step up and left where there is no room |
-| Drag the header, or an edge or corner | Moves or resizes it, to no less than 260 × 220 |
+| Drag the header, or an edge or corner | Moves or resizes it, to no less than 260 × 220, and never up over the chat header (End session sits there) |
 | **Pin** | Keeps it open beside another. A pinned window is still there after a relaunch, where it was left (`oculus.chatSideWindows`) |
 | Close, or Esc inside it | Closes it. The chat stays, and the next ? opens at the default place and size |
 
@@ -4018,7 +4024,8 @@ Beside the mode, the Chat page's composer holds the chat's **study sources**
 **Focus on these** (read them first, then the subject) or **Only these** (use
 them, and ask before going further). A General chat says library where a
 subject chat says subject. "Add file or folder" turns the popover into a
-picker over the folders and files `@` offers, inside the chat's subject. An
+picker over the folders and files `@` offers, inside the chat's subject; a
+row's tooltip is its full path, since two files can cut to one name. An
 `@` mention stays a pointer in one message and never changes the list. A new
 chat with no subject yet greys the control, and choosing another subject there
 empties its list. A lecture's thread given sources on the Chat page keeps them

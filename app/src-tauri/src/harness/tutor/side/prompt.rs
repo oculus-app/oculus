@@ -68,6 +68,11 @@ pub fn turn(context: &Context, earlier: &[Message], message: &str) -> String {
     parts.join("\n\n")
 }
 
+/// An option's letter, as the cards show it: option 1 is A.
+fn letter(number: u32) -> char {
+    char::from_u32('A' as u32 + number.saturating_sub(1)).unwrap_or('?')
+}
+
 fn posed(question: &Posed) -> String {
     let mut text = format!(
         "{}, a {} question.\n\n{}",
@@ -78,7 +83,7 @@ fn posed(question: &Posed) -> String {
             .options
             .iter()
             .enumerate()
-            .map(|(i, option)| format!("{}. {option}", i + 1))
+            .map(|(i, option)| format!("{}. {option}", letter(i as u32 + 1)))
             .collect();
         text = format!("{text}\n\nOptions:\n{}", options.join("\n"));
     }
@@ -92,10 +97,10 @@ fn finished(context: &Context) -> String {
         verdict => format!("Result: {verdict}."),
     }];
     if let Some(pick) = how.pick {
-        facts.push(format!("Option they picked: {pick}."));
+        facts.push(format!("Option they picked: {}.", letter(pick)));
     }
     if let Some(correct) = how.correct {
-        facts.push(format!("Correct option: {correct}."));
+        facts.push(format!("Correct option: {}.", letter(correct)));
     }
     if let Some(sure) = how.sure {
         facts.push(format!("How sure they said they were: {sure} of 100."));
@@ -248,8 +253,8 @@ mod tests {
         let text = turn(&context(Some(open_one)), &earlier, "and then?");
         for part in [
             "q2, a check question.\n\nWhat follows?",
-            "Options:\n1. No solution\n2. Many",
-            "Result: incorrect.\nOption they picked: 1.\nCorrect option: 2.",
+            "Options:\nA. No solution\nB. Many",
+            "Result: incorrect.\nOption they picked: A.\nCorrect option: B.",
             "How sure they said they were: 70 of 100.",
             "In their words:\na free column",
             "The tutor's explanation:\nA free variable.",

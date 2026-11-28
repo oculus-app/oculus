@@ -178,7 +178,7 @@ export function AnswerPanelView({
               </ul>
             )}
           </Scroll>
-          {asksSure(question.kind) && !asking && <HowSure value={sure} locked={!!locked} onChange={onSure} />}
+          {asksSure(question.kind) && <HowSure value={sure} locked={!!locked} onChange={onSure} hidden={asking} />}
           <div className="flex flex-wrap items-center gap-1.5">
             {answerWords(question.kind).map((word) => (
               <Button
@@ -217,9 +217,20 @@ function Scroll({ question, children }: { question: TutorQuestion; children: Rea
 }
 
 /** How sure they are, 0–100. Unset until pressed or moved. */
-function HowSure({ value, locked, onChange }: { value: number | null; locked: boolean; onChange: (v: number) => void }) {
+function HowSure({
+  value,
+  locked,
+  onChange,
+  hidden,
+}: {
+  value: number | null;
+  locked: boolean;
+  onChange: (v: number) => void;
+  /** Kept in the layout, so the Ask tab does not move what is below. */
+  hidden: boolean;
+}) {
   return (
-    <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+    <div inert={hidden} aria-hidden={hidden || undefined} className={cn("flex items-center gap-3 text-[11px] text-muted-foreground", hidden && "invisible")}>
       <span className="shrink-0">How sure</span>
       <Slider
         aria-label="How sure"

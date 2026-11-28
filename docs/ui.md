@@ -316,8 +316,9 @@ What draws when is in
 The card takes a `PillTabs` row, Lesson or Practice and Thread info, over
 either body; the session's is `SessionPanel`
 (`app/src/components/harness/tutor/`). Its headings and rows are Thread
-info's (`InfoGroup`, `InfoRow`), a long list folds, and weak spots wrap and
-fold after three. The stage bar is four segments with the stage's name under
+info's (`InfoGroup`, `InfoRow`), a long list folds, and weak spots, like the goal
+and a practice problem's target, render maths and wrap; weak spots fold after
+three. The stage bar is four segments with the stage's name under
 each. The session chip is `brand-muted` with `brand` text, beside an `xs`
 outline End session, at the end of a `PaneToolbar` row under the chat
 header. The summary card in the reply is a hairline-bordered

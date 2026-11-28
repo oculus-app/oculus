@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Eye, Lightbulb, Pause, TreeStructure } from "@phosphor-icons/react";
+import { InlineMd } from "@/components/markdown/MdComponents";
 import { Button } from "@/components/ui/button";
 import {
   LEARN_STAGES,
@@ -22,9 +23,10 @@ function Goal({ goal }: { goal: string | null }) {
   return (
     <section aria-label="Goal" className="pt-0.5">
       <Heading>Goal</Heading>
-      <p className={cn("px-2.5 pb-1 text-[12.5px] leading-5", !goal && "text-muted-foreground")}>
-        {goal ?? "Not stated yet"}
-      </p>
+      <InlineMd
+        text={goal ?? "Not stated yet"}
+        className={cn("block px-2.5 pb-1 text-[12.5px] leading-5", !goal && "text-muted-foreground")}
+      />
     </section>
   );
 }
@@ -69,7 +71,7 @@ function Problem({ problem, locked, onSay }: { problem: PracticeProblem } & Say)
       {target != null ? (
         <section aria-label="Target" className="border-t border-border-subtle py-1">
           <Heading>Target</Heading>
-          <p className="px-2.5 pb-1 text-[12.5px] leading-5">{target}</p>
+          <InlineMd text={target} className="block px-2.5 pb-1 text-[12.5px] leading-5" />
         </section>
       ) : (
         <div className="grid grid-cols-2 gap-1.5 border-t border-border-subtle px-1.5 pt-2 pb-1">

@@ -94,6 +94,13 @@ test("a preview keeps the fences that are library paths or attachments, for its 
   );
 });
 
+test("a reply that is only a question previews as its stem, and prose still wins", () => {
+  const card = "~~~tutor-question\nid: q1\nkind: check\ntype: short\n---\nWhat is **x**?\n~~~";
+  expect(flattenPreview(card)).toBe("What is x?");
+  expect(flattenPreview(`Words.\n\n${card}`)).toBe("Words.");
+  expect(flattenPreview("~~~tutor-question\nid: q1\nkind: check")).toBe("");
+});
+
 test("the list reads every thread newest first, one past a limit to tell there are more", () => {
   for (let id = 1000; id <= 1106; id++) sqlite.run("INSERT INTO harness_threads(id, title) VALUES (?1, 'chat')", [id]);
   const first = all<{ id: number }>(THREADS_SQL, [101]);

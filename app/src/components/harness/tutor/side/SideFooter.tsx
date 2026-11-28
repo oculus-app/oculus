@@ -81,7 +81,7 @@ export function SideFooter({
             e.preventDefault();
             if (!blank && !busy) onSend();
           }}
-          className="min-h-7 min-w-0 flex-1 resize-none bg-transparent py-1 text-[13px] leading-5 text-foreground outline-none placeholder:text-muted-foreground"
+          className="min-h-7 min-w-0 flex-1 resize-none overflow-x-hidden bg-transparent py-1 text-[13px] leading-5 text-foreground outline-none placeholder:text-muted-foreground"
         />
         {busy ? (
           <Button type="button" size="icon-xs" className="size-7" aria-label="Stop" onClick={onStop}>

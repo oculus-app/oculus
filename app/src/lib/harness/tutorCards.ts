@@ -225,6 +225,12 @@ export function stripTutorBlocks(text: string): string {
   return out + text.slice(at);
 }
 
+/** The stem of the last question block `text` holds, or "". */
+export function newestQuestionStem(text: string): string {
+  const asked = tutorFences(text).filter((f) => f.name === "question" && f.closed);
+  return asked.length ? (parseQuestion(asked[asked.length - 1].source)?.stem ?? "") : "";
+}
+
 /** A streaming reply's tutor blocks that have closed, as a reply of their own
  *  with the same block indices. It changes only when a block closes. */
 export function closedTutorBlocks(text: string): string {

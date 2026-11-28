@@ -240,6 +240,7 @@ describe("the box under a written question", () => {
   test("multi-part has a box a part and sends with ⌘↩ alone", async () => {
     await show(question("multipart", "parts: a, b"));
     expect(fields().map((f) => f.getAttribute("aria-label"))).toEqual(["Part (a)", "Part (b)"]);
+    expect(fields()[1].getAttribute("placeholder")).toBe("Your answer to part (b)");
     await pick({ sure: 70, written: ["Yes.", ""] });
     await press(fields()[0], "Enter");
     expect(sent).toEqual([]);
@@ -268,8 +269,11 @@ describe("the box under a written question", () => {
     await show(question("short"));
     await pick({ sure: 60, written: ["half an answer"] });
     await act(async () => useDraftStore.getState().setDraft(KEY, "What does limit mean?"));
+    const sure = () => document.querySelector('[aria-label="How sure"]')!.closest("div[class*=items-center]")!;
+    expect(sure().hasAttribute("inert")).toBe(false);
     await click(button("Ask")!);
     expect(fields()).toHaveLength(0);
+    expect(sure().hasAttribute("inert")).toBe(true);
     expect(mentionBox()!.getAttribute("aria-placeholder")).toBe("Ask anything. @ files, / skills");
     expect(mentionBox()!.textContent).toContain("What does limit mean?");
     await press(mentionBox()!, "Enter");

@@ -108,22 +108,27 @@ export const NARROW_PANE = 720;
 const SIZE = { w: 360, h: 400 };
 const NARROW_SIZE = { w: 300, h: 320 };
 export const MIN_BOX = { w: 260, h: 220 };
-/** The least a default window is cut to where the pane is short. */
-const SHORTEST = 260;
 const EDGE = 8;
 const STEP = 28;
 
 const within = (value: number, low: number, high: number) => Math.min(Math.max(value, low), Math.max(low, high));
 
+type Bounds = Pick<Pane, "width" | "height"> & Partial<Pick<Pane, "header">>;
+
+/** The highest a window may sit: clear of the chat header, which holds End
+ *  session, where the pane says how tall it is. */
+const topOf = ({ header }: Bounds) => (header ? header + EDGE : EDGE);
+
 /** `box` held inside the pane, shrunk where the pane is smaller. */
-export function clampBox(box: Box, pane: Pick<Pane, "width" | "height">): Box {
+export function clampBox(box: Box, pane: Bounds): Box {
+  const top = topOf(pane);
   const w = within(box.w, MIN_BOX.w, pane.width - EDGE * 2);
-  const h = within(box.h, MIN_BOX.h, pane.height - EDGE * 2);
+  const h = within(box.h, MIN_BOX.h, pane.height - top - EDGE);
   return {
     w,
     h,
     x: within(box.x, EDGE, pane.width - w - EDGE),
-    y: within(box.y, EDGE, pane.height - h - EDGE),
+    y: within(box.y, top, pane.height - h - EDGE),
   };
 }
 
@@ -134,7 +139,7 @@ export function defaultBox(pane: Pane, pinned: readonly Box[]): Box {
   const narrow = pane.width < NARROW_PANE;
   const { w, h: tall } = narrow ? NARROW_SIZE : SIZE;
   const room = pane.height - pane.header - pane.dock - 12;
-  const h = Math.max(Math.min(tall, room), SHORTEST);
+  const h = Math.max(Math.min(tall, room), MIN_BOX.h);
   let x = pane.width - w - Math.max(pane.aside, 12);
   let y = pane.height - pane.dock - h - 4;
   const left = pinned.reduce<Box | null>((a, b) => (!a || b.x < a.x ? b : a), null);
@@ -142,7 +147,7 @@ export function defaultBox(pane: Pane, pinned: readonly Box[]): Box {
     if (left.x - w - EDGE >= EDGE) x = left.x - w - EDGE;
     else {
       x = left.x - STEP;
-      y = Math.max(pane.header + 4, left.y - STEP);
+      y = Math.max(topOf(pane), left.y - STEP);
     }
   }
   return clampBox({ x, y, w, h }, pane);
@@ -153,7 +158,7 @@ export type Handle = (typeof HANDLES)[number];
 
 /** `box` dragged by `(dx, dy)`: moved by its header, or resized from an edge
  *  or corner, the opposite side staying put. */
-export function dragBox(box: Box, by: Handle | "move", dx: number, dy: number, pane: Pane | Pick<Pane, "width" | "height">): Box {
+export function dragBox(box: Box, by: Handle | "move", dx: number, dy: number, pane: Bounds): Box {
   if (by === "move") return clampBox({ ...box, x: box.x + dx, y: box.y + dy }, pane);
   let left = box.x;
   let top = box.y;
@@ -161,7 +166,7 @@ export function dragBox(box: Box, by: Handle | "move", dx: number, dy: number, p
   let bottom = box.y + box.h;
   if (by.includes("w")) left = Math.min(Math.max(EDGE, left + dx), right - MIN_BOX.w);
   if (by.includes("e")) right = Math.max(Math.min(pane.width - EDGE, right + dx), left + MIN_BOX.w);
-  if (by.includes("n")) top = Math.min(Math.max(EDGE, top + dy), bottom - MIN_BOX.h);
+  if (by.includes("n")) top = Math.min(Math.max(topOf(pane), top + dy), bottom - MIN_BOX.h);
   if (by.includes("s")) bottom = Math.max(Math.min(pane.height - EDGE, bottom + dy), top + MIN_BOX.h);
   return { x: left, y: top, w: right - left, h: bottom - top };
 }

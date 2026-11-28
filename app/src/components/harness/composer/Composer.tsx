@@ -737,7 +737,7 @@ export function Composer({
           {dictation.busy ? (
             <DictationBar dictation={dictation} />
           ) : (
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
               <ModelPicker
                 className="-ml-1.5"
                 providers={pickerProviders}
@@ -765,10 +765,12 @@ export function Composer({
                 />
               )}
               {tutorControl && <TutorTypesControl threadId={threadId} draftKey={draftKey} />}
-              <div className="flex-1" />
-              <UsageMeter usage={usage} rateLimits={rateLimits} />
-              <DictationMic dictation={dictation} />
-              {sendControls}
+              {/* One group, so a narrow pane wraps it whole and Send is never cut off. */}
+              <div className="ml-auto flex items-center gap-1">
+                <UsageMeter usage={usage} rateLimits={rateLimits} />
+                <DictationMic dictation={dictation} />
+                {sendControls}
+              </div>
             </div>
           )}
         </ComposerFrame>

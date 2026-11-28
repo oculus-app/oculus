@@ -2,7 +2,7 @@ import { getDb, getSetting } from "@/lib/db";
 import { splitLibraryPaths } from "@/lib/files/libraryPaths";
 import type { Provider } from "./providers";
 import type { HarnessThread, RateWindow, TutorMode } from "./types";
-import { stripTutorBlocks } from "./tutorCards";
+import { newestQuestionStem, stripTutorBlocks } from "./tutorCards";
 
 /** A thread's `settled_at`: when its latest run ended. Only a run that ran
  *  settles a thread: one that waits in the queue, or left it without
@@ -117,13 +117,12 @@ export function questionsSql(count: number): string {
                     GROUP BY q.thread_id)`;
 }
 
-/** Markdown off and whitespace folded, so a message reads as one line; a
- *  tutor's card blocks are left out. A fence that is wholly a library path or
+/** Markdown off and whitespace folded. A fence that is wholly a library path or
  *  an attachment keeps its backticks, as the message spells it, for
  *  `PreviewLine` to draw as a chip. */
-export function flattenPreview(content: string | null): string {
+function plain(text: string): string {
   const kept: string[] = [];
-  return stripTutorBlocks(content ?? "")
+  return text
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`[^`\n]+`/g, (fence) => {
       if (splitLibraryPaths(fence)[0]?.kind === "text") return fence;
@@ -137,6 +136,14 @@ export function flattenPreview(content: string | null): string {
     .replace(/\s+/g, " ")
     .replace(/\uE000(\d+)\uE001/g, (_, i) => kept[Number(i)])
     .trim();
+}
+
+/** Markdown off and whitespace folded, so a message reads as one line; a
+ *  tutor's card blocks are left out, and a reply that is only a question
+ *  reads as its stem. */
+export function flattenPreview(content: string | null): string {
+  const text = content ?? "";
+  return plain(stripTutorBlocks(text)) || plain(newestQuestionStem(text));
 }
 
 async function readLines(sql: string, ids: number[]): Promise<Map<number, string>> {

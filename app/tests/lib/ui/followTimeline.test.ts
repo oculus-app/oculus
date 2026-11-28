@@ -331,6 +331,24 @@ describe("timeline bottom following", () => {
     expect(t.writes).toEqual([]);
   });
 
+  test("a scroller that grows past a stale scrollTop is clamped to its bottom, not left blank", () => {
+    const t = timeline({ running: false });
+    // The answer box expands: the scroller shrinks and stays at the bottom.
+    t.g.viewport = 64;
+    t.resize();
+    expect(t.g.top).toBe(1136);
+    // It collapses, and the browser leaves scrollTop beyond the new bottom.
+    t.g.viewport = 400;
+    t.resize();
+    expect(t.g.top).toBe(800);
+    expect(t.away).toEqual([]);
+    // Still following: later growth keeps the bottom in view.
+    t.g.height += 40;
+    t.resize();
+    expect(t.g.top).toBe(840);
+    t.control.destroy();
+  });
+
   test("top rubber-band overscroll with upward wheel never jumps down or corrupts the anchor", () => {
     const t = timeline({ running: false });
     t.user();

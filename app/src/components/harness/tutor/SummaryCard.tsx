@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CheckCircle, CircleHalf, MinusCircle, WarningCircle } from "@phosphor-icons/react";
 import { InfoGroup, InfoRow } from "@/components/harness/threadInfo/InfoRow";
+import { InlineMd } from "@/components/markdown/MdComponents";
 import { Button } from "@/components/ui/button";
 import { countRows, stepGroups, type NodeStatus, type TutorSession } from "@/lib/harness";
 import { cn } from "@/lib/utils";
@@ -15,7 +16,8 @@ const STEP_ICON: Partial<Record<NodeStatus, React.ReactNode>> = {
 /** How many weak spots show before "Show N more". */
 const FOLD = 3;
 
-/** Weak spots are sentences, so they wrap; past `FOLD` they fold. */
+/** Weak spots are sentences, so they wrap, and they can hold maths; past
+ *  `FOLD` they fold. */
 function WeakSpots({ rows }: { rows: string[] }) {
   const [all, setAll] = useState(false);
   const hidden = rows.length - FOLD;
@@ -28,7 +30,7 @@ function WeakSpots({ rows }: { rows: string[] }) {
             <span className="flex h-5 w-[15px] shrink-0 items-center justify-center">
               <WarningCircle size={15} className="text-warning" />
             </span>
-            <span className="min-w-0">{weak}</span>
+            <InlineMd text={weak} className="min-w-0" />
           </li>
         ))}
       </ul>
