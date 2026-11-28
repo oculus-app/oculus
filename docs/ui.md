@@ -249,8 +249,10 @@ hairline-bordered `font-mono` block (`TypedCode`). What the blocks mean is in
 
 The right option has a tick on a `success` tint and a wrong pick a cross on the
 verdict's tint; the other options of a graded card are muted. The How sure bar
-takes the chip's colour, and a prediction has none. A locked Why has a lock and
-opens a popover saying when it unlocks, not a tooltip, so a click reaches it.
+is coloured by its number, whatever the verdict: `destructive` to 25,
+`chart-3` (yellow) below 75, half-strength `success` below 100 and `success` at
+100. A prediction has no bar. A locked Why has a lock and opens a popover saying
+when it unlocks, not a tooltip, so a click reaches it.
 
 The open question docks on the Chat page's composer instead (`AnswerPanel`),
 in the composer frame's tray above any request tray: the kind's name and an

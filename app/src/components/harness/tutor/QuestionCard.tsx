@@ -28,12 +28,14 @@ const CHIP: Record<Tone, string> = {
   plain: "bg-surface-raised text-muted-foreground",
 };
 
-const FILL: Record<Tone, string> = {
-  good: "bg-success",
-  bad: "bg-destructive",
-  caution: "bg-warning",
-  plain: "bg-muted-foreground",
-};
+/** The How sure bar's colour, by the number alone: the verdict has the chip
+ *  and the options. */
+function sureFill(value: number): string {
+  if (value <= 25) return "bg-destructive";
+  if (value < 75) return "bg-chart-3";
+  if (value < 100) return "bg-success/55";
+  return "bg-success";
+}
 
 const OPTION: Record<OptionMark, string> = {
   right: "border-success/50 bg-success/[0.08]",
@@ -113,7 +115,7 @@ export function QuestionCard({ card }: { card: CardView }) {
           </ul>
         )}
         {marks && marks.parts.length > 0 && <PartMarks parts={marks.parts} />}
-        {result?.sure != null && !prediction && <Sure value={result.sure} tone={tone} />}
+        {result?.sure != null && !prediction && <Sure value={result.sure} />}
         {/* The ? ends the footer, level with its last line. */}
         {(result?.thinking || why || ask) && (
           <div className="flex items-end gap-2">
@@ -151,7 +153,7 @@ function PartMarks({ parts }: { parts: Marks["parts"] }) {
 }
 
 /** How sure they said they were. */
-function Sure({ value, tone }: { value: number; tone: Tone }) {
+function Sure({ value }: { value: number }) {
   return (
     <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
       <span className="shrink-0">How sure</span>
@@ -163,7 +165,7 @@ function Sure({ value, tone }: { value: number; tone: Tone }) {
         aria-valuenow={value}
         className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-raised"
       >
-        <div className={cn("h-full rounded-full", FILL[tone])} style={{ width: `${value}%` }} />
+        <div className={cn("h-full rounded-full", sureFill(value))} style={{ width: `${value}%` }} />
       </div>
       <span className="shrink-0 tabular-nums">{value}%</span>
     </div>
