@@ -162,8 +162,10 @@ block (`rustField/keys.ts`) and the pending `\command` list's (below): Esc
 (once any toolbox is closed: leave, or revert a shortcut just expanded), an
 arrow past the field's edge and Enter or Shift+Enter in inline maths leave
 it; Shift+Enter in a block adds a row (a matrix's or an environment's when
-the caret is in one), never a second empty one (on an empty row it does
-nothing). Enter in a block makes a line outside it, as Enter does in text:
+the caret is in one, or beside an `aligned`/`cases` that fills its row —
+beside a lone matrix the block's row splits), never a second empty one (on
+an empty row it does nothing). Enter in a block makes a line outside it, as
+Enter does in text:
 an empty line after the block with the note's caret on it, or before it
 when the field's caret is at its very start, so a note starting with a
 block can get text above it — its own undo step, the page scrolled only if

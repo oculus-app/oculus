@@ -29,6 +29,7 @@ use find::grid_at;
 use model::Model;
 
 pub use enter::array_row;
+pub use find::MATRIX_ENVS;
 pub(super) use find::read_array;
 pub use layout::top_break;
 

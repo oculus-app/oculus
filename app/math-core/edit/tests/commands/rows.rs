@@ -54,6 +54,17 @@ fn enter_in_an_array_adds_an_array_row() {
             &["enter"],
             "\\begin{aligned}\na&=b \\\\\n|&\n\\end{aligned}",
         ),
+        // Beside a matrix, a value, the formula's row splits instead.
+        (
+            r"\begin{bmatrix}1&2&3\end{bmatrix}|",
+            &["enter"],
+            "\\begin{bmatrix}1&2&3\\end{bmatrix} \\\\\n|",
+        ),
+        (
+            r"|\begin{pmatrix}a\\b\end{pmatrix}",
+            &["enter"],
+            " \\\\\n|\\begin{pmatrix}a\\\\b\\end{pmatrix}",
+        ),
         // Inside a larger formula the rows stay on one line.
         (
             r"x=\begin{aligned}a&=b|\end{aligned}",

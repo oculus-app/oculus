@@ -2,7 +2,7 @@
 
 use super::{
     Target, finish,
-    grid::{array_row, top_break},
+    grid::{MATRIX_ENVS, array_row, top_break},
     splice::splice,
 };
 use crate::{
@@ -17,8 +17,9 @@ use crate::{
 /// after it), as a line break would, the new row on a line of its own
 /// (`grid::top_break`). On an empty row nothing happens,
 /// and from a row's end with an empty row after it the caret just goes
-/// there. A caret beside an array that is its row's only atom counts as
-/// in its first or last cell, so the row joins the array.
+/// there. A caret beside a layout array (`aligned`, `cases`) that is its
+/// row's only atom counts as in its first or last cell, so the row joins
+/// the array; beside a matrix, which is a value, the row splits.
 pub fn enter(field: &Field) -> Outcome {
     if !field.display() {
         return Outcome::effect(field, Effect::Leave(Direction::Right));
@@ -52,7 +53,13 @@ pub fn enter(field: &Field) -> Outcome {
     };
     let at_start = offset <= s.interior.start;
     let at_end = offset >= s.interior.end;
-    if n == 0 && s.atoms.len() == 1 && (at_start || at_end) {
+    let matrix = || {
+        let text = &field.source()[s.atoms[0].clone()];
+        text.strip_prefix(r"\begin{")
+            .and_then(|rest| rest.split('}').next())
+            .is_some_and(|name| MATRIX_ENVS.contains(&name))
+    };
+    if n == 0 && s.atoms.len() == 1 && (at_start || at_end) && !matrix() {
         let cells = stops.atom_slots(line, 0);
         let cell = if at_start {
             cells.first()
