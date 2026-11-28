@@ -1,5 +1,5 @@
 //! Typing in maths: characters, and the keys that build structure (`^`,
-//! `_`, `/`, `{`, `}`).
+//! `_`, `/`). `{` and `}` type the braces TeX draws, `\{` and `\}`.
 
 use core::ops::Range;
 
@@ -51,7 +51,9 @@ fn key(field: &Field, c: char) -> Outcome {
         '^' => script(field, SlotKind::Sup),
         '_' => script(field, SlotKind::Sub),
         '/' => fraction(field),
-        '{' => super::template::template(field, "{#0}"),
+        '{' if field.selection().is_caret() => symbol(field, r"\{"),
+        '{' => super::template::template(field, r"\{#0\}"),
+        '}' if open_brace(field) => symbol(field, r"\}"),
         '}' => close_group(field, '}'),
         ']' if in_optional_argument(field) => close_group(field, ']'),
         // A typed `~` means "similar to"; bare, TeX draws it as a space.
@@ -227,9 +229,28 @@ pub fn family(field: &Field, range: Range<usize>) -> Option<Atom> {
     None
 }
 
+/// Whether a typed `\{` before the caret in its slot is still open, so
+/// `}` closes it rather than the slot.
+fn open_brace(field: &Field) -> bool {
+    let stops = field.stops();
+    let head = field.selection().head;
+    let offset = stops.offset(head);
+    let slot = stops.slot(stops.stop(head).slot);
+    let mut depth = 0usize;
+    for atom in slot.atoms.iter().filter(|atom| atom.end <= offset) {
+        match &field.source()[atom.clone()] {
+            r"\{" | r"\lbrace" => depth += 1,
+            r"\}" | r"\rbrace" => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    depth > 0
+}
+
 /// `}` at the end of a braced slot steps out of it, as → would;
-/// elsewhere it does nothing (braces only come in pairs). So does `]` in
-/// an optional argument (`\sqrt[3]`), where it would end the argument.
+/// elsewhere it types `\}`. `]` in an optional argument (`\sqrt[3]`),
+/// where it would end the argument, steps out at the end and otherwise
+/// does nothing.
 fn close_group(field: &Field, bracket: char) -> Outcome {
     let stops = field.stops();
     let head = field.selection().head;
@@ -240,6 +261,7 @@ fn close_group(field: &Field, bracket: char) -> Outcome {
         && field.source()[slot.interior.end..].starts_with(bracket);
     match stops.next(head) {
         Some(next) if closes => Outcome::moved(field.clone().select(Selection::caret(next))),
+        _ if bracket == '}' => symbol(field, r"\}"),
         _ => Outcome::none(field),
     }
 }

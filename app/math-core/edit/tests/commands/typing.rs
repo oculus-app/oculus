@@ -52,11 +52,17 @@ fn a_bare_argument_takes_braces_for_a_second_atom() {
 #[test]
 fn braces() {
     let cases: &[Case] = &[
-        ("a|", &["t:{"], "a{|}"),
-        ("‹ab›", &["t:{"], "{ab}|"),
+        // `{` and `}` type the braces TeX draws; a selection goes between
+        // a pair.
+        ("a|", &["t:{"], r"a\{|"),
+        ("a|", &["t:{", "t:b", "t:}"], r"a\{b\}|"),
+        ("‹ab›", &["t:{"], r"\{ab\}|"),
+        ("a|", &["t:}"], r"a\}|"),
+        // `}` at the end of a braced slot steps out of it, unless a `\{`
+        // there is still open.
         ("{a|}b", &["t:}"], "{a}|b"),
         (r"\frac{a|}{b}", &["t:}"], r"\frac{a}{|b}"),
-        ("a|", &["t:}"], "a|"),
+        (r"x^{\{a|}", &["t:}"], r"x^{\{a\}|}"),
         // `]` in an optional argument would end it: it steps out at the
         // end, else does nothing.
         (r"\sqrt[3|]{x}", &["t:]"], r"\sqrt[3]{|x}"),
