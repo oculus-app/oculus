@@ -25,6 +25,7 @@ import { useTutorAnswer } from "@/components/harness/composer/useTutorAnswer";
 import { AnswerPanel } from "@/components/harness/tutor/AnswerPanel";
 import { PermissionModeControl } from "@/components/harness/composer/PermissionModeControl";
 import { TutorModeControl } from "@/components/harness/composer/TutorModeControl";
+import { TutorTypesControl } from "@/components/harness/composer/TutorTypesControl";
 import { SourcesControl } from "@/components/harness/composer/sources/SourcesControl";
 import { canSend, UNSCOPED_PLACEHOLDER } from "@/components/harness/composer/sendGate";
 import { CompactSettings } from "@/components/harness/composer/settings/CompactSettings";
@@ -207,7 +208,8 @@ export function Composer({
   /** Show the quick skill pills in the fixed-height slot above the box while
    *  no skill chip is active; they swap out smoothly when a skill is picked. */
   skillPills?: boolean;
-  /** Offer Chat, Learn and Practice in the control row (Chat page only). */
+  /** Offer Chat, Learn and Practice, and a session's question types, in the
+   *  control row (Chat page only). */
   tutorControl?: boolean;
   /** Offer the chat's study sources there too (Chat page only). */
   sourcesControl?: boolean;
@@ -618,6 +620,7 @@ export function Composer({
                   unscoped={unscoped}
                 />
               )}
+              {tutorControl && <TutorTypesControl threadId={threadId} draftKey={draftKey} />}
               <div className="flex-1" />
               <UsageMeter usage={usage} rateLimits={rateLimits} />
               <DictationMic dictation={dictation} />

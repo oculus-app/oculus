@@ -9,16 +9,18 @@ From the session's sources only:
 
 1. `open` lines in `gaps`.
 2. Their saved questions: `oculus quiz list -s <CODE>`, `--due` for those due,
-   `oculus quiz show <ID>` for one.
+   `oculus quiz show <ID>` for one. Only those of a question type they allow
+   (`SKILL.md`).
 3. Course problems: tutorials, assignments, quizzes, past exams. Follow
    `oculus-revision`: change values and wording, keep notation and style.
 
 In Only mode, use a saved question only if the source it was modelled on is in
 the list.
 
-Pose the first problem in your first reply. No interview, and no list of
-targets: keep them to yourself. Its session block is `stage: practice`,
-`problem: 1`, with `hints` and `target` `none`.
+Pose the first problem in your first reply, unless their question types are
+Suggested: that reply is the types card (`SKILL.md`). No interview, and no list
+of targets: keep them to yourself. The first problem's session block is `stage:
+practice`, `problem: 1`, with `hints` and `target` `none`.
 
 ## Choose the next problem
 

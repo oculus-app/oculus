@@ -43,12 +43,13 @@ import {
   liveScope,
   parseUsage,
   scopeSubject,
+  sentTypes,
   type ChatScope,
   type DeliveryMode,
   type SendOptions,
 } from "@/lib/harness";
 import { itemsFor, useHarnessStore } from "@/stores/chat/harnessStore";
-import { draftKey, newChatKey, newestEmptyChat, useDraftStore } from "@/stores/chat/draftStore";
+import { draftKey, newChatKey, newestEmptyChat, startingTypes, useDraftStore } from "@/stores/chat/draftStore";
 import { cn } from "@/lib/utils";
 import { noteNewChatSent } from "@/stores/studio/seriesMakeStore";
 import { useVideosStore } from "@/stores/studio/videosStore";
@@ -240,7 +241,12 @@ export default function ChatPage() {
           if (activeRef.current != null) return extra;
           const drafts = useDraftStore.getState();
           const chosen = drafts.scopeFor(newKey, store.getState().subjects);
-          const first = { ...extra, startTutorMode: drafts.tutorModes[newKey], startSources: drafts.sources[newKey] };
+          const first = {
+            ...extra,
+            startTutorMode: drafts.tutorModes[newKey],
+            startTutorTypes: sentTypes(startingTypes(drafts, newKey)),
+            startSources: drafts.sources[newKey],
+          };
           // None chosen: the composer holds the send, and Rust refuses one anyway.
           return chosen == null ? first : { ...first, chatScope: chosen };
         },

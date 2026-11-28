@@ -18,7 +18,7 @@ import { LessonMapViewer } from "./LessonMap";
 import { PanelSources } from "./PanelSources";
 import { SessionHeader } from "./SessionHeader";
 import { SessionPanel } from "./SessionPanel";
-import { useRunTutorMode, useThreadTutor } from "./useThreadTutor";
+import { useRunTutorMode, useThreadTutor, useTypesWaiting } from "./useThreadTutor";
 
 const NONE: HarnessItem[] = [];
 
@@ -62,6 +62,7 @@ export function useSessionPanel({
   const queued = useHarnessStore((s) => id != null && (s.queued[id]?.length ?? 0) > 0);
   const { out, deliver } = useSendGuard(draftKey, { running, queued, items: own });
   const locked = running || queued || out;
+  const proposing = useTypesWaiting(id, fold);
   const [mapOf, setMapOf] = useState<number | null>(null);
 
   const { clear } = tutorMode;
@@ -105,7 +106,7 @@ export function useSessionPanel({
         session={session}
         mode={mode}
         open={fold.open}
-        locked={locked}
+        locked={locked || proposing}
         onSay={(word) => say(problemMessage(word, fold.open))}
         onViewMap={() => {
           info.setPopoverOpen(false);

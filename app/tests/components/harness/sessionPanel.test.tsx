@@ -210,6 +210,18 @@ describe("a session on the Chat page", () => {
     expect(sent).toEqual(["hint"]);
   });
 
+  test("a waiting types card holds Hint and Show solution", async () => {
+    const proposing = reply(
+      session("practice", "practice", "problem: 2\nhints: 1\ntarget: none\n"),
+      "~~~tutor-types\ntypes: numeric\n---\nSums.\n~~~",
+    );
+    await show([proposing], "practice");
+    const panel = [...card()!.querySelectorAll("button")] as unknown as HTMLButtonElement[];
+    const help = panel.filter((b) => ["Hint", "Show solution"].includes(b.textContent!.trim()));
+    expect(help.map((b) => b.disabled)).toEqual([true, true]);
+    expect(button("End session")!.disabled).toBe(false);
+  });
+
   test("an ended problem tells its target and offers no hint", async () => {
     await show([reply(session("practice", "practice", "problem: 2\ntarget: Squeezing\n"))], "practice");
     expect(card()!.textContent).toContain("Squeezing");

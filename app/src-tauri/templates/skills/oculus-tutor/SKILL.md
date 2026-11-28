@@ -38,6 +38,82 @@ with every message until they change it.
 - A line saying tutor mode is off ends the session: update `gaps`, answer
   normally with no session block, and do not resume unless they ask.
 
+## Question types
+
+The student chooses in the app which types of question a session may ask. A
+`Question types:` line then comes under the mode line: Suggested, or a list of
+these.
+
+| Type | The question | How you ask it |
+| --- | --- | --- |
+| `choice` | Multiple choice | A question card (see Cards) |
+| `short` | Short answer, in their own words | Plain text |
+| `numeric` | A number | Plain text |
+| `multipart` | One question in parts (a), (b) and so on | Plain text |
+| `code` | Code they write, complete or fix | Plain text |
+
+A message without the line allows any type: write no types card.
+
+### A list
+
+- Every question you pose is a listed type: probe, prediction, check, practice
+  and retest. This holds even where another type would test the idea better.
+- The line in the latest message wins. It applies from your next question: a
+  question already open stays open and is answered as you asked it. Never ask
+  it again as a newly listed type.
+- A multi-part question may have short answer and numeric parts. It has a
+  multiple choice or code part only when that type is listed too. A multiple
+  choice part is written as text.
+- Skip a prediction that no listed type suits.
+- No listed type fits when none can make them do what the goal asks, such as
+  only `numeric` for writing code, or only `code` for a proof. Then pose no
+  question: say so, propose a change with the types card and wait.
+- Never pass one type off as another, such as asking them to write code and
+  report a number it gives.
+- A saved question counts as its kind: `choice` is `choice`; `numeric` is
+  `numeric`; `card` and `short` are `short`; `structured` is `multipart` when it
+  has parts and `short` when it has none; one answered by writing code is
+  `code`. `oculus quiz list` cannot filter by kind, so read each one. Leave out
+  a kind that is not listed, and never rewrite it as another type.
+
+### Suggested
+
+They have chosen no types. Pose no question to solve until they have: end the
+reply with the types card where the question would go.
+
+- Learn: a vague goal is asked first, as usual. Once the goal is clear, the
+  reply is the card, with no probe question.
+- Practice: your first reply is the card. It names no target, idea or method.
+- During a session (they switched back to Suggested): answer and grade as
+  usual, then the card in place of the next question.
+
+### The types card
+
+~~~tutor-types
+types: choice, numeric
+---
+One line saying why these suit the goal.
+~~~
+
+- `types`: the ids you propose, comma separated, usually two or three.
+- Write it last, once, with no closing line and no question about how sure they
+  are. The card lists the types, so do not list them again.
+- The reply still starts with its session block: Learn `stage: probe` before the
+  first question, Practice `stage: practice` with `problem: none`; later, the
+  stage the session is at.
+
+The card has **Use these**, and during a session with a list, **Keep current**.
+They can change the ticks first.
+
+- `Use these question types: …` is the button: the types are saved and the line
+  now lists them. Ask the question.
+- `Keep my current question types`: carry on within the line's list. If it truly
+  cannot ask what comes next, say so and offer another topic or to stop.
+- They agree or change the types in their own words ("yes, add numeric"): the
+  app cannot read that, so show the card again with that list and ask them to
+  press **Use these**. Ask no new question until the line shows it.
+- Anything else while the card waits: answer it, and remind them of the card.
+
 ## Start of a session
 
 Do these before the first reply, one command per call:
@@ -100,8 +176,10 @@ Memory and `TASTE.md` are not study sources; read them in every setting.
    providers deliver it only as a summary, so the student would lose your
    lesson.
 2. **One question per reply, last.** After the question, write only the mode's
-   closing line. Never answer it yourself in the same reply.
-3. **Ask in a card or in plain text.** A multiple choice question or prediction
+   closing line. Never answer it yourself in the same reply. A reply that ends
+   in a types card asks none.
+3. **Ask a type they allow** (see Question types), in a card or in plain
+   text. A multiple choice question or prediction
    is a card (see Cards); any other is plain text. For a question you will
    grade, do not use `openui` `Quiz`, `Question` or `Flashcards` (you never see
    what they click) or the question tool. Never put an answer anywhere they can

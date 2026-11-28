@@ -4,7 +4,7 @@ use crate::harness::manager::policy::Mode;
 use crate::harness::requests::PermissionMode;
 use crate::harness::sources::ChatSources;
 use crate::harness::store::RunStart;
-use crate::harness::tutor::TutorMode;
+use crate::harness::tutor::{TutorMode, TutorType};
 use crate::harness::{Provider, SendOptions};
 
 /// One thing the student did to a chat.
@@ -100,6 +100,10 @@ pub(in crate::harness) enum Kind {
     SetTutorMode {
         mode: TutorMode,
     },
+    /// The question types a tutoring chat may ask; none is Suggested.
+    SetTutorTypes {
+        types: Option<Vec<TutorType>>,
+    },
     /// What the chat's next run is told to draw on.
     SetSources {
         sources: ChatSources,
@@ -125,6 +129,7 @@ impl Kind {
             Kind::Respond { .. } => "respond",
             Kind::SetPermissionMode { .. } => "set_permission_mode",
             Kind::SetTutorMode { .. } => "set_tutor_mode",
+            Kind::SetTutorTypes { .. } => "set_tutor_types",
             Kind::SetSources { .. } => "set_sources",
         }
     }

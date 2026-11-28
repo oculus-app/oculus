@@ -11,7 +11,7 @@ use crate::harness::providers::capabilities::Rewind;
 use crate::harness::requests::{self, PermissionMode, RequestView};
 use crate::harness::sources::{self, ChatSources};
 use crate::harness::store::{self, RunStart, SendIntent};
-use crate::harness::tutor::TutorMode;
+use crate::harness::tutor::{TutorMode, TutorType};
 use crate::harness::{Provider, SendOptions};
 
 use super::command::Outcome;
@@ -108,6 +108,10 @@ pub(in crate::harness) enum Change {
     SetTutorMode {
         mode: TutorMode,
     },
+    /// The question types a tutoring chat may ask; none is Suggested.
+    SetTutorTypes {
+        types: Option<Vec<TutorType>>,
+    },
     /// What the chat's next run is told to draw on.
     SetSources {
         sources: ChatSources,
@@ -148,6 +152,8 @@ pub(in crate::harness) enum Applied {
     Mode(PermissionMode),
     /// The chat's tutor mode changed.
     TutorMode(TutorMode),
+    /// The chat's question types changed; none is Suggested.
+    TutorTypes(Option<Vec<TutorType>>),
     /// The chat's study sources changed.
     Sources(ChatSources),
 }
@@ -388,6 +394,12 @@ pub(in crate::harness) async fn run(
                 crate::harness::tutor::set_mode(&mut tx, thread_id, mode).await?;
                 applied.push(Applied::TutorMode(mode));
             }
+            Change::SetTutorTypes { types } => {
+                let thread_id = thread.ok_or("question types with no thread")?;
+                let types = types.as_deref();
+                let saved = crate::harness::tutor::set_types(&mut tx, thread_id, types).await?;
+                applied.push(Applied::TutorTypes(saved));
+            }
             Change::SetSources { sources } => {
                 let thread_id = thread.ok_or("study sources with no thread")?;
                 sources::set(&mut tx, thread_id, &sources).await?;
@@ -444,6 +456,9 @@ async fn create(
     }
     if let Some(mode) = options.start_tutor_mode {
         crate::harness::tutor::set_mode(&mut *tx, id, mode).await?;
+    }
+    if let Some(types) = &options.start_tutor_types {
+        crate::harness::tutor::set_types(&mut *tx, id, Some(types)).await?;
     }
     if let Some(chosen) = &options.start_sources {
         sources::set(&mut *tx, id, chosen).await?;

@@ -23,6 +23,7 @@ export * from "./requestRisk";
 export * from "./requestKeys";
 export * from "./permissionModes";
 export * from "./tutorModes";
+export * from "./tutorTypes";
 export * from "./tutorCards";
 export * from "./tutorAnswers";
 export * from "./tutorSession";

@@ -6,7 +6,7 @@
 use crate::harness::manager::transition::{background_alive, no_handoff, request_pending};
 use crate::harness::sources::ChatSources;
 use crate::harness::store::ThreadRow;
-use crate::harness::tutor::TutorMode;
+use crate::harness::tutor::{TutorMode, TutorType};
 use crate::harness::Provider;
 
 use super::super::commit::Change;
@@ -78,6 +78,21 @@ pub(super) fn tutor_mode(state: &State, mode: TutorMode) -> Result<Decision, Str
     state.thread.as_ref().ok_or("a tutor mode names a thread")?;
     Ok(Decision::Commit(Plan {
         changes: vec![Change::SetTutorMode { mode }],
+        text: None,
+    }))
+}
+
+/// So are the question types a tutoring chat may ask.
+pub(super) fn tutor_types(
+    state: &State,
+    types: Option<Vec<TutorType>>,
+) -> Result<Decision, String> {
+    state
+        .thread
+        .as_ref()
+        .ok_or("question types name a thread")?;
+    Ok(Decision::Commit(Plan {
+        changes: vec![Change::SetTutorTypes { types }],
         text: None,
     }))
 }

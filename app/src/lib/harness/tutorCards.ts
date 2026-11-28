@@ -1,15 +1,16 @@
 /**
- * The tutor's question cards. In a Learn or Practice chat the tutor writes
- * `~~~tutor-*` blocks in its replies; the cards, and the session they belong
- * to (`tutorSession.ts`), are built by reading a thread's rows in order, the
- * student's answer messages with them, so nothing is stored and a rewind takes
- * a card away with its rows. Pure, so anything holding the rows can ask.
- * docs/harness.md, "Tutor questions are cards".
+ * The tutor's question and types cards. In a Learn or Practice chat the tutor
+ * writes `~~~tutor-*` blocks in its replies; the cards, and the session they
+ * belong to (`tutorSession.ts`), are built by reading a thread's rows in
+ * order, the student's messages that answer them with them, so nothing is
+ * stored and a rewind takes a card away with its rows. Pure, so anything
+ * holding the rows can ask. docs/harness.md, "Tutor questions are cards".
  */
 import { scanMarkdownFences } from "@/lib/markdown/fences";
 import { splitPastedText } from "./attachments";
 import { parseAnswer, type AnswerMessage } from "./tutorAnswers";
 import { oneOf, readBlock } from "./tutorBlocks";
+import { orderTypes, parseTypesReply, type TutorType, type TypesReply } from "./tutorTypes";
 import {
   followSession,
   noCounts,
@@ -63,6 +64,18 @@ export interface WhyBlock {
   body: string;
 }
 
+export interface TypesBlock {
+  types: TutorType[];
+  why: string;
+}
+
+/** A proposal of question types. It waits for the student until their Use
+ *  these or Keep current message answers it, a later run's proposal replaces
+ *  it, or a later run poses a question. */
+export interface TypesCardView extends TypesBlock {
+  state: "waiting" | "passed" | TypesReply;
+}
+
 /** A question and the block that last wrote it. Ids can be reused, so `key`,
  *  not `id`, says which block this is, and `since`, its first block's key,
  *  which question, however often it is written again. */
@@ -86,12 +99,14 @@ export interface CardView {
 }
 
 /** What one block draws: its card, its lesson map with the block's source, an
- *  ended session's summary, nothing (another block shows what it says, or the
- *  app shows it elsewhere), or its source (a block the app cannot read). */
+ *  ended session's summary, a types card, nothing (another block shows what it
+ *  says, or the app shows it elsewhere), or its source (a block the app cannot
+ *  read). */
 export type Drawn =
   | { draw: "card"; card: CardView }
   | { draw: "map"; map: LessonMapData; source: string }
   | { draw: "summary"; summary: TutorSession }
+  | { draw: "types"; proposal: TypesCardView }
   | { draw: "none" }
   | { draw: "source" };
 
@@ -111,6 +126,8 @@ export interface TutorFold {
   planMap: string | null;
   /** The latest session's summary card, once it has ended. */
   summaryCard: string | null;
+  /** A types card waits for the student, so no help is asked for. */
+  typesWaiting: boolean;
 }
 
 export const EMPTY_TUTOR_FOLD: TutorFold = {
@@ -121,6 +138,7 @@ export const EMPTY_TUTOR_FOLD: TutorFold = {
   sessionRun: null,
   planMap: null,
   summaryCard: null,
+  typesWaiting: false,
 };
 
 /** A block's place: its row, and its index among that reply's tutor fences. */
@@ -234,6 +252,22 @@ export function parseResult(source: string): ResultBlock | null {
 export function parseWhy(source: string): WhyBlock | null {
   const { fields, body } = readBlock(source);
   return fields.id && body.trim() ? { id: fields.id, body } : null;
+}
+
+/** `types` names one or more of the app's types, comma separated. */
+export function parseTypes(source: string): TypesBlock | null {
+  const { fields, body } = readBlock(source);
+  const named = (fields.types ?? "").split(",").map((name) => name.trim().toLowerCase()).filter(Boolean);
+  const types = orderTypes(named);
+  const known = named.every((name) => (types as string[]).includes(name));
+  return types.length && known ? { types, why: body.trim() } : null;
+}
+
+interface Proposed {
+  key: string;
+  row: number;
+  run: number | null;
+  card: TypesCardView;
 }
 
 interface Answer {
@@ -371,6 +405,13 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
   /** Each session block's row, for the one that draws a summary. */
   const sessionRows = new Map<string, number>();
   let newest: Asked | null = null;
+  const proposals: Proposed[] = [];
+  /** The types card still waiting for the student. */
+  let waiting = null as Proposed | null;
+  const settle = (state: TypesCardView["state"]) => {
+    if (waiting) waiting.card.state = state;
+    waiting = null;
+  };
   const none = (key: string) => blocks.set(key, { draw: "none" });
 
   items.forEach((item, at) => {
@@ -378,6 +419,8 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
     if (item.kind === "user" || item.kind === "steer") {
       const answer = parseAnswer(item.content);
       if (answer) byId.get(answer.id)?.sent.push({ answer, at, run });
+      const reply = parseTypesReply(item.content);
+      if (reply) settle(reply);
       return;
     }
     if (item.kind !== "assistant" || !mayHoldTutorBlock(item.content)) return;
@@ -409,6 +452,8 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
           newest = { question, at, answers: [], sent: [], why: null };
           all.push(newest);
           byId.set(block.id, newest);
+          // The session moved on. A question beside its card, in one run, did not.
+          if (waiting && (run == null ? waiting.row !== item.id : waiting.run !== run)) settle("passed");
         }
       } else if (fence.name === "result") {
         const result = parseResult(fence.source);
@@ -432,6 +477,16 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
         reply.sessions.push({ key, block: session });
         none(key);
         sessionRows.set(key, item.id);
+      } else if (fence.name === "types") {
+        const block = parseTypes(fence.source);
+        if (!block) return unread();
+        // Written again within its run, it moves; the earlier block draws nothing.
+        if (waiting && run != null && waiting.run === run) {
+          none(waiting.key);
+          proposals.splice(proposals.indexOf(waiting), 1);
+        } else settle("passed");
+        waiting = { key, row: item.id, run, card: { ...block, state: "waiting" } };
+        proposals.push(waiting);
       } else if (fence.name === "map") {
         const map = parseMap(fence.source);
         if (!map) return unread();
@@ -463,6 +518,10 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
       rows.add(answer.row);
     }
   }
+  for (const { key, row, card } of proposals) {
+    blocks.set(key, { draw: "types", proposal: card });
+    rows.add(row);
+  }
   for (const { key, start, end, session } of follow.ended()) {
     blocks.set(key, { draw: "summary", summary: { ...session, counts: countResults(all, start, end) } });
     rows.add(sessionRows.get(key)!);
@@ -484,6 +543,7 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
     sessionRun: told?.run ?? null,
     planMap: session?.stage === "plan" ? told!.drawn : null,
     summaryCard: told?.card ?? null,
+    typesWaiting: waiting != null,
   };
 }
 

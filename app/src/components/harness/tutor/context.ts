@@ -1,9 +1,22 @@
 import { createContext, useContext } from "react";
 import { EMPTY_TUTOR_FOLD, type TutorFold } from "@/lib/harness/tutorCards";
+import type { HarnessItem } from "@/lib/harness/types";
 
 /** The thread's cards, from `Timeline`. */
 export const TutorCards = createContext<TutorFold>(EMPTY_TUTOR_FOLD);
 export const useTutorCards = () => useContext(TutorCards);
+
+/** What a card that sends needs of the thread it is drawn in, from
+ *  `Timeline`; null where nothing can be sent. */
+export interface TutorThread {
+  id: number;
+  items: HarnessItem[];
+  running: boolean;
+  /** The composer's send on this thread; rejects when refused. */
+  send: (text: string) => Promise<void>;
+}
+export const TutorThreadContext = createContext<TutorThread | null>(null);
+export const useTutorThread = () => useContext(TutorThreadContext);
 
 /** Which reply a tutor block is being drawn in: its row, with `streaming`
  *  while it arrives (`row` null where it has none yet). Null outside a chat

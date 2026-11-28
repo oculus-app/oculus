@@ -7,7 +7,9 @@ names the phase, then `ended` once it is over.
 
 If the goal is vague, such as a topic name alone, your whole reply asks "What
 should you be able to do at the end?" and waits. Don't assume the answer or ask
-a probe question with it. Then list, privately, the ideas the goal depends on.
+a probe question with it. Under Suggested question types, the types card comes
+next, before any probe question (`SKILL.md`). Then list, privately, the ideas
+the goal depends on.
 
 Ask one question at a time:
 
@@ -63,8 +65,9 @@ if they were told and not checked, and `skipped` if they pass over it.
    stop: that reply teaches nothing of the step. This holds for the first step,
    so the reply after they agree to the route is a prediction, and for each
    later one, asked in the reply that passes the check before it. Skip it only
-   after a repair, or when the step is a definition or convention with nothing
-   to reason towards. A step that seems easy still gets one.
+   after a repair, when the step is a definition or convention with nothing to
+   reason towards, or when none of their question types suits it. A step that
+   seems easy still gets one.
 2. **Resolve and teach.** If you asked a prediction, give its verdict (a card's
    result and why blocks, otherwise the word on its own line), then "A
    prediction doesn't count." It never passes or fails a step. With no
@@ -97,8 +100,9 @@ Never build on a step they have not passed.
 - Multiple choice: a card with three or four options, each what someone with a
   specific wrong idea would say. Same shape and length, no "because" inside an
   option. Vary where the right one sits.
-- Free answer: use it when options would give the idea away. Decide what a full
-  answer contains before you ask, and grade against that.
+- Free answer: use it when options would give the idea away and their question
+  types allow one. Decide what a full answer contains before you ask, and grade
+  against that.
 
 ### Changing the map
 

@@ -476,6 +476,46 @@ fn a_first_message_starts_its_chat_in_the_tutor_mode_it_names() {
     assert_eq!(mode(plain_made.thread_id), None);
 }
 
+/// Question types picked before the chat existed are saved with the new chat;
+/// without them it is Suggested, and an empty list makes no chat.
+#[test]
+fn a_first_message_starts_its_chat_with_the_question_types_it_names() {
+    use crate::harness::tutor::TutorType;
+    let mut bench = Bench::new("command-start-tutor-types");
+    let starting = |types: &[TutorType]| {
+        let mut message = send("drill me");
+        if let Kind::Send { options, .. } = &mut message {
+            options.start_tutor_types = Some(types.to_vec());
+        }
+        message
+    };
+    let (first, made) = command(
+        "new-typed",
+        None,
+        starting(&[TutorType::Code, TutorType::Short]),
+    );
+    let (plain, plain_made) = command("new-suggested", None, send("hi"));
+    let (bad, refused) = command("new-empty", None, starting(&[]));
+    let chats = |bench: &Bench| bench.count("SELECT COUNT(*) FROM harness_threads");
+    let before = chats(&bench);
+    bench.play(vec![first, plain, bad]);
+    let (made, plain_made) = (bench.got(made).unwrap(), bench.got(plain_made).unwrap());
+    assert!(bench.got(refused).is_err());
+    let types = |id: i64| -> Option<String> {
+        bench
+            .runtime
+            .block_on(
+                sqlx::query_scalar("SELECT tutor_types FROM harness_threads WHERE id = ?1")
+                    .bind(id)
+                    .fetch_one(&bench.pool),
+            )
+            .unwrap()
+    };
+    assert_eq!(types(made.thread_id).as_deref(), Some("short,code"));
+    assert_eq!(types(plain_made.thread_id), None);
+    assert_eq!(chats(&bench), before + 2);
+}
+
 /// Study sources picked before the chat existed are saved with the new chat,
 /// and a first message naming a source that is no library path makes no chat.
 #[test]

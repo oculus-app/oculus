@@ -63,6 +63,7 @@ export function AnswerPanel({ flow }: { flow: TutorAnswerFlow }) {
       pick={flow.pick}
       sure={flow.sure}
       locked={flow.locked}
+      noHelp={flow.noHelp}
       needs={flow.needs}
       onOpen={flow.setOpen}
       onChoose={flow.choose}
@@ -80,6 +81,7 @@ export function AnswerPanelView({
   pick,
   sure,
   locked,
+  noHelp = false,
   needs,
   onOpen,
   onChoose,
@@ -92,13 +94,16 @@ export function AnswerPanelView({
   pick: number | null;
   sure: number | null;
   locked: string | null;
+  /** A types card waits (`useTypesWaiting`). */
+  noHelp?: boolean;
   needs: string | null;
   onOpen: (open: boolean) => void;
   onChoose: (option: number) => void;
   onSure: (sure: number) => void;
   onSay: (word: AnswerWord) => void;
 }) {
-  const note = locked ?? needs;
+  const held = noHelp && answerWords(question.kind).some((word) => word !== "unknown");
+  const note = locked ?? needs ?? (held ? "Answer the question types card first" : null);
   return (
     <div
       ref={rootRef}
@@ -159,7 +164,7 @@ export function AnswerPanelView({
                 key={word}
                 size="xs"
                 variant="outline"
-                disabled={!!locked}
+                disabled={!!locked || (noHelp && word !== "unknown")}
                 onClick={() => onSay(word)}
                 className={cn("will-change-[opacity]", word === "unknown" && "border-dashed")}
               >

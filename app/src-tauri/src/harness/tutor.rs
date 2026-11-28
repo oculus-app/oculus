@@ -1,6 +1,7 @@
-//! A chat's tutor mode: Chat, Learn or Practice. It is saved on the thread
-//! (`harness_threads.tutor_mode`, NULL for Chat) and read when a run starts;
-//! each run the provider hears records the mode its prompt carried
+//! A chat's tutor settings: its mode (Chat, Learn or Practice) and the
+//! question types a session may ask (`harness_threads.tutor_mode`, NULL for
+//! Chat, and `tutor_types`, NULL for Suggested). Both are read when a run
+//! starts; each run the provider hears records the mode its prompt carried
 //! (`harness_runs.tutor_mode`), so the end of a session is said once. The
 //! prompt's lines are `app/tutor.rs`'s. See docs/harness.md, "A chat can
 //! stay in tutor mode".
@@ -34,6 +35,90 @@ impl TutorMode {
             _ => None,
         }
     }
+}
+
+/// A kind of question a session may ask, in the order a list is saved.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "lowercase")]
+pub enum TutorType {
+    Choice,
+    Short,
+    Numeric,
+    Multipart,
+    Code,
+}
+
+impl TutorType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TutorType::Choice => "choice",
+            TutorType::Short => "short",
+            TutorType::Numeric => "numeric",
+            TutorType::Multipart => "multipart",
+            TutorType::Code => "code",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "choice" => Some(TutorType::Choice),
+            "short" => Some(TutorType::Short),
+            "numeric" => Some(TutorType::Numeric),
+            "multipart" => Some(TutorType::Multipart),
+            "code" => Some(TutorType::Code),
+            _ => None,
+        }
+    }
+}
+
+/// The types the student chose for the chat; None is Suggested, as is a chat
+/// that is gone.
+pub(in crate::harness) async fn types(
+    pool: &SqlitePool,
+    thread_id: i64,
+) -> Result<Option<Vec<TutorType>>, String> {
+    let stored: Option<Option<String>> =
+        sqlx::query_scalar("SELECT tutor_types FROM harness_threads WHERE id = ?1")
+            .bind(thread_id)
+            .fetch_optional(pool)
+            .await
+            .map_err(|e| e.to_string())?;
+    let chosen: Vec<TutorType> = stored
+        .flatten()
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(TutorType::parse)
+        .collect();
+    Ok((!chosen.is_empty()).then_some(chosen))
+}
+
+/// Set the chat's question types, inside a command's commit, and return the
+/// list as saved: each type once, in order. An empty list is refused.
+pub(in crate::harness) async fn set_types(
+    conn: &mut SqliteConnection,
+    thread_id: i64,
+    types: Option<&[TutorType]>,
+) -> Result<Option<Vec<TutorType>>, String> {
+    let saved = types.map(|types| {
+        let mut types = types.to_vec();
+        types.sort();
+        types.dedup();
+        types
+    });
+    if saved.as_ref().is_some_and(Vec::is_empty) {
+        return Err("choose at least one question type, or Suggested".into());
+    }
+    let stored = saved.as_ref().map(|types| {
+        let names: Vec<&str> = types.iter().map(|t| t.as_str()).collect();
+        names.join(",")
+    });
+    sqlx::query("UPDATE harness_threads SET tutor_types = ?2 WHERE id = ?1")
+        .bind(thread_id)
+        .bind(stored)
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(saved)
 }
 
 /// The chat's mode, Chat for a chat that is gone.
@@ -182,6 +267,36 @@ mod tests {
         run(&pool, 2, 10).await;
         run(&pool, 3, 10).await;
         assert!(left_tutoring(&pool, 1, 3).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn types_are_saved_once_each_in_order_and_suggested_as_none() {
+        use TutorType::{Choice, Code, Numeric};
+        let pool = chat().await;
+        assert_eq!(types(&pool, 1).await.unwrap(), None, "a new chat");
+        let mut conn = pool.acquire().await.unwrap();
+        let saved = set_types(&mut conn, 1, Some(&[Code, Choice, Code, Numeric]))
+            .await
+            .unwrap();
+        assert!(set_types(&mut conn, 1, Some(&[])).await.is_err());
+        drop(conn);
+        assert_eq!(saved, Some(vec![Choice, Numeric, Code]));
+        assert_eq!(types(&pool, 1).await.unwrap(), saved, "the refusal kept it");
+        let stored = || {
+            sqlx::query_scalar::<_, Option<String>>(
+                "SELECT tutor_types FROM harness_threads WHERE id = 1",
+            )
+            .fetch_one(&pool)
+        };
+        assert_eq!(
+            stored().await.unwrap().as_deref(),
+            Some("choice,numeric,code")
+        );
+        let mut conn = pool.acquire().await.unwrap();
+        set_types(&mut conn, 1, None).await.unwrap();
+        drop(conn);
+        assert_eq!(stored().await.unwrap(), None);
+        assert_eq!(types(&pool, 2).await.unwrap(), None);
     }
 
     #[tokio::test]

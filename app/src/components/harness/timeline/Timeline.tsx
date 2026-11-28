@@ -23,7 +23,7 @@ import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { useThreadViewed } from "@/hooks/agents/useThreadViewed";
 import { useThreadVideoSlug } from "@/hooks/studio/useThreadVideo";
 import { ChatSaveScope } from "../save/ChatSaveScope";
-import { TutorCards } from "@/components/harness/tutor/context";
+import { TutorCards, TutorThreadContext } from "@/components/harness/tutor/context";
 import { useDockedQuestion, useThreadTutor } from "@/components/harness/tutor/useThreadTutor";
 
 /** A committed row: an anchor for `useStickToBottom`, with off-screen layout
@@ -105,6 +105,11 @@ export const Timeline = memo(function Timeline({
     () => (dockedQuestion ? withoutCard(cards, dockedQuestion.key) : cards),
     [cards, dockedQuestion],
   );
+  const send = questions?.followUp;
+  const tutorThread = useMemo(
+    () => (threadId != null && send ? { id: threadId, items, running, send } : null),
+    [threadId, items, running, send],
+  );
   const rows = useMemo(
     () => buildRows(items, running, { runs, streaming, thinking, tutor, ...(videoSlug !== undefined && { video: { slug: videoSlug } }) }),
     [items, running, runs, streaming, thinking, videoSlug, tutor],
@@ -134,6 +139,7 @@ export const Timeline = memo(function Timeline({
       <ModelNamesProvider threadId={threadId}>
       <ChatSaveScope subjectId={subjectId} running={running}>
       <TutorCards.Provider value={tutor}>
+      <TutorThreadContext.Provider value={tutorThread}>
       <div
         ref={rootRef}
         {...{ [EXPANDABLE]: "" }}
@@ -208,6 +214,7 @@ export const Timeline = memo(function Timeline({
           />
         )}
       </div>
+      </TutorThreadContext.Provider>
       </TutorCards.Provider>
       </ChatSaveScope>
       </ModelNamesProvider>

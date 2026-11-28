@@ -47,6 +47,13 @@ export function useRunTutorMode(run: number | null): TutorMode | null | undefine
   return read?.run === run ? read.mode : undefined;
 }
 
+/** Whether a types card waits in a chat that can still answer it, which holds
+ *  back Hint and Show solution. */
+export function useTypesWaiting(threadId: number | null, fold: TutorFold): boolean {
+  const mode = useHarnessStore((s) => s.threads.find((t) => t.id === threadId)?.tutor_mode ?? "chat");
+  return fold.typesWaiting && mode !== "chat";
+}
+
 /** The question the thread's answer panel shows (`dockable`), or null. A
  *  surface with a panel leaves that question's card out of its replies. */
 export function useDockedQuestion(threadId: number | null, fold: TutorFold): TutorQuestion | null {

@@ -12,6 +12,7 @@ import {
   harnessSend,
   harnessSteerQueued,
   harnessUnqueue,
+  sentTypes,
   threadSelection,
   type Provider,
   type DeliveryMode,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/harness";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { usePickStore } from "@/stores/chat/pickStore";
+import { startingTypes, useDraftStore } from "@/stores/chat/draftStore";
 import { useNewChatMode } from "@/stores/chat/newChatMode";
 
 interface ThreadActionsOptions {
@@ -56,7 +58,9 @@ export function useThreadActions(opts: ThreadActionsOptions) {
       const more = await extra();
       const { provider, model, effort } = o.selection;
       // A new chat starts under the mode its composer showed.
-      const start = id == null ? { startMode: useNewChatMode.getState().mode } : {};
+      // And with the last question types picked, unless the composer has its own.
+      const startTutorTypes = sentTypes(startingTypes(useDraftStore.getState(), null));
+      const start = id == null ? { startMode: useNewChatMode.getState().mode, startTutorTypes } : {};
       try {
         const newId = await harnessSend(id, provider, text, { model, reasoningEffort: effort, ...start, ...more }, mode);
         // The send carried the composer's pick; Rust stored it with the message.

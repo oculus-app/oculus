@@ -450,6 +450,10 @@ pub enum HarnessEvent {
     TutorMode {
         mode: crate::harness::tutor::TutorMode,
     },
+    /// The question types a tutoring chat may ask; none is Suggested.
+    TutorTypes {
+        types: Option<Vec<crate::harness::tutor::TutorType>>,
+    },
     /// What the chat's next run is told to draw on.
     Sources {
         sources: crate::harness::sources::ChatSources,

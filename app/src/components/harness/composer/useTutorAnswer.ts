@@ -12,7 +12,7 @@ import {
   type TutorQuestion,
 } from "@/lib/harness";
 import { useSendGuard } from "@/components/harness/composer/useSendGuard";
-import { useDockedQuestion, useThreadTutor } from "@/components/harness/tutor/useThreadTutor";
+import { useDockedQuestion, useThreadTutor, useTypesWaiting } from "@/components/harness/tutor/useThreadTutor";
 import { useDraftStore } from "@/stores/chat/draftStore";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 
@@ -27,6 +27,8 @@ export interface TutorAnswerFlow {
   sure: number | null;
   /** Why no answer can be given now: the panel is read-only. */
   locked: string | null;
+  /** A types card waits, so Hint and Show solution are off. */
+  noHelp: boolean;
   /** An option is picked in an open, unlocked panel, so Send is an answer. */
   answering: boolean;
   /** What that answer still needs; while set, nothing is sent. */
@@ -69,7 +71,9 @@ export function useTutorAnswer({
   const id = enabled ? threadId : null;
   const items = useHarnessStore((s) => (id == null ? NONE : (s.items[id] ?? NONE)));
   const queued = useHarnessStore((s) => id != null && (s.queued[id]?.length ?? 0) > 0);
-  const question = useDockedQuestion(id, useThreadTutor(id, items));
+  const fold = useThreadTutor(id, items);
+  const question = useDockedQuestion(id, fold);
+  const noHelp = useTypesWaiting(id, fold);
   const stored = useDraftStore((s) => s.tutorPicks[draftKey]);
   const { out, deliver } = useSendGuard(draftKey, { running, queued, items });
 
@@ -95,6 +99,7 @@ export function useTutorAnswer({
     pick,
     sure: current.sure,
     locked,
+    noHelp,
     answering,
     needs,
     setOpen: (next) => save({ open: next }),
@@ -122,7 +127,7 @@ export function useTutorAnswer({
       );
     },
     say: (kind) => {
-      if (locked) return;
+      if (locked || (noHelp && kind !== "unknown")) return;
       deliver(() => onSend(answerMessage({ id: question.id, said: { kind }, sure: null, thinking: "" })));
     },
   };

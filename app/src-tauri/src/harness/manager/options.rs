@@ -47,6 +47,9 @@ pub struct SendOptions {
     /// The tutor mode a new chat starts in, picked the same way and read
     /// the same way. A run reads the chat's own off its row.
     pub start_tutor_mode: Option<crate::harness::tutor::TutorMode>,
+    /// The question types a new chat starts with, picked the same way and
+    /// read the same way; none is Suggested.
+    pub start_tutor_types: Option<Vec<crate::harness::tutor::TutorType>>,
     /// The study sources a new chat starts with, picked the same way and read
     /// the same way. A run reads the chat's own.
     pub start_sources: Option<crate::harness::sources::ChatSources>,

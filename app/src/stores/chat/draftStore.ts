@@ -6,6 +6,7 @@ import { stripControlChars } from "@/lib/harness/controlChars";
 import { isChatScope, liveScope, type ChatScope } from "@/lib/harness/scope";
 import { isChatSources, NO_SOURCES } from "@/lib/harness/sources";
 import type { TutorPick } from "@/lib/harness/tutorAnswers";
+import { orderTypes, type TutorType } from "@/lib/harness/tutorTypes";
 import type { ChatSources, TutorMode } from "@/lib/harness/types";
 
 /** One string per composer: an empty box is no entry. */
@@ -19,6 +20,10 @@ type Scopes = Record<string, ChatScope>;
 
 /** A new thread's chosen tutor mode, per composer: Chat is no entry. */
 type TutorModes = Record<string, TutorMode>;
+
+/** A new thread's question types, per composer, empty for Suggested; a
+ *  composer where none was picked is no entry, and starts with the last pick. */
+type ChosenTypes = Record<string, TutorType[]>;
 
 /** A new thread's study sources, per composer: nothing picked is no entry. */
 type Sources = Record<string, ChatSources>;
@@ -39,6 +44,8 @@ const SCOPES_KEY = "oculus.chatScopes";
 const SHELVES_KEY = "oculus.chatShelves";
 const NEW_CHATS_KEY = "oculus.chatNewChats";
 const TUTOR_MODES_KEY = "oculus.chatTutorModes";
+const TUTOR_TYPES_KEY = "oculus.chatTutorTypes";
+const LAST_TUTOR_TYPES_KEY = "oculus.chatLastTutorTypes";
 const SOURCES_KEY = "oculus.chatSources";
 const TUTOR_PICKS_KEY = "oculus.chatTutorPicks";
 /** The single new-chat draft key from before each new chat had an id. */
@@ -82,9 +89,9 @@ function read<T>(key: string, valid: (v: unknown) => v is T): Record<string, T> 
   }
 }
 
-function write(key: string, map: Record<string, unknown>): void {
+function write(key: string, value: Record<string, unknown> | unknown[]): void {
   try {
-    localStorage.setItem(key, JSON.stringify(map));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     /* quota or private mode — the in-memory copy still covers a thread switch */
   }
@@ -111,6 +118,25 @@ const isTutoring = (v: unknown): v is TutorMode => v === "learn" || v === "pract
 
 /** The tutor modes as storage holds them: what a launch reads. */
 export const storedTutorModes = (): TutorModes => read(TUTOR_MODES_KEY, isTutoring);
+
+/** The new chats' question types as storage holds them: what a launch reads. */
+export const storedTutorTypes = (): ChosenTypes =>
+  Object.fromEntries(Object.entries(read(TUTOR_TYPES_KEY, isStrings)).map(([key, types]) => [key, orderTypes(types)]));
+
+/** The last types picked in the control, empty for Suggested, which it is
+ *  until one is picked. */
+export function storedLastTutorTypes(): TutorType[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LAST_TUTOR_TYPES_KEY) ?? "[]") as unknown;
+    return isStrings(parsed) ? orderTypes(parsed) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The types a new chat from the composer `key` starts with. */
+export const startingTypes = (s: Pick<DraftState, "tutorTypes" | "lastTutorTypes">, key: string | null): TutorType[] =>
+  (key == null ? undefined : s.tutorTypes[key]) ?? s.lastTutorTypes;
 
 /** The study sources as storage holds them: what a launch reads. */
 export const storedSources = (): Sources => read(SOURCES_KEY, isChatSources);
@@ -170,6 +196,8 @@ function initial() {
     shelves,
     newChats,
     tutorModes: storedTutorModes(),
+    tutorTypes: storedTutorTypes(),
+    lastTutorTypes: storedLastTutorTypes(),
     sources: storedSources(),
     tutorPicks: storedTutorPicks(),
   };
@@ -182,13 +210,16 @@ interface DraftState {
   shelves: Shelves;
   newChats: NewChats;
   tutorModes: TutorModes;
+  tutorTypes: ChosenTypes;
+  lastTutorTypes: TutorType[];
   sources: Sources;
   tutorPicks: TutorPicks;
   /** A fresh new chat, returning its id. New chats holding nothing are
    *  dropped first, so leaving an empty one behind leaves no row. */
   openNewChat: () => string;
   /** The newest new chat holding nothing, else a fresh one (bare `/chat`);
-   *  either way it starts in Chat, on the whole subject. */
+   *  either way it starts in Chat, on the whole subject, with the last
+   *  question types picked. */
   emptyNewChat: () => string;
   /** Forgets a new chat and everything its composer held (sent or discarded). */
   dropNewChat: (id: string) => void;
@@ -205,6 +236,9 @@ interface DraftState {
   scopeFor: (key: string, subjects: readonly Pick<Subject, "id">[]) => ChatScope | null;
   /** The tutor mode a new thread's composer will start its chat in. */
   setTutorMode: (key: string, mode: TutorMode) => void;
+  /** A pick in the question types control: the last one, which new chats
+   *  start with, and for a new thread's composer `key` that chat's own. */
+  setTutorTypes: (key: string | null, types: TutorType[]) => void;
   /** The study sources a new thread's composer will start its chat with. */
   setSources: (key: string, sources: ChatSources) => void;
   setTutorPick: (key: string, pick: TutorPick) => void;
@@ -236,6 +270,7 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     const empty = newestEmptyChat(get());
     if (empty == null) return get().openNewChat();
     get().setTutorMode(newChatKey(empty), "chat");
+    forgetTypes(newChatKey(empty));
     get().setSources(newChatKey(empty), NO_SOURCES);
     return empty;
   },
@@ -259,6 +294,7 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     s.setShelf(key, []);
     s.setScope(key, null);
     s.setTutorMode(key, "chat");
+    forgetTypes(key);
     s.setSources(key, NO_SOURCES);
   },
   setDraft: (key, text) => {
@@ -309,6 +345,13 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     write(TUTOR_MODES_KEY, next);
     set({ tutorModes: next });
   },
+  setTutorTypes: (key, types) => {
+    write(LAST_TUTOR_TYPES_KEY, types);
+    if (key == null) return set({ lastTutorTypes: types });
+    const next = { ...get().tutorTypes, [key]: types };
+    write(TUTOR_TYPES_KEY, next);
+    set({ lastTutorTypes: types, tutorTypes: next });
+  },
   setSources: (key, sources) => {
     const prev = get().sources;
     const none = sources.setting === "subject" && !sources.items.length;
@@ -325,6 +368,16 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     set({ tutorPicks: next });
   },
 }));
+
+/** The composer `key` follows the last pick again. */
+function forgetTypes(key: string): void {
+  const prev = useDraftStore.getState().tutorTypes;
+  if (!prev[key]) return;
+  const next = { ...prev };
+  delete next[key];
+  write(TUTOR_TYPES_KEY, next);
+  useDraftStore.setState({ tutorTypes: next });
+}
 
 type Held = Pick<DraftState, "drafts" | "pastes" | "shelves">;
 

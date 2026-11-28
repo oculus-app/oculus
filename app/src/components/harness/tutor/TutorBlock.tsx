@@ -5,12 +5,14 @@ import { LessonMap } from "./LessonMap";
 import { PlanButtons } from "./PlanButtons";
 import { QuestionCard } from "./QuestionCard";
 import { SummaryCard } from "./SummaryCard";
+import { TypesCard } from "./TypesCard";
 
 /** What a block shows while the reply is still writing it, by name; a name
  *  not here shows nothing. */
 const WRITING: Record<string, string> = {
   question: "Writing a question…",
   result: "Marking your answer…",
+  types: "Suggesting question types…",
 };
 
 /**
@@ -46,6 +48,7 @@ export function TutorBlock({
   const key = blockKey(row.row!, index);
   if (drawn.draw === "map")
     return <LessonMap map={drawn.map} source={drawn.source} footer={cards.planMap === key && <PlanButtons />} />;
+  if (drawn.draw === "types") return <TypesCard key={key} proposal={drawn.proposal} />;
   if (drawn.draw === "summary") return <SummaryCard session={drawn.summary} latest={cards.summaryCard === key} />;
   return drawn.draw === "card" ? <QuestionCard card={drawn.card} /> : null;
 }

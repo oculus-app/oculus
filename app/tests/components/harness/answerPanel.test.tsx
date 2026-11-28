@@ -244,6 +244,28 @@ describe("the docked answer panel", () => {
     expect(sent).toEqual(["Answer to q1: hint"]);
   });
 
+  test("holds Hint and Show solution while a types card waits", async () => {
+    await show("practice", { thought: false });
+    await act(async () => {
+      useHarnessStore.setState({
+        items: {
+          [THREAD]: [
+            ...useHarnessStore.getState().items[THREAD]!,
+            item(3, "user", 2, "can we do numeric?"),
+            item(4, "assistant", 2, "~~~tutor-types\ntypes: numeric\n---\nSums.\n~~~"),
+          ],
+        },
+      });
+    });
+    expect(button("Hint")!.hasAttribute("disabled")).toBe(true);
+    expect(button("Show solution")!.hasAttribute("disabled")).toBe(true);
+    expect(dock().textContent).toContain("Answer the question types card first");
+    await act(async () => flow!.say("hint"));
+    expect(sent).toEqual([]);
+    // The open question can still be answered.
+    expect(flow?.locked).toBeNull();
+  });
+
   test("is read-only while the tutor works", async () => {
     await show("probe");
     await act(async () => {

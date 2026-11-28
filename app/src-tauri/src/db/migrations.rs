@@ -1145,6 +1145,15 @@ CREATE TABLE harness_thread_sources (
                         "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 73,
+            description: "chats: the question types a tutoring chat may ask",
+            // NULL is Suggested; else a comma list (`harness/tutor.rs`).
+            sql: r#"
+ALTER TABLE harness_threads ADD COLUMN tutor_types TEXT;
+                        "#,
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

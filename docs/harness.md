@@ -40,7 +40,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Live state and event folding | `app/src/stores/chat/harnessStore.ts`, `app/src/hooks/backend/useBackendEvents.ts` |
 | Row titles: a reasoning block's "Thought for 12s" and latest line, an `oculus …` command's "Checked widget" | `app/src/lib/harness/thought.ts`, `app/src/lib/harness/oculusCli.ts`, `app/src-tauri/src/harness/app/thought_clock.rs` |
 | Page, thread list, recent list, timeline, rows, composer | `app/src/pages/tools/ChatPage.tsx`, `app/src/components/harness/` (`threads/`, `timeline/`, `composer/`; recent list: `threads/RecentThreads.tsx`) |
-| Unsent text per thread (and per new chat), each new chat's chosen scope, tutor mode and study sources, and the new chats waiting as rows, kept across switches and relaunches | `app/src/stores/chat/draftStore.ts`, `app/src/components/harness/threads/list/DraftRows.tsx`, `app/src/components/harness/threads/list/useLeftDraft.ts` |
+| Unsent text per thread (and per new chat), each new chat's chosen scope, tutor mode, question types and study sources, and the new chats waiting as rows, kept across switches and relaunches | `app/src/stores/chat/draftStore.ts`, `app/src/components/harness/threads/list/DraftRows.tsx`, `app/src/components/harness/threads/list/useLeftDraft.ts` |
 | Thread info: the card beside the chat, its corner button and popover, the Work registry; Read and Made derived from the rows | `app/src/components/harness/threadInfo/`, `app/src/lib/harness/threadInfo/` |
 | The video a thread makes: its card in the timeline, render tiles, inline player, Thread info's Work row; where the video is | `app/src/components/harness/video/`, `app/src/hooks/studio/useThreadVideo.ts`, `app/src/hooks/studio/useVideoProgress.ts`, `app/src/lib/studio/progress.ts`, `app/src/lib/studio/seriesView.ts`, `app/src/lib/studio/activity.ts` |
 | Proposal dispatch context and confirmed jobs | `app/src-tauri/src/harness/app/proposal_context.rs`, `app/src-tauri/src/harness/app/proposal_jobs/` |
@@ -57,6 +57,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/mentions/MentionInput.tsx`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
 | Tutor mode: the saved mode, the lines it puts before a prompt, the composer's control and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeControl.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
+| A chat's question types: the saved list, the composer's control and the tutor's types card | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src/lib/harness/tutorTypes.ts`, `app/src/lib/harness/tutorCards.ts`, `app/src/components/harness/composer/TutorTypesControl.tsx`, `app/src/components/harness/composer/useTutorTypes.ts`, `app/src/components/harness/tutor/TypesCard.tsx`, `app/src/stores/chat/draftStore.ts` |
 | Tutor question cards: the blocks a reply carries, the fold that reads them over a thread's rows, and the card | `app/src/lib/harness/tutorCards.ts`, `app/src/lib/harness/tutorBlocks.ts`, `app/src/components/harness/tutor/`, `app/src/lib/markdown/fences.ts`, `app/src-tauri/templates/skills/oculus-tutor/` |
 | The tutor's session: its blocks, the session the fold keeps, and the lesson map a reply draws | `app/src/lib/harness/tutorSession.ts`, `app/src/components/harness/tutor/LessonMap.tsx`, `app/src/styles/diagram.css` |
 | The tutor's answer panel: the answer message, the panel's rules, its flow and the unsent pick | `app/src/lib/harness/tutorAnswers.ts`, `app/src/components/harness/tutor/AnswerPanel.tsx`, `app/src/components/harness/tutor/useThreadTutor.ts`, `app/src/components/harness/composer/useTutorAnswer.ts`, `app/src/stores/chat/draftStore.ts` |
@@ -1692,7 +1693,7 @@ text kept.
 Everything the student does to a chat is a `Command` (`core/command.rs`):
 `Send`, `Rewind`, `EditResend`, `DeleteThread`, `EditQueued`, `RemoveQueued`,
 `ReorderQueued`, `SteerQueued`, `Stop`, `Resume`, `ForceStop`, `SelectModel`,
-`Respond`, `SetPermissionMode`, `SetTutorMode`, `SetSources`. A Tauri command in
+`Respond`, `SetPermissionMode`, `SetTutorMode`, `SetTutorTypes`, `SetSources`. A Tauri command in
 `app/src-tauri/src/harness/app/turns.rs` only builds one, with the id the webview minted for it
 (`commandId` in `lib/harness/commands.ts`), puts it on the consumer's bus
 (`BusMsg::Command`) and awaits the result. The consumer takes it through
@@ -3494,10 +3495,12 @@ Every new chat starts in Chat.
   (`draftStore.tutorModes`), sent as `startTutorMode` with the first message.
 - **A run takes the mode in force when it starts**, so a queued message and a
   card's continuation carry it. A message steered into a running turn does not.
-- **Learn and Practice put two lines before the prompt**
-  (`app/src-tauri/src/harness/app/tutor.rs`): the bridge's `invoke_skill` line for `oculus-tutor` (left out when the student's
-  chip already named it) and `Tutor mode: …`. The stored row keeps what the
-  student typed. A chat making a video gets neither.
+- **Learn and Practice put three lines before the prompt**
+  (`app/src-tauri/src/harness/app/tutor.rs`): the bridge's `invoke_skill` line
+  for `oculus-tutor` (left out when the student's chip already named it),
+  `Tutor mode: …` and `Question types: …`
+  ([below](#a-chat-chooses-its-question-types)). The stored row keeps what the
+  student typed. A chat making a video gets none of them.
 - **Chat says the session ended once.** Each run the provider hears records
   the mode its prompt carried (`harness_runs.tutor_mode`; NULL is a run it
   never heard). A Chat run says "Tutor mode is off" when the chat's newest
@@ -3509,13 +3512,65 @@ Every new chat starts in Chat.
   shows no key and no explanation until the problem is solved or shown
   ([below](#tutor-questions-are-cards)).
 
+## A chat chooses its question types
+
+In Learn or Practice the Chat page's composer also holds the types of question
+the session may ask (`TutorTypesControl`, after Sources): **Suggested**, or any
+of **Multiple choice, Short answer, Numeric, Multi-part and Code**. Ticking a
+type ends Suggested, and unticking the last one returns to it. Chat mode and the
+lecture dock have no control.
+
+- **The thread keeps the list** (`harness_threads.tutor_types`, a comma list of
+  `choice`, `short`, `numeric`, `multipart`, `code`; NULL is Suggested).
+  `harness_set_tutor_types` saves it at once, mid-turn or not, and refuses an
+  empty list. A rewind leaves it as it is.
+- **A new chat starts with the last types picked in the control**
+  (`draftStore.lastTutorTypes`), Suggested until one is, or with its own pick
+  (`draftStore.tutorTypes`). They are sent as `startTutorTypes` with its first
+  message, in any mode. Accepting a proposal does not change the last pick.
+- **A tutoring run carries the list in force when it starts**, as
+  `Question types: choice, numeric` or `Question types: Suggested` under the
+  mode line. A steered message carries none. A session the skill starts in Chat
+  mode gets no line and may ask any type.
+- **Asking only listed types, and nothing under Suggested, are instructions to
+  the agent** (`oculus-tutor`, "Question types"). So is how a saved Revision
+  question's kind maps to a type. Nothing in the app checks a question's type.
+  Written types are plain text; only multiple choice is a
+  [card](#tutor-questions-are-cards).
+
+**The tutor proposes types in a `tutor-types` block**: `types:` and a comma list
+of the ids, `---`, then a line saying why. It writes one in a Suggested chat
+before it asks anything, and in a chat with a list when no listed type can ask
+what comes next or the student asks to change them in words. The app draws it as
+a card (`TypesCard`) with a tick box for each of the five types, the proposal
+ticked.
+
+- **Use these** saves the ticked types, then sends
+  `Use these question types: Multiple choice, Numeric`. A failed save sends
+  nothing and the card says why. The control changes with the save.
+- **Keep current**, shown while the chat has a list, saves nothing and sends
+  `Keep my current question types`.
+- **A card waits** until one of those two messages answers it, a later run's
+  types block replaces it, or a later run asks a question. Any other message
+  leaves it waiting. An answered or passed card is read-only. A block written
+  again within its run moves to the latest one. Its state is read from the
+  rows (`foldTutor`), so it survives a relaunch, and a rewind past the answer
+  makes it wait again.
+- **Its buttons** show in a Learn or Practice chat, the lecture dock included,
+  and are inert during a run, while a message waits in the queue, and between a
+  press and its row (`useSendGuard`).
+- **While one waits, Hint and Show solution are off**, in the
+  [answer panel](#the-answer-panel) and the
+  [session panel](#the-session-panel) (`useTypesWaiting`). The open question can
+  still be answered.
+
 ## Tutor questions are cards
 
 The tutor asks a multiple choice question by writing it in its reply, and the
 app draws it as a card (`QuestionCard`). The student answers by typing in the
 message box, or on the Chat page through
-[the answer panel](#the-answer-panel); nothing on a card sends. Other question
-types are plain text.
+[the answer panel](#the-answer-panel); nothing on a question card sends. Other
+question types are plain text.
 
 A card is built from three fenced blocks, opened and closed with tildes so a
 code sample inside can use backticks. The skill (`oculus-tutor`, "Cards") is
@@ -3532,7 +3587,8 @@ markdown body. They are not JSON, since a LaTeX backslash breaks a JSON string.
 `correct` may be `none` or left out. The app letters the options A to D. The
 question block holds no answer key. Fields the app does not know are ignored.
 
-Two more blocks tell [the session](#the-session-and-its-lesson-map).
+Two more blocks tell [the session](#the-session-and-its-lesson-map), and one
+proposes [question types](#a-chat-chooses-its-question-types).
 
 **The cards are read from the rows**, not stored: `foldTutor`
 (`app/src/lib/harness/tutorCards.ts`) reads the thread's replies and the
@@ -3569,7 +3625,8 @@ is pure, for anything else that holds the rows.
   said; once it is solved or shown, every attempt's card does. A withdrawn
   question marks nothing.
 - **A superseded attempt's replies are not read** (a restart steer replaced
-  them). Of the student's messages only answer messages are.
+  them). Of the student's messages only answer messages and the two that answer
+  a [types card](#a-chat-chooses-its-question-types) are.
 - **A graded card shows what the student sent.** A result in the run of an
   answer message takes its pick, How sure and thinking from the message, over
   the tutor's copy. For a typed answer the card shows the result's.
@@ -3583,8 +3640,8 @@ and number. Outside a chat reply, as in a library file, it is only code. A
 folded reply with a card or a lesson map to show draws it after the fold
 ([Widget and `ui` fences never fold](#a-runs-work-folds-above-its-answer)).
 While a reply streams, a block not yet closed never shows its source: a
-question says "Writing a question…", a result "Marking your answer…" and any
-other block nothing. A card keeps its DOM when the reply commits. The thread list's preview leaves the blocks out
+question says "Writing a question…", a result "Marking your answer…", a types
+block "Suggesting question types…" and any other block nothing. A card keeps its DOM when the reply commits. The thread list's preview leaves the blocks out
 (`flattenPreview`). Copy under an answer, and search over messages, keep the
 reply's source.
 
@@ -3620,6 +3677,9 @@ recalls the thinking alone.
   picture or file alone is not thinking.
 - **A check arrives closed**, behind Open; every other kind arrives open. A
   closed panel answers nothing.
+- **Hint and Show solution are off while a
+  [types card](#a-chat-chooses-its-question-types) waits**, and the panel says
+  to answer it.
 - **The panel is read-only** while the agent works, an approval or an agent's
   question waits (their tray sits below it), any message waits in the queue,
   and between a press and its row, so one question is not answered twice.
@@ -3743,7 +3803,8 @@ is in Chat.
 The plan's buttons sit under the newest map drawn while the stage is `plan`. A
 button that sends is inert during a run, while a message waits in the queue,
 and between its press and the message's row (`useSendGuard`, shared with the
-answer panel).
+answer panel). Hint and Show solution are also off while a
+[types card](#a-chat-chooses-its-question-types) waits.
 
 ## A chat can name its sources
 

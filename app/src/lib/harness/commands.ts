@@ -3,6 +3,7 @@ import type { Provider } from "./providers";
 import type { ChatScope } from "./scope";
 import type { RunRow } from "./runs";
 import type { BridgeHealth, HarnessItem, HarnessRequest, QuestionAnswer, PermissionMode, QueuedMessage, TutorMode, ChatSources } from "./types";
+import { sentTypes, type TutorType } from "./tutorTypes";
 import { openNotebookContext } from "@/lib/whiteboard/openNotebooks";
 import { takePickedSkills } from "./skills";
 import { useProposalStore } from "@/stores/chat/proposalStore";
@@ -33,6 +34,9 @@ export interface SendOptions {
   /** Only read on creation: the tutor mode the new chat starts in, picked
    *  before it had a thread (`draftStore`). */
   startTutorMode?: TutorMode;
+  /** Only read on creation: the question types the new chat starts with;
+   *  left out for Suggested. */
+  startTutorTypes?: TutorType[];
   /** Only read on creation: the study sources the new chat starts with,
    *  picked the same way. */
   startSources?: ChatSources;
@@ -122,6 +126,12 @@ export function harnessSetPermissionMode(threadId: number, mode: PermissionMode)
 /** What the chat's next run is: chat, a lesson or practice. */
 export function harnessSetTutorMode(threadId: number, mode: TutorMode): Promise<void> {
   return invoke("harness_set_tutor_mode", { commandId: commandId(), threadId, mode });
+}
+
+/** The question types a tutoring chat may ask from its next run on; none is
+ *  Suggested. */
+export function harnessSetTutorTypes(threadId: number, types: TutorType[]): Promise<void> {
+  return invoke("harness_set_tutor_types", { commandId: commandId(), threadId, types: sentTypes(types) ?? null });
 }
 
 /** What the chat's next run is told to draw on, the whole list at once. */
