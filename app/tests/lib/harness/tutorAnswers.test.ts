@@ -100,6 +100,11 @@ describe("the panel's rules", () => {
     expect(answerNeeds({ kind: "check", sure: 0, thought: false })).toBe("Write your thinking in the box");
     expect(answerNeeds({ kind: "check", sure: 0, thought: true })).toBeNull();
     expect(answerNeeds({ kind: "prediction", sure: null, thought: true })).toBeNull();
+    // A written question's boxes take any words, so the way out is named too.
+    expect(answerNeeds({ kind: "check", sure: null, thought: true, written: true })).toBe(
+      "Set how sure you are, or use Ask to send a message",
+    );
+    expect(answerNeeds({ kind: "check", sure: 0, thought: false, written: true })).toBe("Write your answer in the box");
   });
 
   test("a request, a run, a waiting message and a send each lock it", () => {

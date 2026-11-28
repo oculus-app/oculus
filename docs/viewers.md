@@ -550,6 +550,11 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   target winning, a keyframe `fastSeek` and then the exact time, the way the
   scrub preview seeks. The clock holds the target until it lands. Playing, a
   seek is a plain `currentTime`.
+- **Another recording starts the clock over** (`resetClock`,
+  `usePlaybackEvents.ts`): the playhead state, the active cue and `atRef` all go
+  to 0 together, so the dock's moment chip and the arrow-key seeks never read the
+  last recording's time. The reset effect runs before the element attaches, so a
+  player that adopts an element already playing sets the clock from it.
 - **`LecturePlayer` adds the lecture's layers**: the shared elements and their
   owner (below), two sources with PiP and stack, chapters, chat, downloads and
   progress.

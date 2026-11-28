@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 // The composer's import graph reaches modules that listen on `window` and
 // `document` at load; they get inert stand-ins for the import, then the
@@ -17,26 +18,28 @@ const HINT = "Ask about COMP30022. @ files, / skills";
 
 // Server rendering reads the stores' initial state and has no focus; a
 // compact box has one shape whatever it holds, so the markup is all there is.
-function render(compact: boolean) {
+function render(compact: boolean, running = false) {
   return renderToStaticMarkup(
-    <Composer
-      compact={compact}
-      draftKey="new:overview:1"
-      provider="claude"
-      model="opus"
-      reasoning="high"
-      subjects={[]}
-      subjectId={1}
-      running={false}
-      usage={null}
-      rateLimits={[{ label: "5h", used_percent: 40, resets_at: null }]}
-      onProvider={noop}
-      onModel={noop}
-      onReasoning={noop}
-      onSend={noop}
-      onStop={noop}
-      placeholder={HINT}
-    />,
+    <TooltipProvider>
+      <Composer
+        compact={compact}
+        draftKey="new:overview:1"
+        provider="claude"
+        model="opus"
+        reasoning="high"
+        subjects={[]}
+        subjectId={1}
+        running={running}
+        usage={null}
+        rateLimits={[{ label: "5h", used_percent: 40, resets_at: null }]}
+        onProvider={noop}
+        onModel={noop}
+        onReasoning={noop}
+        onSend={noop}
+        onStop={noop}
+        placeholder={HINT}
+      />
+    </TooltipProvider>,
   );
 }
 
@@ -59,6 +62,16 @@ test("a compact box is one bar: hint, the settings button, mic and send", () => 
   // The controls come after the text, held at the bar's bottom edge.
   expect(html).toContain("items-end");
   expect(html.indexOf('role="textbox"')).toBeLessThan(html.indexOf("aria-label=\"Settings"));
+});
+
+test("a running compact bar keeps Send's slot beside Stop, disabled while the box is empty", () => {
+  const html = render(true, true);
+  const stop = html.indexOf('aria-label="Stop generation"');
+  const main = html.search(/<button[^>]*aria-label="Queue message"/);
+  expect(stop).toBeGreaterThan(-1);
+  expect(main).toBeGreaterThan(stop);
+  expect(html).toMatch(/data-size="icon-sm"[^>]*aria-label="Stop generation"/);
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Queue message"/);
 });
 
 test("a box without compact is unchanged: always the full composer", () => {

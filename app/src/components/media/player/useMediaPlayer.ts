@@ -57,10 +57,10 @@ export function useMediaPlayer({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const {
     activeCueIdx,
-    setActiveCueIdx,
     currentTime,
     setCurrentTime,
     atRef,
+    resetClock,
     fileDuration,
     setFileDuration,
     handleTimeUpdate,
@@ -98,10 +98,12 @@ export function useMediaPlayer({
     containerRef, dockTab, dockKeepWidth, dockSide, allowSideDock || isFullscreen,
   );
 
-  // Reset per recording; where playback resumes is the caller's call.
+  // Reset per recording; where playback resumes is the caller's call. This
+  // effect is declared before the element's attach (`useMediaElement`, and a
+  // lecture's `useSharedElement`), so an element already playing then sets the
+  // clock from itself and wins over the zero.
   useEffect(() => {
-    setActiveCueIdx(-1);
-    setCurrentTime(0);
+    resetClock();
     setFileDuration(0);
     setIsPlaying(false);
     setError(null);

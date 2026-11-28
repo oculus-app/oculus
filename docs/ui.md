@@ -259,7 +259,8 @@ in the composer frame's tray above any request tray: the kind's name and an
 with a brand border and tint; How sure as a `Slider` in steps of 5, faded and
 reading "Not set" until touched; then "I don't know" (dashed) or Hint and Show
 solution as `xs` outline buttons, and on the right one muted line saying why
-nothing can be sent. An answer message in the thread is its bubble under small
+nothing can be sent (on a written question's Answer tab without How sure, it
+also names Ask as the way to send words as a message). An answer message in the thread is its bubble under small
 bordered tags (`AnswerTags`): "Answer B" or "Answer", "70% sure". A written
 question's panel has no option rows, and an Answer / Ask `PillTabs` beside the
 kind's name.
@@ -503,7 +504,9 @@ themes are opt-in and keep the same structure.
   arrow into a filled "Resume thread" pill. While a turn runs the main button
   is the action a send takes, said before the press: the arrow for "Steer
   message", a list-plus for "Queue message", named in its tooltip, and
-  flipped live while ⌘ is held. Waiting messages say "Held" or
+  flipped live while ⌘ is held. With the box empty it stays in its slot,
+  disabled, with Stop to its left, so Stop never moves under a pointer that
+  has just pressed Send. Waiting messages say "Held" or
   "Waiting" on an always-visible line above the bubble, with Move earlier,
   Move later and a "Send now" pill, so nothing there fades in on hover. A
   steer is the student's bubble inside the run, and a line right under it

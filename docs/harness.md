@@ -1461,7 +1461,9 @@ drawn by `SendControls` in every composer):
   until the turn ends.
 - **Steer or queue.** While a turn is open the main button is what a send
   will do ([Steering from the composer](#steering-from-the-composer)): "Steer message" (the
-  arrow) or "Queue message" (a list-plus), its tooltip naming it.
+  arrow) or "Queue message" (a list-plus), its tooltip naming it. With the
+  box empty it stays in its slot, disabled, and Stop sits to its left, so
+  a second click on Send, once the box has cleared, never lands on Stop.
 - **Resume.** With the chat idle, a held queue and an empty box, the main
   button is a "Resume thread" pill sending `harness_resume`. With words in
   the box it stays the send arrow, labelled "Send after the waiting
@@ -3716,9 +3718,13 @@ message, and ArrowUp recalls a thinking alone, never a written answer.
   the option again clears it.
 - **A written question has an Answer / Ask switch** instead, Answer unless
   changed. In Answer, Send is the answer; in Ask the box is the plain one and
-  Send an ordinary message. Each keeps its own draft. Typing in the plain box
-  while the panel is locked, or before the switch was ever set, sets Ask, so
-  words on screen are never hidden by it.
+  Send an ordinary message. Each keeps its own draft. While How sure is unset,
+  the panel's line says what the part boxes' Send waits for and the way out:
+  "Set how sure you are, or use Ask to send a message" (`answerNeeds`). Nothing
+  moves the words to Ask for the student, and Enter in a part box still sends
+  only a whole answer. Typing in the plain box while the panel is locked, or
+  before the switch was ever set, sets Ask, so words on screen are never hidden
+  by it.
 - **An answer is sent whole or not at all.** It needs How sure set (it has no
   default; a prediction is not asked) and words or a pasted card: a pick's in
   the box, a written answer's in at least one of its boxes, blank parts going

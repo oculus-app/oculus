@@ -197,9 +197,12 @@ export function answerLock(i: {
 }
 
 /** What a picked option, or a written answer, still needs before it can be
- *  sent, or null. */
+ *  sent, or null. A written question's boxes take whatever is typed, so its
+ *  missing How sure also names the way out: Ask sends the words as a message. */
 export function answerNeeds(i: { kind: QuestionKind; sure: number | null; thought: boolean; written?: boolean }): string | null {
-  if (asksSure(i.kind) && i.sure == null) return "Set how sure you are";
+  if (asksSure(i.kind) && i.sure == null) {
+    return i.written ? "Set how sure you are, or use Ask to send a message" : "Set how sure you are";
+  }
   return i.thought ? null : i.written ? "Write your answer in the box" : "Write your thinking in the box";
 }
 

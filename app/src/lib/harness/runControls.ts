@@ -51,7 +51,8 @@ export function resumeLabel(draftEmpty: boolean): string {
 /**
  * The composer's Stop and main button. Stop shows while a turn is open and
  * reads "Stopping", inert, once the run is marked or a stop is on its way.
- * The main button queues or steers into an open turn, as `action` says,
+ * The main button holds its place beside it, disabled while the box is empty.
+ * It queues or steers into an open turn, as `action` says,
  * resumes a held queue when the box is empty, and otherwise sends; a draft
  * sent past a held queue lifts the hold and goes out after the waiting
  * messages (`docs/harness.md`).
@@ -61,8 +62,9 @@ export function runControls(i: RunControlInputs): { stop: StopControl | null; se
     const stopping = i.stopSent || !!i.liveRun?.stopping;
     return {
       stop: { label: stopping ? "Stopping" : "Stop generation", stopping, runId: i.liveRun?.id ?? null },
-      // Nothing to send: the box keeps only Stop, as it always has.
-      send: i.ready ? intoTurn(i.action ?? { kind: "queue" }, i.writing) : null,
+      // The main button keeps its slot with nothing to send (disabled), so a
+      // second click on Send never lands on Stop, which sits to its left.
+      send: intoTurn(i.action ?? { kind: "queue" }, i.writing || !i.ready),
     };
   }
   if (i.held && !i.hasDraft) {
@@ -78,9 +80,9 @@ export function runControls(i: RunControlInputs): { stop: StopControl | null; se
   };
 }
 
-function intoTurn(action: SendAction, writing: boolean): SendControl {
-  if (action.kind !== "steer") return { kind: "queue", label: QUEUE_LABEL, disabled: writing };
-  return { kind: "steer", label: STEER_LABEL, hint: steerHint(action.restart ? "restart" : "native"), disabled: writing };
+function intoTurn(action: SendAction, disabled: boolean): SendControl {
+  if (action.kind !== "steer") return { kind: "queue", label: QUEUE_LABEL, disabled };
+  return { kind: "steer", label: STEER_LABEL, hint: steerHint(action.restart ? "restart" : "native"), disabled };
 }
 
 /** Whether any of the chat's waiting messages is held. */

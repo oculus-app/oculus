@@ -72,6 +72,16 @@ export function usePlaybackEvents(
     setActiveCueIdx(spanAt(cueStarts, t));
   };
 
+  /** The clock back at the start, for a player that shows another recording.
+   *  `atRef` goes with the state: a reader of the ref (the dock's moment chip,
+   *  the arrow-key seeks) would otherwise see the last recording's time until
+   *  the first `timeupdate`. */
+  const resetClock = () => {
+    setActiveCueIdx(-1);
+    setCurrentTime(0);
+    atRef.current = 0;
+  };
+
   // A stream still being sized reports Infinity or NaN; keep the fallback.
   const handleLoadedMetadata = () => {
     const v = videoRef.current;
@@ -81,10 +91,10 @@ export function usePlaybackEvents(
 
   return {
     activeCueIdx,
-    setActiveCueIdx,
     currentTime,
     setCurrentTime,
     atRef,
+    resetClock,
     fileDuration,
     setFileDuration,
     handleTimeUpdate,
