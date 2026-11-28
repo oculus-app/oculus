@@ -34,6 +34,11 @@ pub fn file_manifest_path(data_dir: &Path) -> PathBuf {
     state_dir(data_dir).join("file-manifest.json")
 }
 
+/// Which Canvas file id owns each synced path (`sync::phases::placement`).
+pub fn file_paths_path(data_dir: &Path) -> PathBuf {
+    state_dir(data_dir).join("file-paths.json")
+}
+
 /// MinerU's daily quota ledger.
 pub fn mineru_usage_path(data_dir: &Path) -> PathBuf {
     state_dir(data_dir).join("mineru-usage.json")
