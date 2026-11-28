@@ -21,10 +21,13 @@ pub fn init(app: &AppHandle) -> HarnessState {
     let own_turns: Arc<Mutex<OwnTurns>> = Arc::default();
     // Thread-less events use the same routing as thread events, on id 0.
     harness.set_codex_account_sink(sink_for(&tx, 0, Provider::Codex));
+    harness.set_antigravity_account_sink(sink_for(&tx, 0, Provider::Antigravity));
     harness.set_opencode_default_sink(sink_for(&tx, 0, Provider::Opencode));
     // The naming turn's answer comes back in as an event like any other,
     // so it is written and forwarded by this same loop.
+    let children: Arc<super::children::Waiters> = Arc::default();
     let (namer, bus, held) = (harness.clone(), tx.clone(), own_turns.clone());
+    let waiters = children.clone();
     std::thread::spawn(move || {
         let alarm = Alarm::default();
         let wakeful = Wakeful {
@@ -36,6 +39,7 @@ pub fn init(app: &AppHandle) -> HarnessState {
             namer,
             bus,
             alarm,
+            children: waiters,
         };
         super::consumer::consume(wakeful, held, &mut io);
     });
@@ -43,6 +47,7 @@ pub fn init(app: &AppHandle) -> HarnessState {
         harness,
         bus: tx,
         startup: Arc::default(),
+        children,
     }
 }
 
@@ -52,6 +57,7 @@ struct AppIo {
     bus: super::Bus,
     /// When the bus should send the consumer a `Wake` (`wake.rs`).
     alarm: Alarm,
+    children: Arc<super::children::Waiters>,
 }
 
 impl ConsumerIo for AppIo {
@@ -97,7 +103,7 @@ impl ConsumerIo for AppIo {
             bus: self.bus.clone(),
             pools: Pools::App,
         };
-        tauri::async_runtime::spawn(async move { effect::run(&runtime, effect).await });
+        tauri::async_runtime::spawn(effect::run(runtime, effect));
     }
 
     fn emit(&mut self, envelope: Envelope) {
@@ -106,6 +112,10 @@ impl ConsumerIo for AppIo {
 
     fn wake_at(&mut self, at: std::time::Instant) {
         *self.alarm.lock().unwrap() = Some(at);
+    }
+
+    fn ended(&mut self, thread_id: i64) {
+        self.children.ended(thread_id);
     }
 }
 

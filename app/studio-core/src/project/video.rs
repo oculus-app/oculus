@@ -10,6 +10,12 @@ use std::collections::HashMap;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Video {
+    /// What the video is called. Optional: without it, or when it is blank,
+    /// the app names a video by its title card, then its slug.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// The outline in Studio’s series directory owns the part number.
+    pub series: Option<String>,
     pub size: Size,
     /// Frames per second, one of `FRAME_RATES`. Every scene's length rounds
     /// up to whole frames at this rate (`Timeline`).
@@ -33,6 +39,10 @@ pub struct Video {
     /// `captions` tokens (`crate::captions`). Off when absent.
     #[serde(default)]
     pub captions: bool,
+    /// The student asked for a long video: lint's `long_video` (over 4
+    /// narrated scenes or 150 s) does not apply.
+    #[serde(default)]
+    pub long: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

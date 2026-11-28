@@ -79,7 +79,7 @@ export function isPipelineFile(filename: string): boolean {
   return isPdfBacked(filename) || isSheetFile(filename);
 }
 
-/** A file an Ed lesson's `.md` links to — a PDF slide or a challenge's
+/** A file in an Ed lesson's folder — a PDF slide or a challenge's
  *  workspace file under `lessons/<id>-<slug>/` — rather than a lesson. It is a
  *  download like `files/`, so it opens and titles like one. A workspace's own
  *  `.md` counts as a page. */
@@ -94,6 +94,15 @@ const VIDEO_EXTS = ["mp4", "mov", "m4v", "webm"];
 /** True for a video file. Videos never enter the parse/embed pipeline. */
 export function isVideoFile(filename: string): boolean {
   return VIDEO_EXTS.includes(ext(filename));
+}
+
+/** Pictures the file page draws itself, as an `<img>`: an SVG too, which
+ *  is active content and so never inlined into the page. */
+const PICTURE_EXTS = ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg"];
+
+/** True for a picture the file page shows. */
+export function isPictureFile(filename: string): boolean {
+  return PICTURE_EXTS.includes(ext(filename));
 }
 
 /** Source files that open in the code viewer (`CodeEditor`, read-only)

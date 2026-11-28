@@ -23,6 +23,7 @@ page.
 | Pointer gestures, history, keyboard commands and the notebook's page rules | `app/src/hooks/whiteboard/useWhiteboardInteraction.ts` |
 | Two-finger pan and pinch | `app/src/lib/whiteboard/touchViewport.ts` |
 | Pan momentum: release speed and glide | `app/src/lib/whiteboard/momentum.ts` |
+| Which drags pan the camera at the canvas edge, and how fast | `app/src/lib/whiteboard/edgePan.ts` |
 | What a reload resumes on this device: tool, drawing style, each drawing's camera | `app/src/lib/whiteboard/viewState.ts` |
 | Zoom ranges | `app/src/lib/whiteboard/zoom.ts` |
 | Content transactions (undo steps and shared edits) and rebasing | `app/src/lib/whiteboard/collaboration.ts`, `app/src/lib/whiteboard/clientReconciliation.ts` |
@@ -337,7 +338,7 @@ only those to `whiteboard_write_page_snapshots`. A whiteboard gets none of this.
   the screen does, clipped, without ink from the next page. Writes run one at a
   time and the last scheduled document wins; a failed write is shown in the
   editor and tried again on the next change.
-- **Storage** is `whiteboard-pages/<file id>/` under the library: `page-NNN.png`
+- **Storage** is `whiteboard-pages/<file id>/` in the state folder: `page-NNN.png`
   per page (2 pixels a point, about 1190 × 1680 for A4) and `pages.json`, the
   notebook's path, page count and, for each page, its id, picture and the Unix
   time it was last redrawn (`library::paths::notebook`). It is keyed by the
@@ -666,6 +667,13 @@ neither cancels nor redirects a Pencil stroke.
   than dropping it or joining the two.
 - Pointer capture can throw when the pointer is already gone; the gesture
   continues without it.
+- A drag held near the canvas edge or past it pans the camera that way every
+  frame, on the same `edgeSpeed` curve as a list's edge scroll, and re-applies
+  the gesture under the still pointer, so a move, resize, point or segment
+  drag, a selection box or lasso, a shape or a region reaches past the view.
+  Touch never edge-pans, nor does an erase or pen ink (writing in a page's
+  margin is ordinary); mouse ink does. The camera goes through `setView`, so a
+  notebook's stops at its pages, and is saved on release.
 
 ## The eraser takes whole elements or cuts strokes
 
@@ -873,8 +881,8 @@ to the root.
   Text, Image, Matrix; Rectangle, Oval, Diamond, Arrow, Line; X-Y axes, X-Y-Z
   axes. It scrolls when the pane is shorter than the column. Each entry's key
   is shown on it and in its tooltip: S L G C, P H E, T I M, R O D A N, Y Z;
-  Shift+G toggles a whiteboard's grid. Grab is the `hand` tool. Image opens the
-  image picker. Matrix inserts nine squares in the current shape style,
+  V also picks Select, and Shift+G toggles a whiteboard's grid. Grab is the
+  `hand` tool. Image opens the image picker. Matrix inserts nine squares in the current shape style,
   and the axes insert arrows in x red, y green and z blue. They are ordinary
   rectangles and arrows placed at the centre of the view, shifted onto the
   page in view if the centre falls on the notebook desk. Each insertion

@@ -12,7 +12,13 @@ use crate::*;
 #[derive(Subcommand)]
 pub(crate) enum StudioAction {
     New(StudioNewArgs),
+    /// Outline a series of small videos, one question per part
+    Series {
+        #[command(subcommand)]
+        action: StudioSeriesAction,
+    },
     List(StudioListArgs),
+    Title(StudioTitleArgs),
     Frame(StudioFrameArgs),
     Strip(StudioStripArgs),
     Lint(StudioLintArgs),
@@ -38,7 +44,7 @@ pub(crate) enum StudioAction {
     ///
     /// The lexicon (`lexicon.json`) is written only by the app: an agent
     /// that doubts a guessed word suggests a reading with `suggest`, and the
-    /// student hears the word's sentence both ways in Settings -> Studio -> Pronunciation and
+    /// student hears the word's sentence both ways in Studio -> Pronunciation and
     /// accepts the suggestion, keeps the guess, or marks it wrong with a
     /// note. An accepted reading or a kept guess goes into the subject's
     /// lexicon (the global library's for a video with no subject) and
@@ -62,7 +68,6 @@ pub(crate) enum StudioAction {
         #[command(subcommand)]
         action: Option<StudioVoicesAction>,
     },
-    Agents(StudioAgentsArgs),
     /// Download, check or delete the narration aligner model (378 MB)
     ///
     /// `narrate` times each clip's words by forced alignment with a
@@ -72,6 +77,60 @@ pub(crate) enum StudioAction {
     Aligner {
         #[command(subcommand)]
         action: StudioAlignerAction,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum StudioSeriesAction {
+    /// Create an empty outline with shared subject and theme
+    New {
+        /// Series folder name: lowercase letters, digits and `-`, up to 64 characters
+        slug: String,
+        /// The series' display title
+        #[arg(long)]
+        title: String,
+        /// Course code inherited by each part
+        #[arg(long, value_name = "CODE")]
+        subject: Option<String>,
+        /// Omitted uses the subject or global default
+        #[arg(long)]
+        theme: Option<String>,
+    },
+    /// Add a question to the outline without creating a video folder
+    Add {
+        /// The series slug
+        series: String,
+        /// The part's outline title and default video title
+        #[arg(long)]
+        title: String,
+        /// The question this video answers
+        #[arg(long)]
+        question: String,
+        /// The video's slug (derived from its title when omitted)
+        #[arg(long)]
+        slug: Option<String>,
+        /// Insert at this 1-based part number (default: append)
+        #[arg(long, value_name = "N")]
+        at: Option<usize>,
+    },
+    /// Show each part's number, title, question, slug and render status
+    Show {
+        /// The series slug
+        series: String,
+    },
+    /// What a part's own chat needs before making it: the outline, this
+    /// part, and the script of the part before
+    ///
+    /// Prints the series' title, subject and theme, every part's line as
+    /// `show` prints it, this part's number, title, slug and question, and
+    /// the part before's `script.md` in full. When the part before is not
+    /// made yet, or this is the first part, one line says so. Only the
+    /// spoken script is printed, never scene code. Writes nothing.
+    Recap {
+        /// The series slug
+        series: String,
+        /// The part's number in the outline, or its slug
+        part: String,
     },
 }
 
@@ -104,7 +163,7 @@ pub(crate) enum StudioPronounceAction {
 /// and script.md line. A word the narration never says fails. The
 /// suggestion is stored as pending under the video's subject, replacing an
 /// earlier one for the same word; it prints the reading's phonemes. The
-/// student reviews it in Settings -> Studio -> Pronunciation. Needs the `g2p-en-us` pack.
+/// student reviews it in Studio -> Pronunciation. Needs the `g2p-en-us` pack.
 ///
 ///     oculus studio pronounce suggest momentum Nesterov NESS-ter-off
 #[derive(Args)]
@@ -190,6 +249,7 @@ impl StudioAction {
     /// The DIR this command reads, if it takes one, for slug resolution.
     pub(crate) fn dir_mut(&mut self) -> Option<&mut PathBuf> {
         match self {
+            StudioAction::Title(a) => Some(&mut a.dir),
             StudioAction::Frame(a) => Some(&mut a.dir),
             StudioAction::Strip(a) => Some(&mut a.dir),
             StudioAction::Lint(a) => Some(&mut a.dir),
@@ -214,11 +274,11 @@ impl StudioAction {
                 StudioThemesAction::Promote(a) => Some(&mut a.dir),
             },
             StudioAction::New(_)
+            | StudioAction::Series { .. }
             | StudioAction::List(_)
             | StudioAction::Tts(_)
             | StudioAction::Blocks(_)
             | StudioAction::Voices { .. }
-            | StudioAction::Agents(_)
             | StudioAction::Aligner { .. } => None,
         }
     }
@@ -226,18 +286,25 @@ impl StudioAction {
 
 /// Make a new video under `<app data>/studio/videos/<SLUG>/`
 ///
-/// Writes `video.json` (1920x1080, or 1080x1920 with `--portrait`, 30 fps,
-/// the default theme, the subject, and one silent `TitleCard` scene holding
-/// `--title`), an empty `script.md`, and empty `components/` and `assets/`,
+/// Writes `video.json` (`--title` as its `title`, 1920x1080, or 1080x1920
+/// with `--portrait`, 30 fps, the default theme, the subject, and one silent
+/// `TitleCard` scene holding `--title`), an empty `script.md`, and empty `components/` and `assets/`,
 /// then prints the folder. The default theme is the `defaultTheme` in the
 /// subject library's `library.json`, else the global library's, else
 /// `default`, and video.json names it. Every other `oculus studio`
 /// command takes the slug in place of the folder. Refuses a slug that
-/// exists.
+/// exists, and refuses when narration is not set up (no voice resolves)
+/// unless `--scratch`.
 ///
 ///     oculus studio new gradient-descent --subject COMP30027 --title "Gradient descent"
 #[derive(Args)]
 pub(crate) struct StudioNewArgs {
+    /// Make this outline entry using the series' subject, theme and (unless overridden) title
+    #[arg(long, conflicts_with_all = ["subject", "theme"])]
+    pub(crate) series: Option<String>,
+    /// Theme name; omitted uses the subject's default
+    #[arg(long, value_name = "NAME")]
+    pub(crate) theme: Option<String>,
     /// The video's name: lowercase letters, digits and `-`
     #[arg(value_name = "SLUG")]
     pub(crate) slug: String,
@@ -245,42 +312,50 @@ pub(crate) struct StudioNewArgs {
     /// global one
     #[arg(long, value_name = "CODE")]
     pub(crate) subject: Option<String>,
-    /// The title card's text (default: the slug, spaced)
+    /// The video and title card's name (default: the outline title for a part, otherwise the spaced slug)
     #[arg(long, value_name = "TITLE")]
     pub(crate) title: Option<String>,
     /// 1080x1920 instead of 1920x1080
     #[arg(long)]
     pub(crate) portrait: bool,
-}
-
-/// Which models a chat agent's Studio subagents run on, and how to start one
-///
-/// For each agent, or only `--agent`'s: the `studio-research` and
-/// `studio-scene` roles, the model and effort Settings -> Jobs gives that
-/// agent (its first entry in "Studio research" and "Studio scenes"), and the
-/// exact call that agent makes to start one. A role with no entry for the
-/// agent is off: the agent does that work itself. agy's subagents take no
-/// model, so agy always does it itself. Reads only the settings.
-///
-///     oculus studio agents --agent codex
-#[derive(Args)]
-pub(crate) struct StudioAgentsArgs {
-    /// Only this agent: claude, codex, opencode or antigravity
-    #[arg(long, value_name = "AGENT")]
-    pub(crate) agent: Option<String>,
+    /// A scratch video for checking a component or theme: never narrated,
+    /// so narration need not be set up, and never linked to the chat that
+    /// made it
+    #[arg(long)]
+    pub(crate) scratch: bool,
 }
 
 /// List the videos under `<app data>/studio/videos/`
 ///
 /// One line per video: its slug, subject, scene count, whether it has
 /// narration (`narrated`; `lint` says whether it is current), the renders
-/// in its `renders/` and when it last changed. A folder whose video.json
-/// does not load is listed with the reason.
+/// in its `renders/`, when it last changed, its title and any series and part number. The title is
+/// video.json's `title`, else the first scene's text when it is a
+/// `TitleCard`, else the slug spelled out. A folder whose video.json does
+/// not load is listed with the reason.
 #[derive(Args)]
 pub(crate) struct StudioListArgs {
     /// Only this course's videos
     #[arg(long, value_name = "CODE")]
     pub(crate) subject: Option<String>,
+}
+
+/// Rename a video
+///
+/// Sets video.json's `title`, the name the Videos grid, the chat and
+/// `oculus studio list` show, and changes nothing else: the folder and its
+/// slug stay, and so do the title card and the rest of video.json, as
+/// written.
+///
+///     oculus studio title shor-breaks-rsa "How Shor breaks RSA"
+#[derive(Args)]
+pub(crate) struct StudioTitleArgs {
+    /// The video folder (or its slug)
+    #[arg(value_name = "DIR")]
+    pub(crate) dir: PathBuf,
+    /// The new name
+    #[arg(value_name = "TITLE")]
+    pub(crate) title: String,
 }
 
 /// Which engine, voice and speed to use, and the server and model for the
@@ -330,9 +405,13 @@ pub(crate) enum StudioEngineArg {
 /// download` fetches it once). The manifest then gives each narrated scene its
 /// length and its `word()` cues; `frame`, `strip` and `lint` read it. A
 /// section is said and timed whole, then each `[pause]` is spliced in as
-/// exact silence between the words either side of it.
+/// exact silence between the words either side of it, and each `[breath]`
+/// tops up the silence after its word to its length. A reading
+/// (`[records](verb)`) tells Kokoro how to say that one word; the word is
+/// timed, cued and captioned as it is written, and a server says it as
+/// written.
 ///
-/// A clip's key hashes its text with its pauses, the engine, the voice and
+/// A clip's key hashes its text with its readings, pauses and breaths, the engine, the voice and
 /// speed, the server and model or Kokoro's model and the text's phonemes,
 /// and the aligner model, so a run only makes scenes whose text, voice or reading
 /// changed (a lexicon edit re-narrates the scenes it changes); the rest
@@ -348,8 +427,10 @@ pub(crate) enum StudioEngineArg {
 /// With Kokoro, every word the guesser read is then a `note: check
 /// pronunciation` with its scene and script.md line, and the state of any
 /// suggestion for it: listen to it, and suggest a reading for a doubtful
-/// one with `oculus studio pronounce suggest`. Notes never change the exit
-/// code.
+/// one with `oculus studio pronounce suggest`. Every unmarked word the
+/// dictionary reads more than one way is a `note: check reading` with the
+/// reading picked and the mark for the other: write the mark in script.md
+/// when the wrong one was picked. Notes never change the exit code.
 ///
 ///     oculus studio narrate lectures/week-4
 ///
@@ -393,10 +474,16 @@ pub(crate) struct StudioTtsArgs {
 /// Show how Kokoro reads text: each word's phonemes and who read it
 ///
 /// Reads `TEXT` as `narrate --engine kokoro` would, without synthesising:
-/// each word with its phonemes and its source, `lexicon` (an entry in a
-/// lexicon.json), `dict` (misaki's US dictionary and its rules), `rule` (a
-/// heteronym's reading picked by its neighbours) or `guess` (the guesser,
-/// worth a listen), then the phoneme string Kokoro is given. The lexicon is
+/// each word with its phonemes and its source, `marked` (a reading written
+/// on it, as `[records](verb)`), `lexicon` (an entry in a lexicon.json),
+/// `dict` (misaki's US dictionary and its rules), `rule` (a heteronym's
+/// reading picked by its neighbours) or `guess` (the guesser, worth a
+/// listen), then the phoneme string Kokoro is given. A word the dictionary
+/// reads more than one way lists its other readings with the mark that
+/// picks each. `TEXT` may hold readings: a part of speech (`noun`, `verb`,
+/// `adjective`, `adverb`) for such a word, `letter` or `article` for `a`,
+/// a respelling in real words (`[softmax](SOFT-max)`) or `/phonemes/`. The
+/// lexicon is
 /// the global library's (`<app data>/studio/library/lexicon.json`) with the
 /// subject's over it (`<app data>/studio/subjects/<CODE>/lexicon.json`):
 /// the subject is `--subject`, else the video's (`--video`, or the current
@@ -538,22 +625,31 @@ pub(crate) struct StudioStripArgs {
 /// and the narration (missing or stale clips, unscripted speech). When the
 /// video narrates with Kokoro it also reads every section as `narrate`
 /// will: a missing `g2p-en-us` pack, a lexicon entry that is not valid, a
-/// word with no phonemes or a sentence too long for Kokoro is an error.
+/// word with no phonemes, a reading its word cannot take or a sentence too
+/// long for Kokoro is an error.
 ///
 /// Each scene that renders is then laid out every 0.2 s and at each cue
-/// word (never painted) for warnings: a node past the frame's edge
-/// (`off_frame`), narration over a frame where nothing changes for more
-/// than 2.5 s or an empty opening (`still`), everything kept small in one
-/// half of the frame for more than 3 s (`half_frame`), and a Math down to
-/// a piece or two, or a tiny mark alone, at the end (`fragment`). Each
-/// names its time span and the words said in it.
+/// word (never painted). The slide look is an error: a Text or Math under
+/// 1/27 of the frame's shorter side (40 px at 1080p) for over a second
+/// (`small_text`), everything shown in a box under 60% of the frame's
+/// width or 50% of its height for over 3 s (`sparse`), and a Text in the
+/// top 15% for over 80% of a scene outside `TitleCard` (`scene_title`).
+/// So is a scene whose narration runs over 30 s (`long_scene`) and a video
+/// of over 4 narrated scenes or 150 s without `"long": true`
+/// (`long_video`). Warnings: a node past the frame's edge (`off_frame`),
+/// narration over a frame where nothing changes for more than 8 s or an
+/// empty opening (`still`), and a Math down to a piece or two, or a tiny
+/// mark alone, at the end (`fragment`). Each names its time span and the
+/// words said in it.
 ///
 /// Three levels: `error` (exits 1, so it can gate a render), `warning`
 /// and `note` (a word the aligner was unsure of, a word Kokoro's guesser
-/// read); warnings and notes never change the exit code. Errors print one
-/// a line in full; repeats of a warning or note in one scene print as one
-/// line with a count and the first few. `--json` gives one entry per
-/// issue with its `level`.
+/// read); warnings and notes never change the exit code. Errors print
+/// first, then warnings, then notes, one problem a line (where, what, the
+/// fix), a scene's repeats of one note kind on one line with a count and
+/// the first few. At most 15 lines print, each cut to 120 characters and
+/// a fix that repeats said once, then one line counting what was left
+/// out; `--all` prints every problem in full. `--json` gives one entry per issue with its `level`.
 ///
 /// See `oculus studio frame --help` for what a video folder holds.
 ///
@@ -567,6 +663,9 @@ pub(crate) struct StudioLintArgs {
     /// 0), with its component and the video settings it renders with
     #[arg(long, value_name = "ID|N")]
     pub(crate) scene: Option<String>,
+    /// Print every problem in full, not the first 15 lines cut short
+    #[arg(long)]
+    pub(crate) all: bool,
 }
 
 /// Print what changes on screen in one scene, as a timeline
@@ -576,13 +675,18 @@ pub(crate) struct StudioLintArgs {
 /// near them), when it appears, vanishes, moves (centre more than 8 px),
 /// resizes, recolours or is rewritten, each with the words said then, and
 /// each `[pause]` with its length.
-/// Numbered keys doing the same thing at the same moment share a line
+/// Numbered keys doing the same thing at the same moment share a beat
 /// (`d12-d14`). A builder checks a beat table against it as text instead
-/// of reading a strip. At most 80 lines print; `--json` gives every beat
-/// as `{index, id, component, length, beats: [{t, end, event, who,
-/// detail, words}]}`.
+/// of reading a strip. It prints a summary of at most 20 lines: one per
+/// moment (the beats that start together, the closest moments merged into
+/// a span when there are more), each event with the keys it moves. `--key`
+/// prints every beat of one key, and of the keys under it (`toy` takes
+/// `toy/left`), with where it lands; `--json` gives every beat as `{index,
+/// id, component, length, beats: [{t, end, event, who, detail, words}]}`.
 ///
 ///     oculus studio beats shor --scene squares
+///
+///     oculus studio beats shor --scene squares --key eq
 #[derive(Args)]
 pub(crate) struct StudioBeatsArgs {
     /// The video folder, the one holding `video.json` (or its slug)
@@ -591,21 +695,25 @@ pub(crate) struct StudioBeatsArgs {
     /// The scene: its id in video.json, or its index counting from 0
     #[arg(long, value_name = "ID|N")]
     pub(crate) scene: String,
+    /// Every beat of this key (and the keys under it), not the summary
+    #[arg(long, value_name = "K")]
+    pub(crate) key: Option<String>,
 }
 
-/// Print one scene builder's whole input
+/// Print a scene's context, word times and check commands
 ///
 /// For one scene: its index, component and props; the scenes before and
-/// after it, whether their components exist yet, and what their
-/// storyboard entries say under `Carries in:` and `Hands on:`; its own
-/// `storyboard.md` entry verbatim (from its `### <id>` heading to the next
-/// heading or `---`); the `notes/` files the entry names, else every file
-/// in `notes/`; its narration, one line per sentence, each word with the
-/// time `word()` returns for it (scene seconds, the theme's lead included)
-/// and each pause after its word at the time `pause()` returns; and the
-/// exact `strip`, `frame` and `gallery` calls that check it, `-o` paths
-/// absolute. Stale or missing narration prints its error and the
-/// script text instead. Reads only the folder.
+/// after it and whether their components exist yet; the `notes/` files
+/// its `storyboard.md` entry names, else every file in `notes/`; its
+/// narration, one line per sentence from the sentence's start, each word
+/// but a function word followed by the time `word()` returns for it, as
+/// `gradient(1.36)` (scene seconds, the theme's lead included), and each
+/// pause after its word with the time `pause()` returns, as `[pause 1.0
+/// s](14.47)`; and the exact `lint`, `beats`, `strip`, `frame` and
+/// `gallery` calls that check it, `-o` paths absolute. Stale or missing
+/// narration prints its error instead. The text leaves out what the agent
+/// wrote itself (the storyboard entry, the neighbours' `Carries in:` and
+/// `Hands on:`, the script); `--json` has them. Reads only the folder.
 ///
 ///     oculus studio brief shor --scene squares
 ///
@@ -908,15 +1016,31 @@ pub(crate) struct StudioThemesPromoteArgs {
 /// Before anything renders, ffmpeg is asked what it was built with: a
 /// missing encoder or demuxer is an error naming it.
 ///
+/// A final or small render of a Studio video is the student's video, so it
+/// also goes into Drive, its captions beside it: over the file it went to
+/// last time, wherever the student has moved or renamed it, else into
+/// `--to`, else into `Videos` in the video's subject (`Videos` at the top
+/// level for a video with no subject), made if missing, named after the
+/// video's title. A draft, or a render written with `-o`, never goes to
+/// Drive.
+///
 /// Render never narrates: run `oculus studio narrate` first, or it stops
 /// with the stale narration's scene. A frame that fails stops the render,
 /// naming its time and scene; an ffmpeg failure quotes ffmpeg.
 ///
+/// In a terminal it prints the plan, a frame progress line about every two
+/// seconds, each scene rendered or cached, the files written and a
+/// summary. Piped (as an agent runs it) it prints only the plan, one line
+/// per scene rendered and the mp4 written. Last comes `saved to Drive:` or
+/// `replaced in Drive:` and the file's path: tell the student where it is.
+///
 ///     oculus studio render lectures/week-4
 ///
-///     oculus studio render lectures/week-4 --final -o ~/Desktop/week-4.mp4
+///     oculus studio render lectures/week-4 --final
 ///
-///     oculus studio render lectures/week-4 --preset small
+///     oculus studio render lectures/week-4 --preset small --to "Videos/Shorts"
+///
+///     oculus studio render lectures/week-4 --final -o ~/Desktop/week-4.mp4
 #[derive(Args)]
 #[command(group(clap::ArgGroup::new("which").args(["draft", "final_", "preset"]).multiple(false)))]
 pub(crate) struct StudioRenderArgs {
@@ -932,9 +1056,15 @@ pub(crate) struct StudioRenderArgs {
     /// The export preset: draft, final or small
     #[arg(long, value_name = "NAME")]
     pub(crate) preset: Option<String>,
-    /// Where to write the file (default: `<DIR>/renders/<preset>.mp4`)
-    #[arg(short, long, value_name = "OUT")]
+    /// Where to write the file (default: `<DIR>/renders/<preset>.mp4`). A
+    /// render written elsewhere is not saved to Drive
+    #[arg(short, long, value_name = "OUT", conflicts_with = "to")]
     pub(crate) out: Option<PathBuf>,
+    /// The Drive folder a final or small render goes to (default: the file
+    /// it went to last time, else `Videos` in the video's subject), relative
+    /// to the data folder or absolute inside it; made if missing
+    #[arg(long, value_name = "FOLDER")]
+    pub(crate) to: Option<PathBuf>,
     /// Frame-rendering threads (default: half the cores, capped to keep
     /// their memory under 2 GB). The encoder runs its own: libx264 always
     /// uses 8, so its output is the same at any `--threads`

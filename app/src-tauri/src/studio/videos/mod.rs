@@ -3,12 +3,14 @@
 //! a command's DIR argument into a folder: a path that exists wins, else a
 //! bare slug names a video here (docs/studio.md, "Videos live in the data
 //! directory"). `scoped_in` is `resolve_in` for the app's commands, which may
-//! name only a video; `slug` makes a unique slug from a title.
+//! name only a video.
 
 mod captions;
-mod slug;
+mod edit;
+mod settings;
 #[cfg(test)]
 mod tests;
+mod title;
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -20,7 +22,8 @@ use studio_core::{valid_subject, valid_theme_name, Video};
 use crate::library::paths::{data_dir, studio_dir};
 
 pub use captions::{set_captions, with_captions};
-pub use slug::{slug_from_title, unique_slug};
+pub use settings::{set_theme, set_voice};
+pub use title::{set_title, title_of, video_title, with_title};
 
 /// `<data dir>/studio/videos`.
 pub fn videos_dir() -> PathBuf {
@@ -111,11 +114,14 @@ pub fn video_in(videos: &Path, slug: &str) -> Result<PathBuf, String> {
     Ok(videos.join(slug))
 }
 
-/// What `oculus studio new` and the app's `studio_new_video` make.
+/// What `oculus studio new` makes.
 #[derive(Debug, Clone, Default)]
 pub struct NewVideo {
     pub slug: String,
+    pub series: Option<String>,
     pub subject: Option<String>,
+    /// video.json's `title` and the title card's text; without it the card
+    /// shows the slug spelled out and video.json has no `title`.
     pub title: Option<String>,
     /// 1080x1920 instead of 1920x1080.
     pub portrait: bool,
@@ -127,11 +133,27 @@ pub struct NewVideo {
     pub voice: Option<studio_core::Voice>,
 }
 
-/// Scaffolds `videos/<slug>/`: a `video.json` (30 fps, the theme, the
-/// subject, an optional voice, captions on, and one silent `TitleCard`
-/// scene), an empty
-/// `script.md`, and empty `components/` and `assets/`. Refuses a slug that
-/// exists. Returns the folder.
+impl NewVideo {
+    /// Resolve the part before checking narration or creating a folder.
+    pub fn from_part(videos: &Path, series: &str, slug: &str) -> Result<Self, String> {
+        let outline = super::series::read(videos, series)?;
+        let (_, part) = outline.entry(series, slug)?;
+        Ok(Self {
+            slug: slug.to_owned(),
+            title: Some(part.title.clone()),
+            series: Some(series.to_owned()),
+            theme: Some(outline.theme),
+            subject: outline.subject,
+            ..Self::default()
+        })
+    }
+}
+
+/// Scaffolds `videos/<slug>/`: a `video.json` (the title, 30 fps, the
+/// theme, the subject, an optional voice, no `captions` key so none are
+/// burned in, and one silent `TitleCard` scene), an empty `script.md`, and
+/// empty `components/` and `assets/`. Refuses a slug that exists or an
+/// empty title. Returns the folder.
 pub fn create_in(videos: &Path, new: &NewVideo) -> Result<PathBuf, String> {
     if !valid_slug(&new.slug) {
         return Err(format!(
@@ -143,6 +165,9 @@ pub fn create_in(videos: &Path, new: &NewVideo) -> Result<PathBuf, String> {
         return Err(format!(
             "subject `{s}` must be a course code's folder name: letters, digits, `-` and `_`"
         ));
+    }
+    if new.title.as_deref().is_some_and(|t| t.trim().is_empty()) {
+        return Err("a video's title cannot be empty".to_owned());
     }
     if let Some(t) = new.theme.as_deref().filter(|t| !valid_theme_name(t)) {
         return Err(format!(
@@ -187,28 +212,35 @@ fn video_json(new: &NewVideo) -> String {
     } else {
         (1920, 1080)
     };
-    let title = new.title.clone().unwrap_or_else(|| title_of(&new.slug));
+    let named = new.title.as_deref().map(str::trim);
+    let title = named.map_or_else(|| title_of(&new.slug), str::to_owned);
     let scene = json!({
         "id": "title",
         "component": "TitleCard",
         "props": { "title": title },
         "hold": 4,
     });
-    let mut lines = vec![
+    let mut lines = Vec::new();
+    if let Some(t) = named {
+        lines.push(format!("  \"title\": {},", json!(t)));
+    }
+    lines.extend([
         format!("  \"size\": {{ \"width\": {width}, \"height\": {height} }},"),
         "  \"fps\": 30,".to_owned(),
         format!(
             "  \"theme\": {},",
             json!(new.theme.as_deref().unwrap_or("default"))
         ),
-    ];
+    ]);
+    if let Some(series) = &new.series {
+        lines.push(format!("  \"series\": {},", json!(series)));
+    }
     if let Some(s) = &new.subject {
         lines.push(format!("  \"subject\": {},", json!(s)));
     }
     if let Some(voice) = new.voice.as_ref().and_then(voice_json) {
         lines.push(format!("  \"voice\": {voice},"));
     }
-    lines.push("  \"captions\": true,".to_owned());
     lines.push(format!("  \"scenes\": [\n    {scene}\n  ]"));
     format!("{{\n{}\n}}\n", lines.join("\n"))
 }
@@ -231,22 +263,15 @@ fn voice_json(voice: &studio_core::Voice) -> Option<String> {
     (!fields.is_empty()).then(|| serde_json::Value::Object(fields).to_string())
 }
 
-/// `gradient-descent` -> `Gradient descent`; what a video is called, since
-/// video.json has no title.
-pub fn title_of(slug: &str) -> String {
-    let words = slug.replace('-', " ");
-    let mut chars = words.trim().chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => String::new(),
-    }
-}
-
 /// One video, as `oculus studio list` shows it.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct VideoRow {
     pub slug: String,
     pub dir: PathBuf,
+    /// What the video is called ([`video_title`]).
+    pub title: String,
+    pub series: Option<String>,
+    pub part: Option<usize>,
     pub subject: Option<String>,
     /// `None` when video.json does not load; `problem` says why.
     pub scenes: Option<usize>,
@@ -260,10 +285,33 @@ pub struct VideoRow {
     pub problem: Option<String>,
 }
 
+impl VideoRow {
+    pub fn has_render(&self) -> bool {
+        self.renders.iter().any(|name| name.ends_with(".mp4"))
+    }
+}
+
 /// Every folder under `videos`, by slug; with `subject`, only that
 /// subject's. A folder whose video.json does not load is listed with the
 /// reason (and is never one `subject` matches).
 pub fn list_in(videos: &Path, subject: Option<&str>) -> Result<Vec<VideoRow>, String> {
+    let mut rows = folder_rows(videos, subject)?;
+    let mut outlines = std::collections::HashMap::new();
+    for row in &mut rows {
+        if let Some(series) = &row.series {
+            let outline = outlines
+                .entry(series.clone())
+                .or_insert_with(|| super::series::read(videos, series).ok());
+            row.part = outline
+                .as_ref()
+                .and_then(|o| o.entry(series, &row.slug).ok())
+                .map(|(n, _)| n);
+        }
+    }
+    Ok(rows)
+}
+
+pub(super) fn folder_rows(videos: &Path, subject: Option<&str>) -> Result<Vec<VideoRow>, String> {
     let entries = match std::fs::read_dir(videos) {
         Ok(entries) => entries,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -276,7 +324,7 @@ pub fn list_in(videos: &Path, subject: Option<&str>) -> Result<Vec<VideoRow>, St
         if !dir.is_dir() {
             continue;
         }
-        let row = row(&dir);
+        let row = folder_row(&dir);
         if subject.is_none_or(|s| row.subject.as_deref() == Some(s)) {
             rows.push(row);
         }
@@ -287,6 +335,14 @@ pub fn list_in(videos: &Path, subject: Option<&str>) -> Result<Vec<VideoRow>, St
 
 /// The row of the video in `dir`.
 pub fn row(dir: &Path) -> VideoRow {
+    let mut row = folder_row(dir);
+    if let (Some(videos), Some(series)) = (dir.parent(), &row.series) {
+        row.part = super::series::part_number(videos, series, &row.slug).ok();
+    }
+    row
+}
+
+pub(super) fn folder_row(dir: &Path) -> VideoRow {
     let slug = dir
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -297,9 +353,10 @@ pub fn row(dir: &Path) -> VideoRow {
         .and_then(|text| {
             serde_json::from_str::<Video>(&text).map_err(|e| format!("{}: {e}", path.display()))
         });
-    let (subject, scenes, problem) = match video {
-        Ok(v) => (v.subject, Some(v.scenes.len()), None),
-        Err(e) => (None, None, Some(e)),
+    let title = video_title(video.as_ref().ok(), &slug);
+    let (subject, series, scenes, problem) = match video {
+        Ok(v) => (v.subject, v.series, Some(v.scenes.len()), None),
+        Err(e) => (None, None, None, Some(e)),
     };
     let mut renders: Vec<String> = std::fs::read_dir(dir.join("renders"))
         .map(|rd| {
@@ -313,7 +370,10 @@ pub fn row(dir: &Path) -> VideoRow {
     VideoRow {
         slug,
         dir: dir.to_owned(),
+        title,
         subject,
+        series,
+        part: None,
         scenes,
         narrated: dir.join(studio_core::MANIFEST_PATH).is_file(),
         renders,

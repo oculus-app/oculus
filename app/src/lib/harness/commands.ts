@@ -3,7 +3,6 @@ import type { Provider } from "./providers";
 import type { ChatScope } from "./scope";
 import type { RunRow } from "./runs";
 import type { BridgeHealth, HarnessItem, HarnessRequest, QuestionAnswer, PermissionMode, QueuedMessage } from "./types";
-import type { StudioSend } from "@/lib/studio/videos";
 import { openNotebookContext } from "@/lib/whiteboard/openNotebooks";
 import { takePickedSkills } from "./skills";
 import { useProposalStore } from "@/stores/chat/proposalStore";
@@ -11,22 +10,23 @@ import { useProposalStore } from "@/stores/chat/proposalStore";
 export interface SendOptions {
   model?: string | null;
   reasoningEffort?: string | null;
-  /** Only read when the send creates a Studio thread (`studio`). */
-  subjectId?: number | null;
   /** Only read when the send creates a plain Chat thread, which Rust refuses
    *  to create without one (`docs/harness.md`, "Subject scope and `@`"). */
   chatScope?: ChatScope;
-  /** Only read on creation; overrides `subjectId`. */
+  /** Only read on creation; the lecture decides the subject. */
   lectureId?: string | null;
   /** What the student has open (a lecture's moment, a notebook), appended to the prompt but never to the message. */
   context?: string | null;
   /** Playhead second; stored on the user row's `meta` as `{ at }`. */
   at?: number | null;
-  /** Only read on creation: links the new thread to a Studio video. */
-  studio?: StudioSend;
   /** The skills the student picked as chips in this message, by name. Rust
    *  names each to the agent in the prompt, never in the stored row. */
   skills?: string[];
+  /** Studio's Ask for a change: the scratch videos its thread makes are
+   *  never linked to it (user-row `meta.libraryChange`). */
+  libraryChange?: boolean;
+  /** Video choices saved as user-row meta.studio and carried through queued sends. */
+  studioStyle?: import("@/components/studio/style/style").StudioStyle;
   /** Only read on creation: the permission mode the new chat starts with,
    *  picked before it had a thread (`useNewChatMode`). */
   startMode?: PermissionMode;
@@ -181,6 +181,18 @@ export function harnessResume(threadId: number): Promise<void> {
 
 export function harnessDeleteThread(threadId: number): Promise<void> {
   return invoke("harness_delete_thread", { commandId: commandId(), threadId });
+}
+
+/** The files only this chat attached (`.oculus/agents/attachments/<name>`), for the
+ *  delete dialog; never what the agent made. */
+export function harnessThreadAttachments(threadId: number): Promise<string[]> {
+  return invoke<string[]>("harness_thread_attachments", { threadId });
+}
+
+/** After a chat is deleted: removes those of `paths` no chat still names,
+ *  returning the ones removed. */
+export function harnessDeleteAttachments(paths: string[]): Promise<string[]> {
+  return invoke<string[]>("harness_delete_attachments", { paths });
 }
 
 /** The thread is on screen: stamps `viewed_at` (never `updated_at`) and

@@ -27,6 +27,7 @@ import {
 import { PdfLoadState } from "./PdfLoadState";
 import { PdfPage } from "./PdfPage";
 import { PdfToolbar } from "./PdfToolbar";
+import { PdfZoom } from "./PdfZoom";
 import { watchSelection } from "./textLayer";
 import { usePdfDocument } from "./usePdfDocument";
 import { usePdfFind } from "./usePdfFind";
@@ -80,7 +81,9 @@ export function PDFViewer(props: Props) {
 }
 
 function Viewer({ path, locate, markdownPath, link }: Props) {
-  const { sizes, loadError } = usePdfDocument(path);
+  /** Bumped by Try again: the document is opened afresh. */
+  const [openAttempt, setOpenAttempt] = useState(0);
+  const { sizes, loadError } = usePdfDocument(path, openAttempt);
   const [mode, setMode] = useStoredState<LayoutMode>(MODE_KEY, (stored) =>
     stored === "single" || stored === "spread" ? stored : "scroll",
   );
@@ -558,9 +561,6 @@ function Viewer({ path, locate, markdownPath, link }: Props) {
         onJump={jumpTo}
         onPrev={prev}
         onNext={next}
-        scale={scale ?? 1}
-        onZoom={zoomBy}
-        onResetZoom={resetZoom}
       />
 
       {find.open && (
@@ -615,7 +615,8 @@ function Viewer({ path, locate, markdownPath, link }: Props) {
           </div>
         </div>
 
-        <PdfLoadState error={loadError} loading={!layout} />
+        <PdfLoadState path={path} error={loadError} loading={!layout} onRetry={() => setOpenAttempt((n) => n + 1)} />
+        {layout && <PdfZoom scale={scale ?? 1} onZoom={zoomBy} onReset={resetZoom} />}
       </div>
     </div>
   );

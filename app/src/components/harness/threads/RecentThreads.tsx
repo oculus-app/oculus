@@ -6,9 +6,13 @@ import type { Subject } from "@/lib/db";
 import { displayCode, displayName, sqliteUtcToMs } from "@/lib/format/format";
 import { chatHref, getThreadPreviews, PROVIDERS, type HarnessThread } from "@/lib/harness";
 import { relativeTime } from "@/lib/activity/recents";
+import { VideoGlyph } from "./parts";
+import { PreviewLine } from "./PreviewLine";
+import { cachedPreviews, rememberPreviews } from "./previewCache";
 import { ROW_PREVIEW, ROW_TITLE, TITLE_ATTENTION, TITLE_READ } from "./rowType";
 import { ATTENTION, runStartedMs, StatusPill, threadRowStatus } from "./StatusPill";
 import { cn } from "@/lib/utils";
+import { pressOpen } from "@/lib/ui/pressOpen";
 
 /** Rows shown; the nav column lists every thread. */
 const SHOWN = 3;
@@ -32,14 +36,17 @@ export const RecentThreads = memo(function RecentThreads({
 }) {
   const recent = useMemo(() => threads.slice(0, SHOWN), [threads]);
   const bySubject = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
-  const [previews, setPreviews] = useState<Map<number, string>>(new Map());
+  const [previews, setPreviews] = useState(() => cachedPreviews(recent.map((t) => t.id)));
 
   // Re-read when a listed thread changes, not on every store write.
   const key = recent.map((t) => `${t.id}:${t.updated_at}`).join(",");
   useEffect(() => {
     let live = true;
     getThreadPreviews(recent.map((t) => t.id))
-      .then((p) => live && setPreviews(p))
+      .then((p) => {
+        rememberPreviews(p);
+        if (live) setPreviews(p);
+      })
       .catch((e) => console.error("thread previews failed", e));
     return () => {
       live = false;
@@ -91,7 +98,7 @@ function Row({
       <button
         type="button"
         data-tab-href={chatHref(t.id, t.title)}
-        onClick={() => onOpen(t.id)}
+        {...pressOpen(() => onOpen(t.id))}
         className="flex w-full min-w-0 items-start gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-accent"
       >
         <span title={PROVIDERS.find((p) => p.id === t.provider)?.label} className="mt-[3px] shrink-0">
@@ -115,6 +122,7 @@ function Row({
                   aria-label="Lecture thread"
                 />
               )}
+              <VideoGlyph threadId={t.id} size={11} className="opacity-60" />
             </span>
             {status ? (
               <StatusPill status={status} since={status === "working" ? runStartedMs(t) : null} />
@@ -124,7 +132,11 @@ function Row({
               )
             )}
           </span>
-          {preview && <span className={cn("truncate", ROW_PREVIEW)}>{preview}</span>}
+          {preview && (
+            <span className={cn("truncate", ROW_PREVIEW)}>
+              <PreviewLine text={preview} />
+            </span>
+          )}
         </span>
       </button>
     </div>

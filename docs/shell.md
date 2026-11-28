@@ -19,7 +19,7 @@ beside each tab's page, every window shortcut, ⌘F, and search.
 | ⌘F: routing, find in rendered DOM, the find bar | `app/src/lib/menu/find.ts`, `app/src/hooks/find/useDomFind.ts`, `app/src/lib/menu/findText.ts`, `app/src/components/ui/search/FindBar.tsx`, `app/src/components/ui/search/PageFind.tsx`, `app/src/components/documents/editor/chrome/useEditorFind.ts` |
 | Shared page navigation: responsive drawer and desktop panel | `app/src/components/ui/layout/SideNavShell.tsx`, `app/src/hooks/ui/useSideNavPanel.ts` |
 | Subject page: the nav column, subject switcher and `/subjects` redirect | `app/src/layouts/SubjectLayout.tsx`, `app/src/components/subjects/SubjectNav.tsx`, `app/src/pages/start/SubjectsRedirect.tsx` |
-| Drive: the section's nav column, its folder and Recent pages, the folder routes, the Files tab and the older paths it redirects | `app/src/layouts/DriveLayout.tsx`, `app/src/components/drive/nav/`, `app/src/pages/drive/`, `app/src/lib/drive/routes.ts`, `app/src/pages/subject/files/FilesPage.tsx`, `app/src/lib/drive/legacyTabs.ts` |
+| Drive: the section's nav column, its folder and Recent pages, the folder routes, a top-level file's page, the Files tab and the older paths both redirect | `app/src/layouts/DriveLayout.tsx`, `app/src/components/drive/nav/`, `app/src/pages/drive/`, `app/src/lib/drive/routes.ts`, `app/src/lib/drive/legacyRoutes.ts`, `app/src/lib/files/labels.ts`, `app/src/pages/subject/files/FilesPage.tsx`, `app/src/lib/drive/legacyTabs.ts` |
 | Home: sections, the Recent row's query, the Activity chart and its pings | `app/src/pages/start/HomePage.tsx`, `app/src/components/home/`, `app/src/lib/activity/home.ts`, `app/src/lib/activity/usage/`, `app/src/lib/activity/usageContext.ts`, `app/src/hooks/backend/useActivityPing.ts` |
 | Settings: the nav column, its search and section jumps | `app/src/layouts/SettingsLayout.tsx`, `app/src/components/settings/SettingsNav.tsx`, `app/src/lib/search/settings.ts` |
 
@@ -57,8 +57,8 @@ before leaving a playing lecture.
   (`replace: true`) after a rename.
 - **`/chat` carries the thread, not just its name**: `?t=<id>&n=<title>`
   (`chatHref`). Every tab has its own router, so two Chat tabs hold two threads
-  and a restored tab or Recent row reopens its own; a bare `/chat` is a
-  new thread ([harness.md](./harness.md#each-chat-tab-owns-its-conversation-in-its-route)).
+  and a restored tab or Recent row reopens its own; `?d=<id>` is a new chat
+  not yet sent, and a bare `/chat` opens one ([harness.md](./harness.md#each-chat-tab-owns-its-conversation-in-its-route)).
 - **`/projects` and `/tasks` are one section**, under `TasksLayout`
   (`app/src/layouts/TasksLayout.tsx`): one nav column whose rows *navigate*
   because crumbs, ⌘-click, restored tabs and `tabInfo` all key off the path.
@@ -87,7 +87,10 @@ before leaving a playing lecture.
   The browser draws the tab's header row (the column's toggle, then the trail
   from Files), so `SubjectLayout` leaves its own out on that tab and hands the
   panel down through `useSubjectPanel`, a context, since the outlet carries
-  the subject. Older paths that saved tabs and Recent may carry are replaced
+  the subject. The context is its own file (`app/src/layouts/subjectPanel.ts`)
+  with no app imports at runtime, so a dev edit elsewhere never leaves a page
+  with a second copy of it ([development.md](./development.md#gotchas)).
+  Older paths that saved tabs and Recent may carry are replaced
   once the page loads (`resolveLegacyTab`): `files/downloads` by Course ▸ Files,
   `files/media` by Course ▸ Media (Course when there is none), `files/uploads`,
   `files/drive`, `files/documents`, `files/canvases` and `files/notebooks` by
@@ -143,24 +146,46 @@ before leaving a playing lecture.
   no subjects synced, as an empty view pointing at Sync. Every other way to a
   subject is the switcher, ⌘K or a crumb.
 - **`/subjects/:id/file` and `/subjects/:id/lecture` sit outside
-  `SubjectLayout`** so a document takes the whole card; `SubjectCrumbs` gives
+  `SubjectLayout`** so a document takes the whole card; `SubjectTrail` gives
   them a trail back, as buttons with `data-tab-href` rather than `Link`s so a
   click goes through `navigateActive`. A file's trail is its folders: the
   subject, Files, then each folder it sits in, each opening that folder in
   the Files tab.
-- **`/drive` is every subject's folders** (`DriveLayout`): a nav column with
-  My Drive (`/drive`), Recent (`/drive/recent`) and the folder tree
-  (`DriveTree`: current subjects under Subjects, the rest folded under Past
-  subjects) beside the browser rooted at the library (`DriveFolderPage`).
-  The splat is the folder under `courses/`, each segment URL-encoded
-  (`driveFolderHref`), so `/drive/<code>/Course/Files` is a subject's synced
-  files. **Recent** (`DriveRecentPage`) is a `GridTable` of the files opened
+- **`/drive` is the data folder** (`DriveLayout`): a nav column with
+  My Drive (`/drive`, the top level), Recent (`/drive/.recent`) and the
+  folder tree (`DriveTree`: Subjects, which opens to the current subjects and
+  the rest folded under Past subjects, then the student's own top-level
+  folders) beside the browser (`DriveFolderPage`). The splat is the
+  data-dir-relative folder, each segment URL-encoded (`driveFolderHref`):
+  `/drive/courses` is Subjects, `/drive/courses/<code>/Course/Files` a
+  subject's synced files, `/drive/Videos` a folder of the student's. Drive's
+  own pages are dot-names, which no folder it shows can take. A route saved
+  when the splat was the path under `courses/` (`/drive/<code>/…`, and
+  `/drive/recent`) is replaced once the page loads
+  (`resolveLegacyDriveRoute`), unless a folder by that name exists.
+  **Recent** (`DriveRecentPage`) is a `GridTable` of the files opened
   in the last 30 days and the student's own files made or changed then,
-  across subjects and newest first (`getRecentDriveFiles` in
-  `app/src/lib/db/recency.ts`): name with its new dot, subject and folder,
+  across subjects and the top level, newest first (`getRecentDriveFiles` in
+  `app/src/lib/db/recency.ts`): name with its new dot, subject (My Drive for
+  a top-level file) and folder,
   "Opened" or "Changed" and when, size; a row opens as Drive opens a file.
   Synced changes are left out, since a sync rewrites too many rows. A Drive
-  tab is titled by its folder (a subject's by its code and icon).
+  tab is titled by its folder (Subjects with the rail's book, a subject's by
+  its code and icon).
+- **The Drive picker is a shell dialog.** `DrivePickerHost` is mounted once
+  in `AppLayout`, beside the other dialogs raised from several places, and
+  answers `pickDriveFolder` from any pane, side panel or dialog: Drive's
+  Move to… and Copy to my files…, the browser's Save dialog's Change…, and
+  Studio's first Render of a Final or Small
+  ([frontend.md](./frontend.md#drive-is-one-folder-browser-over-the-disk)).
+  It opens above a dialog that asked for it, and closing it leaves that one
+  open.
+- **A top-level file's page is `/drive/.file?path=…`**, the same `FilePage`
+  outside `DriveLayout`: it has no subject, so `filePagePath` gives that
+  route for a row on the reserved top-level row (`TOP_LEVEL`), and
+  `fileRouteSubject` reads either route back. Its trail is My Drive and its
+  folders (`DriveFileTrail`), and its tab carries Drive's folder where a
+  subject's file carries the subject's icon. In Recent it is its own row.
 
 Saved tabs and Recent entries with an unknown route return to Home, and an
 unknown Settings page opens Settings. A path in `app/src/lib/shell/goneRoutes.ts`
@@ -190,11 +215,18 @@ indexing, a brand dot on Subjects while any subject has never-opened files
 
 Chat, Subjects, Drive, Tasks, Studio and Settings use `SideNavShell` with
 `useSideNavPanel`. Below 768 CSS pixels of the shell's own width, navigation
-starts closed and opens over the page with a dismissing backdrop. Split panes
-and page zoom follow the same rule. Links, New thread, route changes, Escape,
-the close button and clicking the backdrop dismiss it; leaving the tab also
-resets it. Hidden navigation and covered content are inert. Opening focuses
-the close button; dismissal restores the previous focus when still visible.
+starts closed and opens over the page with a dismissing backdrop that dims
+and blurs the page. Split panes and page zoom follow the same rule. Switching
+between docked and drawer (the first measure, a hidden page shown, a resize)
+snaps; only a toggle eases the width. The drawer and backdrop start below the
+page's top row (`PaneHeaderRow`, tagged `data-pane-header`), as they do under
+the side panel's header, so the row's nav toggle stays live and closes it.
+Links, New thread, route changes, Escape, the toggle and clicking the backdrop
+dismiss it; leaving the tab also resets it. The drawer has no close button of
+its own, since it would cover whatever the nav puts in its top-right corner.
+Hidden navigation and covered content, except that top row, are inert.
+Opening focuses the drawer itself; dismissal restores the previous focus when
+still visible.
 
 The drawer's open state is local and temporary. Wide panes retain their saved
 width and fold through `useResizablePanel`; narrowing or using the drawer
@@ -284,15 +316,24 @@ while Ctrl+Shift+Z is Redo.
 - **⌘1–⌘8 are strip positions** (a missing slot is a no-op), ⌘9 is the last
   tab, and ⇧⌘T pops `tabStore`'s `closed` stack back to the old index. A
   browser tab is remembered by URL, recorded by `TopTabBar` *before* Rust
-  destroys the page.
+  destroys the page. A side panel item closed on its own (`closeSide`) is on
+  the same stack with the tab it sat beside: ⇧⌘T brings that tab forward and
+  puts the item back in its panel, or opens it as a tab once that tab has
+  gone. An empty new-tab page is never remembered.
 - **⌥⌘T (Ctrl+Shift+Y on Windows) and the strip's far-right button toggle the side panel**
   (`toggleSide`). `AppTab extends PaneState`: the main pane carries the tab's
   id, and everything below a tab — router, playing lecture, Recent entry — is
   keyed by pane id. `tab.focus` (`"main"` / `"side"`) is set in the capture
   phase, so it has moved before the clicked thing reacts; `focusedPane` is
-  what every shell navigation resolves through. ⌃Tab / ⌃⇧Tab are menu items
-  that cycle the side panel's items, only while it has focus; ⌘1–9, ⌘W and
-  ⇧⌘T always act on the strip.
+  what every shell navigation resolves through. ⌘1–9 always act on the strip.
+- **⌘W closes what the keyboard is in**: the side panel's front item while
+  the panel has it, as that item's × does, and otherwise the tab. ⌃Tab /
+  ⌃⇧Tab are menu items that cycle the side panel's items, on the same
+  condition. Both ask `keyboardSide` (`app/src/stores/shell/tabs/panes.ts`),
+  not `tab.focus` alone: a click inside a native browser page never reaches
+  the DOM, so with the app's document unfocused and a browser page in only
+  one of the tab's two panes, that pane has the keyboard. With a browser
+  page in both, `tab.focus` decides.
 - **Strip tabs are fixed-width** (`TAB_W` down to `TAB_MIN_W`), and the column
   between them (`SEPARATOR_W`) always renders because the reorder maths counts it.
   `StripTab` reserves the same border and close-button inset in both states,
@@ -390,28 +431,48 @@ items with the same front item and width.
   `addTab(path, state)` seeds the first router entry (`AppTab.entryState`), so
   ⌘-click on expand, a citation or a file chip keeps the cited spot. It is not
   stored in `oculus-tabs`.
-- **The header is a switcher** — up to three stacked item icons, then `+N`,
-  opening a list with a × per item and a "New side tab" row that pushes `/new`
-  — then expand and ×, which removes only the front item and shows the most
-  recently viewed item left. Removing the last item closes the panel. A page
-  with its own top row (file, lecture, task,
-  project, chat thread) builds it on `PaneHeaderRow`
-  (`app/src/components/tabs/PaneHeader.tsx`), which in the side panel claims
-  the header slot `TabPane` provides and draws the switcher at the row's start
-  and expand and × after the page's buttons. Claims land in a layout effect,
-  so any other page — or one still on `LoadingFill` — shows the standalone
-  `SidePanelHeader` (switcher, front item's title, controls). In a claimed
-  row `PaneTrail` makes crumbs and title a sideways scroller with faded edges.
-  Subject paths hide their ancestors behind a "…" popover. Planning pages
-  give the current page priority: the immediate parent stays beside it only
-  while both fit; otherwise every parent moves into the shared `Breadcrumb` popover
-  (`app/src/components/ui/Breadcrumb.tsx`). Selecting a parent navigates
-  without changing the trail's layout. Breadcrumbs measure their available header
-  width directly rather than using the sideways `PaneTrail` scroller. Expand
-  (`expandSide`) makes the front item the main page, or a new tab on ⌘-click,
-  and removes it with `handover`: a lecture it owned is claimed for the main
-  pane (or the new tab), so whatever comes to the panel's front next waits and
-  the expanded lecture plays on, and a browser page stays open.
+- **The header is one row, the same on every page** (`SidePanelHeader`): a
+  switcher — up to three stacked item icons, then `+N`, opening a list with a
+  × per item and a "New side tab" row that pushes `/new` — a rule, where the
+  front item is, then expand and × pinned at the row's end. × removes only the
+  front item and shows the most recently viewed item left; removing the last
+  item closes the panel. Every × here and ⌘W go through `closeSide`, so ⇧⌘T
+  brings the item back.
+- **The header's middle is the page's trail, and nothing else of the page.**
+  A page builds its top row on `PaneHeaderRow`
+  (`app/src/components/tabs/PaneHeader.tsx`) and says where it is with
+  `PaneTrail` (parents and a title: subject pages, files, lectures, chat,
+  Studio, Settings) or `PaneBreadcrumb` (a list of crumbs: Drive's browser and
+  so a subject's Files, tasks, projects), each taking the row's nav toggle or
+  way back as `lead`. In the main pane those draw in the row. In the side
+  panel they portal into the header as one `Breadcrumb`
+  (`app/src/components/ui/Breadcrumb.tsx`): every crumb under an icon, the
+  page itself under its item's unless a parent already shows that one (a
+  subject's file after the subject; a subject's own tab drops the subject
+  crumb there and is its title under the subject's icon), the immediate
+  parent beside it only while both fit and the rest behind a "…" popover,
+  which lists them nearest first, the root last.
+  The top row holds nothing but the trail
+  ([ui.md](./ui.md#one-colour-two-fonts-and-a-floating-card): controls live in
+  the row under it or a `PaneToolbar`, a lone icon floats in
+  `PaneCornerAction`), so in the side panel the row is empty and takes no
+  space, and the page's own rows follow the header as they do in the main
+  pane. The trail lands in a layout effect, so a page with no trail — or one
+  still on `LoadingFill` — shows as its item's icon and title.
+- **Expand swaps the front item with the main page and hides the panel**
+  (`expandSide`): the item gets the whole tab, and the page it replaced takes
+  its place in the stack's front, so the strip toggle shows it beside and
+  expanding it there swaps back. Neither page remounts, so scroll, drafts and
+  a rendered PDF survive: the two panes trade routers, each with its history
+  (`swapPanes`), and the store trades their paths (`swapSide`, `swapItem`).
+  `TabPane` draws both as columns keyed by `pageKey`, which follows a page to
+  its new pane, and places them with CSS `order` in a DOM order that never
+  changes, since moving a node would reset its scroll. A main page that names
+  nothing (`recentKey`: `/new`, Home) or the thing the item already shows is
+  not kept, and an item on the thing the main page shows gives way to it. The
+  item's lecture plays on in the main pane; the main page's stops as a hidden
+  one does. ⌘-click opens the item as a new tab instead and leaves the page
+  and the panel alone, as does expand beside a browser page.
 - **The strip toggle hides saved pages and discards `/new` placeholders**.
   An empty stack closes the panel. Its badge counts retained hidden pages;
   toggling again restores the front item, or the most recently viewed saved
@@ -434,7 +495,7 @@ items with the same front item and width.
   ([architecture.md](./architecture.md#native-pages-show-through-holes-the-app-opens)),
   so the controls sit in the header and the focus marker on the seam.
   A chat's Thread info card is not this panel: it floats in the chat pane's
-  own gutter, or becomes its header button's popover
+  own gutter, or becomes its corner button's popover
   ([harness.md](./harness.md#thread-info-sits-beside-the-chat)).
 - **Shell navigation leaves the panel open**: the sidebar, ⌘K and crumbs go to
   the focused pane.

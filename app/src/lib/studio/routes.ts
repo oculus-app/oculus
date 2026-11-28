@@ -1,11 +1,10 @@
 /** The Studio page's paths (`app/src/routes.tsx`). The title rides in `?n=`
  *  because `tabInfo` titles a tab from its path alone. */
-export const NEW_VIDEO_HREF = "/studio";
 export const VIDEOS_HREF = "/studio/videos";
 
-/** A video's detail, or with `thread` the conversation that made it. */
-export function videoHref(slug: string, title?: string | null, thread = false): string {
-  const base = `${VIDEOS_HREF}/${encodeURIComponent(slug)}${thread ? "/thread" : ""}`;
+/** A video's page. */
+export function videoHref(slug: string, title?: string | null): string {
+  const base = `${VIDEOS_HREF}/${encodeURIComponent(slug)}`;
   const name = title?.trim();
   return name ? `${base}?n=${encodeURIComponent(name)}` : base;
 }
@@ -23,3 +22,6 @@ export const THEMES_HREF = "/studio/themes";
 export function themeHref(name: string): string {
   return `${THEMES_HREF}/${encodeURIComponent(name)}`;
 }
+
+/** Pronunciation: review suggested readings, the lexicons, their history. */
+export const PRONUNCIATION_HREF = "/studio/pronunciation";

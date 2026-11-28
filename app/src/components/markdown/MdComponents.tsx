@@ -15,11 +15,13 @@ import { OPENUI_LANGS, OpenUIFence } from "@/components/markdown/openui/OpenUIFe
 import { remarkFenceSplit, remarkWidgets, type FenceSplit } from "@/components/markdown/openui/remarkWidgets";
 import { WIDGET_LANG } from "@/components/markdown/widget/constants";
 import { WidgetFence } from "@/components/markdown/widget/WidgetFence";
+import { GenUIFence, UI_LANG } from "@/components/markdown/genui/GenUIFence";
+import { remarkUi } from "@/components/markdown/genui/remarkUi";
 import { OutputEmbed, embedKind } from "@/components/markdown/OutputEmbed";
 import { attachmentPath, attachmentSrc } from "@/lib/harness/attachments";
 import { useDataDir } from "@/hooks/backend/useDataDir";
-import { parseCitation, remarkProsePaths } from "@/lib/citations";
-import { libraryPath, openLibraryPath } from "@/lib/files/openFile";
+import { fullCitation, parseCitation, remarkProsePaths, splitLibraryHref } from "@/lib/citations";
+import { openCitation, openLibraryPath } from "@/lib/files/openFile";
 import { cn } from "@/lib/utils";
 
 // Imported here so every markdown renderer gets it; unlayered, so `.katex`
@@ -125,10 +127,12 @@ function LibraryImage({ path, alt }: { path: string; alt?: string }) {
  */
 function MdImage({ src, alt, ...p }: any) {
   const raw = typeof src === "string" ? src : "";
-  const path = attachmentPath(raw) ?? libraryPath(raw);
-  if (path && embedKind(path)) return <OutputEmbed path={path} alt={alt} />;
-  if (path) return <FileChip path={path} onClick={(newTab) => openLibraryPath(path, newTab)} />;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(raw))
+  const { path: pathname, query, hash } = splitLibraryHref(raw);
+  const cite = fullCitation(raw);
+  const path = attachmentPath(pathname) ?? cite?.path;
+  if (path && embedKind(path)) return <OutputEmbed key={raw} path={path} alt={alt} suffix={query + hash} />;
+  if (path) return <FileChip path={path} onClick={(newTab) => openCitation(cite ?? { path }, newTab)} />;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^file:/i.test(raw))
     return (
       <img className="max-w-full max-h-80 rounded-lg my-3 border border-border" src={raw} alt={alt} {...p} />
     );
@@ -237,6 +241,12 @@ export const MD_COMPONENTS: Components = {
     }
     // Matched before it has a line, so a fence just opened never shows as code.
     if (isFence(el, WIDGET_LANG)) return <WidgetFence source={fenceSource(children, WIDGET_LANG) ?? ""} blockIndex={index} code={block} />;
+    // A ```ui fence is generative UI: sanitised markup drawn in place (`genui/`).
+    if (isFence(el, UI_LANG)) {
+      const closed = (el.props as Record<string, unknown>)["data-fence-closed"] === true;
+      const uiIndex = isValidElement(el) ? Number((el.props as Record<string, unknown>)["data-ui-index"] ?? 0) : 0;
+      return <GenUIFence source={fenceSource(children, UI_LANG) ?? ""} closed={closed} blockIndex={uiIndex} />;
+    }
     return block;
   },
   hr: (p: any) => <hr className="my-5 border-border" {...p} />,
@@ -273,7 +283,7 @@ export const MD_COMPONENTS: Components = {
     "widget-pointer": (p: any) => (
       <p className="my-2 flex items-center gap-1.5 text-xs text-muted-foreground">
         <ArrowDown size={12} className="shrink-0" />
-        {p["data-lang"] === "widget" ? "Widget shown below" : "Card shown below"}
+        {p["data-lang"] === "widget" ? "Widget shown below" : p["data-lang"] === "ui" ? "Visual shown below" : "Card shown below"}
       </p>
     ),
   } as Components),
@@ -293,8 +303,8 @@ const isTaskList = (className: unknown) =>
   typeof className === "string" && className.split(" ").includes("contains-task-list");
 
 /** Hoisted for stable array identity across re-renders. */
-const PLAIN = [remarkGfm, remarkProsePaths, remarkWidgets];
-const WITH_MATH = [remarkGfm, remarkMath, remarkProsePaths, remarkWidgets];
+const PLAIN = [remarkGfm, remarkProsePaths, remarkWidgets, remarkUi];
+const WITH_MATH = [remarkGfm, remarkMath, remarkProsePaths, remarkWidgets, remarkUi];
 /** The same pipelines with a reply split around its widget fences, so their
  *  numbering is the whole reply's. */
 const SPLIT: Record<FenceSplit, { plain: typeof PLAIN; math: typeof WITH_MATH }> = {

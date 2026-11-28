@@ -16,7 +16,10 @@ import {
 } from "@/components/documents/DocumentControls";
 import { FileViewer, PdfMdToggle, usePdfMd } from "@/components/files/FileViewer";
 import { MarkdownUnavailable } from "@/components/files/ParseState";
-import { SubjectCrumbs, fileCrumbFolder } from "@/components/subjects/SubjectCrumbs";
+import { DriveFileTrail } from "@/components/drive/header/DriveFileCrumbs";
+import { SubjectTrail, fileCrumbFolder } from "@/components/subjects/SubjectCrumbs";
+import { DRIVE_HREF } from "@/lib/drive/routes";
+import { TOP_LEVEL } from "@/lib/files/libraryLayout";
 import { LessonView } from "@/components/lessons/LessonView";
 import { useLessonIndex } from "@/hooks/data/useLessonIndex";
 import { useSubjectFiles } from "@/hooks/data/useSubjectFiles";
@@ -30,7 +33,7 @@ import {
 } from "@/lib/files/openFile";
 import { useLocateHighlight } from "@/hooks/find/useLocateHighlight";
 import { LoadingFill } from "@/components/ui/layout/PageParts";
-import { PaneHeaderRow, PaneTitle, PaneTrail } from "@/components/tabs/PaneHeader";
+import { PaneCornerAction, PaneHeaderRow } from "@/components/tabs/PaneHeader";
 import { useDocumentPrefsStore } from "@/stores/documents/documentPrefsStore";
 import type { DbFile } from "@/lib/db";
 
@@ -46,7 +49,7 @@ const DocumentEditor = lazy(() =>
 /**
  * A file as a full page, in a tab or in the side panel (`openFileSmart`).
  * Standalone, not under SubjectLayout; its breadcrumb stands in for the
- * subject chrome. For a student document this page is the editor
+ * subject chrome, or for a top-level file (`/drive/.file`) for Drive's. For a student document this page is the editor
  * (`DocumentEditor`).
  */
 export default function SubjectFilePage() {
@@ -54,7 +57,9 @@ export default function SubjectFilePage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const relPath = searchParams.get("path");
-  const id = Number(subjectId);
+  // The Drive route has no subject: a top-level file's row hangs off `TOP_LEVEL`.
+  const topLevel = subjectId == null;
+  const id = topLevel ? TOP_LEVEL.id : Number(subjectId);
   // A cited spot (`openCitation`), from router state: a page in the PDF, or a
   // passage of markdown to highlight.
   const { state: routeState } = useLocation();
@@ -109,7 +114,7 @@ export default function SubjectFilePage() {
   const loadDocumentPrefs = useDocumentPrefsStore((s) => s.load);
   const [suggestStatus, setSuggestStatus] = useState<SuggestStatus>(SUGGEST_IDLE);
   const [history, setHistory] = useState(false);
-  /** The mounted editor's, for the header's Save version. */
+  /** The mounted editor's, for the toolbar's Save version. */
   const documentActions = useRef<DocumentActions | null>(null);
   const saveVersion = (label?: string) =>
     documentActions.current
@@ -136,7 +141,8 @@ export default function SubjectFilePage() {
     if (threadId != null) markEdViewed("thread", threadId);
   }, [threadId]);
 
-  if (!Number.isFinite(id) || !relPath) return <Navigate to="/subjects" replace />;
+  const gone = topLevel ? DRIVE_HREF : `/subjects/${id}`;
+  if (!Number.isFinite(id) || !relPath) return <Navigate to={topLevel ? DRIVE_HREF : "/subjects"} replace />;
 
   if (!file) {
     if (loading || !loaded) {
@@ -145,52 +151,52 @@ export default function SubjectFilePage() {
       );
     }
     // Files loaded but the path is gone — stale tab after a re-sync.
-    return <Navigate to={`/subjects/${id}`} replace />;
+    return <Navigate to={gone} replace />;
   }
+
+  // A synced page is our markdown of a Canvas page or an Ed thread; this
+  // opens the original, embeds and styling included, in a browser tab. The
+  // lesson view has its own, for the shown slide.
+  const original = !isDocument && !isLessonView && isWebUrl(file.source_url)
+    ? <OpenOriginal href={file.source_url!} />
+    : null;
+  // The end of a PDF's toolbar row. A PDF without markdown says why rather
+  // than lacking the toggle; it can be copied into a notebook or a
+  // whiteboard to draw on.
+  const pdfEnd = pdf.isPdf ? (
+    <>
+      {pdf.mdChecked &&
+        (pdf.mdExists ? (
+          <PdfMdToggle value={pdf.viewMode} onChange={pdf.setViewMode} />
+        ) : (
+          <MarkdownUnavailable file={file} openSeq={parseDetails} />
+        ))}
+      {/\.pdf$/i.test(file.filename) && <DrawOnCopy file={file} />}
+      {original}
+    </>
+  ) : null;
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
       <PaneHeaderRow className="h-11 shrink-0 flex items-center gap-2.5 px-5 border-b border-border-subtle">
-        <PaneTrail>
-          <nav
-            aria-label="Breadcrumb"
-            className="flex shrink-0 items-center gap-2.5 text-[11px] text-muted-foreground"
-          >
-            <SubjectCrumbs subjectId={id} folder={fileCrumbFolder(file)} />
-          </nav>
-          <PaneTitle>{fileTitle(file)}</PaneTitle>
-        </PaneTrail>
-        {/* A PDF without markdown says why rather than lacking the toggle. */}
-        {isDocument ? (
-          <DocumentControls
-            mode={mode}
-            onMode={setMode}
-            status={status}
-            suggestions={suggestions}
-            onSuggestions={toggleSuggestions}
-            suggestStatus={suggestStatus}
-            history={history}
-            onHistory={setHistory}
-            onSaveVersion={saveVersion}
-          />
-        ) : (
-          pdf.isPdf && pdf.mdChecked &&
-          (pdf.mdExists ? (
-            <PdfMdToggle value={pdf.viewMode} onChange={pdf.setViewMode} />
-          ) : (
-            <MarkdownUnavailable file={file} openSeq={parseDetails} />
-          ))
-        )}
-        {/* A PDF can be copied into a notebook or a whiteboard to draw on. */}
-        {!isDocument && !drawingKind && /\.pdf$/i.test(file.filename) && <DrawOnCopy file={file} />}
-        {/* A synced page is our markdown of a Canvas page or an Ed thread;
-            this opens the original, embeds and styling included, in a
-            browser tab. The lesson view has its own, for the shown slide. */}
-        {!isDocument && !isLessonView && isWebUrl(file.source_url) && (
-          <OpenOriginal href={file.source_url!} />
-        )}
+        {topLevel
+          ? <DriveFileTrail folder={fileCrumbFolder(file)} title={fileTitle(file)} />
+          : <SubjectTrail subjectId={id} folder={fileCrumbFolder(file)} title={fileTitle(file)} />}
       </PaneHeaderRow>
-      <div ref={setBody} className="flex-1 min-h-0 overflow-hidden flex flex-col">
+      {isDocument && (
+        <DocumentControls
+          mode={mode}
+          onMode={setMode}
+          status={status}
+          suggestions={suggestions}
+          onSuggestions={toggleSuggestions}
+          suggestStatus={suggestStatus}
+          history={history}
+          onHistory={setHistory}
+          onSaveVersion={saveVersion}
+        />
+      )}
+      <div ref={setBody} className="relative flex-1 min-h-0 overflow-hidden flex flex-col">
         {drawingKind ? (
           <Suspense fallback={<LoadingFill />}><WhiteboardEditor key={file.id} file={file} kind={drawingKind} /></Suspense>
         ) : isDocument ? (
@@ -227,8 +233,11 @@ export default function SubjectFilePage() {
             pdfViewMode={pdf.viewMode}
             pdfLink={pdf.link}
             locate={locate}
+            pdfToolbarEnd={pdfEnd}
           />
         )}
+        {/* A PDF's toolbar row has room for it; a page has no row. */}
+        {original && !pdf.isPdf && <PaneCornerAction>{original}</PaneCornerAction>}
       </div>
     </div>
   );

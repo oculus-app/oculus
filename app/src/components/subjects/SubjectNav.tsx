@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/layout/SideNav";
 import { ResizeHandle } from "@/components/ui/layout/ResizeHandle";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { useResizablePanel } from "@/hooks/gestures/useResizablePanel";
+import type { useSideNavPanel } from "@/hooks/ui/useSideNavPanel";
 import type { Subject } from "@/lib/db";
 import { displayCode, displayName } from "@/lib/format/format";
 import { cn } from "@/lib/utils";
@@ -30,7 +30,7 @@ export const SUBJECT_NAV_PANEL = {
   storageKey: "oculus-subject-nav-width",
 };
 
-type Panel = ReturnType<typeof useResizablePanel>;
+type Panel = ReturnType<typeof useSideNavPanel>;
 
 /** The tab open at `pathname`, for the page header's title. */
 export function subjectTabLabel(pathname: string): string {
@@ -69,7 +69,7 @@ export function SubjectNav({
         aria-label={displayCode(subject.code)}
         width={panel.width}
         collapsed={collapsed}
-        animate={!panel.dragging}
+        animate={panel.animate}
         header={
           <>
             <div className="px-4 pt-4 pb-3">
@@ -81,7 +81,9 @@ export function SubjectNav({
                   <button
                     type="button"
                     aria-label="Change subject icon"
-                    className="absolute top-1/2 left-1 -translate-y-1/2 rounded-md p-1 transition-colors hover:bg-sidebar-item-hover"
+                    // Centred by layout, not a translate: a transform at a
+                    // fractional zoom re-snapped half a pixel as the column folded.
+                    className="absolute inset-y-0 left-1 flex items-center rounded-md px-1 transition-colors hover:bg-sidebar-item-hover"
                   >
                     <SubjectIcon code={subject.code} size={16} />
                   </button>

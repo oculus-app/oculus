@@ -102,7 +102,10 @@ The manager never spawns in a replay. A recorded session is registered as the
 thread's next spawn (`Harness::replay_spawn`) and opened by the send that
 would have started a process, on the sink of the generation minted for it.
 `rig.second_chat()` makes another thread of the same provider with a
-recorded session of its own, and `rig.envelopes()` reads what the consumer
+recorded session of its own; `rig.child(receipt, brief)` starts a subagent's
+chat of the rig's thread through the command path (`app/children`), holding
+the start step until the child's recorded session is registered, and
+`rig.children` holds the waits on its report. `rig.envelopes()` reads what the consumer
 has told so far. Since the feed moves the clock to the consumer's next wake
 whenever the bus is idle, a `rig.drain()` after a stop is fifteen seconds
 later.
@@ -208,16 +211,18 @@ write recording: no read, web or MCP prompt has been recorded), a new host, two
 prompts answered out of order, Stop with one pending, a subagent's prompt
 labelled by its `task_started`, a background subagent asking with no turn
 open, Auto's classifier and a deny rule on the call's row, Don't ask saved
-mid-turn, a protected path (in the file or its `blocked_path`) declined
-unseen while an unprotected file at the library's root is asked though the
-CLI suggests granting the library, a pipe dying mid-reply, a restart with one
+mid-turn, a protected path (in the file or its `blocked_path`), a dot-name
+or an old state folder's name at the top declined unseen while an own file at
+the library's top, in a folder made mid-chat or loose, is allowed unseen
+though the CLI suggests granting the library, a pipe dying mid-reply, a restart with one
 pending, a mode change restarting the session, and, as a mutation, a prompt
 inside a turn the CLI started itself. A test that declines unseen rewrites
 the manifest's expected deny to Oculus's unseen message.
 `testkit/agy_requests.rs` replays Antigravity over ACP (`agy` 1.5.9,
 `fixtures/harness/antigravity-acp-*`: the stage 5 probe's agent frames from
 the prompt on, the probe's workspace as `$LIBRARY/agents`, which the
-bridge's replay reads as the scratch library, and the Oculus bridge's
+bridge's replay reads as the scratch library's workspace
+(`agents::agents_dir`), and the Oculus bridge's
 writes as the expected outbound). A recorded session starts open, its requests other than `session/prompt` are answered from the
 manifest as they are written, and its ids continue from the manifest's.
 `antigravity-acp-ls` (an `ls` Rust allows unseen, then the answer) was
@@ -227,20 +232,25 @@ reply repeated and with its reply missing.
 It checks a full turn (a write in the chat's folder allowed unseen, two
 commands asked and approved, a failed command and read), a write outside
 and a command each declined, a protected path or the database refused
-unseen for each kind, Don't ask (from the start and saved mid-turn), Auto
-asking as Ask, Stop mid-command and mid-text, Stop with a request waiting
+unseen for each kind, Don't ask (from the start and saved mid-turn),
+Stop mid-command and mid-text, Stop with a request waiting
 (answered `cancelled`, a later answer not written), a stop agy never
 answers reaching Force stop, a process dying mid-turn, a restart with a
 request pending, a pipe dying mid-reply, and a one-off turn answered by
 policy alone. The waiting-request stop, the dying process and the ignored
-stop are mutations of recordings.
+stop are mutations of recordings. The two 1.5.14 native Auto recordings
+replay `which ls` completing with no request and a write outside the workspace
+opening a request whose decline fails the tool. Their manifests record the
+native mode already applied before the first prompt.
 
 `testkit/agy_recovery.rs` drives synthetic setup traffic through the real
 ACP client and production send: `session/load` fails, a fresh `session/new`
 opens, a full transcript handoff goes out exactly once, the binding learns
 the fresh id, and the next message uses it without another handoff. The
-session-start note survives reopening. This is derived evidence, not a live
-failed-load recording.
+session-start note survives reopening. A rewind mid-chat ends the live ACP
+session and clears the saved id, and the next send opens `session/new` with
+a `full` handoff of only the kept exchange. This is derived evidence, not a
+live failed-load or rewind recording.
 
 `testkit/questions.rs` replays twelve question fixtures through the real
 command, decider and bridge reply path: Codex 0.169.0 single choice, two
@@ -291,6 +301,12 @@ the same provider (`Rig::second_chat`): on Claude the stuck chat is force
 stopped while the other streams to its end; on Codex both settle as
 interrupted and the other chat's waiting message is held. `testkit/pacing.rs`
 pins the fifteen seconds on a scripted clock.
+`testkit/children.rs` checks subagents: on all four bridges a child under
+the parent's subject and mode reports its first run's answer as
+`completed`, with its brief marked as the parent's; a child of a child is
+refused and a deleted parent leaves its child; and Stop through Codex, a
+force stop of another chat on the shared Codex server, and a quit before
+the next launch each report it `interrupted`.
 `testkit/stop.rs` checks Stop: through Codex, a stop that keeps the partial
 answer and the waiting message, and Resume starting that message as its own
 run; a stop for a run that just finished; a stop during a slow start on all
@@ -311,8 +327,17 @@ and on Codex (the next `turn/start`), a pick stored mid-turn, and the two
 refusals. A recorded Codex or opencode session names itself when the
 manager opens it, as `start_thread` and `attach_session` do. On the
 scripted bus (`Bench::allow_handoff`) it checks a rewind to a question
-another provider answered, a rewind to a run that carried a handoff, and an
-edit sent under another provider.
+another provider answered, a rewind to a run that carried a handoff, an
+edit sent under another provider, and an edit at an Antigravity question
+(fresh rewind) resent on Antigravity or on Claude.
+`testkit/card_audience.rs` checks which cards each Claude prompt lists, by
+the frames sent: a told card is not repeated on the next turn of the same
+session; a session replaced under a new reasoning level without a handoff
+hears it on its first prompt; a rewind of the turn that told a card lists
+it again (the rewind's commit is made directly, as the provider's rewind
+is not replayed); a switch stopped before Codex heard it neither repeats
+nor loses a card (`Rig::hold_effects`, then `Rig::release_effects`); and
+the cards over the section's cap come with the next turn.
 `testkit/handoff_recordings.rs` seeds three synthetic earlier exchanges and
 replays the Claude, Codex and Antigravity `handoff-*-full`
 fixtures as the first target run after a provider switch, with its exact
@@ -414,7 +439,8 @@ every reader of `harness_runs` beside runs that never ran.
 `testkit/runs.rs` checks run identity: one run,
 attempt, binding and receipt per send on all four bridges, with every later
 row owned by them; a repeated receipt starting nothing; a failed intent
-blocking the provider write; bindings following the native session; rewind,
+blocking the provider write; bindings following the native session;
+`bindings::rewound` keeping a native holder and clearing a fresh one; rewind,
 delete and restart handling of runs; a stray row on the bus written before
 the next question; every bridge naming its messages with no gap on clean or
 stopped turns; a stream cut off without a stop kept as partial with a gap;
@@ -427,8 +453,8 @@ Run in the implementation worktree, one heavy Cargo command at a time:
 
 ```sh
 cd app/src-tauri
-RUSTC_WRAPPER= CARGO_BUILD_JOBS=2 nice -n 15 cargo test harness::
-RUSTC_WRAPPER= CARGO_BUILD_JOBS=2 nice -n 15 cargo clippy --all-targets -- -D warnings
+RUSTC_WRAPPER= CARGO_BUILD_JOBS=2 nice -n 15 cargo test -p oculus-harness harness::
+RUSTC_WRAPPER= CARGO_BUILD_JOBS=2 nice -n 15 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt
 ```
 
@@ -439,7 +465,7 @@ known failure only when implementing its invariant. Every row currently
 passes; the ignored `release_matrix_has_no_known_failures` test requires that:
 
 ```sh
-RUSTC_WRAPPER= CARGO_BUILD_JOBS=2 nice -n 15 cargo test --lib -- --ignored --exact harness::testkit::matrix::release_matrix_has_no_known_failures
+RUSTC_WRAPPER= CARGO_BUILD_JOBS=2 nice -n 15 cargo test -p oculus-harness --lib -- --ignored --exact harness::testkit::matrix::release_matrix_has_no_known_failures
 ```
 
 The invariant numbers below refer to the turn-model design: 1 durable command,
@@ -502,7 +528,7 @@ them through the store and checks the fold states and fence splitting. Rerun
 it, by its full name, after a bridge or settlement change:
 
 ```sh
-RUSTC_WRAPPER= CARGO_BUILD_JOBS=2 nice -n 15 cargo test harness::testkit::matrix::write_timeline_fixtures -- --ignored --exact
+RUSTC_WRAPPER= CARGO_BUILD_JOBS=2 nice -n 15 cargo test -p oculus-harness harness::testkit::matrix::write_timeline_fixtures -- --ignored --exact
 ```
 
 The registry also replays the plain opencode text/reasoning/error recordings.
@@ -534,4 +560,4 @@ folding needs superseded attempts. No mutation proves protocol support.
 - The load-race projection strips `sequence`: its fresh store replays a stream whose sequence numbers the first pass already consumed.
 - A bridge's repeated terminal names a turn that is already over and is dropped whatever the thread holds. Only the app's own terminal, which names no turn, ends whatever is open: the open run settles, and with none open it is a turn's end with no run (`Terminal::Claim`). A session's terminal that names no turn, with nothing open, is dropped.
 - A Codex manifest answers `turn/start` with the recorded turn's own id, as the server does. The run is bound to that id, so a placeholder would leave the recording's `turn/completed` naming a turn nobody sent.
-- Run only the named offline release gate with `--ignored`, by its full path; the bridge suite also contains ignored live provider tests (a real opencode thread spends OpenRouter credit). Cargo ORs a filter before `--` with one after it, so `cargo test harness:: -- --ignored release_matrix` runs every ignored `harness::` test.
+- Run only the named offline release gate with `--ignored`, by its full path; the bridge suite also contains ignored live provider tests (a real opencode thread spends OpenRouter credit). Cargo ORs a filter before `--` with one after it, so `cargo test -p oculus-harness harness:: -- --ignored release_matrix` runs every ignored `harness::` test.

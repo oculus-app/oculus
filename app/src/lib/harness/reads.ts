@@ -1,4 +1,5 @@
 import { getDb, getSetting } from "@/lib/db";
+import { splitLibraryPaths } from "@/lib/files/libraryPaths";
 import type { Provider } from "./providers";
 import type { HarnessThread, RateWindow } from "./types";
 
@@ -25,7 +26,13 @@ const RUN_STARTED_AT =
   "(SELECT MIN(COALESCE(r.started_at, r.requested_at)) FROM harness_runs r WHERE r.thread_id = t.id" +
   " AND r.execution_status IN ('preparing', 'starting', 'running')) AS run_started_at";
 
-const THREAD_COLUMNS = `t.*, ${SETTLED_AT}, ${PENDING_REQUESTS}, ${PENDING_QUESTIONS}, ${RUN_STARTED_AT}`;
+/** A thread's `last_run`: how the run that settled it (`settled_at`'s) ended. */
+const LAST_RUN =
+  "(SELECT r.execution_status FROM harness_runs r WHERE r.thread_id = t.id" +
+  " AND r.execution_status IN ('completed', 'interrupted', 'failed') AND r.initiating_item_id IS NOT NULL" +
+  " ORDER BY r.ended_at DESC, r.id DESC LIMIT 1) AS last_run";
+
+const THREAD_COLUMNS = `t.*, t.parent_thread_id AS parent_id, ${SETTLED_AT}, ${PENDING_REQUESTS}, ${PENDING_QUESTIONS}, ${RUN_STARTED_AT}, ${LAST_RUN}`;
 
 /** Every thread, newest first; `$1` is the limit (-1 reads them all). */
 export const THREADS_SQL = `SELECT ${THREAD_COLUMNS} FROM harness_threads t ORDER BY t.updated_at DESC, t.id DESC LIMIT $1`;
@@ -60,6 +67,16 @@ export async function getThreadsByIds(ids: number[]): Promise<HarnessThread[]> {
     `SELECT ${THREAD_COLUMNS} FROM harness_threads t WHERE t.id IN (${marks(ids.length)})`,
     ids,
   );
+}
+
+/** A chat's children, newest first: thread info lists every one, older
+ *  than the store's newest or not (`useChildThreads`). */
+export const CHILD_THREADS_SQL = `SELECT ${THREAD_COLUMNS} FROM harness_threads t WHERE t.parent_thread_id = $1
+  ORDER BY t.created_at DESC, t.id DESC`;
+
+export async function getChildThreads(parentId: number): Promise<HarnessThread[]> {
+  const db = await getDb();
+  return db.select<HarnessThread[]>(CHILD_THREADS_SQL, [parentId]);
 }
 
 /** One lecture's threads — its own query, since `getHarnessThreads` caps
@@ -99,15 +116,24 @@ export function questionsSql(count: number): string {
                     GROUP BY q.thread_id)`;
 }
 
-/** Markdown off and whitespace folded, so a message reads as one line. */
+/** Markdown off and whitespace folded, so a message reads as one line. A
+ *  fence that is wholly a library path or an attachment keeps its backticks,
+ *  as the message spells it, for `PreviewLine` to draw as a chip. */
 export function flattenPreview(content: string | null): string {
+  const kept: string[] = [];
   return (content ?? "")
     .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`[^`\n]+`/g, (fence) => {
+      if (splitLibraryPaths(fence)[0]?.kind === "text") return fence;
+      kept.push(fence);
+      return `\uE000${kept.length - 1}\uE001`;
+    })
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^\s*(#+|>+|[-*+]|\d+\.)\s+/gm, "")
     // Not `_`: it is inside paths and course codes far more than emphasis.
     .replace(/[*`~|$]+/g, "")
     .replace(/\s+/g, " ")
+    .replace(/\uE000(\d+)\uE001/g, (_, i) => kept[Number(i)])
     .trim();
 }
 
@@ -123,7 +149,7 @@ async function readLines(sql: string, ids: number[]): Promise<Map<number, string
   return out;
 }
 
-/** Each thread's newest message, either side's, as one line of plain text;
+/** Each thread's newest message, either side's, as one line (`flattenPreview`);
  *  threads with none yet are absent. */
 export function getThreadPreviews(ids: number[]): Promise<Map<number, string>> {
   return readLines(previewsSql(ids.length), ids);

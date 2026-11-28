@@ -11,8 +11,9 @@ use crate::sync::{
     Engine, FileEvent, FileFailed, FileStart, Progress, Reporter, Subject, SyncOptions,
 };
 
-pub(crate) mod embeds;
-pub(crate) mod videos;
+pub mod embeds;
+pub mod videos;
+pub mod workspace;
 pub use videos::VideoCancels;
 
 #[derive(serde::Deserialize)]
@@ -179,6 +180,12 @@ pub fn parse_file(
         crate::parse::events::failed(&relative_path, subject_id, &error);
         detail
     };
+    // In the Trash with its Undo open: neither parsed (an Office file's
+    // converted PDF is still on disk) nor marked failed, so an Undo finds its
+    // row as it was.
+    if crate::library::drive::ops::delete::held(&data_dir.join(&relative_path)) {
+        return Ok(());
+    }
     // A spreadsheet is converted to text in-process, never parsed.
     if crate::library::paths::is_sheet(&relative_path) {
         if !data_dir.join(&relative_path).is_file() {
@@ -194,10 +201,13 @@ pub fn parse_file(
         });
         return Ok(());
     }
-    // For Office files this is the derived sibling PDF.
+    // For Office files this is the derived sibling PDF, which the parse makes
+    // first when only the original is on disk.
     let pdf_rel = crate::library::paths::doc_pdf_rel(&relative_path)
         .ok_or_else(|| refuse(format!("{relative_path}: not a parseable file")))?;
-    if !data_dir.join(&pdf_rel).is_file() {
+    if !data_dir.join(&pdf_rel).is_file()
+        && !crate::sync::doc_pdf::needs_conversion(&data_dir, &relative_path)
+    {
         return Err(refuse(format!("not on disk: {pdf_rel}")));
     }
     // Unused, but the frontend sends it.
@@ -242,7 +252,7 @@ pub fn parse_prioritise(relative_path: String) -> Result<(), String> {
 
 /// Await the same native work for a confirmed job card, so its durable result
 /// reflects completion rather than the point at which a worker was spawned.
-pub(crate) async fn confirmed<F, Fut>(
+pub async fn confirmed<F, Fut>(
     app: AppHandle,
     targets: Vec<Subject>,
     lectures: bool,
@@ -265,8 +275,8 @@ where
         for (done, target) in targets.iter().enumerate() {
             app.emit("scrape-progress", serde_json::json!({"course":target.code,"phase":"lectures","done":done,"total":targets.len(),"runId":run_id})).ok();
             use tauri::Manager;
-            let lectures = crate::lectures::commands::echo360_sync_lectures(
-                app.state::<crate::lectures::Echo360Cache>(),
+            let lectures = crate::sources::echo360::cache::sync_lectures(
+                app.state::<crate::sources::echo360::cache::Echo360Cache>().inner(),
                 target.id,
             )
             .await?;

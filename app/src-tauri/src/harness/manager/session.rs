@@ -8,7 +8,7 @@ use std::sync::Arc;
 use crate::harness::antigravity::{AcpSession, AcpSpawn};
 use crate::harness::child::ThreadSpawn;
 use crate::harness::claude::{ClaudeSession, ClaudeSpawn};
-use crate::harness::codex::{self, CodexThreadOpts};
+use crate::harness::codex::CodexThreadOpts;
 use crate::harness::discover;
 use crate::harness::event::Bound;
 use crate::harness::opencode::{self, OpencodeSessionOpts};
@@ -33,7 +33,8 @@ pub enum SendError {
     /// The write to the provider failed, so whether it has the message is
     /// not known.
     Unknown(String),
-    /// Antigravity could not load the saved session. No prompt was sent.
+    /// The provider could not load the saved session. No prompt was sent,
+    /// so the send may start a new session and hand the conversation over.
     ResumeFailed(String),
 }
 
@@ -67,22 +68,58 @@ impl Harness {
         // Sent outside the lock: the CLI can take a minute to accept a
         // message, and holding the map would stall every other thread's
         // send and Stop, this thread's Stop included.
-        let (handle, generation, sinks) = {
+        let (handle, generation, sinks, late, before) = {
             let mut live = self.live.lock().unwrap();
             let caps = self.capabilities(provider);
             self.ensure(&mut live, thread_id, (provider, caps), resume, opts, sinks)?;
             let session = live
-                .get(&thread_id)
+                .get_mut(&thread_id)
                 .ok_or_else(|| SendError::Unsent("no session".into()))?;
+            // A video linked after this session came up: its section rides
+            // this send, once, whatever the provider.
+            let late =
+                super::studio::late_section(session.studio.as_ref(), opts.studio_brief.as_ref());
+            let before = session.studio.clone();
+            if late.is_some() {
+                session.studio = opts.studio_brief.clone();
+            }
             (
                 session.handle.clone(),
                 session.generation,
                 session.sinks.clone(),
+                late,
+                before,
             )
+        };
+        let text = match &late {
+            Some(section) => format!("{text}\n\n---\n{section}"),
+            None => text.to_owned(),
         };
         // The run this send belongs to is bound to the turn it is accepted as.
         let bound: Bound = Arc::new(move |turn| sinks.bound(generation, turn));
-        handle.send_turn(text, &bound).map_err(SendError::Unknown)
+        let sent = handle.send_turn(&text, &bound).map_err(SendError::Unknown);
+        if sent.is_err() && late.is_some() {
+            // Not known to have arrived: the next send carries it again.
+            if let Some(session) = self.live.lock().unwrap().get_mut(&thread_id) {
+                if session.generation == generation {
+                    session.studio = before;
+                }
+            }
+        }
+        sent
+    }
+
+    /// A send of `provider` under `opts` would reach the live session the
+    /// chat has now, kept or told a new model, rather than one started for
+    /// it. The start step asks before writing a prompt (`app/send.rs`).
+    pub fn keeps_session(&self, thread_id: i64, provider: Provider, opts: &SendOptions) -> bool {
+        let live = self.live.lock().unwrap();
+        let caps = self.capabilities(provider);
+        let target = selection(provider, opts);
+        matches!(
+            transition(live.get(&thread_id), &target, opts.permission_mode, &caps),
+            Transition::Reuse | Transition::SwitchModelInSession | Transition::SwitchModeInSession
+        )
     }
 
     /// The thread's live session has work running in the background that
@@ -144,23 +181,8 @@ impl Harness {
         opts: &SendOptions,
         sinks: &Arc<dyn Sinks>,
     ) -> Result<(), SendError> {
-        let target = Selection {
-            provider,
-            model: opts.model.clone(),
-            effort: opts.reasoning_effort.clone(),
-        };
-        let mode = opts.permission_mode;
-        let current = live.get(&thread_id).filter(|l| l.is_alive());
-        let transition = decide_transition(
-            current.map(|l| Current {
-                selection: &l.selection,
-                mode: l.mode,
-                background: l.handle.has_background_work(),
-                pending_request: l.handle.has_pending_request(),
-            }),
-            (&target, mode),
-            &caps,
-        );
+        let (target, mode) = (selection(provider, opts), opts.permission_mode);
+        let transition = transition(live.get(&thread_id), &target, mode, &caps);
         match transition {
             Transition::Reuse => return Ok(()),
             Transition::Reject(reason) => return Err(reason.into()),
@@ -199,11 +221,12 @@ impl Harness {
             live.insert(
                 thread_id,
                 Live {
-                    handle: spawn(sink)?.with_mode(mode),
+                    handle: spawn(sink, resume, opts)?.with_mode(mode),
                     selection: target,
                     mode,
                     generation,
                     sinks: sinks.clone(),
+                    studio: briefed(resume, opts),
                 },
             );
             return Ok(());
@@ -256,7 +279,7 @@ impl Harness {
                 let server = self.codex_server()?;
                 let topts = CodexThreadOpts {
                     cwd,
-                    writable_roots: codex::writable_roots(&self.data_dir),
+                    writes_library: true,
                     model: opts.model.clone(),
                     reasoning_effort: opts.reasoning_effort.clone(),
                     instructions: instructions(
@@ -293,7 +316,12 @@ impl Harness {
                 };
                 let ses = match resume {
                     Some(id) => {
-                        server.attach_session(id, &sopts, sink)?;
+                        server
+                            .attach_session(id, &sopts, sink)
+                            .map_err(|e| match e {
+                                opencode::AttachError::Missing(e) => SendError::ResumeFailed(e),
+                                opencode::AttachError::Failed(e) => SendError::Unsent(e),
+                            })?;
                         id.to_string()
                     }
                     None => server.start_session(&sopts, sink)?,
@@ -303,6 +331,7 @@ impl Harness {
             Provider::Antigravity => Handle::Antigravity(
                 AcpSession::spawn(
                     AcpSpawn {
+                        mode,
                         base: base(cwd)?,
                         brief: instructions(
                             &self.data_dir,
@@ -312,7 +341,7 @@ impl Harness {
                         ),
                         one_off: false,
                     },
-                    sink,
+                    self.with_antigravity_rate_limits(sink),
                 )
                 .map_err(|e| match e {
                     crate::harness::antigravity::acp::OpenError::Load(e) => {
@@ -330,6 +359,7 @@ impl Harness {
                 mode,
                 generation,
                 sinks: sinks.clone(),
+                studio: briefed(resume, opts),
             },
         );
         Ok(())
@@ -388,4 +418,38 @@ impl Harness {
             s.kill();
         }
     }
+}
+
+/// The video a newly spawned session's instructions named. A resumed session
+/// counts as told about none: not every CLI re-applies instructions on
+/// resume, so the first send carries the section again.
+fn briefed(resume: Option<&str>, opts: &SendOptions) -> Option<super::studio::StudioBrief> {
+    match resume {
+        Some(_) => None,
+        None => opts.studio_brief.clone(),
+    }
+}
+
+fn selection(provider: Provider, opts: &SendOptions) -> Selection {
+    Selection {
+        provider,
+        model: opts.model.clone(),
+        effort: opts.reasoning_effort.clone(),
+    }
+}
+
+/// What a send under `target` does to the thread's session, if one is up.
+fn transition(
+    live: Option<&Live>,
+    target: &Selection,
+    mode: crate::harness::requests::PermissionMode,
+    caps: &Capabilities,
+) -> Transition {
+    let current = live.filter(|l| l.is_alive()).map(|l| Current {
+        selection: &l.selection,
+        mode: l.mode,
+        background: l.handle.has_background_work(),
+        pending_request: l.handle.has_pending_request(),
+    });
+    decide_transition(current, (target, mode), caps)
 }

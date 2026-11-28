@@ -3,7 +3,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { buildKeyd, crate as keydCrate, installFromMainCheckout } from "./keyd-build.mjs";
+import { buildKeyd, crate as keydCrate, installFromMainCheckout, isMainCheckout } from "./keyd-build.mjs";
 import { app, buildCli, cliPath, rust, stageCli } from "./runtime.mjs";
 import { endStaleBuilds, nameLockHolder } from "./stale-builds.mjs";
 
@@ -39,9 +39,9 @@ if (!existsSync(modules) || mtime(modules) < mtime(join(app, "bun.lock"))) {
 }
 
 // 2. The native sidecars and the maths wasm. Each script no-ops when its file
-//    is already current; the speech helper and whisper-cli are compiled, not
-//    fetched, and only on macOS.
-for (const script of ["fetch-ffmpeg.mjs", "build-speech.mjs", "build-whisper.mjs", "build-math.mjs", "build-whiteboard.mjs"]) {
+//    is already current; the speech helper, whisper-cli and llama-server are
+//    compiled, not fetched, and only on macOS.
+for (const script of ["fetch-ffmpeg.mjs", "build-speech.mjs", "build-whisper.mjs", "build-llama.mjs", "build-math.mjs", "build-whiteboard.mjs"]) {
   execFileSync(process.execPath, [join(app, "scripts", script)], { cwd: app, stdio: "inherit" });
 }
 
@@ -113,6 +113,12 @@ log(`${version} built in ${((Date.now() - started) / 1000).toFixed(1)}s`);
 // has to be this build too.
 stageCli(cli);
 
+// Only the installed app moves a library's own files into `.oculus/` on its
+// own; any build from a checkout needs telling (docs/library-move.md), and
+// only the main checkout tells it: the CLI calls below then make the move,
+// before the app starts. A worktree's leave an unmoved library as it is.
+if (isMainCheckout()) process.env.OCULUS_STATE_MOVE = "1";
+
 // Installed only from the main checkout and only when its source changed.
 // Install runs the CLI built above.
 if (keyd) {
@@ -125,14 +131,26 @@ if (keyd) {
 }
 
 // Regenerate the reference from this build, writing only changed help.
+let regenerated = false;
 try {
   execFileSync(process.execPath, [join(app, "scripts", "gen-cli-docs.mjs")], {
     cwd: app,
     stdio: "inherit",
     env: { ...process.env, OCULUS_BIN: cli },
   });
+  regenerated = true;
 } catch {
   log("could not regenerate docs/cli-reference.md — carrying on");
+}
+
+// Commands without a chat row print a warning. A broken reference fails the
+// repo tests in CI; here it is reported and the app still starts.
+if (regenerated) {
+  try {
+    execFileSync("bun", ["scripts/check-cli-rows.ts"], { cwd: app, stdio: "inherit" });
+  } catch {
+    console.error("[predev] THE CLI ROW CHECK FAILED: docs/cli-reference.md is missing or broken (see above) — carrying on");
+  }
 }
 
 // Refresh the library's agent docs. A fresh machine has no data directory,

@@ -115,6 +115,7 @@ pub fn writes(ev: &HarnessEvent) -> bool {
             | HarnessEvent::DeliveryNotice { .. }
             | HarnessEvent::RateLimits { .. }
             | HarnessEvent::TurnStarted { .. }
+            | HarnessEvent::RequestDeclined { .. }
             | HarnessEvent::RequestAsked { .. }
             | HarnessEvent::RequestOpened { .. }
             | HarnessEvent::RequestUpdated { .. }
@@ -333,6 +334,15 @@ async fn apply_rows(
                 .get::<Option<String>, _>("meta")
                 .and_then(|m| serde_json::from_str(&m).ok())
                 .unwrap_or_default();
+            if *ok {
+                if let (Some(name), Some(input)) = (&meta.name, &meta.input) {
+                    let root = super::studio::videos_root();
+                    // A failed link must not lose the tool row's completion.
+                    if let Err(e) = super::studio::link_created(conn, thread_id, item_id, name, input, output, &root).await {
+                        elog!("[harness] studio link for thread {thread_id}: {e}");
+                    }
+                }
+            }
             meta.ok = Some(*ok);
             meta.output = Some(output.clone());
             // A title learned on completion replaces the row's; absent or empty keeps it.
@@ -353,6 +363,9 @@ async fn apply_rows(
             .map_err(|e| e.to_string())?;
             Ok(Stored::default())
         }
+        HarnessEvent::SessionNotice { text } => insert_item(
+            conn, thread_id, "session_notice", None, Some(text), None, owner,
+        ).await.map(Stored::row),
         // `meta` records which provider's credentials failed, or that its usage
         // limit is spent, so a reload can redraw the sign-in card or the notice.
         HarnessEvent::SessionRestarted { text } => insert_item(
@@ -476,6 +489,7 @@ async fn apply_rows(
         | HarnessEvent::DeliveryNotice { .. }
         | HarnessEvent::RateLimits { .. }
         // Saved by the consumer through `requests::store`, which owns the table.
+        | HarnessEvent::RequestDeclined { .. }
         | HarnessEvent::RequestAsked { .. }
         | HarnessEvent::RequestOpened { .. }
         | HarnessEvent::RequestUpdated { .. }

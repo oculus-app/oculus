@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "node scripts/dev.mjs",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "bun run ffmpeg && bun run speech && bun run whisper && bun run stage-keyd && bun run stage-cli && bun run docs:cli --staged && bun run build",
+    "beforeBuildCommand": "bun run ffmpeg && bun run speech && bun run whisper && bun run llama && bun run stage-keyd && bun run stage-cli && bun run docs:cli --staged && bun run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -31,9 +31,12 @@
         "enable": true,
         "scope": {
           "allow": [
-            "$APPDATA/courses/**",
-            "$APPDATA/agents/**",
-            "$APPDATA/studio/videos/**"
+            "$APPDATA/[!.]*",
+            "$APPDATA/[!.]*/**",
+            "$APPDATA/.assets/**",
+            "$APPDATA/.oculus/agents/**",
+            "$APPDATA/.oculus/whiteboard-pages/**",
+            "$APPDATA/.oculus/studio/videos/**"
           ],
           "requireLiteralLeadingDot": false
         }

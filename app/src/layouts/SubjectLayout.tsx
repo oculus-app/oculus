@@ -1,26 +1,21 @@
-import { createContext, useContext, useEffect, useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Navigate, Outlet, useLocation, useOutletContext, useParams } from "react-router-dom";
 import { useSideNavPanel } from "@/hooks/ui/useSideNavPanel";
 import { SideNavShell } from "@/components/ui/layout/SideNavShell";
 import { useSubjects } from "@/hooks/data/useSubjects";
-import { SubjectCrumbs } from "@/components/subjects/SubjectCrumbs";
+import { SubjectTrail } from "@/components/subjects/SubjectCrumbs";
 import {
   SUBJECT_NAV_PANEL,
   SubjectNav,
   SubjectNavSkeleton,
   subjectTabLabel,
 } from "@/components/subjects/SubjectNav";
-import { PaneHeaderRow, PaneTitle, PaneTrail } from "@/components/tabs/PaneHeader";
+import { PaneHeaderRow } from "@/components/tabs/PaneHeader";
 import { SideNavCollapseToggle } from "@/components/ui/layout/SideNav";
+import { SubjectPanelContext } from "@/layouts/subjectPanel";
 import type { Subject } from "@/lib/db";
 
 const LAST_SUBJECT_KEY = "oculus-last-subject";
-
-type Panel = ReturnType<typeof useSideNavPanel>;
-
-/** The nav column's panel, for a tab that draws its own header row. A
- *  context, not the outlet's: that carries the subject (`useSubject`). */
-const SubjectPanelContext = createContext<Panel | null>(null);
 
 /** Tabs whose page draws the header row itself (Files: Drive's browser,
  *  whose trail goes on from the subject). */
@@ -93,16 +88,11 @@ export default function SubjectLayout() {
 
       <div className="flex h-full min-w-0 flex-1 flex-col">
         {!ownHeader && <PaneHeaderRow className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border-subtle px-6">
-          <SideNavCollapseToggle panel={panel} />
-          <PaneTrail>
-            <nav
-              aria-label="Breadcrumb"
-              className="flex shrink-0 items-center gap-2.5 text-[11px] text-muted-foreground"
-            >
-              <SubjectCrumbs subjectId={subject.id} />
-            </nav>
-            <PaneTitle>{subjectTabLabel(pathname)}</PaneTitle>
-          </PaneTrail>
+          <SubjectTrail
+            lead={<SideNavCollapseToggle panel={panel} />}
+            subjectId={subject.id}
+            title={subjectTabLabel(pathname)}
+          />
         </PaneHeaderRow>}
 
         {/* Keyed so switching subjects remounts the tab. */}
@@ -119,11 +109,4 @@ export default function SubjectLayout() {
 /** The subject for the current /subjects/:subjectId route. */
 export function useSubject(): Subject {
   return useOutletContext<Subject>();
-}
-
-/** The subject's nav column, for a tab drawing its own header's toggle. */
-export function useSubjectPanel(): Panel {
-  const panel = useContext(SubjectPanelContext);
-  if (!panel) throw new Error("useSubjectPanel outside SubjectLayout");
-  return panel;
 }

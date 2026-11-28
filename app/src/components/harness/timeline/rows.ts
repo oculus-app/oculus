@@ -1,5 +1,6 @@
 import { mayHoldWidget } from "@/components/markdown/openui/remarkWidgets";
 import { sqliteUtcToMs } from "@/lib/format/format";
+import { studioAction } from "@/lib/studio/activity";
 import {
   describeOculusCli,
   elapsedText,
@@ -57,15 +58,18 @@ export type ViewRow =
   | { kind: "bundle"; id: string; items: HarnessItem[] }
   | WorkFold
   /** The widget fences of a folded reply, drawn once outside its fold. */
-  | { kind: "artifacts"; id: string; item: HarnessItem };
+  | { kind: "artifacts"; id: string; item: HarnessItem }
+  /** A finished `oculus studio render`, drawn as a playable tile under its fold. */
+  | { kind: "render"; id: string; item: HarnessItem }
+  /** The thread's video card, under the fold of the last run that worked on
+   *  the video; `item` is that run's latest Studio call. */
+  | { kind: "video"; id: string; item: HarnessItem };
 
-/** A reply carrying an interactive fence stays visible in a runless stretch:
- *  only a run's fold can pin the fence alone. */
-const ARTIFACT = /```(openui|widget)\b/;
-
-/** An earlier reply of a settled run (Rust's `RunSettled`): work, not the answer. */
+/** An earlier reply of a settled run (Rust's `RunSettled`): work, not the answer.
+ *  A reply carrying an interactive or visual fence stays visible in a runless
+ *  stretch: only a run's fold can pin the fence alone. */
 export const isCommentary = (i: HarnessItem) =>
-  i.kind === "assistant" && i.display_role === "commentary" && !ARTIFACT.test(i.content ?? "");
+  i.kind === "assistant" && i.display_role === "commentary" && !mayHoldWidget(i.content);
 
 const isWork = (i: HarnessItem) => i.kind === "tool" || i.kind === "thinking" || isCommentary(i);
 
@@ -103,6 +107,12 @@ export interface RowContext {
   /** Text is streaming: it, not the latest committed reply, is the run's
    *  provisional answer. */
   streaming?: boolean;
+  /** Reasoning is streaming: the run has moved on from its latest reply. */
+  thinking?: boolean;
+  /** The thread's video card is drawn in its timeline. `slug` is the video's
+   *  folder, null for a series part with none yet; the card plays its
+   *  renders, so they get no tile. */
+  video?: { slug: string | null };
 }
 
 const isFoldable = (i: HarnessItem) => i.kind === "tool" || i.kind === "thinking" || i.kind === "assistant";
@@ -117,7 +127,9 @@ function runRows(
   run: HarnessRun | undefined,
   before: HarnessRun | undefined,
   live: boolean,
-  streaming: boolean,
+  inFlight: boolean,
+  renders: ReadonlySet<number>,
+  card: HarnessItem | undefined,
   out: ViewRow[],
 ): void {
   const state: RunState | null = runEnded(run) ? (run!.status as RunState) : live ? "running" : null;
@@ -130,9 +142,12 @@ function runRows(
   const tail = stretches[stretches.length - 1];
   let answer: HarnessItem | undefined;
   if (state === "running") {
-    // Replies before the latest steer answered something the student has
-    // since corrected: they are work, never the provisional answer.
-    answer = streaming ? undefined : [...tail.items].reverse().find((i) => i.kind === "assistant");
+    // A reply is the provisional answer only while it is the newest thing
+    // the run did: once a tool, reasoning or more text follows, it was
+    // narration and folds with the work. Replies before the latest steer
+    // are in an earlier stretch, so never it either.
+    const newest = inFlight ? undefined : [...tail.items].reverse().find(isFoldable);
+    answer = newest?.kind === "assistant" ? newest : undefined;
   } else {
     answer = rest.find((i) => i.id === run!.answer_item_id) ?? rest.find((i) => i.display_role === "answer");
   }
@@ -166,8 +181,11 @@ function runRows(
       });
       for (const item of work) {
         if (item.kind === "assistant" && mayHoldWidget(item.content)) out.push({ kind: "artifacts", id: `a-${item.id}`, item });
+        if (renders.has(item.id)) out.push({ kind: "render", id: `r-${item.id}`, item });
       }
     }
+    // One id for the thread, so the card keeps its state as it moves to a later run.
+    if (card && n === stretches.length - 1) out.push({ kind: "video", id: "video", item: card });
     for (const item of stretch.items) {
       const key = keys.get(item);
       if (item === answer) out.push({ kind: "item", item, dim: false, role, ...(head?.kind === "user" && { asked: head }), ...(key && { key }) });
@@ -227,14 +245,16 @@ export function streamingReply(items: HarnessItem[]): { run: number; ordinal: nu
 /**
  * The thread as rows. Each run's contiguous rows become: its question (with
  * a divider above it where the run switched or carried a handoff), one
- * fold of its work, the widget fences of folded replies, then its answer and
- * outcome rows (notice, stop, error, refusal, compaction) in order. Rows with
- * no run keep the step bundles. `running` is the thread's: only its last run
+ * fold of its work, the widget fences of folded replies, its latest
+ * render tiles and the thread's video card, then its answer and outcome rows (notice, stop, error,
+ * refusal, compaction) in order. Rows with no run keep the step bundles. `running` is the thread's: only its last run
  * can be in flight.
  */
 export function buildRows(items: HarnessItem[], running: boolean, ctx: RowContext = {}): ViewRow[] {
   const out: ViewRow[] = [];
   const runs = ctx.runs ?? {};
+  const renders = latestRenders(items, ctx.video?.slug ?? null);
+  const card = ctx.video ? lastStudioCall(items, ctx.video.slug) : undefined;
   let before: HarnessRun | undefined;
   let i = 0;
   while (i < items.length) {
@@ -246,12 +266,41 @@ export function buildRows(items: HarnessItem[], running: boolean, ctx: RowContex
     } else {
       while (j < items.length && items[j].run_id === runId) j++;
       const run = runs[runId];
-      runRows(items.slice(i, j), run, before, running && j === items.length, !!ctx.streaming, out);
+      runRows(items.slice(i, j), run, before, running && j === items.length, !!ctx.streaming || !!ctx.thinking, renders, card?.run_id === runId ? card : undefined, out);
       before = runs[runId] ?? before;
     }
     i = j;
   }
   return out;
+}
+
+const mayBeStudio = (item: HarnessItem) =>
+  item.kind === "tool" && !!(item.content?.includes("studio") || item.meta?.includes("studio"));
+
+/** The thread's last successful `oculus studio render` per video and preset:
+ *  earlier ones wrote the same file, so only the latest gets a tile. None
+ *  for `carded`, the video the thread's card plays. */
+function latestRenders(items: HarnessItem[], carded: string | null): Set<number> {
+  const latest = new Map<string, number>();
+  for (const item of items) {
+    if (!mayBeStudio(item)) continue;
+    const action = studioAction(item);
+    if (action?.action !== "render" || action.ok !== true || !action.slug || action.slug === carded) continue;
+    latest.set(`${action.slug}:${action.preset}`, item.id);
+  }
+  return new Set(latest.values());
+}
+
+/** The latest Studio call a run made on the video `slug`, or with no folder
+ *  known yet, on any: where the thread's video card is drawn. */
+function lastStudioCall(items: HarnessItem[], slug: string | null): HarnessItem | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item.run_id == null || !mayBeStudio(item)) continue;
+    const action = studioAction(item);
+    if (action && (slug == null || action.slug === slug)) return item;
+  }
+  return undefined;
 }
 
 /** Inside an open fold: earlier replies as they are, and two or more tool or
@@ -288,7 +337,346 @@ export function foldLabel(fold: Pick<WorkFold, "state" | "startedMs" | "endedMs"
   return fold.state === "failed" ? `Failed after ${t}` : `Worked for ${t}`;
 }
 
-const WIDGET_FENCE = /(`{3,}|~{3,})[ \t]*(?:openui|widget)\b[\s\S]*?(?:\n\1|$)/g;
+export interface FenceSpan {
+  lang: string;
+  start: number;
+  end: number;
+}
+
+const FOLD_SKIP_FENCE = /^(?:openui(?:-lang)?|widget|ui)$/;
+const STREAMED_FENCE_LANG = /^(?:widget|ui)$/;
+
+type FenceContainer =
+  | { kind: "quote" }
+  | { kind: "list"; indent: number; empty: boolean; marker: string };
+
+const THEMATIC_BREAK = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const ATX_HEADING = /^#{1,6}(?:[ \t]|$)/;
+const ORDERED_MARKER = /^(\d{1,9})([.)])(?=[ \t]|$)/;
+
+function listMarkerAt(rest: string): { len: number; marker: string; ordered: boolean; num: number } | null {
+  if (!rest || THEMATIC_BREAK.test(rest)) return null;
+  const ch = rest[0];
+  if ((ch === "-" || ch === "+" || ch === "*") && (rest.length === 1 || rest[1] === " " || rest[1] === "\t")) {
+    return { len: 1, marker: ch, ordered: false, num: 0 };
+  }
+  const ord = ORDERED_MARKER.exec(rest);
+  if (ord) return { len: ord[0].length, marker: ord[2], ordered: true, num: Number(ord[1]) };
+  return null;
+}
+
+/** Finds fenced code blocks using CommonMark container rules (blockquotes,
+ *  bullet/ordered list items, up to 3 spaces of indentation, backtick or tilde
+ *  fences, case-sensitive language tags) in a single pass. */
+export function scanMarkdownFences(text: string): FenceSpan[] {
+  if (!text.includes("```") && !text.includes("~~~")) return [];
+  const fences: FenceSpan[] = [];
+  const containers: FenceContainer[] = [];
+  let open: { char: string; len: number; containerCount: number; lang: string; start: number; lastEnd: number } | null = null;
+  let inParagraph = false;
+  let pos = 0;
+
+  while (pos <= text.length) {
+    const nl = text.indexOf("\n", pos);
+    const lineEnd = nl < 0 ? text.length : nl;
+    const hasCr = lineEnd > pos && text[lineEnd - 1] === "\r";
+    const contentEnd = hasCr ? lineEnd - 1 : lineEnd;
+    const rawLine = text.slice(pos, contentEnd);
+    const nextPos = nl < 0 ? text.length + 1 : nl + 1;
+
+    let i = 0;
+    let col = 0;
+    let partial = 0;
+
+    const peekSpaces = (): number => {
+      let sp = partial;
+      let c = col + partial;
+      for (let j = i; j < rawLine.length; j++) {
+        const ch = rawLine[j];
+        if (ch === " ") {
+          sp++;
+          c++;
+        } else if (ch === "\t") {
+          const w = 4 - (c % 4);
+          sp += w;
+          c += w;
+        } else break;
+      }
+      return sp;
+    };
+
+    const isBlank = (): boolean => {
+      for (let j = i; j < rawLine.length; j++) {
+        const ch = rawLine[j];
+        if (ch !== " " && ch !== "\t") return false;
+      }
+      return true;
+    };
+
+    const advanceCols = (max: number): void => {
+      let rem = max;
+      if (partial > 0) {
+        const take = Math.min(rem, partial);
+        partial -= take;
+        col += take;
+        rem -= take;
+      }
+      while (rem > 0 && i < rawLine.length) {
+        const ch = rawLine[i];
+        if (ch === " ") {
+          i++;
+          col++;
+          rem--;
+        } else if (ch === "\t") {
+          const w = 4 - (col % 4);
+          i++;
+          if (w <= rem) {
+            col += w;
+            rem -= w;
+          } else {
+            col += rem;
+            partial = w - rem;
+            rem = 0;
+          }
+        } else break;
+      }
+    };
+
+    // Match open block containers (blockquotes and list items) in stack order.
+    let matched = 0;
+    for (let k = 0; k < containers.length; k++) {
+      const c = containers[k];
+      if (c.kind === "quote") {
+        if (isBlank() || peekSpaces() > 3) break;
+        const si = i;
+        const sc = col;
+        const sp = partial;
+        advanceCols(3);
+        if (rawLine[i] !== ">") {
+          i = si;
+          col = sc;
+          partial = sp;
+          break;
+        }
+        i++;
+        col++;
+        if (rawLine[i] === " " || rawLine[i] === "\t") advanceCols(1);
+        matched = k + 1;
+      } else {
+        if (isBlank()) {
+          if (c.empty) break;
+          advanceCols(c.indent);
+          matched = k + 1;
+        } else if (peekSpaces() >= c.indent) {
+          advanceCols(c.indent);
+          c.empty = false;
+          matched = k + 1;
+        } else {
+          break;
+        }
+      }
+    }
+
+    if (open) {
+      if (matched < open.containerCount) {
+        let end = open.lastEnd;
+        const closed = containers[matched];
+        if (closed?.kind === "list" && !isBlank() && peekSpaces() <= 3) {
+          const si = i;
+          const sc = col;
+          const sp = partial;
+          advanceCols(3);
+          const nextItem = listMarkerAt(rawLine.slice(i));
+          i = si;
+          col = sc;
+          partial = sp;
+          if (nextItem && nextItem.marker === closed.marker) end = pos;
+        }
+        fences.push({ lang: open.lang, start: open.start, end });
+        open = null;
+        containers.length = matched;
+        inParagraph = false;
+      } else {
+        if (!isBlank() && peekSpaces() <= 3) {
+          const si = i;
+          const sc = col;
+          const sp = partial;
+          advanceCols(3);
+          if (rawLine[i] === open.char) {
+            let closeLen = 0;
+            while (rawLine[i + closeLen] === open.char) closeLen++;
+            let tailBlank = true;
+            for (let j = i + closeLen; j < rawLine.length; j++) {
+              if (rawLine[j] !== " " && rawLine[j] !== "\t") {
+                tailBlank = false;
+                break;
+              }
+            }
+            if (closeLen >= open.len && tailBlank) {
+              fences.push({ lang: open.lang, start: open.start, end: contentEnd });
+              open = null;
+              inParagraph = false;
+              pos = nextPos;
+              continue;
+            }
+          }
+          i = si;
+          col = sc;
+          partial = sp;
+        }
+        open.lastEnd = contentEnd;
+        pos = nextPos;
+        continue;
+      }
+    }
+
+    if (isBlank()) {
+      containers.length = matched;
+      inParagraph = false;
+      pos = nextPos;
+      continue;
+    }
+
+    const startsInterruptingBlock = (): boolean => {
+      if (peekSpaces() > 3) return false;
+      const si = i;
+      const sc = col;
+      const sp = partial;
+      advanceCols(3);
+      const rest = rawLine.slice(i);
+      i = si;
+      col = sc;
+      partial = sp;
+      if (!rest) return false;
+      const ch = rest[0];
+      if (ch === ">") return true;
+      if (THEMATIC_BREAK.test(rest) || ATX_HEADING.test(rest)) return true;
+      if (ch === "`" || ch === "~") {
+        let len = 0;
+        while (rest[len] === ch) len++;
+        if (len >= 3 && (ch === "~" || !rest.slice(len).includes("`"))) return true;
+      }
+      if ((ch === "-" || ch === "+" || ch === "*") && (rest.length === 1 || rest[1] === " " || rest[1] === "\t")) {
+        return rest.slice(1).trim().length > 0;
+      }
+      const ord = ORDERED_MARKER.exec(rest);
+      if (ord) return Number(ord[1]) === 1 && rest.slice(ord[0].length).trim().length > 0;
+      return false;
+    };
+
+    if (matched < containers.length) {
+      if (inParagraph && !startsInterruptingBlock()) {
+        pos = nextPos;
+        continue;
+      }
+      containers.length = matched;
+      inParagraph = false;
+    }
+
+    // Open any new nested blockquotes or list items on this line.
+    while (!isBlank() && peekSpaces() <= 3) {
+      const si = i;
+      const sc = col;
+      const sp = partial;
+      const spacesBefore = peekSpaces();
+      advanceCols(spacesBefore);
+      const ch = rawLine[i];
+      if (ch === ">") {
+        i++;
+        col++;
+        if (rawLine[i] === " " || rawLine[i] === "\t") advanceCols(1);
+        containers.push({ kind: "quote" });
+        inParagraph = false;
+        continue;
+      }
+      const rest = rawLine.slice(i);
+      const lm = listMarkerAt(rest);
+      if (lm) {
+        const blankAfter = rawLine.slice(i + lm.len).trim().length === 0;
+        if (inParagraph && (blankAfter || (lm.ordered && lm.num !== 1))) {
+          i = si;
+          col = sc;
+          partial = sp;
+          break;
+        }
+        i += lm.len;
+        col += lm.len;
+        if (blankAfter) {
+          containers.push({ kind: "list", indent: spacesBefore + lm.len + 1, empty: true, marker: lm.marker });
+          inParagraph = false;
+          break;
+        }
+        const spacesAfter = peekSpaces();
+        if (spacesAfter >= 5) {
+          advanceCols(1);
+          containers.push({ kind: "list", indent: spacesBefore + lm.len + 1, empty: false, marker: lm.marker });
+          inParagraph = false;
+          break;
+        }
+        advanceCols(spacesAfter);
+        containers.push({ kind: "list", indent: spacesBefore + lm.len + spacesAfter, empty: false, marker: lm.marker });
+        inParagraph = false;
+        continue;
+      }
+      i = si;
+      col = sc;
+      partial = sp;
+      break;
+    }
+
+    if (isBlank()) {
+      inParagraph = false;
+      pos = nextPos;
+      continue;
+    }
+    if (peekSpaces() >= 4) {
+      pos = nextPos;
+      continue;
+    }
+
+    advanceCols(peekSpaces());
+    const ch = rawLine[i];
+    if (ch === "`" || ch === "~") {
+      let len = 0;
+      while (rawLine[i + len] === ch) len++;
+      if (len >= 3) {
+        const info = rawLine.slice(i + len);
+        if (ch === "~" || !info.includes("`")) {
+          const lang = info.trim().split(/[ \t]+/)[0] ?? "";
+          open = { char: ch, len, containerCount: containers.length, lang, start: pos + i, lastEnd: contentEnd };
+          inParagraph = false;
+          pos = nextPos;
+          continue;
+        }
+      }
+    }
+
+    const rest = rawLine.slice(i);
+    inParagraph = !ATX_HEADING.test(rest) && !THEMATIC_BREAK.test(rest);
+    pos = nextPos;
+  }
+
+  if (open) fences.push({ lang: open.lang, start: open.start, end: text.length });
+  return fences;
+}
+
+/** Whether streamed markdown opens a `widget` or `ui` fence, including inside blockquotes and lists. */
+export function hasStreamedFence(text: string): boolean {
+  return scanMarkdownFences(text).some((f) => STREAMED_FENCE_LANG.test(f.lang));
+}
+
+function stripFoldFences(text: string): string {
+  const fences = scanMarkdownFences(text).filter((f) => FOLD_SKIP_FENCE.test(f.lang));
+  if (!fences.length) return text;
+  let out = "";
+  let at = 0;
+  for (const f of fences) {
+    out += text.slice(at, f.start) + " ";
+    at = f.end;
+  }
+  return out + text.slice(at);
+}
+
 const squash = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 
 /** A fold's replies as find reads them once it opens: prose, without widget
@@ -297,7 +685,7 @@ const squash = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 export function foldFindText(items: HarnessItem[]): string {
   return items
     .filter((i) => i.kind === "assistant")
-    .map((i) => squash((i.content ?? "").replace(WIDGET_FENCE, " ").replace(/[*_`#>~|]+/g, "")))
+    .map((i) => squash(stripFoldFences(i.content ?? "").replace(/[*_`#>~|]+/g, "")))
     .join("\n");
 }
 
@@ -310,7 +698,7 @@ export const foldMatches = (text: string, query: string) => {
 /** Every item a row stands for, folded ones included: what the row window,
  *  rail jumps and find match against. */
 export function rowItems(row: ViewRow): HarnessItem[] {
-  return row.kind === "item" || row.kind === "artifacts" ? [row.item] : row.items;
+  return row.kind === "bundle" || row.kind === "work" ? row.items : [row.item];
 }
 
 function plural(n: number, one: string, many = `${one}s`) {
@@ -359,10 +747,10 @@ export function bundleLabel(items: HarnessItem[]): { label: string; icon: Bundle
   const clauses = new Map<string, Clause>();
   let replies = 0;
   let thoughts = 0;
-  const add = (key: string, at: number, c: Omit<Clause, "n" | "first">) => {
+  const add = (key: string, at: number, c: Omit<Clause, "n" | "first">, count = 1) => {
     const hit = clauses.get(key);
-    if (hit) hit.n += 1;
-    else clauses.set(key, { ...c, n: 1, first: at });
+    if (hit) hit.n += count;
+    else clauses.set(key, { ...c, n: count, first: at });
   };
   items.forEach((i, at) => {
     if (i.kind === "assistant") {
@@ -374,7 +762,8 @@ export function bundleLabel(items: HarnessItem[]): { label: string; icon: Bundle
       thoughts += 1;
       return;
     }
-    const kind = parseToolMeta(i).kind ?? "other";
+    const meta = parseToolMeta(i);
+    const kind = meta.kind ?? "other";
     if (kind !== "oculus_cli") {
       const c = TOOL_CLAUSE[kind];
       add(c.key ?? kind, at, { tier: c.tier, text: c.text, icon: { tool: kind } });
@@ -382,10 +771,10 @@ export function bundleLabel(items: HarnessItem[]): { label: string; icon: Bundle
     }
     // Oculus commands tally by what they did; a tally that reads the same
     // ("listed memories" twice) is one clause.
-    const actions = describeOculusCli(i.content ?? "");
+    const actions = describeOculusCli(i.content ?? "", meta, false);
     if (!actions.length) add("cli:other", at, { tier: 2, icon: { tool: "oculus_cli" }, text: (n) => plural(n, "tool call") });
     for (const action of actions) {
-      add(`cli:${action.tally(1)}`, at, { tier: action.writes ? 0 : 1, text: action.tally, icon: { cli: action.icon } });
+      add(`cli:${action.tally(1)}`, at, { tier: action.writes ? 0 : 1, text: action.tally, icon: { cli: action.icon } }, action.count);
     }
   });
   if (replies > 0 && replies === items.length) {

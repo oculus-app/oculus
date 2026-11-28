@@ -1,26 +1,53 @@
-//! `oculus studio new` and `oculus studio list`: the videos under
+//! `oculus studio new`, `list` and `title`: the videos under
 //! `<app data>/studio/videos/` (`app_lib::studio::videos`).
 
 use crate::*;
 use app_lib::library::paths::iso8601_utc;
+use app_lib::studio::export;
 use app_lib::studio::libraries::{default_theme, libraries};
 use app_lib::studio::videos::{self, NewVideo, VideoRow};
 
 impl Ctx {
     pub(crate) fn studio_new(&self, args: &StudioNewArgs) -> Result<(), String> {
         let library = libraries(false).map_err(|e| e.to_string())?;
-        let theme = default_theme(&library, args.subject.as_deref())?;
-        let dir = videos::create_in(
-            &videos::videos_dir(),
-            &NewVideo {
+        let videos = videos::videos_dir();
+        let mut new = match &args.series {
+            Some(series) => NewVideo::from_part(&videos, series, &args.slug)?,
+            None => NewVideo {
                 slug: args.slug.clone(),
                 subject: args.subject.clone(),
-                title: args.title.clone(),
-                portrait: args.portrait,
-                theme: Some(theme),
+                theme: Some(match &args.theme {
+                    Some(theme) => theme.clone(),
+                    None => default_theme(&library, args.subject.as_deref())?,
+                }),
                 ..NewVideo::default()
             },
-        )?;
+        };
+        if let Some(title) = &args.title {
+            new.title = Some(title.clone());
+        }
+        new.portrait = args.portrait;
+        // A video is narrated, so it needs a voice before any work goes into
+        // it; a scratch video is only drawn.
+        if !args.scratch {
+            let voice = app_lib::studio::voice::VoiceOverrides::default();
+            app_lib::studio::voice::resolve(&voice, &voice, &app_lib::studio::voice::settings())?;
+        }
+        // With no database there are no Drive links to clear.
+        let dir = if paths::db_path(&self.data_dir).exists() {
+            self.rt.block_on(async {
+                let pool = store::open(&self.data_dir).await?;
+                let made = export::create_video(&pool, &videos, &new).await;
+                pool.close().await;
+                made
+            })?
+        } else {
+            videos::create_in(&videos, &new)?
+        };
+        if let Err(e) = studio_core::Project::load_with(&dir, &library) {
+            std::fs::remove_dir_all(&dir).ok();
+            return Err(e.to_string());
+        }
         if self.json {
             return self.emit(&serde_json::json!({
                 "dir": dir.to_string_lossy(),
@@ -54,13 +81,29 @@ impl Ctx {
         }
         Ok(())
     }
+
+    pub(crate) fn studio_title(&self, args: &StudioTitleArgs) -> Result<(), String> {
+        videos::set_title(&args.dir, &args.title)?;
+        let title = args.title.trim();
+        if self.json {
+            return self.emit(&serde_json::json!({
+                "dir": args.dir.to_string_lossy(),
+                "title": title,
+            }));
+        }
+        println!("{} {}", paint("renamed", GREEN), title);
+        Ok(())
+    }
 }
 
 fn row_json(row: &VideoRow) -> serde_json::Value {
     serde_json::json!({
         "slug": row.slug,
+        "title": row.title,
         "dir": row.dir.to_string_lossy(),
         "subject": row.subject,
+        "series": row.series,
+        "part": row.part,
         "scenes": row.scenes,
         "narrated": row.narrated,
         "renders": row.renders,
@@ -69,8 +112,8 @@ fn row_json(row: &VideoRow) -> serde_json::Value {
     })
 }
 
-/// `slug  SUBJECT  3 scenes  narrated  draft.mp4  2026-10-12T03:14:00`, or
-/// the slug and why its video.json does not load.
+/// `slug  SUBJECT  3 scenes  narrated  draft.mp4  2026-10-12T03:14:00  Title`,
+/// or the slug and why its video.json does not load.
 fn print_row(row: &VideoRow) {
     if let Some(problem) = &row.problem {
         println!(
@@ -80,6 +123,11 @@ fn print_row(row: &VideoRow) {
         );
         return;
     }
+    let series = match (&row.series, row.part) {
+        (Some(s), Some(n)) => format!("  {s} part {n}"),
+        (Some(s), None) => format!("  {s} (missing outline entry)"),
+        _ => String::new(),
+    };
     let scenes = row.scenes.unwrap_or(0);
     let renders = if row.renders.is_empty() {
         "no renders".to_owned()
@@ -87,7 +135,7 @@ fn print_row(row: &VideoRow) {
         row.renders.join(", ")
     };
     println!(
-        "{} {:<12} {:>2} scene{} {:<10} {:<22} {}",
+        "{} {:<12} {:>2} scene{} {:<10} {:<22} {}  {}{series}",
         paint(&format!("{:<28}", row.slug), BOLD),
         row.subject.as_deref().unwrap_or("-"),
         scenes,
@@ -99,5 +147,6 @@ fn print_row(row: &VideoRow) {
         },
         renders,
         paint(&row.modified.map(iso8601_utc).unwrap_or_default(), DIM),
+        row.title,
     );
 }

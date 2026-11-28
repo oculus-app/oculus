@@ -33,6 +33,7 @@ pub use auth::visible_answers;
 pub use config::{write_config, OneOffPrompts};
 pub use models::split_model;
 pub use server::OpencodeServer;
+pub use session::AttachError;
 pub use skill::invoke_skill;
 pub use strays::sweep;
 pub use types::{
@@ -46,12 +47,11 @@ pub const AGENT: &str = "oculus";
 /// and the turn's brief as the whole prompt.
 pub const NAMING_AGENT: &str = "oculus-namer";
 pub const REVISION_AGENT: &str = "oculus-revision-marker";
-pub const DICTATION_AGENT: &str = "oculus-dictation";
 pub const WRITER_AGENT: &str = "oculus-writer";
 pub const LECTURE_END_AGENT: &str = "oculus-lecture-end";
 pub const WIDGET_AGENT: &str = "oculus-widget";
 
-pub const CONFIG_NAME: &str = "opencode.json";
+pub const CONFIG_NAME: &str = crate::agents::OPENCODE_CONFIG_NAME;
 
 #[cfg(test)]
 pub(in crate::harness) mod replay;

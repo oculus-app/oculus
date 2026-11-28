@@ -19,7 +19,7 @@ inside the app (on a plain thread, reporting through Tauri events) and in the
 | Echo360 Tauri commands, session cache, downloads | `app/src-tauri/src/lectures/commands.rs`, `app/src-tauri/src/lectures/mod.rs`, `app/src-tauri/src/lectures/downloads.rs` |
 | Canvas HTML → Markdown | `app/src-tauri/src/pages/md/` |
 | Where every phase writes (`synced`, `SyncedKind`), lecture folders, and the category each file gets | `app/src-tauri/src/library/layout/` ([architecture.md](./architecture.md#one-module-owns-every-path-shape-in-the-library)) |
-| App-side entry: thread + `AppReporter`; on-demand module videos and page embeds | `app/src-tauri/src/sync/scrape/` |
+| App-side entry: thread + `AppReporter`; on-demand module videos and page embeds; one challenge workspace's Resync | `app/src-tauri/src/sync/scrape/`, `app/src/lib/ed/workspace.ts` |
 | Headless DB writes, subject list state | `app/src-tauri/src/db/store/`, `app/src-tauri/src/sync/subjects.rs` |
 | Chronological term ordering (`term_sort`) | `app/src-tauri/src/sync/terms.rs` |
 | Agent docs written into the library | `app/src-tauri/src/agents/mod.rs` |
@@ -207,8 +207,9 @@ A sync never resolves an embed: the tag in the page is the only record of it.
 
 ## A scrape scaffolds the agent docs
 
-`Engine::scrape` writes the central `agents/AGENTS.md` once per run, then links
-each subject's course folder after scraping it (`app/src-tauri/src/agents/mod.rs`),
+`Engine::scrape` writes the workspace's `AGENTS.md` (`.oculus/agents/`) once
+per run, then links each scraped subject's memories into the workspace's
+store (`link_course` in `app/src-tauri/src/agents/links.rs`),
 so a subject enrolled mid-semester is usable by a coding agent from its first
 sync. The central copy is written first because the links are relative. A
 subject with no folder is skipped, and a failure is a warning, never a failed
@@ -330,7 +331,9 @@ intact and LibreOffice headless writes `deck.pptx.pdf` beside them
 (`office_to_pdf`). The derived PDF never gets a `files` row; the original is
 the library row, and `library::paths::doc_pdf_rel` resolves it for every consumer. The
 student's own uploads go through the same conversion
-(`app/src-tauri/src/library/files/`).
+(`app/src-tauri/src/library/files/`), and a file that arrives with no PDF is
+converted by its parse or when it is opened
+([parsing.md](./parsing.md#an-office-file-without-its-pdf-is-converted-first)).
 
 Spreadsheets (`.xlsx/.xlsm/.xls/.ods/.csv`) are kept intact too, but become text,
 not a PDF: `marks.xlsx.md` beside them, written as they download
@@ -457,9 +460,8 @@ leaves the last whole lesson.
   `null`; `ed_challenge_id` comes from the slide itself and the workspace is
   still fetched.
 - A slide's assets share its stem: a PDF slide's `<NN>-<slide-slug>.pdf`, a
-  challenge's files under `<NN>-<slide-slug>/`. Links are relative to the
-  linking file's folder and percent-encoded, a slide file's led by `./`,
-  which is the form the viewer resolves.
+  challenge's files under `<NN>-<slide-slug>/`. The index's links are
+  relative to its folder and percent-encoded.
 - Every request is a read without `?view=1`, which would mark the slide seen,
   except a challenge's workspace (`app/src-tauri/src/sources/ed/live.rs`):
   1. `POST /challenges/<ch>/connect` attaches the student's own workspace
@@ -480,8 +482,9 @@ leaves the last whole lesson.
   Ed's own workspace-relative path (no renaming, unlike other library files),
   through one guard (`workspace::resolve`: no empty, absolute, `.`/`..`,
   hidden, `\`, `:` or NUL component, and nothing a symlink takes outside the
-  folder); a path it refuses is skipped with a log line. Text files up to
-  20 KB are also shown inline as fenced code.
+  folder); a path it refuses is skipped with a log line. The slide's `.md`
+  is the brief alone: the lesson view lists the folder's files itself
+  ([viewers.md](./viewers.md)).
 - The slide's folder is a read-only mirror of the student's workspace on Ed
   (`app/src-tauri/src/sync/phases/ed_workspace.rs`), fetched every sync since
   Ed gives a workspace no version. Once the zip has downloaded and unpacked,
@@ -493,6 +496,23 @@ leaves the last whole lesson.
   A failed connect, socket, download or unpack is a `warning` and leaves the
   folder untouched. An empty zip empties the folder, with an `info` line.
   Local edits are never uploaded: the next sync replaces them.
+- One challenge's mirror is also fetched on its own, from the slide's Resync
+  (`ed_resync_workspace` in `app/src-tauri/src/sync/scrape/workspace.rs`,
+  `Engine::resync_workspace`). It takes the slide's `.md` path, gives back
+  the stem the sync mirrored under (only a slide two levels inside the
+  subject's lessons folder; anything else is refused before a request),
+  resolves the Ed course as the Ed phase does (`Ed::resolve_course`, which
+  renews the token or mints one through Canvas), then runs the same fetch
+  and mirror. It holds the sync's claim, so it is refused with "A sync is
+  already running" while a sync or another Resync runs, and a sync started
+  meanwhile is refused the same way. Each file is the same `scrape-file`
+  event, and only that: log lines go to the app log, and no progress,
+  `scrape-log` or `scrape-complete` is sent. The command answers the counts
+  (`Mirrored`: added, updated, unchanged, removed) or the fetch's error.
+  `resyncWorkspace` (`app/src/lib/ed/workspace.ts`) resolves with them as
+  soon as Rust answers; once the listener has written every row under the
+  folder (`FILE_SCRAPED_EVENT` carries the path, ten seconds at most) it
+  raises `WORKSPACE_RESYNCED_EVENT`, on which `useSubjectFiles` reloads.
 - Each deleted file is also a `scrape-file` event with action `removed`, the
   only phase that sends one, and its `files` row goes with it: the app's
   listener (`app/src/hooks/backend/useScrapeEvents.ts`) looks the row up by

@@ -7,10 +7,14 @@ import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 export interface BreadcrumbItem {
   label: string;
   href?: string;
-  icon: ReactElement;
+  /** Absent on a crumb whose icon would repeat one before it. */
+  icon?: ReactElement;
 }
 
-/** The current page keeps the available width; parents fold into the popover. */
+/**
+ * The current page keeps the available width; parents fold into the popover.
+ * Sized as `PaneTrail`: small parents, the page itself at the title's size.
+ */
 export function Breadcrumb({ items }: { items: BreadcrumbItem[] }) {
   const nav = useRef<HTMLElement>(null);
   const measurement = useRef<HTMLDivElement>(null);
@@ -31,10 +35,10 @@ export function Breadcrumb({ items }: { items: BreadcrumbItem[] }) {
   }, [items]);
 
   return (
-    <nav ref={nav} aria-label="Breadcrumb" className="relative flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-[13px] text-muted-foreground">
+    <nav ref={nav} aria-label="Breadcrumb" className="relative flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden text-[11px] text-muted-foreground">
       <BreadcrumbItems items={items} visible={compact ? 1 : 2} />
       {/* Measure the full trail independently of which parents are folded. */}
-      <div ref={measurement} aria-hidden inert className="pointer-events-none invisible absolute top-0 left-0 flex w-max items-center gap-1.5 whitespace-nowrap">
+      <div ref={measurement} aria-hidden inert className="pointer-events-none invisible absolute top-0 left-0 flex w-max items-center gap-2.5 whitespace-nowrap">
         <BreadcrumbItems items={items} />
       </div>
     </nav>
@@ -74,7 +78,7 @@ function Crumb({ item, current = false, onNavigate }: {
       {content}
     </button>
   ) : <span title={item.label} aria-current={current ? "page" : undefined}
-      className={`${style} ${current ? "font-medium text-foreground" : ""}`}>{content}</span>;
+      className={`${style} ${current ? "text-[13px] font-semibold text-foreground" : ""}`}>{content}</span>;
 }
 
 export function BreadcrumbOverflow({ items }: { items: BreadcrumbItem[] }) {
@@ -88,9 +92,10 @@ export function BreadcrumbOverflow({ items }: { items: BreadcrumbItem[] }) {
           <DotsThree size={17} weight="bold" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-1">
+      <PopoverContent align="start" className="w-auto max-w-72 min-w-36 p-1">
         <div ref={ref} className="max-h-64 overflow-y-auto" aria-label="Parent pages">
-          {items.map((item, i) => <div key={`${item.href ?? item.label}-${i}`} className="rounded-md px-2 py-2 text-xs text-muted-foreground hover:bg-accent [&>button]:w-full">
+          {/* Nearest parent first, the root last: the list reads back from the trail. */}
+          {[...items].reverse().map((item, i) => <div key={`${item.href ?? item.label}-${i}`} className="rounded-md px-2 py-2 text-xs text-muted-foreground hover:bg-accent [&>button]:w-full">
             <Crumb item={item} onNavigate={() => setOpen(false)} />
           </div>)}
         </div>

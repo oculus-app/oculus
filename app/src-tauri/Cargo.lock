@@ -121,41 +121,26 @@ dependencies = [
  "base64 0.22.1",
  "block2",
  "bytes",
- "calamine",
  "chrono",
  "clap",
  "dirs",
  "dispatch2",
- "dunce",
- "ego-tree",
  "futures-util",
- "half",
- "hayro",
- "hound",
  "http-body-util",
  "hyper",
  "hyper-util",
- "if-addrs",
- "if-watch",
- "image",
- "imagesize",
- "junction",
- "keyring",
  "libc",
- "lopdf",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-web-kit",
+ "oculus-core",
+ "oculus-harness",
  "oculus-keyd-core",
  "oculus-studio-core",
- "ort",
- "oxc",
  "regex",
  "ring",
  "rpassword",
- "rubato",
- "rustls",
  "scraper",
  "serde",
  "serde_json",
@@ -167,15 +152,12 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "tauri-plugin-sql",
- "tiny_http",
  "tokio",
  "tokio-tungstenite",
  "tokio-util",
  "tungstenite",
- "unicode-normalization",
  "ureq 2.12.1",
  "url",
- "webpki-roots 0.26.11",
  "webview2-com",
  "windows-core 0.61.2",
  "windows-sys 0.61.2",
@@ -2969,6 +2951,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "jiff"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ed5d126d72eb017f10b302e73bdeca446bea405ee449af4d9e7866d6b082d83e"
+dependencies = [
+ "jiff-core",
+ "jiff-static",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "jiff-core"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6b46a105a9874634dd96231021526bf24ca04955a5998c59a9c7666e634b7b8"
+dependencies = [
+ "log",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0127e9bde3c6130d6169e7d8d68676e4be69c4bf7573c308b6f960a5089c428"
+dependencies = [
+ "jiff-core",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.3",
+]
+
+[[package]]
 name = "jni"
 version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3889,6 +3907,89 @@ dependencies = [
  "objc2-foundation",
  "objc2-javascript-core",
  "objc2-security",
+]
+
+[[package]]
+name = "oculus-core"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "calamine",
+ "chrono",
+ "dirs",
+ "dunce",
+ "ego-tree",
+ "futures-util",
+ "glob",
+ "half",
+ "hayro",
+ "hound",
+ "if-addrs",
+ "if-watch",
+ "image",
+ "imagesize",
+ "junction",
+ "keyring",
+ "libc",
+ "lopdf",
+ "objc2",
+ "objc2-foundation",
+ "oculus-keyd-core",
+ "oculus-studio-core",
+ "ort",
+ "oxc",
+ "regex",
+ "ring",
+ "rubato",
+ "rustls",
+ "scraper",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "tauri",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-sql",
+ "tiny_http",
+ "tokio",
+ "trash",
+ "tungstenite",
+ "unicode-normalization",
+ "ureq 2.12.1",
+ "url",
+ "webpki-roots 0.26.11",
+ "windows-sys 0.61.2",
+ "zip 2.4.2",
+]
+
+[[package]]
+name = "oculus-harness"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "dirs",
+ "libc",
+ "oculus-core",
+ "oculus-keyd-core",
+ "oculus-studio-core",
+ "oxc",
+ "regex",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "shlex",
+ "sqlx",
+ "tauri",
+ "tauri-plugin-opener",
+ "tiny_http",
+ "tokio",
+ "ureq 2.12.1",
+ "url",
 ]
 
 [[package]]
@@ -7336,6 +7437,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "trash"
+version = "5.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7363f9516b65bd2e855f4e6c3338b1a98efc2773c25349c958908897e1170ded"
+dependencies = [
+ "jiff",
+ "libc",
+ "log",
+ "objc2",
+ "objc2-foundation",
+ "once_cell",
+ "percent-encoding",
+ "scopeguard",
+ "urlencoding",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+]
+
+[[package]]
 name = "tray-icon"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7567,6 +7687,12 @@ dependencies = [
  "serde",
  "serde_derive",
 ]
+
+[[package]]
+name = "urlencoding"
+version = "2.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
 
 [[package]]
 name = "urlpattern"

@@ -1,18 +1,19 @@
 # Studio reference
 
-The authoring rules for a video folder; `SKILL.md` has the roles, the
-workflow and the folder's layout, and `build.md` a scene helper's steps.
-`studio.d.ts` types every global named here. Every command takes the
+The authoring rules for a video folder; `SKILL.md` has the workflow, the
+script and picture rules and the folder's layout. `studio.d.ts` types
+every global named here. Every command takes the
 video's slug as `DIR`; `oculus studio <command> --help` has the full flags.
 
 ## Contents
 
 - video.json: its keys, a scene's keys, how long a scene lasts
-- script.md: sections, pauses, the spoken-form table, acronyms and fusions
-- Components: the file's three exports, prop builders, flat props
+- script.md: sections, pauses, breaths, readings, the spoken-form table,
+  acronyms and fusions
+- Components: the file's three exports, prop types, flat props
 - Elements: element props, layout, the style keys
 - The theme: token names and type sizes, making a new theme
-- Motion: Enter and Exit, Sequence, Stagger, Camera, Arrow, the helpers
+- Motion: Enter and Exit, Sequence, Stagger, Camera, Arrow, the functions
 - Maths: `Math`, backslashes, `\k` groups and keys, theme colours, size,
   errors
 - Moving maths: `Write`, `Steps`, the overlays; five recipes (a derivation
@@ -24,15 +25,16 @@ video's slug as `DIR`; `oculus studio <command> --help` has the full flags.
 - Lint: each kind and what to do, the literal rules exactly
 - Looking: frame, strip and gallery
 - Narrate
-- Pronunciation: guessed words, `oculus studio g2p`, suggesting a reading with `oculus studio pronounce`
-- Render
+- Pronunciation: `oculus studio g2p`, suggesting a reading, respellings
+- Render: the draft
 - Slides: a real crop of a lecture PDF page, `blocks`, `slide`, `Slide`
-- Libraries: how a name resolves, promoting, the starter components
+- Libraries: how a name resolves, promoting, the starter primitives
 
 ## video.json
 
 ```json
 {
+  "title": "Gradient descent",
   "size": { "width": 1920, "height": 1080 },
   "fps": 30,
   "theme": "default",
@@ -50,6 +52,7 @@ video's slug as `DIR`; `oculus studio <command> --help` has the full flags.
 
 | Key | What it is |
 | --- | --- |
+| `title` | Optional: the video's name in the Videos grid, the chat and `oculus studio list`. `new --title` writes it; `oculus studio title` changes it. Without it the video is called by its first scene's `TitleCard` title, else its slug. |
 | `size` | `{ width, height }` in px. `new` writes 1920x1080 (1080x1920 with `--portrait`). |
 | `fps` | 24, 25, 30, 50 or 60. Default 30. |
 | `theme` | A theme name (`default`, `warm`, or one in a library), or a `.json` path in the folder. `new` writes the subject's default theme (see "Libraries"). |
@@ -57,7 +60,8 @@ video's slug as `DIR`; `oculus studio <command> --help` has the full flags.
 | `scenes` | The scenes in order (below). At least one. |
 | `motion` | Optional: `transition`, `magicMove`, `morphColor`, `motionBlur` for the whole video (see "Transitions"). |
 | `voice` | Optional: `{ model, voice, speed }` over Settings → Studio → Narration for this video. Leave it out unless the student asks for a voice. |
-| `captions` | `true` burns word-highlight captions into the renders and `frame`: the phrase being said on a plate near the bottom edge, the current word highlighted. `new` writes `true`; leave it unless the student asks. Styled by the theme's `captions` tokens. |
+| `captions` | `true` burns word-highlight captions into the renders and `frame`: the phrase being said on a plate near the bottom edge, the current word highlighted. `new` leaves it out (off; the player's CC reads the `.vtt` every narrated render writes); set it only when the student asks. Styled by the theme's `captions` tokens. |
+| `long` | `true` when the student asked for a long video: lint's `long_video` does not apply. Otherwise a bigger idea is a series (`SKILL.md`). |
 
 A scene:
 
@@ -95,7 +99,8 @@ A typical step size is zero point zero one.
   each id appears once, and no section is empty: any of these stops every
   command from loading the video, naming the line.
 - `*`, `_` and backticks are dropped; whitespace is collapsed. Everything
-  else is read aloud, except pauses.
+  else is read aloud, except pauses, breaths and the reading in a
+  `[word](reading)`.
 
 **Pauses.** `[pause]` holds the picture in silence for the theme's pause
 (1 s); `[pause 1.5]` for that many seconds, at most 5. The voice does not
@@ -113,6 +118,89 @@ Place one where an idea lands: after a result is shown, a definition is
 complete, a rewrite finishes, and at the end of the scene's argument. Not
 after every sentence: two to four a scene. Changing a pause re-narrates
 its scene. Anything else in brackets starting `pause` is a `script` error.
+
+**Breaths.** The voice runs most commas together: left alone it pauses at
+about one in six. `[breath 0.25]` makes the silence after the word before
+it at least 0.25 s; a bare `[breath]` is 0.3 s, and the most is 1 s. It
+only adds: where the voice already paused that long, nothing changes. The
+picture does not wait on a breath, `pause()` does not count it, and
+`word()` times already include it. Write one after the word, punctuation
+kept:
+
+```markdown
+## clock
+
+Start at six, [breath 0.25] and count on seven. [breath 0.5] Seven,
+[breath 0.2] eight, [breath 0.2] nine, [breath 0.2] ten, [breath 0.2]
+eleven, [breath 0.25] wrap round through zero, [breath 0.25] and land on
+one. [breath 0.65] So on this clock, [breath 0.25] six plus seven
+[breath 0.15] is one. [pause]
+```
+
+Mark every place a person reading it aloud would breathe, about one mark
+every four to six words:
+
+| Where | Seconds |
+| --- | --- |
+| A comma between two clauses, or after "First," "However," "So on this clock," | 0.2 to 0.35 |
+| Each comma of a list being counted or read out ("one, two, three") | 0.12 to 0.2 |
+| A comma that is not a pause ("Yes, it does", "f of x, y") | none |
+| Either side of an aside ("the rule, which we call delta, takes") | 0.15 to 0.2 |
+| A colon, a semicolon or a dash | 0.4 |
+| The end of a sentence that the next one carries on from | 0.45 to 0.6 |
+| The end of a sentence before a turn, a new step or the answer | 0.7 to 0.8 |
+| No punctuation, before the word the sentence was building to ("and you get [breath 0.3] exactly one") | 0.25 to 0.35 |
+| No punctuation, between a long subject and its verb, or at each clause of a long sentence with no commas | 0.15 to 0.3 |
+
+Where an idea lands, the breath gives way to a `[pause]`: write one or the
+other at a place, not both. Changing a breath re-narrates its scene.
+Anything else in brackets starting `breath` is a `script` error.
+
+**Readings.** `[word](reading)` tells the voice how to say that one word.
+The word stays as written everywhere it is shown or matched: captions,
+subtitles and `word("records")` never see the reading. Wrap the whole
+word and leave its punctuation outside: `"[use](noun)."`, not
+`[use.](noun)` or `[in use](noun)`.
+
+```markdown
+## log
+
+The table [records](verb) each change, and a record [lives](verb) on disk
+while it is in [use](noun). Here [a](letter) equals two.
+```
+
+| Reading | For | Example |
+| --- | --- | --- |
+| `noun`, `verb`, `adjective`, `adverb` | A word spelt one way and said two: say which it is here | `[records](verb)`, `[use](noun)`, `[separate](adjective)`, `[live](adjective)` |
+| `letter`, `article` | `a`: the letter's name, or the article | `[a](letter) plus b`, `[A](article) good state` |
+| A respelling in real words, `-` between them, the stressed one in capitals | A word said another way in this one place | `[read](RED)`, `[lead](LED)`, `[wind](WINED)` |
+| `/phonemes/` | The same, exactly; copy symbols from what `g2p` prints | `[live](/lˈIv/)` |
+
+Mark these as you write, without waiting for a note:
+
+- **A word that is a noun or adjective one way and a verb the other**:
+  record, use, live, lives, separate, estimate, approximate, duplicate,
+  alternate, coordinate, present, object, subject, project, content,
+  contrast, conduct, produce, increase, decrease, insert, transform,
+  close, minute, perfect. The noun or adjective usually stresses the
+  first syllable or ends softer (a REcord, in use with an s, a separate
+  case); the verb the second or harder (to reCORD, to use with a z, to
+  separATE).
+- **`read` in the past** is `[read](RED)`; **`lead`** the metal is
+  `[lead](LED)`.
+- **A variable or label named a**: `[a](letter)`. Unmarked, a lower-case
+  `a` before a word is the article, and a capital `A` is the article at
+  the start of a sentence and the letter anywhere else; mark the ones
+  that are the other way.
+
+A part of speech works only on a word the dictionary reads more than one
+way; on any other word, and for a reading its word cannot take, narrate
+and lint fail naming the mark. Try one with `oculus studio g2p "The table
+[records](verb) it"`. A respelling or phonemes in a mark is for one
+place: a name or term that is always said one way goes to the student as
+a suggestion ("Pronunciation"), not into marks. Changing a reading
+re-narrates its scene. With a TTS server instead of Kokoro, readings are
+not sent: the server says each word its own way.
 
 **Spoken form.** Write what the voice should say. Lint flags each of these
 with what to write instead:
@@ -191,21 +279,21 @@ export default ({ count, cols, cues }, { theme }) => {
   the scene, `duration` its length, `size` the frame's `{ width, height }`.
 - The root element fills the frame unless it sets its own size; give it
   `flexGrow: 1` and the scene's background `fill`.
-- A helper component in the same file is called the same way, `(props,
+- A second component in the same file is called the same way, `(props,
   ctx)`; a `Sequence` or `Stagger` above it shifts its `ctx.t`.
 - A component is a pure function of its props and `t`. There is no `Date`,
   no `import` and no I/O; `Math.random` is seeded per scene, and anything at
   module level starts fresh on every frame. Derive everything from `t`.
 - `console.log` output is printed by `oculus studio frame`.
 
-**Prop builders:** `str()`, `num()`, `bool()`, `list(x)`, `oneOf([...])`,
+**Prop types:** `str()`, `num()`, `bool()`, `list(x)`, `oneOf([...])`,
 `latex()` (a string of LaTeX source, for a `<Math tex>`),
 and `token(section)`, which takes a token's *name* and hands the component
 its value:
 `token("color").default("accent")` set to `"positive"` in a scene's props
 gives `theme.color.positive`. Each takes `.default(v)` or `.optional()`.
 
-Props are flat: there is no object builder, so a prop is never an object
+Props are flat: there is no object type, so a prop is never an object
 and `list(x)` holds what `x` does (strings, numbers, booleans, `oneOf`
 values, tokens or lists). Describe a list of records as parallel lists:
 `labels: list(str())`, `values: list(num())`, `tones:
@@ -263,8 +351,14 @@ Colours are `#rgb`, `#rrggbb` or `#rrggbbaa`, always read from the theme.
 - `type`: `display`, `h1`, `h2`, `h3`, `body`, `label`, `caption`, `code`,
   each a style fragment to spread: `{ ...type.h1, color: color.text }`.
   Sizes in the bundled themes, in px on the 1920x1080 frame: `display` 104,
-  `h1` 72, `h2` 52, `h3` 38, `body` 32, `label` 24, `caption` 22, `code`
-  28 (monospace).
+  `h1` 72, `h2` 60, `h3` 52, `body` 44, `label` 40, `caption` 40, `code`
+  40 (monospace). 40 is the floor: lint's `small_text` fails any Text or
+  Math under 1/27 of the frame's shorter side (40 px at 1080p), since the
+  chat player is about 600 px wide. Use these tokens rather than writing a
+  size, and never shrink one below them. The starters keep their own
+  labels at or above it (`Bars` hides value labels that would be smaller);
+  a `Code` panel too wide for the frame still shrinks, and fails: show
+  fewer or shorter lines.
 - `space`: `xxs` 4, `xs` 8, `s` 16, `m` 24, `l` 40, `xl` 64, `xxl` 112.
 - `radius`: `s` 8, `m` 16, `l` 28, `xl` 44, `pill` 999.
 - `font`: `heading` (Manrope), `body` (Inter), `mono` (JetBrains Mono). No
@@ -304,7 +398,7 @@ Everything moves as a function of `t`.
   from nothing over the first head length of shaft and settles on the last
   point at `progress` 1. With `from` and `to` instead of `points` it is an
   overlay that points at a term ("Moving maths").
-- Helpers: `interpolate(t, [0, 1], [0, 200], { easing })` (easing must be
+- Functions: `interpolate(t, [0, 1], [0, 200], { easing })` (easing must be
   a function here), `spring(t, { stiffness, damping, mass })`, `mix(c1, c2,
   p)` for colours, `clamp`, `lerp`, `linear`, `easeOutCubic`,
   `easeInOutCubic`, `cubicBezier(...theme.motion.easing.enter)`, `series`
@@ -421,8 +515,8 @@ itself in place, and shrinks aside when done. These do it:
 Each is a whole component, checked with `strip` on its fixed times. Its
 `narrated` prop is `true` in `video.json` (cues on `word()`) and `false`
 without narration (fixed times). The comment is the narration it is cued
-to. Start a scene from the closest one and change the maths, not the
-mechanism.
+to. They show the mechanisms (`Write`, `Steps`, the overlays, keys), not
+layouts to copy: the picture around them is your scene's own.
 
 **1. A derivation rewritten in place**, written on first: 15 = 2⁴ − 1 →
 (2²)² − 1 → (2² − 1)(2² + 1) → 3 × 5.
@@ -797,27 +891,45 @@ Each issue has a level:
 - `error`: lint exits 1. Fix every one; "lint until no errors" is the bar.
 - `warning`: how the scene looks over time (below). Lint still passes; fix
   it, or know why the scene wants it.
-- `note`: a word the aligner was unsure of, or a word Kokoro guessed (check
-  each as "Pronunciation" says), or a component that reads `font.mono` or
+- `note`: a word the aligner was unsure of, a word Kokoro guessed (check
+  each as "Pronunciation" says), an unmarked word with two readings
+  (`check reading`: mark it in script.md if the wrong one was picked), or
+  a component that reads `font.mono` or
   `type.code` without `Code` at the start or end of its name ("monospace
   outside code": use the body face, and `tabular-nums` for numbers).
 
-Text output prints errors one a line in full; several warnings or notes of
-one kind in a scene share a line with a count and the first three.
-`--json` prints every issue in full as `{ level, scene, id, component,
+Text output prints errors first, then warnings, then notes, one problem a
+line (where, what, the fix), cut to 120 characters with long quotes cut
+first; a fix that repeats prints on its first line only, and several notes
+of one kind in a scene share a line with a count and the first three. At
+most 15 lines print, then one line counting what was left out (`… and 4
+errors, 7 warnings not shown`); fix those first, then lint again, or run
+`--all` for every problem in full. `--json` prints every issue in full as `{ level, scene, id, component,
 example, kind, message, loc }` (`[]` when there is nothing), and each
 guessed word as `{ level: "note", scene, id, line, kind: "guessed",
 message, word, phonemes, guessed, review }`, `review` being `null` or the
-word's suggestion, `{ status: "pending" | "wrong", reading, note }`. Read
+word's suggestion, `{ status: "pending" | "wrong", reading, note }`. A
+word with two readings is the same with `kind: "reading"` and `others`,
+its other readings as `[{ mark, phonemes }]`. Read
 `message`: it says what is wrong and what is valid.
+
+These errors are what makes a video read as slides. Each names the time
+span and the words said in it:
+
+| `kind` | What it means | What to do |
+| --- | --- | --- |
+| `small_text` | A Text or Math is set under 1/27 of the frame's shorter side (40 px at 1080p) for over a second, transforms included; the chat player is about 600 px wide, where 40 px reads as 12 px | Use a `type` token (every one is 40 px or more) instead of a written size, or drop it and say it: a label the narration says need not be written. |
+| `sparse` | For over 3 s, everything shown fits in a box under 60% of the frame's width or 50% of its height (a stroke or label counts by its box, not its ink); a `TitleCard` is exempt | Draw the main element larger and centred, or put what it is about beside it; one big picture, not a small one in an empty frame. |
+| `scene_title` | A Text centred in the top 15% of the frame stays for over 80% of the scene, outside a `TitleCard` | Cut it. Say the idea in the narration, and let the picture's own labels name what it shows. |
+| `long_scene` | The scene's narration runs over 30 s | Split it into scenes of one beat each, or cut what the picture already says. |
+| `long_video` | Over 4 narrated scenes, or over 150 s, and `video.json` has no `"long": true` | One video answers one question in 60-120 s: cut to that, or leave the rest for a later part. Set `"long": true` only when the student asked for a long video. |
 
 Warnings name the time span and the words said in it:
 
 | `kind` | What it means | What to do |
 | --- | --- | --- |
 | `off_frame` | A node sits more than 4 px past the frame's edge (not while sliding in or out, not under a `Camera` zoom) | Move or shrink it inside the frame. |
-| `still` | Narration plays over more than 2.5 s where nothing on screen changes (not counting `[pause]` silences), or nothing is on screen by 0.5 s | Cue something to those words: a highlight, a rewrite, the next element. |
-| `half_frame` | For more than 3 s, everything sits in one half of the frame | Spread the picture, or put the next element in the empty half. |
+| `still` | Narration plays over more than 8 s where nothing on screen changes (not counting `[pause]` silences), or nothing is on screen by 0.5 s | A hold of a few seconds is fine while the words explain what is shown; past 8 s, cue the next change to its words. Never add a pop-in only to break a hold. |
 | `fragment` | At the end, a Math shows only one or two of its pieces (a stray `= .` from a rewrite), or a tiny mark sits alone | Hide the whole Math, or finish the rewrite; remove the mark. |
 
 | `kind` | What it means | What to do |
@@ -828,6 +940,9 @@ Warnings name the time span and the words said in it:
 | `script` | A section no scene's `id` matches | Rename the heading or the scene id. |
 | `script` | Text not in spoken form, with `say … as …` | Write the words it suggests. |
 | `script` | `[pause x]` is not a pause, or longer than 5 seconds | Write `[pause]` or `[pause <seconds>]`. |
+| `script` | `[breath x]` is not a breath, or longer than 1 second | Write `[breath]` or `[breath <seconds>]`; a longer silence is a `[pause]`. |
+| `script` | `[in use](noun)` is not a reading, marks part of a word, or has no closing `)` | Wrap one whole word, punctuation outside, with a part of speech, a respelling or `/phonemes/`. |
+| `script` | Kokoro: a reading its word cannot take (`"table" has one reading`, a respelling part not in the dictionary, a phoneme Kokoro lacks) | Use a reading from the table in "script.md"; `g2p` shows a word's readings. |
 | `component` | A colour, font or spacing literal (`colour #5e6ad2 is a literal; use theme.color.accent`) | Use the token it names. |
 | `component` (note) | "theme.font.mono is used outside a Code component" | Mono is for code; use `theme.font.body` and `fontVariantNumeric: "tabular-nums"`. |
 | `component` | The component threw, or a key is on two nodes | Fix the TSX at `loc`. A bad `word()` phrase names the closest one said. |
@@ -843,38 +958,14 @@ Warnings name the time span and the words said in it:
 | `lint` | A `lexicon.json` entry names a phoneme Kokoro lacks, or a respelling part the dictionary lacks | Tell the student which file and entry; never edit a lexicon yourself. |
 | `script` | Kokoro: a word with no phonemes, a `$`, or a sentence too long to say in one go | Reword: spell it out, or split the sentence or add a comma. |
 
-**The literal rules, exactly.** Lint reads each component's source:
-
-- A colour is a `#` hex string, or `rgb(`, `hsl(`, `oklch(` and the other
-  functional notations, in any string. A whole string that is a CSS colour
-  name is a colour only where a colour goes: the value of a `color`,
-  `fill`, `stroke`, `background` or `stops` key or of any key ending in
-  `Color` (an object key or a JSX attribute, including arrays, calls and
-  ternaries inside it), or of a key named after a `token("color")` prop
-  unless the theme has a colour by that name. Elsewhere it is a word on
-  screen (`label: "purple"`) and passes. `token(...)` and a `.default(...)`
-  on it take a token's name, not a literal.
-- A font is a bundled family's name as a string, or any string after
-  `fontFamily:`; the message names `theme.font.heading`, `.body` or `.mono`.
-- A number is checked only inside a `style={{ … }}` (or `style: { … }`)
-  object, as the value of a length key: `width`, `height`, `minWidth`,
-  `minHeight`, `maxWidth`, `maxHeight`, `gap`, `padding`, `margin`,
-  `left`, `top`, `right`, `bottom`, `radius`, `blur`, `translateX`,
-  `translateY`, `fontSize` or `letterSpacing`. It counts when it is the
-  value itself, a branch of it (an array element, as both numbers in
-  `padding: [0, 16]`; a ternary's arm, `gap: big ? 24 : 16`; a side of
-  `||`, `??` or `&&`) or a term added or subtracted (the `4` in `space.s
-  + 4`). It is an error only when it equals a theme `space` or `radius`
-  value (4, 8, 16, 24, 28, 40, 44, 64, 112, 999 in the bundled themes;
-  space is named first). A unitless key (`opacity`, `scale`, `rotate`,
-  `flexGrow`, `flexShrink`, `fontWeight`, `lineHeight`,
-  `transformOrigin`, `clipInset`) is never checked, so the `4` in
-  `opacity: clamp(pop * 4, 0, 1)` passes. So does a factor (`width: 24 *
-  s`), a side of a comparison, a call's argument (`Math.max(8, w)`), a
-  number inside a nested object (`shadow`, `border`, a gradient `fill`,
-  `reveal`), a negative number, a number outside `style` (a `const`,
-  `Arrow` points, a `stroke` prop), and every other value, such as 56 or
-  18.
+**Literals.** Lint reads each component's source for a colour (a `#`
+hex or `rgb(`-style string anywhere; a CSS colour name only where a colour
+goes, such as a `color`, `fill` or `stroke` value), a font family name, and
+a number equal to a theme `space` or `radius` value (4, 8, 16, 24, 28, 40,
+44, 64, 112, 999) as a length inside `style` (`width`, `gap`, `padding`,
+`left`, `fontSize`, …). Each error names the token to use. A unitless key
+(`opacity`, `scale`, `flexGrow`), a factor (`24 * s`), a call's argument and
+a number outside `style` pass.
 
 A broken `video.json` or `script.md` is not an issue but a failure: the
 command prints the file, the line and the reason, and nothing else runs.
@@ -900,29 +991,48 @@ Each command prints the PNG's absolute path.
   have settled. `--t S` picks another moment inside that length.
 
 `oculus studio brief <slug> --scene <id|N>` prints one scene's whole input:
-its index, component and props; what the scenes either side carry in and
-hand on, and whether their components exist yet; its storyboard entry; the
-notes it names; its words at the times `word()` returns, each pause as
-`4.10 [pause 1.0 s]` after its word at the time `pause()` returns; and its exact
-`lint`, `beats`, `strip`, `frame` and `gallery` calls. Read it instead of
-`storyboard.md` or the manifest.
-
-`oculus studio beats <slug> --scene <id|N>` prints what changes on screen,
-as text, with the words said then:
+its index, component and props; the scenes either side and whether their
+components exist yet; its narration, one line per sentence from the
+sentence's start, with the time `word()` returns after each word but a
+function word and the time `pause()` returns after each pause:
 
 ```
-  0.20  appear   d0-d15  (centre (960,540))  "Fifteen is …"
+3.95 The states(4.08) are names(4.64) for configurations(5.21).
+10.89 Each transition(11.11) row(11.77) lists(12.04) the destination(12.49) for every(13.45) command(13.73). [pause 1.0 s](14.47)
+```
+
+and its exact `lint`, `beats`, `strip`, `frame` and `gallery` calls. It
+leaves out the script text you wrote; `--json` has it. Read it instead of
+the manifest.
+
+`oculus studio beats <slug> --scene <id|N>` prints what changes on screen,
+as text, with the words said then: a summary of at most 20 lines, one per
+moment (the beats that start together; when there are more, the closest
+merge into a span), each event with the keys it moves (`+3` for the ones
+cut), and a lone beat with where it lands:
+
+```
+scene 5 `code` (ToyDfaCode), 37.60 s, 190 beats in 20 lines; scene seconds
+  0.20  appear d0-d15, eq  "Fifteen is …"
   5.10  vanish   d15  "… loses a corner"
-  6.20  move     d12-d14  → (1180,420)…(1180,660) over 0.8 s  "… stands up"
+  6.20-6.80  move d12-d14, eq; recolour d0 +2  "… stands up"
   7.10  pause    1.0 s  "… stands up."
+--key K prints every beat of one key; --json every beat
+```
+
+`--key <key>` prints every beat of one key and the keys under it (`toy`
+takes `toy/left`), each with its detail:
+
+```
+  6.20  move     d12-d14  → (1180,420)…(1180,660) over 0.8 s  "… stands up"
   7.40  move+resize+rewrite eq  (1248,349) → (1346,349); 390x66 → 577x65; +lap +plus -add over 0.8 s  "… one whole lap …"
 ```
 
-Each line is a key (or a Math under its key, or `Box:12` for nodes with no
+Each beat is a key (or a Math under its key, or `Box:12` for nodes with no
 key, by TSX line): `appear`, `vanish`, `move`, `resize`, `recolour`,
 `rewrite`, and `pause` for each `[pause]` (its length and the words before
-it). Check the beat table against it before you look at a strip, and
-spend strips on how it looks.
+it). Check the beat table against the summary, then `--key` the keys you
+changed, before you look at a strip, and spend strips on how it looks.
 
 `frame` and `strip` stop when any narrated scene's narration is stale, even
 with `--scene` on another scene; lint lists it. A missing component in
@@ -936,29 +1046,35 @@ server set in Settings → Studio → Narration, times its words, and writes
 does one scene (an id, unlike `strip --scene`, which takes an index);
 `--force` makes it again. A failure keeps the scenes before it and names
 the failed one: `no TTS server`, `no TTS model` and `no TTS voice` mean
-Settings → Studio → Narration is unset (`SKILL.md` step 5 says what to do).
+Settings → Studio → Narration is unset (`SKILL.md`, "Narration and
+pronunciation", says what to do).
 
 The engine is Kokoro, run inside the app, or a TTS server; Settings →
 Voice or the video's `voice` block (`"engine": "kokoro"`) picks it. With
 Kokoro, narrate ends with a `note:` per guessed word, with the state of any
-suggestion for it (`--json`: each note's `review`).
+suggestion for it (`--json`: each note's `review`), and a `note:` per
+unmarked word with two readings, naming the reading picked and the mark
+for the other (`--json`: each note's `others`).
 
 ## Pronunciation
 
-Kokoro reads each word from the lexicon, then its dictionary, then a
+Kokoro reads each word from a reading marked on it in the script
+("script.md", "Readings"), then the lexicon, then its dictionary, then a
 guesser. A guessed word is worth checking. The student decides how a word
 is said; you suggest, and never edit a `lexicon.json`.
 
 - `oculus studio g2p "<text>" --video <slug>` prints each word, its
-  phonemes and who read it: `lexicon`, `dict`, `rule` (a word like "read"
-  or "lead" read by its neighbours) or `guess`. It does not synthesise.
+  phonemes and who read it: `marked`, `lexicon`, `dict`, `rule` (a word
+  like "read" or "lead" read by its neighbours) or `guess`, and beside a
+  word with two readings the mark for the other (`or [records](verb)
+  /ɹəkˈɔɹdz/`). The text may hold readings. It does not synthesise.
 - `oculus studio pronounce suggest <slug> <word> <reading>` puts a reading
   up for review, for a word the video's narration says (any case;
   `Word's` counts as `Word`). It checks the reading, prints the phonemes
   it gives, and records how Kokoro reads the word now and the sentence it
   is in; a new suggestion for the same word replaces the last. `--json`
   gives the stored item plus `phonemes`.
-- In Settings → Studio → Pronunciation the student hears the sentence read both ways and
+- In Studio → Pronunciation the student hears the sentence read both ways and
   picks one: the suggestion is correct (it goes into the lexicon), the
   guess is fine (the guess goes into the lexicon, so it is no longer
   flagged), or the suggestion is wrong, with a note on how the word is
@@ -987,12 +1103,18 @@ is said; you suggest, and never edit a `lexicon.json`.
 ## Render
 
 `oculus studio render <slug>` writes `renders/draft.mp4`: 540 px and
-fast. `--final` writes `renders/final.mp4` at full size, with motion blur
-(by the default `motionBlur`, only drafts are sharp). `--preset small`
-(720 px) is for when the student asks for a file to share. A narrated
-video's mp4 gets its captions beside it as a `.vtt`. Each scene is cached, so a second render
-redoes only the scenes an edit touched. It never narrates: stale narration
-stops it, naming the scene. Report the path it prints.
+fast, with its captions beside it as a `.vtt` when narrated. Each scene is
+cached, so a second render redoes only the scenes an edit touched. It never
+narrates: stale narration stops it, naming the scene. Report the path it
+prints. The draft is your hand-back: the full-size final and the other
+presets are the student's, from Export on the video's page.
+
+When the student asks you for one, `--final` (or `--preset small`) also
+saves it into their Drive: over the file it went to last time, else into
+`Videos` in the video's subject, or `--to <folder>` when they name one.
+The last line is `saved to Drive: <path>` or `replaced in Drive: <path>`;
+tell the student where the video is. `-o` writes a file of yours, not the
+student's export.
 
 ## Slides
 
@@ -1020,7 +1142,7 @@ oculus studio slide <slug> lecture-04.pdf --page 12 --bbox 0.5,0.2,0.95,0.8 --na
   in, other text near it is left out, and the sidecar's `edges` says what
   moved (`--exact` keeps the box as given). **Look at the crop** anyway
   (`frame` the scene); widen or narrow it with `--bbox`.
-- Use `Slide` as the scene (props in `video.json`), or copy the helper into
+- Use `Slide` as the scene (props in `video.json`), or copy its drawing function into
   a component to put the crop beside other elements: `area: [x, y, w, h]`
   places it. Cue `zoomAt` and `highlightAt` with `word()`. Without `page`
   it enters with `enter` (an Enter preset) at `at`.
@@ -1060,31 +1182,29 @@ for a default look; the name must be a theme that library reaches (its own
 `themes/`, the global one, or `default`).
 
 **The starter components** (global library) are drawing primitives, not
-scenes. A component cannot import another, so each file holds its primitive
-as a helper function and a default export that demos it: read it with
-`components show <slug> <Name>`, copy the helper (and the small functions
-beside it) into your scene component, and call it there with times from
-`word()`. Every part is keyed under an `id` prop (default the name in the
-table), so two calls with one id in a `Steps` glide part to part, and an
-overlay can target a part (`bars/b2`) or the whole (`dots`). The default
-export of `Axes`, `Graph`, `Grid`, `Bars` and `Code` sizes itself from
-`ctx.size`, so it fits 1280x720, 1920x1080 and 1080x1920; their helpers take
-explicit `width` and `height` (`Code`: `maxWidth`, `maxHeight`), so pass your
-scene's own when you copy one. Bad input throws an error naming the prop, the
-value and what is allowed.
+scenes: copy one when your picture *is* that primitive (an axis with a
+curve, a graph of nodes, a bar chart), and write your own otherwise. A
+component cannot import another, so each file holds its primitive as a
+function and a default export that demos it: read it with
+`components show <slug> <Name>`, copy that function (and the small ones
+beside it) into your scene component, and call it with times from
+`word()` and your scene's own `width` and `height`. Every part is keyed
+under an `id` prop (default the name below), so two calls with one id in a
+`Steps` glide part to part, and an overlay can target a part (`bars/b2`)
+or the whole. Bad input throws an error naming the prop, the value and
+what is allowed.
 
-| Primitive | Helper props | What it draws |
-| --- | --- | --- |
-| `NumberLine` | `from`, `to`, `step`, `labelEvery`, `width`, `at`, `dur`, `points: [{ value, name, at, moves: [[t, v]], color }]`, `span: { from, to, at, label, color }`, `id` (`nl`) | A line that draws on with its ticks and numbers, points that pop in and glide along it, an interval drawn on as a bar |
-| `Axes` | `formula("sin(x)/x")` makes a function from text; `axes({ x: [lo, hi, step], y, origin, width, height })` maps data to px (lo < hi and step > 0, else it throws); `endLabels(ax, [{ f, label }])` gives each curve's `nudge`; `<Axes ax at dur id>` (`ax`) holds `<Plot ax f from to at dur color label head nudge key>`, `<Dot ax x y at color label guides place key>`, `<Scatter ax xs ys at each color fit fitAt key>`, `<Area ax f g from to at dur color label key>`, `<Riemann ax f from to counts at refineAt color label key>` and `<Tangent ax f x0 x1 h h1 at moveAt dur color label key>` | Two axes drawn on with numbers; curves stroked on (breaking off-range), a dot riding the end, points with dashed guides, a scatter with its least-squares line (clipped to the plot, none under two distinct x, no r² when flat) and r², a shaded area, rectangles refined count by count (a rectangle splits in place), a tangent or shrinking secant with its slope; tick decimals follow the step, and curve names are kept apart. A formula's implicit product binds like `*`: `1/2x` is `(1/2)*x`, so write `1/(2x)`. Flat props: `fns` (formula strings), `tones`, `labels`, `marks`, `px`/`py`, `fit`, `shade`, `rects`, `tangent`, `secant` |
-| `Graph` | `layout(kind, nodes, edges, { width, height, root, columns, xs, ys, pad })` gives node px; `<Graph width height nodes edges weights directed kind root columns xs ys tones at edgesAt visit visitAt visitStart each via trace path walkAt walkEach radius tone pathTone id>` (`graph`) | Nodes and edges on a `circle`, `tree`, `layers` or `manual` layout, directed edges with heads, weights, self-loops, several edges between a pair fanned out as parallel curves; a plain-text label too long for its node is wrapped and set beside it, a TeX label stays inside; `visit` recolours nodes in order and lights the edge each came by, `path` walks a marker along nodes and must follow edges. Keys `graph/n<i>`, `graph/e<a>-<b>`, `graph/here` |
-| `Grid` | `<Grid cells keys lift tones appear rowLabels colLabels brackets cell width height fitRows fitCols enter at each marks pointers id>` (`grid`); `marks: [{ kind: "row"/"col"/"cell"/"block", index, tone, at, off, moves }]`, `pointers: [{ label, side, index, at, tone }]` | A matrix, DP table, board or pixel image of TeX cells: fills, row/column/block marks that slide, pointers along a side (two on one side part to stay readable); with `keys` (unique, one per cell) a cell follows its value, so a Steps between two arrangements slides it, and a swap of exactly two cells arcs them to opposite sides (`lift`, which the demo computes). `cells` rows must all be the same length. The font follows the 80th-percentile entry width, so one long entry shrinks alone. A glide takes 0.9 s and must finish before the scene ends. Keys `grid/c<r>_<c>` (or `grid/k<key>`) |
-| `Bars` | `bars({ labels, series, to, changeAt, orientation, histogram, stacked, sort, unit, width, height, ... })` maps data to px; `<Bars ch id at barsAt each names tones line lineLabel lineAt lineTone highlight highlightAt highlightTone dim diff diffLabel diffAt>` (`bars`) | A bar chart or histogram, grouped or stacked, vertical or horizontal: nice value axis (reaches `max` at least and always the data; ticks thinned to fit, crowded category labels thinned), bars growing (stagger capped), value labels counting up, states gliding to the next (`sort` re-ranks), a reference line, a highlighted subset (`highlightTone`, `dim`), a difference arrow (`diff`: a guide and arrow in clear space). A bare `\\` in a label starts a second line. Keys `bars/b<i>`, `bars/l<i>`, `bars/v<i>` |
-| `Code` | `tokenize(lines, lang)`; `<Code lines lang keys numbers first fontSize focus caret reveal notes trace added removed diffAt marks id maxWidth maxHeight>` (`code`) | Source on a panel, every character on a fixed column grid, coloured for `python`, `javascript`, `c`, `sql` or `plain`; a focus band that dims the rest, a caret, lines revealed one by one, notes beside lines, a trace table of variable values, a diff (`marks` reserves the +/- gutter so a Steps from a diff to clean code keeps the panel size). Short code grows to 1.5x the theme's size unless `fontSize` is set. `keys` keep a line's identity across versions, so a Steps slides the lines that persist with their numbers, cross-fades a changed line and glides diff bands (`code/l<key>`). In `c` a single quote starts a char literal only (`'x'`), in `javascript` a template literal runs over lines; characters outside the bundled fonts (CJK, emoji) draw as boxes. The one starter in monospace |
-| `Table` | `header`, `rows` (TeX), `at`, `each`, `by` (`row`/`col`), `marks: [{ rows, color, at }]`, `hide`, `colWidth`, `id` (`table`) | Cells of maths revealed row by row, rows banded; a Math elsewhere keyed like a cell (`table/r1c2`) takes its glyphs, so a value lifts out of the table |
-| `Slide` | `<Slide src aspect page pageAspect bbox caption source highlight highlightAt tone at zoomAt zoomDur enter area id>` (`slide`); the props `oculus studio slide` prints | A crop of a lecture PDF page on a paper card that fills the frame, a caption beside or below it and the source under it; given the page, it opens on the whole page and zooms into the crop; highlight boxes (fractions of the crop) draw on. Keys `slide/card`, `slide/img`, `slide/h<k>` ("Slides") |
-| `TitleCard` | `title`; optional `eyebrow`, `subtitle`, `accent` | The opening card, dark. A scene on its own, the only one |
+| Primitive | What it draws |
+| --- | --- |
+| `NumberLine` (`nl`) | A line that draws on with its ticks and numbers; points that pop in and glide along it; an interval drawn on as a bar |
+| `Axes` (`ax`) | Two axes drawn on with numbers; curves from formula text (`formula("sin(x)/x")`; `1/2x` is `(1/2)*x`) stroked on, dots with guides, a scatter with its fitted line, a shaded area, Riemann rectangles refined in place, a tangent or shrinking secant |
+| `Graph` (`graph`) | Nodes and edges on a circle, tree, layers or manual layout, directed or weighted; `visit` recolours nodes in order, `path` walks a marker along edges. Keys `graph/n<i>`, `graph/e<a>-<b>` |
+| `Grid` (`grid`) | A matrix, DP table, board or pixel image of TeX cells, with row, column and block marks and pointers; with `keys` a cell follows its value, so a Steps slides it. Keys `grid/c<r>_<c>` |
+| `Bars` (`bars`) | A bar chart or histogram, grouped, stacked or horizontal; bars growing, values counting up, re-sorting, a reference line, a highlighted subset, a difference arrow. Keys `bars/b<i>` |
+| `Code` (`code`) | Source on a panel, coloured for `python`, `javascript`, `c`, `sql` or `plain`: a focus band, a caret, lines revealed, notes, a trace table, a diff; `keys` slide persisting lines across versions. The one starter in monospace |
+| `Table` (`table`) | Cells of maths revealed row by row; a Math elsewhere keyed like a cell (`table/r1c2`) takes its glyphs, so a value lifts out |
+| `Slide` (`slide`) | A crop of a lecture PDF page on a card that fills the frame, opening on the whole page and zooming in, highlight boxes drawing on ("Slides") |
+| `TitleCard` | The opening card, dark: `title`, optional `eyebrow`, `subtitle`, `accent`. A scene on its own |
 
-Each demo's flat props are in `components show`; `gallery` draws its
-examples. A primitive draws; it never explains. The scene around it (what
-is said, what moves on which word, what stays) is yours.
+A primitive draws; it never explains. The scene around it (what is said,
+what moves on which word, what stays) is yours.

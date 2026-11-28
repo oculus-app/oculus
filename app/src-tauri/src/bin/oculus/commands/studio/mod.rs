@@ -4,7 +4,6 @@
 //! and `strip` read only the folder and write only the PNG (`-o` makes its
 //! folder); the other commands are in their own files.
 
-mod agents;
 mod aligner;
 mod beats;
 mod brief;
@@ -15,6 +14,9 @@ mod lint;
 mod narrate;
 mod pronounce;
 mod render;
+mod series;
+#[cfg(test)]
+mod sizes;
 mod slide;
 mod themes;
 mod videos;
@@ -33,8 +35,10 @@ impl Ctx {
             *dir = video_dirs::resolve(dir)?;
         }
         match action {
+            StudioAction::Series { action } => self.studio_series(action),
             StudioAction::New(a) => self.studio_new(&a),
             StudioAction::List(a) => self.studio_list(&a),
+            StudioAction::Title(a) => self.studio_title(&a),
             StudioAction::Frame(a) => self.studio_frame(&a),
             StudioAction::Strip(a) => self.studio_strip(&a),
             StudioAction::Lint(a) => self.studio_lint(&a),
@@ -51,7 +55,6 @@ impl Ctx {
             StudioAction::G2p(a) => self.studio_g2p(&a),
             StudioAction::Pronounce { action } => self.studio_pronounce(&action),
             StudioAction::Voices { action } => self.studio_voices(&action),
-            StudioAction::Agents(a) => self.studio_agents(&a),
             StudioAction::Aligner { action } => self.studio_aligner(&action),
         }
     }

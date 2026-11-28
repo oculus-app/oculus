@@ -8,13 +8,16 @@
 mod dates;
 #[cfg(test)]
 mod dates_tests;
+pub mod doc_pdf;
+#[cfg(test)]
+mod doc_pdf_tests;
 mod engine;
 mod office;
 mod parse;
 mod phases;
 mod render;
-pub(crate) mod scrape;
-pub(crate) mod subjects;
+pub mod scrape;
+pub mod subjects;
 pub mod terms;
 #[cfg(test)]
 mod tests;
@@ -23,6 +26,7 @@ pub use dates::SourceDates;
 pub use engine::Engine;
 pub(crate) use office::{office_ext_of, office_to_pdf};
 pub use parse::{parse_key, parse_pdf, parse_pdf_reporting, ParseSummary};
+pub use phases::Mirrored;
 pub use render::slug;
 
 use std::collections::{HashMap, HashSet};

@@ -3,9 +3,9 @@
 //! and releases queued messages as turns close. One module per command
 //! family, registered in `lib.rs` by the module that defines it.
 
+pub mod children;
 pub(in crate::harness) mod consumer;
 pub(in crate::harness) mod continuation;
-pub mod dictation;
 mod drafts;
 pub mod lifecycle;
 pub mod models;
@@ -17,6 +17,7 @@ pub mod requests;
 pub mod revision;
 pub(in crate::harness) mod rewind;
 mod run_scope;
+pub mod save_to_drive;
 pub(in crate::harness) mod send;
 pub mod setup;
 pub mod skills;
@@ -24,6 +25,7 @@ pub(in crate::harness) mod startup;
 pub(in crate::harness) mod steer;
 pub mod suggest;
 mod thought_clock;
+pub mod thread_files;
 pub mod turns;
 mod wake;
 
@@ -152,6 +154,8 @@ pub struct HarnessState {
     bus: Bus,
     /// Startup's repair, which every thread command waits for.
     startup: Arc<startup::Startup>,
+    /// Who waits on a subagent's report; the consumer wakes them.
+    children: Arc<children::Waiters>,
 }
 
 /// Where the app's own events for a thread go: from no session.

@@ -4,8 +4,9 @@ Studio makes lecture videos from scenes written as TSX components.
 `app/studio-core/` is its renderer: a video folder plus a time in, one RGBA
 frame out, the same pixels on every machine, scene transitions included.
 A narrated scene lasts as long as its narration and can cue elements to its
-words, from clips and timings `oculus studio narrate` makes with Kokoro run
-inside the app or a TTS server, and a local aligner. `oculus studio render`, or the app's `studio_render`
+words, from clips and timings the Studio video page or `oculus studio
+narrate` makes with Kokoro or a TTS server and a local aligner.
+`oculus studio render`, or the app's `studio_render`
 command, encodes a video to an mp4 with ffmpeg, one cached segment per
 scene. `oculus studio` also renders single
 frames and contact sheets, lints (errors, and warnings about how a
@@ -33,7 +34,8 @@ crops library PDF pages into slides (`slide`), and narrates.
 | `<Math>`: KaTeX through math-core, the layout of its HTML tree, keys, the expansion into glyphs, `<Write>`, KaTeX's brace; the KaTeX fonts | `app/studio-core/src/math/` (`walk/` one file per construct, `write.rs`, `brace.rs`), `app/studio-core/fonts/katex/` |
 | Props schemas and their validation | `app/studio-core/src/schema/` |
 | Component and theme libraries: the starter set, seeding, the snapshot write path and removal, `library.json` (a library's default theme), promoting a video's own file | `app/studio-core/src/library/`, `app/studio-core/library/` (the starter files), `app/src-tauri/src/studio/libraries/` (the app's data-dir roots, `promote.rs`, `defaults.rs`) |
-| Videos in the data directory: `new`, `list`, slug resolution, slugs from titles, the app's scope | `app/src-tauri/src/studio/videos/` (`slug.rs`), `app/src-tauri/src/library/paths/studio.rs` (`studio_dir`, `agent_write_dirs`) |
+| Videos in the data directory: `new`, `list`, slug resolution, a video's name and `title`, video.json's text edits, the app's scope | `app/src-tauri/src/studio/videos/` (`title.rs`, `edit.rs`, `captions.rs`, `settings.rs`), `app/src-tauri/src/library/paths/studio.rs` (`studio_dir`, `agent_write_dirs`) |
+| Series outlines, part numbers and render status | `app/src-tauri/src/studio/series/` |
 | Galleries: each example of a component as a still, and its contact sheet | `app/studio-core/src/gallery/` |
 | Themes and bundled fonts | `app/studio-core/themes/`, `app/studio-core/fonts/`, `app/studio-core/src/theme/`, `app/studio-core/src/fonts/` |
 | Every error and its message | `app/studio-core/src/error.rs` |
@@ -42,11 +44,13 @@ crops library PDF pages into slides (`slide`), and narrates.
 | Narrating a video: the `Speaker` trait, the TTS client, the `voice` settings row, the cache, the manifest writer | `app/src-tauri/src/studio/` (`tts/`, `voice/`, `narrate/`) |
 | The Kokoro engine: its model pack, the 20 voices (`voices/`), reader, chunking and synthesis | `app/src-tauri/src/studio/tts/kokoro/` |
 | Text to Kokoro phonemes (the G2P), the lexicon, the guesser and its pack; the lint of a video's narration that needs them | `app/src-tauri/src/studio/voice/g2p/` (`guess/`, `lexicon.rs`), `app/src-tauri/src/studio/voice/lint/` |
-| The pronunciation review: suggestions stored one file each, the lexicon writer, finding a word in a video's narration; its Tauri commands and wrappers | `app/src-tauri/src/studio/voice/review/` (`key.rs`, `lexicon.rs`, `locate.rs`), `app/src-tauri/src/studio/commands/pronunciations.rs`, `app/src/lib/studio/pronunciations.ts` |
-| Settings -> Studio (Narration, Pronunciation, Word timing): the `voice` row and its engine, the server's model list, Kokoro's packs, voices and sample, the pronunciation review, the aligner download; its Tauri commands | `app/src/pages/settings/studio/`, `app/src/components/settings/voice/` (`pronunciations/`, `voices/`), `app/src/lib/studio/` (`voice.ts`, `voicePacks.ts`, `kokoroVoices.ts`, `aligner.ts`), `app/src-tauri/src/studio/commands/` (`voice.rs`, `kokoro.rs`, `voice_files.rs`, `aligner.rs`, `progress.rs`), `app/src-tauri/src/studio/tts/models.rs` |
-| Rendering a video: the export presets, ffmpeg's toolkit and the encoder choice, plan, workers and the reorder buffer, ffmpeg, the segment cache, the narration track, mux, the `.vtt` beside each narrated render, each preset's status, one render per folder | `app/src-tauri/src/studio/render/` (`preset.rs`, `toolkit.rs`, `settings.rs`, `export.rs`, `status.rs`), `app/src-tauri/build.rs` (`STUDIO_RENDER_BUILD`) |
+| The pronunciation review: suggestions stored one file each, the lexicon writer, the history log, finding a word in a video's narration; its Tauri commands (the review's, the saved lexicons' and the history's) and wrappers | `app/src-tauri/src/studio/voice/review/` (`key.rs`, `lexicon.rs`, `locate.rs`), `app/src-tauri/src/studio/commands/`, `app/src/lib/studio/pronunciations.ts`, `app/src/lib/studio/lexicon.ts` |
+| The Studio -> Pronunciation page over them | [studio-page.md](./studio-page.md#pronunciation) |
+| Settings -> Studio (Narration, Word timing): the `voice` row and its engine, the server's model list, Kokoro's packs, voices and sample, the aligner download; its Tauri commands | `app/src/pages/settings/studio/`, `app/src/components/settings/voice/` (`voices/`), `app/src/lib/studio/` (`voice.ts`, `voicePacks.ts`, `kokoroVoices.ts`, `aligner.ts`), `app/src-tauri/src/studio/commands/` (`voice.rs`, `kokoro.rs`, `voice_files.rs`, `aligner.rs`, `progress.rs`), `app/src-tauri/src/studio/tts/models.rs` |
+| Rendering a video: the export presets, ffmpeg's toolkit and the encoder choice, plan, workers and the reorder buffer, ffmpeg, the segment cache, the narration track, mux, the `.vtt` beside each narrated render, each preset's status, one render per folder | `app/src-tauri/src/studio/render/` (`preset.rs`, `toolkit.rs`, `settings.rs`, `export.rs`, `status.rs`), `app/src-tauri/crates/oculus-core/build.rs` (`STUDIO_RENDER_BUILD`) |
+| A Final or Small render into Drive: the suggested folder and name, the first copy and its rows, replacing the linked file, the link table | `app/src-tauri/src/studio/export/` (`place.rs`, `rows.rs`, `disk.rs`), `app/src-tauri/src/db/store/studio_exports.rs` |
 | Rendering from the app: `studio_render`, `studio_render_cancel`, `studio_exports`, the `studio-render-progress` event and their wrappers; the page over them is [studio-page.md](./studio-page.md) | `app/src-tauri/src/studio/commands/render.rs`, `app/src/lib/studio/render.ts` |
-| The Studio page's commands: the video list, `studio_new_video`, a video's detail, stills and thumbnails; the `studio_videos` link table; a video thread's brief | `app/src-tauri/src/studio/commands/videos/`, `app/src-tauri/src/db/store/studio_videos.rs`, `app/src-tauri/src/harness/manager/studio.rs`, `app/src/lib/studio/videos.ts` |
+| The Studio page's commands: the video list, a video's detail, settings, narration, stills and thumbnails; the `studio_videos` link table; a video thread's brief | `app/src-tauri/src/studio/commands/videos/`, `app/src-tauri/src/db/store/studio_videos.rs`, `app/src-tauri/src/harness/manager/studio.rs`, `app/src/lib/studio/videos.ts` |
 | The playground's and Themes page's commands: the theme and component lists, source, frame, validated write, history, restore and removal, each library's default theme; the shared snapshot listing; a new video's default theme | `app/src-tauri/src/studio/commands/components/`, `commands/themes/`, `commands/levels.rs`, `commands/history.rs`, `app/src-tauri/src/studio/libraries/defaults.rs`, `app/src/lib/studio/components.ts`, `app/src/lib/studio/themes.ts` |
 | The agent flow: the `oculus-studio` skill and the prelude's globals, typed | `app/src-tauri/templates/skills/oculus-studio/` (`SKILL.md`, `reference.md`), `app/studio-core/studio.d.ts` (its test: `src/host/tests/globals.rs`) |
 | Slides: a region of a library PDF page as a video asset, the blocks to pick it by, edges moved off ink, the sidecar and its lint; the bundled sample crop | `app/src-tauri/src/studio/slides/` (`blocks.rs`, `geometry.rs`, `snap.rs`, `raster.rs`, `sidecar.rs`, `preview.rs`), `app/studio-core/library/components/Slide.tsx`, `app/studio-core/src/images/`, `app/studio-core/library/assets/` |
@@ -64,6 +68,7 @@ narration/    manifest.json and the clips it names
 
 ```json
 {
+  "title": "Gradient descent",
   "size": { "width": 1920, "height": 1080 },
   "fps": 30,
   "theme": "default",
@@ -82,6 +87,10 @@ narration/    manifest.json and the clips it names
   scene-relative `t` by summing lengths (`Timeline`, from
   `Project::timeline`); a `t` past the end is an error that states the
   video's length.
+- `title` (optional) is what the video is called; studio-core only stores
+  it. A blank title falls back to the title card and then the slug. No frame shows it (a title card shows its
+  own `title` prop), so it is not in a scene's fingerprint.
+- `series` (optional) names the [outline](#a-series-keeps-its-parts-in-order) that contains this video.
 - `fps` (optional, default 30) is 24, 25, 30, 50 or 60; any other value
   fails the load with the rates.
 - `id` (`[a-z0-9-]+`, unique) names the scene's section in `script.md`. It
@@ -97,7 +106,11 @@ narration/    manifest.json and the clips it names
   one.
 - `captions` (optional, default `false`) burns word-highlight captions into
   every frame of a render (see "Captions are burned in from the word
-  timings"). `oculus studio new` and the app write `true`.
+  timings"). `oculus studio new` writes no `captions` key, so a new video
+  burns none in; the player's CC reads the `.vtt` every narrated render
+  writes.
+- `long` (optional, default `false`) says the student asked for a long
+  video: lint's `long_video` does not apply.
 - `motion` (optional) overrides the theme's transition and motion-blur
   defaults for this video; a scene's `transition` (optional) overrides
   both. See "Transitions" and "Motion blur".
@@ -185,30 +198,41 @@ export default ({ title, bullets, accent }, { t, duration, theme, size }) =>
 
 Everything Studio keeps is under `<app data>/studio/`
 (`library::paths::studio_dir`): `videos/<slug>/` (one folder per video),
-`library/` (the global library), `subjects/<CODE>/` (each subject's) and
-`pronunciations/` (the readings waiting for the student's review, see
+`series/<slug>/` (one outline per series), `library/` (the global library), `subjects/<CODE>/` (each subject's) and
+`pronunciations/` (the readings waiting for the student's review and
+`history.jsonl`, every decision and lexicon change, see
 "The student reviews the agent's suggested readings").
-`courses/` stays read-only to agents, so no library lives there. It is the
+`courses/` stays read-only to agents, so no library lives there. `studio/`
+sits beside `agents/` in the state folder (`library::paths::studio_dir`,
+`<data>/.oculus/studio`), and is the
 one folder besides `agents/` and the database an agent thread may write
 ([harness.md](./harness.md#every-thread-runs-from-agents-it-writes-there-and-in-the-students-own-files)).
 
-- `oculus studio new <slug> [--subject CODE] [--title T] [--portrait]`
-  (`studio::videos::create_in`) makes `videos/<slug>/`: `video.json` at
+- `oculus studio new <slug> [--subject CODE] [--title T] [--theme NAME] [--portrait] [--scratch]`
+  (`studio::export::create_video` over `studio::videos::create_in`) makes `videos/<slug>/`: `video.json` with
+  `--title` as its `title` (none without it; an empty one is refused), at
   1920x1080 (1080x1920 with `--portrait`), 30 fps, the default theme, the
-  subject, `"captions": true`, and one silent `TitleCard` scene (`id` `title`, 4 s) whose title
+  subject, no `captions` key, and one silent `TitleCard` scene (`id` `title`, 4 s) whose title
   is `--title` or the slug with spaces; an empty `script.md`; and empty
   `components/` and `assets/`. The default theme is the subject library's
   `library.json` `defaultTheme`, else the global library's, else `default`
   (see "Libraries cascade"), and video.json names it, so a later change of
   default leaves the video as it was. A slug is lowercase letters, digits and `-`, at most 64
-  characters; one that exists is refused and left alone. It prints the
+  characters; one that exists is refused and left alone. It refuses when no
+  narration voice resolves (`voice::resolve`), since a video is narrated,
+  unless `--scratch`: a scratch video checks a component or theme, is never
+  narrated, and is never linked to the chat that made it. It prints the
   folder (`--json`: `{dir, slug}`).
 - `oculus studio list [--subject CODE]` prints each video's slug, subject,
   scene count, whether `narration/manifest.json` exists (`narrated`; `lint`
-  says whether it is current), the files in `renders/` and the newest change
-  to video.json, script.md or `components/`. A folder whose video.json does
-  not parse is listed with the reason. `--json` gives `[{slug, dir,
-  subject, scenes, narrated, renders, modified, problem}]`.
+  says whether it is current), the files in `renders/`, the newest change
+  to video.json, script.md or `components/`, its title and any series and part number. A folder whose
+  video.json does not parse is listed with the reason. `--json` gives
+  `[{slug, title, dir, subject, series, part, scenes, narrated, renders, modified,
+  problem}]`.
+- `oculus studio title <slug> <title>` (`videos::set_title`) renames a
+  video: it sets video.json's `title`, trimmed, and nothing else. The
+  folder and its slug, which the thread's link names, never change.
 - Every command that takes a video folder (`frame`, `strip`, `lint`,
   `gallery`, `components list|show|promote`, `themes promote`, `render`,
   `narrate`, `g2p --video`, `pronounce suggest`, `pronounce list --video`)
@@ -220,96 +244,146 @@ one folder besides `agents/` and the database an agent thread may write
   of that name, and a path must, once symlinks are followed, be a folder
   directly inside `videos/`. `videos/`, `components/` and any folder
   elsewhere are refused ("is not a video").
-- A title makes a slug (`slug_from_title`): ASCII letters and digits
-  lowercased, any other run one `-`, at most 56 characters (room for a
-  suffix), `untitled` when none is left. `unique_slug` appends `-2`, `-3`...
-  until no folder has the name.
-- video.json has no title field. The Videos list and the detail call a video
-  by its slug spelled out (`title_of`: `gradient-descent` -> `Gradient
-  descent`); the scaffold's `TitleCard` carries the title the student typed,
-  and an agent may rewrite it.
+- A video's name is `videos::video_title`: video.json's `title`, else the
+  first scene's `title` prop when that scene is a `TitleCard`, else the slug
+  spelled out (`title_of`: `gradient-descent` -> `Gradient descent`). It is
+  `VideoRow::title`, which `list`, the Videos grid, the detail and the
+  chat's video card all read. The agent that makes the video names it; no
+  model is asked.
+- `title` and `captions` are written into video.json's text
+  (`videos/edit.rs`): the value replaced where the key is, else the key
+  added (`title` first, `captions` before `scenes`), so the agent's
+  formatting and key order stay as they were.
+
+## A series keeps its parts in order
+
+A request with several questions can have one small video per question.
+`oculus studio series new <slug> --title TITLE [--subject CODE] [--theme NAME]`
+creates `<data>/studio/series/<slug>/series.json` with a title, subject,
+theme and an empty `parts` array. The theme defaults the same way as a video's.
+Series and video slugs use the same alphabet and may share a name.
+
+`series add <series> --title TITLE --question QUESTION` appends
+`{slug, title, question}`. The title supplies the slug unless `--slug` is
+given. With `--at N`, the entry takes position N, counting from one.
+The array is the sole source of part numbers. Inserting a question moves
+later parts in the list, detail and thread brief without changing any videos.
+
+`oculus studio new <slug> --series <series>` creates the outlined video
+with the series' subject and theme. Its title comes from the entry unless
+`--title` is given. The only link in video.json is `series`. Lint reports
+a missing outline or an outline that omits the video's slug. To reuse a
+component, copy it into the part or promote it to the subject library.
+
+`oculus studio series show <series>` lists every question in order. A part
+is made when its matching video has an MP4 in `renders/`. A scaffold with
+no render shows as “not made, folder exists”. Deleting the video leaves the
+outline entry available to make again.
+
+`oculus studio series recap <series> <part>` (`series::recap`, in
+`series/recap.rs`) is what a part's own chat reads before making the part,
+since that chat has seen none of the others. `<part>` is a part number, or
+else a slug. It prints the series' title, subject and theme, every part's
+line as `show` prints it, this part's line, and the part before's
+`script.md` in full. Only the spoken script goes out, never scene code, the
+storyboard or the manifest. When the part before has no render, one line
+says it is not made yet; when it has one but its `script.md` is missing or
+blank, one line says its script is empty; for the first part, one line says
+so. `--json` gives the same as one object: the `show` fields, `part`, and
+`before` (null for the first part, its `script` null when there is none to
+print). An unknown series or part is an error naming it.
 
 ## Agent flow: a chat agent makes a video with the `oculus-studio` skill
 
 A video is made in a Chat thread by the student's own CLI agent, through
-the `oculus` CLI and its file tools; the Studio page's New video starts that
-thread beside the video's player ([studio-page.md](./studio-page.md)).
+the `oculus` CLI and its file tools. The thread shows the video's card and
+plays it ([harness.md](./harness.md#a-studio-thread-carries-its-video)); the
+Studio page's New video opens a new thread with the skill chip in its box
+([studio-page.md](./studio-page.md#new-video-starts-a-chat)).
 The `oculus-studio` skill ([harness.md](./harness.md#the-brief-is-appended-except-on-opencode))
-is the whole brief, and `AGENTS.md` only points at it. The target is a
-3Blue1Brown-style explainer: maths written term by term as it is said and
-rewritten in place, every basic defined on an example before it is named,
-no slide shapes (card-and-arrow chains, a heading over lines, a formula
-that appears whole, a text-only scene), and no length budget.
+is the whole brief, and `AGENTS.md` points at it. The thread's agent
+writes the script and scenes, then renders a draft.
 
-`SKILL.md` splits the work into roles, each helper started as a
-[subagent](./harness.md#subagents) on the model Settings → Jobs gives that
-agent (`oculus studio agents` prints it and the call to make):
+**Scope.** A video answers one question in 60 to 120 seconds over 2 to 4
+scenes, so the depth goes into each scene: one picture taken through
+several big changes. A request that holds more than one question gets a
+series outline of at most 7 parts, each a question, in the reply, and only
+part 1 is made; the reply names part 2, which is made from its page or
+asked for in that chat. A chat keeps its first video, so in a chat that
+already holds a series a later part is never made there: the agent proposes
+a `Subagent` card ([harness.md](./harness.md#a-subagent-card-starts-a-child-chat))
+whose task names the series and the part by slug, says to run `series
+recap` first and `new --series`, and asks the child to end on four lines
+(the part's slug, the draft's length, what it covered, the question it
+ends on); its `then` names the next part. A child never proposes one, since a
+subagent cannot start another. A later part's chat, the page's
+or a child's, runs `series recap` first, and opens with one line picking
+up the part before from its script, or from its question when it has none
+(parts may be made at once); a part never reads another part's folder.
+Each part redraws any picture it needs, and ends on one line asking the
+next part's question; a component carried between parts is copied
+into the new part's folder or promoted to the subject library.
 
-- **Research**, one helper per slice of the lecture (about ten minutes or
-  ten slides), writes `notes/<nn>-<topic>.md` in the video's folder in a
-  fixed shape: definitions, worked examples with every number, figures
-  with page refs, what the slice assumes, what it leaves for later.
-- **Direct**, the thread's own agent, reads only the notes and writes
-  `storyboard.md`: the question, the viewer (a first-year who missed the
-  lecture), a ladder of every term in the order it is defined, and many
-  short scenes, each with what it carries in and hands on by key, the
-  idea, the picture, a narration draft and a beat list (each clause and
-  what appears or moves as it is said). It stops for the student's
-  go-ahead on the storyboard, then writes `video.json` (each one-scene
-  component's only prop, `narrated`, set on narrated scenes) and
-  `script.md`, placing a `[pause]` where an idea lands (a result shown, a
-  definition complete, a rewrite finished, the end of a scene's argument),
-  then lints and narrates before any scene is built, so builders cue to
-  real word times.
-- **Build**, one helper per scene, works from `build.md`: its first call is
-  `oculus studio brief <slug> --scene <id>`, which stands in for the
-  storyboard, script and manifest; it writes the scene's components, cues
-  each beat with `word()` on the brief's word times, lands the beat a
-  pause follows just before `pause()` and holds it through the silence,
-  checks as text with
-  `lint --scene` (every error fixed, each warning fixed or explained) and
-  `beats --scene`, then looks with the brief's `strip` or `frame` call,
-  reading the PNG at its fixed `-o` path in the same message (a missing
-  component elsewhere does not stop them; stale narration anywhere does).
-  A component two scenes share gets examples and a `gallery --sheet`. It
-  replies with its components, props, strip, kept warnings and any
-  narration change, which the director makes and re-narrates. The
-  director's brief is a few lines: slug, scene, component, shared keys and
-  the student's rules for the video.
-- **Review**, one helper per finished scene on the same scene role, runs
-  `brief`, `lint --scene` and `beats --scene`, looks at one strip and a few
-  frames, and replies `PASS` or a numbered fix list of at most ten (what,
-  when, where); it edits nothing. The director reads verdicts, not strips,
-  and sends a fix list to a fresh builder with the build brief and the
-  last reply.
+**The steps** (`SKILL.md`'s checklist):
 
-The director then lints until no errors are left, takes its one look at a
-strip of the whole video for the joins, and renders a draft, then
-`--final`. An agent whose role is off, or that cannot start helpers (agy),
-does the items itself in order.
+1. Scope, as above.
+2. Name the video: `oculus studio new --title` with what a student would
+   search for, naming what the viewer gets rather than a fact on the way,
+   in words with no formula (the title card and the app set it as plain
+   text), the slug derived from it (a series part: `new --series`, which
+   takes the series' theme and subject).
+3. Read the one slide page or transcript slice the idea lives in, found
+   with `oculus list`, the recording's `outline.md` and `oculus files`.
+4. Write a five-line plan in the reply (the question; the hook, the
+   obvious answer that fails or a concrete scenario; the one picture
+   everything happens to; three beats; the payoff) and carry straight on.
+5. Write `script.md` and `video.json` (each one-scene component's only
+   prop, `narrated`, set on narrated scenes), do the gap pass (below),
+   lint until only the missing components and narration are left, and
+   narrate, so the scenes cue to real word times.
+6. Write each scene: `oculus studio brief <slug> --scene <id>` for the word
+   times and the check calls, the components cued with `word()` and landed
+   before `pause()`, checked as text with `lint --scene` and `beats --scene`.
+7. Lint the whole video until no errors, take one strip of the whole video,
+   and look again only after a fix the strip asked for.
+8. Render the draft and give its path. The draft is the hand-back; the
+   full-size final is the student's Export on the video's page.
+
+**The script rules** come from the reference videos measured on
+2026-11-20 (3Blue1Brown, StatQuest, Kurzgesagt, minutephysics, Khan
+Academy, Primer, Reducible, Welch Labs, Freya Holmér): talk to "you",
+point at the picture with "this", "here", "watch" and "look", open on the
+question rather than an agenda, one breath a sentence, every number given
+meaning, and a `[pause]` where an idea lands. **The gap rules** are for
+a viewer who has watched no lecture and cannot ask: the motive comes
+before the fact, every symbol and number on screen has an origin that is
+said and shown, a term is defined before a label or sentence uses it, a
+colour that means something is named at its first use, a result lands on
+the name it already has, a worked check rewrites back into the equation
+it confirms, and nothing is introduced that the video does not explain.
+The gap pass, before narrating, reads the script as that viewer and adds
+a sentence and its beat, or cuts the thing, wherever an origin is
+missing; closing a gap comes before being short, within lint's
+`long_scene` and `long_video`. **The picture rules**: one
+large object fills the frame and changes in big steps, a hold is fine, no
+title over a scene, labels of a few words at the 40 px floor, and a wrong
+case beside the right one; lint's `sparse`, `scene_title` and `small_text`
+fail the slide look ([The look](#the-look-the-slide-look-as-errors-the-rest-as-warnings)). Card-and-arrow chains, a heading
+over lines, a formula that appears whole and a text-only scene are banned.
+Maths moves as it is said: every formula a `Math`, written on per `\k`
+group with `Write`, rewritten in place with `Steps`, pointed at with the
+overlays, shrunk into a corner, a value flying into its slot, carried to
+the next scene by key. The agent writes its own components; the library's
+starters are primitives to copy when the picture is one, never templates.
+
 When `narrate` fails for want of a voice or the aligner, the agent stops and
 tells the student what to set in Settings -> Studio; it never downloads the
 aligner or the voice packs. After narrating with Kokoro it judges each
 guessed-word note, suggests a reading for each doubtful word with `oculus
 studio pronounce suggest` (it never edits a lexicon), tells the student to
-review them in Settings -> Studio -> Pronunciation, and carries on: a decision applies at the
+review them in Studio -> Pronunciation, and carries on: a decision applies at the
 next narrate, and a suggestion marked wrong comes back in the notes with
-the student's note for another try. The story rules (explain with reasons, link each scene to the
-last, numbers given meaning, example then rule, the payoff shown, the end
-answering the opening question, phrasing the voice cannot fuse) and the
-taste rules (the picture carries the idea, the frame filled, every motion
-cued, stable magic-move keys, tokens over literals) and a map of moving
-maths close `SKILL.md`: every formula a `Math`, written on per `\k` group
-with `Write`, rewritten in place with `Steps`, pointed at with the
-overlays, shrunk into a corner, a value flying into its slot, carried to
-the next scene by key; never a formula appearing whole, stacked lines or
-maths as Text.
-
-`build.md` is the scene helper's procedure (brief, write, check as text,
-look, the bar every scene meets, the reply, review). The `studio-scene`
-role prompt carries it with the builder's sections of `reference.md`; on
-Codex the director's brief has the helper read them by file
-([harness.md](./harness.md#subagents)).
+the student's note for another try.
 
 `reference.md` is this page's authoring rules distilled for an agent
 (video.json, spoken form and pauses, the component contract, elements and style keys,
@@ -409,8 +483,8 @@ components list <DIR>` prints each name with the level it resolves from, and
 (`<app data>/studio/library/library.json`, `<app data>/studio/subjects/<CODE>/library.json`),
 `{"defaultTheme": "<name>"}` and nothing else (`studio_core::LibrarySettings`,
 `deny_unknown_fields`); a library without the file has no default. A new
-video that names no theme (`oculus studio new`, the app's New video with no
-theme picked) takes its subject library's default, else the global
+video that names no theme (`oculus studio new` without `--theme`, as when
+the style chip's theme is left on its default) takes its subject library's default, else the global
 library's, else the bundled `default`
 (`studio::libraries::default_theme`), and video.json gets that name. A
 default naming a theme missing from its cascade is passed over. A
@@ -443,8 +517,7 @@ scenes that use it.
 
 `script.md` holds what is said, and `narration/manifest.json` the timings of
 the clips made from it. studio-core reads both and never the audio. The
-manifest is written by `oculus studio narrate` (see "Narration is made by
-`oculus studio narrate`").
+[narrator](#narration-makes-clips-and-word-times) writes the manifest.
 
 ```markdown
 ## steps
@@ -454,7 +527,8 @@ We follow the *gradient* downhill, one small step at a time.
 
 - **`script.md`** is one `## <id>` section per narrated scene, written as it
   is said. A section's text is its prose with `*`, `_` and backticks
-  removed, pause markers cut out and whitespace collapsed; nothing else is
+  removed, pause and breath markers cut out, each reading as its word and
+  whitespace collapsed; nothing else is
   interpreted (`#` and `###` lines are prose). Text before the first
   heading, a heading that is not an id, a repeated id and an empty section
   fail `Project::load` with the line. A section no scene's `id` matches is
@@ -467,19 +541,52 @@ We follow the *gradient* downhill, one small step at a time.
   before it) and length, and at the end of a section it holds the last
   picture before the cut. A bracket opening with `pause` that is neither
   form (`[pause x]`, `[pause 9]`, no `]`) is cut from the text too and is
-  a lint error (`project/script/pause.rs`). `ScriptSection::clip_text`
+  a lint error (`project/script/marker.rs`). `ScriptSection::clip_text`
   writes the pauses back into the text at their lengths (`It lands. [pause
   1] Then it stays.`), a bare one at the theme's; without pauses it is the
   text. That is what a clip is made from and what its manifest entry
   matches, so moving a marker or changing its length, or the theme's,
   makes the scene stale.
+- **Breaths.** `[breath 0.25]` makes the silence after the word before it
+  at least that long, and a bare `[breath]` `DEFAULT_BREATH` (0.3 s): more
+  than 0 and at most `MAX_BREATH` (1 s); `breath` in any case. Kokoro
+  pauses at about one comma in six, so the script marks where a reader
+  would breathe. A breath is cut from the text and splits the words either
+  side as a pause does, but it is not a beat: the picture does not hold,
+  `pause()` and `beats` do not count it, and the manifest records no entry
+  for it, only the later times of the words after it.
+  `ScriptSection::breaths` holds each one's place and seconds, `clip_text`
+  writes it back as `[breath 0.25]` after the pauses at its place, so a
+  changed breath makes the scene stale, and a malformed one is a lint
+  error as a pause's is. One before the first word or after the last does
+  nothing.
+- **Readings.** `[records](verb)` says how the voice reads the one word in
+  the brackets, and the text keeps the word: captions, subtitles, word
+  cues, the aligner and the manifest's words all get `records`, never the
+  reading. The reading is a part of speech (`noun`, `verb`, `adjective`,
+  `adverb`, in any case) for a word the dictionary reads more than one
+  way, `letter` or `article` for `a`, a respelling in dictionary words
+  (`[softmax](SOFT-max)`) or `/phonemes/` (`[Cauchy](/kˈOʃi/)`); see
+  "Kokoro reads text through the G2P" for what each does. The brackets
+  hold one whole word with its punctuation outside (`"[use](noun)."`).
+  `ScriptSection::readings` holds each one's word index, the marked
+  word's byte range in that word and the reading as written;
+  `ScriptSection::voiced` is the text with the readings written back,
+  which is what a speaker is given, and `clip_text` is made from it, so a
+  changed reading makes the scene stale. Only the shape is checked here
+  (`project/script/reading.rs`): brackets that hold several words or none,
+  a mark on part of a word (`re[cord](verb)`), a missing `)` and a reading
+  that is neither letters, `-` and `'` nor `/phonemes/` are lint errors,
+  and such a mark keeps its word and loses its reading. A `[...]` that
+  `(` follows is always a reading, `[pause](verb)` included.
 - **The manifest** is `{ version: 1, scenes: { <id>: { key, text, audio,
   duration, words: [{ text, start, end, confidence }], gaps: [{ after,
   start, end, heard }], pauses: [{ after, start, end }] } } }`
-  (`Manifest`). `text` is the section's `clip_text`, `audio` the clip's
+  (`Manifest`). `text` is the section's `clip_text`, each word's `text` the
+  word as the script writes it, `audio` the clip's
   file name in `narration/`, `key` its content
-  address (see "Cache" under "Narration is made by `oculus studio
-  narrate`"), times are seconds from the clip's start, `confidence` is the
+  address (see "Cache" under [how narration makes clips](#narration-makes-clips-and-word-times)).
+  Times are seconds from the clip's start. `confidence` is the
   aligner's (mean log-probability of the word's letter frames; higher is
   surer), and `gaps` (optional) is speech the aligner heard that the
   script does not have, after word index `after` (`null`: before the first
@@ -527,7 +634,7 @@ We follow the *gradient* downhill, one small step at a time.
 
 ## Narration timing is forced alignment on the CPU
 
-The app crate times a clip's words (`app/src-tauri/src/studio/timing/`):
+`oculus-core` times a clip's words (`app/src-tauri/src/studio/timing/`):
 CTC forced alignment of the script against wav2vec2's letter emissions, run
 by ONNX Runtime on the CPU (`app/src-tauri/src/runtime/onnx/`). The model
 is Xenova's fp32 ONNX export of `facebook/wav2vec2-base-960h` (Apache-2.0,
@@ -588,11 +695,13 @@ aligner at a copy elsewhere instead, for development and the parity tests.
   no word under -4.2, no gaps, and the last word ending within 40 ms of
   the speech.
 
-## Narration is made by `oculus studio narrate`
+## Narration makes clips and word times
 
 `narrate` (`app/src-tauri/src/studio/narrate/`) turns each scene's
 `script.md` section into a clip and its word times, and writes the
-manifest. Scenes run one at a time, in video order.
+manifest. Scenes run one at a time, in video order. The Studio video page
+runs narration on an explicit request, and `oculus studio narrate` runs it
+from the terminal.
 
 - **Voice.** Each of engine, voice and speed, and for the server engine
   the server and model, comes from the first that sets it: the CLI flags
@@ -602,8 +711,8 @@ manifest. Scenes run one at a time, in video order.
   row reads as unset, and so does an engine other than `server` or
   `kokoro` (in video.json it fails the load); a row with a `baseUrl` and
   no `engine` key reads as `server`. Only speed has a default
-  (`voice::DEFAULT_SPEED`, 0.9: a little under the voice's own pace, since
-  a player can always speed a lecture up); a stored speed is kept.
+  (`voice::DEFAULT_SPEED`, 1.0: the voice's own pace, with the `[pause]`s
+  giving the beats to think); a stored speed is kept.
   There is no default engine, since Kokoro needs a download and a server
   a URL: narrate fails with ``choose Kokoro or a TTS server in Settings ->
   Voice, or pass --engine``. The server engine needs a server, model and
@@ -619,8 +728,11 @@ manifest. Scenes run one at a time, in video order.
   before the first clip; `key(text)` is asked for every scene, cached or
   not, and gives the parts of its cache key, engine first; `speak(text)`
   gives a WAV and its decoded samples, never silent. Both get the
-  section's text without its pauses. `ServerSpeaker` is
-  the TTS client below and has no readiness check of its own;
+  section's `voiced` text: no pauses or breaths, its readings written
+  `[word](reading)`. `ServerSpeaker` is
+  the TTS client below and has no readiness check of its own; a server
+  reads text its own way, so it is sent the words as written
+  (`studio_core::strip_readings`) and a reading changes nothing it says;
   `KokoroSpeaker` runs Kokoro inside the app (see "Kokoro narrates inside
   the app"). A video has one engine: when it fails, the narrate fails and
   says why, with no fallback to the other.
@@ -635,10 +747,12 @@ manifest. Scenes run one at a time, in video order.
   failure, never a pause: Kokoro-FastAPI answers an unknown voice with 200
   and nothing.
 - **Cache.** A clip's `key` is the sha256 hex of `oculus-narration-2`, the
-  section's `clip_text` (its text with each pause at its length), the
+  section's `clip_text` (its text with its readings, and each pause and
+  breath at its length), the
   speaker's key parts and the aligner's `MODEL_ID`, each length-prefixed
-  (`narrate/key.rs`). Without pauses `clip_text` is the text, so a section
-  keeps the key it had before pauses existed and its clip is kept. The server's parts are `server`, the
+  (`narrate/key.rs`). Without readings, pauses or breaths `clip_text` is the
+  text, so such a section keeps the key it had before they existed and its
+  clip is kept. The server's parts are `server`, the
   normalised URL, model, voice and speed. Kokoro's are `kokoro`, its model
   id (`kokoro-82m-v1.0-onnx-int8@1939ad2a`), voice, speed and the text's
   phoneme string, so a lexicon edit re-narrates only the scenes whose
@@ -652,7 +766,8 @@ manifest. Scenes run one at a time, in video order.
 - **A new clip** is saved byte for byte as the speaker made it to
   `narration/<key>.wav`; its duration comes from the decoded samples, and
   it is resampled to 16 kHz and timed against the section's
-  whitespace-separated words, at any length. A section with pauses
+  whitespace-separated words as written (a marked word is timed by its
+  spelling, whatever its reading), at any length. A section with pauses
   (`narrate/clip.rs`) is said and timed the same way, whole, and then each
   pause is spliced in as exact zeros: before the clip for a pause before
   the first word, after it for one after the last, else at the quietest
@@ -667,7 +782,19 @@ manifest. Scenes run one at a time, in video order.
   1.7 s behind over 16 s); a server is asked once, too, and the aligner
   never sees the inserted silence. The silence check runs on the clip as
   spoken, never on the spliced one, so a pause is not mistaken for a
-  failed clip. The speaker and the aligner
+  failed clip. A `[breath]` (`narrate/breath.rs`) is topped up in the
+  same pass: the clip's quiet stretches are its runs of 40 ms or more of
+  10 ms frames under 3% of its 95th-percentile RMS, and the breath's zeros
+  are what its seconds lack over the quiet between its two words, put in
+  the middle of the longest such stretch, or, where the voice ran on, at
+  the pause's quietest 10 ms. Under 40 ms to add is left alone, and the
+  speech either side of the zeros fades over 6 ms so a cut into running
+  speech does not click. Of two breaths that land on one spot ("a, a" said
+  as one sound) the later is kept. Measured on 27 passages with 343
+  breaths (`am_michael` at 0.9, `data/evals/studio-voices/narration/round2`):
+  of the 270 breaths of 0.2 s or more, 256 came out within 60 ms of their
+  length or longer, and the rest were sentence ends the grader hears as
+  shorter than they are. The speaker and the aligner
   model are checked before the first clip, so a missing one costs no
   synthesis; the aligner fails with ``download it in Settings -> Studio -> Word timing or
   run `oculus studio aligner download` ``.
@@ -678,6 +805,10 @@ manifest. Scenes run one at a time, in video order.
   word's suggestion when one is stored (see "The student reviews the
   agent's suggested readings"). A note never changes the exit code; the
   fix is a suggested reading the student accepts, then another `narrate`.
+- **Words with two readings.** Each unmarked word the dictionary reads
+  more than one way is a note too: ``check reading: "use" is read /jˈuz/
+  here; if that is the wrong one, write `[use](noun)` for /jˈus/ in
+  script.md``. The fix is the mark; a marked word is not noted.
 - **Writes.** The manifest is rewritten atomically after each scene, so a
   failure keeps the scenes before it; the error names the scene and the
   command exits 1. After the last scene, the manifest retains only entries
@@ -691,7 +822,9 @@ manifest. Scenes run one at a time, in video order.
   same gaps, at scene time),
   then the notes. `--json` gives `{ dir, voice, scenes: [{ id, outcome,
   audio, duration, words, pauses, low_confidence, gaps, timings }], notes: [{
-  scene, id, line, word, phonemes, guessed }], dropped, deleted, ms }`,
+  scene, id, line, word, phonemes, guessed, others }], dropped, deleted, ms }`,
+  `others` being a two-reading word's other readings as `[{ mark, phonemes
+  }]` (empty for a guessed word),
   `voice` being `{ engine: "server", server, model, voice, speed }` or `{
   engine: "kokoro", voice, speed }`, and each note also has `review`
   (`null`, or `{ status, reading, note }`).
@@ -783,8 +916,9 @@ the entries they touch). Each word, or each part of a merged word
 (`PyTorch`, `scikit-learn`, of which only the unknown part is guessed), is
 read by the first of:
 
-1. **The lexicon** (`source: lexicon`), below.
-2. **misaki's dictionary** (`dict`): `us_gold.json`, then `us_silver.json`,
+1. **A reading marked on it** (`source: marked`), below.
+2. **The lexicon** (`source: lexicon`), below.
+3. **misaki's dictionary** (`dict`): `us_gold.json`, then `us_silver.json`,
    grown as misaki's `grow_dictionary` does, with its special cases (a, an,
    the, to, I, by, in, used, dotted acronyms), case handling (an unknown
    all-caps word is spelt out), possessives, the `-s`, `-ed` and `-ing`
@@ -792,16 +926,41 @@ read by the first of:
    ("multiplied"), an `-izer` agent noun read as its `-ize` verb + `əɹ`
    ("optimizers"), and the British `-ise` family read as `-ize`
    ("renormalise", "factorisation", "optimisers").
-3. **The heteronym table** (`rule`, `heteronym.rs`): read, lead, live,
+4. **The heteronym table** (`rule`, `heteronym.rs`): read, lead, live,
    content, used, that and close, and the generic verb, noun or adjective
    reading, picked from the neighbouring words without a tagger; `lead`
    also has the metal reading the dictionary lacks.
-4. **The guesser** (`guess`, `guess/`): a 3 MB BART (one encoder and one
+5. **The guesser** (`guess`, `guess/`): a 3 MB BART (one encoder and one
    decoder layer) run as two ONNX sessions, greedy, at most 63 steps.
 
 Stress is applied as misaki does, and `ɾ` and `ʔ` become `T` and `t`. A
 word with a letter in it and no phonemes is an error naming it: a dropped
 word would wreck its neighbours' timing.
+
+A capital `A` is the article when it opens the text or a sentence in it
+(only quotes and brackets between it and a `.`, `!` or `?`), and the
+letter anywhere else; a lower-case `a` is the letter only with no word
+after it. A variable named `a` therefore needs `[a](letter)`.
+
+**A marked reading** (`mark.rs`) is misaki's link syntax, `[word](reading)`,
+read for that one word in place of everything below it; the phonemes
+around it are read as if the word were unmarked. A part of speech
+(`noun`, `verb`, `adjective`, `adverb`) reads the word's own gold entry
+by that tag, so `[records](verb)` is `ɹəkˈɔɹdz` and `[use](noun)` is
+`jˈus`; an entry with no reading under that tag gives its `DEFAULT`, which
+is how `[records](noun)` reads. It is refused for a word whose entry has
+one reading. `letter` and `article` read `a` as `ˈA` or `ɐ`, and are
+refused for any other word. Anything else is a lexicon value, a
+respelling or `/phonemes/`, checked as one. A mark that does not cover
+exactly one word (its punctuation outside), and a reading its word
+cannot take, fail the read naming the mark: `` `[table](verb)`: "table"
+has one reading in the dictionary, so there is no verb to pick; write a
+respelling in real words or /phonemes/ ``. An unmarked word that the
+dictionary or the table read, and whose gold entry has two or more
+different readings (the `None` key aside), carries them in its record's
+`readings`, the one it was read with first: each is `{ mark, phonemes }`,
+the mark a part of speech when only parts of speech key that reading and
+its `/phonemes/` otherwise.
 
 **The lexicon** is a `lexicon.json` object from a word to its reading, in
 two layers, the subject's over the library's:
@@ -817,8 +976,9 @@ case, then (ending `'s`) its stem's entry plus `-s`, then any key equal in
 lower case; `’` reads as `'` in keys and in the words looked up. Every
 entry is checked on load, and a bad phoneme or a respelling part the
 dictionary lacks fails naming the file and the key. The app writes the
-lexicon files, from the student's review (next section); the agent's skill
-tells it never to edit them.
+lexicon files, from the student's review and from the student's own edits
+on Studio -> Pronunciation (next section); the agent's skill tells it
+never to edit them.
 
 **Guessed words are notes.** A guess never stops narration, but every
 guessed word is printed by `narrate` and `lint` as a `check pronunciation`
@@ -827,9 +987,12 @@ the doubtful ones and the student decides (next section); only the scenes
 whose phonemes a decision changed are made again at the next narrate.
 
 `oculus studio g2p "<text>"` prints each word, its phonemes and its
-source, marking guesses, then the phoneme string; `--json` gives `{ text,
-phonemes, subject, lexicon: [<files>], words: [{ word, phonemes, source,
-guessed }] }`. It needs only the `g2p-en-us` pack.
+source, marking guesses and, beside a word with other readings, the mark
+for each (`or [records](verb) /ɹəkˈɔɹdz/`), then the phoneme string;
+`--json` gives `{ text, phonemes, subject, lexicon: [<files>], words: [{
+word, phonemes, source, guessed, readings }] }`. The text may hold
+readings, so a mark can be tried before it goes in a script. It needs
+only the `g2p-en-us` pack.
 
 ## The student reviews the agent's suggested readings
 
@@ -862,7 +1025,7 @@ suggested for words it doubts, until the student decides on each.
   says fails; a word that is not a guess is still stored, with the
   phonemes it reads with now. It prints the reading's phonemes, how the
   word reads now, the scene, line and sentence, and that the student
-  reviews it in Settings -> Studio -> Pronunciation (`--json`: the item plus `phonemes`).
+  reviews it in Studio -> Pronunciation (`--json`: the item plus `phonemes`).
 - **`oculus studio pronounce list [--video DIR]`** prints each item,
   newest first: its status, word, reading, subject, video, scene and line,
   and under a wrong one the student's note (`--json`: `[{ id, ...the
@@ -870,7 +1033,7 @@ suggested for words it doubts, until the student decides on each.
 - **Notes.** `narrate` and `lint` look up each guessed word's file under
   the video's subject, a possessive's under its stem (`Store::annotate`),
   and end its note with
-  `(suggested "NESS-ter-off", awaiting review in Settings -> Studio -> Pronunciation)` or
+  `(suggested "NESS-ter-off", awaiting review in Studio -> Pronunciation)` or
   `(suggestion "NESS-ter-off" marked wrong: "<note>"; suggest again)`.
 - **Deciding** (`Store::decide`) writes the word into the subject's
   `lexicon.json`, or the global library's for a video without a subject:
@@ -882,23 +1045,61 @@ suggested for words it doubts, until the student decides on each.
   and refuses a file that is not a JSON object rather than overwrite it.
   The item's file is then deleted, unless a new suggestion replaced it
   meanwhile. A decision applies at the video's next narrate.
-- **Tauri commands** (`commands/pronunciations.rs`, wrapped in
+- **The history** is `<app data>/studio/pronunciations/history.jsonl`,
+  one event a line, each appended with a single `O_APPEND` write so the CLI
+  and the app never interleave; a line that does not parse is skipped and
+  logged. An event is `{ id, at, kind, word, subject, previous, reading,
+  note, video, reverts }`: an id unique to it (`<unix millis>-<random
+  hex>`), the UTC time, the kind, the word and its subject (or `null` for
+  the global lexicon), the lexicon value before and after (`null` for none
+  or removed), the student's note, the suggestion's video slug, and the
+  event a revert undid. `Store::decide` logs `accepted` (correct) or `kept`
+  (fine) with the value it replaced, `Store::mark_wrong` logs `wrong` with
+  the suggestion sent back as `reading`, and the lexicon commands below log
+  `added`, `edited` (only when the value changes) and `removed`. Read back,
+  each event carries `reverted`, whether a later `reverted` event names it.
+- **Reverting** an `accepted`, `kept`, `added`, `edited` or `removed` event
+  that is not yet reverted puts the word's value back to the event's
+  `previous`, removing the key when that is `null`, and logs `reverted`
+  with the value before and after it and the id it undid. It is refused,
+  with "<word> has changed since; edit it in the lexicon", once the word's
+  value is no longer the event's `reading`.
+- **Tauri commands** (`app/src-tauri/src/studio/commands/`, wrapped in
   `lib/studio/pronunciations.ts`): `studio_pronunciations_list()` gives
   every item; `studio_pronunciation_decide(id, decision: "correct" |
   "fine")` gives `{ lexicon, word, reading }`;
   `studio_pronunciation_wrong(id, note?)` gives the item, a blank note
   stored as none; `studio_pronunciation_sample(id, which: "original" |
-  "suggestion")` synthesises the item's sentence as `studio_voice_sample`
+  "suggestion")` synthesises the item's word as `studio_voice_sample`
   does, in Settings -> Studio -> Narration's voice and speed, reading the subject's
   lexicon with one entry over it that pins the word to the original
   phonemes or to the suggestion (`LexiconFiles::pin`), and gives the WAV's
-  bytes. The Pronunciation page is built on them
-  (next section).
+  bytes. `studio_pronunciation_history()` gives every event, newest first,
+  and `studio_pronunciation_revert(id)` the new `reverted` event or the
+  refusal's sentence.
+- **Lexicon commands** (the same folder, wrapped in
+  `lib/studio/lexicon.ts`): `studio_lexicon_list()` gives `{ subject, word,
+  reading, phonemes, error, overrides }` for every key of the global
+  lexicon, then of each subject's that has a `lexicon.json` by code, each
+  file's keys in file order (`_` comments skipped): the phonemes the reading
+  checks to, or `null` and the check's sentence as `error`, and for a
+  subject's entry whether the global lexicon has the same word in lower
+  case, which it overrides for that subject. A file that is not a JSON
+  object fails the call naming it. `studio_lexicon_set(subject, word,
+  reading)` trims both, refuses a blank, checks, writes with the review's
+  writer and gives the entry; `studio_lexicon_remove(subject, word)` deletes
+  the key, the rest keeping their places, and refuses a word that is not
+  there. `studio_lexicon_check(word, reading)` gives the phonemes or
+  rejects with the check's sentence, and `studio_lexicon_sample(subject,
+  word, reading)` reads the word alone pinned to `reading` over that
+  subject's lexicon, as the review's sample does. None makes a billed call.
+  [studio-page.md](./studio-page.md#pronunciation) is the page built on
+  them.
 
 ## Settings -> Studio chooses the engine and holds the models
 
-Settings has a Studio group of three pages: Narration, Pronunciation and
-Word timing. Settings never makes a
+Settings has a Studio group of two pages: Narration and Word timing.
+Settings never makes a
 billed call: its one network call to a server is listing models, which is
 free, and the only sample is Kokoro's, made on this Mac.
 
@@ -952,32 +1153,12 @@ free, and the only sample is Kokoro's, made on this Mac.
   it, unsets blanks, normalises the URL (`tts::normalise_base`), refuses a
   speed that is not a positive number, and answers with what it stored. A
   refusal shows under its row.
-- **Pronunciation** (`/settings/pronunciation`, `components/settings/voice/pronunciations/`) lists
-  the review's items, newest first, under a one-line hint. It loads on
-  mount and again whenever the window regains focus, since the CLI adds
-  items while the page is open; with none it says "No words waiting for
-  review." A row shows the word and its suggested reading, the sentence
-  muted with the word picked out, and `<subject or Library> · <video> ·
-  scene <id>`. On the right, **Original** and **Suggestion** play the
-  sentence read each way (`studio_pronunciation_sample`; "Making…" while
-  Kokoro makes it, a click again stops). One clip plays at a time across
-  the section (`useClipPlayer`, which the voice sample also uses; blob URLs
-  revoked at the end, on Stop and when the page goes). Beneath, three
-  verdicts: **Suggestion correct** and **Pronunciation is fine** decide,
-  and the row gives way to a muted line saying which lexicon it went into
-  and that it applies when the video is next narrated, until the next
-  reload; **Suggestion wrong** opens "How is it said? (optional)", a text
-  field with Send and Cancel (Enter and Escape). A wrong row stays listed,
-  muted, with its samples and "Sent back to the agent" and the student's
-  note in place of the verdicts, until the agent's next suggestion replaces
-  it as pending. A row's buttons wait while its request runs, and a failed
-  request or sample shows in red on the row.
 - **Word timing** (`/settings/word-timing`) is the aligner model's row, like a Local Whisper model:
   "wav2vec2 base (English)", its 378 MB size and status, Download (then a
   percentage, a progress bar and Cancel) or Delete behind a confirmation,
   and the credit line.
 
-All three downloads run the same way (`commands/progress.rs`;
+All three downloads run the same way (`app/src-tauri/src/runtime/download_events.rs`;
 `usePackDownload` and `PackDownloadRow` on the page, `useKokoroVoices` for
 the voices). The status commands read the disk alone:
 `studio_aligner_status` gives `{ status: missing | downloading | present,
@@ -1432,13 +1613,14 @@ With video.json's `captions` on, `Renderer` ends every frame of a narrated
 scene with a caption: the phrase being said on a rounded plate, the word
 being said highlighted, the words still to come faded (`src/captions/`).
 `renderer.without_captions()` leaves them out; `strip` and the app's stills
-(thumbnails, the scene strip) use it, and `gallery`, lint and the
+(thumbnails, a scene's still) use it, and `gallery`, lint and the
 playground draw through `Engine` and never have them. `oculus studio frame`
 shows them, so a builder can check what a frame will look like.
 
 - **Phrases** (`phrase.rs`) come from one scene's words (`cued_words`, the
   script's spelling and punctuation as said, spoken forms such as "thirteen
-  mod twelve" included), never across scenes, so a scene's captions depend
+  mod twelve" included; a word with a reading shows as it is written, never
+  as the reading), never across scenes, so a scene's captions depend
   on its own words and the theme only. A `[pause]`, a silence of 0.6 s or
   more, and a sentence's end (`.`, `!`, `?`, `…`) always end a phrase.
   Longer stretches take as many words as fit the lines, ending at the last
@@ -1593,8 +1775,11 @@ centroid smoothly.
   the mono face.
 - A theme is tokens only: `color`, `font` (`heading`, `body` and `mono`
   families), `type` (style fragments to spread into `style`; the bundled
-  themes have `display`, `h1`, `h2`, `h3`, `body`, `label`, `caption` and
-  `code`, the monospace fragment, 28 px), `space`, `radius`,
+  themes have `display` 104, `h1` 72, `h2` 60, `h3` 52, `body` 44, `label`
+  40, `caption` 40 and `code` 40, the monospace fragment, in px on the
+  1920x1080 frame: none is under lint's `small_text` floor of 1/27 of the
+  frame's shorter side, and a theme that lacks `code` gets it at 40 px),
+  `space`, `radius`,
   `motion` (`duration`, `easing` as cubic-bezier points, `spring` presets,
   and optionally `transition`, `magicMove`, `morphColor` and `motionBlur`,
   the bottom of the motion cascade; the bundled theme sets `morphColor:
@@ -1675,8 +1860,9 @@ with its scene, scene id and component instead of stopping at the first;
 an error is reported once even if several renders hit it.
 
 Each `LintIssue` has a level: `Error` (everything below unless it says
-otherwise; any error makes `oculus studio lint` exit 1), `Warning` (how a
-scene looks over time, below) or `Note`. Notes carry a noun and a short
+otherwise, the slide look and the length checks included; any error makes
+`oculus studio lint` exit 1), `Warning` (the rest of how a scene looks over
+time, below) or `Note`. Notes carry a noun and a short
 form (`group`) so the CLI prints a scene's repeats as one line; warnings
 print one per line in full, since their quoted words say where to fix
 them. `LintReport::is_clean` counts errors only. `Project::lint_scene(i)`
@@ -1753,7 +1939,12 @@ For a narrated video lint also reports, each naming the scene id:
   `app/studio-core/src/project/lint/spoken.rs`;
 - a malformed pause marker (kind `script`, with its line): ``[pause x]` is
   not a pause; write `[pause]` for the theme's pause or `[pause 1.5]` for
-  seconds``, or that a pause is more than 0 and at most 5 seconds;
+  seconds``, or that a pause is more than 0 and at most 5 seconds; a
+  malformed breath marker the same way (``[breath x]` is not a breath``,
+  or that a breath is more than 0 and at most 1 second); a malformed
+  reading the same way (``[in use](noun)` is not a reading: the brackets
+  hold one word, as it is written``), and a well-formed one is checked as
+  its word;
 - as a note, not an error, each word whose aligner confidence is below
   `LOW_CONFIDENCE` (-8.0, measured on Kokoro, where clean words stayed
   above -4.83; re-check it for another TTS engine), since a mangled word
@@ -1769,16 +1960,19 @@ server engine has nothing to check):
   download it;
 - a lexicon entry that is not valid (kind `lint`, naming the file and the
   key; the student fixes the file);
-- a word with no phonemes, a `$`, or a sentence too long for Kokoro with
-  no comma to cut at (kind `script`, at the section's line).
+- a word with no phonemes, a `$`, a reading its word cannot take, or a
+  sentence too long for Kokoro with no comma to cut at (kind `script`, at
+  the section's line).
 
 All of these but the unsure words are errors: any of them makes `oculus
 studio lint` exit 1. A voice that does not resolve is left to `narrate` to
 report. Each word Kokoro's guesser reads is a note: ``note: scene N `id`:
 script.md:<line>: check pronunciation: ...``, with the state of the word's
-suggestion when one is stored. Notes never change the exit code.
+suggestion when one is stored, and so is each unmarked word with two
+readings (``check reading: ...``; in `--json`, `kind` is `guessed` or
+`reading`, the second with `others`). Notes never change the exit code.
 
-### Look warnings: what a director would catch on a strip
+### The look: the slide look as errors, the rest as warnings
 
 `crate::look` reads a scene's laid-out trees without painting them. Each
 scene that rendered cleanly is laid out alone (no transition) every 0.2 s
@@ -1789,37 +1983,82 @@ effective opacity, and ancestors' `clip` and `clipInset`. A node counts as
 shown when it paints something (fill, border, shadow, text, path, image),
 is above 5% effective opacity, and covers under 90% of the frame (a
 background). A path's box is its own outline as trimmed, stroke included,
-not the box it is fitted into. Shown nodes gather into entities: a key
-with its unkeyed descendants, a Math with all its pieces (the Box
-`math::build` makes, found by its zero-width strut), or a TSX line for
-nodes with no key near them. Every threshold is in `look/limits.rs`. A
+not the box it is fitted into; a Text's is its lines (each from its
+aligned start to its end, trailing space left out), not the box a Stack
+stretches it to. A Text and a Math carry their `fontSize` times their
+transforms' scale (the Box `math::build` makes keeps the Math's
+`fontSize`, which a Box ignores). Shown nodes gather into entities: a key
+with its unkeyed descendants, a Math with all its pieces (that Box, found
+by its zero-width strut), or a TSX line for nodes with no key near them.
+Every threshold is in `look/limits.rs`, with what it was measured on. A
 layout that throws mid-scene, which the renders at both ends miss, is an
 error naming its time.
 
-Each warning names the scene, the time span, the entity (its key, or
-`Box at Comp.tsx:line:col`) and the words said in that span:
+Three checks are errors: together they are what makes a video read as
+slides. They read only the samples from the end of the transition in,
+since a magic move's first frames carry the last scene's layout.
+
+- **`small_text`**: a Text or Math set under 1/27 of the frame's shorter
+  side (40 px at 1080p) for over 1 s. One error per entity, naming its
+  smallest size, its string, how long it is small and what that size reads
+  as in the ~600 px chat player. The bundled themes' type scale starts at
+  this floor (see "Fonts and themes are bundled, never the system's"), so
+  only a size a component writes or shrinks can fail it. The starters that
+  size their own labels keep to it as well: `Bars` hides value labels
+  rather than shrink them under it and thins crowded category labels,
+  `Graph` moves a plain node label that will not fit inside its node at the
+  floor to its side, `Grid` widens its label gutters, and `Code` sets its
+  notes and trace at least that large (a panel too wide to fit still
+  shrinks, and fails). `tests/starter.rs` lints every starter example at
+  1920x1080 on both bundled themes for `small_text`.
+- **`sparse`**: for over 3 s, the box every shown entity fits in (cut to
+  the frame) is under 60% of the frame's width or under 50% of its height,
+  or nothing is shown. It measures boxes, not ink, so a thin stroke or a
+  label counts by its box. A `TitleCard` scene is skipped.
+- **`scene_title`**: a Text centred in the top 15% of the frame and shown
+  for over 80% of the scene after its transition in, outside a `TitleCard`
+  scene. A Math there (a `\text{…}` heading) is not counted.
+
+Two more are errors about length (`project/lint/long.rs`): **`long_scene`**,
+a scene whose narration clip runs over 30 s, and **`long_video`**, a video
+of over 4 narrated scenes (scenes with a script section) or over 150 s,
+unless video.json has `"long": true`. `long_video` is reported once, for
+the whole video, and not by `lint_scene`.
+
+Lint does not gate anything else: `render` and the player never run it,
+so a video that fails these still renders and plays.
+
+The rest are warnings. Each names the scene, the time span, the entity
+(its key, or `Box at Comp.tsx:line:col`) and the words said in that span:
 
 - **`off_frame`**: an entity more than 4 px past an edge, settled (moved
   under 1 px) for two samples or more, after the transition in. Nodes
   under a camera (a frame-filling ancestor with `scale`) are cropped on
   purpose and skipped.
 - **`still`**: while the narration plays (`lead` to `lead + clip`), more
-  than 2.5 s where no entity's place (to the pixel), opacity (to 2%),
+  than 8 s where no entity's place (to the pixel), opacity (to 2%),
   colours or shape changes, not counting the time inside `[pause]`
   silences, which hold the picture on purpose; and nothing on screen by
   0.5 s (``nothing is on screen until 3.2 s``, or ``nothing is ever on
-  screen``).
-- **`half_frame`**: for more than 3 s, everything shown sits in one half
-  of the frame (reaching at most 3% past the centre line) and is narrower
-  than half the frame; top and bottom too for a portrait video.
+  screen``). 3Blue1Brown holds a frame over 3 s for 18-29% of a video and
+  at most 5-8 s; a lower bar made builders add pop-ins to break holds.
 - **`fragment`**: at the scene's last sample, once the last word is said
   (and within its last 1.5 s), a Math showing at most 2 of its pieces and
   under 25% of them (a stray `= .` left from a rewrite), or a node under 6
   px both ways with nothing shown within 40 px.
 
-Calibration: on a 22-scene lecture video, a scene a reviewer judged good
-drew warnings only for its opening (a lone clock for 4 s, in the left half
-for 6.5 s); lint and its warnings take about 0.2 s a scene.
+Calibration (2026-11-20), on three narrated videos of 7 to 16 scenes and
+375 to 605 s: every one fails `small_text` (in 3 of 16, 5 of 16 and 2 of 7
+scenes, at 15 to 39 px, all sizes written into their own components; on
+the type scale before it started at the floor, 15, 16 and 7 scenes),
+`scene_title` (2, 13 and 7 scenes), `long_scene` (13 of 15, 14 of 16 and 7 of 7 narrated
+scenes, at 31 to 65 s) and `long_video`. Two fail `sparse` in 8 and 11
+scenes; the third's outline boxes and title span at least 83% by 71% of the
+frame in every sample, so its thinness is ink, which `sparse` does not
+measure. One large centred picture with 48 px labels passes all of them
+(`tests/look.rs`). At 2.5 s `still` warned 26 times on the third video
+(spans of 2.6 to 4.5 s); at 8 s it warns on none of the three. Lint and the
+look take about 0.2 s a scene.
 
 ### `beats` is the same samples as a timeline
 
@@ -1831,7 +2070,8 @@ one beat with a start and an end; an entity's changes that start together
 are one beat (`move+resize`); a change starting as it appears is part of
 the appear, which reports where it settles. The same beat at the same
 sample on keys that differ only in a trailing number shares a line
-(`d0-d3,d5`). A Math's rewrite lists the pieces it gains and loses
+(`d0-d3,d5`); each beat keeps the entities it names (`members`, not in
+the JSON). A Math's rewrite lists the pieces it gains and loses
 (`+val -add`). Each `[pause]` is a beat of its own at its start, its
 length and the words before it: `  4.10  pause    1.0 s  "… lands on
 one."`.
@@ -1885,7 +2125,7 @@ error before any frame renders.
   (`scene_fingerprint`, which covers the scene before it), a hash of every
   file under `components/` and `assets/`, the render settings (quality,
   scale, size, fps, blur, filter, codec and tag arguments) and
-  `STUDIO_RENDER_BUILD`, which `app/src-tauri/build.rs` hashes from
+  `STUDIO_RENDER_BUILD`, which `app/src-tauri/crates/oculus-core/build.rs` hashes from
   studio-core's `src/`, `fonts/`, `themes/` and `library/assets/` (the
   bundled `starter:` images), the KaTeX port's `src/`,
   `data/` and `build.rs` (`app/math-core/katex/`), `src/studio/render/` and
@@ -1925,7 +2165,9 @@ error before any frame renders.
   burned in, for the player's CC. Segments, the track and the output are
   written as `.part` and renamed. After a render, `.cache/renders.json`
   records, under the preset's name, the segments and track it used and the
-  file it wrote; segments and tracks no preset's last render used, and any
+  file it wrote, relative to the video's folder when it is inside it
+  (`recorded_out` in `render/cache.rs`), so whether a render is current does
+  not depend on where the folder is; segments and tracks no preset's last render used, and any
   `.part`, are deleted. A record of a preset since removed is dropped with
   them.
 - **Status** (`status.rs`, `render::exports`). For each preset: the file
@@ -1941,24 +2183,33 @@ error before any frame renders.
 - **Progress.** A sync `&mut dyn FnMut(Progress)`: `Planned` (segments,
   cached, frames to render, threads), `Segment`, `Frame` (frame of frames
   and frames a second), `Done` per segment in video order, `Muxing`.
-- **From the app.** `studio_render(dir, preset)` (a preset's name, to its
-  default path, half the cores) runs `render` on a
+- **From the app.** `studio_render(dir, preset, destination?)` (a preset's
+  name, to its default path, half the cores) runs `render` on a
   blocking thread, finding ffmpeg like the CLI does plus the app's
-  resources. It resolves to the report (`--json`'s `report`), or `null`
-  when cancelled; it rejects with the failure's message. One render per
+  resources, then puts a Final or Small render into Drive (see "A Final or
+  Small render goes to Drive"; `destination` is `{targetDir, name}`, ignored
+  for a Draft). It resolves to the report (`--json`'s `report`) with
+  `drive`, what the export did (`{file: {fileId, rel}, path, captions,
+  replaced}`, null for a Draft), or `null` when cancelled; it rejects with
+  the failure's message, or, when the render was made but the copy into
+  Drive failed, "The final render is made but could not be saved to Drive:
+  …". One render per
   folder (a slug or a video's folder; any other folder is refused, see "The
   Studio page's commands"): `render::RENDERS` maps each canonical folder to its preset and
   an `Arc<AtomicBool>` cancel flag, and a second start for the same folder
   is refused at once ("a draft render of <dir> is already running"), with
-  no event. A guard frees the folder however the render ends, before the
-  last event. `studio_render_cancel(dir)` sets the flag (false when none
-  runs). Each step is a `studio-render-progress` event `{ dir, preset,
+  no event. An app render and app narration cannot share a folder. Each
+  claims its own registry before checking the other. A guard frees the
+  folder however the render ends, after the export and before the last
+  event.
+  `studio_render_cancel(dir)` sets the flag (false when none runs). Each step is a `studio-render-progress` event `{ dir, preset,
   phase, ... }`, `dir` as given: `planning` at the start and again with `plan:
   {segments, cached, frames, threads}`; `rendering` with `{segment, of,
   scene, frame, frames, fps}` (1-based segment and frame), at most one per
-  100 ms besides each segment's first and last frame; `muxing`; then
-  `complete` with `{path, report}`, `cancelled`, or `error` with `{error}`.
-  Each ending is logged.
+  100 ms besides each segment's first and last frame; `muxing`;
+  `exporting` for a Final or Small render; then `complete` with `{path,
+  report, drive?}`, `cancelled`, or `error` with `{error}`. Each ending is
+  logged.
 - **Measured** (debug build, 18-core M-series Mac, a 15.5 s narrated
   three-scene 1080p video at 30 fps, 465 frames, 9 render threads; the
   spread is other load on the machine): `draft` (960×540) in 1.7 to 1.8 s
@@ -1973,27 +2224,114 @@ error before any frame renders.
   against its neighbour). The scenes were mostly still; motion-blurred
   motion costs up to 32 sub-frames a frame.
 
+## A Final or Small render goes to Drive
+
+A Final or Small render is the student's video, so it is kept in Drive
+(`studio::export::to_drive`, called at the render's success point by
+`studio_render` and `oculus studio render`). A Draft never goes there, and a
+failed or cancelled render never reaches the call, so it changes nothing in
+Drive. `renders/` is still written: the page's player and the out-of-date
+check read it.
+
+- **The link is the row's id.** `studio_exports(slug, preset, file_id)`
+  (migration 69) points each video's preset at the `files` row it was saved
+  to, so a move or rename in Drive, which keeps the id, keeps the link. A
+  link counts (`drive_files`) only while its row is there, the path is the
+  student's (`Zone::Own`) and the file on disk has the size and modification
+  time the export wrote (the link's `size` and `modified_ms`, which a move or
+  rename keeps); otherwise, a file deleted in Finder and another put under
+  its name included, the next Render asks again (a file in the Trash with
+  its Undo still open is not on disk, so it asks then too, and counts again
+  after an Undo). Deleting the file in Drive, once final, deletes the link, by `ON DELETE
+  CASCADE` and by hand beside it
+  ([architecture.md](./architecture.md#the-database-has-one-schema-owner-and-two-writers)). Deleting a video in Studio removes its links and leaves
+  the files: they are the student's exports. A folder deleted outside Studio
+  leaves its links, so `oculus studio new` makes a video through
+  `export::create_video`, which drops any links its slug still has: a new
+  video never replaces an older one's file.
+- **Where it goes.** With a destination (`{targetDir, name}`, the picker's
+  answer), the render is copied there under a free name (`name`, else `name
+  (2).mp4`, free for the captions too) ending in `.mp4`, and the link moves
+  to that file; an older Drive copy stays. With none, it replaces the linked
+  file. With neither, it goes to the suggested place (`suggestion`):
+  `courses/<subject>/Videos` for a video whose subject has a row, else
+  `Videos` at the top level, named `<title>.mp4` (`<title> (small).mp4` for
+  Small, so both fit one folder), its `Videos` made when missing
+  (`make_folder`, which makes every missing level). The target must be a folder new entries may land in
+  (`guard::drive_target`): `Course/`, app state and the folder of subjects
+  are refused.
+- **A first copy** is written beside its destination under a hidden
+  temporary name, the link's own (`.oculus-export-<slug>-<preset>.mp4`, and
+  `.vtt` for captions, `disk::temp_name`), and renamed into place (an APFS
+  clone where the volume allows). One a crash left is replaced by the
+  link's next export into that folder; a dot-name, Drive never lists or
+  rows it. Its `files` row is what an imported file gets
+  (`category_of_path`, the extension as `file_type`), in the target's home,
+  inserted with the link in one transaction; a stale row on the path goes
+  first. If the rows cannot be written, the copied files are removed.
+- **A replacement** writes the same way over the linked file wherever it is
+  now, so a player holding the old file keeps reading it, and updates the
+  row's `size_bytes` and `modified_at`. The name stays the student's: it
+  never follows the video's title.
+- **Captions** are copied to `<name>.vtt`, the shape Transcribe writes and
+  the Drive player reads, with a row as reconcile would give it. Drive lists
+  it as a file beside the video; a move in Drive does not carry it. A
+  re-render of a video with no narration removes the old `<name>.vtt` and
+  its row only when an export wrote it (the link's `captions`): captions
+  Transcribe wrote beside the file stay.
+- **Drive hears it.** The app sends `drive-changed` with the home's row and
+  the files written (`added`, a replaced file included) or removed, so
+  listings and an open player reload. The CLI is another process and sends
+  nothing; Drive shows the file on its next read, which reads the disk.
+
 ## The Studio page's commands
 
 `studio::commands::videos` is what the Studio page calls
 (`app/src/lib/studio/videos.ts` is the typed wrapper; JSON is camelCase).
-Each takes a slug, resolves it with `videos::video_in`, and returns what is
-on disk now; nothing is cached but thumbnails.
+The list reads both the video folders and the series outlines. Commands on one video resolve its slug with `videos::video_in`. Only thumbnails are cached.
 
 | Command | Does |
 | --- | --- |
-| `studio_videos(subject?)` | `videos::list_in` plus `title` and `threadId`, newest change first (a video whose video.json does not load sorts last and carries `problem`) |
-| `studio_new_video(options)` | `{title?, subject?, theme?, portrait?, voice?}` -> `{slug, dir}`. The slug is `unique_slug(title)`; `theme` defaults to the subject's default theme (see "Libraries cascade"); `voice` is video.json's `voice` block (`{engine?, model?, voice?, speed?}`, `engine` being `kokoro` or `server`). The scaffold has `"captions": true`. It is loaded over the libraries before it is returned, and removed again if it does not load (a theme nothing defines, say) |
-| `studio_video_detail(slug)` | the row, `fps`, `width`, `height`, `theme`, `voice`, `captions`, `scenes` and `renders` |
+| `studio_videos(subject?)` | `{videos, series}`. Videos are newest first and include `threadId`, `series`, `part` and nullable `seconds`. Each series has its ordered outline, `modified` (newest outline or matching part time), and a nullable video row per part with `exists` and `made` flags; a part's row carries its own `threadId`. A matching folder has a row before it has a render; `made` means it has an MP4. |
+| `studio_video_detail(slug)` | the row, `fps`, `width`, `height`, `theme`, `voice`, `captions`, `scenes` (each with its `title` prop and whether its component resolves, `built`) and `renders`; `timingProblem`, why a narrated video's scenes have no times; `scriptModified` and `narrationModified`, when `script.md` and the narration manifest were written |
+| `studio_video_delete(slug)` | moves the video folder to the Trash and removes its thread link and its Drive links (the Drive files stay). Its series outline still lists the part, now without a video. |
+| `studio_render_delete(slug, preset)` | moves the preset's MP4 and any WebVTT sidecar to the Trash as one pending delete with a Final or Small's Drive copy while it is still the export, and its captions while they are still the render's; returns that delete for the Undo toast. When it is final, the render's cache record goes with the segments and tracks unused by the remaining records ([studio-page.md](./studio-page.md)). A missing MP4 is an error. |
 | `studio_render_captions(slug, preset)` | the WebVTT text beside that preset's render (`renders/<preset>.vtt`), for the player's CC |
+| `studio_set_theme(slug, theme)` | sets video.json's theme to a name that parses through the video's subject, global and bundled cascade |
+| `studio_set_voice(slug, voice)` | sets the voice id over Settings, or clears it with `null`. The other voice overrides stay, and an empty block is removed. The resulting voice must resolve. |
+| `studio_narration_status(slug)` | `{engine, voice, scenes, stale, problem}`. Engine and voice are null if resolution fails. Local file checks report missing prerequisites. Cache keys count scenes that need clips, including all scenes when the pronunciation pack needed to key them is missing. |
+| `studio_narrate(slug)` | uses the resolved voice to make all missing or stale clips, returning `{scenes, narrated, ms}` or `null` on cancel |
+| `studio_narrate_cancel(slug)` | requests a stop after the scene in flight, returning false when the video has no narration running |
 | `studio_set_captions(slug, on)` | sets video.json's `captions`: the `true`/`false` literal is replaced in the text, or the key is added before `scenes` on a line of its own, so the rest of the file keeps its formatting (`videos::set_captions`) |
-| `studio_exports(dir)` | each preset's status (`render::exports`, see "Rendering a video") as `{preset, path, modified, current, problem}`; it asks ffmpeg for its toolkit, renders nothing and makes no network call |
+| `studio_exports(dir)` | each preset's status (`render::exports`, see "Rendering a video") as `{preset, path, modified, current, problem, drive}`, `drive` the linked Drive file `{fileId, rel}` or null (see "A Final or Small render goes to Drive"); it asks ffmpeg for its toolkit, renders nothing and makes no network call |
+| `studio_export_suggestion(slug, preset)` | `{targetDir, name}`: where a first Final or Small render would go, for the picker (`export::suggestion`) |
 | `studio_frame(slug, at, width)` | a PNG `width` px wide (1 to 4096), the layout of the full-size frame, as bytes through `tauri::ipc::Response` |
 | `studio_thumbnail(slug)` | the video's cached thumbnail PNG |
 | `studio_render`, `studio_render_cancel`, `studio_exports` | see "Rendering a video"; they take a slug or a video's folder and refuse any other |
 
-- **The detail's voice** is video.json's `voice.voice`, else Settings ->
-  Voice's voice, else null. **Scenes** are `{id, component, start, duration,
+- **Deletion** requires the video to be idle. The Trash helper in
+  `app/src-tauri/src/runtime/trash.rs` uses `NSFileManager` on macOS and
+  the Recycle Bin on Windows; Drive's deletes go through it too.
+- **Video edits and narration.** Theme and voice edits preserve video.json's
+  text outside the edited member and are refused while the app renders or
+  narrates the folder. The narration status reads cache keys and model
+  files locally. Kokoro's pronunciation model loads only when an
+  existing clip's key needs a guessed reading. An explicit narration request is the video page's only path to
+  audio synthesis or a TTS server call.
+- **Narration progress** uses `studio-narrate-progress` with the same
+  absolute `dir` as the video row. The `phase` is `scene` with `{id, n,
+  of}` (1-based), `done` with `{id, n, of, outcome}` (`narrated` or
+  `cached`), then `complete` with `{scenes, narrated}`, `cancelled`, or
+  `error` with `{error}`. A completed scene is on disk before its `done`
+  event, so a retry after cancellation or failure reuses current clips.
+- **List lengths** use `Project::read_timeline_with`: video.json, script.md,
+  the narration manifest and the resolved theme's narration tokens, with no
+  component or asset lookup. Script freshness, silent holds and frame
+  rounding share the renderer's timing rules. The last scene's start plus
+  duration is `seconds`, null when any scene's timing is unavailable; the
+  detail's row derives it from the timeline it already loaded.
+- **The detail's voice** is the resolved narration voice id, or null
+  when the voice does not resolve. **Scenes** are `{id, component, start, duration,
   text}`; `text` is the scene's `## id` section of `script.md` (null when it
   has none). `start` and `duration` are seconds from `Project::timeline`, so
   they are known once every scene has a length (a hold, or narration that
@@ -2008,8 +2346,9 @@ on disk now; nothing is cached but thumbnails.
   (``run `oculus studio narrate` ``); it never falls back to a silent frame.
 - **A render plays from the media server.** `lectures/media.rs` serves
   files under `studio/videos/` (Range requests, so a seek works), and the
-  asset protocol's scope in `tauri.conf.json` names `$APPDATA/studio/videos/**`;
-  the page reaches `renders/draft.mp4` with `mediaSrc(path)`.
+  asset protocol's scope in `tauri.conf.json` names `$APPDATA/.oculus/studio/videos/**`;
+  the page reaches `renders/draft.mp4` with `mediaSrc(path)`, and the chat
+  card a scene's narration clip (`audio/wav`) the same way.
 - **Stills share render slots**, half the cores (`slot.rs`, as the PDF
   viewer's `on_render_slot`), so a page of thumbnails queues without holding
   threads, and each renders on the blocking pool.
@@ -2027,27 +2366,47 @@ on disk now; nothing is cached but thumbnails.
 
 ### A video has a thread
 
-A video made in the app is made by an ordinary harness thread, so it is also
-in Chat. `studio_videos(slug PK, thread_id, length_secs, created_at)`
-(migration 46) links them; `thread_id` references `harness_threads` `ON
-DELETE SET NULL` (deleting the thread keeps the video), is unique, and the
-row is written only by `db::store::link_studio_video`. It lives in the
-database, not in video.json, which is `deny_unknown_fields` and writable by
-the agent.
+A video is made from an ordinary Chat thread. The agent runs `oculus studio
+new` only for a video request; choosing the skill while asking a question
+makes no folder. The successful shell completion links its printed folder
+under `studio/videos/` to the thread, including a request without a chip or
+one made mid-thread. `studio_videos(slug PK, thread_id, length_secs,
+created_at)` keeps one video per thread. Deleting the thread keeps the video.
 
-`harness_send` takes `SendOptions.studio` (`{slug, lengthSecs?}`, no `lengthSecs` for an Auto length; the TS
-`format` is not read, since the brief takes the format from video.json's
-size). When the send creates the thread it checks the folder exists
-(`video_in`), creates the thread, then links it; a link that fails deletes
-the thread again. Every send reads the link back (`StudioBrief::read`) and
-the thread's brief gets a "The video being made" section, rebuilt like the
-lecture's: the folder (absolute) and that the app made it, the format
-(landscape or portrait, from the size), the theme, the subject and its
-library, the length target when there is one, and the instruction to direct the video with
-this skill (its step 1, the folder, done), render a draft and say it is
-ready, and ask before the final. The agent is told not to run `oculus
-studio new`. See
-[harness.md](./harness.md#a-studio-thread-carries-its-video).
+The link is committed with the tool completion
+(`harness/store/studio.rs`, from `store/apply.rs`), using the tool's
+originating run to read `meta.studio.lengthSecs` from the user row, which
+`begin` writes from the send's style (`SendOptions::studio_style`, read back
+through `queue::restored`). A second creation in the same thread stays
+unlinked while the first video's folder exists; once that folder is gone its
+row is dropped and the thread may link another. The folder must pass
+`video_in`. Since `studio new` refuses a folder that exists, a row already
+naming the slug was left by a deleted video, and the new folder's thread
+takes it over. The folder linked is one the command asked for by slug, so
+in `studio new tmp --scratch && studio new real` it is `real`. The command
+is read in every agent's shell (`sh`/`zsh -lc`, and PowerShell or `cmd /c`
+on Windows; `harness/event/studio_command.rs`). Scratch videos are never
+linked: `studio new --scratch`, and any creation in a turn whose initiating
+user row carries `meta.libraryChange` (Ask for a change on Components and
+Themes sends `libraryChange`, and its text asks for `--scratch`). A later
+turn in that thread asking for a real video links it as any other. Threads
+come only from Chat: Studio's New video opens one with the skill chip in its
+box.
+
+Every send reads the link (`StudioBrief::read`, `None` once the folder is
+gone) into "The video being made":
+the absolute folder, format, theme, subject library and optional length
+request. When video.json names a series, the brief also gives its ordered
+questions, slugs and render status, and says the chat makes only its own
+part: another part asked for there is proposed as a Subagent card. A
+child chat's brief says instead that a subagent cannot start another, so
+another part is made from the series' own chat or its Studio page. Each
+part is made in a chat of its own, the one Studio's Make this part opens or
+a child chat, whose `studio new --series` links the part to it. The agent
+renders its part's draft, never the final, which the student makes with Export.
+Chat's style choices ride prompt context and user-row metadata.
+See [harness.md](./harness.md#a-studio-thread-carries-its-video).
+
 
 ### The playground's commands
 
@@ -2254,24 +2613,30 @@ the `Slide` starter animates it in. Rendering never opens a PDF.
 - `frame` and `strip` take `--motion-blur` (a 180° shutter at the video's
   fps); `frame` then reports the sub-frames it averaged. `-o` is relative
   to the working directory, and its folder is made.
-- `oculus studio brief <DIR> --scene <ID|N>` prints one scene builder's
-  whole input (`app/src-tauri/src/studio/brief/`): the scene's index,
+- `oculus studio brief <DIR> --scene <ID|N>` prints a scene's context,
+  word times and check commands (`app/src-tauri/src/studio/brief/`): the scene's index,
   component and props and the folder; for the scenes before and after it,
   their component, whether it resolves yet, and their storyboard entries'
   `Carries in:` and `Hands on:`; its own `storyboard.md` entry verbatim
   (from a `### <id>` heading, then the end of the line, a space or `(`, to
   the next `#` to `###` heading or `---` line, outside code fences), less
   its `Narration:` paragraph (to a blank line, a table row or a heading)
-  when the words below are printed; the
+  when the words below are given; the
   `notes/` paths the entry names, else every file in `notes/`; its length
-  and words, one line per sentence, each as `start word` at the time
-  `word()` returns (`Project::cued_words`), with each pause as `start
-  [pause 1.0 s]` after the word it follows at the time `pause()` returns
+  and words, one list per sentence, each at the time `word()` returns
+  (`Project::cued_words`), and each pause at the time `pause()` returns
   (`Project::cued_pauses`), or the narration error and the script text
   (its `clip_text`); and its `lint --scene`, `beats`, `strip`, `frame` (at the
   scene's middle) and `gallery` calls with absolute `-o` paths, naming the
   video by slug when it is in the data directory.
-  `--json` gives the same as `{index, count, id, component, props, dir,
+  The text (`brief/text.rs`) leaves out what the agent wrote itself: the
+  entry, the neighbours' hand-offs and the script text. It prints the
+  rest compactly, the narration one line per sentence from the sentence's
+  start, each word but a function word (`the`, `is`, `of`, ...) followed
+  by its time and each pause by the time `pause()` returns, after the word
+  it follows: `10.89 Each transition(11.11) row(11.77) ... command(13.73).
+  [pause 1.0 s](14.47)`.
+  `--json` gives all of it as `{index, count, id, component, props, dir,
   previous, next, storyboard, storyboard_missing, notes: {named, paths,
   missing}, narration: {kind: silent|spoken|unavailable, ...}, commands}`.
 - `frame` and `strip` read `script.md` and the narration manifest; stale or
@@ -2284,7 +2649,7 @@ the `Slide` starter animates it in. Rendering never opens a PDF.
   pronounce suggest|list` puts a reading up for the student's review and
   lists the waiting ones (see "The student reviews the agent's suggested
   readings"); `oculus studio aligner` manages the aligner model. See
-  "Narration is made by `oculus studio narrate`".
+  [how narration makes clips](#narration-makes-clips-and-word-times).
 - `oculus studio voices` lists each Kokoro pack's status and size and each
   of the 20 voices with its accent, gender, grade and status, marking the
   one Settings -> Studio -> Narration names. `voices download` with no
@@ -2297,39 +2662,68 @@ the `Slide` starter animates it in. Rendering never opens a PDF.
   bytes }], voices: [{ id, name, accent, gender, grade, bytes, status,
   chosen }] }`, `{ dir, downloaded: [ids], seconds }` and `{ deleted_bytes
   }`.
-- `oculus studio agents [--agent A]` prints, for each agent or one, the
-  model and effort its `studio-research` and `studio-scene` subagents run
-  on and the call that starts one (`--json`: `[{agent, roles: [{role, job,
-  model, effort, spawn}]}]`). It reads only the settings; see
-  [harness.md](./harness.md#subagents).
 - `oculus studio render <DIR>` writes one export preset's mp4:
   `--preset draft|final|small`, with `--draft` (the
   default) and `--final` for the first two; `-o`, `--threads` for the frame
-  renderers, not the encoder. It prints the plan, then per scene `rendered`
-  with its frames, seconds and frames a second, or `cached`, then the paths
-  written (the mp4, then its `.vtt`) and a summary; `--json`
+  renderers, not the encoder. A final or small render of a video in
+  Studio's `videos/` then goes into Drive (see "A Final or Small render goes
+  to Drive"): over its linked file, else to the suggested folder, since a
+  terminal can't ask; `--to <FOLDER>` (data-dir-relative, or absolute
+  inside the data folder; made with any missing folder above it, each a
+  name the student could give) puts it there
+  under the suggested name and moves the link. `-o` writes the caller's own
+  file and is not an export (`--to` with `-o`, or with a draft, is refused).
+  The last line is `saved to Drive: <path>` or `replaced in Drive: <path>`,
+  the absolute path; a render made whose copy failed exits non-zero with
+  "wrote <mp4> but could not save it to Drive: …". In a terminal it prints the plan, a frame
+  progress line about every two seconds, then per scene `rendered` with
+  its frames, seconds and frames a second, or `cached`, then the paths
+  written (the mp4, then its `.vtt`) and a summary. When stdout is not a
+  terminal (`IsTerminal`; an agent's tool call) it prints only the plan,
+  one line per scene rendered (`scene 2 \`steps\`: 116 frames, 3.9 s`) and
+  the mp4 with its length and the render's time; `--json`
   gives `{dir, report: {path, preset, width, height, fps, frames, duration,
   audio, threads, segments: [{scene, id, outcome, frames, ms, fps}],
-  sidecars, pruned, ms}}`. See "Rendering a video".
+  sidecars, pruned, ms}, drive}`, `drive` the export (`{file: {fileId, rel},
+  path, captions, replaced}`) or null. See "Rendering a video".
 - `oculus studio lint <DIR>` (`--scene <ID|N>` for `lint_scene`; the
-  voice checks are cut to that scene too) prints each error in full, one a
-  line, then the warnings, then the notes, and exits 1 if there is any
-  error. A scene's warnings or notes of one kind (`still span`, `unsure
-  word`, `guessed word`, ...) print as one line when there are several:
-  ``warning: scene 5 `mod` (ClockMod): 4 still spans: 0.9-7.7 s,
-  16.0-19.0 s, 27.8-32.8 s, …``. With no errors it ends `no errors` and the
-  counts, or `no problems`. With `--json` it prints one array: each issue
+  voice checks are cut to that scene too) prints the errors, then the
+  warnings, then the notes, one problem a line (where, what, the fix), and
+  exits 1 if there is any error. A scene's notes of one kind (`unsure
+  word`, `guessed word`, or the issue's `kind` for one with no group name)
+  print as one line when there are several: ``note: scene 9 `phi`
+  (PhiCount): 2 unsure words: "of" 41.4 s, "of" 51.2 s``. The text is cut
+  for an agent that re-reads it: an error's first line only (not the TSX
+  line quoted under it), each line to 120 characters (quotes cut to their
+  first words, then to `"…"`, before the line, and a short fix after the
+  last `; ` kept), a fix that repeats on its first line only, and at most
+  15 lines, then `… and 4 errors, 7 warnings not shown; --all prints every
+  one`. `--all` prints every problem in full. With no errors it ends `no
+  errors` and the counts, or `no problems`, naming the video by slug when
+  it is in the data directory. With `--json` it prints one array: each issue
   as `{level: "error"|"warning"|"note", scene, id, component, example,
-  kind, message, loc}` (`kind` is `off_frame`, `still`, `half_frame` or
-  `fragment` for a warning; `scene` and `component` null for a script
-  section no scene matches, or for a problem of the whole video, such as a
-  slide no scene shows whose PDF changed), then each
+  kind, message, loc}` (`kind` is `off_frame`, `still` or `fragment` for a
+  warning, and `small_text`, `sparse`, `scene_title`, `long_scene` or
+  `long_video` for the look and length errors; `scene` and `component`
+  null for a script section no scene matches, or for a problem of the
+  whole video, such as `long_video` or a slide no scene shows whose PDF
+  changed), then each
   guessed word as `{level: "note", scene, id, line, kind: "guessed",
   message, word, phonemes, guessed, review}`.
-- `oculus studio beats <DIR> --scene <ID|N>` prints the scene's timeline
-  (see "`beats` is the same samples as a timeline"), one beat a line as
+- `oculus studio beats <DIR> --scene <ID|N>` prints a summary of the
+  scene's timeline (see "`beats` is the same samples as a timeline") in at
+  most 20 lines (`Beat::summary`): one per moment, the beats that start
+  at one sample, and while there are more than 20, the two neighbouring
+  moments closest in time merge into a span (a `[pause]` keeps its own
+  line while others can merge). A line gives the time or span, each event
+  with the keys it moves while they fit in 84 characters (`+3` for the
+  rest), a lone beat's detail, and the words said:
+  `  6.20-6.80  move d12-d14, eq; recolour d0 +2  "… stands up"`. Then
+  `--key K prints every beat of one key; --json every beat` when beats were
+  folded. `--key <K>` prints every beat of that key and the keys under it
+  (`toy` takes `toy/left` and `toy#0`; `Beat::is_about`), one a line as
   `  6.20  move     d12-d14  → (1180,420)…(1180,660) over 0.8 s  "… stands
-  up"`, at most 80 lines and how many were cut; `--json` gives every beat
+  up"`, and fails when none moves it; `--json` gives every beat
   as `{index, id, component, length, beats: [{t, end, event, who, detail,
   words}]}`.
 
@@ -2349,9 +2743,18 @@ the `Slide` starter animates it in. Rendering never opens a PDF.
 - `oculus studio slide <DIR> <FILE>` crops a region of a library PDF page
   into the video's `assets/slides/`, and `oculus studio blocks <FILE>`
   lists the blocks to pick it by (see "Slides crop a library PDF page").
-- `oculus studio new` and `list` make and list the videos in the data
-  directory, and every command above takes a video's slug in place of its
+- `oculus studio new`, `list` and `title` make, list and rename the videos
+  in the data directory, and every command above takes a video's slug in place of its
   folder (see "Videos live in the data directory").
+
+The text these commands print is re-read on every later model call of the
+agent that ran them, so `commands/studio/sizes.rs` pins it on a 16-scene
+fixture made for it (`app/src-tauri/fixtures/studio/sixteen-scenes`, one
+narrated `Dots` component drawing many beats, two errors and a warning or
+two a scene): `lint` under 2 KB with its errors first, `beats --scene` under
+2 KB, the brief one line per sentence, and a piped `render` under 1 KB
+(when an ffmpeg is found). The `--json` forms are the app's and are not
+cut.
 
 Flags are in [cli-reference.md](./cli-reference.md#oculus-studio).
 
@@ -2407,16 +2810,20 @@ its exact pixels when moved behind the same scene.
 `tests/narration.rs` covers scene lengths, stale and missing narration, the
 load errors, `word`/`wordEnd` (hyphenated words, and the nearest phrase on
 every miss) and a gallery of a narrated video with no manifest; the `narrated` fixture (a hand-written
-manifest, no audio) pins a card entering at its word. In the app crate, `cargo test --lib studio::` covers the TTS client
+manifest, no audio) pins a card entering at its word. In `oculus-core`, `cargo test -p oculus-core --lib studio::` covers the TTS client
 against a loopback fake server (WAV, empty, non-WAV, silent, 404, 429),
 the `/v1/models` listing (parsing, 404, non-JSON, unreachable), the Settings
 row's validation (`studio::commands`),
 the voice resolution, the cache key and `narrate` with a stubbed speaker
 and aligner (caching, one-paragraph edits, per-scene writes, pruning,
-failures). `studio::voice::g2p` matches every golden row (1030) on the
-trimmed dictionary; `studio::tts::kokoro` covers chunking, the vocabulary
+failures, and a reading reaching the speaker while the words, cues and
+captions stay as written). `studio::voice::g2p` matches every golden row
+(1030) on the trimmed dictionary and covers marked readings (each kind,
+the refusals, a sentence-opening `A`); `studio::tts::kokoro` covers
+chunking, the vocabulary
 and pad refusals, silence, the WAV and the pack; `studio::voice::lint`
-covers the missing pack, a bad lexicon entry and the notes' lines;
+covers the missing pack, a bad lexicon entry and the notes' lines, a
+two-reading word's included;
 `studio::voice::review` covers the store (replace, list order, wrong,
 decide), the lexicon writer, finding a word and the notes' review state.
 Ignored
@@ -2426,7 +2833,7 @@ end-to-end narrate (`STUDIO_KOKORO`, `STUDIO_G2P_GUESSER`,
 `STUDIO_ALIGN_MODEL`), which prints its real-time factor and peak memory,
 and the review's two samples differing (`STUDIO_KOKORO`,
 `STUDIO_G2P_GUESSER`).
-`cargo test --lib studio::render` covers the presets' sizes and names,
+`cargo test -p oculus-core --lib studio::render` covers the presets' sizes and names,
 the encoder choice from canned `-encoders` lists (macOS's build, the
 Windows LGPL build before and after Studio's additions, VideoToolbox or
 x264 alone), the render plan, segment keys and tree hashes, the audio

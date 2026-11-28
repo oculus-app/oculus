@@ -7,6 +7,7 @@ use sqlx::{Row, SqliteConnection, SqlitePool};
 
 use crate::harness::handoff::store::{self as handoff, HandoffView};
 use crate::harness::manager::transition::Selection;
+use crate::harness::providers::capabilities::Rewind;
 use crate::harness::requests::{self, PermissionMode, RequestView};
 use crate::harness::store::{self, RunStart, SendIntent};
 use crate::harness::{Provider, SendOptions};
@@ -85,6 +86,7 @@ pub(in crate::harness) enum Change {
     /// The rows from `item_id` on leave the chat. `context` is whether the
     /// provider forgot them too.
     Truncate {
+        rewind: Rewind,
         item_id: i64,
         context: bool,
     },
@@ -125,6 +127,9 @@ pub(in crate::harness) enum Applied {
         /// The providers whose session held rows that went, and was given
         /// up for it (`bindings::rewound`).
         stale: Vec<Provider>,
+        /// Child chats of the Subagent cards that went, still running:
+        /// each is stopped, and its chat is left as it is.
+        children: Vec<i64>,
     },
     Deleted,
     /// A request was answered; its answer goes to the provider next.
@@ -160,6 +165,8 @@ pub(in crate::harness) struct Began {
     pub at: Option<i64>,
     /// The card this run continues.
     pub continuation: Option<String>,
+    /// The chat whose brief this run carries, for a subagent's first run.
+    pub brief_from: Option<i64>,
     /// The run waited in the queue before this.
     pub waited: bool,
 }
@@ -320,14 +327,23 @@ pub(in crate::harness) async fn run(
                 store::queue::unhold(&mut tx, thread_id).await?;
                 applied.push(Applied::Queue);
             }
-            Change::Truncate { item_id, context } => {
+            Change::Truncate {
+                item_id,
+                context,
+                rewind,
+            } => {
                 let thread_id = thread.ok_or("a rewind with no thread")?;
-                let stale = store::bindings::rewound(&mut tx, thread_id, item_id).await?;
+                let stale = store::bindings::rewound(&mut tx, thread_id, item_id, rewind).await?;
+                let children = crate::harness::app::proposal_jobs::subagent::running(
+                    &mut tx, thread_id, item_id,
+                )
+                .await?;
                 store::truncate(&mut tx, thread_id, item_id).await?;
                 applied.push(Applied::Truncated {
                     item_id,
                     context,
                     stale,
+                    children,
                 });
             }
             Change::Respond {
@@ -378,8 +394,7 @@ pub(in crate::harness) async fn run(
     })
 }
 
-/// The chat a send starts, under the mode it starts with, and the Studio
-/// video it makes, linked.
+/// The chat a send starts, under the mode it starts with.
 async fn create(
     tx: &mut SqliteConnection,
     provider: Provider,
@@ -403,9 +418,13 @@ async fn create(
     if let Some(mode) = options.start_mode {
         requests::store::set_mode(&mut *tx, id, mode).await?;
     }
-    if let Some(video) = &options.studio {
-        let length = video.length_secs.map(i64::from);
-        crate::db::store::link_studio_video(&mut *tx, &video.slug, id, length).await?;
+    if let Some(parent) = options.parent_thread_id {
+        sqlx::query("UPDATE harness_threads SET parent_thread_id = ?2 WHERE id = ?1")
+            .bind(id)
+            .bind(parent)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
     }
     Ok(id)
 }
@@ -468,6 +487,7 @@ async fn begin(
         continuation: options.continuation.clone(),
         queued,
         options: Some(store::queue::stored(&options)?),
+        brief_from: options.parent_thread_id,
     };
     let run = store::begin(&mut *tx, &intent).await?;
     let handoff = match &planned.handoff {
@@ -486,6 +506,7 @@ async fn begin(
         text: intent.text,
         at: options.at,
         continuation: options.continuation,
+        brief_from: intent.brief_from,
         waited: queued.is_some(),
     })
 }

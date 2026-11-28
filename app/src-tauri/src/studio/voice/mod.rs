@@ -19,9 +19,9 @@ pub use studio_core::VoiceEngine as Engine;
 /// The settings row's key.
 pub const SETTINGS_KEY: &str = "voice";
 
-/// A little under the voice's own pace: a lecture is easier to follow
-/// slow, and a player speeds it up.
-pub const DEFAULT_SPEED: f64 = 0.9;
+/// The voice's own pace: a short video reads as talk, not dictation, and
+/// its `[pause]`s give the beats to think.
+pub const DEFAULT_SPEED: f64 = 1.0;
 
 /// What `narrate` says when no engine is chosen anywhere. There is no
 /// default: Kokoro needs a download, a server needs a URL.
@@ -89,6 +89,15 @@ impl From<&studio_core::Voice> for VoiceOverrides {
 pub enum Voice {
     Server(ServerVoice),
     Kokoro(KokoroVoice),
+}
+
+impl Voice {
+    pub fn engine_and_id(&self) -> (Engine, &str) {
+        match self {
+            Self::Server(voice) => (Engine::Server, &voice.voice),
+            Self::Kokoro(voice) => (Engine::Kokoro, &voice.voice),
+        }
+    }
 }
 
 impl Voice {
@@ -256,6 +265,18 @@ pub fn resolve(
             }))
         }
     }
+}
+
+/// Resolve a video's voice over Settings for app actions.
+pub fn resolve_video(
+    video: Option<&studio_core::Voice>,
+    settings: &VoiceSettings,
+) -> Result<Voice, String> {
+    resolve(
+        &VoiceOverrides::default(),
+        &video.map(VoiceOverrides::from).unwrap_or_default(),
+        settings,
+    )
 }
 
 /// A Kokoro voice id names a file in the voice folder, so it is lower-case

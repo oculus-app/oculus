@@ -4,21 +4,27 @@
 //! is kept; any other is synthesised, timed and saved, and the manifest is
 //! rewritten after each, so a failure keeps the scenes already done. A
 //! section's `[pause]`s are exact silence spliced into its clip between
-//! the words either side (`clip`).
+//! the words either side, and its `[breath]`s top up the silence the voice
+//! left (`clip`). A reading (`[records](verb)`) goes to the speaker only:
+//! the word is timed and recorded as it is written.
 //! Afterwards entries for ids no longer narrated, and clips nothing
-//! references, are removed. Rules: docs/studio.md, "Narration is made by
-//! `oculus studio narrate`".
+//! references, are removed. Rules: docs/studio.md, "Narration makes clips and word times".
 
+mod breath;
 mod clip;
 mod key;
 mod prune;
 mod report;
+pub mod running;
+mod speakers;
+mod status;
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use studio_core::{Library, Manifest, ManifestScene, Project, MANIFEST_PATH};
 
@@ -28,6 +34,8 @@ use super::voice::ServerVoice;
 use super::NarrationError;
 pub use key::{cache_key, server_key};
 pub use report::{GapReport, Outcome, Progress, Report, SceneReport};
+pub use speakers::{speaker, Speakers};
+pub use status::{status, NarrationStatus};
 
 /// Times a clip's words. [`ModelAligner`] runs the wav2vec2 model; tests
 /// stub it.
@@ -60,9 +68,11 @@ pub trait Speaker {
     fn ready(&self) -> Result<(), String>;
     /// What a clip of `text` is made from besides the text and the aligner,
     /// engine first, for its cache key ([`cache_key`]); asked for every
-    /// scene, cached or not.
+    /// scene, cached or not. `text` is a section's `voiced` text, here and
+    /// in [`Speaker::speak`]: its readings are written `[word](reading)`.
     fn key(&self, text: &str) -> Result<Vec<String>, String>;
-    /// One clip of `text`: a WAV and its decoded samples, never silent.
+    /// One clip of `text`: a WAV and its decoded samples, never silent. A
+    /// speaker that takes no readings says each marked word as written.
     fn speak(&self, text: &str) -> Result<Speech, String>;
 }
 
@@ -79,8 +89,9 @@ impl Speaker for ServerSpeaker<'_> {
         Ok(server_key(self.0))
     }
 
+    /// A server reads text its own way, so it gets the words as written.
     fn speak(&self, text: &str) -> Result<Speech, String> {
-        tts::synthesise(self.0, text)
+        tts::synthesise(self.0, &studio_core::strip_readings(text))
     }
 }
 
@@ -140,13 +151,26 @@ pub fn narrate(
 ) -> Result<Report, NarrateError> {
     let project = Project::load_unnarrated_with(dir, library)
         .map_err(|e| NarrateError::video(e.to_string()))?;
+    Ok(
+        narrate_project(&project, speaker, aligner, options, None, progress)?
+            .expect("narration without a cancel flag runs to completion"),
+    )
+}
+
+/// Narrate a loaded project, returning `None` when stopped between scenes.
+pub fn narrate_project(
+    project: &Project,
+    speaker: &dyn Speaker,
+    aligner: &dyn Aligner,
+    options: &Options,
+    cancel: Option<&AtomicBool>,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<Option<Report>, NarrateError> {
+    let dir = &project.dir;
     if project.script.is_none() {
-        return Err(NarrateError::video(format!(
-            "{} has no script.md; write one `## <scene id>` section per narrated scene",
-            dir.display()
-        )));
+        return Err(NarrateError::video(no_script(dir)));
     }
-    let narrated = narrated_scenes(&project);
+    let narrated = narrated_scenes(project);
     let todo = match &options.scene {
         None => narrated.clone(),
         Some(id) => {
@@ -177,18 +201,21 @@ pub fn narrate(
     let clips = dir.join("narration");
     let mut report = Report::default();
     let mut ready = false;
+    let cancelled = || cancel.is_some_and(|flag| flag.load(Ordering::Relaxed));
     for (n, said) in todo.iter().enumerate() {
+        if cancelled() {
+            return Ok(None);
+        }
         let id = &said.id;
-        progress(Progress::Start {
-            id,
-            n: n + 1,
-            of: todo.len(),
-        });
+        let n = n + 1;
+        let of = todo.len();
+        progress(Progress::Start { id, n, of });
         let key = said.key(speaker).map_err(|e| NarrateError::scene(id, e))?;
-        let cached = manifest
-            .scenes
-            .get(id)
-            .filter(|s| !options.force && s.key == key && clips.join(&s.audio).is_file());
+        let cached = if options.force {
+            None
+        } else {
+            existing_clip(&manifest, &clips, id).filter(|clip| clip_matches(clip, &key))
+        };
         let scene = match cached {
             Some(clip) => SceneReport::new(id, Outcome::Cached, clip, None),
             None => {
@@ -206,8 +233,15 @@ pub fn narrate(
                 scene
             }
         };
-        progress(Progress::Done(&scene));
+        progress(Progress::Done {
+            scene: &scene,
+            n,
+            of,
+        });
         report.scenes.push(scene);
+    }
+    if cancelled() {
+        return Ok(None);
     }
 
     let keep: BTreeSet<&str> = narrated.iter().map(|s| s.id.as_str()).collect();
@@ -216,26 +250,49 @@ pub fn narrate(
         write_manifest(dir, &manifest)?;
     }
     report.deleted = prune::orphan_clips(&clips, &manifest).map_err(NarrateError::video)?;
-    Ok(report)
+    Ok(Some(report))
+}
+
+fn no_script(dir: &Path) -> String {
+    format!(
+        "{} has no script.md; write one `## <scene id>` section per narrated scene",
+        dir.display()
+    )
+}
+
+fn existing_clip<'a>(manifest: &'a Manifest, clips: &Path, id: &str) -> Option<&'a ManifestScene> {
+    manifest
+        .scenes
+        .get(id)
+        .filter(|scene| clips.join(&scene.audio).is_file())
+}
+
+fn clip_matches(clip: &ManifestScene, key: &str) -> bool {
+    clip.key == key
 }
 
 /// A narrated scene as its clip is made: the text its manifest entry
-/// must match (`ScriptSection::clip_text`), the text said, and each pause
-/// as how many words come before it and its seconds.
+/// must match (`ScriptSection::clip_text`), the words as written, which
+/// are timed, the text the speaker is given (`ScriptSection::voiced`), and
+/// each pause and each breath as how many words come before it and its
+/// seconds.
 #[derive(Debug, Clone)]
 struct Said {
     id: String,
     text: String,
     spoken: String,
+    voiced: String,
     pauses: Vec<(usize, f64)>,
+    breaths: Vec<(usize, f64)>,
 }
 
 impl Said {
-    /// The clip's cache key: the text with its pauses and the speaker's
-    /// parts for the words said. Without pauses the two texts are one, so
-    /// the key is the one a clip has always had.
+    /// The clip's cache key: the text with its readings, pauses and
+    /// breaths, and the speaker's parts for the text it is given. Without
+    /// any of them the texts are one, so the key is the one a clip has
+    /// always had.
     fn key(&self, speaker: &dyn Speaker) -> Result<String, String> {
-        Ok(cache_key(&self.text, &speaker.key(&self.spoken)?))
+        Ok(cache_key(&self.text, &speaker.key(&self.voiced)?))
     }
 }
 
@@ -248,11 +305,13 @@ fn narrated_scenes(project: &Project) -> Vec<Said> {
             id: s.id.clone(),
             text: s.clip_text(pause),
             spoken: s.text.clone(),
+            voiced: s.voiced(),
             pauses: s
                 .pauses
                 .iter()
                 .map(|p| (p.words, p.length(pause)))
                 .collect(),
+            breaths: s.breaths.iter().map(|b| (b.words, b.seconds)).collect(),
         })
         .collect()
 }
@@ -280,7 +339,7 @@ fn make_clip(
     aligner: &dyn Aligner,
 ) -> Result<(ManifestScene, Timings), NarrateError> {
     let fail = |message: String| NarrateError::scene(&said.id, message);
-    let made = clip::make(&said.spoken, &said.pauses, speaker, aligner).map_err(fail)?;
+    let made = clip::make(said, speaker, aligner).map_err(fail)?;
     let audio = format!("{key}.wav");
     write_clip(&clips.join(&audio), &made.wav).map_err(fail)?;
     let scene = ManifestScene {

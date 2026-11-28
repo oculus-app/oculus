@@ -13,13 +13,15 @@ Read this before any UI work.
 | Platform detection and shortcut labels | `app/src/lib/platform.ts` |
 | Text selection scopes | `app/src/styles/base.css`, `app/src/lib/ui/selectScope.ts` |
 | shadcn primitives (flat) | `app/src/components/ui/` |
+| Toast shell (see below) | `app/src/components/ui/Toast.tsx` |
 | Composites built on them | `app/src/components/ui/layout/`, `app/src/components/ui/table/`, `app/src/components/ui/search/`, `app/src/components/ui/lightbox/` |
 | Persisted view state and collapsed groups | `app/src/hooks/ui/useStoredState.ts` |
 | Subject page width, loading rows and empty views | `app/src/components/subjects/SubjectPage.tsx`, `app/src/components/ui/layout/PageParts.tsx` |
-| Page headers, titles and breadcrumb parent popovers | `app/src/components/tabs/PaneHeader.tsx` (`PageHeader`, `PaneTitle`, `PaneTrail`), `app/src/components/ui/Breadcrumb.tsx` |
+| Page headers, titles and breadcrumb parent popovers; the slim toolbar row under a header and the floating corner button | `app/src/components/tabs/PaneHeader.tsx` (`PageHeader`, `PaneTrail`, `PaneBreadcrumb`, `PaneToolbar`, `PaneCornerAction`), `app/src/components/ui/Breadcrumb.tsx` |
+| A path on one line that glides when it doesn't fit | `app/src/components/ui/Trail.tsx`, `app/src/hooks/ui/useTrailGlide.ts`, `app/src/lib/ui/trailGlide.ts` |
 | Page navigation and its responsive shell | `app/src/components/ui/layout/SideNav.tsx`, `app/src/components/ui/layout/SideNavShell.tsx`, `app/src/hooks/ui/useSideNavPanel.ts` |
 | Settings pane layout and stacking rows | `app/src/styles/settings.css`, `app/src/layouts/SettingsLayout.tsx`, `app/src/components/settings/SettingsNav.tsx` |
-| Drag gestures | `app/src/hooks/gestures/usePointerDrag.ts`, `app/src/hooks/gestures/useCardDrag.ts`, `app/src/hooks/gestures/useFileDrop.ts` |
+| Drag gestures | `app/src/hooks/gestures/usePointerDrag.ts`, `app/src/hooks/gestures/useCardDrag.ts`, `app/src/hooks/gestures/edgeScroll.ts`, `app/src/hooks/gestures/useFileDrop.ts` |
 | Subject grouping and persisted collapsed groups | `app/src/lib/ui/subjectGroups.ts`, `app/src/hooks/shell/useCollapsedGroups.ts` |
 | Flat divided lists, table chrome | `app/src/components/ui/layout/PageParts.tsx`, `app/src/components/ui/table/GridTable.tsx`, `app/src/components/ui/table/TableGroup.tsx`, `app/src/components/ui/table/ViewTabs.tsx`, `app/src/components/ui/table/TablePagination.tsx` |
 | Toolbar filters: pill popovers, checklists, applied-filter chips | `app/src/components/ui/filter/` |
@@ -27,8 +29,10 @@ Read this before any UI work.
 | The colour control: a swatch that opens a pad, hue and opacity strips and hex text (`opaque` drops the opacity strip), or with a `palette` a grid of colours, their shades and the hex code with the pad behind Custom | `app/src/components/ui/color/`, `app/src/lib/ui/color.ts` |
 | Identity icons, shared picker and colour palette | `app/src/components/ui/icon/`, `app/src/lib/ui/iconPreferences.ts` |
 | A titled block that folds, its state kept by the caller | `app/src/components/ui/CollapsibleSection.tsx` |
+| A disclosure's body easing open and shut, and a Show more easing between the height it had and the one it has | `app/src/components/ui/Fold.tsx`, `app/src/components/ui/collapsible.tsx`, `app/src/hooks/ui/useFoldMotion.ts`, `app/src/hooks/ui/useClipMotion.ts` |
 | Study widgets in markdown replies | `app/src/components/markdown/openui/components/` |
 | Agent-written widgets and the kit they are built from | `app/src/components/markdown/widget/`, `app/widget-kit/` |
+| Generative UI markup (` ```ui ` fences) and its token-backed vocabulary | `app/src/components/markdown/genui/` |
 | Proposal cards, typed editors and result links | `app/src/components/markdown/openui/proposals/` |
 
 ## Study widgets use the reply's primitives and semantic tokens
@@ -37,7 +41,10 @@ OpenUI widgets use the same inline markdown and maths engine as replies,
 `CitationCode` / `CitationLink` for PageRef, and the shared Radix Slider.
 `Frame` supplies a rounded card with a hairline border, a wrapping title and
 counter, and a footer of small pill controls. Quiz choices are ordinary
-keyboard-focusable toggle buttons. The explain charts draw SVG marks with semantic
+keyboard-focusable toggle buttons. Charts in
+`app/src/components/markdown/openui/components/charts/` (used for computed
+`Explorer` charts and shared with ` ```ui ` `[data-chart]` hosts) draw SVG marks
+with semantic
 chart, border and muted-text tokens; controls use primary, brand, success and
 destructive tokens. Nothing inside the widget sets a fixed pixel width, so
 the cards reflow with the chat pane and page zoom. The runtime and its state
@@ -60,6 +67,19 @@ components; its kit (`app/widget-kit/kit.css`) redraws the same card, pills
 and controls from the app's tokens, written into the frame for the current
 theme. It never scrolls: the frame is its content's height, and taller content
 is paginated with the kit's `Pages` ([widgets.md](./widgets.md)).
+
+A ` ```ui ` fence draws sanitised markup directly in the reply under `.genui`
+(`app/src/components/markdown/genui/genui.css`,
+[generative-ui.md](./generative-ui.md)). Its class vocabulary uses only the
+app's semantic tokens (`--color-foreground`, `--color-muted-foreground`,
+`--color-surface`, `--color-surface-raised`, `--color-border`, `--color-brand`,
+`--color-brand-muted`, `--color-brand-foreground`, `--color-success`,
+`--color-warning`, `--color-ink-50`, `--color-ink-500`, `--color-tag-green-soft`,
+`--color-chart-1`–`5`, `--font-sans` and `--font-mono` for `code`/`kbd` only)
+with no literal colours. The block carries `contain: layout paint` (with a 4px
+padding/margin gutter so focus rings stay unclipped), sizes fluidly
+under page zoom without measuring rects, and never scrolls vertically; wide
+tables scroll horizontally inside `.g-table`.
 
 `Rich` repairs JSON's form-feed, tab, backspace and carriage-return escapes
 before a letter, plus newline escapes inside dollar-delimited maths. It cannot
@@ -168,6 +188,47 @@ database and send contracts are in
 
 Revision uses these same cards and Live-mode fields for cheat entries, a focused question surface for reviews, and a widget grid for artifacts. Nothing is added to every reply or to a text selection; the agent offers entries as a card. See [revision.md](./revision.md).
 
+### The Subagent card
+
+`SubagentCard.tsx` in `proposals/` is a single compact bar in the reply,
+leading with a circular provider avatar rather than the tall multi-section
+`CardFrame`. Pending, the bar holds the title beside the inline model pill
+(`ChainPicker` over the composer's `ModelPicker`, the menu's `popup-motion`
+with it; off while not editable, and an open menu closes when it turns off),
+a one-line preview of the brief underneath that expands the Live-mode editor
+inline on click (read-only while not editable), and Discard and Start at the
+right. The spinner, dashed avatar ring and chip name the click in flight,
+Starting… or Discarding…, from the proposal store's `acting`, so every view
+of the card names the same one. Start stays off until an agent, a model and
+a level the model takes are named, and while the agent's catalogue loads;
+the pill never shows a level the model lacks. A model the catalogue does not
+list is the exception: the pill shows the level named, as it goes out.
+In a chat that is itself a subagent the callout underneath gives `ONE_LEVEL`'s
+sentence and Start stays off.
+
+Once started, `SubagentProgress.tsx` renders the child as the same compact
+bar with a floating `HoverCard` (`hover-card.tsx`): the avatar wears a dashed
+spinning brand ring while running or a corner status dot once waiting,
+complete, stopped or failed; the two lines carry the title and the child's
+live line (`activityLine` over its rows, which the card holds in the store,
+else the last streamed line), "Waiting for approval" or "Waiting for an
+answer" when the child has a request open, the report's first line once
+complete, or the error/stop reason; the right shows elapsed time + Cancel
+while running, Approval / Question while waiting, Finished + clock time (or
+duration) once complete, or Start again (with the fitted model and level
+named beside the title) after an app quit. Clicking the bar opens the child
+chat beside (⌘-click a new tab), and the hover card shows the full title,
+agent mark, model and level, toned status with duration, and the report's
+first three lines. The link and chevron are withdrawn once the child reads
+as deleted (`useRouteThread` found nothing by id). The card only asks whether
+its child exists, so a child outside the loaded list is held in the store's
+`known`, not listed: old cards scrolling into view do not add their children
+to the Chat column. A stop the child's run has not answered by the chat's own
+measure (`stopOverdue`, when its Stop offers Force stop) adds a callout below
+the bar, "The subagent hasn’t stopped. Open the chat to force stop it.", whose
+link opens the child, where Force stop is. Approvals are answered in the
+child's chat, never on the card.
+
 ## One colour, two fonts, and a floating card
 
 Quiet and neutral by default: dead-grey whites (no warm or blue cast —
@@ -219,7 +280,8 @@ themes are opt-in and keep the same structure.
   `@phosphor-icons/react`.
 - **Icons are Phosphor.** One Phosphor lacks is drawn in
   `app/src/components/icons/` on its `IconBase`, so it takes the same `size`
-  and `weight` props. The drawing editor's tool rail is the one exception: its
+  and `weight` props: opencode's mark, Groq's bolt (`GroqIcon`, the logo
+  without its wordmark) and Superwhisper's mark (`SuperwhisperIcon`). The drawing editor's tool rail is the one exception: its
   tools are coloured drawings in `app/src/components/whiteboard/toolArt/`
   ([drawing-whiteboard.md](./drawing-whiteboard.md#the-bars-are-docked-beside-the-drawing)).
 - **A CLI agent's mark is in its vendor's colours** (`ProviderMark`, files in
@@ -287,7 +349,7 @@ themes are opt-in and keep the same structure.
   retain the detail needed to act. Dense tables scroll sideways with readable
   column widths; `GridTable`'s optional `minWidth` keeps header and rows together.
 - **A new chat's headline** (`DraftHero`) takes Studio's hero type
-  (`font-display`, 26px, semibold, as New video's question) with the subject
+  (`font-display`, 26px, semibold) with the subject
   as a pill inside the sentence. Whether the sentence fits on one line
   is measured from a hidden copy against the column's own box with a
   `ResizeObserver`, never against `window` or a viewport breakpoint, which page
@@ -326,8 +388,12 @@ themes are opt-in and keep the same structure.
   bubble. The ⌘S stash is a "Stash"
   pill above the box opening a popover; its eviction notice is a line inside
   that popover, not a toast ([harness.md](./harness.md#the-empty-box-earlier-messages-and-the-stash)).
-- **A compact composer is one bar** (the subject Overview's ask bar): the
-  hint on one line, a sliders button, the mic and send. It never reshapes on
+- **An expanded picture Read opens in the image lightbox.** Its thumbnail
+  and the zoomed view load the same asset. For notebook page paths and the
+  missing-image fallback, see [the harness timeline](./harness.md).
+- **A compact composer is one bar** (the subject Overview's ask bar,
+  Studio's Ask for a change): 44px tall, the hint on one line, then a
+  sliders button, the mic and a round send button, all 32px. It never reshapes on
   focus; it only grows taller as text wraps, controls pinned bottom-right.
   The sliders button opens a menu of setting rows (icon, setting, muted
   value, chevron); a row turns that same popover into its page, with a back
@@ -349,15 +415,30 @@ themes are opt-in and keep the same structure.
   that it may not have arrived ([harness.md](./harness.md#steering-from-the-composer)). Notices about
   a held queue or an agent ignoring Stop are `BannerLane` cards, and a failed
   command is said in the card or on a line by the control, never in a toast
-  ([harness.md](./harness.md#one-turn-at-a-time)). An agent's request is
-  answered from a card of the same look just above the box (`RequestBar`:
-  Decline, Approve, More), its refusal on a line inside it; the run then
-  reads "Waiting for approval", steady, never shimmering. An agent's
-  question opens the same card as a panel (`QuestionPanel`): one question at
-  a time with its "1/2" count in `tabular-nums`, radio or checkbox rows with
-  a key cap each (digits pick), the box below as the typed answer, and
-  "Dismiss question without answering" as a muted text link beside the
-  answer button; the run reads "Waiting for your answer"
+  ([harness.md](./harness.md#one-turn-at-a-time)).
+- **A waiting request is a tray in the composer's own frame**
+  (`ComposerFrame`): one rounded border and one focus ring around the tray
+  on `surface` with a hairline under it, then the box; with no tray the box
+  looks as it always does, and the tray coming or going never remounts the
+  editor. In the timeline the request is one line with a steady dot (amber
+  for an approval, brand for a question), opening to the whole of it; the
+  run reads "Waiting for approval" or "Waiting for your answer", steady,
+  never shimmering. The approval tray (`RequestTray`) leads with the
+  agent's mark, its title and risk chips — small tinted pills, green
+  "Read-only", amber facts, red destructive shapes (`requestRisk`) — and a
+  red-washed tray for danger; "1 of 3" in `tabular-nums` with dots, and two
+  card edges peeking above the frame, when more wait. The command, diffs
+  and arguments sit on `card` code surfaces clipped at 140px with
+  `FoldBlock`'s fade, never opened in place: "Show all in the conversation"
+  opens the row instead. Session grants are quiet buttons with their scope
+  in a tooltip; Deny and Allow carry `KeyCap`s (esc, ↵), and on danger ↵
+  moves to a filled Deny while Allow is a red outline with no key. Its
+  refusal is a line inside it. The question tray (`QuestionPanel`) has
+  step pills by header, a ghost Skip, the question at 14px, options as
+  cards (a key chip, the label with a green "Recommended" badge, the
+  description; picked: brand border and tint, filled chip, a check), a
+  dashed "Something else" card that focuses the box, and Back and the
+  answer button with its ↵ cap; the box below is the typed answer
   ([harness.md](./harness.md#in-the-chat)).
 - **A long list's rows can skip layout off screen with `skip-offscreen`**
   (`content-visibility: auto`, remembering each row's drawn height), so a
@@ -373,9 +454,39 @@ themes are opt-in and keep the same structure.
   skip style writes. Set `--scroll-fade` for a ramp other than 24px, and keep
   the scroller flush against what it sits on — padding between them leaves a
   visible gap under the fade.
+- **A path that must stay on one line is a `Trail`**
+  (`app/src/components/ui/Trail.tsx`): crumbs (a `label`, an optional `icon`,
+  an optional `onClick` that makes the crumb a button) between `CaretRight`s,
+  never wrapped and never folded into a "…". One that doesn't fit is a
+  sideways scroller with no scrollbar, resting on its end so the place it
+  leads to is in view, the cut edge faded by `useScrollFade`.
+  `useTrailGlide` glides it to its start while the pointer is over it and
+  back on leave: 700 ms across the whole overflow whatever the path's
+  length, and the same share of that from part-way. A crumb focused from the
+  keyboard is glided into view, so a clipped button can be reached, and a
+  sideways wheel stops the glide and scrolls. Under reduced motion nothing
+  glides: the trail scrolls, jumps to a focused crumb and returns to its end
+  at rest. The text size is the caller's `className`; `quiet` leaves the last
+  crumb in the line's colour and weight, and `data-current` marks it. The
+  header's `Breadcrumb` is the other shape: it folds parents into a popover,
+  and sizes its crumbs as `PaneTrail` does (11px parents, the page itself
+  13px semibold), so a trail reads the same in the side panel as in the main
+  pane.
 - **Tables are full-bleed in `GridTable`**, header outside the scroller (or the
   bar runs down it). Alternate views are sibling `ViewTabs`/`PillTabs`, not a
   dropdown, over a fixed-height toolbar so switching never jolts the rows.
+- **Thumbnail grids are `MediaGrid` of `MediaTile`s**
+  (`app/src/components/ui/layout/MediaGrid.tsx`): `auto-fill` columns of
+  240px or more, gaps in `--media-gap-x`/`--media-gap-y`. A tile is one
+  button (picture, title, facts); a badge, a length in the `corner` and a
+  progress bar are plain marks on the picture, and its one control,
+  `action`, is drawn over the picture as the button's sibling. A run of
+  consecutive cells is tinted as one shape with `MediaRunCell` and
+  `gridRunEdges`, the column count read by `useGridColumns`. A change to
+  the cells that one press makes is animated with `useGridMotion`: moved
+  cells glide, new ones are dealt out of the cell they follow and removed
+  ones fade where they were
+  ([studio-page.md](./studio-page.md#videos-and-the-detail)).
 - **Row lists use `ListCard` as a flat divided stack**, without a card border
   around the rows. A page adds a card only when the content itself calls for one.
 - **Filters are pills over popovers** (`FilterPopover`, brand-tinted while
@@ -399,8 +510,12 @@ themes are opt-in and keep the same structure.
   ⌘⌥B, from `SideNavCollapseToggle` at the start of the
   page's 48px header row, beside its title, or by dragging it narrow. The
   toggle takes the panel itself; `useSideNavPanel` binds ⌘⌥B and names it in
-  the panel's `shortcut`, so every toggle's tooltip shows it. Labels
-  fade as the width eases shut (`SIDE_NAV_FOLDS`). Drag samples are coalesced
+  the panel's `shortcut`, so every toggle's tooltip shows it. While it
+  folds or unfolds, and while folded, the column's content keeps its open
+  width and the easing edge only clips it, so no row reflows or repaints per
+  frame; labels fade with the fold (`SIDE_NAV_FOLDS`). Its seam is a line
+  drawn over the right edge, not a border, whose width snaps to device pixels
+  at a fractional zoom and left the held content a pixel off where it settles. Drag samples are coalesced
   into one width update per animation frame; release applies the last sample
   even before that frame arrives. The width and fold are saved to storage
   only after dragging ends, so synchronous storage stays out of the resize
@@ -415,18 +530,70 @@ themes are opt-in and keep the same structure.
   above the preview in every theme. Rows are tight inside (6px top, 7px
   bottom, no line gap) and 2px apart; a Subject group's heading has 16px
   above and 4px below.
+- **A nested list row sits under its parent's row** (Chat's subagents,
+  `threads/list/ChildRows.tsx`): a 24px fold line in the meta level (a caret
+  that swaps between two icons, never rotating, and the count in
+  `tabular-nums`) is a sibling of the row's button, never inside it. Open,
+  the children are indented 15px on a `border-subtle` hairline guide and drop
+  the meta line their parent already shows. The body eases in a
+  `Fold`, which carries `will-change-[opacity,transform]`; the fold
+  line and each child join and leave with `row-presence`.
+- **A page's header row is navigation only**: the nav toggle, a way back
+  where there is one, the trail (`PaneTrail`, `PaneBreadcrumb`) and the
+  title's muted `meta` (a count such as "4 projects", in `tabular-nums`).
+  Every control lives below it, at the right end of the page's row under the
+  header (a tabs row, a search and filter row, the PDF's toolbar); a page with
+  no such row gets `PaneToolbar` (`app/src/components/tabs/PaneHeader.tsx`),
+  36px with a hairline under it, its own content on the left and the
+  controls at its right end. A lone icon button with no row to join (Chat's
+  Thread info, a synced page's Open original, a task's menu) floats over the
+  top right corner of the page's body in `PaneCornerAction`, glass like the
+  PDF's zoom pill, and only the pill takes clicks. So the side panel's header
+  is the same switcher, trail, expand and × on every page, and a page's rows
+  look the same in either pane.
 - **Subject tabs share `SubjectPage` for width and gutters** under
   `SubjectLayout`'s header row (the toggle, the subject crumb, the tab's
   name) and beside the subject's nav column, `SubjectLoading` for skeleton
   rows and `SubjectEmpty` for the empty view. Per-tab content and actions
   stay with the page. Files is the one tab that draws its own header row:
-  Drive's browser, whose 48px header holds the toggle, the trail from Files,
-  the folder search and New.
+  Drive's browser, whose 48px header holds the toggle and the trail from
+  Files; its folder search and New are at the right end of the toolbar
+  under it, after the filters.
 - **View preferences use `useStoredState`**, with readers that own defaults and validation; `useStoredSet` keeps collapsed group keys. Storage failures leave the live view usable.
-- **No toasts, no bottom progress bars** — background jobs surface in the
+- **Toasts are allowed for short notices that need nothing back**: top
+  centre, dismissed by themselves after a few seconds (paused while hovered),
+  with a × ringed by the countdown. A failure or anything that asks for a decision stays inline where
+  it happened. The one toast with an action is the delete's: "Moved to
+  Trash" with **Undo** (and ⌘Z where the delete was made), in place of an
+  "are you sure" dialog, since the delete only becomes final when the toast
+  closes. It never stays past 30 s however long it is hovered, a failed
+  Undo says why inside it, and it closes when Rust makes the delete final
+  another way
+  ([frontend.md](./frontend.md#a-delete-goes-to-the-system-trash-with-undo-until-its-toast-closes)).
+  The one failure not said inline, the owner's choice: a failed **Save to
+  Drive…** in chat leaves the offer as it was, with the reason only in its
+  tooltip, on a control some rows show only on hover, since saving is only
+  ever an option ([harness.md](./harness.md#saving-a-chat-output-to-drive)).
+  **No bottom progress bars** — background jobs surface in the
   sidebar, as a dot on their rail item (brand and pulsing while work runs)
   ([shell.md](./shell.md#the-sidebar-is-an-icon-rail)); browser downloads use
   their [toolbar list and Save dialog](./viewers.md#downloads-wait-for-a-destination-while-their-bytes-arrive).
+  News is said in place: in the card, on a line by the control, or in a
+  `BannerLane` card.
+- **Every toast uses `Toast`** (`app/src/components/ui/Toast.tsx`), whose
+  first use is Groq's allowance after a dictation (`GroqUsageToast`,
+  [harness.md](./harness.md#dictation-adds-an-editable-message-to-the-draft)).
+  It is portalled to the body and fixed at
+  the top centre, below the tab strip and the page's 48px header row, so it
+  never moves layout or covers a title: a
+  `popover` card with a hairline border, `rounded-xl` and `shadow-lg`, 21rem
+  wide at most unless the caller's `className` reshapes it (Groq's and the
+  delete's `DeleteToast` are content-wide pills). It springs in and out from its top edge
+  (`popup-motion`, below), is `role="status"` with `aria-live="polite"`, closes
+  after 6 s with the timer paused while hovered or focused, on Escape or
+  its `ToastClose`, and only the newest stays open. `ToastClose` is the ×
+  inside a ring that drains clockwise over those 6 s and holds while the
+  timer does (`toast-countdown`, a stroke animation, so no layer of its own).
   No placeholder UI, section-header icons or filler; stat cards only where
   the figures are the point (Home's Activity).
 - Slugs display through `humanizeSlug`, Canvas codes through `displayCode`
@@ -451,6 +618,14 @@ glyph; subject and project crumbs retain their custom identity icons.
   `ViewTabs`, the sidebar rail, chat groups, boards and tables via `useCardDrag`); HTML5 DnD only
   for leaving the window, and for Drive's entries, whose drags cross from the
   browser to the tree in the nav column (`app/src/lib/drive/drop.ts`).
+- **Every in-window drag scrolls at the edge** (`edgeScroll`): held in the
+  56px band at a scroller's edge, or past it, the innermost scroller that can
+  still move takes the scroll, eased in towards the edge. A drag measures its
+  rects once at lift, so it adds the scroll travel since (`EdgeScroll.of`)
+  rather than re-measuring. A new drag surface wires it in too. WebKit scrolls
+  nothing during an HTML5 drag either, so `watchHtmlDragScroll` (installed in
+  `App.tsx`) edge-scrolls every one from window `dragover`, over the scrollers
+  under the pointer and those the drag started in.
 - **HTML5 drag needs `dataTransfer.setData()`** or WebKit cancels it silently,
   and `preventDefault()` on `dragstart` cancels it outright — see the drag-out
   in `dragAsMarkdown` (`app/src/lib/markdown/selection.ts`), wired up in
@@ -477,6 +652,15 @@ glyph; subject and project crumbs retain their custom identity icons.
   `webkitUserSelect`. The `select-*` utilities already emit both.
 - **Page zoom, never CSS `zoom`** — in a CSS-zoomed subtree WebKit mixes visual
   pointer coords with layout rects, breaking popups and drags.
+- **`cqw` in a registered custom property is wrong under page zoom** —
+  WKWebView resolves it to zoom times its size inside an `@property`
+  `<length-percentage>`, so a `transform` built from it lands short: in a
+  260px box a strip moved by `calc(100% - 100cqw)` had its end cut off by 39px
+  at zoom 1.15 and 78px at 1.3. Position a clipped strip by scrolling it, in
+  the scroller's own numbers (`scrollLeft`, `scrollWidth`, `offsetLeft`), as
+  `Trail` does. A scroll offset is a whole pixel and zoomed content is not:
+  reach the end by writing `scrollWidth` and letting the engine clamp, and
+  leave a pixel of padding after the last item.
 - **No native colour inputs** — `<input type="color">` opens the OS panel
   and has no alpha; use `ColorField` (`app/src/components/ui/color/`), whose
   pad and strips measure the pointer as a fraction of their own box, so page
@@ -487,7 +671,12 @@ glyph; subject and project crumbs retain their custom identity icons.
   years, and a half-typed value reads empty. Use
   `app/src/components/projects/fields/DateTimeField.tsx`; bare `type="time"` is fine.
 - **`scrollbar-gutter` is a no-op in WebKit** — reserve the gutter with
-  `overflow-y: scroll` (`page-scroll`, `GridTable`, the lightbox).
+  `overflow-y: scroll` (`page-scroll`, `GridTable`, the lightbox, every chat
+  timeline's scroller), or a fold that starts the overflow narrows the column.
+- **A hover-revealed trigger opens a non-modal menu** (`modal={false}`, as
+  `RowMenu` does). A modal Radix menu sets `pointer-events: none` on the body,
+  and after it closes WebKit leaves the row un-hovered until the mouse moves,
+  so whatever the hover hid flashes back.
 - **Icons jitter half a pixel when a layer is promoted or dropped** — recurring.
   At a fractional page zoom (1.1, 1.3) WebKit re-snaps content by half a device
   pixel whenever an element gains or loses its own compositing layer, so icons
@@ -496,7 +685,7 @@ glyph; subject and project crumbs retain their custom identity icons.
   expands (`SwitcherList` in `app/src/components/subjects/nav/SubjectSwitcher.tsx`), and anything that transitions
   `opacity` or `transform` — a hover-reveal button (`MessageActions` in
   `app/src/components/harness/timeline/`, `ThreadRow`'s delete), a caret that fades and rotates, the
-  label fade `SIDE_NAV_FOLDS`. All carry `will-change`, which keeps the layer on
+  label fade `SIDE_NAV_FOLDS`, and a side nav's fold settling. All carry `will-change`, which keeps the layer on
   from the start. Whole-pixel row heights do not help. **Every new
   `transition-opacity` / `transition-transform` on an icon, or on a row holding
   one, gets `will-change-[opacity]` (or `[opacity,transform]`)** — grep for
@@ -505,6 +694,41 @@ glyph; subject and project crumbs retain their custom identity icons.
   when its children composite: the share-link field keeps its clip promoted
   through hover and the native share button's disabled fade. Promoting only
   the buttons or their SVGs leaves the ancestor's clip free to re-snap.
+  A `mask-image` switched on by hover is a trigger too: keep the mask on and
+  move its stops instead (`under-actions`, under a thread row's ⋯).
+- **Every popup moves with `popup-motion`** (`app/src/styles/utilities.css`):
+  menus, context menus, popovers, tooltips, hover cards, selects, dialogs, the
+  toast and Chat's floating thread info card. It opens on a spring with a
+  slight overshoot and closes on a critically damped one, scaling towards its
+  trigger (Radix's `--radix-popper-transform-origin`) while a short fade
+  hides it; reduced motion keeps only the fade. The class keys off
+  `data-state`, so a Radix content just takes the class; anything else sets
+  `data-state` and `--popup-origin` itself and stays mounted for the 110 ms
+  exit (`usePresence`). Don't add `animate-in`/`zoom-in` classes to a popup.
+- **Everything that expands or collapses eases like Chat's "Worked for"
+  fold**: height, a fade and a 4px drop, 200 ms open and 160 ms shut on one
+  ease-in-out curve (`useFoldMotion`), with nothing under reduced motion. A
+  disclosure's body is a `Fold` (or a `CollapsibleContent`, which is one),
+  never `{open && …}`: it keeps drawing what it last showed through the
+  close, so the caller may drop its content at once. Space between header
+  and body is the `Fold`'s padding, not a parent's `gap` or a child's margin,
+  or it jumps at the ends. Inside a `divide-y` list the `Fold` is one more
+  sibling, so it takes `divide-y` itself for the rows it holds. A Show more,
+  whether a clip (`max-height` while folded) or a list that grows by a page
+  or slices to its first rows, calls `useClipMotion`'s `animateNext` before
+  it flips, on the element whose height changes. A caret rotates (`transition-transform
+  will-change-transform`) unless its row swaps two icons on purpose (Chat's
+  subagent fold, Drive's group headings and tree).
+- **A list row joining or leaving moves with `row-presence`**: its height
+  grows from nothing as it fades in (`@starting-style`, only on
+  `data-enter`, so the first draw doesn't animate) and folds back as it fades
+  out (`data-state="closed"`), with no transform. Its one child is the clip
+  and takes no padding, or a closed row keeps the padding's height and snaps
+  it away on unmount; pad a grandchild. `useRowPresence` in
+  `harness/threads/list/` keeps a leaving row in place through its 200 ms
+  exit; Chat's draft rows and their divider use it. The height is laid out on
+  the main thread each frame (the fade is not), so start the store change a
+  leave sets off after the fold, not with it, as the draft rows' Discard does.
 - **Never `transition-all`** — inactive tabs hide with `visibility: hidden`
   (`app/src/components/tabs/TabPane.tsx`), and `all` transitions the inherited
   `visibility` too: going hidden it stays `visible` for the whole duration, so

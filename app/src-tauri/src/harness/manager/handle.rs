@@ -87,11 +87,8 @@ impl Handle {
         }
     }
 
-    /// The same session, sending its later turns under `mode`. Only Codex
-    /// reads one, on each `turn/start`. Claude's is fixed at spawn (its
-    /// settings say whether a command may leave the sandbox), so a change
-    /// restarts it (`mode_switch_in_session` is false) and this keeps it as
-    /// it is; the others ask no one and record it.
+    /// Codex takes the mode on turn/start and Antigravity before its prompt.
+    /// Claude takes it at spawn and opencode has no permission callbacks.
     pub(super) fn with_mode(&self, mode: PermissionMode) -> Handle {
         match self {
             Handle::Codex(server, tid, opts) => {
@@ -101,7 +98,11 @@ impl Handle {
                 };
                 Handle::Codex(server.clone(), tid.clone(), Arc::new(opts))
             }
-            Handle::Claude(_) | Handle::Opencode(..) | Handle::Antigravity(_) => self.clone(),
+            Handle::Antigravity(s) => {
+                s.want_mode(mode);
+                self.clone()
+            }
+            Handle::Claude(_) | Handle::Opencode(..) => self.clone(),
         }
     }
 
@@ -158,14 +159,15 @@ impl Handle {
         }
     }
 
-    /// Antigravity refuses: its protocol has no way back to an earlier message.
     pub(super) fn rewind(&self, to: RewindTo) -> Result<(), String> {
         let RewindTo { anchor, last_seen } = to;
         match self {
             Handle::Claude(s) => s.rewind(anchor, last_seen),
             Handle::Codex(server, tid, _) => server.revert(tid, anchor),
             Handle::Opencode(server, ses) => server.revert(ses, anchor),
-            Handle::Antigravity(s) => s.rewind(anchor),
+            // ACP has no way back to an earlier message: its rewind is a
+            // fresh session, which the decider gives up without asking.
+            Handle::Antigravity(_) => Err("Antigravity has no native rewind".into()),
         }
     }
 
@@ -219,6 +221,9 @@ pub(super) struct Live {
     pub(super) generation: Generation,
     /// Where this session reports.
     pub(super) sinks: Arc<dyn Sinks>,
+    /// The video whose "The video being made" section this session has had:
+    /// bound at spawn, or carried by a send since (`studio::late_section`).
+    pub(super) studio: Option<super::studio::StudioBrief>,
 }
 
 impl Live {
