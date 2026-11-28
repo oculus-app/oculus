@@ -3,12 +3,15 @@ import { useStudioStyle } from "./useStudioStyle";
 import { SkillPills } from "./SkillPills";
 import type { SendOptions } from "@/lib/harness";
 import { SendControls } from "@/components/harness/composer/SendControls";
+import { useTutorPause } from "@/components/harness/composer/useTutorPause";
+import { PauseBar } from "@/components/harness/tutor/PauseBar";
 import { MentionInput, type MentionInputHandle } from "@/components/harness/mentions/MentionInput";
 import { focusTextBox, toChunks } from "@/components/harness/mentions/dom";
 import { TutorEditor } from "@/components/harness/composer/box/TutorEditor";
 import { useTutorBox } from "@/components/harness/composer/box/useTutorBox";
 import { backtickSwitch, isBlankDraft, joinDrafts } from "@/lib/harness/codeDraft";
 import { headedParts, tabForTyping, writtenDrafts } from "@/lib/harness/tutorAnswers";
+import { isPauseMessage, PAUSE_MESSAGE } from "@/lib/harness/tutorPause";
 import { usePresence } from "@/hooks/ui/usePresence";
 import { ComposerMenu } from "@/components/harness/mentions/ComposerMenu";
 import { useComposerTools } from "@/components/harness/composer/useComposerTools";
@@ -78,7 +81,9 @@ export const ANSWER_PLACEHOLDER = "What comes to your mind?";
  * approval (`useRequestTray`). A tutor's open question docks above them
  * (`AnswerPanel`): with an option picked, Send answers it with the box's words;
  * a written one is typed into the box's own answer editors. In a tutoring chat
- * the box also takes code and grows to half the pane (`useTutorBox`).
+ * the box also takes code and grows to half the pane (`useTutorBox`). A
+ * running session can be paused from the bar above the box (`PauseBar`), and
+ * an empty Send then asks at once (`useTutorPause`).
  * Scope is chosen above the box, only while the thread is new; a new Chat
  * thread chooses it in `NewThreadDialog` and, while it has none,
  * the box is `unscoped`: it keeps collecting but will not send. `@` mentions
@@ -286,6 +291,7 @@ export function Composer({
   takeBackRef.current = att.takeBack;
   useEffect(() => {
     if (!restore) return;
+    if (tutorDock && isPauseMessage(restore.text)) return onRestored?.();
     // An answer goes back into the panel; only its thinking into the box, and
     // a written one into its own boxes.
     const answer = tutorDock ? parseAnswer(restore.text) : null;
@@ -352,6 +358,17 @@ export function Composer({
   const asked = useQuestionComposer(threadId, draftKey);
   const question = tray ? null : asked;
   const frameRef = useRef<HTMLDivElement>(null);
+  const pause = useTutorPause({
+    enabled: tutorDock,
+    threadId,
+    draftKey,
+    running,
+    asked: !!tray || !!question,
+    onSend: (message, extra) => onSend(message, undefined, extra),
+  });
+  /** What every send of this box carries: once a session has ended, the lift
+   *  of a pause it left saved. */
+  const lifting: SendOptions = pause.lifts ? { liftPause: true } : {};
   const tutor = useTutorAnswer({
     enabled: tutorDock,
     threadId,
@@ -361,7 +378,7 @@ export function Composer({
     // A picture or a file alone is not thinking.
     thought: att.texts.length > 0 || !isBlankDraft(stripAttachmentRefs(text)),
     pasted: att.texts.length > 0,
-    onSend: (message, extra) => onSend(message, undefined, extra),
+    onSend: (message, extra) => onSend(message, undefined, { ...extra, ...lifting }),
   });
   const box = useTutorBox({
     docks: tutorDock,
@@ -389,12 +406,13 @@ export function Composer({
   /** What the box on screen would send as words. */
   const typed = box.writing ? (tutor?.body ?? "") : isBlankDraft(text) ? "" : text;
   const ready = typed.trim().length > 0 || att.items.length > 0 || att.texts.length > 0;
+  const asks = pause.sendsEmpty({ empty: !ready, picked: tutor?.pick != null });
   const mode = useSendMode({ threadId, running, text: typed, noFlip: box.lines });
   const controls = useRunControls({
     threadId,
     running,
     hasDraft: ready,
-    ready: canSend({ ready, unscoped, choose: onChooseScope != null }),
+    ready: canSend({ ready: ready || asks, unscoped, choose: onChooseScope != null }),
     writing: att.writing,
     action: mode.shown,
     onStop,
@@ -406,8 +424,10 @@ export function Composer({
    *  kept as is. */
   const send = async (flip: boolean) => {
     if (unscoped) return onChooseScope?.();
+    if (dictation.busy || sending.current) return;
+    if (asks) return pause.ask();
     // Enter passes the button's state by: a half-made answer is never sent.
-    if (dictation.busy || sending.current || tutor?.needs) return;
+    if (tutor?.needs) return;
     sending.current = true;
     try {
     const skills = ref.current?.pickedSkills() ?? [];
@@ -422,7 +442,7 @@ export function Composer({
     mentions.close();
     if (tutor?.answering) return tutor.answer(message, { ...extra, skills });
     // Rust re-checks the mode against the turn as it is when the send lands.
-    onSend(message, mode.modeFor(flip), { ...extra, skills });
+    onSend(message, mode.modeFor(flip), { ...extra, ...lifting, skills });
     } finally { sending.current = false; }
   };
 
@@ -535,9 +555,11 @@ export function Composer({
       send={
         question
           ? { kind: "send", label: question.primaryLabel, disabled: !question.ready || question.busy }
-          : tutor?.answering
-            ? { kind: "send", label: "Send answer", disabled: !!tutor.needs || (controls.send?.disabled ?? true) }
-            : controls.send
+          : asks
+            ? { kind: "send", label: PAUSE_MESSAGE, disabled: false }
+            : tutor?.answering
+              ? { kind: "send", label: "Send answer", disabled: !!tutor.needs || (controls.send?.disabled ?? true) }
+              : controls.send
       }
       onStop={controls.stopNow}
       onSend={question ? question.primary : (e) => void send(!box.lines && modClick(e, isMac))}
@@ -552,7 +574,8 @@ export function Composer({
   // The tutor's question stays above a request's tray, read-only meanwhile.
   const trayNode = tutor ? (
     <>
-      <AnswerPanel flow={tutor} />
+      {/* An empty Send that asks needs nothing of the answer. */}
+      <AnswerPanel flow={asks ? { ...tutor, needs: null } : tutor} />
       {requestNode && <div className="border-t border-border">{requestNode}</div>}
     </>
   ) : (
@@ -567,7 +590,7 @@ export function Composer({
 
   // A restored stash goes into the plain box, so not while an answer has it.
   const stashed = !box.writing && stash.menu.entries.length > 0;
-  const hasTopBar = skillPills || styleBar.mounted || stashed;
+  const hasTopBar = skillPills || styleBar.mounted || stashed || pause.shown;
 
   return (
     <div ref={wrapRef} className="flex flex-col gap-1.5">
@@ -596,6 +619,11 @@ export function Composer({
               />
             </div>
           )}
+          {pause.shown && (
+            <div className="col-span-2 col-start-1 row-start-1 flex min-w-0 items-center gap-1.5">
+              <PauseBar pause={pause} />
+            </div>
+          )}
           {stashed && (
             <div className="relative z-10 col-start-3 row-start-1 flex justify-end">
               <StashMenu {...stash.menu} />
@@ -608,6 +636,10 @@ export function Composer({
       <ComposerMenu {...mentions.menu} />
 
       <DictationFeedback dictation={dictation} />
+
+      {pause.shown && pause.refused && (
+        <div className="px-0.5 text-[11px] text-destructive">Couldn't pause: {pause.refused}</div>
+      )}
 
       {att.error && (
         <div className="px-0.5 text-[11px] text-destructive">{att.error}</div>

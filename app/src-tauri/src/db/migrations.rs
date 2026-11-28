@@ -1154,6 +1154,15 @@ ALTER TABLE harness_threads ADD COLUMN tutor_types TEXT;
                         "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 74,
+            description: "chats: a paused tutoring session",
+            // NULL is not paused; else 'new' or 'told' (`harness/tutor/pause.rs`).
+            sql: r#"
+ALTER TABLE harness_threads ADD COLUMN tutor_paused TEXT;
+                        "#,
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

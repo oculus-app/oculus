@@ -117,6 +117,7 @@ pub(in crate::harness) fn decide(
         Kind::SetPermissionMode { mode } => respond::mode(state, *mode),
         Kind::SetTutorMode { mode } => select::tutor_mode(state, *mode),
         Kind::SetTutorTypes { types } => select::tutor_types(state, types.clone()),
+        Kind::SetTutorPaused { paused } => select::tutor_paused(state, *paused),
         Kind::SetSources { sources } => select::sources(state, sources.clone()),
     }
 }

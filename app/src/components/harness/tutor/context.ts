@@ -33,6 +33,8 @@ export interface TutorActions {
   chat: boolean;
   /** A run is going or a message is waiting, so nothing is sent. */
   locked: boolean;
+  /** The session is paused, so the lesson cannot be started. */
+  paused: boolean;
   /** Why Back to Chat was refused. */
   refused: string | null;
   start: () => void;

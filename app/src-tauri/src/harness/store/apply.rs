@@ -123,6 +123,7 @@ pub fn writes(ev: &HarnessEvent) -> bool {
             | HarnessEvent::PermissionMode { .. }
             | HarnessEvent::TutorMode { .. }
             | HarnessEvent::TutorTypes { .. }
+            | HarnessEvent::TutorPaused { .. }
             | HarnessEvent::Sources { .. }
             | HarnessEvent::SteerUpdated { .. }
             | HarnessEvent::SteerEchoed { .. }
@@ -500,6 +501,7 @@ async fn apply_rows(
         | HarnessEvent::PermissionMode { .. }
         | HarnessEvent::TutorMode { .. }
         | HarnessEvent::TutorTypes { .. }
+        | HarnessEvent::TutorPaused { .. }
         | HarnessEvent::Sources { .. }
         | HarnessEvent::SteerUpdated { .. }
         | HarnessEvent::SteerEchoed { .. }

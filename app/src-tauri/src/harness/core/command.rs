@@ -104,6 +104,11 @@ pub(in crate::harness) enum Kind {
     SetTutorTypes {
         types: Option<Vec<TutorType>>,
     },
+    /// Pause the chat's tutoring session, or take back a pause no message
+    /// has gone out under.
+    SetTutorPaused {
+        paused: bool,
+    },
     /// What the chat's next run is told to draw on.
     SetSources {
         sources: ChatSources,
@@ -130,6 +135,7 @@ impl Kind {
             Kind::SetPermissionMode { .. } => "set_permission_mode",
             Kind::SetTutorMode { .. } => "set_tutor_mode",
             Kind::SetTutorTypes { .. } => "set_tutor_types",
+            Kind::SetTutorPaused { .. } => "set_tutor_paused",
             Kind::SetSources { .. } => "set_sources",
         }
     }

@@ -11,6 +11,7 @@ use crate::harness::providers::capabilities::Rewind;
 use crate::harness::requests::{self, PermissionMode, RequestView};
 use crate::harness::sources::{self, ChatSources};
 use crate::harness::store::{self, RunStart, SendIntent};
+use crate::harness::tutor::pause::{self, TutorPause};
 use crate::harness::tutor::{TutorMode, TutorType};
 use crate::harness::{Provider, SendOptions};
 
@@ -91,6 +92,8 @@ pub(in crate::harness) enum Change {
         rewind: Rewind,
         item_id: i64,
         context: bool,
+        /// The question is asked again, so a pause may stay (`pause::rewound`).
+        edit: bool,
     },
     DeleteThread,
     /// The student's answer claims the request: one conditional write, so
@@ -111,6 +114,10 @@ pub(in crate::harness) enum Change {
     /// The question types a tutoring chat may ask; none is Suggested.
     SetTutorTypes {
         types: Option<Vec<TutorType>>,
+    },
+    /// The student's Pause to ask toggle.
+    SetTutorPaused {
+        paused: bool,
     },
     /// What the chat's next run is told to draw on.
     SetSources {
@@ -154,6 +161,8 @@ pub(in crate::harness) enum Applied {
     TutorMode(TutorMode),
     /// The chat's question types changed; none is Suggested.
     TutorTypes(Option<Vec<TutorType>>),
+    /// The chat's pause as it now stands.
+    TutorPaused(Option<TutorPause>),
     /// The chat's study sources changed.
     Sources(ChatSources),
 }
@@ -351,6 +360,7 @@ pub(in crate::harness) async fn run(
                 item_id,
                 context,
                 rewind,
+                edit,
             } => {
                 let thread_id = thread.ok_or("a rewind with no thread")?;
                 let stale = store::bindings::rewound(&mut tx, thread_id, item_id, rewind).await?;
@@ -365,6 +375,9 @@ pub(in crate::harness) async fn run(
                     stale,
                     children,
                 });
+                if pause::rewound(&mut tx, thread_id, edit).await? {
+                    applied.push(Applied::TutorPaused(None));
+                }
             }
             Change::Respond {
                 request_id,
@@ -391,14 +404,22 @@ pub(in crate::harness) async fn run(
             }
             Change::SetTutorMode { mode } => {
                 let thread_id = thread.ok_or("a tutor mode with no thread")?;
-                crate::harness::tutor::set_mode(&mut tx, thread_id, mode).await?;
+                let lifted = crate::harness::tutor::set_mode(&mut tx, thread_id, mode).await?;
                 applied.push(Applied::TutorMode(mode));
+                if lifted {
+                    applied.push(Applied::TutorPaused(None));
+                }
             }
             Change::SetTutorTypes { types } => {
                 let thread_id = thread.ok_or("question types with no thread")?;
                 let types = types.as_deref();
                 let saved = crate::harness::tutor::set_types(&mut tx, thread_id, types).await?;
                 applied.push(Applied::TutorTypes(saved));
+            }
+            Change::SetTutorPaused { paused } => {
+                let thread_id = thread.ok_or("a pause with no thread")?;
+                let now = pause::set(&mut tx, thread_id, paused).await?;
+                applied.push(Applied::TutorPaused(now));
             }
             Change::SetSources { sources } => {
                 let thread_id = thread.ok_or("study sources with no thread")?;

@@ -473,6 +473,48 @@ answer: Learn marks the step "told, not checked"; Practice marks it "shown" and
 retests it. In the probe it counts as not knowing: give the correct answer, no
 explanation, and go on. Fixing your own unclear wording is not help.
 
+## Paused
+
+The student can press **Pause to ask** in the app. A line starting `The student
+paused:` then comes under the mode line with every message until they continue.
+
+While the line is there, teach nothing new: no next step or lesson, no
+question, check or prediction, no new problem, and no start on a plan they have
+not agreed. This overrides the mode's file.
+
+| Their message | Your reply |
+| --- | --- |
+| `Pause to ask` (they sent nothing else) | Ask what they want to ask, in one line. Say nothing about the open question |
+| An answer to a card | Grade it by the usual rules, give your feedback, then ask what they want to ask |
+| A question or request | Answer it. While a question is open, the table above decides what you may say |
+| "continue", "next" or the like, typed | Ask them to press **Continue lesson** or **Continue practice** |
+| Types they agree to or change | Settle them as usual, and ask no question yet |
+
+- Answering what they ask, and repairing the answer you just graded, is not new
+  teaching.
+- End each reply with "What do you want to ask?" in place of the mode's closing
+  line, a new check or "say 'next'". Only a reply that asks them to press
+  Continue ends without it.
+- A pass still passes: mark the step in the map, but leave `step` on it and ask
+  no prediction for the next. A solved problem ends as usual; pose no other.
+- A wrong answer to an open Practice problem gets only the nudge, and in the
+  probe only the verdict and correct answer are given. Neither changes because
+  they are paused: the probe clarifies and saves teaching for later.
+- "Just tell me" or "show the solution" still gives it, and nothing follows.
+- Do not offer to resume: the app has the button.
+- Write the session block as it stood: the same stage, step and problem. Only a
+  hint you give, or a problem ending, changes a field.
+
+A message without the line ends the pause, whether it is `Continue lesson`,
+`Continue practice` or their own words. Resume where the session stood, and
+answer first any question in that message:
+
+- A question still open: point back to it in one line and wait.
+- A plan they have not agreed: ask whether to start with it or change
+  something, and wait. Continue alone does not agree it.
+- Otherwise do what came next, such as the next step's prediction, a new check
+  on a step not yet passed, or the next problem.
+
 ## How this differs from ordinary answers
 
 While a session runs, these override "answer first": measure before you

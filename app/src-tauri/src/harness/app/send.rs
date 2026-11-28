@@ -6,6 +6,7 @@
 use sqlx::SqlitePool;
 
 use crate::harness::core::effect::{Runtime, Start};
+use crate::harness::tutor::pause::{self, Carried};
 use crate::harness::tutor::{self, TutorMode};
 use crate::harness::{handoff, store};
 use crate::harness::{LectureBrief, SendError, SendOptions, StudioBrief};
@@ -153,7 +154,7 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
         fresh: resume.is_none() && !keeps,
     };
     let ids = (thread_id, run.run_id);
-    let (mut text, mut cards) =
+    let (mut text, mut cards, mut carried) =
         run_prompt(&pool, ids, provider, tutor_mode, &typed, &opts, audience).await?;
     // Claim once; recovery below is safe only before the provider heard a
     // prompt. A failed prompt write is uncertain and is never retried.
@@ -193,7 +194,7 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
                 recovered = true;
                 resume = None;
                 // A new binding and a session that has heard nothing.
-                (text, cards) = run_prompt(
+                (text, cards, carried) = run_prompt(
                     &pool,
                     ids,
                     provider,
@@ -232,6 +233,13 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
     if let Some(mode) = tutor_mode {
         note_tutor_mode(&pool, run.run_id, mode).await;
     }
+    match pause::accepted(&pool, thread_id, carried).await {
+        Ok(Some(paused)) => (super::sink_for(&rt.bus, thread_id, provider))(
+            crate::harness::HarnessEvent::TutorPaused { paused },
+        ),
+        Ok(None) => {}
+        Err(e) => elog!("[oculus] harness run {}: tutor pause: {e}", run.run_id),
+    }
     proposal_context::accepted(&pool, cards, run.run_id).await?;
     Ok(true)
 }
@@ -243,7 +251,8 @@ async fn note_tutor_mode(pool: &SqlitePool, run_id: i64, mode: TutorMode) {
 }
 
 /// [`prompt`] for a run, with the skills its send picked named and, unless
-/// the chat never tutors (`mode` is None), its tutor mode's lines.
+/// the chat never tutors (`mode` is None), its tutor mode's lines and what
+/// they said of a pause.
 async fn run_prompt(
     pool: &SqlitePool,
     (thread_id, run_id): (i64, i64),
@@ -252,7 +261,7 @@ async fn run_prompt(
     typed: &str,
     opts: &SendOptions,
     audience: Audience,
-) -> Result<(String, Cards), String> {
+) -> Result<(String, Cards, Carried), String> {
     let (text, cards) = prompt(
         pool,
         thread_id,
@@ -263,14 +272,14 @@ async fn run_prompt(
     )
     .await?;
     let text = super::skills::name_picked_skills(provider, &opts.skills, text);
-    let text = match mode {
+    let (text, carried) = match mode {
         Some(mode) => {
-            let said = (typed, opts.skills.as_slice());
-            super::tutor::with_mode(pool, (thread_id, run_id), provider, mode, said, text).await?
+            let ids = (thread_id, run_id);
+            super::tutor::with_mode(pool, ids, provider, mode, (typed, opts), text).await?
         }
-        None => text,
+        None => (text, Carried::Nothing),
     };
-    Ok((text, cards))
+    Ok((text, cards, carried))
 }
 
 /// What the provider is sent for a run, and the one place its text is

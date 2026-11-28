@@ -50,6 +50,11 @@ pub struct SendOptions {
     /// The question types a new chat starts with, picked the same way and
     /// read the same way; none is Suggested.
     pub start_tutor_types: Option<Vec<crate::harness::tutor::TutorType>>,
+    /// This send ends the chat's pause (Continue, End session, or the first
+    /// message after a session ended): its prompt leaves the paused line out,
+    /// and the pause goes once the provider takes the run.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lift_pause: bool,
     /// The study sources a new chat starts with, picked the same way and read
     /// the same way. A run reads the chat's own.
     pub start_sources: Option<crate::harness::sources::ChatSources>,
@@ -226,7 +231,7 @@ mod tests {
     /// webview sent comes back, and nothing the app resolves is stored.
     #[test]
     fn the_sendable_fields_survive_a_round_trip_and_the_resolved_ones_are_left_out() {
-        let sent = r#"{"model":"opus","reasoningEffort":"high","chatScope":"general","context":"the moment","at":42,"skills":["revise"],"startMode":"quiet","startTutorMode":"learn","startSources":{"setting":"only","items":[{"fileId":7,"path":"courses/A/a.pdf"},{"path":"courses/A/Course/"}]}}"#;
+        let sent = r#"{"model":"opus","reasoningEffort":"high","chatScope":"general","context":"the moment","at":42,"skills":["revise"],"startMode":"quiet","startTutorMode":"learn","liftPause":true,"startSources":{"setting":"only","items":[{"fileId":7,"path":"courses/A/a.pdf"},{"path":"courses/A/Course/"}]}}"#;
         let mut o = opts(sent);
         o.scope = Some("COMP1".into());
         o.continuation = Some("12.0".into());
@@ -251,6 +256,7 @@ mod tests {
         assert_eq!(back.context.as_deref(), Some("the moment"));
         assert_eq!(back.at, Some(42));
         assert_eq!(back.skills, ["revise"], "a waiting message keeps its skill");
+        assert!(back.lift_pause, "a waiting Continue still lifts the pause");
         assert_eq!(
             back.start_mode,
             Some(crate::harness::requests::PermissionMode::Quiet)

@@ -10,6 +10,7 @@ import {
   harnessResume,
   harnessRewind,
   harnessSend,
+  isContinueMessage,
   harnessSteerQueued,
   harnessUnqueue,
   sentTypes,
@@ -147,7 +148,9 @@ export function useThreadActions(opts: ThreadActionsOptions) {
       const { threadId, selection } = ref.current;
       const id = threadId();
       if (id == null) return;
-      harnessEditResend(id, itemId, text, { model: selection.model, reasoningEffort: selection.effort }, selection.provider)
+      // A Continue asked again still ends the pause.
+      const options = { model: selection.model, reasoningEffort: selection.effort, ...(isContinueMessage(text) && { liftPause: true }) };
+      harnessEditResend(id, itemId, text, options, selection.provider)
         .then(() => usePickStore.getState().sent(id))
         .catch((e) => console.error("harness edit failed", e));
     };

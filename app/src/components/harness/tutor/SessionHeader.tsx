@@ -14,6 +14,7 @@ export function SessionHeader({
   place,
   narrow,
   ended,
+  paused,
   locked,
   onShow,
   onEnd,
@@ -23,23 +24,25 @@ export function SessionHeader({
   place: string;
   narrow: boolean;
   ended: boolean;
+  paused: boolean;
   locked: boolean;
   onShow: () => void;
   onEnd: () => void;
 }) {
   const { label, Icon } = MODE[mode];
   const named = !narrow || !place;
+  const state = paused && "Paused";
   return (
     <div className="flex shrink-0 items-center gap-1.5">
       <button
         type="button"
         data-thread-info-toggle
-        aria-label={`${label}${place ? `, ${place}` : ""}: show the session panel`}
+        aria-label={`${[label, place, state].filter(Boolean).join(", ")}: show the session panel`}
         onClick={onShow}
         className="flex h-6 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-brand-muted px-2.5 text-xs font-medium text-brand tabular-nums"
       >
         <Icon size={14} aria-hidden />
-        {[named && label, place].filter(Boolean).join(" · ")}
+        {[named && label, place, state].filter(Boolean).join(" · ")}
       </button>
       {!ended && (
         <Button size="xs" variant="outline" disabled={locked} onClick={onEnd}>

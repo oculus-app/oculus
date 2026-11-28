@@ -255,6 +255,9 @@ export default function ChatPage() {
     [sendTurn, store, newKey],
   );
 
+  /** The session buttons' send, which has no delivery mode of its own. */
+  const sendFromSession = useCallback((text: string, extra?: SendOptions) => send(text, undefined, extra), [send]);
+
   // Opening a thread pushes, so back walks this tab's conversations.
   const onOpen = useCallback(
     (id: number) => {
@@ -352,7 +355,7 @@ export default function ChatPage() {
     draftKey: activeId != null ? draftKey(activeId, "chat") : newKey,
     running,
     scroller: scroll.outer,
-    send,
+    send: sendFromSession,
     focusBox: focusComposer,
   });
   const { info } = tutor;

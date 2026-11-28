@@ -29,6 +29,7 @@ export * from "./tutorAnswers";
 export * from "./codeDraft";
 export * from "./tutorSession";
 export * from "./tutorPanel";
+export * from "./tutorPause";
 export * from "./sources";
 export * from "./announce";
 export * from "./usageLimit";

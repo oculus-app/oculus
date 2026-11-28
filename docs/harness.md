@@ -62,6 +62,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The tutor's session: its blocks, the session the fold keeps, and the lesson map a reply draws | `app/src/lib/harness/tutorSession.ts`, `app/src/components/harness/tutor/LessonMap.tsx`, `app/src/styles/diagram.css` |
 | The tutor's answer panel: the answer message, the panel's rules, its flow and the unsent pick | `app/src/lib/harness/tutorAnswers.ts`, `app/src/components/harness/tutor/AnswerPanel.tsx`, `app/src/components/harness/tutor/useThreadTutor.ts`, `app/src/components/harness/composer/useTutorAnswer.ts`, `app/src/stores/chat/draftStore.ts` |
 | The session panel: the session chip, the session card and its sources, the summary card and the buttons | `app/src/lib/harness/tutorPanel.ts`, `app/src/components/harness/tutor/useSessionPanel.tsx`, `app/src/components/harness/tutor/SessionPanel.tsx`, `app/src/components/harness/tutor/SummaryCard.tsx`, `app/src/components/harness/tutor/SessionHeader.tsx`, `app/src/components/harness/tutor/PanelSources.tsx`, `app/src/components/harness/composer/useSendGuard.ts`, `app/src/components/harness/threadInfo/` |
+| Pause to ask: the saved pause, its command and prompt line, the bar above the box and the empty send | `app/src-tauri/src/harness/tutor/pause.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/src/harness/app/send.rs`, `app/src/lib/harness/tutorPause.ts`, `app/src/components/harness/composer/useTutorPause.ts`, `app/src/components/harness/tutor/PauseBar.tsx` |
 | Study sources: the saved setting and list, the prompt section, and the composer's control and picker | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
@@ -3499,8 +3500,9 @@ Every new chat starts in Chat.
   (`app/src-tauri/src/harness/app/tutor.rs`): the bridge's `invoke_skill` line
   for `oculus-tutor` (left out when the student's chip already named it),
   `Tutor mode: …` and `Question types: …`
-  ([below](#a-chat-chooses-its-question-types)). The stored row keeps what the
-  student typed. A chat making a video gets none of them.
+  ([below](#a-chat-chooses-its-question-types)), and a fourth while the chat is
+  [paused](#a-lesson-can-be-paused). The stored row keeps what the student
+  typed. A chat making a video gets none of them.
 - **Chat says the session ended once.** Each run the provider hears records
   the mode its prompt carried (`harness_runs.tutor_mode`; NULL is a run it
   never heard). A Chat run says "Tutor mode is off" when the chat's newest
@@ -3826,6 +3828,8 @@ closes the panel.
 session, ends with a chip naming the mode and the place ("Learn · Step 2 of 4",
 "Problem 2", "Summary"; without the mode where the card has no room), which
 shows the card on the session's tab, and **End session** until it has ended.
+While the session is [paused](#a-lesson-can-be-paused) the chip ends in
+"Paused" and the tab starts with a line saying so.
 
 **The Lesson or Practice tab** (`SessionPanel`):
 
@@ -3852,8 +3856,8 @@ is in Chat.
 
 | Button | Does |
 | --- | --- |
-| End session | Sends "End the session" |
-| Start lesson (under the plan's map) | Sends "Start lesson" |
+| End session | Sends "End the session", lifting a [pause](#a-lesson-can-be-paused) |
+| Start lesson (under the plan's map) | Sends "Start lesson"; off while paused |
 | Change something (beside it) | Focuses the message box |
 | Hint, Show solution | Sends `Answer to qN: hint` or `: show the solution` for an open card, else "hint" or "show the solution" |
 | View map | Opens the latest map large, the current step marked |
@@ -3864,6 +3868,56 @@ button that sends is inert during a run, while a message waits in the queue,
 and between its press and the message's row (`useSendGuard`, shared with the
 answer panel). Hint and Show solution are also off while a
 [types card](#a-chat-chooses-its-question-types) waits.
+
+## A lesson can be paused
+
+**Pause to ask** stops a session's teaching while the student asks about it. The
+Chat page draws it in a bar above the message box (`PauseBar`, flow
+`useTutorPause`) in Learn or Practice, once the mode's session block names a
+stage and until it says `ended`. A saved pause keeps the bar up even with no
+block to read. Chat mode, a chat making a video and the lecture dock have none.
+
+| State | The bar | An empty Send |
+| --- | --- | --- |
+| Not paused | **Pause to ask** | Sends nothing |
+| Paused, not yet heard (`new`) | **Paused**, which presses off, and **Continue lesson** or **Continue practice** | Sends "Pause to ask" |
+| Paused and heard (`told`) | "Paused" and Continue | Sends nothing |
+
+- **The thread keeps it** (`harness_threads.tutor_paused`: NULL, `new` or
+  `told`). `harness_set_tutor_paused` saves a press at once, mid-run or not: on
+  takes only in a Learn or Practice chat, off only while `new`.
+- **A tutoring run carries the pause in force when it starts**, as a line
+  starting `The student paused:` under the other tutor lines. No line means not
+  paused.
+- **The pause moves when the provider takes a run**
+  (`app/src-tauri/src/harness/tutor/pause.rs`), not when the message is saved.
+  `new` becomes `told` when it takes a student's message that carried the line;
+  a card's continuation carries it and changes nothing.
+- **Continue is a send that lifts the pause** (`liftPause`, kept with a waiting
+  message). Its prompt leaves the line out and the pause goes when the provider
+  takes it, so a send that is refused, fails or is removed leaves the chat
+  paused. It leaves the box's draft alone, and is off during a run, while a
+  request or a queued message waits, and between a press and its row. Retrying
+  a Continue message lifts the pause too.
+- **The empty send** is off during a run, while a request or a queued message
+  waits (a held queue keeps Resume), and while an option is picked in the
+  [answer panel](#the-answer-panel), which makes the press an answer. An empty
+  written answer, in either tab, asks. A box holding only an attachment sends
+  as any message does.
+- **A steer carries no prompt lines**, so a message waits for a run of its own
+  while the pause is `new`, or when it lifts the pause, and **Send now** refuses
+  it with that reason.
+- **Other ways out.** Switching to Chat, or between Learn and Practice, clears
+  the pause in the same commit. **End session** lifts it. Where the session ends
+  in the tutor's own words, the bar goes and the next message sent from the box
+  lifts it.
+- **Rewind clears it.** Edit and resend keeps it while a tutoring run is left
+  before the edited message.
+- **Pause to ask and Continue messages** are ordinary rows. They answer no
+  question, and neither ArrowUp nor a rewind puts one back in the box.
+- **What a paused tutor does is the skill's** (`oculus-tutor`, "Paused"): it
+  marks an answer, takes questions, and teaches and asks nothing new. Hint, Show
+  solution, "I don't know" and **Use these** stay on.
 
 ## A chat can name its sources
 

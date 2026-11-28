@@ -97,6 +97,15 @@ pub(super) fn tutor_types(
     }))
 }
 
+/// And a pause, which the next run to start reads.
+pub(super) fn tutor_paused(state: &State, paused: bool) -> Result<Decision, String> {
+    state.thread.as_ref().ok_or("a pause names a thread")?;
+    Ok(Decision::Commit(Plan {
+        changes: vec![Change::SetTutorPaused { paused }],
+        text: None,
+    }))
+}
+
 /// Study sources are stored at once too, and read when a run starts.
 pub(super) fn sources(state: &State, sources: ChatSources) -> Result<Decision, String> {
     state.thread.as_ref().ok_or("study sources name a thread")?;
@@ -137,6 +146,8 @@ mod tests {
             questions: 0,
             approvals: Vec::new(),
             queued: None,
+            queued_lifts: false,
+            paused: None,
         }
     }
 

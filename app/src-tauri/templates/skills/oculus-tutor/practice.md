@@ -108,7 +108,8 @@ now names its `target`:
    whether to retest.
 3. A short table of the targets tried so far, this one included, and how each
    went. List none still to come.
-4. "Ask about this one, or say 'next'."
+4. "Ask about this one, or say 'next'." While paused, write "What do you want
+   to ask?" instead, with nothing about the next problem.
 
 End there. Pose the next problem only after "next" or similar, under the next
 number, with `hints` and `target` back to `none`. Answer their questions about

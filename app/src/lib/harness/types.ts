@@ -2,6 +2,7 @@ import type { Provider } from "./providers";
 import type { ToolKind } from "./meta";
 import type { Proposal } from "./proposals";
 import type { TutorType } from "./tutorTypes";
+import type { TutorPause } from "./tutorPause";
 
 /** Whether a provider's CLI is available to model pickers. */
 export type ProviderHealth = "unknown" | "installed" | "missing";
@@ -88,6 +89,7 @@ type HarnessEvent =
   /** What the chat's next run is (`harnessSetTutorMode`). */
   | { type: "tutor_mode"; mode: TutorMode }
   | { type: "tutor_types"; types: TutorType[] | null }
+  | { type: "tutor_paused"; paused: TutorPause | null }
   /** What the chat's next run is told to draw on (`harnessSetSources`). */
   | { type: "sources"; sources: ChatSources }
   /** The student wrote into the running run (`env.runId`): its `steer` row
@@ -172,6 +174,8 @@ export interface HarnessThread {
   /** The chosen question types as saved, comma separated; null is Suggested
    *  (`readTutorTypes`). */
   tutor_types?: string | null;
+  /** Set while the student has the tutoring session paused. */
+  tutor_paused?: TutorPause | null;
   /** Its requests waiting on the student: read with the list (`reads.ts`),
    *  then the `waiting` of each request event. Approval and Input use the
    *  question subset below. */

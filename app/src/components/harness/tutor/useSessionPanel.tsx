@@ -5,12 +5,14 @@ import type { SessionTabs } from "@/components/harness/threadInfo/ThreadInfoCard
 import { useThreadInfo } from "@/components/harness/threadInfo/useThreadInfo";
 import type { Subject } from "@/lib/db";
 import {
+  pauseOffer,
   problemMessage,
   sessionMode,
   sessionPlace,
   sessionShows,
   type HarnessItem,
   type HarnessThread,
+  type SendOptions,
 } from "@/lib/harness";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 import type { TutorActions } from "./context";
@@ -45,7 +47,7 @@ export function useSessionPanel({
   running: boolean;
   scroller: RefObject<HTMLElement | null>;
   /** The page's send; resolves to why it was refused. */
-  send: (text: string) => unknown;
+  send: (text: string, extra?: SendOptions) => unknown;
   focusBox: () => void;
 }) {
   const id = thread?.id ?? null;
@@ -73,25 +75,27 @@ export function useSessionPanel({
   const latest = useRef({ send, focusBox, deliver, locked, pick: tutorMode.pick, close: info.setPopoverOpen });
   latest.current = { send, focusBox, deliver, locked, pick: tutorMode.pick, close: info.setPopoverOpen };
   const say = useMemo(
-    () => (text: string) => {
+    () => (text: string, extra?: SendOptions) => {
       const now = latest.current;
-      if (!now.locked) now.deliver(() => now.send(text));
+      if (!now.locked) now.deliver(() => now.send(text, extra));
     },
     [],
   );
   const live = session != null;
+  const paused = !!pauseOffer(tutorMode.mode, thread?.tutor_paused, fold.session).paused;
   const { refused } = tutorMode;
   const actions = useMemo(
     (): TutorActions => ({
       live,
       chat,
       locked,
+      paused,
       refused,
       start: () => say("Start lesson"),
       change: () => latest.current.focusBox(),
       backToChat: () => latest.current.pick("chat", () => latest.current.close(false)),
     }),
-    [live, chat, locked, refused, say],
+    [live, chat, locked, paused, refused, say],
   );
 
   if (!thread || !session) return { info, actions, header: null, tabs: undefined, viewer: null };
@@ -106,6 +110,7 @@ export function useSessionPanel({
         session={session}
         mode={mode}
         open={fold.open}
+        paused={paused}
         locked={locked || proposing}
         onSay={(word) => say(problemMessage(word, fold.open))}
         onViewMap={() => {
@@ -130,9 +135,10 @@ export function useSessionPanel({
       place={sessionPlace(session, mode, fold.open)}
       narrow={!info.floats}
       ended={session.stage === "ended"}
+      paused={paused}
       locked={locked}
       onShow={info.showSession}
-      onEnd={() => say("End the session")}
+      onEnd={() => say("End the session", { liftPause: true })}
     />
   );
   const viewer = session.map && (

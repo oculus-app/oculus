@@ -270,6 +270,11 @@ the language, as borderless `sm` selects at 11px, and at the right an
 **Part (a)** in a multi-part one. What the box does is in
 [harness.md](./harness.md#the-message-box-in-a-tutoring-chat).
 
+A running session adds an `xs` outline **Pause to ask** at the left of the row
+above the composer. Paused, it is a `brand-muted` "Paused" pill (a ghost button
+with `aria-pressed` while it can still be pressed off) beside an `xs` filled
+Continue ([harness.md](./harness.md#a-lesson-can-be-paused)).
+
 ## A lesson map marks every step in words
 
 `LessonMap` (`app/src/components/harness/tutor/`) is a flowchart in a

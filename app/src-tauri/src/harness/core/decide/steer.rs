@@ -20,6 +20,8 @@ pub(in crate::harness) const STOPPING: &str =
 pub(in crate::harness) const QUESTION_WAITS: &str =
     "The agent is waiting on your answer to its question. Answer it first.";
 pub(in crate::harness) const COMMAND: &str = "A command is never sent into a running turn.";
+pub(in crate::harness) const PAUSE_WAITS: &str =
+    "The running turn has not heard of the pause. The message goes out when it ends.";
 
 /// The run a steer joins: its row goes in the open run's active attempt.
 pub(super) fn target(open: OpenRun) -> Target {
@@ -56,6 +58,9 @@ pub(super) fn send_now(state: &State, run_id: i64) -> Result<Decision, String> {
     let open = state.open.ok_or(NOTHING_RUNNING)?;
     if state.questions > 0 {
         return Err(QUESTION_WAITS.into());
+    }
+    if state.pause_waits(state.queued_lifts) {
+        return Err(PAUSE_WAITS.into());
     }
     let slash = text.trim_start().starts_with('/');
     let caps = state.live.steering.of(open.provider);

@@ -355,6 +355,10 @@ impl Consumer {
                 let told = HarnessEvent::TutorTypes { types };
                 self.event(thread_id, provider, From::App, told, None, io);
             }
+            Applied::TutorPaused(paused) => {
+                let told = HarnessEvent::TutorPaused { paused };
+                self.event(thread_id, provider, From::App, told, None, io);
+            }
             Applied::Sources(sources) => {
                 let told = HarnessEvent::Sources { sources };
                 self.event(thread_id, provider, From::App, told, None, io);

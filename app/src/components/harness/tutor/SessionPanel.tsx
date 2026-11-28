@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Eye, Lightbulb, TreeStructure } from "@phosphor-icons/react";
+import { Eye, Lightbulb, Pause, TreeStructure } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import {
   LEARN_STAGES,
@@ -87,12 +87,40 @@ function Problem({ problem, locked, onSay }: { problem: PracticeProblem } & Say)
   );
 }
 
+function Paused() {
+  return (
+    <p className="mx-2.5 mt-1.5 flex items-center gap-1.5 text-[12.5px] font-medium text-brand">
+      <Pause size={14} weight="fill" aria-hidden />
+      Paused
+    </p>
+  );
+}
+
+interface Shown extends Say {
+  session: TutorSession;
+  mode: SessionMode;
+  /** The question waiting for an answer. */
+  open: TutorQuestion | null;
+  sources: ReactNode;
+  onViewMap: () => void;
+}
+
 /**
- * The Lesson or Practice tab of the session card, by the session's stage. An
- * open practice problem shows nothing that could name its target or method.
- * `sources` is drawn where the goal is, and left out beside a problem.
+ * The Lesson or Practice tab of the session card, by the session's stage, under
+ * a line saying so while it is paused. An open practice problem shows nothing
+ * that could name its target or method. `sources` is drawn where the goal is,
+ * and left out beside a problem.
  */
-export function SessionPanel({
+export function SessionPanel({ paused, ...shown }: Shown & { paused: boolean }) {
+  return (
+    <>
+      {paused && <Paused />}
+      <Stage {...shown} />
+    </>
+  );
+}
+
+function Stage({
   session,
   mode,
   open,
@@ -100,14 +128,7 @@ export function SessionPanel({
   locked,
   onSay,
   onViewMap,
-}: {
-  session: TutorSession;
-  mode: SessionMode;
-  /** The question waiting for an answer. */
-  open: TutorQuestion | null;
-  sources: ReactNode;
-  onViewMap: () => void;
-} & Say) {
+}: Shown) {
   if (session.stage === "ended") return <SummaryBody session={session} />;
   const problem = practiceProblem(session, mode, open);
   if (problem) return <Problem problem={problem} locked={locked} onSay={onSay} />;

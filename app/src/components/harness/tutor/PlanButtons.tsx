@@ -7,7 +7,7 @@ export function PlanButtons() {
   if (!actions?.live) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle px-3 py-2">
-      <Button size="xs" disabled={actions.locked} onClick={actions.start}>
+      <Button size="xs" disabled={actions.locked || actions.paused} onClick={actions.start}>
         Start lesson
       </Button>
       <Button size="xs" variant="outline" onClick={actions.change}>

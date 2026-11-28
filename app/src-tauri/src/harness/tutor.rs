@@ -1,10 +1,12 @@
-//! A chat's tutor settings: its mode (Chat, Learn or Practice) and the
+//! A chat's tutor settings: its mode (Chat, Learn or Practice), the
 //! question types a session may ask (`harness_threads.tutor_mode`, NULL for
-//! Chat, and `tutor_types`, NULL for Suggested). Both are read when a run
-//! starts; each run the provider hears records the mode its prompt carried
-//! (`harness_runs.tutor_mode`), so the end of a session is said once. The
-//! prompt's lines are `app/tutor.rs`'s. See docs/harness.md, "A chat can
-//! stay in tutor mode".
+//! Chat, and `tutor_types`, NULL for Suggested) and whether the student
+//! paused it (`pause`). All are read when a run starts; each run the provider
+//! hears records the mode its prompt carried (`harness_runs.tutor_mode`), so
+//! the end of a session is said once. The prompt's lines are `app/tutor.rs`'s.
+//! See docs/harness.md, "A chat can stay in tutor mode".
+
+pub mod pause;
 
 use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -139,19 +141,30 @@ pub(in crate::harness) async fn mode(
         .unwrap_or_default())
 }
 
-/// Set the chat's mode, inside a command's commit.
+/// Set the chat's mode, inside a command's commit. A change of mode ends the
+/// session a pause belongs to: true when this one lifted a pause.
 pub(in crate::harness) async fn set_mode(
     conn: &mut SqliteConnection,
     thread_id: i64,
     mode: TutorMode,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let stored = (mode != TutorMode::Chat).then(|| mode.as_str());
+    let lifted = sqlx::query(
+        "UPDATE harness_threads SET tutor_paused = NULL
+          WHERE id = ?1 AND tutor_paused IS NOT NULL AND tutor_mode IS NOT ?2",
+    )
+    .bind(thread_id)
+    .bind(stored)
+    .execute(&mut *conn)
+    .await
+    .map_err(|e| e.to_string())?
+    .rows_affected();
     sqlx::query("UPDATE harness_threads SET tutor_mode = ?2 WHERE id = ?1")
         .bind(thread_id)
         .bind(stored)
         .execute(&mut *conn)
         .await
-        .map(|_| ())
+        .map(|_| lifted > 0)
         .map_err(|e| e.to_string())
 }
 

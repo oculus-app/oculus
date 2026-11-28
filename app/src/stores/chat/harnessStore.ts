@@ -628,6 +628,9 @@ export const useHarnessStore = create<HarnessState>((set, get) => ({
         case "tutor_types":
           touchThread({ tutor_types: event.types?.join(",") ?? null });
           break;
+        case "tutor_paused":
+          touchThread({ tutor_paused: event.paused });
+          break;
         case "sources":
           useSourcesStore.getState().set(threadId, event.sources);
           break;

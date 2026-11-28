@@ -44,4 +44,5 @@ mod studio;
 mod subagent_cards;
 mod switching;
 mod tutor;
+mod tutor_pause;
 mod upgrade;

@@ -47,7 +47,12 @@ pub(super) fn decide(
     let delivery = match resolve_delivery(mode, &state.chat(), &caps, slash) {
         // While a question waits, typed text is its answer (the composer
         // sends that as `Respond`), so a message sent anyway waits.
-        Delivery::Steer | Delivery::Restart if state.questions > 0 => Delivery::Queue,
+        // So does one the running turn must not take for the pause's sake.
+        Delivery::Steer | Delivery::Restart
+            if state.questions > 0 || state.pause_waits(options.lift_pause) =>
+        {
+            Delivery::Queue
+        }
         delivery => delivery,
     };
     match (delivery, state.open) {
@@ -113,6 +118,7 @@ mod tests {
     use super::*;
     use crate::harness::core::Kind;
     use crate::harness::store::ThreadRow;
+    use crate::harness::tutor::pause::TutorPause;
 
     fn thread(provider: Provider) -> ThreadRow {
         ThreadRow {
@@ -148,6 +154,8 @@ mod tests {
             questions: 0,
             approvals: Vec::new(),
             queued: None,
+            queued_lifts: false,
+            paused: None,
         }
     }
 
@@ -202,6 +210,43 @@ mod tests {
         match decide(state, &send(Some(4)), codex, text, &options).unwrap() {
             Decision::Commit(plan) => plan.changes,
             Decision::Ask(_) => panic!("a send asks the provider nothing"),
+        }
+    }
+
+    #[test]
+    fn a_message_the_running_turn_must_not_take_for_a_pause_waits() {
+        let mut busy = state(Some(thread(Provider::Codex)), true);
+        busy.live.accepted = true;
+        busy.live.steering = crate::harness::core::state::Steering::read(|p| {
+            crate::harness::providers::capabilities::Capabilities {
+                active_steering: true,
+                ..crate::harness::providers::capabilities::of(p)
+            }
+        });
+        let sent = |state: &State, lift_pause| {
+            let options = SendOptions {
+                lift_pause,
+                ..SendOptions::default()
+            };
+            let codex = (Provider::Codex, Mode::Steer);
+            match decide(state, &send(Some(4)), codex, "wait", &options).unwrap() {
+                Decision::Commit(plan) => plan.changes,
+                Decision::Ask(_) => panic!("a send asks the provider nothing"),
+            }
+        };
+        for (paused, lifts, waits) in [
+            (None, false, false),
+            (Some(TutorPause::New), false, true),
+            (Some(TutorPause::Told), false, false),
+            (Some(TutorPause::Told), true, true),
+        ] {
+            busy.paused = paused;
+            let changes = sent(&busy, lifts);
+            assert_eq!(
+                matches!(changes.as_slice(), [Change::Enqueue { .. }]),
+                waits,
+                "{paused:?}, lifts: {lifts}"
+            );
         }
     }
 

@@ -4,7 +4,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { parseHTML } from "linkedom";
 import { act, useRef } from "react";
 import type { Root } from "react-dom/client";
-import type { HarnessItem, HarnessThread, TutorMode } from "@/lib/harness";
+import type { HarnessItem, HarnessThread, TutorMode, TutorPause } from "@/lib/harness";
 
 const dom = parseHTML("<!doctype html><html><body></body></html>");
 const noopObserver = class {
@@ -52,6 +52,7 @@ let saved: { mockRestore(): void } | undefined;
 let root: Root;
 let host: HTMLDivElement;
 const sent: string[] = [];
+const extras: unknown[] = [];
 const modes: unknown[] = [];
 
 const THREAD = 91;
@@ -101,6 +102,7 @@ beforeEach(() => {
   mockIPC(() => null);
   stored.clear();
   sent.length = 0;
+  extras.length = 0;
   modes.length = 0;
   host = document.createElement("div") as unknown as HTMLDivElement;
   document.body.appendChild(host as never);
@@ -128,17 +130,20 @@ const reply = (...blocks: string[]): HarnessItem => ({
   run_id: null,
 });
 
-function Page({ items, mode, running }: { items: HarnessItem[]; mode: TutorMode; running: boolean }) {
+function Page({ items, mode, running, paused }: { items: HarnessItem[]; mode: TutorMode; running: boolean; paused: TutorPause | null }) {
   const thread = useHarnessStore((s) => s.threads.find((t) => t.id === THREAD));
   const scroller = useRef<HTMLDivElement>(null);
   const panel = useSessionPanel({
-    thread: thread && { ...thread, tutor_mode: mode },
+    thread: thread && { ...thread, tutor_mode: mode, tutor_paused: paused },
     items,
     subjects: [],
     draftKey: `thread:${THREAD}`,
     running,
     scroller,
-    send: (text) => void sent.push(text),
+    send: (text, extra) => {
+      sent.push(text);
+      extras.push(extra);
+    },
     focusBox: () => {},
   });
   return (
@@ -164,13 +169,13 @@ function Page({ items, mode, running }: { items: HarnessItem[]; mode: TutorMode;
   );
 }
 
-async function show(items: HarnessItem[], mode: TutorMode = "learn", running = false) {
+async function show(items: HarnessItem[], mode: TutorMode = "learn", running = false, paused: TutorPause | null = null) {
   useSourcesStore.setState({ byThread: { [THREAD]: { setting: "only", items: [{ fileId: 1, path: "courses/a/L05.pdf" }] } } });
   useHarnessStore.setState({
     threads: [{ id: THREAD, subject_id: null, tutor_mode: mode, parent_id: null, lecture_id: null } as HarnessThread],
     items: { [THREAD]: items },
   });
-  await act(async () => root.render(<Page items={items} mode={mode} running={running} />));
+  await act(async () => root.render(<Page items={items} mode={mode} running={running} paused={paused} />));
 }
 
 const buttons = () => [...host.querySelectorAll("button")] as unknown as HTMLButtonElement[];
@@ -233,6 +238,17 @@ describe("a session on the Chat page", () => {
     await press(button("End session")!);
     await press(button("End session")!);
     expect(sent).toEqual(["End the session"]);
+    expect(extras).toEqual([{ liftPause: true }]);
+  });
+
+  test("a paused session says so, holds Start lesson and keeps Hint", async () => {
+    await show([reply(session("learn", "plan"), MAP)], "learn", false, "told");
+    expect(card()!.textContent).toContain("Paused");
+    expect(host.querySelector("header")!.textContent).toContain("Plan · Paused");
+    expect(button("Start lesson")!.disabled).toBe(true);
+    await show([reply(session("practice", "practice", "problem: 2\ntarget: none\n"))], "practice", false, "new");
+    expect(card()!.textContent).toContain("Paused");
+    expect(button("Hint")!.disabled).toBe(false);
   });
 
   test("nothing sends during a run", async () => {

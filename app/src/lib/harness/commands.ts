@@ -37,6 +37,9 @@ export interface SendOptions {
   /** Only read on creation: the question types the new chat starts with;
    *  left out for Suggested. */
   startTutorTypes?: TutorType[];
+  /** This send ends the chat's pause: Continue, End session, or the first
+   *  message after a session ended. */
+  liftPause?: boolean;
   /** Only read on creation: the study sources the new chat starts with,
    *  picked the same way. */
   startSources?: ChatSources;
@@ -132,6 +135,12 @@ export function harnessSetTutorMode(threadId: number, mode: TutorMode): Promise<
  *  Suggested. */
 export function harnessSetTutorTypes(threadId: number, types: TutorType[]): Promise<void> {
   return invoke("harness_set_tutor_types", { commandId: commandId(), threadId, types: sentTypes(types) ?? null });
+}
+
+/** Pause the chat's tutoring session from its next run on, or take back a
+ *  pause no message has gone out under. */
+export function harnessSetTutorPaused(threadId: number, paused: boolean): Promise<void> {
+  return invoke("harness_set_tutor_paused", { commandId: commandId(), threadId, paused });
 }
 
 /** What the chat's next run is told to draw on, the whole list at once. */

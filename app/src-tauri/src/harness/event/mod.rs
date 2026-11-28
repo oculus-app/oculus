@@ -454,6 +454,10 @@ pub enum HarnessEvent {
     TutorTypes {
         types: Option<Vec<crate::harness::tutor::TutorType>>,
     },
+    /// Whether the student paused the chat's tutoring session.
+    TutorPaused {
+        paused: Option<crate::harness::tutor::pause::TutorPause>,
+    },
     /// What the chat's next run is told to draw on.
     Sources {
         sources: crate::harness::sources::ChatSources,
