@@ -46,7 +46,9 @@ the field draws too, so entering maths moves neither it nor its line. The
 one difference is an empty slot (an `align` cell, `{}`): the field draws its
 `□` for the caret, and every rendering outside the field (notes, chat,
 files) hides it at zero width (`styles/math.css`), so a formula with one
-widens there on entering.
+widens there on entering. A matrix's empty cell (a centred `mtable`
+column) is the exception: hidden, it keeps its width, so a matrix with an
+empty cell doesn't jump as the field opens and closes.
 
 `MathView` is the field over the edit model (`MathField` in
 `app/src/lib/maths/field.ts`). It draws the maths with the source map on

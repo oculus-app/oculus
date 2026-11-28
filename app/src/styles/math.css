@@ -16,6 +16,13 @@
   width: 0;
   visibility: hidden;
 }
+/* Except in a matrix's centred column, where the box is often wider than
+ * the column's entries: it keeps its width, so the matrix doesn't jump as
+ * the field opens and closes. */
+.katex .mtable .col-align-c .oc-placeholder:not(.cm-math-view *) {
+  display: inline;
+  width: auto;
+}
 
 /* A formula's source while the maths engine loads (`rehypeMaths`); the
  * component re-renders it as maths once it is ready. */
