@@ -33,7 +33,7 @@ export function useThreadTutor(threadId: number | null, items: HarnessItem[]): T
 
 /** The mode a run carried, read once the caller needs it; undefined until
  *  then and while it is being read. */
-function useRunTutorMode(run: number | null): TutorMode | null | undefined {
+export function useRunTutorMode(run: number | null): TutorMode | null | undefined {
   const [read, setRead] = useState<{ run: number; mode: TutorMode | null } | null>(null);
   useEffect(() => {
     if (run == null) return;

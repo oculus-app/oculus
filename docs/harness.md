@@ -60,6 +60,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Tutor question cards: the blocks a reply carries, the fold that reads them over a thread's rows, and the card | `app/src/lib/harness/tutorCards.ts`, `app/src/lib/harness/tutorBlocks.ts`, `app/src/components/harness/tutor/`, `app/src/lib/markdown/fences.ts`, `app/src-tauri/templates/skills/oculus-tutor/` |
 | The tutor's session: its blocks, the session the fold keeps, and the lesson map a reply draws | `app/src/lib/harness/tutorSession.ts`, `app/src/components/harness/tutor/LessonMap.tsx`, `app/src/styles/diagram.css` |
 | The tutor's answer panel: the answer message, the panel's rules, its flow and the unsent pick | `app/src/lib/harness/tutorAnswers.ts`, `app/src/components/harness/tutor/AnswerPanel.tsx`, `app/src/components/harness/tutor/useThreadTutor.ts`, `app/src/components/harness/composer/useTutorAnswer.ts`, `app/src/stores/chat/draftStore.ts` |
+| The session panel: the session chip, the session card and its sources, the summary card and the buttons | `app/src/lib/harness/tutorPanel.ts`, `app/src/components/harness/tutor/useSessionPanel.tsx`, `app/src/components/harness/tutor/SessionPanel.tsx`, `app/src/components/harness/tutor/SummaryCard.tsx`, `app/src/components/harness/tutor/SessionHeader.tsx`, `app/src/components/harness/tutor/PanelSources.tsx`, `app/src/components/harness/composer/useSendGuard.ts`, `app/src/components/harness/threadInfo/` |
 | Study sources: the saved setting and list, the prompt section, and the composer's control and picker | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
@@ -1017,10 +1018,14 @@ every open one. A widget's `ask` is its one user
 split-screen stack beside a page ([shell.md](./shell.md#the-side-panel-is-a-stack-of-items-beside-the-page)).
 Its button floats in the top right corner of the thread area
 (`PaneCornerAction`, [ui.md](./ui.md#one-colour-two-fonts-and-a-floating-card)),
-since the chat has no row under its header; an open thread's scroller starts
-below it, so the first message is never under it. The button shows or hides
-the card; the choice is kept in `oculus-thread-info-shown` (`useStoredState`),
-hidden until the student shows it.
+since the chat's one row under its header comes and goes with a tutoring
+session; an open thread's scroller starts below the button, so the first
+message is never under it. The button shows or hides the card; the choice is
+kept in `oculus-thread-info-shown` (`useStoredState`), hidden until the student
+shows it. While the chat has a [tutoring session](#the-session-panel), the card
+has two tabs, Lesson or Practice and Thread info, and is shown until the
+student hides it. That choice is held per thread while the page is open and
+leaves the saved one alone.
 
 - **It floats only inside the chat pane.** While the timeline's scroller is
   wide enough (`threadInfoFloats` in `threadInfo/layout.ts`: the rail's 44px
@@ -3669,7 +3674,9 @@ block tells one.
 - **A target is not told while a practice card is open**, whatever the block
   said.
 
-**In a reply** a session block draws nothing. A map block draws `LessonMap` when
+**In a reply** a session block draws nothing, except the one that ends a
+session, which draws its summary card
+([The session panel](#the-session-panel)). A map block draws `LessonMap` when
 it is the session's first, or when its steps, their order or its arrows differ
 from the map before it; a change of status alone draws nothing. A map written
 again within a run moves to the latest block. A drawn map keeps its own block's
@@ -3682,6 +3689,61 @@ ids, labels as plain text, and each node's status as a word in the box
 (`Mermaid`, so it opens large to pan and zoom). A copied selection takes the
 block. `LessonMapViewer` opens a map large from outside a reply. Where nothing
 can draw it, the steps are a list. The lecture dock draws maps too.
+
+## The session panel
+
+While the open chat has a session, the Chat page puts it in Thread info's card
+([Thread info sits beside the chat](#thread-info-sits-beside-the-chat)) and its
+header (`useSessionPanel`, `app/src/components/harness/tutor/`). The lecture
+dock has neither, and none of the buttons below.
+
+**Which session shows** (`sessionShows`, `app/src/lib/harness/tutorPanel.ts`):
+in Learn or Practice, the latest one of that mode, ended or not. In Chat, only
+one the skill is running there (`dockable`, as for the
+[answer panel](#the-answer-panel)) and not yet ended, so switching to Chat
+closes the panel.
+
+**A row under the chat header** (`PaneToolbar`), there while the chat has a
+session, ends with a chip naming the mode and the place ("Learn · Step 2 of 4",
+"Problem 2", "Summary"; without the mode where the card has no room), which
+shows the card on the session's tab, and **End session** until it has ended.
+
+**The Lesson or Practice tab** (`SessionPanel`):
+
+| Session | Shows |
+| --- | --- |
+| Learn at `probe` or `plan` | Goal, stage bar, sources |
+| Learn at `teach` | The same, with the current step and **View map** |
+| Learn at `close` | Goal, stage bar, steps by how each went, result counts |
+| Practice, no problem yet | Goal, sources |
+| Practice, problem open | Its number and hint level, **Hint**, **Show solution** |
+| Practice, problem ended | Its number, hint level and target |
+| Practice at `close`, no problem | Result counts |
+| `ended` | Steps by how each went, result counts, weak spots |
+
+An open practice card makes the problem open whatever the block says, and an
+open problem shows no goal, target or sources. Sources are the chat's saved
+ones (`useChatSources`), or the whole subject where none is named or usable.
+
+**The summary card** (`SummaryCard`) draws at the first reply that ends a
+session, once, with the same body as the `ended` tab: that session's steps,
+weak spots and counts, kept when a later session begins. Only the latest
+session's card has **Back to Chat**, which reads "Back in Chat." once the chat
+is in Chat.
+
+| Button | Does |
+| --- | --- |
+| End session | Sends "End the session" |
+| Start lesson (under the plan's map) | Sends "Start lesson" |
+| Change something (beside it) | Focuses the message box |
+| Hint, Show solution | Sends `Answer to qN: hint` or `: show the solution` for an open card, else "hint" or "show the solution" |
+| View map | Opens the latest map large, the current step marked |
+| Back to Chat | Sets the chat to Chat. Sends nothing |
+
+The plan's buttons sit under the newest map drawn while the stage is `plan`. A
+button that sends is inert during a run, while a message waits in the queue,
+and between its press and the message's row (`useSendGuard`, shared with the
+answer panel).
 
 ## A chat can name its sources
 

@@ -1,0 +1,146 @@
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useSendGuard } from "@/components/harness/composer/useSendGuard";
+import { useTutorMode } from "@/components/harness/composer/useTutorMode";
+import type { SessionTabs } from "@/components/harness/threadInfo/ThreadInfoCard";
+import { useThreadInfo } from "@/components/harness/threadInfo/useThreadInfo";
+import type { Subject } from "@/lib/db";
+import {
+  problemMessage,
+  sessionMode,
+  sessionPlace,
+  sessionShows,
+  type HarnessItem,
+  type HarnessThread,
+} from "@/lib/harness";
+import { useHarnessStore } from "@/stores/chat/harnessStore";
+import type { TutorActions } from "./context";
+import { LessonMapViewer } from "./LessonMap";
+import { PanelSources } from "./PanelSources";
+import { SessionHeader } from "./SessionHeader";
+import { SessionPanel } from "./SessionPanel";
+import { useRunTutorMode, useThreadTutor } from "./useThreadTutor";
+
+const NONE: HarnessItem[] = [];
+
+/**
+ * The Chat page's tutoring session: Thread info's state with the session card
+ * in it, the header chip, what a reply's session buttons do (`actions`) and the
+ * map opened large (`viewer`, outside the card so a popover closing keeps it).
+ */
+export function useSessionPanel({
+  thread,
+  items,
+  subjects,
+  draftKey,
+  running,
+  scroller,
+  send,
+  focusBox,
+}: {
+  /** The open thread; undefined or null on a new chat. */
+  thread: HarnessThread | null | undefined;
+  items: HarnessItem[];
+  subjects: Subject[];
+  draftKey: string;
+  running: boolean;
+  scroller: RefObject<HTMLElement | null>;
+  /** The page's send; resolves to why it was refused. */
+  send: (text: string) => unknown;
+  focusBox: () => void;
+}) {
+  const id = thread?.id ?? null;
+  // Rows borrowed from the outgoing thread tell no session of this one.
+  const own = items[0]?.thread_id === id ? items : NONE;
+  const fold = useThreadTutor(id, own);
+  const tutorMode = useTutorMode(id, draftKey);
+  const chat = tutorMode.mode === "chat";
+  const run = fold.sessionRun;
+  const asked = useRunTutorMode(chat ? run : null);
+  const session = sessionShows(tutorMode.mode, fold.session, run == null ? null : asked) ? fold.session : null;
+  const info = useThreadInfo(scroller, session && id);
+
+  const queued = useHarnessStore((s) => id != null && (s.queued[id]?.length ?? 0) > 0);
+  const { out, deliver } = useSendGuard(draftKey, { running, queued, items: own });
+  const locked = running || queued || out;
+  const [mapOf, setMapOf] = useState<number | null>(null);
+
+  const { clear } = tutorMode;
+  useEffect(() => clear(), [id, clear]);
+
+  // The buttons' value changes only with what they show, so a streaming reply
+  // doesn't redraw every card.
+  const latest = useRef({ send, focusBox, deliver, locked, pick: tutorMode.pick, close: info.setPopoverOpen });
+  latest.current = { send, focusBox, deliver, locked, pick: tutorMode.pick, close: info.setPopoverOpen };
+  const say = useMemo(
+    () => (text: string) => {
+      const now = latest.current;
+      if (!now.locked) now.deliver(() => now.send(text));
+    },
+    [],
+  );
+  const live = session != null;
+  const { refused } = tutorMode;
+  const actions = useMemo(
+    (): TutorActions => ({
+      live,
+      chat,
+      locked,
+      refused,
+      start: () => say("Start lesson"),
+      change: () => latest.current.focusBox(),
+      backToChat: () => latest.current.pick("chat", () => latest.current.close(false)),
+    }),
+    [live, chat, locked, refused, say],
+  );
+
+  if (!thread || !session) return { info, actions, header: null, tabs: undefined, viewer: null };
+  const mode = sessionMode(session, tutorMode.mode);
+  const code = subjects.find((s) => s.id === thread.subject_id)?.code ?? null;
+  const tabs: SessionTabs = {
+    label: mode === "practice" ? "Practice" : "Lesson",
+    tab: info.tab,
+    onTab: info.setTab,
+    body: (
+      <SessionPanel
+        session={session}
+        mode={mode}
+        open={fold.open}
+        locked={locked}
+        onSay={(word) => say(problemMessage(word, fold.open))}
+        onViewMap={() => {
+          info.setPopoverOpen(false);
+          setMapOf(thread.id);
+        }}
+        sources={
+          <PanelSources
+            threadId={thread.id}
+            draftKey={draftKey}
+            subjectId={thread.subject_id}
+            code={code}
+            onOpened={() => info.setPopoverOpen(false)}
+          />
+        }
+      />
+    ),
+  };
+  const header = (
+    <SessionHeader
+      mode={mode}
+      place={sessionPlace(session, mode, fold.open)}
+      narrow={!info.floats}
+      ended={session.stage === "ended"}
+      locked={locked}
+      onShow={info.showSession}
+      onEnd={() => say("End the session")}
+    />
+  );
+  const viewer = session.map && (
+    <LessonMapViewer
+      key={thread.id}
+      map={session.map}
+      open={mapOf === thread.id}
+      onOpenChange={(open) => setMapOf(open ? thread.id : null)}
+    />
+  );
+  return { info, actions, header, tabs, viewer };
+}

@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import {
   answerLock,
   answerMessage,
@@ -12,16 +11,12 @@ import {
   type TutorPick,
   type TutorQuestion,
 } from "@/lib/harness";
+import { useSendGuard } from "@/components/harness/composer/useSendGuard";
 import { useDockedQuestion, useThreadTutor } from "@/components/harness/tutor/useThreadTutor";
 import { useDraftStore } from "@/stores/chat/draftStore";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 
 const NONE: HarnessItem[] = [];
-
-const lastAsked = (items: HarnessItem[]) => {
-  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === "user") return items[i].id;
-  return 0;
-};
 
 /** The tutor's open question and everything the panel and the composer need
  *  to answer it; null when the panel shows none. */
@@ -76,13 +71,7 @@ export function useTutorAnswer({
   const queued = useHarnessStore((s) => id != null && (s.queued[id]?.length ?? 0) > 0);
   const question = useDockedQuestion(id, useThreadTutor(id, items));
   const stored = useDraftStore((s) => s.tutorPicks[draftKey]);
-  // Pressed, and its row not here yet: a second press must not answer twice.
-  const [sending, setSending] = useState<{ key: string; after: number } | null>(null);
-  const latest = lastAsked(items);
-  const out = sending?.key === draftKey;
-  useEffect(() => {
-    if (sending && (running || queued || latest > sending.after)) setSending(null);
-  }, [sending, running, queued, latest]);
+  const { out, deliver } = useSendGuard(draftKey, { running, queued, items });
 
   if (!question) return null;
   const current = pickFor(stored, question);
@@ -99,14 +88,6 @@ export function useTutorAnswer({
       question: question.row < 0 ? null : question.since,
       ...change,
     });
-  const deliver = (message: string, extra: SendOptions | undefined, refused?: () => void) => {
-    setSending({ key: draftKey, after: latest });
-    const failed = () => {
-      setSending(null);
-      refused?.();
-    };
-    void Promise.resolve(onSend(message, extra)).then((reason) => typeof reason === "string" && failed(), failed);
-  };
 
   return {
     question,
@@ -135,11 +116,14 @@ export function useTutorAnswer({
       // Sent, so a wrong practice attempt starts clean; a refusal gives it back.
       const before = { ...current, open };
       save({ pick: null, sure: null });
-      deliver(message, extra, () => useDraftStore.getState().setTutorPick(draftKey, before));
+      deliver(
+        () => onSend(message, extra),
+        () => useDraftStore.getState().setTutorPick(draftKey, before),
+      );
     },
     say: (kind) => {
       if (locked) return;
-      deliver(answerMessage({ id: question.id, said: { kind }, sure: null, thinking: "" }), undefined);
+      deliver(() => onSend(answerMessage({ id: question.id, said: { kind }, sure: null, thinking: "" })));
     },
   };
 }

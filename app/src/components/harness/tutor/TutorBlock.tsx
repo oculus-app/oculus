@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import { blockKey } from "@/lib/harness/tutorCards";
 import { useTutorCards, useTutorRow } from "./context";
 import { LessonMap } from "./LessonMap";
+import { PlanButtons } from "./PlanButtons";
 import { QuestionCard } from "./QuestionCard";
+import { SummaryCard } from "./SummaryCard";
 
 /** What a block shows while the reply is still writing it, by name; a name
  *  not here shows nothing. */
@@ -41,6 +43,9 @@ export function TutorBlock({
     ) : null;
   }
   if (!drawn || drawn.draw === "source") return code;
-  if (drawn.draw === "map") return <LessonMap map={drawn.map} source={drawn.source} />;
+  const key = blockKey(row.row!, index);
+  if (drawn.draw === "map")
+    return <LessonMap map={drawn.map} source={drawn.source} footer={cards.planMap === key && <PlanButtons />} />;
+  if (drawn.draw === "summary") return <SummaryCard session={drawn.summary} latest={cards.summaryCard === key} />;
   return drawn.draw === "card" ? <QuestionCard card={drawn.card} /> : null;
 }

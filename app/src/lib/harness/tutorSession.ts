@@ -135,8 +135,17 @@ export interface SessionReply {
   /** Its place among the rows. */
   at: number;
   run: number | null;
-  sessions: SessionBlock[];
+  sessions: { key: string; block: SessionBlock }[];
   maps: { key: string; map: LessonMapData }[];
+}
+
+/** An ended session's summary card: the block that draws it, and the rows
+ *  (`start` up to `end`) whose results it counts. */
+export interface EndedSession {
+  key: string;
+  start: number;
+  end: number;
+  session: Omit<TutorSession, "counts">;
 }
 
 interface Running {
@@ -149,9 +158,39 @@ interface Running {
   map: LessonMapData | null;
   /** The map block this session draws last. */
   drawn: { key: string; run: string } | null;
+  /** The run of its latest session block. */
+  run: number | null;
+  /** The block that ends it, which draws its summary. */
+  card: { key: string; reply: string } | null;
 }
 
-const begin = (start: number): Running => ({ start, latest: null, mode: null, endedBy: null, map: null, drawn: null });
+const begin = (start: number): Running => ({
+  start,
+  latest: null,
+  mode: null,
+  endedBy: null,
+  map: null,
+  drawn: null,
+  run: null,
+  card: null,
+});
+
+/** What a session's blocks say of it, all but its counts. */
+function told({ latest, map }: Running): Omit<TutorSession, "counts"> {
+  const stage = latest?.stage ?? null;
+  const step = latest?.step ?? null;
+  return {
+    stage,
+    mode: latest?.mode ?? null,
+    goal: latest?.goal ?? null,
+    step,
+    problem: latest?.problem ?? null,
+    hints: latest?.hints ?? null,
+    target: latest?.target ?? null,
+    weak: stage === "ended" ? latest!.notes : [],
+    map: map && atStep(map, step),
+  };
+}
 
 /**
  * Follows a thread's replies in order. A new session starts at a session block
@@ -159,7 +198,12 @@ const begin = (start: number): Running => ({ start, latest: null, mode: null, en
  * block that is not `ended`.
  */
 export function followSession() {
+  const all: Running[] = [];
   let session: Running | null = null;
+  const open = (start: number) => {
+    all.push((session = begin(start)));
+    return session;
+  };
   /** The map blocks that draw, by key. */
   const maps = new Map<string, LessonMapData>();
 
@@ -168,49 +212,48 @@ export function followSession() {
     read({ at, run, sessions, maps: written }: SessionReply): void {
       if (!sessions.length && !written.length) return;
       const reply = run == null ? `row ${at}` : `run ${run}`;
-      session ??= begin(0);
-      for (const block of sessions) {
-        const over = session.endedBy != null && session.endedBy !== reply && block.stage !== "ended";
-        const switched = !!block.mode && !!session.mode && block.mode !== session.mode;
-        if (over || switched) session = begin(at);
-        session.latest = block;
-        session.mode = block.mode ?? session.mode;
-        if (block.stage === "ended") session.endedBy ??= reply;
-        else session.endedBy = null;
+      let now = session ?? open(0);
+      for (const { key, block } of sessions) {
+        const over = now.endedBy != null && now.endedBy !== reply && block.stage !== "ended";
+        const switched = !!block.mode && !!now.mode && block.mode !== now.mode;
+        if (over || switched) now = open(at);
+        now.latest = block;
+        now.run = run;
+        now.mode = block.mode ?? now.mode;
+        if (block.stage === "ended") {
+          now.endedBy ??= reply;
+          // The first reply to end it draws the card, at its last such block.
+          if (!now.card || now.card.reply === reply) now.card = { key, reply };
+        } else {
+          now.endedBy = null;
+          now.card = null;
+        }
       }
       for (const { key, map } of written) {
-        const changed = !session.map || shape(session.map) !== shape(map);
+        const changed = !now.map || shape(now.map) !== shape(map);
         // A reply written twice, or redrawn within a run, keeps one drawing.
-        const redrawn = session.drawn?.run === reply;
-        if (redrawn) maps.delete(session.drawn!.key);
+        const redrawn = now.drawn?.run === reply;
+        if (redrawn) maps.delete(now.drawn!.key);
         if (changed || redrawn) {
           maps.set(key, map);
-          session.drawn = { key, run: reply };
+          now.drawn = { key, run: reply };
         }
-        session.map = map;
+        now.map = map;
       }
     },
     /** The latest session, null where no block has told one. `start` is the
-     *  first row it counts. */
-    latest(): { start: number; session: Omit<TutorSession, "counts"> } | null {
+     *  first row it counts, `run` its latest session block's, and `drawn` and
+     *  `card` the keys of its newest map and of its summary card. */
+    latest() {
       if (!session) return null;
-      const { latest, map } = session;
-      const stage = latest?.stage ?? null;
-      const step = latest?.step ?? null;
-      return {
-        start: session.start,
-        session: {
-          stage,
-          mode: latest?.mode ?? null,
-          goal: latest?.goal ?? null,
-          step,
-          problem: latest?.problem ?? null,
-          hints: latest?.hints ?? null,
-          target: latest?.target ?? null,
-          weak: stage === "ended" ? latest!.notes : [],
-          map: map && atStep(map, step),
-        },
-      };
+      const { start, run, drawn, card } = session;
+      return { start, run, drawn: drawn?.key ?? null, card: card?.key ?? null, session: told(session) };
+    },
+    /** Each ended session's summary card, oldest first. */
+    ended(): EndedSession[] {
+      return all.flatMap((s, i) =>
+        s.card ? [{ key: s.card.key, start: s.start, end: all[i + 1]?.start ?? Infinity, session: told(s) }] : [],
+      );
     },
   };
 }

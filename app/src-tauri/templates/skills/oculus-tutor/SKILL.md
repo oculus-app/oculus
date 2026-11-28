@@ -345,9 +345,10 @@ else in the shared instructions still applies.
 ## Leaving and returning
 
 - An unrelated question: answer it normally, then offer to resume in one line.
-- "Stop": give a short summary, update `gaps`, and end the session with an
-  `ended` session block. Do not give the answer to a question that is still open;
-  close its card with a `withdrawn` result.
+- "Stop", or "End the session" (the app's **End session** button): end in that
+  reply, with no retest or check first. Give a short summary, update `gaps`, and
+  write an `ended` session block. Do not give the answer to a question that is
+  still open; close its card with a `withdrawn` result.
 
 ## Memory
 

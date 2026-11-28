@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { DiagramLightbox, type DiagramSize } from "@/components/markdown/DiagramLightbox";
 import { Mermaid } from "@/components/markdown/Mermaid";
 import { mermaidId, renderMermaid } from "@/components/markdown/mermaidRender";
@@ -10,7 +10,7 @@ import { subscribeTheme, themeKey } from "@/lib/ui/themes";
  * its box, coloured by `styles/diagram.css`. Until it draws, or where mermaid
  * cannot, the steps are a list. `source` is the block, which a copy takes.
  */
-export function LessonMap({ map, source }: { map: LessonMapData; source: string }) {
+export function LessonMap({ map, source, footer }: { map: LessonMapData; source: string; footer?: ReactNode }) {
   const md = `~~~tutor-map\n${source}\n~~~`;
   return (
     <div className="my-3 overflow-hidden rounded-xl border border-border bg-card">
@@ -23,6 +23,7 @@ export function LessonMap({ map, source }: { map: LessonMapData; source: string 
           ))}
         </ol>
       </Mermaid>
+      {footer}
     </div>
   );
 }

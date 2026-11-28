@@ -15,13 +15,14 @@ import { ThreadInfoButton } from "@/components/harness/threadInfo/ThreadInfoButt
 import "@/components/harness/video/workKind";
 import { ThreadInfoCard, type ThreadInfoProps } from "@/components/harness/threadInfo/ThreadInfoCard";
 import { CARD_TOP, GAP, PAD, RAIL, RESERVE } from "@/components/harness/threadInfo/layout";
-import { useThreadInfo } from "@/components/harness/threadInfo/useThreadInfo";
+import { TutorActionsContext } from "@/components/harness/tutor/context";
+import { useSessionPanel } from "@/components/harness/tutor/useSessionPanel";
 import { useThreadActions } from "@/components/harness/threads/useThreadActions";
 import { useComposerSelection } from "@/components/harness/threads/useComposerSelection";
 import { useRouteThread } from "@/components/harness/threads/useRouteThread";
 import { useThreadVideoSlug } from "@/hooks/studio/useThreadVideo";
 import { useTabId } from "@/components/tabs/TabContext";
-import { PageHeader, PaneCornerAction } from "@/components/tabs/PaneHeader";
+import { PageHeader, PaneCornerAction, PaneToolbar } from "@/components/tabs/PaneHeader";
 import { DropOverlay } from "@/components/ui/layout/DropOverlay";
 import { SideNavCollapseToggle } from "@/components/ui/layout/SideNav";
 import { useSideNavPanel } from "@/hooks/ui/useSideNavPanel";
@@ -336,8 +337,19 @@ export default function ChatPage() {
   );
   const onRestored = useCallback(() => setRestore(null), []);
   // Thread info: floating in the chat area beside the column, or the corner
-  // button's popover when the area has no room (`threadInfo/layout.ts`).
-  const info = useThreadInfo(scroll.outer);
+  // button's popover when the area has no room (`threadInfo/layout.ts`). A
+  // tutoring session shares that card (`useSessionPanel`).
+  const tutor = useSessionPanel({
+    thread,
+    items,
+    subjects,
+    draftKey: activeId != null ? draftKey(activeId, "chat") : newKey,
+    running,
+    scroller: scroll.outer,
+    send,
+    focusBox: focusComposer,
+  });
+  const { info } = tutor;
   const infoCard: ThreadInfoProps | null = thread && {
     thread,
     items,
@@ -346,6 +358,7 @@ export default function ChatPage() {
     model: selection.model,
     effort: selection.effort,
     usage,
+    session: tutor.tabs,
   };
   const floating = info.floating && infoCard != null;
   // Mounted through its exit, so hiding it springs out as the column eases back.
@@ -424,6 +437,7 @@ export default function ChatPage() {
             title={fresh ? "New thread" : thread ? thread.title?.trim() || "Untitled" : ""}
           />
         </PageHeader>
+        {tutor.header && <PaneToolbar end={tutor.header} />}
 
         <div ref={info.areaRef} className="relative min-h-0 flex-1">
           {/* `overflow-y: scroll` keeps the scrollbar's gutter while nothing
@@ -444,15 +458,17 @@ export default function ChatPage() {
               </div>
             ) : (
               <div key="thread" ref={scroll.inner} className="mx-auto w-full max-w-[760px]">
-                <Timeline
-                  items={items}
-                  threadId={activeId}
-                  running={running}
-                  questions={questions}
-                  pending={pending}
-                  videoCard
-                  docked
-                />
+                <TutorActionsContext.Provider value={tutor.actions}>
+                  <Timeline
+                    items={items}
+                    threadId={activeId}
+                    running={running}
+                    questions={questions}
+                    pending={pending}
+                    videoCard
+                    docked
+                  />
+                </TutorActionsContext.Provider>
               </div>
             )}
           </div>
@@ -492,6 +508,7 @@ export default function ChatPage() {
           </div>
         </div>
 
+        {tutor.viewer}
         <DropOverlay show={dropping} label="Drop to attach a picture" />
         <NewThreadDialog
           open={choosing != null}

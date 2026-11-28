@@ -85,12 +85,13 @@ export interface CardView {
   why: CardWhy;
 }
 
-/** What one block draws: its card, its lesson map with the block's source,
- *  nothing (another block shows what it says, or the app shows it elsewhere),
- *  or its source (a block the app cannot read). */
+/** What one block draws: its card, its lesson map with the block's source, an
+ *  ended session's summary, nothing (another block shows what it says, or the
+ *  app shows it elsewhere), or its source (a block the app cannot read). */
 export type Drawn =
   | { draw: "card"; card: CardView }
   | { draw: "map"; map: LessonMapData; source: string }
+  | { draw: "summary"; summary: TutorSession }
   | { draw: "none" }
   | { draw: "source" };
 
@@ -104,9 +105,23 @@ export interface TutorFold {
   open: TutorQuestion | null;
   /** The chat's latest session, null before any block tells one. */
   session: TutorSession | null;
+  /** The run of that session's latest block. */
+  sessionRun: number | null;
+  /** The map block the student agrees a plan under, while it is at `plan`. */
+  planMap: string | null;
+  /** The latest session's summary card, once it has ended. */
+  summaryCard: string | null;
 }
 
-export const EMPTY_TUTOR_FOLD: TutorFold = { blocks: new Map(), rows: new Set(), open: null, session: null };
+export const EMPTY_TUTOR_FOLD: TutorFold = {
+  blocks: new Map(),
+  rows: new Set(),
+  open: null,
+  session: null,
+  sessionRun: null,
+  planMap: null,
+  summaryCard: null,
+};
 
 /** A block's place: its row, and its index among that reply's tutor fences. */
 export const blockKey = (row: number, index: number) => `${row}:${index}`;
@@ -325,12 +340,12 @@ function answerView(asked: Asked, { result }: Answer): CardView {
   return { question: asked.question, result: { verdict, pick, sure, thinking }, correct, why };
 }
 
-/** The check and practice questions graded from row `start`, each counted by
- *  its latest verdict; a withdrawn one counts for nothing. */
-function countResults(all: Asked[], start: number) {
+/** The check and practice questions graded from row `start` up to `end`, each
+ *  counted by its latest verdict there; a withdrawn one counts for nothing. */
+function countResults(all: Asked[], start: number, end = Infinity) {
   const counts = noCounts();
   for (const { question, answers } of all) {
-    const last = answers[answers.length - 1];
+    const last = answers.filter((a) => a.at < end).pop();
     if (!last || last.at < start || (question.kind !== "check" && question.kind !== "practice")) continue;
     const { verdict } = last.result;
     if (verdict !== "withdrawn" && !answers.some((a) => a.result.verdict === "withdrawn")) counts[verdict]++;
@@ -353,6 +368,8 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
   const byId = new Map<string, Asked>();
   const follow = followSession();
   const maps: { key: string; row: number; source: string }[] = [];
+  /** Each session block's row, for the one that draws a summary. */
+  const sessionRows = new Map<string, number>();
   let newest: Asked | null = null;
   const none = (key: string) => blocks.set(key, { draw: "none" });
 
@@ -412,8 +429,9 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
       } else if (fence.name === "session") {
         const session = parseSession(fence.source);
         if (!session) return unread();
-        reply.sessions.push(session);
+        reply.sessions.push({ key, block: session });
         none(key);
+        sessionRows.set(key, item.id);
       } else if (fence.name === "map") {
         const map = parseMap(fence.source);
         if (!map) return unread();
@@ -445,6 +463,10 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
       rows.add(answer.row);
     }
   }
+  for (const { key, start, end, session } of follow.ended()) {
+    blocks.set(key, { draw: "summary", summary: { ...session, counts: countResults(all, start, end) } });
+    rows.add(sessionRows.get(key)!);
+  }
   const last = newest as Asked | null;
   const open = last && !finished(last) && !heard(last, runs) ? last.question : null;
   const told = follow.latest();
@@ -454,7 +476,15 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
     ...(open?.kind === "practice" && { target: null }),
     counts: countResults(all, told.start),
   };
-  return { blocks, rows, open, session };
+  return {
+    blocks,
+    rows,
+    open,
+    session,
+    sessionRun: told?.run ?? null,
+    planMap: session?.stage === "plan" ? told!.drawn : null,
+    summaryCard: told?.card ?? null,
+  };
 }
 
 /** `fold` with the block at `key` drawing nothing: what a surface that shows
