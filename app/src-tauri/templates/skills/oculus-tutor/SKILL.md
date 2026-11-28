@@ -1,6 +1,6 @@
 ---
 name: oculus-tutor
-description: Teaches or drills one topic from the student's course until they can use it, in a measured lesson or a practice session, from the whole subject or only the files they choose. Use when the student picks it, or asks to be tutored, taught step by step, or drilled to mastery. Not for a one-off question.
+description: Teaches or drills one topic from the student's course until they can use it, in a measured lesson (Learn) or a practice session (Practice), from the whole subject or only the files they choose. Use when the student picks it, or asks in any words to be tutored, taught step by step, walked through a topic, quizzed or tested on it, or drilled to mastery, such as "tutor me", "teach me X", "quiz me on X", "practice mode" or "drill me". It wins over the quiz and practice-question skills when the student wants a session of questions asked one at a time. Not for a one-off question, or for drafting questions to save.
 ---
 
 # Tutor
@@ -561,8 +561,10 @@ step the withdrawn question was for. While another question is open, say the
 replacement comes after it, and ask it once that one is finished. While paused,
 ask it when they continue. Once the session has ended, ask none.
 
-The ids in these lines and in side-window notes (`Q2`) are for your blocks. In
-words to the student, name a question by what it asked.
+The ids in these lines and in side-window notes (`Q2`) are for your blocks, and
+so are type ids such as `choice`. In words to the student, name a question by
+what it asked and a type as the types card does: Multiple choice, Short answer,
+Numeric, Multi-part or Code.
 
 ## How this differs from ordinary answers
 

@@ -102,7 +102,7 @@ export function useSideWindows({
 
   const layer =
     thread && windows.length > 0 ? (
-      <SideLayer thread={thread} windows={windows} fold={fold} paneRef={paneRef} session={session} tutoring={tutoring} running={running} send={send} />
+      <SideLayer thread={thread} windows={windows} fold={fold} paneRef={paneRef} dockRef={dockRef} session={session} tutoring={tutoring} running={running} send={send} />
     ) : null;
   return { sides, layer };
 }
@@ -122,6 +122,7 @@ function SideLayer({
   fold,
   paneRef,
   session,
+  dockRef,
   tutoring,
   running,
   send,
@@ -131,20 +132,23 @@ function SideLayer({
   windows: SideWin[];
   fold: TutorFold;
   paneRef: RefObject<HTMLElement | null>;
+  dockRef: RefObject<HTMLElement | null>;
 } & Pick<SideSurface, "tutoring" | "running" | "send">) {
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [size, setSize] = useState<{ width: number; height: number; dock: number } | null>(null);
   // After the commit: the pane's own ref is attached after a child's layout
   // effects, and this layer may mount along with the pane.
   useEffect(() => {
     const el = paneRef.current;
     if (!el) return;
-    // Layout pixels, which page zoom does not scale.
-    const read = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    // Layout pixels, which page zoom does not scale. The message box is watched
+    // too: a window never sits over it, whatever zoom it was saved at.
+    const read = () => setSize({ width: el.clientWidth, height: el.clientHeight, dock: dockRef.current?.offsetHeight ?? 0 });
     read();
     const watch = new ResizeObserver(read);
     watch.observe(el);
+    if (dockRef.current) watch.observe(dockRef.current);
     return () => watch.disconnect();
-  }, [paneRef]);
+  }, [paneRef, dockRef]);
 
   const { provider, model } = thread;
   const providers = useMemo(() => [provider], [provider]);
@@ -161,7 +165,7 @@ function SideLayer({
   };
   // A pane not yet measured (a hidden tab) draws none.
   if (!size?.width) return null;
-  const pane: Pane = { ...size, header: headerOf(session), dock: 0, aside: 0 };
+  const pane: Pane = { ...size, header: headerOf(session), aside: 0 };
   return (
     <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
       {windows.map((w) => {

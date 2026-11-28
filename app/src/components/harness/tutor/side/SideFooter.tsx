@@ -10,7 +10,6 @@ const TALLEST = 96;
  *  question, which asks first. */
 export function SideFooter({
   chat,
-  name,
   meta,
   withdrawable,
   running,
@@ -20,7 +19,6 @@ export function SideFooter({
   onWithdraw,
 }: {
   chat: SideState;
-  name: string;
   meta: string;
   withdrawable: boolean;
   /** The main chat is working, so a replacement waits for it. */
@@ -56,7 +54,7 @@ export function SideFooter({
       {confirm && withdrawable && (
         <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-2.5 text-xs leading-relaxed text-foreground">
           <p>
-            {`Withdraw ${name}? Its result is removed and the main chat asks a new question${running ? " when this reply ends" : ""}.`}
+            {`Withdraw this question? Its result is removed and the main chat asks a new question${running ? " when this reply ends" : ""}.`}
           </p>
           <div className="flex justify-end gap-1.5">
             <Button type="button" variant="outline" size="sm" disabled={sending} onClick={() => setConfirm(false)}>

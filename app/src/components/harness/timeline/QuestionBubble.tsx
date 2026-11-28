@@ -34,6 +34,7 @@ export function QuestionBubble({
   msgId,
   text,
   answer,
+  display,
   pending,
   when,
   at,
@@ -48,6 +49,8 @@ export function QuestionBubble({
   text: string;
   /** `text` read as an answer to a tutor's question (`parseAnswer`). */
   answer?: AnswerMessage | null;
+  /** What the bubble draws in place of `text`; Copy and Edit keep `text`. */
+  display?: string;
   pending?: boolean;
   when?: string;
   /** The playhead second, for a dock message. */
@@ -69,7 +72,7 @@ export function QuestionBubble({
   /** The pasted text open in its viewer, by index. */
   const [viewing, setViewing] = useState<number | null>(null);
   const dataDir = useDataDir();
-  const typed = answer ? answer.thinking : text;
+  const typed = answer ? answer.thinking : (display ?? text);
   // Pasted text draws as cards beside the pictures, not in the words.
   const { text: words, pasted } = useMemo(() => splitPastedText(typed), [typed]);
   const [body, long] = useOverflows(words, editing === null);

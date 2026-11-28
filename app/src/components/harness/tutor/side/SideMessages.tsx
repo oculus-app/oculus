@@ -11,15 +11,13 @@ const LINK =
 /** A window's chat: its messages, then what became of the newest one. */
 export function SideMessages({
   chat,
-  name,
   openName,
   withdrawn,
   agent,
   onRetry,
 }: {
   chat: SideState;
-  name: string;
-  /** The question still open in the main chat. */
+  /** What the question still open in the main chat asks. */
   openName: string | null;
   withdrawn: boolean;
   agent: string;
@@ -38,10 +36,10 @@ export function SideMessages({
       {!messages.length && !busy && !error && (
         <div className="m-auto flex max-w-64 flex-col items-center gap-1.5 text-center">
           <Question size={22} className="text-muted-foreground" />
-          <p className="text-[13px] font-semibold text-foreground">{`Ask about ${name}`}</p>
+          <p className="text-[13px] font-semibold text-foreground">Ask about this question</p>
           <p className="text-xs leading-relaxed text-muted-foreground">
             This chat sees this question, its answer and Why. It cannot open course files.
-            {openName && ` ${openName} is still open, so it won't give that answer.`}
+            {openName && ` “${openName}” is still open, so it won't give that answer.`}
           </p>
         </div>
       )}

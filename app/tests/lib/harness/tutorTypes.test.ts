@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { blockKey, foldTutor, parseTypes, type TypesCardView } from "@/lib/harness/tutorCards";
 import {
+  cardTicks,
   KEEP_TYPES_MESSAGE,
   orderTypes,
   parseTypesReply,
@@ -9,6 +10,7 @@ import {
   toggleType,
   typesLabel,
   typesMessage,
+  type TutorType,
 } from "@/lib/harness/tutorTypes";
 import type { HarnessItem } from "@/lib/harness/types";
 
@@ -25,6 +27,15 @@ describe("the chosen types", () => {
     expect(toggleType([], "code")).toEqual(["code"]);
     expect(toggleType(["code"], "choice")).toEqual(["choice", "code"]);
     expect(toggleType(["code"], "code")).toEqual([]);
+  });
+
+  test("a card ticks what is in force after Keep current, not its proposal", () => {
+    const proposed: TutorType[] = ["choice", "numeric"];
+    const saved: TutorType[] = ["short", "code"];
+    expect(cardTicks("waiting", proposed, saved)).toEqual(proposed);
+    expect(cardTicks("passed", proposed, saved)).toEqual(proposed);
+    expect(cardTicks({ kept: true }, proposed, saved)).toEqual(saved);
+    expect(cardTicks({ kept: false, types: ["numeric"] }, proposed, saved)).toEqual(["numeric"]);
   });
 
   test("are named on the control", () => {

@@ -287,7 +287,7 @@ handles resize it. The student's messages are `surface-raised` bubbles and the
 replies compact markdown, both selectable, and a drag-select stays inside the
 window. Drags use `useFrameDrag` on layout pixels, which page zoom does not
 scale, and the box is saved only when a drag ends. A pane that shrinks draws the
-window inside it and keeps the saved box. It opens and closes with
+window inside it, above the message box, and keeps the saved box. It opens and closes with
 `popup-motion`, and takes focus only when the student opened it. Sizes and
 places are in
 [harness.md](./harness.md#a-finished-question-has-a-side-window).

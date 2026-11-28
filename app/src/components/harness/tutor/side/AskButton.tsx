@@ -1,5 +1,5 @@
 import { Question } from "@phosphor-icons/react";
-import { questionName, sideChat, sideKey } from "@/lib/harness/tutorSide";
+import { questionLabel, sideChat, sideKey } from "@/lib/harness/tutorSide";
 import { cn } from "@/lib/utils";
 import { useSideStore } from "@/stores/chat/sideStore";
 import { useTutorCards, useTutorSides } from "../context";
@@ -23,11 +23,11 @@ export function AskButton({ since }: { since: string }) {
   });
   if (!sides || !of) return null;
   const open = sides.open.has(since);
-  const name = questionName(of.question.id);
+  const label = questionLabel(of.question);
   return (
     <button
       type="button"
-      aria-label={asked ? `Ask about ${name}, ${asked} asked` : `Ask about ${name}`}
+      aria-label={asked ? `Ask about ${label}, ${asked} asked` : `Ask about ${label}`}
       aria-expanded={open}
       title="Ask about this question"
       onClick={() => sides.toggle(of)}

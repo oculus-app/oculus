@@ -6,9 +6,11 @@ import {
   dragBox,
   MIN_BOX,
   parseWithdraw,
+  questionLabel,
   questionName,
   sideContext,
   withdrawMessage,
+  withdrawText,
   type Pane,
 } from "@/lib/harness/tutorSide";
 import type { HarnessItem } from "@/lib/harness/types";
@@ -120,6 +122,28 @@ describe("a question withdrawn as faulty", () => {
   });
 });
 
+describe("how the student is told which question", () => {
+  const short = { kind: "check", stem: "Which row?" };
+  const long = { kind: "check", stem: "A damped spring system has $\\beta^2 - 4mk < 0$. What does the motion look like over time?" };
+
+  test("by what it asked, never by its id", () => {
+    expect(questionLabel(short)).toBe("Which row?");
+    expect(questionLabel(long)).toBe("A damped spring system has β² - 4mk < 0. What…");
+    expect(questionLabel(long).length).toBeLessThanOrEqual(50);
+    expect(questionLabel({ kind: "practice", stem: "  " })).toBe("the practice question");
+  });
+
+  test("a withdraw message is drawn with the question's words, and sent with its id", () => {
+    const fold = foldTutor([reply(2, ask("q1", "check", "Which row?")), said(3, withdrawMessage("q1"))]);
+    expect(withdrawText(withdrawMessage("q1"), fold.sides.values())).toBe(
+      "“Which row?” is faulty. Withdraw it and ask a replacement.",
+    );
+    expect(withdrawText(withdrawMessage("q9"), fold.sides.values())).toBeNull();
+    expect(withdrawText("Which row?", fold.sides.values())).toBeNull();
+    expect(withdrawMessage("q1")).toBe("Q1 is faulty. Withdraw it and ask a replacement.");
+  });
+});
+
 describe("what a window's turn is told", () => {
   const thread = [reply(2, ask("q1")), reply(4, grade("q1", "incorrect"), why("q1"), ask("q2", "check", "Next?"))];
 
@@ -166,15 +190,32 @@ describe("where a window sits", () => {
     expect(defaultBox({ ...wide, width: 600, aside: 0 }, [])).toMatchObject({ x: 288, w: 300, h: 320 });
   });
 
-  test("beside a pinned window, or a step up and left where there is no room", () => {
+  test("beside a pinned window, narrower where the room is short, or a step up and left", () => {
     const first = defaultBox({ ...wide, aside: 0 }, []);
     expect(defaultBox({ ...wide, aside: 0 }, [first])).toMatchObject({ x: first.x - 360 - 8, y: first.y });
-    const small: Pane = { width: 600, height: 700, header: 48, dock: 140, aside: 0 };
-    const pinned = defaultBox(small, []);
-    const second = defaultBox(small, [pinned]);
-    expect(second).toMatchObject({ x: pinned.x - 28, y: pinned.y - 28 });
-    // Each further one steps from the leftmost.
-    expect(defaultBox(small, [pinned, second])).toMatchObject({ x: second.x - 28, y: second.y - 28 });
+    // 732 wide (a 1.35 page zoom): 347 is left of the pinned window, so the new one takes it.
+    const zoomed: Pane = { width: 732, height: 700, header: 48, dock: 140, aside: 0 };
+    const pinned = defaultBox(zoomed, []);
+    const beside = defaultBox(zoomed, [pinned]);
+    expect(beside).toMatchObject({ x: 8, w: pinned.x - 16, y: pinned.y });
+    expect(beside.x + beside.w).toBeLessThan(pinned.x);
+    // Under the least width the room is none: a step up and left, from the leftmost.
+    const small: Pane = { width: 500, height: 700, header: 48, dock: 140, aside: 0 };
+    const tight = defaultBox(small, []);
+    const second = defaultBox(small, [tight]);
+    expect(second).toMatchObject({ x: tight.x - 28, y: tight.y - 28 });
+    expect(defaultBox(small, [tight, second])).toMatchObject({ x: second.x - 28, y: second.y - 28 });
+  });
+
+  test("never over the message box, also when the pane shrinks around a saved window", () => {
+    // Saved at the bottom of a 800-high pane; page zoom up leaves it 640 high.
+    const saved = { x: 300, y: 800 - 140 - 400 - 4, w: 360, h: 400 };
+    const zoomed: Pane = { width: 900, height: 640, header: 48, dock: 140, aside: 0 };
+    const held = clampBox(saved, zoomed);
+    expect(held.y + held.h).toBeLessThanOrEqual(640 - 140 - 4);
+    expect(held).toMatchObject({ x: 300, w: 360 });
+    expect(dragBox(held, "move", 0, 900, zoomed).y + held.h).toBe(640 - 140 - 4);
+    expect(dragBox(held, "s", 0, 900, zoomed)).toMatchObject({ y: held.y, h: 640 - 140 - 4 - held.y });
   });
 
   test("always inside the pane", () => {

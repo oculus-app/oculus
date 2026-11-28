@@ -51,6 +51,18 @@ export const typesMessage = (types: readonly TutorType[]) => `${USE}${typeNames(
 
 export type TypesReply = { kept: true } | { kept: false; types: TutorType[] };
 
+/** The types a card ticks: the student's ticks (the proposal at first) while
+ *  it waits or was passed, what they chose once answered, and, after Keep
+ *  current, `saved`, the types in force, since the proposal was not taken. */
+export function cardTicks(
+  state: "waiting" | "passed" | TypesReply,
+  ticked: readonly TutorType[],
+  saved: readonly TutorType[],
+): TutorType[] {
+  if (typeof state === "string") return [...ticked];
+  return [...(state.kept ? saved : state.types)];
+}
+
 /** What a student's message answers a types card with; null for any other. */
 export function parseTypesReply(message: string | null | undefined): TypesReply | null {
   const line = message?.trim();

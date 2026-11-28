@@ -7,6 +7,7 @@ import {
   commandError,
   harnessSetTutorTypes,
   KEEP_TYPES_MESSAGE,
+  cardTicks,
   readTutorTypes,
   toggleType,
   TUTOR_TYPES,
@@ -44,8 +45,9 @@ export function TypesCard({ proposal }: { proposal: TypesCardView }) {
   const { state } = proposal;
   const live = state === "waiting" && thread != null && mode !== "chat";
   const locked = running || queued || out;
-  const list = readTutorTypes(saved).length > 0;
-  const shown = typeof state === "object" && !state.kept ? state.types : ticked;
+  const inForce = readTutorTypes(saved);
+  const list = inForce.length > 0;
+  const shown = cardTicks(state, ticked, inForce);
 
   const press = (act: () => Promise<void>) => {
     if (locked) return;

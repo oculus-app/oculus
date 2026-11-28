@@ -197,12 +197,12 @@ describe("a finished question's side window", () => {
     await show(graded);
     expect(buttons("Ask about")).toHaveLength(1);
     expect(dialog()).toBeNull();
-    await click(buttons("Ask about Q1")[0]);
-    expect(dialog()?.getAttribute("aria-label")).toBe("Side question Q1");
+    await click(buttons("Ask about Which one?")[0]);
+    expect(dialog()?.getAttribute("aria-label")).toBe("Side question: Which one?");
     expect(dialog()?.textContent).toContain("Which one?");
-    expect(dialog()?.textContent).toContain("Q2 is still open, so it won't give that answer.");
+    expect(dialog()?.textContent).toContain("“And now?” is still open, so it won't give that answer.");
     expect(dialog()?.textContent).toContain("sonnet · each send is a model call");
-    await click(buttons("Ask about Q1")[0]);
+    await click(buttons("Ask about Which one?")[0]);
     await wait(150);
     expect(dialog()).toBeNull();
   });
@@ -223,24 +223,27 @@ describe("a finished question's side window", () => {
       },
     });
     await show(graded);
-    expect(buttons("Ask about Q1, 1 asked")[0].textContent).toBe("1");
-    await click(buttons("Ask about Q1")[0]);
+    expect(buttons("Ask about Which one?, 1 asked")[0].textContent).toBe("1");
+    await click(buttons("Ask about Which one?")[0]);
     expect(dialog()?.querySelector("strong")?.textContent).toBe("this");
   });
 
   test("withdrawing asks first, sends the main chat a message and collapses the card", async () => {
     await show(graded);
-    await click(buttons("Ask about Q1")[0]);
+    await click(buttons("Ask about Which one?")[0]);
     await click(buttons("Question is faulty")[0]);
-    expect(dialog()?.textContent).toContain("Withdraw Q1? Its result is removed and the main chat asks a new question.");
+    expect(dialog()?.textContent).toContain("Withdraw this question? Its result is removed and the main chat asks a new question.");
     expect(said).toEqual([]);
     await click(buttons("Withdraw")[0]);
     expect(said).toEqual(["Q1 is faulty. Withdraw it and ask a replacement."]);
     await show([...graded, item(5, "user", said[0])]);
-    expect(host.textContent).toContain("Q1 withdrawn as faulty. Its result no longer counts.");
+    expect(host.textContent).toContain("“Which one?” withdrawn as faulty. Its result no longer counts.");
+    // The student reads their own message by the question's words, with no id.
+    expect(host.textContent).toContain("“Which one?” is faulty. Withdraw it and ask a replacement.");
+    expect(host.textContent).not.toContain("Q1");
     expect(dialog()?.textContent).toContain("Withdrawn. The main chat will ask a new question.");
     expect(buttons("Question is faulty")).toHaveLength(0);
-    expect(buttons("Ask about Q1")).toHaveLength(1);
+    expect(buttons("Ask about Which one?")).toHaveLength(1);
   });
 
   test("a waiting withdrawal collapses the card before it is sent", async () => {
@@ -250,7 +253,7 @@ describe("a finished question's side window", () => {
         queued: { [THREAD]: [{ id: "9", text: "Q1 is faulty. Withdraw it and ask a replacement.", held: false }] },
       });
     });
-    expect(host.textContent).toContain("Q1 withdrawn as faulty.");
+    expect(host.textContent).toContain("“Which one?” withdrawn as faulty.");
     await act(async () => {
       useHarnessStore.setState({ queued: {} });
     });
@@ -266,12 +269,12 @@ describe("a finished question's side window", () => {
     expect(useSideStore.getState().windows[THREAD]).toHaveLength(1);
     expect(dialog()).toBeNull();
     await show(graded);
-    expect(dialog()?.getAttribute("aria-label")).toBe("Side question Q1");
+    expect(dialog()?.getAttribute("aria-label")).toBe("Side question: Which one?");
   });
 
   test("a rewind that takes its question closes the window", async () => {
     await show(graded);
-    await click(buttons("Ask about Q1")[0]);
+    await click(buttons("Ask about Which one?")[0]);
     await show(graded.slice(0, 2));
     await wait(150);
     expect(dialog()).toBeNull();

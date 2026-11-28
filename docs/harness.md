@@ -63,7 +63,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The tutor's answer panel: the answer message, the panel's rules, its flow and the unsent pick | `app/src/lib/harness/tutorAnswers.ts`, `app/src/components/harness/tutor/AnswerPanel.tsx`, `app/src/components/harness/tutor/useThreadTutor.ts`, `app/src/components/harness/composer/useTutorAnswer.ts`, `app/src/stores/chat/draftStore.ts` |
 | The session panel: the session chip, the session card and its sources, the summary card and the buttons | `app/src/lib/harness/tutorPanel.ts`, `app/src/components/harness/tutor/useSessionPanel.tsx`, `app/src/components/harness/tutor/SessionPanel.tsx`, `app/src/components/harness/tutor/SummaryCard.tsx`, `app/src/components/harness/tutor/SessionHeader.tsx`, `app/src/components/harness/tutor/PanelSources.tsx`, `app/src/components/harness/composer/useSendGuard.ts`, `app/src/components/harness/threadInfo/` |
 | Pause to ask: the saved pause, its command and prompt line, the bar above the box and the empty send | `app/src-tauri/src/harness/tutor/pause.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/src/harness/app/send.rs`, `app/src/lib/harness/tutorPause.ts`, `app/src/components/harness/composer/useTutorPause.ts`, `app/src/components/harness/tutor/PauseBar.tsx` |
-| A finished question's side window: its saved chat, turn and prompts, the section the main chat is told, withdrawing a faulty question, and the window | `app/src-tauri/src/harness/tutor/side/`, `app/src-tauri/src/harness/app/side.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src/lib/harness/tutorSide.ts`, `app/src/lib/db/tutorSide.ts`, `app/src/stores/chat/sideStore.ts`, `app/src/components/harness/tutor/side/`, `app/src/components/harness/tutor/WithdrawnCard.tsx` |
+| A finished question's side window: its saved chat, turn and prompts, the section the main chat is told, withdrawing a faulty question, and the window | `app/src-tauri/src/harness/tutor/side/`, `app/src-tauri/src/harness/app/side.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src/lib/harness/tutorSide.ts`, `app/src/lib/db/tutorSide.ts`, `app/src/stores/chat/sideStore.ts`, `app/src/components/harness/tutor/side/`, `app/src/components/harness/tutor/WithdrawnCard.tsx`, `app/src/components/harness/tutor/useWithdrawText.ts` |
 | Study sources: the saved setting and list, the prompt section, and the composer's control and picker | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
@@ -3495,7 +3495,9 @@ The Chat page's composer holds a mode, **Chat, Learn or Practice**
 under its headline (`TutorModeCards`). The Overview's ask bar, the lecture
 dock and Studio's box have neither, and a chat making a Studio video shows no
 control. A lecture's thread set from the Chat page keeps its mode in the dock.
-Every new chat starts in Chat.
+In the dock the student asks in words ("tutor me in practice mode"), and the
+agent loads `oculus-tutor` from the skill's description, which names those
+phrasings, or from a chip. Every new chat starts in Chat.
 
 - **The thread keeps the mode** (`harness_threads.tutor_mode`, NULL for Chat)
   until the student changes it. `harness_set_tutor_mode` saves a pick at
@@ -3558,7 +3560,8 @@ ticked.
   `Use these question types: Multiple choice, Numeric`. A failed save sends
   nothing and the card says why. The control changes with the save.
 - **Keep current**, shown while the chat has a list, saves nothing and sends
-  `Keep my current question types`.
+  `Keep my current question types`. The card then ticks the types in force, not
+  the proposal (`cardTicks`).
 - **A card waits** until one of those two messages answers it, a later run's
   types block replaces it, or a later run asks a question. Any other message
   leaves it waiting. An answered or passed card is read-only. A block written
@@ -3956,10 +3959,19 @@ window.
 | Action | Does |
 | --- | --- |
 | Open | The default place: the bottom right of the chat column, above the message box and clear of floating Thread info, 360 × 400; in a pane under 720px, 300 × 320. No window goes over the chat header or the session's row under it |
-| A second ? | Replaces an unpinned window. A pinned one stays, and the new one opens to its left, or a step up and left where there is no room |
-| Drag the header, or an edge or corner | Moves or resizes it, to no less than 260 × 220, and never up over the chat header (End session sits there) |
+| A second ? | Replaces an unpinned window. A pinned one stays, and the new one opens to its left, narrower where the room is under 360 (to no less than 260), or a step up and left where there is less |
+| Drag the header, or an edge or corner | Moves or resizes it, to no less than 260 × 220, and never up over the chat header (End session sits there) or down over the message box |
 | **Pin** | Keeps it open beside another. A pinned window is still there after a relaunch, where it was left (`oculus.chatSideWindows`) |
 | Close, or Esc inside it | Closes it. The chat stays, and the next ? opens at the default place and size |
+
+A window keeps clear of the message box as the pane changes size: page zoom up
+shrinks the pane in layout pixels, and a window saved lower is moved up.
+
+The cards carry no numbers, so the app names a question to the student by its
+words (`questionLabel`, a stem cut at a word), never by its id: the header says
+"Side question" over the stem, and the Withdraw prompt, the ?'s name and the
+withdrawn line use the clip. The student's own withdraw message is drawn the
+same way (`useWithdrawText`); what is sent keeps the id.
 
 Enter sends and Shift+Enter starts a line. The foot names the chat's model and
 says that each send is a model call. While a reply is on its way the window
@@ -3992,6 +4004,7 @@ the agent:
   whether a proposed answer is right, give its last step or work a near-copy of
   it. It may clarify the wording, define a term, explain a related idea or nudge,
   leaving the reasoning the question tests to the student.
+- It names a question by what it asks, never by its id.
 - It uses no tools. Codex and `agy` cannot drop theirs in a one-off turn, so
   there too this is an instruction, and opencode's hidden agent
   (`oculus-side-window`) denies all.

@@ -26,6 +26,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useRunCommand } from "@/components/harness/composer/useRunCommand";
 import { Assistant } from "./MessageActions";
 import { TutorRow } from "../tutor/context";
+import { useWithdrawText } from "../tutor/useWithdrawText";
 import { QuestionBubble } from "./QuestionBubble";
 import type { PendingActions } from "./types";
 
@@ -145,9 +146,8 @@ export function PendingList({
             busy={reorder.pending}
             sendNow={steer && !isSlashCommand(q.text) ? { hint: steerHint(steer), busy: sendNow.pending, onClick: () => now(q.id) } : undefined}
           />
-          <QuestionBubble
+          <WaitingBubble
             text={q.text}
-            pending
             onSubmit={(text) => act("Couldn't save the edit", () => actions.editQueued(q.id, text))}
             onRemove={() => act("Couldn't remove it", () => actions.unqueue(q.id))}
           />
@@ -159,6 +159,12 @@ export function PendingList({
       ))}
     </>
   );
+}
+
+/** A waiting message's bubble; a withdraw message names its question by its
+ *  words. */
+function WaitingBubble({ text, onSubmit, onRemove }: { text: string; onSubmit: (text: string) => void; onRemove: () => void }) {
+  return <QuestionBubble text={text} display={useWithdrawText(text)} pending onSubmit={onSubmit} onRemove={onRemove} />;
 }
 
 /** The line above a waiting message: "Send now" where the running turn can

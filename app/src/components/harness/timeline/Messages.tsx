@@ -23,6 +23,7 @@ import { mayHoldWidget } from "@/components/markdown/openui/remarkWidgets";
 import { WidgetRow } from "@/components/markdown/openui/state";
 import { WidgetStream } from "@/components/markdown/widget/stream/context";
 import { TutorRow } from "@/components/harness/tutor/context";
+import { useWithdrawText } from "@/components/harness/tutor/useWithdrawText";
 
 /** Whether a question can be taken back (Edit, Rewind, Retry): Rust rewinds
  *  its own run's provider, so that bridge's `rewind` decides, not the chat's
@@ -50,6 +51,7 @@ export const User = memo(function User({
   const busy = useHarnessStore((s) => s.live[item.thread_id]?.running ?? false);
   const rewinds = useRewinds(item);
   const text = item.content ?? "";
+  const withdrawn = useWithdrawText(text);
   const edit = busy || !rewinds ? undefined : actions?.edit;
   const rewind = busy || !rewinds ? undefined : actions?.rewind;
   // A subagent's brief reads as its parent chat's, not the student's.
@@ -59,6 +61,7 @@ export const User = memo(function User({
       msgId={item.id}
       text={text}
       answer={parseAnswer(text)}
+      display={withdrawn}
       when={fmtClock(sqliteUtcToMs(item.created_at))}
       at={messageAt(item)}
       onSubmit={edit ? (next) => edit(item.id, next) : undefined}

@@ -8,7 +8,7 @@ import {
   dragBox,
   HANDLES,
   NARROW_PANE,
-  questionName,
+  questionLabel,
   sideChat,
   sideContext,
   sideKey,
@@ -68,7 +68,7 @@ export function SideWindow({
   const chat = sideChat(threadId, of);
   const state = useSideStore((s) => s.chats[sideKey(chat)] ?? NO_SIDE);
   const store = useSideStore.getState;
-  const name = questionName(of.question.id);
+  const label = questionLabel(of.question);
 
   // The box while a drag is on; saved once, at its end.
   const [moving, setMoving] = useState<Box | null>(null);
@@ -98,7 +98,7 @@ export function SideWindow({
   return (
     <div
       role="dialog"
-      aria-label={`Side question ${name}`}
+      aria-label={`Side question: ${label}`}
       data-side={win.since}
       data-select-scope
       data-state={win.closing ? "closed" : "open"}
@@ -120,7 +120,7 @@ export function SideWindow({
       >
         <DotsSixVertical size={14} className="shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-semibold text-foreground">{`Side question · ${name}`}</p>
+          <p className="truncate text-xs font-semibold text-foreground">Side question</p>
           <p className="truncate text-[11px] text-muted-foreground">
             <InlineMd text={of.question.stem} />
           </p>
@@ -141,15 +141,13 @@ export function SideWindow({
       </div>
       <SideMessages
         chat={state}
-        name={name}
-        openName={open && questionName(open.id)}
+        openName={open && questionLabel(open)}
         withdrawn={of.faulty}
         agent={surface.agent}
         onRetry={() => ask(null)}
       />
       <SideFooter
         chat={state}
-        name={name}
         meta={pane.width < NARROW_PANE ? surface.model : `${surface.model} · each send is a model call`}
         withdrawable={surface.tutoring && of.withdrawable}
         running={surface.running}
