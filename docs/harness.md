@@ -3971,11 +3971,13 @@ window.
 | Close, or Esc inside it | Closes it. The chat stays, and the next ? opens at the default place and size |
 
 A window keeps clear of the message box as the pane changes size: page zoom up
-shrinks the pane in layout pixels, and a window saved lower is moved up. Pinned
-windows that the shrink lays over each other are moved apart (`moved`, on a
-change of the pane's size) and nothing else is rewritten, so a window held up
-by the pane returns when it does; between resizes they stay wherever the
-student drags them.
+shrinks the pane in layout pixels, and a window saved lower is moved up. Windows
+never overlap: each is drawn at its saved box held in the pane and moved clear
+of the others (`separate`). The window in front, the one last touched, keeps its
+place; another goes beside it, narrowed to the room there (to no less than 260),
+or the row is packed, else a step up and left.
+That is worked out at every size and never saved, so when the pane grows again
+the windows are back where the student left them; a drag is saved at its end.
 
 The cards carry no numbers, so the app names a question to the student by its
 words (`questionLabel`, a stem cut at a word), never by its id: the header says

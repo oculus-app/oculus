@@ -46,9 +46,11 @@ export function useThreadActions(opts: ThreadActionsOptions) {
   const store = useHarnessStore;
   const ref = useRef(opts);
   ref.current = opts;
-  /** A new chat's first send is on its way (its `extra` may take a while, and
-   *  nothing shows meanwhile), so a second would start a second chat. */
-  const starting = useRef(false);
+  /** A new chat's first send, while it is on its way (its `extra` may take a
+   *  while, and nothing shows meanwhile), and the thread it made. A send in
+   *  that time goes to that thread, not to a second chat. */
+  const starting = useRef<Promise<string | null> | null>(null);
+  const created = useRef<number | null>(null);
 
   const sendNow = useCallback(
     async (id: number | null, text: string, extra: () => SendOptions | Promise<SendOptions>, mode?: DeliveryMode): Promise<string | null> => {
@@ -65,6 +67,7 @@ export function useThreadActions(opts: ThreadActionsOptions) {
         // The send carried the composer's pick; Rust stored it with the message.
         if (id != null) usePickStore.getState().sent(id);
         if (id == null) {
+          created.current = newId;
           // Rows were written under the new id while we waited; open it.
           await s.loadThreads();
           await ref.current.onCreated(newId);
@@ -89,15 +92,17 @@ export function useThreadActions(opts: ThreadActionsOptions) {
       const id = ref.current.threadId();
       if (id != null) return sendNow(id, text, extra, mode);
       if (starting.current) {
-        // The composer cleared its box on sending: give the words back.
-        ref.current.onRestore(text);
-        return "The chat is still starting. Send again in a moment.";
+        await starting.current;
+        // The first send made the thread, which may not be open yet.
+        if (created.current != null) return sendNow(created.current, text, extra, mode);
       }
-      starting.current = true;
+      created.current = null;
+      const first = sendNow(null, text, extra, mode);
+      starting.current = first;
       try {
-        return await sendNow(null, text, extra, mode);
+        return await first;
       } finally {
-        starting.current = false;
+        if (starting.current === first) starting.current = null;
       }
     },
     [sendNow],

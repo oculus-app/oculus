@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { useProviderModels } from "@/hooks/agents/useProviderModels";
 import { providerLabel, type HarnessThread } from "@/lib/harness";
 import type { SideQuestion, TutorFold } from "@/lib/harness/tutorCards";
-import { clampBox, defaultBox, moved, type Pane } from "@/lib/harness/tutorSide";
+import { clampBox, defaultBox, separate, type Pane } from "@/lib/harness/tutorSide";
 import { useSideStore, type SideWin } from "@/stores/chat/sideStore";
 import type { TutorSides } from "../context";
 import { SideWindow, type SideSurface } from "./SideWindow";
@@ -164,25 +164,23 @@ function SideLayer({
     send,
   };
   const pane: Pane | null = size?.width ? { ...size, header: headerOf(session), aside: 0 } : null;
-  // A pane that shrinks (page zoom up) can lay pinned windows over each other:
-  // they are moved apart when the pane changes size, and stay wherever the
-  // student drags them between.
-  const shape = pane && `${pane.width}x${pane.height}x${pane.dock}`;
-  useEffect(() => {
-    if (!pane) return;
-    const open = windows.filter((w) => w.pinned && !w.closing && fold.sides.has(w.since));
-    const store = useSideStore.getState();
-    for (const [i, box] of moved(open.map((w) => w.box), pane)) store.place(thread.id, open[i].since, box);
-    // Only a change of the pane's size is read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shape]);
   // A pane not yet measured (a hidden tab) draws none.
   if (!pane) return null;
+  // Where each window is drawn: its saved box, held in the pane and clear of
+  // the others. Derived at every size, never saved, so a window the pane
+  // pushed aside is back where it was when the pane is.
+  const shown = windows.filter((w) => !w.closing && fold.sides.has(w.since));
+  const drawn = separate(shown.map((w) => w.box), pane, shown.map((w) => w.z));
   return (
     <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
       {windows.map((w) => {
         const of = fold.sides.get(w.since);
-        return of && <SideWindow key={`${thread.id}:${w.since}`} surface={surface} win={w} of={of} pane={pane} />;
+        const at = shown.indexOf(w);
+        return (
+          of && (
+            <SideWindow key={`${thread.id}:${w.since}`} surface={surface} win={w} of={of} pane={pane} home={at < 0 ? clampBox(w.box, pane) : drawn[at]} />
+          )
+        );
       })}
     </div>
   );

@@ -7,7 +7,6 @@ import {
   MIN_BOX,
   parseWithdraw,
   questionLabel,
-  moved,
   questionName,
   separate,
   sideContext,
@@ -280,15 +279,32 @@ describe("separate", () => {
     for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) expect(overlap(out[i], out[j])).toBe(false);
   });
 
-  test("moved names only the windows moved for overlap, not those the pane holds in", () => {
-    const low = { x: 20, y: 650, w: 300, h: 300 };
-    const side = { x: 400, y: 100, w: 300, h: 300 };
-    // `low` is held up by the pane, which is not a move; `side` clears it.
-    expect(moved([low, side], pane)).toEqual([]);
-    const over = { x: 300, y: 120, w: 300, h: 300 };
-    // The one further left stays; the other is moved clear of it.
-    const [[index, box]] = moved([side, over], pane);
-    expect(index).toBe(0);
-    expect(overlap(box, over)).toBe(false);
+  test("narrows windows to share a pane too narrow for both at full width", () => {
+    const a = { x: 107, y: 150, w: 360, h: 300 };
+    const b = { x: 136, y: 150, w: 360, h: 300 };
+    const out = separate([a, b], { ...pane, width: 732 });
+    expect(overlap(out[0], out[1])).toBe(false);
+    for (const box of out) {
+      expect(box.w).toBeGreaterThanOrEqual(MIN_BOX.w);
+      expect(box.x).toBeGreaterThanOrEqual(8);
+      expect(box.x + box.w).toBeLessThanOrEqual(732 - 8);
+    }
+  });
+
+  test("does not change its input, so a pane that grows again gets the saved boxes back", () => {
+    const a = { x: 181, y: 150, w: 360, h: 300 };
+    const b = { x: 550, y: 150, w: 360, h: 300 };
+    separate([a, b], { ...pane, width: 732 });
+    expect(separate([a, b], { ...pane, width: 1000 })).toEqual([a, b]);
+  });
+
+  test("the window in front keeps its place whichever side it sits", () => {
+    const left = { x: 100, y: 150, w: 360, h: 300 };
+    const right = { x: 300, y: 150, w: 360, h: 300 };
+    // Equal rank: the left one holds. Higher rank on the right one: it holds, the left one moves.
+    expect(separate([left, right], pane)[0]).toEqual(left);
+    const out = separate([left, right], pane, [0, 1]);
+    expect(out[1]).toEqual(right);
+    expect(overlap(out[0], out[1])).toBe(false);
   });
 });

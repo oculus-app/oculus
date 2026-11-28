@@ -8,7 +8,7 @@ mock.module("@tauri-apps/api/core", () => ({
   ...tauri,
   invoke: async (command: string, args: Record<string, unknown>) => {
     calls.push({ command, args });
-    return null;
+        return command === "harness_send" ? 7 : null;
   },
 }));
 afterAll(() => {
@@ -66,12 +66,16 @@ test("with no thread open Send now sends nothing", async () => {
   expect(calls.filter((c) => c.command === "harness_steer_queued")).toEqual([]);
 });
 
-test("a second send while a new chat is still starting is refused, not a second chat", async () => {
-  const restored: string[] = [];
-  const actions = actionsFor(null, (text) => restored.push(text));
-  // Never released: the first send stays at its options, as it does behind a blocked helper.
+test("a second send while a new chat is still starting waits for it, not a second chat", async () => {
+  const actions = actionsFor(null);
+  // Never released: the first send stays at its options, as behind a blocked helper.
   void actions.send("hello", () => new Promise(() => {}));
-  expect(await actions.send("hello again")).toBe("The chat is still starting. Send again in a moment.");
-  // The refused words go back to the box, which was cleared as they were sent.
-  expect(restored).toEqual(["hello again"]);
+  let prepared = 0;
+  void actions.send("and another thing", () => {
+    prepared++;
+    return {};
+  });
+  await new Promise((done) => setTimeout(done, 20));
+  // Had it started its own chat it would have prepared its options at once.
+  expect(prepared).toBe(0);
 });

@@ -195,21 +195,31 @@ const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y <
 /** `boxes` held inside the pane and clear of each other, for when the pane
  *  shrinks (page zoom up) under windows that sat side by side. Left to right,
  *  a window that overlaps one placed moves to the first free place beside any
- *  placed one; with none, the windows placed so far and it are packed along
+ *  placed one (narrowed to the room there, to no less than `MIN_BOX.w`); with
+ *  none, the windows placed so far and it are packed along
  *  the pane; with no room for that, a step up and left of the last, so its
- *  header stays reachable. Each result is in the order given. */
-export function separate(boxes: readonly Box[], pane: Bounds): Box[] {
+ *  header stays reachable. A window with a higher `rank` (the one in front,
+ *  which the student last touched) is placed first and so keeps its place;
+ *  among equals the one further left does. Each result is in the order given. */
+export function separate(boxes: readonly Box[], pane: Bounds, rank: readonly number[] = []): Box[] {
   const out = boxes.map((b) => clampBox(b, pane));
   const placed: number[] = [];
-  const order = out.map((_, i) => i).sort((a, b) => out[a].x - out[b].x);
+  const order = out.map((_, i) => i).sort((a, b) => (rank[b] ?? 0) - (rank[a] ?? 0) || out[a].x - out[b].x);
   const clear = (c: Box) => !placed.some((o) => overlaps(c, out[o]));
   for (const i of order) {
     if (!clear(out[i])) {
       const box = out[i];
       const beside = placed
-        .flatMap((o) => [out[o].x + out[o].w + EDGE, out[o].x - box.w - EDGE])
-        .map((x) => ({ ...box, x }))
-        .find((c) => c.x >= EDGE && c.x + c.w <= pane.width - EDGE && clear(c));
+        .flatMap((o) => {
+          const at = out[o];
+          const gap = pane.width - EDGE - (at.x + at.w + EDGE);
+          const room = at.x - EDGE * 2;
+          return [
+            { ...box, x: at.x + at.w + EDGE, w: Math.min(box.w, gap) },
+            { ...box, x: at.x - EDGE - Math.min(box.w, room), w: Math.min(box.w, room) },
+          ];
+        })
+        .find((c) => c.w >= MIN_BOX.w && c.x >= EDGE && c.x + c.w <= pane.width - EDGE && clear(c));
       if (beside) out[i] = beside;
       else if (!pack([...placed, i], out, pane)) {
         const last = out[placed[placed.length - 1]];
@@ -223,28 +233,30 @@ export function separate(boxes: readonly Box[], pane: Bounds): Box[] {
 
 /** The boxes at `at`, in a row from the left, each as far left as it was
  *  and no nearer the one before than EDGE, then pulled back from the right
- *  edge; false, changing nothing, where the row is wider than the pane. */
+ *  edge. Where the row is wider than the pane, the boxes narrow to share it
+ *  (to no less than `MIN_BOX.w`); false, changing nothing, where even that
+ *  does not fit. */
 function pack(at: number[], out: Box[], pane: Bounds): boolean {
   const row = [...at].sort((a, b) => out[a].x - out[b].x);
-  const x = row.map((i) => out[i].x);
-  for (let k = 1; k < row.length; k++) x[k] = Math.max(x[k], x[k - 1] + out[row[k - 1]].w + EDGE);
   const right = pane.width - EDGE;
-  const last = row.length - 1;
-  x[last] = Math.min(x[last], right - out[row[last]].w);
-  for (let k = last - 1; k >= 0; k--) x[k] = Math.min(x[k], x[k + 1] - out[row[k]].w - EDGE);
-  if (x[0] < EDGE) return false;
-  row.forEach((i, k) => (out[i] = { ...out[i], x: x[k] }));
+  const share = Math.floor((pane.width - EDGE * (row.length + 1)) / row.length);
+  const fit = (widths: number[]) => {
+    const x = row.map((i) => out[i].x);
+    for (let k = 1; k < row.length; k++) x[k] = Math.max(x[k], x[k - 1] + widths[k - 1] + EDGE);
+    const last = row.length - 1;
+    x[last] = Math.min(x[last], right - widths[last]);
+    for (let k = last - 1; k >= 0; k--) x[k] = Math.min(x[k], x[k + 1] - widths[k] - EDGE);
+    return x[0] < EDGE ? null : x;
+  };
+  let widths = row.map((i) => out[i].w);
+  let x = fit(widths);
+  if (!x && share >= MIN_BOX.w) {
+    widths = widths.map((w) => Math.min(w, share));
+    x = fit(widths);
+  }
+  if (!x) return false;
+  row.forEach((i, k) => (out[i] = { ...out[i], x: x[k], w: widths[k] }));
   return true;
-}
-
-const sameBox = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
-
-/** The windows `separate` moves, as `[index, box]`: only those it moves for
- *  overlap, not those the pane merely holds in (a saved place is clamped when
- *  drawn and keeps its own, to come back when the pane does). */
-export function moved(boxes: readonly Box[], pane: Bounds): [number, Box][] {
-  const held = boxes.map((b) => clampBox(b, pane));
-  return separate(held, pane).flatMap((box, i): [number, Box][] => (sameBox(box, held[i]) ? [] : [[i, box]]));
 }
 
 export const HANDLES = ["n", "s", "e", "w", "nw", "ne", "sw", "se"] as const;
