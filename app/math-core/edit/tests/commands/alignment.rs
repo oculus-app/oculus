@@ -162,12 +162,12 @@ fn unrelated_edits_and_other_environments_keep_their_source() {
 }
 
 #[test]
-fn empty_middle_rows_and_replaced_points_are_normalized() {
+fn middle_rows_losing_their_last_point_and_replaced_points_are_normalized() {
     check_all(
         &[(
-            r"\begin{aligned}a&=b\\|&\\c&=d\end{aligned}",
+            r"\begin{aligned}a&=b\\x|&\\c&=d\end{aligned}",
             &["del"],
-            r"\begin{aligned}a&=b\end{aligned}\\|\\\begin{aligned}c&=d\end{aligned}",
+            r"\begin{aligned}a&=b\end{aligned}\\x|\\\begin{aligned}c&=d\end{aligned}",
         )],
         true,
     );
@@ -368,6 +368,35 @@ fn backspace_in_the_first_cell_of_an_empty_array_row_removes_the_row() {
                 r"\begin{cases}x\\[2pt]|\\[2pt]\end{cases}",
                 &["bs"],
                 r"\begin{cases}x|\end{cases}",
+            ),
+            // Delete mirrors it: through the row's cells, then the row
+            // goes, the caret at the start of the row after (or the end of
+            // the row before).
+            (
+                r"\begin{aligned}a&=b\\c&=d\\|&\end{aligned}",
+                &["del"],
+                r"\begin{aligned}a&=b\\c&=d\\&|\end{aligned}",
+            ),
+            (
+                r"\begin{aligned}a&=b\\c&=d\\|&\end{aligned}",
+                &["del", "del"],
+                r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
+            ),
+            (
+                r"\begin{aligned}a&=b\\|&\\c&=d\end{aligned}",
+                &["del", "del"],
+                r"\begin{aligned}a&=b\\|c&=d\end{aligned}",
+            ),
+            (
+                r"\begin{cases}a&b\\|&\end{cases}",
+                &["del", "del"],
+                r"\begin{cases}a&b|\end{cases}",
+            ),
+            // A matrix's Delete keeps its own rule: at the end it selects.
+            (
+                r"\begin{bmatrix}1&2\\|&\end{bmatrix}",
+                &["del"],
+                r"\begin{bmatrix}1&2\\&|\end{bmatrix}",
             ),
             // CRLF line endings stay CRLF.
             (

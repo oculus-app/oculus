@@ -27,9 +27,10 @@ pub fn boundary(field: &Field, cell: SlotId, back: bool) -> Option<Outcome> {
         return None;
     }
     let cells = array.cells.get(row)?;
-    // An empty row's point stays: Backspace steps back to its first cell,
-    // where the next Backspace removes the whole row (`remove_array_row`).
-    if back && array.cells.len() > 1 && cells.iter().all(|&c| stops.slot(c).is_empty()) {
+    // An empty row's points stay: Backspace and Delete step through its
+    // cells, and at its first (last) cell remove the whole row
+    // (`remove_array_row`).
+    if array.cells.len() > 1 && cells.iter().all(|&c| stops.slot(c).is_empty()) {
         return None;
     }
     let left_col = if back { col.checked_sub(1)? } else { col };

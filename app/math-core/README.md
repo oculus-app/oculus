@@ -216,8 +216,9 @@ what followed the caret, as Space does in a matrix. In a plain display
 row it starts an `aligned` row and joins adjacent aligned runs; in text,
 inline maths and argument slots it is `\&`. Backspace after a point or
 Delete before it removes it, with the alignment covering only
-consecutive rows that still have points; in an empty row Backspace steps
-back a cell instead, and at the first cell removes the row. `space_free()` is
+consecutive rows that still have points; in an empty row Backspace and Delete
+step a cell instead, and Backspace at the first cell, or Delete at the
+last outside a matrix, removes the row. `space_free()` is
 false where Space is a grid key.
 
 **Shortcuts** (`edit/src/shortcut/`) expand typed keys: `sin` → `\sin`,

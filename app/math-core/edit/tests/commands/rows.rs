@@ -110,6 +110,12 @@ fn enter_in_an_array_adds_an_array_row() {
             &["enter", "bs"],
             "\\begin{aligned}\na&=b|\n\\end{aligned}",
         ),
+        // An empty last cell ends its line on the `&` again.
+        (
+            r"\begin{aligned}{}&|\end{aligned}",
+            &["enter", "bs"],
+            "\\begin{aligned}\n{}&\n|\\end{aligned}",
+        ),
     ];
     check_all(cases, true);
 }
