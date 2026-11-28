@@ -326,7 +326,8 @@ export function parseResult(source: string, written = false): ResultBlock | null
   const correct = written ? null : optionNumber(fields.correct);
   if (!fields.id || !verdict || pick === undefined || correct === undefined) return null;
   const sure = /^(100|\d{1,2})[ \t]*%?$/.exec(fields.sure ?? "")?.[1];
-  const thinking = body.trim();
+  // A model sometimes closes the thinking with a second `---`.
+  const thinking = written ? body.trim() : body.replace(/(^|\n)---\s*$/, "").trim();
   return {
     id: fields.id,
     verdict,

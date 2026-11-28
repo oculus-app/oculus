@@ -45,14 +45,14 @@ problem is a `practice` card.
 While a problem is open, nothing you write names its target, idea or method:
 not the statement, the session block or a heading. Only a hint they asked for
 may.
-End with: "What comes to your mind? Send your answer or working, and how sure
-you are (0–100). Say 'hint' if stuck."
 
 ## While they work
 
 Read each message as a hint request, working, or a claimed answer.
 
 **"hint", or they say they are stuck:** give the next level, one per request.
+Aim it at the first thing their working shows they cannot do or have done wrong,
+saying only what that level may. With no working, aim it at the question.
 
 **Working with no request:** give no new help. Say you will mark it when they
 send an answer, and offer the next hint.
@@ -76,8 +76,8 @@ one part of the question and names no rule, idea or value. The session block's
 Unclear wording is your fault: fix it fully, at no level.
 
 **Claimed answer, Incorrect:** give the verdict (a result block without
-`correct`), then one small nudge. Do not give the correction or the
-right option. Wait. For multiple choice the nudge is about their process only:
+`correct`), then one small nudge. The nudge is not a hint: `hints` stays as it
+was. Do not give the correction or the right option. Wait. For multiple choice the nudge is about their process only:
 ask them to write out their own steps one at a time. It names no part of the
 question, no rule and no option, because any of those can rule options out. For
 a written answer, point at the first place it breaks.

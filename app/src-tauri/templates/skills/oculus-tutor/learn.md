@@ -98,9 +98,7 @@ Never build on a step they have not passed.
 ### Writing a check
 
 - It can be answered from this session, and it is not your own sentence back.
-- Multiple choice: three or four options, each what someone with a specific
-  wrong idea would say. Same shape and length, no "because" inside an
-  option. Vary where the right one sits.
+- Multiple choice: build the options as `SKILL.md` ("Cards") says.
 - Written answer: use it when options would give the idea away and their
   question types allow one. Decide what a full answer contains, and its marks,
   before you ask (`SKILL.md`, "Marking a written answer").
@@ -113,14 +111,16 @@ goal needs their agreement.
 
 ## 4. Close
 
-Once no step is left to teach, wrap up. If any node is not `passed`, set
-`stage: close`, name those steps and offer to check them. Stay in `close` while
-they take checks.
+Once no step is left to teach, because each is passed, told or skipped, wrap up.
+If any node is not `passed`, the reply is `stage: close`: name those steps and
+offer to check them. Do this too when they skip the rest or say they are done
+with new material. Stay in `close` while they take checks.
 
-When every node has passed, or they decline, end in that reply: `stage: ended`,
-`step: none`, and the final map. List **every** node as `passed`, `told but not
-checked`, or `skipped`. A node with no passed check is not learned. Put the weak
-spots in the session block.
+End only when every node has passed, they decline the checks, or they say "stop"
+or "End the session": `stage: ended`, `step: none`, and the final map. List
+**every** node as `passed`, `told but not checked`, or `skipped`. A node with no
+passed check is not learned. Put the weak spots in the session block. If they ask
+for those checks after the end, reopen in `close`, not `probe`.
 
 In the same reply:
 

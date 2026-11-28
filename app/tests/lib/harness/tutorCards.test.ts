@@ -98,6 +98,14 @@ describe("reading the blocks", () => {
     expect(parseResult("id: q1\nverdict: correct\npick: 2\nsure: 70%")?.sure).toBe(70);
   });
 
+  test("a second --- under the thinking is dropped, a written answer's is kept", () => {
+    const result = "id: q1\nverdict: correct\npick: 1\n---\n";
+    expect(parseResult(`${result}It walks left.\n---`)?.thinking).toBe("It walks left.");
+    expect(parseResult(`${result}---`)?.thinking).toBe("");
+    expect(parseResult(`${result}Before\n---\nafter`)?.thinking).toBe("Before\n---\nafter");
+    expect(parseResult(`${result}It walks left.\n---`, true)?.thinking).toBe("It walks left.\n---");
+  });
+
   test("a result with an unreadable pick or verdict is not a result", () => {
     expect(parseResult("id: q1\nverdict: correct\npick: B")).toBeNull();
     expect(parseResult("id: q1\nverdict: right\npick: 1")).toBeNull();

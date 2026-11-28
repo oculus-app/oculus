@@ -3591,7 +3591,8 @@ markdown body. They are not JSON, since a LaTeX backslash breaks a JSON string.
 
 `pick` and `correct` are option numbers from 1, and `pick`, `sure` and
 `correct` may be `none` or left out. The app letters the options A to D. The
-question block holds no answer key. Fields the app does not know are ignored.
+question block holds no answer key. Fields the app does not know are ignored,
+as is a second `---` closing a multiple choice result's thinking.
 
 The other four types are written questions, with no options: the whole body is
 the question, and a result's `pick` and `correct` are ignored.
