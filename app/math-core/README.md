@@ -211,7 +211,8 @@ is a whole display formula goes one row per line (`\begin{env}`, `row
 \\` lines, `\end{env}`), as Enter's new rows do. Empty cells are stored
 empty; a one-column matrix's empty last row is kept with a `\\` after it
 (KaTeX drops it otherwise). `&` in any array cell is a raw `&` (a new
-cell). In a plain display row it starts an `aligned` row and joins adjacent
+cell), or, when the next cell in the row is empty, goes into it with
+what followed the caret, as Space does in a matrix. In a plain display row it starts an `aligned` row and joins adjacent
 aligned runs; in text, inline maths and argument slots it is `\&`.
 Backspace after a point or Delete before it removes it, with the alignment
 covering only consecutive rows that still have points. `space_free()` is

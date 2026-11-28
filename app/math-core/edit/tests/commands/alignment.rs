@@ -240,3 +240,63 @@ fn adding_alignment_keeps_literal_and_nested_contexts_distinct() {
         true,
     );
 }
+
+#[test]
+fn an_ampersand_fills_an_empty_next_cell_rather_than_adding_one() {
+    check_all(
+        &[
+            (
+                r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
+                &["enter", "t:1&="],
+                r"\begin{aligned}a&=b\\c&=d\\1&=|\end{aligned}",
+            ),
+            (
+                r"\begin{aligned}a&=b|\end{aligned}",
+                &["enter", "t:1&="],
+                "\\begin{aligned}\na&=b \\\\\n1 & =|\n\\end{aligned}",
+            ),
+            // A stale empty row behaves the same as a freshly entered one.
+            (
+                r"\begin{aligned}a&=b\\c&=d\\|&\end{aligned}",
+                &["t:1&="],
+                r"\begin{aligned}a&=b\\c&=d\\1&=|\end{aligned}",
+            ),
+            (
+                r"\begin{aligned}a&=b\\c|&\end{aligned}",
+                &["t:&="],
+                r"\begin{aligned}a&=b\\c&=|\end{aligned}",
+            ),
+            // Mid-cell `&` carries what followed the caret into the empty next cell.
+            (
+                r"\begin{aligned}a&=b\\1|=5&\end{aligned}",
+                &["t:&"],
+                r"\begin{aligned}a&=b\\1&|=5\end{aligned}",
+            ),
+            // Spaced empty middle cell keeps its spacing around the moved text.
+            (
+                r"\begin{aligned}a & = b & x \\ 1|=5 & & y\end{aligned}",
+                &["t:&"],
+                r"\begin{aligned}a & = b & x \\ 1 & |=5 & y\end{aligned}",
+            ),
+            // Four columns: `&&` moves through empty cells instead of expanding `\land`.
+            (
+                r"\begin{aligned}a&=b&&x\\|&&&\end{aligned}",
+                &["t:c&=d&&y"],
+                r"\begin{aligned}a&=b&&x\\c&=d&&y|\end{aligned}",
+            ),
+            // Deliberate extra column at the row's end still inserts a raw `&`.
+            (
+                r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
+                &["enter", "t:1&=&"],
+                r"\begin{aligned}a&=b\\c&=d\\1&=&|\end{aligned}",
+            ),
+            // Non-empty next cell still inserts a raw `&`.
+            (
+                r"\begin{aligned}a|&=b\end{aligned}",
+                &["t:&"],
+                r"\begin{aligned}a&|&=b\end{aligned}",
+            ),
+        ],
+        true,
+    );
+}

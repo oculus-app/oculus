@@ -145,7 +145,11 @@ one level at a time. Inside `\text{…}` it moves by words and whitespace.
 Typing `&` in a plain display row starts an `aligned` row at the caret,
 so `&=` creates an aligned equals sign. Adjacent aligned runs join into
 one shared environment; unrelated rows stay outside it. Reinsert `&`
-before an existing equals sign to restore a removed alignment point.
+before an existing equals sign to restore a removed alignment point. In
+a cell whose next cell in the row is empty (the row Shift+Enter adds
+copies the row's columns), `&` goes into that cell, taking what followed
+the caret, rather than adding a column, so `1&=` on a new row lines up
+under the `=` above with one point.
 Text runs, inline maths and nested argument slots keep a literal `\&`;
 `\&` typed as a control symbol is literal in display maths too.
 
