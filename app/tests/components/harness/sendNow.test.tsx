@@ -19,13 +19,13 @@ const { useThreadActions } = await import("@/components/harness/threads/useThrea
 type Actions = ReturnType<typeof useThreadActions>;
 
 /** The thread's actions, read by rendering the hook once on the server. */
-function actionsFor(threadId: number | null): Actions {
+function actionsFor(threadId: number | null, onRestore: (text: string) => void = () => {}): Actions {
   let out: Actions | null = null;
   function Probe() {
     out = useThreadActions({
       threadId: () => threadId,
       selection: { provider: "codex", model: "gpt", effort: "high" },
-      onRestore: () => {},
+      onRestore,
       onCreated: () => {},
     });
     return null;
@@ -64,4 +64,14 @@ test("with no thread open Send now sends nothing", async () => {
   calls.length = 0;
   await actionsFor(null).pending.steerQueued("42");
   expect(calls.filter((c) => c.command === "harness_steer_queued")).toEqual([]);
+});
+
+test("a second send while a new chat is still starting is refused, not a second chat", async () => {
+  const restored: string[] = [];
+  const actions = actionsFor(null, (text) => restored.push(text));
+  // Never released: the first send stays at its options, as it does behind a blocked helper.
+  void actions.send("hello", () => new Promise(() => {}));
+  expect(await actions.send("hello again")).toBe("The chat is still starting. Send again in a moment.");
+  // The refused words go back to the box, which was cleared as they were sent.
+  expect(restored).toEqual(["hello again"]);
 });

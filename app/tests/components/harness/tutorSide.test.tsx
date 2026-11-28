@@ -233,6 +233,8 @@ describe("a finished question's side window", () => {
     await click(buttons("Ask about Which one?")[0]);
     await click(buttons("Question is faulty")[0]);
     expect(dialog()?.textContent).toContain("Withdraw this question? Its result is removed and the main chat asks a new question.");
+    // The confirm stands in for the box, so it fits a window at its least height.
+    expect(dialog()?.querySelector("textarea")).toBeNull();
     expect(said).toEqual([]);
     await click(buttons("Withdraw")[0]);
     expect(said).toEqual(["Q1 is faulty. Withdraw it and ask a replacement."]);

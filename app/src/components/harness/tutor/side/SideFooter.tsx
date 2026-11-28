@@ -40,7 +40,10 @@ export function SideFooter({
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, TALLEST)}px`;
-  }, [draft]);
+  }, [draft, confirm]);
+  // The confirm stands in for the box and the model line, so at a window's
+  // least height the footer still fits.
+  const asking = confirm && withdrawable;
   const withdraw = async () => {
     setSending(true);
     setRefused(null);
@@ -51,7 +54,7 @@ export function SideFooter({
   };
   return (
     <div className="flex shrink-0 flex-col gap-1.5 px-3 pb-2.5">
-      {confirm && withdrawable && (
+      {asking && (
         <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-2.5 text-xs leading-relaxed text-foreground">
           <p>
             {`Withdraw this question? Its result is removed and the main chat asks a new question${running ? " when this reply ends" : ""}.`}
@@ -66,46 +69,50 @@ export function SideFooter({
           </div>
         </div>
       )}
-      <div className="flex items-end gap-1.5 rounded-xl border border-border bg-background py-1 pl-3 pr-1 focus-within:ring-[3px] focus-within:ring-ring/25">
-        <textarea
-          ref={box}
-          rows={1}
-          value={draft}
-          aria-label="Side question"
-          placeholder={messages.length ? "Ask a follow-up…" : "Ask a side question…"}
-          onChange={(e) => onDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            if (!blank && !busy) onSend();
-          }}
-          className="min-h-7 min-w-0 flex-1 resize-none overflow-x-hidden bg-transparent py-1 text-[13px] leading-5 text-foreground outline-none placeholder:text-muted-foreground"
-        />
-        {busy ? (
-          <Button type="button" size="icon-xs" className="size-7" aria-label="Stop" onClick={onStop}>
-            <Stop size={12} weight="fill" />
-          </Button>
-        ) : (
-          <Button type="button" size="icon-xs" className="size-7" aria-label="Send" disabled={blank} onClick={onSend}>
-            <ArrowUp size={14} weight="bold" />
-          </Button>
-        )}
-      </div>
+      {!asking && (
+        <div className="flex items-end gap-1.5 rounded-xl border border-border bg-background py-1 pl-3 pr-1 focus-within:ring-[3px] focus-within:ring-ring/25">
+          <textarea
+            ref={box}
+            rows={1}
+            value={draft}
+            aria-label="Side question"
+            placeholder={messages.length ? "Ask a follow-up…" : "Ask a side question…"}
+            onChange={(e) => onDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              if (!blank && !busy) onSend();
+            }}
+            className="min-h-7 min-w-0 flex-1 resize-none overflow-x-hidden bg-transparent py-1 text-[13px] leading-5 text-foreground outline-none placeholder:text-muted-foreground"
+          />
+          {busy ? (
+            <Button type="button" size="icon-xs" className="size-7" aria-label="Stop" onClick={onStop}>
+              <Stop size={12} weight="fill" />
+            </Button>
+          ) : (
+            <Button type="button" size="icon-xs" className="size-7" aria-label="Send" disabled={blank} onClick={onSend}>
+              <ArrowUp size={14} weight="bold" />
+            </Button>
+          )}
+        </div>
+      )}
       {refused && <p role="alert" className="text-xs text-destructive">{`Could not withdraw: ${refused}`}</p>}
-      <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-        <span className="min-w-0 truncate" title={meta}>
-          {meta}
-        </span>
-        {withdrawable && !confirm && (
-          <button
-            type="button"
-            onClick={() => setConfirm(true)}
-            className="ml-auto shrink-0 cursor-pointer rounded-md outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/25"
-          >
-            Question is faulty
-          </button>
-        )}
-      </div>
+      {!asking && (
+        <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+          <span className="min-w-0 truncate" title={meta}>
+            {meta}
+          </span>
+          {withdrawable && !confirm && (
+            <button
+              type="button"
+              onClick={() => setConfirm(true)}
+              className="ml-auto shrink-0 cursor-pointer rounded-md outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/25"
+            >
+              Question is faulty
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

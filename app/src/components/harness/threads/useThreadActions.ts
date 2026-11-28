@@ -46,16 +46,14 @@ export function useThreadActions(opts: ThreadActionsOptions) {
   const store = useHarnessStore;
   const ref = useRef(opts);
   ref.current = opts;
+  /** A new chat's first send is on its way (its `extra` may take a while, and
+   *  nothing shows meanwhile), so a second would start a second chat. */
+  const starting = useRef(false);
 
-  /** `extra` runs after the thread id is read, for options that take a while.
-   *  `mode`: how the message enters a running turn (`useSendMode`). Resolves
-   *  to Rust's reason when the send was refused, else null, so a caller can
-   *  give the words back (the Overview's ask bar). */
-  const send = useCallback(
-    async (text: string, extra: () => SendOptions | Promise<SendOptions> = () => ({}), mode?: DeliveryMode): Promise<string | null> => {
+  const sendNow = useCallback(
+    async (id: number | null, text: string, extra: () => SendOptions | Promise<SendOptions>, mode?: DeliveryMode): Promise<string | null> => {
       const s = store.getState();
       const o = ref.current;
-      const id = o.threadId();
       const more = await extra();
       const { provider, model, effort } = o.selection;
       // A new chat starts under the mode its composer showed.
@@ -80,6 +78,29 @@ export function useThreadActions(opts: ThreadActionsOptions) {
       }
     },
     [store],
+  );
+
+  /** `extra` runs after the thread id is read, for options that take a while.
+   *  `mode`: how the message enters a running turn (`useSendMode`). Resolves
+   *  to Rust's reason when the send was refused, else null, so a caller can
+   *  give the words back (the Overview's ask bar). */
+  const send = useCallback(
+    async (text: string, extra: () => SendOptions | Promise<SendOptions> = () => ({}), mode?: DeliveryMode): Promise<string | null> => {
+      const id = ref.current.threadId();
+      if (id != null) return sendNow(id, text, extra, mode);
+      if (starting.current) {
+        // The composer cleared its box on sending: give the words back.
+        ref.current.onRestore(text);
+        return "The chat is still starting. Send again in a moment.";
+      }
+      starting.current = true;
+      try {
+        return await sendNow(null, text, extra, mode);
+      } finally {
+        starting.current = false;
+      }
+    },
+    [sendNow],
   );
 
   // Stop names the run the composer showed (`liveRunId`; null only for a

@@ -723,7 +723,9 @@ still update the picker.
 **Names cost a turn outside the thread.** No CLI emits a title, so
 `Harness::name_thread` runs one on the `threadNaming` job's model;
 `harness::store::claim_naming` flips `title_generated` atomically so only one turn pays
-and a failure never retries; `clean_title` rejects prose.
+and a failure never retries; `clean_title` rejects prose and maths markup. Until
+the name arrives, the title is the first message's first line (`title_from`),
+with each maths span shown as "…", or "New thread" if a command is left.
 
 ## OpenUI fences draw interactive study widgets
 
@@ -3560,8 +3562,8 @@ ticked.
   `Use these question types: Multiple choice, Numeric`. A failed save sends
   nothing and the card says why. The control changes with the save.
 - **Keep current**, shown while the chat has a list, saves nothing and sends
-  `Keep my current question types`. The card then ticks the types in force, not
-  the proposal (`cardTicks`).
+  `Keep my current question types: ` and those types. The card then ticks the
+  types it kept, not the proposal and not what is in force later (`cardTicks`).
 - **A card waits** until one of those two messages answers it, a later run's
   types block replaces it, or a later run asks a question. Any other message
   leaves it waiting. An answered or passed card is read-only. A block written
@@ -3852,6 +3854,10 @@ shows the card on the session's tab, and **End session** until it has ended.
 While the session is [paused](#a-lesson-can-be-paused) the chip ends in
 "Paused" and the tab starts with a line saying so.
 
+**Ending.** "Stop" and "End the session" end it in that reply. "Finish", "wrap up"
+or "I'm done" ask for the wrap-up instead: in Practice the tutor retests what
+was missed first, and ends when they then say "stop" or skip the retest.
+
 **The Lesson or Practice tab** (`SessionPanel`):
 
 | Session | Shows |
@@ -3965,7 +3971,11 @@ window.
 | Close, or Esc inside it | Closes it. The chat stays, and the next ? opens at the default place and size |
 
 A window keeps clear of the message box as the pane changes size: page zoom up
-shrinks the pane in layout pixels, and a window saved lower is moved up.
+shrinks the pane in layout pixels, and a window saved lower is moved up. Pinned
+windows that the shrink lays over each other are moved apart (`moved`, on a
+change of the pane's size) and nothing else is rewritten, so a window held up
+by the pane returns when it does; between resizes they stay wherever the
+student drags them.
 
 The cards carry no numbers, so the app names a question to the student by its
 words (`questionLabel`, a stem cut at a word), never by its id: the header says
@@ -4030,7 +4040,10 @@ the main chat, "Q2 is faulty. Withdraw it and ask a replacement.", which waits
 in the queue while a run is going. The fold reads that message, waiting or sent:
 the question is no longer open, its cards collapse to one line that keeps the ?
 (`WithdrawnCard`), and its result counts for nothing. The window says it is
-withdrawn and keeps its chat. Removing the waiting message, or a rewind that
+withdrawn and keeps its chat. The confirm replaces the window's box and model
+line, so it fits at the window's least height. A sidebar preview of the message
+reads "Withdrew a faulty question", since a line of text cannot map the id back
+to its question. Removing the waiting message, or a rewind that
 takes it, brings the card back. Asking the replacement is the skill's
 (`oculus-tutor`, "Side windows").
 

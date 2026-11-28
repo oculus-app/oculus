@@ -3,6 +3,7 @@ import { splitLibraryPaths } from "@/lib/files/libraryPaths";
 import type { Provider } from "./providers";
 import type { HarnessThread, RateWindow, TutorMode } from "./types";
 import { plainMathIn } from "./plainMath";
+import { parseWithdraw } from "./tutorSide";
 import { newestQuestionStem, stripTutorBlocks } from "./tutorCards";
 
 /** A thread's `settled_at`: when its latest run ended. Only a run that ran
@@ -140,10 +141,12 @@ function plain(text: string): string {
 }
 
 /** Markdown off and whitespace folded, so a message reads as one line; a
- *  tutor's card blocks are left out, and a reply that is only a question
- *  reads as its stem. */
+ *  tutor's card blocks are left out, a reply that is only a question
+ *  reads as its stem, and a withdraw message as what it does. */
 export function flattenPreview(content: string | null): string {
   const text = content ?? "";
+  // The message names the question by its id, which a line of text cannot map back.
+  if (parseWithdraw(text)) return "Withdrew a faulty question";
   return plain(stripTutorBlocks(text)) || plain(newestQuestionStem(text));
 }
 

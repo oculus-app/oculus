@@ -40,7 +40,7 @@ export function TutorEditor({
   onFiles: (files: File[]) => void;
   onRefused: () => void;
   /** The mention box, given the cap it takes under the row. */
-  children: (tall: { max: number; fill: boolean } | undefined) => ReactNode;
+  children: (tall: { max: number; fill: boolean; min?: number } | undefined) => ReactNode;
 }) {
   const { limit, expanded } = box;
   const under = limit == null ? undefined : limit - BAR_HEIGHT;
@@ -97,7 +97,13 @@ export function TutorEditor({
           />
         </div>
       ) : (
-        children(box.rich && under != null ? { max: under, fill: expanded } : undefined)
+        // The wrapper's `minHeight` holds the Ask tab at the Answer tab's height;
+        // the field takes that room too, so a click below the first line types.
+        children(
+          box.rich && under != null
+            ? { max: under, fill: expanded, min: box.hold == null ? undefined : Math.min(under, box.hold - BAR_HEIGHT) }
+            : undefined,
+        )
       )}
     </div>
   );

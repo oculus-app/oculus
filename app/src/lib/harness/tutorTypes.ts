@@ -45,22 +45,29 @@ export function typesLabel(types: readonly TutorType[]): string {
 
 const USE = "Use these question types: ";
 export const KEEP_TYPES_MESSAGE = "Keep my current question types";
+const KEEP = `${KEEP_TYPES_MESSAGE}: `;
 
 /** What Use these sends, once the types are saved. */
 export const typesMessage = (types: readonly TutorType[]) => `${USE}${typeNames(types).join(", ")}`;
 
-export type TypesReply = { kept: true } | { kept: false; types: TutorType[] };
+/** What Keep current sends: the types in force, so the card keeps showing
+ *  them after a later switch. */
+export const keepMessage = (types: readonly TutorType[]) => `${KEEP}${typeNames(types).join(", ")}`;
+
+/** `kept` carries the types it kept where the message named them. */
+export type TypesReply = { kept: true; types?: TutorType[] } | { kept: false; types: TutorType[] };
 
 /** The types a card ticks: the student's ticks (the proposal at first) while
  *  it waits or was passed, what they chose once answered, and, after Keep
- *  current, `saved`, the types in force, since the proposal was not taken. */
+ *  current, the types it kept (`saved`, the types in force, for a message that
+ *  names none), since the proposal was not taken. */
 export function cardTicks(
   state: "waiting" | "passed" | TypesReply,
   ticked: readonly TutorType[],
   saved: readonly TutorType[],
 ): TutorType[] {
   if (typeof state === "string") return [...ticked];
-  return [...(state.kept ? saved : state.types)];
+  return [...(state.kept ? (state.types ?? saved) : state.types)];
 }
 
 /** What a student's message answers a types card with; null for any other. */
@@ -68,8 +75,10 @@ export function parseTypesReply(message: string | null | undefined): TypesReply 
   const line = message?.trim();
   if (!line) return null;
   if (line === KEEP_TYPES_MESSAGE) return { kept: true };
-  if (!line.startsWith(USE)) return null;
-  const named = line.slice(USE.length).split(", ");
+  const kept = line.startsWith(KEEP);
+  if (!kept && !line.startsWith(USE)) return null;
+  const named = line.slice((kept ? KEEP : USE).length).split(", ");
   const types = named.map((name) => TUTOR_TYPES.find((t) => t.label === name)?.type);
-  return types.every((type) => type != null) ? { kept: false, types: orderTypes(types) } : null;
+  if (!types.every((type) => type != null)) return null;
+  return kept ? { kept: true, types: orderTypes(types) } : { kept: false, types: orderTypes(types) };
 }

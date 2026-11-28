@@ -96,8 +96,9 @@ export function MentionInput({
   placeholder: string;
   /** The hint stays on one line, cut with an ellipsis (a compact composer at rest). */
   oneLinePlaceholder?: boolean;
-  /** A taller cap than the usual one, in layout px; `fill` opens at it. */
-  tall?: { max: number; fill: boolean };
+  /** A taller cap than the usual one, in layout px; `fill` opens at it, `min`
+   *  (when not filling) holds the box at least that tall. */
+  tall?: { max: number; fill: boolean; min?: number };
   /** Read once at mount; after that the DOM is the truth. */
   initialText?: string;
   /** The installed skills' names: a `/name` in loaded text becomes a chip only
@@ -704,7 +705,7 @@ export function MentionInput({
         // WebKit can barely edit the box. `overflow-x-hidden`:
         // y=auto computes x to auto, and always-on scrollbars paint a bar across a one-line box.
         className="max-h-[160px] min-h-[16px] w-full overflow-x-hidden overflow-y-auto break-words whitespace-pre-wrap select-text text-[13px] leading-[16px] outline-none"
-        style={tall && { maxHeight: tall.max, minHeight: tall.fill ? tall.max : undefined }}
+        style={tall && { maxHeight: tall.max, minHeight: tall.fill ? tall.max : tall.min }}
         onInput={input}
         // `overflow-x-hidden` still scrolls: WebKit's own caret reveal can nudge a
         // few px sideways and clip the first letters of every line.

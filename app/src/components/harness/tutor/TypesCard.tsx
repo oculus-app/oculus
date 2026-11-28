@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   commandError,
   harnessSetTutorTypes,
-  KEEP_TYPES_MESSAGE,
+  keepMessage,
   cardTicks,
   readTutorTypes,
   toggleType,
@@ -70,7 +70,7 @@ export function TypesCard({ proposal }: { proposal: TypesCardView }) {
       await harnessSetTutorTypes(thread!.id, ticked);
       await thread!.send(typesMessage(ticked));
     });
-  const keep = () => press(() => thread!.send(KEEP_TYPES_MESSAGE));
+  const keep = () => press(() => thread!.send(keepMessage(inForce)));
 
   return (
     // Its own text is not the reply's: a tutor fence inside it is code.

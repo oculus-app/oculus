@@ -204,7 +204,7 @@ describe("the types card", () => {
   test("keeps a chosen list without saving", async () => {
     await show({ saved: "code" });
     await click(button("Keep current")!);
-    expect(did).toEqual(["Keep my current question types"]);
+    expect(did).toEqual(["Keep my current question types: Code"]);
   });
 
   test("is inert during a run", async () => {

@@ -1,3 +1,6 @@
+use std::sync::LazyLock;
+
+use regex::Regex;
 use sqlx::{Row, SqliteConnection, SqlitePool};
 
 use crate::harness::event::Provider;
@@ -79,14 +82,32 @@ pub async fn revision(pool: &SqlitePool, thread_id: i64) -> Result<i64, String> 
         .map_err(|e| e.to_string())
 }
 
+/// A maths span: `$..$` that opens on a non-space and closes on one (so
+/// "costs $5 and $10" is not one), `$$..$$`, `\(..\)` or `\[..\]`.
+static MATHS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\$\$.*?\$\$|\$[^\s$](?:[^$]*[^\s$])?\$|\\\(.*?\\\)|\\\[.*?\\\]").unwrap()
+});
+/// A TeX command left in the line: a backslash and letters, then a brace or a
+/// space or the end (a path's `\Users\me` is not).
+static COMMAND: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\\[A-Za-z]+(?:[{\s^_]|$)").unwrap());
+
 /// The first line of the first message, clipped: the name until the naming
-/// turn replaces it ([`claim_naming`]).
+/// turn replaces it ([`claim_naming`]). Maths markup is not shown: a span
+/// becomes "…", and a line left holding a command, or nothing but "…", is not
+/// a title.
 fn title_from(text: &str) -> String {
     let line = text
         .lines()
         .find(|l| !l.trim().is_empty())
         .unwrap_or("")
         .trim();
+    let line = MATHS.replace_all(line, "…");
+    let line = if COMMAND.is_match(&line) || !line.chars().any(char::is_alphanumeric) {
+        ""
+    } else {
+        line.trim()
+    };
     let mut t: String = line.chars().take(72).collect();
     if line.chars().count() > 72 {
         t.push('…');
@@ -291,5 +312,23 @@ mod tests {
         let t = title_from(&long);
         assert!(t.ends_with('…'));
         assert_eq!(t.chars().count(), 73);
+    }
+
+    #[test]
+    fn a_title_shows_no_maths_markup() {
+        assert_eq!(title_from("Solve $x^2 = 4$ for me"), "Solve … for me");
+        assert_eq!(
+            title_from("Why is \\(\\frac{1}{2}\\) half"),
+            "Why is … half"
+        );
+        assert_eq!(title_from("Show that \\alpha is odd"), "New thread");
+        assert_eq!(title_from("$x^2$"), "New thread");
+        // Money and paths are not maths.
+        assert_eq!(title_from("I paid $5 for it"), "I paid $5 for it");
+        assert_eq!(title_from("costs $5 and $10"), "costs $5 and $10");
+        assert_eq!(
+            title_from(r"C:\Users\me\notes.txt"),
+            r"C:\Users\me\notes.txt"
+        );
     }
 }

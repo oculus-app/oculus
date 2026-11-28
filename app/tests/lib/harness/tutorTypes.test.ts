@@ -3,6 +3,7 @@ import { blockKey, foldTutor, parseTypes, type TypesCardView } from "@/lib/harne
 import {
   cardTicks,
   KEEP_TYPES_MESSAGE,
+  keepMessage,
   orderTypes,
   parseTypesReply,
   readTutorTypes,
@@ -35,6 +36,7 @@ describe("the chosen types", () => {
     expect(cardTicks("waiting", proposed, saved)).toEqual(proposed);
     expect(cardTicks("passed", proposed, saved)).toEqual(proposed);
     expect(cardTicks({ kept: true }, proposed, saved)).toEqual(saved);
+    expect(cardTicks({ kept: true, types: ["numeric"] }, proposed, saved)).toEqual(["numeric"]);
     expect(cardTicks({ kept: false, types: ["numeric"] }, proposed, saved)).toEqual(["numeric"]);
   });
 
@@ -49,6 +51,8 @@ describe("the chosen types", () => {
     expect(message).toBe("Use these question types: Multiple choice, Numeric");
     expect(parseTypesReply(message)).toEqual({ kept: false, types: ["choice", "numeric"] });
     expect(parseTypesReply(KEEP_TYPES_MESSAGE)).toEqual({ kept: true });
+    expect(parseTypesReply(keepMessage(["numeric", "code"]))).toEqual({ kept: true, types: ["numeric", "code"] });
+    expect(keepMessage(["code"])).toBe("Keep my current question types: Code");
     for (const typed of [
       "yes, add numeric",
       "Use these question types: essays",

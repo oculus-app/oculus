@@ -97,6 +97,8 @@ test("a preview keeps the fences that are library paths or attachments, for its 
 test("a reply that is only a question previews as its stem, and prose still wins", () => {
   const card = "~~~tutor-question\nid: q1\nkind: check\ntype: short\n---\nWhat is **x**?\n~~~";
   expect(flattenPreview(card)).toBe("What is x?");
+  // A withdraw message names the question by an id a line cannot resolve.
+  expect(flattenPreview("Q3 is faulty. Withdraw it and ask a replacement.")).toBe("Withdrew a faulty question");
   expect(flattenPreview(`Words.\n\n${card}`)).toBe("Words.");
   expect(flattenPreview("~~~tutor-question\nid: q1\nkind: check")).toBe("");
 });

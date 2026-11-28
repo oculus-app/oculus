@@ -6,6 +6,9 @@ use std::path::PathBuf;
 /// Where `stem` may be, in order: beside the running executable (Tauri copies
 /// externalBin there, for the app and the CLI alike), the resource dir, then
 /// the dev copy `app/scripts` writes as `binaries/<stem>-<target-triple>`.
+/// The dev folder is read only in a debug build, and only where nothing
+/// shipped is there: it sits in the source tree, which macOS may prompt for
+/// (a folder under Desktop), and a call waiting on that prompt blocks.
 /// Whether a candidate exists or runs is the caller's to check.
 pub(crate) fn candidates(stem: &str, resource_dir: Option<PathBuf>) -> Vec<PathBuf> {
     let name = format!("{stem}{}", std::env::consts::EXE_SUFFIX);
@@ -20,6 +23,9 @@ pub(crate) fn candidates(stem: &str, resource_dir: Option<PathBuf>) -> Vec<PathB
         candidates.push(res.join(&name));
     }
 
+    if !cfg!(debug_assertions) || candidates.iter().any(|p| p.is_file()) {
+        return candidates;
+    }
     let dev_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries");
     let prefix = format!("{stem}-");
     if let Ok(entries) = std::fs::read_dir(&dev_dir) {

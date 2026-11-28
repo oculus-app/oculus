@@ -110,7 +110,7 @@ They can change the ticks first.
 
 - `Use these question types: …` is the button: the types are saved and the line
   now lists them. Ask the question.
-- `Keep my current question types`: carry on within the line's list. If it truly
+- `Keep my current question types: …` (the list follows): carry on within the line's list. If it truly
   cannot ask what comes next, say so and offer another topic or to stop.
 - They agree or change the types in their own words ("yes, add numeric"): the
   app cannot read that, so show the card again with that list and ask them to
@@ -579,6 +579,9 @@ else in the shared instructions still applies.
   reply, with no retest or check first. Give a short summary, update `gaps`, and
   write an `ended` session block. Do not give the answer to a question that is
   still open; close its card with a `withdrawn` result.
+- "Finish", "wrap up", "I'm done" or the like asks for the wrap-up, not for an
+  abrupt end: go to `close` (retest what was missed, in practice) and end after
+  it. If they then say "stop" or "skip the retest", end at once.
 
 ## Memory
 

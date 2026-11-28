@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { useProviderModels } from "@/hooks/agents/useProviderModels";
 import { providerLabel, type HarnessThread } from "@/lib/harness";
 import type { SideQuestion, TutorFold } from "@/lib/harness/tutorCards";
-import { clampBox, defaultBox, type Pane } from "@/lib/harness/tutorSide";
+import { clampBox, defaultBox, moved, type Pane } from "@/lib/harness/tutorSide";
 import { useSideStore, type SideWin } from "@/stores/chat/sideStore";
 import type { TutorSides } from "../context";
 import { SideWindow, type SideSurface } from "./SideWindow";
@@ -163,9 +163,21 @@ function SideLayer({
     model: modelsFor(provider).find((m) => m.id === model)?.label ?? model ?? agent,
     send,
   };
+  const pane: Pane | null = size?.width ? { ...size, header: headerOf(session), aside: 0 } : null;
+  // A pane that shrinks (page zoom up) can lay pinned windows over each other:
+  // they are moved apart when the pane changes size, and stay wherever the
+  // student drags them between.
+  const shape = pane && `${pane.width}x${pane.height}x${pane.dock}`;
+  useEffect(() => {
+    if (!pane) return;
+    const open = windows.filter((w) => w.pinned && !w.closing && fold.sides.has(w.since));
+    const store = useSideStore.getState();
+    for (const [i, box] of moved(open.map((w) => w.box), pane)) store.place(thread.id, open[i].since, box);
+    // Only a change of the pane's size is read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shape]);
   // A pane not yet measured (a hidden tab) draws none.
-  if (!size?.width) return null;
-  const pane: Pane = { ...size, header: headerOf(session), aside: 0 };
+  if (!pane) return null;
   return (
     <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
       {windows.map((w) => {
