@@ -232,10 +232,12 @@ child's chat, never on the card.
 ## A question card shows one answer to a tutor's question
 
 `QuestionCard` (`app/src/components/harness/tutor/`) is a hairline-bordered
-rounded card in the reply: the kind's name and the verdict's chip, the question
-as compact markdown, the options as inert lettered rows (`OptionContent`,
-shared with the answer panel), then How sure, "Your thinking" and Why, the
-last two closed until pressed. What the blocks mean is in
+rounded card in the reply: the kind's name, the verdict's chip and, at the
+right, a written answer's marks; the question as compact markdown; the options
+as inert lettered rows (`OptionContent`, shared with the answer panel), or a
+chip for each part's marks; then How sure, "Your thinking" ("Your answer" on a
+written question) and Why, the last two closed until pressed. Typed code is a
+hairline-bordered `font-mono` block (`TypedCode`). What the blocks mean is in
 [harness.md](./harness.md#tutor-questions-are-cards).
 
 | Verdict | Chip |
@@ -258,7 +260,15 @@ with a brand border and tint; How sure as a `Slider` in steps of 5, faded and
 reading "Not set" until touched; then "I don't know" (dashed) or Hint and Show
 solution as `xs` outline buttons, and on the right one muted line saying why
 nothing can be sent. An answer message in the thread is its bubble under small
-bordered tags (`AnswerTags`): "Answer B", "70% sure".
+bordered tags (`AnswerTags`): "Answer B" or "Answer", "70% sure". A written
+question's panel has no option rows, and an Answer / Ask `PillTabs` beside the
+kind's name.
+
+A tutoring chat's message box has a 24px row over it: Text / Code and, in code,
+the language, as borderless `sm` selects at 11px, and at the right an
+`icon-xs` expand toggle. A written answer has such a row over each box, headed
+**Part (a)** in a multi-part one. What the box does is in
+[harness.md](./harness.md#the-message-box-in-a-tutoring-chat).
 
 ## A lesson map marks every step in words
 

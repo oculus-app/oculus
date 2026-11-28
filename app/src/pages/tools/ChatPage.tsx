@@ -388,6 +388,7 @@ export default function ChatPage() {
       tutorControl={!makesVideo}
       sourcesControl
       tutorDock
+      paneRef={columnRef}
       draftKey={activeId != null ? draftKey(activeId, "chat") : newKey}
       provider={activeProvider}
       model={selection.model}

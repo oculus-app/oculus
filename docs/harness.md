@@ -3534,8 +3534,8 @@ lecture dock have no control.
   mode gets no line and may ask any type.
 - **Asking only listed types, and nothing under Suggested, are instructions to
   the agent** (`oculus-tutor`, "Question types"). So is how a saved Revision
-  question's kind maps to a type. Nothing in the app checks a question's type.
-  Written types are plain text; only multiple choice is a
+  question's kind maps to a type. Nothing in the app checks a question's type
+  against the list. Every type is asked as a
   [card](#tutor-questions-are-cards).
 
 **The tutor proposes types in a `tutor-types` block**: `types:` and a comma list
@@ -3566,11 +3566,10 @@ ticked.
 
 ## Tutor questions are cards
 
-The tutor asks a multiple choice question by writing it in its reply, and the
-app draws it as a card (`QuestionCard`). The student answers by typing in the
-message box, or on the Chat page through
-[the answer panel](#the-answer-panel); nothing on a question card sends. Other
-question types are plain text.
+The tutor asks a question by writing it in its reply, and the app draws it as
+a card (`QuestionCard`). The student answers by typing in the message box, or
+on the Chat page through [the answer panel](#the-answer-panel); nothing on a
+question card sends.
 
 A card is built from three fenced blocks, opened and closed with tildes so a
 code sample inside can use backticks. The skill (`oculus-tutor`, "Cards") is
@@ -3579,13 +3578,25 @@ markdown body. They are not JSON, since a LaTeX backslash breaks a JSON string.
 
 | Block | Header | Body |
 | --- | --- | --- |
-| `tutor-question` | `id`, `kind` (`probe`, `prediction`, `check`, `practice`), `type: choice` | The question, then its options as the list the body ends with |
-| `tutor-result` | `id`, `verdict` (`correct`, `incorrect`, `partly`, `unknown`, `shown`, `withdrawn`), `pick`, `sure`, `correct`, `solved` | The student's thinking, or nothing |
-| `tutor-why` | `id` | One line for every option |
+| `tutor-question` | `id`, `kind` (`probe`, `prediction`, `check`, `practice`), `type` (`choice`, `short`, `numeric`, `multipart`, `code`), `parts`, `language` | The question; a `choice` one then lists its options, as the list the body ends with |
+| `tutor-result` | `id`, `verdict` (`correct`, `incorrect`, `partly`, `unknown`, `shown`, `withdrawn`), `pick`, `sure`, `correct`, `solved`, `marks` | The student's thinking, a written question's answer, or nothing |
+| `tutor-why` | `id` | One line for every option, or what each mark is for |
 
 `pick` and `correct` are option numbers from 1, and `pick`, `sure` and
 `correct` may be `none` or left out. The app letters the options A to D. The
 question block holds no answer key. Fields the app does not know are ignored.
+
+The other four types are written questions, with no options: the whole body is
+the question, and a result's `pick` and `correct` are ignored.
+
+- `parts` names a multi-part question's parts as rising letters (`a, b, c`),
+  and `language` a code question's. Unreadable ones are dropped, leaving one
+  answer box or plain code; neither makes a block unreadable.
+- `marks` is `2/3`, or a score a part (`a 1/1, b 0/2`), whose total the app
+  adds up. Marks it cannot read, or more than the whole, are not shown.
+- Marking point by point, and reading code without ever running it, are
+  instructions to the agent (`oculus-tutor`, "Marking a written answer"). The
+  agent has a shell; nothing in the app stops it.
 
 Two more blocks tell [the session](#the-session-and-its-lesson-map), and one
 proposes [question types](#a-chat-chooses-its-question-types).
@@ -3611,7 +3622,7 @@ is pure, for anything else that holds the rows.
   `solved: yes`. The newest question, while unfinished, is the open one
   (`TutorFold.open`); an older unfinished one keeps its card.
 - **Outside Practice an answer also closes it**: once the run for an answer
-  message with an option or "I don't know" completes, the question is no longer
+  message with an option, a written answer or "I don't know" completes, the question is no longer
   open, so a result the tutor forgot never asks it twice. Its card stays. A
   stopped or failed run leaves it open, and so does a question written again
   after the answer.
@@ -3629,7 +3640,9 @@ is pure, for anything else that holds the rows.
   a [types card](#a-chat-chooses-its-question-types) are.
 - **A graded card shows what the student sent.** A result in the run of an
   answer message takes its pick, How sure and thinking from the message, over
-  the tutor's copy. For a typed answer the card shows the result's.
+  the tutor's copy, and a written answer is drawn as typed (`WrittenAnswer`):
+  line breaks kept, code as code, each part under its name. For a typed answer
+  the card shows the result's, as markdown.
 - **A block the app cannot read stays as its source**: unclosed in a saved
   reply, missing a field, an unreadable number, an option out of range, or a
   result or why with no question. So a question is never lost.
@@ -3651,7 +3664,8 @@ While a question is open, the Chat page docks it on the composer
 (`AnswerPanel`, flow `useTutorAnswer`): the question, its options, a How sure
 slider and, by kind, "I don't know" (probe, prediction, check) or Hint and Show
 solution (practice). The student picks an option, writes their thinking in the
-message box and sends. The lecture dock has no panel.
+message box and sends. A written question has no options; the answer itself is
+typed in the box. The lecture dock has no panel.
 
 **An answer is an ordinary message**, stored as shown and built and read by
 `app/src/lib/harness/tutorAnswers.ts`:
@@ -3662,19 +3676,30 @@ How sure: 70
 The two bounds are different.
 ```
 
+A written answer's first line is `Answer to q4: written`, and everything after
+the `How sure` line is the answer (`writtenBody`). A multi-part one puts each
+part under a `Part (a):` line, a blank part leaving the line alone, and code
+is a backtick fence.
+
 The option's text is flattened to one line, a prediction has no `How sure`
 line, and the panel's words send `Answer to q3: I don't know`,
 `Answer to q3: hint` or `Answer to q3: show the solution` alone, leaving the box
 as it is. A message in this shape typed by hand counts too. The thread draws one
-as tags over the thinking; Copy and Edit keep the whole message, and ArrowUp
-recalls the thinking alone.
+as tags over the thinking or the written answer; Copy and Edit keep the whole
+message, and ArrowUp recalls a thinking alone, never a written answer.
 
 - **With an option picked in the open panel, Send is an answer**; otherwise it
   is an ordinary message, so the student can ask about the question. Picking
   the option again clears it.
+- **A written question has an Answer / Ask switch** instead, Answer unless
+  changed. In Answer, Send is the answer; in Ask the box is the plain one and
+  Send an ordinary message. Each keeps its own draft. Typing in the plain box
+  while the panel is locked, or before the switch was ever set, sets Ask, so
+  words on screen are never hidden by it.
 - **An answer is sent whole or not at all.** It needs How sure set (it has no
-  default; a prediction is not asked) and words or a pasted card in the box. A
-  picture or file alone is not thinking.
+  default; a prediction is not asked) and words or a pasted card: a pick's in
+  the box, a written answer's in at least one of its boxes, blank parts going
+  blank. A picture or file alone is neither.
 - **A check arrives closed**, behind Open; every other kind arrives open. A
   closed panel answers nothing.
 - **Hint and Show solution are off while a
@@ -3689,13 +3714,47 @@ recalls the thinking alone.
   the skill started in Chat docks.
 - **The replies leave the docked question's card out** (`withoutCard`), also
   while it streams. Where no panel shows it, the reply draws the card.
-- **The unsent pick, slider and open state** are kept per composer
-  (`draftStore.tutorPicks`) across chat switches and relaunches. Sending clears
-  the pick, and a refused send gives it back.
+- **The unsent pick, written answer, slider, switch and open state** are kept
+  per composer (`draftStore.tutorPicks`) across chat switches and relaunches,
+  for one question at a time. Sending clears the pick and the answer, and a
+  refused send gives them back.
 - **Rewind to an answer** puts its option and How sure back in the panel and
-  only its thinking in the box.
+  only its thinking in the box; a written answer goes back into its own boxes.
 - **Digits 1–9 pick** in the focused pane while focus is on nothing or inside
   the panel, as in the agent's question tray.
+
+### The message box in a tutoring chat
+
+On the Chat page, in Learn or Practice, or while a written question is docked,
+the message box differs from Chat mode's and the lecture dock's, which stay as
+they are (`useTutorBox`, `app/src/components/harness/composer/box/`;
+`boxShape` says what it shows).
+
+- **Height.** It grows with its words to half the pane, and a button expands it
+  to that height at once, even empty. In a pane too short for that beside the
+  answer panel, the box gives way first.
+- **Text or code.** A menu above the box switches either way and loses
+  nothing; code also has a language menu. Three backticks, with or without a
+  language, and Return open an empty code box, in a box holding nothing else.
+  Anywhere else they stay text.
+- **Code is a fence in the draft** (`app/src/lib/harness/codeDraft.ts`). A
+  draft that is exactly one backtick fence shows as a code box, so the format
+  survives a relaunch, the stash and a hand-back, and the message sent is that
+  fence. A code box with no code is an empty draft.
+- **A code box is a plain text field** (`PlainEditor`): monospace, wrapping,
+  uncoloured, with no `@` or `/` menu, chips or history. Pasted text stays in
+  the box whatever its length. Return keeps the line's indent, Tab indents and
+  Esc then Tab leaves. A picture goes to the shelf; another file is refused.
+- **A written answer's boxes** are the same fields (`AnswerEditor`): one, or
+  one for each part under **Part (a)** and so on, each text or code by its own
+  menu. Each starts as text. Code opens in the question's language, else the
+  one last chosen in that chat, else plain.
+- **Sending.** In code, and in a multi-part answer, Return adds a line and ⌘↩
+  sends, by the chat's follow-up behaviour: it flips nothing. ⌘⇧↩ still steers
+  the oldest waiting message. Short and numeric text answers send on Return.
+- **While an answer has the box**, ⌘S and the stash menu are off.
+- **A sent message** that is a written answer, or opens with a code block,
+  draws its code as code; editing it, Return adds a line and ⌘↩ saves.
 
 ## The session and its lesson map
 

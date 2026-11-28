@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import type { Subject } from "@/lib/db";
 import type { PastedText } from "@/lib/harness/attachments";
+import { isBlankDraft } from "@/lib/harness/codeDraft";
 import { stripControlChars } from "@/lib/harness/controlChars";
 import { isChatScope, liveScope, type ChatScope } from "@/lib/harness/scope";
 import { isChatSources, NO_SOURCES } from "@/lib/harness/sources";
@@ -31,6 +32,9 @@ type Sources = Record<string, ChatSources>;
 /** The unsent answer to a tutor's open question, per composer. */
 type TutorPicks = Record<string, TutorPick>;
 
+/** The language last chosen for a composer's code, empty for plain. */
+type CodeLanguages = Record<string, string>;
+
 /** Pictures attached to a draft, as `./attachments/…` paths: the shelf of
  *  thumbnails. A PDF or text file is only its chip, so it is never here. */
 type Shelves = Record<string, string[]>;
@@ -47,6 +51,7 @@ const TUTOR_MODES_KEY = "oculus.chatTutorModes";
 const TUTOR_TYPES_KEY = "oculus.chatTutorTypes";
 const LAST_TUTOR_TYPES_KEY = "oculus.chatLastTutorTypes";
 const SOURCES_KEY = "oculus.chatSources";
+const CODE_LANGUAGE_KEY = "oculus.chatCodeLanguages";
 const TUTOR_PICKS_KEY = "oculus.chatTutorPicks";
 /** The single new-chat draft key from before each new chat had an id. */
 const LEGACY_NEW = "new:chat";
@@ -64,9 +69,10 @@ export function newChatKey(id: string): string {
 
 /** Whether a composer holds anything of the student's: words, a pasted
  *  card or a picture. Blank text is nothing (an emptied box keeps a lone
- *  line break), and neither is a chosen scope alone. */
+ *  line break), as is a code box with no code, and so is a chosen scope
+ *  alone. */
 export function hasDraft(s: Held, key: string): boolean {
-  return !!s.drafts[key]?.trim() || !!s.pastes[key]?.length || !!s.shelves[key]?.length;
+  return !isBlankDraft(s.drafts[key] ?? "") || !!s.pastes[key]?.length || !!s.shelves[key]?.length;
 }
 
 /** The newest new chat holding nothing: the one bare `/chat` takes (`emptyNewChat`). */
@@ -149,7 +155,9 @@ const isTutorPick = (v: unknown): v is TutorPick => {
     (p.question === null || typeof p.question === "string") &&
     (p.pick === null || isNumber(p.pick)) &&
     (p.sure === null || isNumber(p.sure)) &&
-    (p.open === null || typeof p.open === "boolean")
+    (p.open === null || typeof p.open === "boolean") &&
+    (p.tab == null || p.tab === "answer" || p.tab === "ask") &&
+    (p.written === undefined || isStrings(p.written))
   );
 };
 
@@ -200,6 +208,7 @@ function initial() {
     lastTutorTypes: storedLastTutorTypes(),
     sources: storedSources(),
     tutorPicks: storedTutorPicks(),
+    codeLanguages: read(CODE_LANGUAGE_KEY, isString),
   };
 }
 
@@ -214,6 +223,7 @@ interface DraftState {
   lastTutorTypes: TutorType[];
   sources: Sources;
   tutorPicks: TutorPicks;
+  codeLanguages: CodeLanguages;
   /** A fresh new chat, returning its id. New chats holding nothing are
    *  dropped first, so leaving an empty one behind leaves no row. */
   openNewChat: () => string;
@@ -242,6 +252,7 @@ interface DraftState {
   /** The study sources a new thread's composer will start its chat with. */
   setSources: (key: string, sources: ChatSources) => void;
   setTutorPick: (key: string, pick: TutorPick) => void;
+  setCodeLanguage: (key: string, language: string) => void;
 }
 
 /**
@@ -366,6 +377,11 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     const next = { ...get().tutorPicks, [key]: pick };
     write(TUTOR_PICKS_KEY, next);
     set({ tutorPicks: next });
+  },
+  setCodeLanguage: (key, language) => {
+    const next = { ...get().codeLanguages, [key]: language };
+    write(CODE_LANGUAGE_KEY, next);
+    set({ codeLanguages: next });
   },
 }));
 

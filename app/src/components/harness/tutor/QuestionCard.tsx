@@ -2,11 +2,12 @@ import { useState, type ReactNode } from "react";
 import { CaretRight, LockSimple } from "@phosphor-icons/react";
 import { CompactMd } from "@/components/markdown/MdComponents";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { CardView, CardWhy, Verdict } from "@/lib/harness/tutorCards";
+import { isWritten, type CardView, type CardWhy, type Marks, type Verdict } from "@/lib/harness/tutorCards";
 import { cn } from "@/lib/utils";
 import { TutorRow } from "./context";
 import { OptionContent, type OptionMark } from "./OptionContent";
 import { QUESTION_KIND } from "./kinds";
+import { WrittenAnswer } from "./WrittenAnswer";
 
 type Tone = "good" | "bad" | "caution" | "plain";
 
@@ -47,12 +48,14 @@ const LOCKED: Record<"probe" | "practice", string> = {
 const FOOT =
   "flex w-fit cursor-pointer items-center gap-1 rounded-md text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/25";
 
-/** A tutor's multiple choice question: open, or one graded answer to it.
+/** A tutor's question: open, or one graded answer to it.
  *  Nothing here sends: the message box and the answer panel do. */
 export function QuestionCard({ card }: { card: CardView }) {
   const { question, result, correct, why } = card;
   const verdict = result && VERDICT[result.verdict];
   const prediction = question.kind === "prediction";
+  const written = isWritten(question);
+  const marks = result?.marks;
   // A prediction never counts, so a miss is a caution, not an error.
   const tone: Tone = verdict ? (prediction && verdict.tone === "bad" ? "caution" : verdict.tone) : "plain";
 
@@ -79,34 +82,59 @@ export function QuestionCard({ card }: { card: CardView }) {
               {verdict.label}
             </span>
           )}
+          {marks && (
+            <span className="ml-auto text-[11px] font-semibold tabular-nums text-muted-foreground">
+              {`${marks.got}/${marks.of} ${marks.of === 1 ? "mark" : "marks"}`}
+            </span>
+          )}
         </div>
         <CompactMd text={question.stem} className="text-[13px] font-medium leading-relaxed text-foreground" />
-        <ul className="flex flex-col gap-1.5">
-          {question.options.map((text, i) => {
-            const mark = markOf(i + 1);
-            return (
-              <li
-                key={i}
-                className={cn(
-                  "flex items-start gap-2.5 rounded-lg border px-3 py-2 text-[13px]",
-                  mark ? OPTION[mark] : "border-border",
-                  result && !mark ? "text-muted-foreground" : "text-foreground",
-                )}
-              >
-                <OptionContent index={i} text={text} mark={mark} />
-              </li>
-            );
-          })}
-        </ul>
+        {!written && (
+          <ul className="flex flex-col gap-1.5">
+            {question.options.map((text, i) => {
+              const mark = markOf(i + 1);
+              return (
+                <li
+                  key={i}
+                  className={cn(
+                    "flex items-start gap-2.5 rounded-lg border px-3 py-2 text-[13px]",
+                    mark ? OPTION[mark] : "border-border",
+                    result && !mark ? "text-muted-foreground" : "text-foreground",
+                  )}
+                >
+                  <OptionContent index={i} text={text} mark={mark} />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {marks && marks.parts.length > 0 && <PartMarks parts={marks.parts} />}
         {result?.sure != null && !prediction && <Sure value={result.sure} tone={tone} />}
         {result?.thinking && (
-          <Fold label="Your thinking">
-            <CompactMd text={result.thinking} className="text-[13px] leading-relaxed text-foreground" />
+          <Fold label={written ? "Your answer" : "Your thinking"}>
+            {result.asTyped ? (
+              <WrittenAnswer body={result.thinking} />
+            ) : (
+              <CompactMd text={result.thinking} className="text-[13px] leading-relaxed text-foreground" />
+            )}
           </Fold>
         )}
         {why && <Why why={why} />}
       </div>
     </TutorRow.Provider>
+  );
+}
+
+/** Each part's marks, where the result gives them by part. */
+function PartMarks({ parts }: { parts: Marks["parts"] }) {
+  return (
+    <ul aria-label="Marks by part" className="flex flex-wrap gap-1.5">
+      {parts.map(({ part, got, of }) => (
+        <li key={part} className="rounded-md bg-surface-raised px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground">
+          {`(${part}) ${got}/${of}`}
+        </li>
+      ))}
+    </ul>
   );
 }
 

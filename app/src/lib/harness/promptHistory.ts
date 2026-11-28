@@ -1,4 +1,5 @@
 import { splitAttachments, splitPastedText, stripAttachmentRefs } from "./attachments";
+import { readCode } from "./codeDraft";
 import { parseAnswer } from "./tutorAnswers";
 
 /**
@@ -37,6 +38,8 @@ export function promptHistoryEntries(rows: readonly { id: number; kind: string; 
   const entries: PromptHistoryEntry[] = [];
   for (const row of rows) {
     if (row.kind !== "user" || !row.content) continue;
+    // A written answer or a code message belongs to the box that wrote it.
+    if (parseAnswer(row.content)?.said.kind === "written" || readCode(row.content)) continue;
     const prompt = recallablePrompt(row.content);
     if (!prompt) continue;
     const previous = entries[entries.length - 1];

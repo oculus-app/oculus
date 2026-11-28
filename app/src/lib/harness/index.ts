@@ -26,6 +26,7 @@ export * from "./tutorModes";
 export * from "./tutorTypes";
 export * from "./tutorCards";
 export * from "./tutorAnswers";
+export * from "./codeDraft";
 export * from "./tutorSession";
 export * from "./tutorPanel";
 export * from "./sources";

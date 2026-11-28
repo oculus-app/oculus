@@ -76,7 +76,7 @@ describe("reading the blocks", () => {
   test.each([
     ["no id", "kind: check\ntype: choice\n---\nWhich?\n- A\n- B"],
     ["an unknown kind", "id: q1\nkind: quiz\ntype: choice\n---\nWhich?\n- A\n- B"],
-    ["another type", "id: q1\nkind: check\ntype: short\n---\nWhich?\n- A\n- B"],
+    ["an unknown type", "id: q1\nkind: check\ntype: essay\n---\nWhich?\n- A\n- B"],
     ["one option", "id: q1\nkind: check\ntype: choice\n---\nWhich?\n- A"],
     ["no question", "id: q1\nkind: check\ntype: choice\n---\n- A\n- B"],
     ["options ending in code", "id: q1\nkind: check\ntype: choice\n---\nWhich?\n- A\n- B\n\n```\n- C\n```"],
@@ -92,6 +92,7 @@ describe("reading the blocks", () => {
       sure: null,
       correct: 2,
       solved: false,
+      marks: null,
       thinking: "",
     });
     expect(parseResult("id: q1\nverdict: correct\npick: 2\nsure: 70%")?.sure).toBe(70);
@@ -126,7 +127,7 @@ describe("folding a thread", () => {
     expect(draws(fold, 1)).toBe("none");
     const card = at(fold, 2, 0);
     expect(card.correct).toBe(3);
-    expect(card.result).toEqual({ verdict: "incorrect", pick: 1, sure: 70, thinking: "My reason." });
+    expect(card.result).toEqual({ verdict: "incorrect", pick: 1, sure: 70, marks: null, thinking: "My reason.", asTyped: false });
     expect(card.why).toMatchObject({ state: "open" });
     expect(draws(fold, 2, 1)).toBe("none");
     expect(fold.open?.id).toBe("q2");
@@ -342,7 +343,7 @@ describe("answer messages", () => {
 
   test("a graded card shows what was sent, over the tutor's copy", () => {
     const fold = foldTutor([open, sent(2, answered, 2), reply(3, say(grade("q1", "incorrect", ["pick: 1", "sure: 70"], "Loose.")), 2)]);
-    expect(at(fold, 3).result).toEqual({ verdict: "incorrect", pick: 2, sure: 85, thinking: "Exactly my words." });
+    expect(at(fold, 3).result).toEqual({ verdict: "incorrect", pick: 2, sure: 85, marks: null, thinking: "Exactly my words.", asTyped: false });
   });
 
   test("a result in another run keeps the tutor's reading", () => {

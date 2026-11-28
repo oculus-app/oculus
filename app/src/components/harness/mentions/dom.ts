@@ -611,6 +611,11 @@ export function stepVerticallyPastChip(el: HTMLElement, dir: "up" | "down"): boo
  *  node when one exists (WebKit paints no caret at `(el, end)` after a chip). */
 export function placeCaretAtEnd(el: HTMLElement) {
   el.focus();
+  if (el.tagName === "TEXTAREA") {
+    const field = el as HTMLTextAreaElement;
+    field.setSelectionRange(field.value.length, field.value.length);
+    return;
+  }
   ensureChipGuards(el);
   const sel = window.getSelection();
   if (!sel) return;
@@ -633,4 +638,10 @@ export function placeCaretAtEnd(el: HTMLElement) {
   range.collapse(false);
   sel.removeAllRanges();
   sel.addRange(range);
+}
+
+/** The text box under `root` focused, its caret at the end. */
+export function focusTextBox(root: HTMLElement | null) {
+  const box = root?.querySelector<HTMLElement>('[role="textbox"]');
+  if (box) placeCaretAtEnd(box);
 }

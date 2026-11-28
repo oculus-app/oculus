@@ -1,14 +1,18 @@
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { useStudioStyle } from "./useStudioStyle";
 import { SkillPills } from "./SkillPills";
 import type { SendOptions } from "@/lib/harness";
 import { SendControls } from "@/components/harness/composer/SendControls";
 import { MentionInput, type MentionInputHandle } from "@/components/harness/mentions/MentionInput";
-import { placeCaretAtEnd, toChunks } from "@/components/harness/mentions/dom";
+import { focusTextBox, toChunks } from "@/components/harness/mentions/dom";
+import { TutorEditor } from "@/components/harness/composer/box/TutorEditor";
+import { useTutorBox } from "@/components/harness/composer/box/useTutorBox";
+import { backtickSwitch, isBlankDraft, joinDrafts } from "@/lib/harness/codeDraft";
+import { headedParts, tabForTyping, writtenDrafts } from "@/lib/harness/tutorAnswers";
 import { usePresence } from "@/hooks/ui/usePresence";
 import { ComposerMenu } from "@/components/harness/mentions/ComposerMenu";
 import { useComposerTools } from "@/components/harness/composer/useComposerTools";
-import { useComposerStash } from "@/components/harness/composer/useComposerStash";
+import { isStashKey, useComposerStash } from "@/components/harness/composer/useComposerStash";
 import { StashMenu } from "@/components/harness/composer/StashMenu";
 import { usePromptHistory } from "@/hooks/agents/usePromptHistory";
 import { notePickedSkills } from "@/lib/harness/skills";
@@ -72,7 +76,9 @@ export const ANSWER_PLACEHOLDER = "What comes to your mind?";
  * `restore`. A waiting question or approval is a tray on top of the box in
  * its frame (`ComposerFrame`); an empty box's Enter and Escape answer an
  * approval (`useRequestTray`). A tutor's open question docks above them
- * (`AnswerPanel`): with an option picked, Send answers it with the box's words.
+ * (`AnswerPanel`): with an option picked, Send answers it with the box's words;
+ * a written one is typed into the box's own answer editors. In a tutoring chat
+ * the box also takes code and grows to half the pane (`useTutorBox`).
  * Scope is chosen above the box, only while the thread is new; a new Chat
  * thread chooses it in `NewThreadDialog` and, while it has none,
  * the box is `unscoped`: it keeps collecting but will not send. `@` mentions
@@ -148,6 +154,7 @@ export function Composer({
   tutorControl = false,
   sourcesControl = false,
   tutorDock = false,
+  paneRef,
 }: {
   ref?: Ref<ComposerHandle>;
   /** Whose draft this box shows (`draftKey` in `stores/chat/draftStore.ts`). */
@@ -215,6 +222,8 @@ export function Composer({
   sourcesControl?: boolean;
   /** Dock the tutor's open question on the box (Chat page only). */
   tutorDock?: boolean;
+  /** The pane a tutoring box may take half the height of. */
+  paneRef?: RefObject<HTMLElement | null>;
 }) {
   /** The serialized message (chips as paths); emptiness checks read this. */
   const text = useDraftStore((s) => s.drafts[draftKey] ?? "");
@@ -223,7 +232,11 @@ export function Composer({
   /** A waiting question's typed answer: its own editor, so attachments and
    *  the stash keep to the message while dictation reaches the answer. */
   const answerRef = useRef<MentionInputHandle>(null);
-  const dictation = useDictation(draftKey, (transcript) => (answerRef.current ?? ref.current)?.append(transcript));
+  /** A tutor's written answer, in editors of its own for the same reason. */
+  const writtenRef = useRef<MentionInputHandle>(null);
+  const dictation = useDictation(draftKey, (transcript) =>
+    (answerRef.current ?? writtenRef.current ?? ref.current)?.append(transcript),
+  );
   const tools = useComposerTools({ subjectId, input: ref });
   const mentions = tools.menu;
   const [picked, setPicked] = useState<string[]>(() => skillsInText(text, tools.skillNames));
@@ -232,8 +245,6 @@ export function Composer({
   useEffect(() => { reportPicked(ref.current?.pickedSkills() ?? []); }, [draftKey, tools.skillNames]);
   useEffect(() => { onPickedSkills?.(picked); }, [picked, onPickedSkills]);
   const studio = useStudioStyle(studioStyle, threadId, subjects.find((s) => s.id === subjectId)?.code ?? null, picked);
-  const showPills = skillPills && picked.length === 0;
-  const pillsBar = useBarPresence(showPills, draftKey);
   const styleBar = useBarPresence(Boolean(studio.leading), draftKey);
   const lastStyle = useRef<ReactNode>(null);
   if (studio.leading) lastStyle.current = studio.leading;
@@ -254,9 +265,17 @@ export function Composer({
   }), [tools.skillNames]);
   /** The drop target for attachments: the whole box, not just the editor. */
   const wrapRef = useRef<HTMLDivElement>(null);
+  /** Which editor is up, for the hooks made before the box's shape is known. */
+  const writingRef = useRef(false);
+  /** The box on screen, read when a file lands. */
+  const shown = useRef({
+    get current(): MentionInputHandle | null {
+      return writingRef.current ? writtenRef.current : ref.current;
+    },
+  }).current;
   /** Pasted/dropped files, written to the library as they arrive and put in
    *  the sentence as chips; pictures also on the shelf; long pastes as cards. */
-  const att = useAttachments(dropRef ?? wrapRef, draftKey, { input: ref });
+  const att = useAttachments(dropRef ?? wrapRef, draftKey, { input: shown });
   useEffect(() => onDropping?.(att.dropping), [att.dropping, onDropping]);
   const history = usePromptHistory({ threadId, input: ref, text });
   const stash = useComposerStash({ input: ref, text, att });
@@ -267,10 +286,13 @@ export function Composer({
   takeBackRef.current = att.takeBack;
   useEffect(() => {
     if (!restore) return;
-    // An answer goes back into the panel; only its thinking into the box.
+    // An answer goes back into the panel; only its thinking into the box, and
+    // a written one into its own boxes.
     const answer = tutorDock ? parseAnswer(restore.text) : null;
+    const rest = takeBackRef.current(answer ? answer.thinking : restore.text);
+    const store = useDraftStore.getState();
     if (answer?.said.kind === "option") {
-      useDraftStore.getState().setTutorPick(draftKey, {
+      store.setTutorPick(draftKey, {
         id: answer.id,
         question: null,
         pick: answer.said.pick,
@@ -278,8 +300,25 @@ export function Composer({
         open: true,
       });
     }
-    const rest = takeBackRef.current(answer ? answer.thinking : restore.text);
-    if (rest) ref.current?.prepend(rest);
+    if (answer?.said.kind === "written") {
+      const held = store.tutorPicks[draftKey];
+      const typed = (held?.id === answer.id && held.written) || [];
+      const back = writtenDrafts(rest, headedParts(rest));
+      store.setTutorPick(draftKey, {
+        id: answer.id,
+        question: null,
+        pick: null,
+        sure: answer.sure,
+        open: true,
+        tab: "answer",
+        written: Array.from({ length: Math.max(back.length, typed.length) }, (_, i) =>
+          joinDrafts(back[i] ?? "", typed[i] ?? ""),
+        ),
+      });
+    } else if (rest) {
+      if (ref.current) ref.current.prepend(rest);
+      else store.setDraft(draftKey, joinDrafts(rest, store.drafts[draftKey] ?? ""));
+    }
     onRestored?.();
   }, [restore, onRestored]);
 
@@ -320,12 +359,37 @@ export function Composer({
     running,
     held: tray ? "approval" : question ? "question" : null,
     // A picture or a file alone is not thinking.
-    thought: att.texts.length > 0 || stripAttachmentRefs(text).trim().length > 0,
+    thought: att.texts.length > 0 || !isBlankDraft(stripAttachmentRefs(text)),
+    pasted: att.texts.length > 0,
     onSend: (message, extra) => onSend(message, undefined, extra),
   });
+  const box = useTutorBox({
+    docks: tutorDock,
+    asked: !!question,
+    threadId,
+    draftKey,
+    text,
+    tutor,
+    paneRef,
+    wrapRef,
+  });
+  writingRef.current = box.writing;
+  /** An editor other than the mention box: no chips, skills or history. */
+  const plain = box.writing || !!box.code;
+  useEffect(() => {
+    if (plain) mentions.close();
+    reportPicked(plain ? [] : (ref.current?.pickedSkills() ?? []));
+  }, [plain]);
+  // A pill puts a chip in the box, which only the mention box holds.
+  const showPills = skillPills && picked.length === 0 && !plain;
+  const pillsBar = useBarPresence(showPills, draftKey);
+  const [fileRefused, setFileRefused] = useState(false);
+  useEffect(() => setFileRefused(false), [box.codeNow, draftKey]);
 
-  const ready = text.trim().length > 0 || att.items.length > 0 || att.texts.length > 0;
-  const mode = useSendMode({ threadId, running, text });
+  /** What the box on screen would send as words. */
+  const typed = box.writing ? (tutor?.body ?? "") : isBlankDraft(text) ? "" : text;
+  const ready = typed.trim().length > 0 || att.items.length > 0 || att.texts.length > 0;
+  const mode = useSendMode({ threadId, running, text: typed, noFlip: box.lines });
   const controls = useRunControls({
     threadId,
     running,
@@ -349,11 +413,12 @@ export function Composer({
     const skills = ref.current?.pickedSkills() ?? [];
     const extra = await studio.prepare(skills);
     if (extra == null) return;
-    const message = await att.prepare(text);
+    const message = await att.prepare(typed);
     if (message == null) return;
 
     notePickedSkills(message, skills);
-    ref.current?.clear();
+    // A written answer is the flow's to clear; the plain box keeps its words.
+    if (!box.writing) ref.current?.clear();
     mentions.close();
     if (tutor?.answering) return tutor.answer(message, { ...extra, skills });
     // Rust re-checks the mode against the turn as it is when the send lands.
@@ -375,53 +440,93 @@ export function Composer({
       subjectId={subjectId}
     />
   );
+  /** Every editor's keys, the mention box's and the plain ones'. */
+  const boxKey = (e: KeyboardEvent<HTMLElement>) => {
+    // The menu's claimed keys come back prevented, so a pick never sends.
+    if (!plain) mentions.keyDown(e);
+    if (e.defaultPrevented) return;
+    // An empty box's Enter and Escape answer the waiting approval.
+    if (tray?.press(e, e.nativeEvent.isComposing, { focus: "editor", draftEmpty: !ready, menuOpen: !plain && mentions.shown })) {
+      e.preventDefault();
+      return;
+    }
+    // The stash and the history are the plain box's: an answer is neither.
+    if (!box.writing) stash.keyDown(e);
+    else if (isStashKey(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (!plain) history.keyDown(e);
+    if (e.defaultPrevented) return;
+    // Three backticks and Return open a code box.
+    const bare = e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing;
+    const fenced = box.bar && !plain && bare ? backtickSwitch(text, box.language) : null;
+    if (fenced) {
+      e.preventDefault();
+      setDraft(draftKey, fenced);
+      return;
+    }
+    const action = enterKey(e, unscoped, isMac, box.lines);
+    if (action) e.preventDefault();
+    if (action === "send" || action === "flip") void send(action === "flip");
+    if (action === "steer-oldest") mode.steerOldest();
+    if (action === "hold") onChooseScope?.();
+  };
+  const hint =
+    asking || running
+      ? busyPlaceholder({
+          approval: asking ? (tray?.request.provider ?? provider) : null,
+          plain: mode.plain,
+          steer: mode.steer,
+          lines: box.lines,
+        })
+      : unscoped
+        ? UNSCOPED_PLACEHOLDER
+        : // The Ask box is the plain one, hint and all.
+          tutor && !(box.rich && !box.bar)
+          ? ANSWER_PLACEHOLDER
+          : (placeholder ?? COMPOSER_PLACEHOLDER);
   const editor = question ? (
     <QuestionEditor flow={question} inputRef={answerRef} />
   ) : (
-    // Keyed: the editor reads its text once, at mount.
-    <MentionInput
-      key={draftKey}
-      ref={ref}
-      initialText={text}
-      skills={tools.skillNames}
+    <TutorEditor
+      box={box}
+      tutor={tutor}
+      inputRef={ref}
+      answerRef={writtenRef}
+      draft={text}
+      onDraft={(next) => setDraft(draftKey, next)}
+      placeholder={hint}
       autoFocus={autoFocus}
-      onEdit={(next, caret, masked, skills) => {
-        reportPicked(skills);
-        setDraft(draftKey, next);
-        mentions.track(next, caret, masked);
-      }}
+      onKeyDown={boxKey}
       onFiles={att.attach}
-      onPasteText={att.attachText}
-      onBlur={mentions.close}
-      oneLinePlaceholder={compact}
-      onKeyDown={(e) => {
-        // The menu's claimed keys come back prevented, so a pick never sends.
-        mentions.keyDown(e);
-        if (e.defaultPrevented) return;
-        // An empty box's Enter and Escape answer the waiting approval.
-        if (tray?.press(e, e.nativeEvent.isComposing, { focus: "editor", draftEmpty: !ready, menuOpen: mentions.shown })) {
-          e.preventDefault();
-          return;
-        }
-        stash.keyDown(e);
-        history.keyDown(e);
-        if (e.defaultPrevented) return;
-        const action = enterKey(e, unscoped, isMac);
-        if (action) e.preventDefault();
-        if (action === "send" || action === "flip") void send(action === "flip");
-        if (action === "steer-oldest") mode.steerOldest();
-        if (action === "hold") onChooseScope?.();
-      }}
-      placeholder={
-        asking || running
-          ? busyPlaceholder({ approval: asking ? (tray?.request.provider ?? provider) : null, plain: mode.plain, steer: mode.steer })
-          : unscoped
-            ? UNSCOPED_PLACEHOLDER
-            : tutor
-              ? ANSWER_PLACEHOLDER
-              : (placeholder ?? COMPOSER_PLACEHOLDER)
-      }
-    />
+      onRefused={() => setFileRefused(true)}
+    >
+      {(tall) => (
+        // Keyed: the editor reads its text once, at mount.
+        <MentionInput
+          key={draftKey}
+          ref={ref}
+          initialText={text}
+          skills={tools.skillNames}
+          autoFocus={autoFocus && !box.swapped}
+          tall={tall}
+          onEdit={(next, caret, masked, skills) => {
+            reportPicked(skills);
+            setDraft(draftKey, next);
+            mentions.track(next, caret, masked);
+            const tab = tutor?.written ? tabForTyping(tutor, next) : null;
+            if (tab) tutor!.setTab(tab);
+          }}
+          onFiles={att.attach}
+          onPasteText={att.attachText}
+          onBlur={mentions.close}
+          oneLinePlaceholder={compact}
+          onKeyDown={boxKey}
+          placeholder={hint}
+        />
+      )}
+    </TutorEditor>
   );
   const sendControls = (
     <SendControls
@@ -435,7 +540,7 @@ export function Composer({
             : controls.send
       }
       onStop={controls.stopNow}
-      onSend={question ? question.primary : (e) => void send(modClick(e, isMac))}
+      onSend={question ? question.primary : (e) => void send(!box.lines && modClick(e, isMac))}
       onResume={controls.resumeNow}
     />
   );
@@ -460,7 +565,9 @@ export function Composer({
     stacked: !question && (tray?.count ?? 0) > 1,
   };
 
-  const hasTopBar = skillPills || styleBar.mounted || stash.menu.entries.length > 0;
+  // A restored stash goes into the plain box, so not while an answer has it.
+  const stashed = !box.writing && stash.menu.entries.length > 0;
+  const hasTopBar = skillPills || styleBar.mounted || stashed;
 
   return (
     <div ref={wrapRef} className="flex flex-col gap-1.5">
@@ -489,7 +596,7 @@ export function Composer({
               />
             </div>
           )}
-          {stash.menu.entries.length > 0 && (
+          {stashed && (
             <div className="relative z-10 col-start-3 row-start-1 flex justify-end">
               <StashMenu {...stash.menu} />
             </div>
@@ -504,6 +611,11 @@ export function Composer({
 
       {att.error && (
         <div className="px-0.5 text-[11px] text-destructive">{att.error}</div>
+      )}
+      {fileRefused && (
+        <div className="px-0.5 text-[11px] text-destructive">
+          A code box takes pictures only. Switch it to Text to attach a file.
+        </div>
       )}
       {(controls.error ?? mode.error) && (
         <div className="px-0.5 text-[11px] text-destructive">{controls.error ?? mode.error}</div>
@@ -642,11 +754,4 @@ function focusAtEnd(target: EventTarget, bar: HTMLElement) {
   if (!(target instanceof Element) || !bar.contains(target)) return;
   if (target.closest("button, [role=\"textbox\"]")) return;
   focusTextBox(bar);
-}
-
-/** The text box under `root` focused, its caret at the end ("Something
- *  else" in the question tray lands here too). */
-function focusTextBox(root: HTMLElement | null) {
-  const box = root?.querySelector<HTMLElement>('[role="textbox"]');
-  if (box) placeCaretAtEnd(box);
 }

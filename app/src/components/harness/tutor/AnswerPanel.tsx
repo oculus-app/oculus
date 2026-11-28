@@ -5,13 +5,19 @@ import { CompactMd } from "@/components/markdown/MdComponents";
 import { useTabActive, useTabId } from "@/components/tabs/TabContext";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { PillTabs } from "@/components/ui/table/PillTabs";
 import { useScrollFade } from "@/hooks/ui/useScrollFade";
-import { answerWords, asksSure, typingTarget, type AnswerWord, type TutorQuestion } from "@/lib/harness";
+import { answerWords, asksSure, isWritten, typingTarget, type AnswerTab, type AnswerWord, type TutorQuestion } from "@/lib/harness";
 import { copyAsMarkdown } from "@/lib/markdown/selection";
 import { cn } from "@/lib/utils";
 import { activePane } from "@/stores/shell/tabStore";
 import { OptionContent } from "./OptionContent";
 import { QUESTION_KIND } from "./kinds";
+
+const TABS = [
+  { value: "answer", label: "Answer" },
+  { value: "ask", label: "Ask" },
+] as const;
 
 const WORD: Record<AnswerWord, string> = {
   unknown: "I don't know",
@@ -23,10 +29,11 @@ const WORD: Record<AnswerWord, string> = {
 const UNSET = 50;
 
 /**
- * The tutor's open question, docked on the Chat page's composer: its options,
- * How sure and the panel's own answers. The thinking is typed in the box
- * below, whose Send answers. Digits pick while focus is not where text is
- * typed. A check arrives closed; a locked panel is read-only. The flow is
+ * The tutor's open question, docked on the Chat page's composer: its options
+ * or, for a written one, the Answer / Ask switch, then How sure and the
+ * panel's own answers. The thinking or the answer is typed in the box below,
+ * whose Send answers. Digits pick while focus is not where text is typed. A
+ * check arrives closed; a locked panel is read-only. The flow is
  * `useTutorAnswer`'s; this only draws it.
  */
 export function AnswerPanel({ flow }: { flow: TutorAnswerFlow }) {
@@ -65,6 +72,8 @@ export function AnswerPanel({ flow }: { flow: TutorAnswerFlow }) {
       locked={flow.locked}
       noHelp={flow.noHelp}
       needs={flow.needs}
+      tab={flow.tab}
+      onTab={flow.setTab}
       onOpen={flow.setOpen}
       onChoose={flow.choose}
       onSure={flow.setSure}
@@ -83,6 +92,8 @@ export function AnswerPanelView({
   locked,
   noHelp = false,
   needs,
+  tab = null,
+  onTab,
   onOpen,
   onChoose,
   onSure,
@@ -97,11 +108,16 @@ export function AnswerPanelView({
   /** A types card waits (`useTypesWaiting`). */
   noHelp?: boolean;
   needs: string | null;
+  /** A written question's switch; null is Answer. */
+  tab?: AnswerTab | null;
+  onTab?: (tab: AnswerTab) => void;
   onOpen: (open: boolean) => void;
   onChoose: (option: number) => void;
   onSure: (sure: number) => void;
   onSay: (word: AnswerWord) => void;
 }) {
+  const written = isWritten(question);
+  const asking = written && tab === "ask";
   const held = noHelp && answerWords(question.kind).some((word) => word !== "unknown");
   const note = locked ?? needs ?? (held ? "Answer the question types card first" : null);
   return (
@@ -116,6 +132,9 @@ export function AnswerPanelView({
         <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">{QUESTION_KIND[question.kind]}</span>
         {!open && (
           <span className="min-w-0 truncate text-[11px] text-muted-foreground">{locked ?? "A question is waiting"}</span>
+        )}
+        {written && open && !locked && (
+          <PillTabs tabs={TABS} value={tab ?? "answer"} onChange={(next) => onTab?.(next)} className="ml-1" />
         )}
         <Button
           size="xs"
@@ -133,31 +152,33 @@ export function AnswerPanelView({
             <div data-selectable onCopy={copyAsMarkdown} className="min-w-0">
               <CompactMd text={question.stem} className="text-[13px] font-medium leading-relaxed text-foreground" />
             </div>
-            <ul className="flex flex-col gap-1.5">
-              {question.options.map((text, i) => {
-                const picked = pick === i + 1;
-                return (
-                  <li key={i} className="flex">
-                    <button
-                      type="button"
-                      aria-pressed={picked}
-                      disabled={!!locked}
-                      onClick={() => onChoose(i + 1)}
-                      className={cn(
-                        "flex w-full min-w-0 items-start gap-2.5 rounded-lg border bg-card px-3 py-2 text-left text-[13px] text-foreground outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/25",
-                        picked ? "border-brand bg-brand/[0.08]" : "border-border",
-                        locked ? "cursor-default" : "cursor-pointer",
-                        !locked && !picked && "hover:border-ring",
-                      )}
-                    >
-                      <OptionContent index={i} text={text} />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            {!written && (
+              <ul className="flex flex-col gap-1.5">
+                {question.options.map((text, i) => {
+                  const picked = pick === i + 1;
+                  return (
+                    <li key={i} className="flex">
+                      <button
+                        type="button"
+                        aria-pressed={picked}
+                        disabled={!!locked}
+                        onClick={() => onChoose(i + 1)}
+                        className={cn(
+                          "flex w-full min-w-0 items-start gap-2.5 rounded-lg border bg-card px-3 py-2 text-left text-[13px] text-foreground outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/25",
+                          picked ? "border-brand bg-brand/[0.08]" : "border-border",
+                          locked ? "cursor-default" : "cursor-pointer",
+                          !locked && !picked && "hover:border-ring",
+                        )}
+                      >
+                        <OptionContent index={i} text={text} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </Scroll>
-          {asksSure(question.kind) && <HowSure value={sure} locked={!!locked} onChange={onSure} />}
+          {asksSure(question.kind) && !asking && <HowSure value={sure} locked={!!locked} onChange={onSure} />}
           <div className="flex flex-wrap items-center gap-1.5">
             {answerWords(question.kind).map((word) => (
               <Button

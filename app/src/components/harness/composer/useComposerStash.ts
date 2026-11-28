@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type RefObject } from "react";
 import type { MentionInputHandle } from "@/components/harness/mentions/MentionInput";
 import type { Attachments } from "@/hooks/agents/useAttachments";
+import { isBlankDraft, joinDrafts } from "@/lib/harness/codeDraft";
 import { useStashStore, type StashEntry } from "@/stores/chat/stashStore";
 
 /** ⌘S (Ctrl+S): the stash's key, on the composer's own keydown. */
@@ -34,7 +35,7 @@ export function useComposerStash({
     if (!next) useStashStore.getState().clearEvicted();
   }
 
-  const holding = text.trim().length > 0 || att.items.length > 0 || att.texts.length > 0;
+  const holding = !isBlankDraft(text) || att.items.length > 0 || att.texts.length > 0;
 
   function stash() {
     const aside = att.setAside();
@@ -49,7 +50,7 @@ export function useComposerStash({
     useStashStore.getState().remove(entry.id);
     att.bringBack(entry);
     // Through `replace`, so the entry's mentions and skills come back as chips.
-    if (entry.text.trim()) input.current?.replace(text.trim() ? `${text.trimEnd()}\n\n${entry.text}` : entry.text);
+    if (!isBlankDraft(entry.text)) input.current?.replace(joinDrafts(text, entry.text));
     setOpen(false);
   }
 

@@ -17,6 +17,8 @@ export function AnswerTags({ answer }: { answer: AnswerMessage }) {
     <div className="flex flex-wrap justify-end gap-1">
       {said.kind === "option" ? (
         <span className={TAG} title={said.text}>{`Answer ${LETTERS[said.pick - 1] ?? said.pick}`}</span>
+      ) : said.kind === "written" ? (
+        <span className={TAG}>Answer</span>
       ) : (
         <span className={TAG}>{WORD[said.kind]}</span>
       )}

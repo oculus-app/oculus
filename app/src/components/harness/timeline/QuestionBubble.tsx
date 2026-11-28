@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import { ArrowCounterClockwise, CaretDown, PencilSimple, X } from "@phosphor-icons/react";
 import { useClipMotion } from "@/hooks/ui/useClipMotion";
 import { attachmentSrc, distinctPaths, splitPastedText } from "@/lib/harness/attachments";
+import { codeSegments } from "@/lib/harness/codeDraft";
 import type { AnswerMessage } from "@/lib/harness/tutorAnswers";
 import { AnswerTags } from "../tutor/AnswerTags";
 import { ImageLightbox } from "@/components/ui/lightbox/Lightbox";
@@ -24,6 +25,8 @@ const EDIT_MAX_H = 240;
 /** A question, on the right. Editing (a sent or a queued one) happens in the
  *  bubble itself, grown to the column's width. An answer to a tutor's question
  *  draws as tags over its thinking; Copy and Edit keep the whole message.
+ *  In the editor of a written answer, or of a message that opens with a code
+ *  block, Return adds a line and ⌘↩ saves.
  *  A subagent's brief (`from`)
  *  is the parent chat's, not the student's: full width on the left, on the
  *  page's ground under its "From ⟨chat⟩" line. */
@@ -84,6 +87,8 @@ export function QuestionBubble({
   );
   // One batched check: a chip whose file is gone is drawn unresolved.
   useReferenceCheck(words);
+  const segments = useMemo(() => codeSegments(words), [words]);
+  const coded = answer?.said.kind === "written" || segments[0]?.kind === "code";
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -110,7 +115,7 @@ export function QuestionBubble({
               e.preventDefault();
               setEditing(null);
             }
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (e.key === "Enter" && !e.shiftKey && (!coded || e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               save();
             }

@@ -39,8 +39,8 @@ Solve the problem fully in your own reasoning. Check that it cannot be solved
 while skipping the idea it targets, and that it needs nothing outside the
 sources. If you cannot solve it with confidence, choose another.
 
-Do not write the solution anywhere: not in the reply, a card or a file. A
-multiple choice problem is a `practice` card.
+Do not write the solution anywhere: not in the reply, a card or a file. Every
+problem is a `practice` card.
 
 While a problem is open, nothing you write names its target, idea or method:
 not the statement, the session block or a heading. Only a hint they asked for
@@ -75,8 +75,8 @@ one part of the question and names no rule, idea or value. The session block's
 
 Unclear wording is your fault: fix it fully, at no level.
 
-**Claimed answer, Incorrect:** give the verdict (for a card, a result block
-without `correct`), then one small nudge. Do not give the correction or the
+**Claimed answer, Incorrect:** give the verdict (a result block without
+`correct`), then one small nudge. Do not give the correction or the
 right option. Wait. For multiple choice the nudge is about their process only:
 ask them to write out their own steps one at a time. It names no part of the
 question, no rule and no option, because any of those can rule options out. For
@@ -101,9 +101,8 @@ because of the number of attempts.
 In one reply, whose session block keeps the problem's number and hint level and
 now names its `target`:
 
-1. The verdict, or **Shown** if they asked for the solution, then the full
-   solution. For a card: its result block with `correct` set (`verdict: shown`
-   for a request for the solution), its why block, then the solution.
+1. The result block (`correct` set for multiple choice; `verdict: shown` for a
+   request for the solution), its why block, then the full solution.
 2. One outcome line: `solved | with hints (level n) | shown`, the kind of miss
    if any (did not recall, chose wrong, slipped, careless, wrong idea), and
    whether to retest.

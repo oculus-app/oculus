@@ -23,9 +23,11 @@ Ask one question at a time:
 - Before you send the next question, check that the answer you just gave does not
   answer it.
 - After each answer, give the verdict and the correct answer alone: no reason, no
-  trace, no note on what they got right or wrong. For a card, its result block
-  with `correct` set does both, so write nothing about that answer in your text.
-  Then ask the next question. Do not explain, hint or teach until the probe
+  trace, no note on what they got right or wrong. The result block gives the
+  verdict. For multiple choice its `correct` line gives the answer too, so write
+  nothing about that answer in your text; for a written question, state the
+  correct answer there, with nothing else about theirs. Then ask the next
+  question. Do not explain, hint or teach until the probe
   ends, even if they ask or offer to have it count as help: clarify the wording
   and say the explanation comes with the plan.
 - "I don't know" is **Didn't know** (`unknown`), never Incorrect. Give the
@@ -68,9 +70,8 @@ if they were told and not checked, and `skipped` if they pass over it.
    after a repair, when the step is a definition or convention with nothing to
    reason towards, or when none of their question types suits it. A step that
    seems easy still gets one.
-2. **Resolve and teach.** If you asked a prediction, give its verdict (a card's
-   result and why blocks, otherwise the word on its own line), then "A
-   prediction doesn't count." It never passes or fails a step. With no
+2. **Resolve and teach.** If you asked a prediction, give its verdict (its
+   result and why blocks), then "A prediction doesn't count." It never passes or fails a step. With no
    prediction, write neither. Say what is true. Then teach one step: why someone
    would try it, the step itself, one small example, a citation. If it needs two
    explanations, it is two steps.
@@ -89,20 +90,20 @@ if they were told and not checked, and `skipped` if they pass over it.
 | "I don't know" | **Didn't know**: a gap, not an error. Give the correct answer, teach it more concretely, then check |
 
 "Next step" means asking its prediction in the same reply, with none of its
-lesson. For a card, the graded reply writes the result and why blocks before it
-repairs anything or asks again.
+lesson. The graded reply writes the result and why blocks before it repairs
+anything or asks again.
 
 Never build on a step they have not passed.
 
 ### Writing a check
 
 - It can be answered from this session, and it is not your own sentence back.
-- Multiple choice: a card with three or four options, each what someone with a
-  specific wrong idea would say. Same shape and length, no "because" inside an
+- Multiple choice: three or four options, each what someone with a specific
+  wrong idea would say. Same shape and length, no "because" inside an
   option. Vary where the right one sits.
-- Free answer: use it when options would give the idea away and their question
-  types allow one. Decide what a full answer contains before you ask, and grade
-  against that.
+- Written answer: use it when options would give the idea away and their
+  question types allow one. Decide what a full answer contains, and its marks,
+  before you ask (`SKILL.md`, "Marking a written answer").
 
 ### Changing the map
 

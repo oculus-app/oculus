@@ -4,7 +4,11 @@ import {
   answerNeeds,
   arrivesOpen,
   asksSure,
+  isWritten,
   pickFor,
+  writtenBody,
+  type AnswerSaid,
+  type AnswerTab,
   type AnswerWord,
   type HarnessItem,
   type SendOptions,
@@ -17,6 +21,7 @@ import { useDraftStore } from "@/stores/chat/draftStore";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 
 const NONE: HarnessItem[] = [];
+const NO_DRAFTS: string[] = [];
 
 /** The tutor's open question and everything the panel and the composer need
  *  to answer it; null when the panel shows none. */
@@ -29,15 +34,27 @@ export interface TutorAnswerFlow {
   locked: string | null;
   /** A types card waits, so Hint and Show solution are off. */
   noHelp: boolean;
-  /** An option is picked in an open, unlocked panel, so Send is an answer. */
+  /** Send is an answer: in an open, unlocked panel an option is picked, or a
+   *  written question's Answer tab is up. */
   answering: boolean;
   /** What that answer still needs; while set, nothing is sent. */
   needs: string | null;
+  /** The question takes a written answer. */
+  written: boolean;
+  /** Its switch as last set; null is Answer. */
+  tab: AnswerTab | null;
+  /** The written answer's drafts, one per part. */
+  drafts: string[];
+  /** The written answer as the message will hold it. */
+  body: string;
   setOpen: (open: boolean) => void;
   /** Picks an option; the picked one again clears it. */
   choose: (option: number) => void;
   setSure: (sure: number) => void;
-  /** Sends the picked option with `thinking`, the message as prepared. */
+  setTab: (tab: AnswerTab) => void;
+  setDraft: (part: number, draft: string) => void;
+  /** Sends the answer with `thinking`, the message as prepared: beside the
+   *  picked option, or as the written answer itself. */
   answer: (thinking: string, extra?: SendOptions) => void;
   /** Sends one of the panel's own words, leaving the box as it is. */
   say: (word: AnswerWord) => void;
@@ -45,8 +62,9 @@ export interface TutorAnswerFlow {
 
 /**
  * The answer flow behind `AnswerPanel`, for the Chat page's composer. The
- * question comes from the thread's rows; the pick, the slider and whether the
- * panel is open are kept per composer (`draftStore.tutorPicks`).
+ * question comes from the thread's rows; the pick, the slider, a written
+ * answer and whether the panel is open are kept per composer
+ * (`draftStore.tutorPicks`).
  */
 export function useTutorAnswer({
   enabled,
@@ -55,6 +73,7 @@ export function useTutorAnswer({
   running,
   held,
   thought,
+  pasted,
   onSend,
 }: {
   enabled: boolean;
@@ -63,8 +82,10 @@ export function useTutorAnswer({
   running: boolean;
   /** A request's tray is up. */
   held: "approval" | "question" | null;
-  /** The box holds thinking: words or a pasted card. */
+  /** The plain box holds thinking: words or a pasted card. */
   thought: boolean;
+  /** The composer holds a pasted card. */
+  pasted: boolean;
   /** The composer's send; a returned string is why it was refused. */
   onSend: (message: string, extra?: SendOptions) => unknown;
 }): TutorAnswerFlow | null {
@@ -82,16 +103,25 @@ export function useTutorAnswer({
   const open = current.open ?? arrivesOpen(question.kind);
   const pick = current.pick != null && current.pick <= question.options.length ? current.pick : null;
   const locked = answerLock({ held, running, queued, sending: out });
-  const answering = open && !locked && pick != null;
-  const needs = answering ? answerNeeds({ kind: question.kind, sure: current.sure, thought }) : null;
+  const written = isWritten(question);
+  const tab = current.tab ?? null;
+  const drafts = current.written ?? NO_DRAFTS;
+  const body = written ? writtenBody(question.parts, drafts) : "";
+  const answering = open && !locked && (written ? tab !== "ask" : pick != null);
+  const needs = answering
+    ? answerNeeds({ kind: question.kind, sure: current.sure, thought: written ? !!body || pasted : thought, written })
+    : null;
 
-  const save = (change: Partial<TutorPick>) =>
+  const save = (change: Partial<TutorPick>) => {
+    // Read afresh: two edits can land in one tick.
+    const latest = pickFor(useDraftStore.getState().tutorPicks[draftKey], question);
     useDraftStore.getState().setTutorPick(draftKey, {
-      ...current,
+      ...latest,
       // A streaming question's key changes as its reply commits.
       question: question.row < 0 ? null : question.since,
       ...change,
     });
+  };
 
   return {
     question,
@@ -102,6 +132,10 @@ export function useTutorAnswer({
     noHelp,
     answering,
     needs,
+    written,
+    tab,
+    drafts,
+    body,
     setOpen: (next) => save({ open: next }),
     choose: (option) => {
       if (locked || option < 1 || option > question.options.length) return;
@@ -110,17 +144,22 @@ export function useTutorAnswer({
     setSure: (sure) => {
       if (!locked) save({ sure });
     },
+    setTab: (next) => save({ tab: next }),
+    setDraft: (part, draft) => {
+      const now = pickFor(useDraftStore.getState().tutorPicks[draftKey], question).written ?? NO_DRAFTS;
+      const length = Math.max(question.parts.length, 1, now.length);
+      save({ written: Array.from({ length }, (_, i) => (i === part ? draft : (now[i] ?? ""))) });
+    },
     answer: (thinking, extra) => {
-      if (!answering || needs || pick == null) return;
-      const message = answerMessage({
-        id: question.id,
-        said: { kind: "option", pick, text: question.options[pick - 1] },
-        sure: asksSure(question.kind) ? current.sure : null,
-        thinking,
-      });
+      if (!answering || needs) return;
+      let said: AnswerSaid;
+      if (written) said = { kind: "written" };
+      else if (pick != null) said = { kind: "option", pick, text: question.options[pick - 1] };
+      else return;
+      const message = answerMessage({ id: question.id, said, sure: asksSure(question.kind) ? current.sure : null, thinking });
       // Sent, so a wrong practice attempt starts clean; a refusal gives it back.
       const before = { ...current, open };
-      save({ pick: null, sure: null });
+      save({ pick: null, sure: null, written: [] });
       deliver(
         () => onSend(message, extra),
         () => useDraftStore.getState().setTutorPick(draftKey, before),

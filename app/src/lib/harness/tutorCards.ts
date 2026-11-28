@@ -7,10 +7,10 @@
  * holding the rows can ask. docs/harness.md, "Tutor questions are cards".
  */
 import { scanMarkdownFences } from "@/lib/markdown/fences";
-import { splitPastedText } from "./attachments";
+import { splitAttachments, splitPastedText, withAttachments } from "./attachments";
 import { parseAnswer, type AnswerMessage } from "./tutorAnswers";
 import { oneOf, readBlock } from "./tutorBlocks";
-import { orderTypes, parseTypesReply, type TutorType, type TypesReply } from "./tutorTypes";
+import { orderTypes, parseTypesReply, TUTOR_TYPES, type TutorType, type TypesReply } from "./tutorTypes";
 import {
   followSession,
   noCounts,
@@ -43,8 +43,21 @@ export interface TutorFence {
 export interface QuestionBlock {
   id: string;
   kind: QuestionKind;
+  type: TutorType;
   stem: string;
+  /** Multiple choice only; a written question has none. */
   options: string[];
+  /** A multi-part question's part letters, in order; otherwise none. */
+  parts: string[];
+  /** The language a code question names, or empty. */
+  language: string;
+}
+
+/** Marks for a written answer, in all and for each part the result names. */
+export interface Marks {
+  got: number;
+  of: number;
+  parts: { part: string; got: number; of: number }[];
 }
 
 /** `pick` and `correct` are option numbers from 1. */
@@ -56,6 +69,9 @@ export interface ResultBlock {
   correct: number | null;
   /** A partly correct answer that solves its practice problem. */
   solved: boolean;
+  /** Null where none are given or they cannot be read. */
+  marks: Marks | null;
+  /** The student's thinking, or a written question's answer. */
   thinking: string;
 }
 
@@ -87,12 +103,17 @@ export interface TutorQuestion extends QuestionBlock {
   run: number | null;
 }
 
+export type CardResult = Pick<ResultBlock, "verdict" | "pick" | "sure" | "marks" | "thinking"> & {
+  /** `thinking` is the student's own written answer, to draw as typed. */
+  asTyped: boolean;
+};
+
 export type CardWhy = { state: "open"; body: string } | { state: "locked"; until: "probe" | "practice" } | null;
 
 export interface CardView {
   question: TutorQuestion;
   /** Null while the card is the unanswered question. */
-  result: Pick<ResultBlock, "verdict" | "pick" | "sure" | "thinking"> | null;
+  result: CardResult | null;
   /** The option to tick, once the app may show it. */
   correct: number | null;
   why: CardWhy;
@@ -215,12 +236,54 @@ function splitOptions(body: string): { stem: string; options: string[] } {
   return tight.options.length >= 2 ? tight : walk(true);
 }
 
+export const isWritten = (question: Pick<QuestionBlock, "type">) => question.type !== "choice";
+
+/** `parts: a, b, c`; none where any of it cannot be read. */
+function partLetters(value: string | undefined): string[] {
+  const parts = (value ?? "").split(",").map((p) => p.replace(/[()\s]/g, "").toLowerCase()).filter(Boolean);
+  const rising = parts.every((p, i) => /^[a-z]$/.test(p) && (i === 0 || p > parts[i - 1]));
+  return rising ? parts : [];
+}
+
+/** A written question's body is all stem, lists included. */
 export function parseQuestion(source: string): QuestionBlock | null {
   const { fields, body } = readBlock(source);
   const kind = oneOf(KINDS, fields.kind);
-  if (!fields.id || !kind || fields.type?.toLowerCase() !== "choice") return null;
-  const { stem, options } = splitOptions(body);
-  return stem && options.length >= 2 ? { id: fields.id, kind, stem, options } : null;
+  const type = oneOf(TUTOR_TYPES.map((t) => t.type), fields.type);
+  if (!fields.id || !kind || !type) return null;
+  const head = { id: fields.id, kind, type };
+  if (type === "choice") {
+    const { stem, options } = splitOptions(body);
+    return stem && options.length >= 2 ? { ...head, stem, options, parts: [], language: "" } : null;
+  }
+  const stem = body.trim();
+  const parts = type === "multipart" ? partLetters(fields.parts) : [];
+  const language = type === "code" ? (/^[\w+#.-]+$/.exec(fields.language ?? "")?.[0] ?? "") : "";
+  return stem ? { ...head, stem, options: [], parts, language: language.toLowerCase() === "none" ? "" : language } : null;
+}
+
+const SCORE = /^(\d+(?:\.\d+)?)[ \t]*\/[ \t]*(\d+(?:\.\d+)?)$/;
+const PART_SCORE = /^\(?([a-z])\)?[ \t:]+(.+)$/i;
+
+function score(value: string): { got: number; of: number } | null {
+  const [, got, of] = SCORE.exec(value.trim()) ?? [];
+  return got != null && Number(got) <= Number(of) && Number(of) > 0 ? { got: Number(got), of: Number(of) } : null;
+}
+
+/** `2/3`, or per part as `a 1/1, b 0/2`, the total summed. */
+export function parseMarks(value: string | undefined): Marks | null {
+  if (!value) return null;
+  const whole = score(value);
+  if (whole) return { ...whole, parts: [] };
+  const parts: Marks["parts"] = [];
+  for (const entry of value.split(",")) {
+    const [, part, rest] = PART_SCORE.exec(entry.trim()) ?? [];
+    const marks = rest ? score(rest) : null;
+    if (!marks) return null;
+    parts.push({ part: part.toLowerCase(), ...marks });
+  }
+  const sum = (of: (p: Marks["parts"][number]) => number) => Math.round(parts.reduce((n, p) => n + of(p), 0) * 100) / 100;
+  return { got: sum((p) => p.got), of: sum((p) => p.of), parts };
 }
 
 /** An option number, null where the field says none, undefined where it says
@@ -230,11 +293,13 @@ function optionNumber(value: string | undefined): number | null | undefined {
   return /^[1-9]\d?$/.test(value) ? Number(value) : undefined;
 }
 
-export function parseResult(source: string): ResultBlock | null {
+/** `written`: the result answers a written question, which has no options, so
+ *  whatever `pick` and `correct` say is ignored. */
+export function parseResult(source: string, written = false): ResultBlock | null {
   const { fields, body } = readBlock(source);
   const verdict = oneOf(VERDICTS, fields.verdict);
-  const pick = optionNumber(fields.pick);
-  const correct = optionNumber(fields.correct);
+  const pick = written ? null : optionNumber(fields.pick);
+  const correct = written ? null : optionNumber(fields.correct);
   if (!fields.id || !verdict || pick === undefined || correct === undefined) return null;
   const sure = /^(100|\d{1,2})[ \t]*%?$/.exec(fields.sure ?? "")?.[1];
   const thinking = body.trim();
@@ -245,6 +310,7 @@ export function parseResult(source: string): ResultBlock | null {
     correct,
     solved: fields.solved?.toLowerCase() === "yes",
     sure: sure == null ? null : Number(sure),
+    marks: written ? parseMarks(fields.marks) : null,
     thinking: thinking.toLowerCase() === "none" ? "" : thinking,
   };
 }
@@ -276,7 +342,7 @@ interface Answer {
   /** Where its row sits among the rows. */
   at: number;
   run: number | null;
-  result: ResultBlock;
+  result: ResultBlock & { asTyped?: boolean };
 }
 
 /** An answer message the student sent to a question: its place among the
@@ -316,7 +382,7 @@ function heard(asked: Asked, runs: Record<number, HarnessRun>): boolean {
   return asked.sent.some(
     ({ answer, at, run }) =>
       at > asked.at &&
-      (answer.said.kind === "option" || answer.said.kind === "unknown") &&
+      (answer.said.kind === "option" || answer.said.kind === "written" || answer.said.kind === "unknown") &&
       run != null &&
       runs[run]?.status === "completed",
   );
@@ -329,20 +395,28 @@ const FENCE = "````";
 function exactly(
   asked: Asked,
   run: number | null,
-): Pick<ResultBlock, "pick" | "sure" | "thinking"> | null {
+): (Pick<ResultBlock, "pick" | "sure" | "thinking"> & { asTyped: boolean }) | null {
   if (run == null) return null;
   const answer = asked.sent.filter((s) => s.run === run && s.answer.said.kind !== "hint").pop()?.answer;
   if (!answer) return null;
   const pick = answer.said.kind === "option" ? answer.said.pick : null;
   if ((pick ?? 0) > asked.question.options.length) return null;
+  const asTyped = answer.said.kind === "written";
   // Pasted cards show as code blocks, so their lines survive.
   const { text, pasted } = splitPastedText(answer.thinking);
-  const thinking = [text, ...pasted.map((p) => `${FENCE}\n${p}\n${FENCE}`)].filter(Boolean).join("\n\n");
-  return { pick, sure: answer.sure, thinking };
+  // A written answer's pictures stay on its last line, where its card finds them.
+  const { text: words, paths } = asTyped ? splitAttachments(text) : { text, paths: [] };
+  const blocks = pasted.map((p) => `${FENCE}\n${p}\n${FENCE}`);
+  const thinking = withAttachments([words, ...blocks].filter(Boolean).join("\n\n"), paths);
+  return { pick, sure: answer.sure, thinking, asTyped };
 }
 
 const sameQuestion = (a: QuestionBlock, b: QuestionBlock) =>
-  a.kind === b.kind && a.stem === b.stem && a.options.join("\n") === b.options.join("\n");
+  a.kind === b.kind &&
+  a.type === b.type &&
+  a.stem === b.stem &&
+  a.options.join("\n") === b.options.join("\n") &&
+  a.parts.join() === b.parts.join();
 
 /** The attempts a restart steer replaced: their replies are partial work. */
 function supersededAttempts(items: HarnessItem[], runs: Record<number, HarnessRun>): Set<number> {
@@ -370,8 +444,8 @@ function answerView(asked: Asked, { result }: Answer): CardView {
     else if (asked.why != null) why = { state: "open", body: asked.why };
     else if (asked.question.kind === "probe") why = { state: "locked", until: "probe" };
   }
-  const { verdict, pick, sure, thinking } = result;
-  return { question: asked.question, result: { verdict, pick, sure, thinking }, correct, why };
+  const { verdict, pick, sure, marks, thinking, asTyped = false } = result;
+  return { question: asked.question, result: { verdict, pick, sure, marks, thinking, asTyped }, correct, why };
 }
 
 /** The check and practice questions graded from row `start` up to `end`, each
@@ -456,7 +530,8 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
           if (waiting && (run == null ? waiting.row !== item.id : waiting.run !== run)) settle("passed");
         }
       } else if (fence.name === "result") {
-        const result = parseResult(fence.source);
+        const to = byId.get(readBlock(fence.source).fields.id);
+        const result = parseResult(fence.source, !!to && isWritten(to.question));
         const asked = result && byId.get(result.id);
         const count = asked?.question.options.length ?? 0;
         if (!result || !asked || (result.pick ?? 0) > count || (result.correct ?? 0) > count) return unread();
