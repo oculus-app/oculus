@@ -133,6 +133,14 @@ export class MathView {
     this.input.addEventListener("blur", () => this.focusChanged());
     this.dom.addEventListener("pointerdown", (e) => pointerDown(this, e));
     this.dom.addEventListener("mousedown", (e) => mouseDown(this, e));
+    // A block's frame scrolls only sideways. A glyph box reaching past its
+    // bottom (the `□`'s) leaves it a pixel of vertical scroll, and taking it
+    // lifts the whole formula.
+    if (block) {
+      this.frame.addEventListener("scroll", () => {
+        if (this.frame.scrollTop) this.frame.scrollTop = 0;
+      });
+    }
     // Fonts arriving, or the frame first laid out: the boxes moved.
     this.#resize = new ResizeObserver(() => this.redraw());
     this.#resize.observe(this.rendered);
