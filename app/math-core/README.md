@@ -212,11 +212,12 @@ is a whole display formula goes one row per line (`\begin{env}`, `row
 empty; a one-column matrix's empty last row is kept with a `\\` after it
 (KaTeX drops it otherwise). `&` in any array cell is a raw `&` (a new
 cell), or, when the next cell in the row is empty, goes into it with
-what followed the caret, as Space does in a matrix. In a plain display row it starts an `aligned` row and joins adjacent
-aligned runs; in text, inline maths and argument slots it is `\&`.
-Backspace after a point or Delete before it removes it, with the alignment
-covering only consecutive rows that still have points; Backspace in the
-first cell of an empty row removes the row. `space_free()` is
+what followed the caret, as Space does in a matrix. In a plain display
+row it starts an `aligned` row and joins adjacent aligned runs; in text,
+inline maths and argument slots it is `\&`. Backspace after a point or
+Delete before it removes it, with the alignment covering only
+consecutive rows that still have points; in an empty row Backspace steps
+back a cell instead, and at the first cell removes the row. `space_free()` is
 false where Space is a grid key.
 
 **Shortcuts** (`edit/src/shortcut/`) expand typed keys: `sin` → `\sin`,

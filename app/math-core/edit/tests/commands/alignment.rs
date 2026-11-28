@@ -165,8 +165,8 @@ fn unrelated_edits_and_other_environments_keep_their_source() {
 fn empty_middle_rows_and_replaced_points_are_normalized() {
     check_all(
         &[(
-            r"\begin{aligned}a&=b\\&|\\c&=d\end{aligned}",
-            &["bs"],
+            r"\begin{aligned}a&=b\\|&\\c&=d\end{aligned}",
+            &["del"],
             r"\begin{aligned}a&=b\end{aligned}\\|\\\begin{aligned}c&=d\end{aligned}",
         )],
         true,
@@ -340,6 +340,40 @@ fn backspace_in_the_first_cell_of_an_empty_array_row_removes_the_row() {
                 r"\begin{aligned}a&=b\\|&d\end{aligned}",
                 &["bs"],
                 r"\begin{aligned}a&=b|\\&d\end{aligned}",
+            ),
+            // In an empty row's second cell Backspace keeps the point and
+            // steps back; the next one removes the row.
+            (
+                r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
+                &["enter", "t:&", "bs"],
+                r"\begin{aligned}a&=b\\c&=d\\|&\end{aligned}",
+            ),
+            (
+                r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
+                &["enter", "t:&", "bs", "bs", "t:1"],
+                r"\begin{aligned}a&=b\\c&=d1|\end{aligned}",
+            ),
+            (
+                r"\begin{aligned}a&=b|\\c&=d\end{aligned}",
+                &["enter", "t:&", "bs", "bs"],
+                r"\begin{aligned}a&=b|\\c&=d\end{aligned}",
+            ),
+            // The removed last row's `\\[…]` goes whole.
+            (
+                r"\begin{aligned}a&=b\\[2pt]|&\\[2pt]\end{aligned}",
+                &["bs"],
+                r"\begin{aligned}a&=b|\end{aligned}",
+            ),
+            (
+                r"\begin{cases}x\\[2pt]|\\[2pt]\end{cases}",
+                &["bs"],
+                r"\begin{cases}x|\end{cases}",
+            ),
+            // CRLF line endings stay CRLF.
+            (
+                "\\begin{aligned}\r\na&=b \\\\\r\nc&=d \\\\\r\n|&\r\n\\end{aligned}",
+                &["bs"],
+                "\\begin{aligned}\r\na&=b \\\\\r\nc&=d|\r\n\\end{aligned}",
             ),
         ],
         true,

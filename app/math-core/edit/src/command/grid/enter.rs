@@ -78,7 +78,7 @@ pub fn remove_array_row(field: &Field, cell: SlotId) -> Option<Outcome> {
         && let Some(Piece::Kept(sep)) = model.rows[row].seps.last()
     {
         let tail_ws = &sep[sep.trim_end().len()..];
-        if let Some(nl) = tail_ws.find('\n') {
+        if let Some(nl) = tail_ws.find(['\r', '\n']) {
             tail_ws[nl..].clone_into(&mut model.tail);
         }
     }
