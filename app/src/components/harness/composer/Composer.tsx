@@ -54,7 +54,6 @@ import {
 } from "@/lib/harness";
 import { useProviderModels } from "@/hooks/agents/useProviderModels";
 import { useAttachments } from "@/hooks/agents/useAttachments";
-import { stripAttachmentRefs } from "@/lib/harness/attachments";
 import { AttachmentStrip } from "@/components/harness/attachments/AttachmentStrip";
 import { useDraftStore } from "@/stores/chat/draftStore";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
@@ -79,10 +78,10 @@ export const ANSWER_PLACEHOLDER = "What comes to your mind?";
  * `restore`. A waiting question or approval is a tray on top of the box in
  * its frame (`ComposerFrame`); an empty box's Enter and Escape answer an
  * approval (`useRequestTray`). A tutor's open question docks above them
- * (`AnswerPanel`): with an option picked, Send answers it with the box's words;
- * a written one is typed into the box's own answer editors. In a tutoring chat
- * the box also takes code and grows to half the pane (`useTutorBox`). A
- * running session can be paused from the bar above the box (`PauseBar`), and
+ * (`AnswerPanel`): with an option picked, Send answers it, with the box's words
+ * if any; a written one is typed into the box's own answer editors. In a
+ * tutoring chat the box also takes code and grows to half the pane
+ * (`useTutorBox`). A running session can be paused from the bar above the box (`PauseBar`), and
  * an empty Send then asks at once (`useTutorPause`).
  * Scope is chosen above the box, only while the thread is new; a new Chat
  * thread chooses it in `NewThreadDialog` and, while it has none,
@@ -375,8 +374,6 @@ export function Composer({
     draftKey,
     running,
     held: tray ? "approval" : question ? "question" : null,
-    // A picture or a file alone is not thinking.
-    thought: att.texts.length > 0 || !isBlankDraft(stripAttachmentRefs(text)),
     pasted: att.texts.length > 0,
     onSend: (message, extra) => onSend(message, undefined, { ...extra, ...lifting }),
   });
@@ -407,12 +404,14 @@ export function Composer({
   const typed = box.writing ? (tutor?.body ?? "") : isBlankDraft(text) ? "" : text;
   const ready = typed.trim().length > 0 || att.items.length > 0 || att.texts.length > 0;
   const asks = pause.sendsEmpty({ empty: !ready, picked: tutor?.pick != null });
+  /** The press is a whole answer, so an empty box still sends: a picked option. */
+  const answers = !!tutor?.answering && !tutor.needs;
   const mode = useSendMode({ threadId, running, text: typed, noFlip: box.lines });
   const controls = useRunControls({
     threadId,
     running,
     hasDraft: ready,
-    ready: canSend({ ready: ready || asks, unscoped, choose: onChooseScope != null }),
+    ready: canSend({ ready: ready || asks || answers, unscoped, choose: onChooseScope != null }),
     writing: att.writing,
     action: mode.shown,
     onStop,
@@ -433,7 +432,7 @@ export function Composer({
     const skills = ref.current?.pickedSkills() ?? [];
     const extra = await studio.prepare(skills);
     if (extra == null) return;
-    const message = await att.prepare(typed);
+    const message = await att.prepare(typed, { allowEmpty: answers });
     if (message == null) return;
 
     notePickedSkills(message, skills);

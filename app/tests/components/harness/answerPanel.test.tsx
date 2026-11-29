@@ -122,7 +122,7 @@ afterAll(() => {
 });
 
 /** The Chat page's two halves: the timeline, and the panel over the box. */
-function Page({ thought }: { thought: boolean }) {
+function Page() {
   const items = useHarnessStore((s) => itemsFor(THREAD, s.items));
   const running = useHarnessStore((s) => s.live[THREAD]?.running ?? false);
   flow = useTutorAnswer({
@@ -131,7 +131,7 @@ function Page({ thought }: { thought: boolean }) {
     draftKey: KEY,
     running,
     held: null,
-    thought,
+    pasted: false,
     onSend: (message) => {
       sent.push(message);
       return Promise.resolve(refuse);
@@ -163,14 +163,14 @@ const run = (id: number, answer: number): HarnessRun => ({
 
 const thread = (tutor_mode: TutorMode) => ({ id: THREAD, tutor_mode }) as HarnessThread;
 
-async function show(kind: string, { thought = true, mode = "learn" as TutorMode } = {}) {
+async function show(kind: string, { mode = "learn" as TutorMode } = {}) {
   useHarnessStore.setState({
     threads: [thread(mode)],
     items: { [THREAD]: [item(1, "user", 1, "Teach me limits"), item(2, "assistant", 1, `A lesson.\n\n${question("q1", kind)}`)] },
     runs: { [THREAD]: { 1: run(1, 2) } },
   });
   await act(async () => {
-    root.render(<Page thought={thought} />);
+    root.render(<Page />);
   });
 }
 
@@ -271,11 +271,22 @@ describe("the docked answer panel", () => {
     expect(options()).toHaveLength(3);
   });
 
-  test("an empty box holds the answer back, and the same pick again clears it", async () => {
-    await show("probe", { thought: false });
+  for (const kind of ["probe", "prediction", "check", "practice"]) {
+    test(`a ${kind} pick needs no thinking`, async () => {
+      await show(kind);
+      if (kind === "check") await click(button("Open")!);
+      await click(options()[0]);
+      expect(flow?.needs).toBeNull();
+      expect(dock().querySelector('[role="status"]')).toBeNull();
+      await act(async () => flow!.answer(""));
+      const sure = kind === "prediction" ? "" : "\nHow sure: 50";
+      expect(sent).toEqual([`Answer to q1: option 1, "Nothing follows"${sure}`]);
+    });
+  }
+
+  test("the same pick again clears it", async () => {
+    await show("probe");
     await click(options()[0]);
-    expect(flow?.needs).toBe("Write your thinking in the box");
-    expect(dock().textContent).toContain("Write your thinking in the box");
     await click(options()[0]);
     expect(flow?.answering).toBe(false);
   });
@@ -291,13 +302,13 @@ describe("the docked answer panel", () => {
   });
 
   test("the panel's words send alone", async () => {
-    await show("practice", { thought: false });
+    await show("practice");
     await click(button("Hint")!);
     expect(sent).toEqual(["Answer to q1: hint"]);
   });
 
   test("holds Hint and Show solution while a types card waits", async () => {
-    await show("practice", { thought: false });
+    await show("practice");
     await act(async () => {
       useHarnessStore.setState({
         items: {
@@ -357,5 +368,26 @@ describe("the docked answer panel", () => {
     expect(host.textContent).not.toContain("Answer to q1");
     expect(replyCards()).toHaveLength(1);
     expect(replyCards()[0].querySelector('[role="meter"]')?.getAttribute("aria-valuenow")).toBe("85");
+  });
+
+  test("an answer with no thinking is tags alone, and its card has no Your thinking", async () => {
+    await show("probe");
+    await act(async () => {
+      useHarnessStore.setState({
+        items: {
+          [THREAD]: [
+            ...useHarnessStore.getState().items[THREAD]!,
+            item(3, "user", 2, 'Answer to q1: option 2, "It is zero"\nHow sure: 85'),
+            // The tutor's copy is not shown over what the student sent.
+            item(4, "assistant", 2, "~~~tutor-result\nid: q1\nverdict: correct\npick: 2\n---\nInvented.\n~~~"),
+          ],
+        },
+        runs: { [THREAD]: { 1: run(1, 2), 2: run(2, 4) } },
+      });
+    });
+    const bubble = host.querySelector('[data-msg-id="3"]')!;
+    expect(bubble.textContent).toBe("Answer B85% sure");
+    expect(replyCards()[0].textContent).not.toContain("Your thinking");
+    expect(replyCards()[0].textContent).not.toContain("Invented.");
   });
 });

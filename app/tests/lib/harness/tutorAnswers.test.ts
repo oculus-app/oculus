@@ -79,6 +79,7 @@ describe("the answer message", () => {
   test("ArrowUp recalls the thinking alone", () => {
     expect(recallablePrompt(answerMessage(option()))).toBe("The two bounds are different.");
     expect(recallablePrompt("Answer to q3: hint")).toBe("");
+    expect(recallablePrompt(answerMessage(option({ thinking: "" })))).toBe("");
   });
 });
 
@@ -95,10 +96,10 @@ describe("the panel's rules", () => {
     expect(answerWords("prediction")).toEqual(["unknown"]);
   });
 
-  test("an answer needs its words", () => {
-    expect(answerNeeds({ thought: false })).toBe("Write your thinking in the box");
-    expect(answerNeeds({ thought: true })).toBeNull();
-    expect(answerNeeds({ thought: false, written: true })).toBe("Write your answer in the box");
+  test("only a written answer needs words", () => {
+    expect(answerNeeds({ written: false, words: false })).toBeNull();
+    expect(answerNeeds({ written: true, words: false })).toBe("Write your answer in the box");
+    expect(answerNeeds({ written: true, words: true })).toBeNull();
   });
 
   test("a request, a run, a waiting message and a send each lock it", () => {

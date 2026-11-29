@@ -65,9 +65,9 @@ export interface Attachments {
   takeBack: (message: string) => string;
   /** The message to send: chips' paths already stand in the text, pasted
    *  cards are added as blocks and a shelf picture with no chip on the
-   *  trailing line. Null (and the draft kept) when there is nothing, or a file
-   *  is still being written. */
-  prepare: (text: string) => string | null;
+   *  trailing line. Null (and the draft kept) when there is nothing, unless
+   *  `allowEmpty`, or a file is still being written. */
+  prepare: (text: string, opts?: { allowEmpty?: boolean }) => string | null;
   /** Takes the shelf and pasted cards out for the stash; null while a file is
    *  being written. */
   setAside: () => { pastes: string[]; pictures: string[] } | null;
@@ -200,11 +200,11 @@ export function useAttachments(
 
   const dropping = useFileDrop(ref, attachPaths);
 
-  function prepare(typed: string): string | null {
+  function prepare(typed: string, { allowEmpty = false } = {}): string | null {
     if (writes > 0) return null;
     const words = withPastedText(typed, currentTexts().map((p) => p.text));
     const message = withShelf(words, shelfOf(draftKey));
-    if (!message) return null;
+    if (!message && !allowEmpty) return null;
     setPastes(draftKey, []);
     setShelf(draftKey, []);
     setError(null);

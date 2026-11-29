@@ -3688,9 +3688,9 @@ reply's source.
 While a question is open, the Chat page docks it on the composer
 (`AnswerPanel`, flow `useTutorAnswer`): the question, its options, a How sure
 slider and, by kind, "I don't know" (probe, prediction, check) or Hint and Show
-solution (practice). The student picks an option, writes their thinking in the
-message box and sends. A written question has no options; the answer itself is
-typed in the box. The lecture dock has no panel.
+solution (practice). The student picks an option and sends, with their thinking
+in the message box if they like. A written question has no options; the answer
+itself is typed in the box. The lecture dock has no panel.
 
 **An answer is an ordinary message**, stored as shown and built and read by
 `app/src/lib/harness/tutorAnswers.ts`:
@@ -3706,12 +3706,13 @@ the `How sure` line is the answer (`writtenBody`). A multi-part one puts each
 part under a `Part (a):` line, a blank part leaving the line alone, and code
 is a backtick fence.
 
-The option's text is flattened to one line, a prediction has no `How sure`
-line, and the panel's words send `Answer to q3: I don't know`,
-`Answer to q3: hint` or `Answer to q3: show the solution` alone, leaving the box
-as it is. A message in this shape typed by hand counts too. The thread draws one
-as tags over the thinking or the written answer; Copy and Edit keep the whole
-message, and ArrowUp recalls a thinking alone, never a written answer.
+A pick sent with no thinking ends before that line. The option's text is
+flattened to one line, a prediction has no `How sure` line, and the panel's
+words send `Answer to q3: I don't know`, `Answer to q3: hint` or
+`Answer to q3: show the solution` alone, leaving the box as it is. A message in
+this shape typed by hand counts too. The thread draws one as tags over the thinking or the written answer, or as tags alone where a pick
+has no thinking; Copy and Edit keep the whole message, and ArrowUp recalls a
+thinking alone, never a written answer.
 
 - **With an option picked in the open panel, Send is an answer**; otherwise it
   is an ordinary message, so the student can ask about the question. Picking
@@ -3722,10 +3723,11 @@ message, and ArrowUp recalls a thinking alone, never a written answer.
   only a whole answer. Typing in the plain box while the panel is locked, or
   before the switch was ever set, sets Ask, so words on screen are never hidden
   by it.
-- **An answer is sent whole or not at all.** It needs words or a pasted card: a
-  pick's in the box, a written answer's in at least one of its boxes, blank
-  parts going blank (`answerNeeds` says which is missing). A picture or file
-  alone is neither.
+- **A pick is an answer by itself**, so Send and Enter work on an empty box.
+  Whatever the box holds goes with it as the thinking, pictures and files too.
+- **A written answer needs words or a pasted card** in at least one of its
+  boxes, blank parts going blank; a picture or file alone is neither. Until
+  then nothing is sent, and the panel says so (`answerNeeds`).
 - **How sure rests on 50** (`DEFAULT_SURE`), which an answer sends where the
   slider was left alone; a prediction is not asked.
 - **A check arrives closed**, behind Open; every other kind arrives open. A

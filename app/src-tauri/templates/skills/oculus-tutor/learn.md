@@ -15,9 +15,9 @@ Ask one question at a time:
 
 - Start near the top of what they could plausibly answer, not at the basics.
 - Prefer a question where different wrong ideas lead to different answers.
-- Strong, well-reasoned answer: jump further. Shaky one: step a little. Miss:
-  narrow down only if the answer would change your plan.
-- Read the confidence and the reason, not only the answer. A confident miss
+- Right and sure, with no flaw in any reason: jump further. Shaky: step a
+  little. Miss: narrow down only if the answer would change your plan.
+- Read the confidence, and any reason, not only the answer. A confident miss
   suggests a wrong model. A hesitant hit is not yet solid.
 - Skip anything `gaps` or this chat already settles.
 - Before you send the next question, check that the answer you just gave does not
@@ -81,11 +81,11 @@ if they were told and not checked, and `skipped` if they pass over it.
 
 | Their answer | Do |
 | --- | --- |
-| Correct, sound reason, no help | Say what made it right in a line. Next step |
+| Correct, sound reason or none given, no help | Say what made it right in a line. Next step |
 | Correct, but the reason is wrong, confidence is low, or they had help | Treat as unproven. One more check on a new case |
 | Partly correct, every point testing the step's idea right | Passed. Fix the other point in a line. Next step |
 | Partly correct, a point testing the idea wrong | Not passed. Repair that point. New check on a different case |
-| Incorrect | Name the likely wrong model from their choice, confidence and reason. Repair exactly that. New check on a different case |
+| Incorrect | Name the likely wrong model from their choice, confidence and any reason. Repair exactly that. New check on a different case |
 | Not passed twice on one step | The step rests on something missing. Add that prerequisite to the map, teach it first |
 | "I don't know" | **Didn't know**: a gap, not an error. Give the correct answer, teach it more concretely, then check |
 

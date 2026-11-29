@@ -289,6 +289,65 @@ describe("the box under a written question", () => {
   });
 });
 
+describe("the box under a picked option", () => {
+  const choice = question("choice", "").replace("What is the limit?", "What is the limit?\n\n- One\n- Two");
+  const alone = 'Answer to q1: option 2, "Two"\nHow sure: 50';
+
+  test("Send answers with an empty box, once", async () => {
+    await show(choice);
+    expect(button("Send message")!.hasAttribute("disabled")).toBe(true);
+    await pick({ pick: 2 });
+    expect(button("Send answer")!.hasAttribute("disabled")).toBe(false);
+    await click(button("Send answer")!);
+    await press(mentionBox()!, "Enter");
+    expect(sent).toEqual([alone]);
+  });
+
+  test("Return answers with an empty box", async () => {
+    await show(choice);
+    await pick({ pick: 2 });
+    await press(mentionBox()!, "Enter");
+    expect(sent).toEqual([alone]);
+  });
+
+  test("a box of blank lines adds nothing", async () => {
+    await act(async () => useDraftStore.getState().setDraft(KEY, " \n "));
+    await show(choice);
+    await pick({ pick: 2 });
+    await press(mentionBox()!, "Enter");
+    expect(sent).toEqual([alone]);
+  });
+
+  test("an empty code box answers with ⌘↩", async () => {
+    await act(async () => useDraftStore.getState().setDraft(KEY, writeCode("r", "")));
+    await show(choice);
+    await pick({ pick: 2 });
+    await press(fields()[0], "Enter", MOD);
+    expect(sent).toEqual([alone]);
+  });
+
+  test("words in the box still go as the thinking", async () => {
+    await act(async () => useDraftStore.getState().setDraft(KEY, "The bounds differ."));
+    await show(choice);
+    await pick({ pick: 2 });
+    await press(mentionBox()!, "Enter");
+    expect(sent).toEqual([`${alone}\nThe bounds differ.`]);
+  });
+
+  test("with nothing picked, an empty box sends nothing", async () => {
+    await show(choice);
+    await press(mentionBox()!, "Enter");
+    expect(sent).toEqual([]);
+  });
+
+  test("a closed panel keeps its pick and sends nothing", async () => {
+    await show(choice);
+    await pick({ pick: 2, open: false });
+    await press(mentionBox()!, "Enter");
+    expect(sent).toEqual([]);
+  });
+});
+
 describe("the box elsewhere in a tutoring chat", () => {
   test("a code draft is a code box that sends with ⌘↩", async () => {
     await act(async () => useDraftStore.getState().setDraft(KEY, writeCode("r", "x <- 1")));

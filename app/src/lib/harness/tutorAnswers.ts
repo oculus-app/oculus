@@ -21,7 +21,8 @@ export interface AnswerMessage {
   id: string;
   said: AnswerSaid;
   sure: number | null;
-  /** The box's words: the thinking on a pick, a written answer itself. */
+  /** The box's words: the thinking on a pick, empty where they gave none, or
+   *  a written answer itself. */
   thinking: string;
 }
 
@@ -199,10 +200,10 @@ export function answerLock(i: {
   return i.sending ? "Sending…" : null;
 }
 
-/** What a picked option, or a written answer, still needs before it can be
- *  sent, or null. */
-export function answerNeeds(i: { thought: boolean; written?: boolean }): string | null {
-  return i.thought ? null : i.written ? "Write your answer in the box" : "Write your thinking in the box";
+/** What an answer still needs before it can be sent, or null. A picked option
+ *  is an answer by itself; a written one needs its words. */
+export function answerNeeds(i: { written: boolean; words: boolean }): string | null {
+  return i.written && !i.words ? "Write your answer in the box" : null;
 }
 
 /** Whether the panel takes this question. A question asked while the chat was

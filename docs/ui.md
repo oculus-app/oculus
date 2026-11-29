@@ -236,7 +236,8 @@ rounded card in the reply: the kind's name, the verdict's chip and, at the
 right, a written answer's marks; the question as compact markdown; the options
 as inert lettered rows (`OptionContent`, shared with the answer panel), or a
 chip for each part's marks; then How sure, "Your thinking" ("Your answer" on a
-written question) and Why, the last two closed until pressed. Typed code is a
+written question, and absent where the result holds no words) and Why, the
+last two closed until pressed. Typed code is a
 hairline-bordered `font-mono` block (`TypedCode`). What the blocks mean is in
 [harness.md](./harness.md#tutor-questions-are-cards).
 
@@ -262,7 +263,8 @@ with a brand border and tint; How sure as a `Slider` in steps of 5, resting on
 50 and coloured by its number as a graded card's bar is (`sure.ts`); then "I
 don't know" (dashed) or Hint and Show solution as `xs` outline buttons, and on
 the right one muted line saying why nothing can be sent. An answer message in the thread is its bubble under small
-bordered tags (`AnswerTags`): "Answer B" or "Answer", "70% sure". A written
+bordered tags (`AnswerTags`): "Answer B" or "Answer", "70% sure"; a pick with
+no thinking is the tags alone. A written
 question's panel has no option rows, and an Answer / Ask `PillTabs` beside the
 kind's name.
 

@@ -258,7 +258,8 @@ describe("the pause bar", () => {
       useDraftStore.getState().setTutorPick(KEY, { id: "q1", question: "2:1", pick: 1, sure: null, open: true });
     });
     expect(button("Pause to ask")).toBeUndefined();
-    expect(disabled("Send answer")).toBe(true);
+    await click(button("Send answer")!);
+    expect(sent.map(([message]) => message)).toEqual(['Answer to q1: option 1, "1"\nHow sure: 50']);
   });
 
   test("lifts a pause an ended session left, with the next message", async () => {

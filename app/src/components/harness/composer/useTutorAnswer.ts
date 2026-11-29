@@ -58,7 +58,7 @@ export interface TutorAnswerFlow {
   setTab: (tab: AnswerTab) => void;
   setDraft: (part: number, draft: string) => void;
   /** Sends the answer with `thinking`, the message as prepared: beside the
-   *  picked option, or as the written answer itself. */
+   *  picked option, where it may be empty, or as the written answer itself. */
   answer: (thinking: string, extra?: SendOptions) => void;
   /** Sends one of the panel's own words, leaving the box as it is. */
   say: (word: AnswerWord) => void;
@@ -76,7 +76,6 @@ export function useTutorAnswer({
   draftKey,
   running,
   held,
-  thought,
   pasted,
   onSend,
 }: {
@@ -86,8 +85,6 @@ export function useTutorAnswer({
   running: boolean;
   /** A request's tray is up. */
   held: "approval" | "question" | null;
-  /** The plain box holds thinking: words or a pasted card. */
-  thought: boolean;
   /** The composer holds a pasted card. */
   pasted: boolean;
   /** The composer's send; a returned string is why it was refused. */
@@ -116,9 +113,7 @@ export function useTutorAnswer({
   const drafts = current.written ?? NO_DRAFTS;
   const body = written ? writtenBody(question.parts, drafts) : "";
   const answering = open && !locked && (written ? tab !== "ask" : pick != null);
-  const needs = answering
-    ? answerNeeds({ thought: written ? !!body || pasted : thought, written })
-    : null;
+  const needs = answering ? answerNeeds({ written, words: !!body || pasted }) : null;
 
   const save = (change: Partial<TutorPick>) => {
     // Read afresh: two edits can land in one tick.
