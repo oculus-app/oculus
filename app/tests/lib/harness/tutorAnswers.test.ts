@@ -95,16 +95,10 @@ describe("the panel's rules", () => {
     expect(answerWords("prediction")).toEqual(["unknown"]);
   });
 
-  test("an answer needs How sure, then thinking", () => {
-    expect(answerNeeds({ kind: "check", sure: null, thought: false })).toBe("Set how sure you are");
-    expect(answerNeeds({ kind: "check", sure: 0, thought: false })).toBe("Write your thinking in the box");
-    expect(answerNeeds({ kind: "check", sure: 0, thought: true })).toBeNull();
-    expect(answerNeeds({ kind: "prediction", sure: null, thought: true })).toBeNull();
-    // A written question's boxes take any words, so the way out is named too.
-    expect(answerNeeds({ kind: "check", sure: null, thought: true, written: true })).toBe(
-      "Set how sure you are, or use Ask to send a message",
-    );
-    expect(answerNeeds({ kind: "check", sure: 0, thought: false, written: true })).toBe("Write your answer in the box");
+  test("an answer needs its words", () => {
+    expect(answerNeeds({ thought: false })).toBe("Write your thinking in the box");
+    expect(answerNeeds({ thought: true })).toBeNull();
+    expect(answerNeeds({ thought: false, written: true })).toBe("Write your answer in the box");
   });
 
   test("a request, a run, a waiting message and a send each lock it", () => {

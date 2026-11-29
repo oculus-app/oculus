@@ -43,6 +43,9 @@ interface Store {
   chats: Record<string, SideState>;
   /** Each thread's open windows. Only pinned ones outlast the app. */
   windows: Record<number, SideWin[]>;
+  /** Where each question's window last was, which it reopens at. Outlasts
+   *  the app, closed windows' included. */
+  places: Places;
   /** Read a thread's saved chats. */
   load: (threadId: number) => Promise<void>;
   /** Open a question's window at `box`, in place of any unpinned one. */
@@ -58,6 +61,10 @@ interface Store {
 }
 
 const KEY = "oculus.chatSideWindows";
+const PLACES_KEY = "oculus.chatSidePlaces";
+
+/** By thread, then by a question's `since`: where its window last was. */
+type Places = Record<number, Record<string, Box>>;
 
 const isBox = (b: unknown): b is Box =>
   !!b && typeof b === "object" && ["x", "y", "w", "h"].every((k) => Number.isFinite((b as Record<string, unknown>)[k]));
@@ -97,6 +104,30 @@ function save(windows: Record<number, SideWin[]>): void {
   }
 }
 
+/** The saved places: any that cannot be read is dropped. */
+function savedPlaces(): Places {
+  try {
+    const stored = JSON.parse(localStorage.getItem(PLACES_KEY) ?? "{}") as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(stored ?? {}).flatMap(([thread, places]) => {
+        if (!places || typeof places !== "object") return [];
+        const kept = Object.entries(places).filter((e): e is [string, Box] => isBox(e[1]));
+        return kept.length ? [[thread, Object.fromEntries(kept)]] : [];
+      }),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function savePlaces(places: Places): void {
+  try {
+    localStorage.setItem(PLACES_KEY, JSON.stringify(places));
+  } catch {
+    // Storage full or off: places are kept until the app closes.
+  }
+}
+
 const top = (list: SideWin[]) => list.reduce((n, w) => Math.max(n, w.z), 0);
 
 export function createSideStore(deps: SideDeps) {
@@ -115,8 +146,13 @@ export function createSideStore(deps: SideDeps) {
         return { chats: { ...s.chats, [key]: { ...chat, ...change(chat) } } };
       });
     const arrange = (threadId: number, change: (list: SideWin[]) => SideWin[]) => {
-      set((s) => ({ windows: { ...s.windows, [threadId]: change(s.windows[threadId] ?? []) } }));
+      set((s) => {
+        const list = change(s.windows[threadId] ?? []);
+        const here = { ...s.places[threadId], ...Object.fromEntries(list.map((w) => [w.since, w.box])) };
+        return { windows: { ...s.windows, [threadId]: list }, places: { ...s.places, [threadId]: here } };
+      });
       save(get().windows);
+      savePlaces(get().places);
     };
     const edit = (threadId: number, since: string, change: (w: SideWin) => SideWin) =>
       arrange(threadId, (list) => list.map((w) => (w.since === since ? change(w) : w)));
@@ -137,6 +173,7 @@ export function createSideStore(deps: SideDeps) {
     return {
       chats: {},
       windows: saved(),
+      places: savedPlaces(),
       load: async (threadId) => {
         const before = new Map(turns);
         const rows = await read(threadId);

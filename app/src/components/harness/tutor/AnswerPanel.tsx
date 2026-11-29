@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { activePane } from "@/stores/shell/tabStore";
 import { OptionContent } from "./OptionContent";
 import { QUESTION_KIND } from "./kinds";
+import { sureSlider } from "./sure";
 
 const TABS = [
   { value: "answer", label: "Answer" },
@@ -24,9 +25,6 @@ const WORD: Record<AnswerWord, string> = {
   hint: "Hint",
   solution: "Show solution",
 };
-
-/** Where the slider's thumb rests before the student has set it. */
-const UNSET = 50;
 
 /**
  * The tutor's open question, docked on the Chat page's composer: its options
@@ -103,7 +101,7 @@ export function AnswerPanelView({
   question: TutorQuestion;
   open: boolean;
   pick: number | null;
-  sure: number | null;
+  sure: number;
   locked: string | null;
   /** A types card waits (`useTypesWaiting`). */
   noHelp?: boolean;
@@ -216,14 +214,14 @@ function Scroll({ question, children }: { question: TutorQuestion; children: Rea
   );
 }
 
-/** How sure they are, 0–100. Unset until pressed or moved. */
+/** How sure they are, 0–100, coloured by the number (`sure.ts`). */
 function HowSure({
   value,
   locked,
   onChange,
   hidden,
 }: {
-  value: number | null;
+  value: number;
   locked: boolean;
   onChange: (v: number) => void;
   /** Kept in the layout, so the Ask tab does not move what is below. */
@@ -234,21 +232,15 @@ function HowSure({
       <span className="shrink-0">How sure</span>
       <Slider
         aria-label="How sure"
-        value={[value ?? UNSET]}
+        value={[value]}
         min={0}
         max={100}
         step={5}
         disabled={locked}
         onValueChange={([next]) => onChange(next)}
-        // A press where the thumb already rests changes no value, so it sets one.
-        onPointerDown={() => value == null && !locked && onChange(UNSET)}
-        className={cn(
-          "min-w-0 flex-1",
-          value == null &&
-            "[&_[data-slot=slider-range]]:bg-transparent [&_[data-slot=slider-thumb]]:border-muted-foreground [&_[data-slot=slider-thumb]]:opacity-50",
-        )}
+        className={cn("min-w-0 flex-1", sureSlider(value))}
       />
-      <span className="w-12 shrink-0 text-right tabular-nums">{value == null ? "Not set" : `${value}%`}</span>
+      <span className="w-12 shrink-0 text-right tabular-nums">{value}%</span>
     </div>
   );
 }

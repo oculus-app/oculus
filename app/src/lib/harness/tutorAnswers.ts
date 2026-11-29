@@ -167,6 +167,9 @@ export function pickFor(stored: TutorPick | undefined, question: { id: string; s
  *  first; every other question arrives open. */
 export const arrivesOpen = (kind: QuestionKind) => kind !== "check";
 
+/** How sure an answer says they are where they leave the slider alone. */
+export const DEFAULT_SURE = 50;
+
 /** A prediction is not graded, so it is never asked how sure. */
 export const asksSure = (kind: QuestionKind) => kind !== "prediction";
 
@@ -197,12 +200,8 @@ export function answerLock(i: {
 }
 
 /** What a picked option, or a written answer, still needs before it can be
- *  sent, or null. A written question's boxes take whatever is typed, so its
- *  missing How sure also names the way out: Ask sends the words as a message. */
-export function answerNeeds(i: { kind: QuestionKind; sure: number | null; thought: boolean; written?: boolean }): string | null {
-  if (asksSure(i.kind) && i.sure == null) {
-    return i.written ? "Set how sure you are, or use Ask to send a message" : "Set how sure you are";
-  }
+ *  sent, or null. */
+export function answerNeeds(i: { thought: boolean; written?: boolean }): string | null {
   return i.thought ? null : i.written ? "Write your answer in the box" : "Write your thinking in the box";
 }
 

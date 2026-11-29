@@ -8,7 +8,6 @@ import {
   parseWithdraw,
   questionLabel,
   questionName,
-  separate,
   sideContext,
   withdrawMessage,
   withdrawText,
@@ -240,71 +239,5 @@ describe("where a window sits", () => {
     expect(dragBox(box, "se", 40, 20, pane)).toEqual({ x: 100, y: 100, w: 400, h: 320 });
     expect(dragBox(box, "nw", 900, 900, pane)).toEqual({ x: 460 - MIN_BOX.w, y: 400 - MIN_BOX.h, ...MIN_BOX });
     expect(dragBox(box, "w", -900, 0, pane)).toEqual({ x: 8, y: 100, w: 452, h: 300 });
-  });
-});
-
-describe("separate", () => {
-  const pane = { width: 1000, height: 700, header: 48, dock: 120 };
-  const overlap = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
-  test("moves a window that a shrunk pane laid over another beside it", () => {
-    const a = { x: 100, y: 200, w: 360, h: 300 };
-    const b = { x: 300, y: 220, w: 360, h: 300 };
-    const [first, second] = separate([a, b], pane);
-    expect(first).toEqual(a);
-    expect(overlap(first, second)).toBe(false);
-    expect(second.x).toBeGreaterThanOrEqual(first.x + first.w);
-  });
-
-  test("goes to the left where the right has no room, and stays inside the pane", () => {
-    const a = { x: 600, y: 200, w: 360, h: 300 };
-    const b = { x: 640, y: 200, w: 340, h: 300 };
-    const out = separate([a, b], { ...pane, width: 1000 });
-    for (const box of out) {
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.w).toBeLessThanOrEqual(1000);
-    }
-    expect(overlap(out[0], out[1])).toBe(false);
-  });
-
-  test("leaves windows that already clear each other where they are", () => {
-    const a = { x: 20, y: 100, w: 300, h: 300 };
-    const b = { x: 400, y: 100, w: 300, h: 300 };
-    expect(separate([a, b], pane)).toEqual([a, b]);
-  });
-
-  test("three windows end up clear of each other", () => {
-    const boxes = [100, 200, 300].map((x) => ({ x, y: 200, w: 300, h: 300 }));
-    const out = separate(boxes, pane);
-    for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) expect(overlap(out[i], out[j])).toBe(false);
-  });
-
-  test("narrows windows to share a pane too narrow for both at full width", () => {
-    const a = { x: 107, y: 150, w: 360, h: 300 };
-    const b = { x: 136, y: 150, w: 360, h: 300 };
-    const out = separate([a, b], { ...pane, width: 732 });
-    expect(overlap(out[0], out[1])).toBe(false);
-    for (const box of out) {
-      expect(box.w).toBeGreaterThanOrEqual(MIN_BOX.w);
-      expect(box.x).toBeGreaterThanOrEqual(8);
-      expect(box.x + box.w).toBeLessThanOrEqual(732 - 8);
-    }
-  });
-
-  test("does not change its input, so a pane that grows again gets the saved boxes back", () => {
-    const a = { x: 181, y: 150, w: 360, h: 300 };
-    const b = { x: 550, y: 150, w: 360, h: 300 };
-    separate([a, b], { ...pane, width: 732 });
-    expect(separate([a, b], { ...pane, width: 1000 })).toEqual([a, b]);
-  });
-
-  test("the window in front keeps its place whichever side it sits", () => {
-    const left = { x: 100, y: 150, w: 360, h: 300 };
-    const right = { x: 300, y: 150, w: 360, h: 300 };
-    // Equal rank: the left one holds. Higher rank on the right one: it holds, the left one moves.
-    expect(separate([left, right], pane)[0]).toEqual(left);
-    const out = separate([left, right], pane, [0, 1]);
-    expect(out[1]).toEqual(right);
-    expect(overlap(out[0], out[1])).toBe(false);
   });
 });

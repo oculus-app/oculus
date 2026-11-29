@@ -3718,25 +3718,28 @@ message, and ArrowUp recalls a thinking alone, never a written answer.
   the option again clears it.
 - **A written question has an Answer / Ask switch** instead, Answer unless
   changed. In Answer, Send is the answer; in Ask the box is the plain one and
-  Send an ordinary message. Each keeps its own draft. While How sure is unset,
-  the panel's line says what the part boxes' Send waits for and the way out:
-  "Set how sure you are, or use Ask to send a message" (`answerNeeds`). Nothing
-  moves the words to Ask for the student, and Enter in a part box still sends
+  Send an ordinary message. Each keeps its own draft. Enter in a part box sends
   only a whole answer. Typing in the plain box while the panel is locked, or
   before the switch was ever set, sets Ask, so words on screen are never hidden
   by it.
-- **An answer is sent whole or not at all.** It needs How sure set (it has no
-  default; a prediction is not asked) and words or a pasted card: a pick's in
-  the box, a written answer's in at least one of its boxes, blank parts going
-  blank. A picture or file alone is neither.
+- **An answer is sent whole or not at all.** It needs words or a pasted card: a
+  pick's in the box, a written answer's in at least one of its boxes, blank
+  parts going blank (`answerNeeds` says which is missing). A picture or file
+  alone is neither.
+- **How sure rests on 50** (`DEFAULT_SURE`), which an answer sends where the
+  slider was left alone; a prediction is not asked.
 - **A check arrives closed**, behind Open; every other kind arrives open. A
   closed panel answers nothing.
 - **Hint and Show solution are off while a
   [types card](#a-chat-chooses-its-question-types) waits**, and the panel says
   to answer it.
-- **The panel is read-only** while the agent works, an approval or an agent's
-  question waits (their tray sits below it), any message waits in the queue,
-  and between a press and its row, so one question is not answered twice.
+- **An answered question leaves the panel at once**, and the next one arrives
+  when the reply asking it has ended, ready to answer (`waitsOnReply`): a pick,
+  a written answer, "I don't know" and Show solution all count, so one question
+  is not answered twice. A run that stops or fails brings the question back.
+- **The panel is read-only** while the agent works on anything else, such as a
+  hint or a message about the question, while an approval or an agent's question
+  waits (their tray sits below it), and while any message waits in the queue.
 - **A written question's Ask tab keeps the Answer tab's height**: the How sure
   row stays, hidden and inert, and the box below takes at least the height the
   part boxes last had (`hold`, `useTutorBox`), so nothing under the pointer
@@ -3973,20 +3976,18 @@ window.
 
 | Action | Does |
 | --- | --- |
-| Open | The default place: the bottom right of the chat column, above the message box and clear of floating Thread info, 360 × 400; in a pane under 720px, 300 × 320. No window goes over the chat header or the session's row under it |
-| A second ? | Replaces an unpinned window. A pinned one stays, and the new one opens to its left, narrower where the room is under 360 (to no less than 260), or a step up and left where there is less |
+| Open | Where this question's window was last left (`oculus.chatSidePlaces`, kept after it closes and across relaunches). The first time, the default place: the bottom right of the chat column, above the message box and clear of floating Thread info, 360 × 400; in a pane under 720px, 300 × 320. No window goes over the chat header or the session's row under it |
+| A second ? | Replaces an unpinned window. A pinned one stays; a new one opening for the first time goes to its left, narrower where the room is under 360 (to no less than 260), or a step up and left where there is less |
 | Drag the header, or an edge or corner | Moves or resizes it, to no less than 260 × 220, and never up over the chat header (End session sits there) or down over the message box |
 | **Pin** | Keeps it open beside another. A pinned window is still there after a relaunch, where it was left (`oculus.chatSideWindows`) |
-| Close, or Esc inside it | Closes it. The chat stays, and the next ? opens at the default place and size |
+| Press anywhere in it | Brings it to the front |
+| Close, or Esc inside it | Closes it. The chat stays, and its ? reopens it where it was |
 
-A window keeps clear of the message box as the pane changes size: page zoom up
-shrinks the pane in layout pixels, and a window saved lower is moved up. Windows
-never overlap: each is drawn at its saved box held in the pane and moved clear
-of the others (`separate`). The window in front, the one last touched, keeps its
-place; another goes beside it, narrowed to the room there (to no less than 260),
-or the row is packed, else a step up and left.
-That is worked out at every size and never saved, so when the pane grows again
-the windows are back where the student left them; a drag is saved at its end.
+Windows may overlap, in whatever order the student leaves them. Each is drawn
+at its saved box held inside the pane, so page zoom up, which shrinks the pane
+in layout pixels, moves one saved lower up off the message box. That is not
+saved: when the pane grows again the window is back where the student left it.
+A drag is saved at its end.
 
 The cards carry no numbers, so the app names a question to the student by its
 words (`questionLabel`, a stem cut at a word), never by its id: the header says

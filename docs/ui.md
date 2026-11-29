@@ -258,11 +258,10 @@ The open question docks on the Chat page's composer instead (`AnswerPanel`),
 in the composer frame's tray above any request tray: the kind's name and an
 `xs` Open or Hide; the question and its options in a box capped at
 `min(36vh, 22rem)` that scrolls and fades; options as buttons, the picked one
-with a brand border and tint; How sure as a `Slider` in steps of 5, faded and
-reading "Not set" until touched; then "I don't know" (dashed) or Hint and Show
-solution as `xs` outline buttons, and on the right one muted line saying why
-nothing can be sent (on a written question's Answer tab without How sure, it
-also names Ask as the way to send words as a message). An answer message in the thread is its bubble under small
+with a brand border and tint; How sure as a `Slider` in steps of 5, resting on
+50 and coloured by its number as a graded card's bar is (`sure.ts`); then "I
+don't know" (dashed) or Hint and Show solution as `xs` outline buttons, and on
+the right one muted line saying why nothing can be sent. An answer message in the thread is its bubble under small
 bordered tags (`AnswerTags`): "Answer B" or "Answer", "70% sure". A written
 question's panel has no option rows, and an Answer / Ask `PillTabs` beside the
 kind's name.

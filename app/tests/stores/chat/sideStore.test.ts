@@ -162,6 +162,25 @@ describe("the windows", () => {
     expect(first.z).toBeGreaterThan(second.z);
   });
 
+  test("a closed or replaced window is remembered where it was left, across relaunches", () => {
+    const { store } = rig();
+    open(store, "2:0");
+    store.getState().place(1, "2:0", { ...box, x: 99, w: 300 });
+    store.getState().close(1, "2:0");
+    open(store, "4:0");
+    open(store, "6:0");
+    const places = rig().store.getState().places[1];
+    expect(places["2:0"]).toEqual({ ...box, x: 99, w: 300 });
+    expect(places["4:0"]).toEqual(box);
+  });
+
+  test("saved places that cannot be read are dropped", () => {
+    storage.set("oculus.chatSidePlaces", JSON.stringify({ 1: { "2:0": { x: 1 }, "4:0": box }, 2: "no" }));
+    expect(rig().store.getState().places).toEqual({ 1: { "4:0": box } });
+    storage.set("oculus.chatSidePlaces", "{");
+    expect(rig().store.getState().places).toEqual({});
+  });
+
   test("saved windows that cannot be read are dropped", () => {
     storage.set("oculus.chatSideWindows", JSON.stringify({ 1: [{ since: "2:0" }, null], 2: "no" }));
     expect(rig().store.getState().windows).toEqual({});

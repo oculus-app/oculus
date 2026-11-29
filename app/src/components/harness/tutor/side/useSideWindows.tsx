@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { useProviderModels } from "@/hooks/agents/useProviderModels";
 import { providerLabel, type HarnessThread } from "@/lib/harness";
 import type { SideQuestion, TutorFold } from "@/lib/harness/tutorCards";
-import { clampBox, defaultBox, separate, type Pane } from "@/lib/harness/tutorSide";
+import { clampBox, defaultBox, type Pane } from "@/lib/harness/tutorSide";
 import { useSideStore, type SideWin } from "@/stores/chat/sideStore";
 import type { TutorSides } from "../context";
 import { SideWindow, type SideSurface } from "./SideWindow";
@@ -90,7 +90,8 @@ export function useSideWindows({
         const pinned = latest.current.windows
           .filter((w) => w.pinned && !w.closing && latest.current.fold.sides.has(w.since))
           .map((w) => clampBox(w.box, pane));
-        store.open(id, { since: of.since, question: of.question.id }, defaultBox(pane, pinned));
+        const place = store.places[id]?.[of.since] ?? defaultBox(pane, pinned);
+        store.open(id, { since: of.since, question: of.question.id }, place);
         void store.load(id);
         // Typing starts at once; a window that returns on its own takes no focus.
         requestAnimationFrame(() =>
@@ -166,21 +167,11 @@ function SideLayer({
   const pane: Pane | null = size?.width ? { ...size, header: headerOf(session), aside: 0 } : null;
   // A pane not yet measured (a hidden tab) draws none.
   if (!pane) return null;
-  // Where each window is drawn: its saved box, held in the pane and clear of
-  // the others. Derived at every size, never saved, so a window the pane
-  // pushed aside is back where it was when the pane is.
-  const shown = windows.filter((w) => !w.closing && fold.sides.has(w.since));
-  const drawn = separate(shown.map((w) => w.box), pane, shown.map((w) => w.z));
   return (
     <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
       {windows.map((w) => {
         const of = fold.sides.get(w.since);
-        const at = shown.indexOf(w);
-        return (
-          of && (
-            <SideWindow key={`${thread.id}:${w.since}`} surface={surface} win={w} of={of} pane={pane} home={at < 0 ? clampBox(w.box, pane) : drawn[at]} />
-          )
-        );
+        return of && <SideWindow key={`${thread.id}:${w.since}`} surface={surface} win={w} of={of} pane={pane} />;
       })}
     </div>
   );

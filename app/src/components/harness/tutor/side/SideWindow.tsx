@@ -4,6 +4,7 @@ import { InlineMd } from "@/components/markdown/MdComponents";
 import { capturePress, useFrameDrag } from "@/hooks/gestures/useFrameDrag";
 import type { SideQuestion, TutorQuestion } from "@/lib/harness/tutorCards";
 import {
+  clampBox,
   dragBox,
   HANDLES,
   NARROW_PANE,
@@ -57,14 +58,11 @@ export function SideWindow({
   win,
   of,
   pane,
-  home,
 }: {
   surface: SideSurface;
   win: SideWin;
   of: SideQuestion;
   pane: Pane;
-  /** Where it is drawn: its saved box, held in the pane and clear of the other windows. */
-  home: Box;
 }) {
   const { threadId, open } = surface;
   const chat = sideChat(threadId, of);
@@ -75,7 +73,8 @@ export function SideWindow({
   // The box while a drag is on; saved once, at its end.
   const [moving, setMoving] = useState<Box | null>(null);
   const drag = useRef<{ by: Handle | "move"; x: number; y: number; from: Box; to: Box } | null>(null);
-  const box = moving ?? home;
+  // Where the student left it, held inside the pane; over another is fine.
+  const box = moving ?? clampBox(win.box, pane);
   const grab = (by: Handle | "move") => (e: ReactPointerEvent) => {
     if (capturePress(e)) drag.current = { by, x: e.clientX, y: e.clientY, from: box, to: box };
   };

@@ -216,14 +216,12 @@ const pick = (change: object) =>
   });
 
 describe("the box under a written question", () => {
-  test("holds one answer box, and Send waits for How sure and words", async () => {
+  test("holds one answer box, and Send waits for words", async () => {
     await show(question("short"));
     expect(fields().map((f) => f.getAttribute("aria-label"))).toEqual(["Your answer"]);
     expect(mentionBox()).toBeNull();
     expect(fields()[0].getAttribute("placeholder")).toBe("What comes to your mind?");
     expect(button("Send answer")!.hasAttribute("disabled")).toBe(true);
-    expect(box().textContent).toContain("Set how sure you are, or use Ask to send a message");
-    await pick({ sure: 60 });
     expect(box().textContent).toContain("Write your answer in the box");
     await press(fields()[0], "Enter");
     expect(sent).toEqual([]);

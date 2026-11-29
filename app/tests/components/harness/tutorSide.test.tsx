@@ -87,7 +87,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   said = [];
-  useSideStore.setState({ chats: {}, windows: {} });
+  useSideStore.setState({ chats: {}, windows: {}, places: {} });
   useHarnessStore.setState({
     threads: [thread],
     items: { [THREAD]: [] },
@@ -205,6 +205,14 @@ describe("a finished question's side window", () => {
     await click(buttons("Ask about Which one?")[0]);
     await wait(150);
     expect(dialog()).toBeNull();
+  });
+
+  test("a window reopens where it was left, over another if that is where", async () => {
+    const left = { x: 40, y: 90, w: 300, h: 250 };
+    useSideStore.setState({ places: { [THREAD]: { "2:0": left } } });
+    await show(graded);
+    await click(buttons("Ask about Which one?")[0]);
+    expect(useSideStore.getState().windows[THREAD]?.map((w) => w.box)).toEqual([left]);
   });
 
   test("the ? counts what was asked", async () => {

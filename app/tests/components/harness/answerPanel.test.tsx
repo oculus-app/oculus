@@ -201,27 +201,79 @@ describe("the docked answer panel", () => {
     expect(options()).toHaveLength(3);
   });
 
-  test("a pick needs How sure and thinking, then sends them as one message", async () => {
+  test("a pick sends with its thinking and How sure, and leaves the box at once", async () => {
     await show("probe");
     await click(options()[1]);
     expect(options()[1].getAttribute("aria-pressed")).toBe("true");
-    expect(flow?.needs).toBe("Set how sure you are");
-    await act(async () => flow!.answer("The bounds differ."));
-    expect(sent).toEqual([]);
-    await act(async () => flow!.setSure(70));
     expect(flow?.needs).toBeNull();
+    await act(async () => flow!.setSure(70));
     await act(async () => flow!.answer("The bounds differ."));
     expect(sent).toEqual(['Answer to q1: option 2, "It is zero"\nHow sure: 70\nThe bounds differ.']);
-    // Locked until the row arrives, so a second press cannot answer twice.
-    expect(flow?.locked).toBe("Sending…");
-    await act(async () => flow!.say("unknown"));
-    expect(sent).toHaveLength(1);
+    // Gone before its row arrives, so a second press cannot answer twice.
+    expect(flow).toBeNull();
+    expect(options()).toHaveLength(0);
+    expect(replyCards()).toHaveLength(0);
+  });
+
+  test("How sure rests on 50, drawn in its colour, and sends it untouched", async () => {
+    await show("probe");
+    const slider = () => dock().querySelector('[data-slot="slider"]')!;
+    expect(dock().textContent).toContain("50%");
+    expect(slider().getAttribute("class")).toContain("slider-range]]:bg-chart-3");
+    await act(async () => flow!.setSure(20));
+    expect(slider().getAttribute("class")).toContain("slider-range]]:bg-destructive");
+    await act(async () => flow!.setSure(50));
+    await click(options()[0]);
+    await act(async () => flow!.answer("A guess."));
+    expect(sent[0]).toContain("How sure: 50");
+  });
+
+  test("an answered question stays away until the next one can be answered", async () => {
+    await show("probe");
+    const seen: string[] = [];
+    const look = () => {
+      const text = dock().textContent ?? "";
+      const now = text.includes("What comes next?") ? "next" : text.includes("What is the limit?") ? "old" : "none";
+      if (seen[seen.length - 1] !== now) seen.push(now);
+    };
+    look();
+    await click(options()[1]);
+    await act(async () => flow!.answer("Because."));
+    look();
+    const apply = async (event: object, itemId?: number) => {
+      await act(async () => useHarnessStore.getState().apply({ threadId: THREAD, runId: 2, itemId, provider: "claude", event } as never));
+      await act(async () => useHarnessStore.getState().flushLive());
+      look();
+    };
+    await apply({ type: "user_message", text: sent[0] }, 3);
+    const reply = `~~~tutor-result\nid: q1\npick: 2\nsure: 50\nverdict: incorrect\ncorrect: 3\n---\nBecause.\n~~~\n\nIt is three.\n\n${question("q2", "probe").replace("What is the limit?", "What comes next?")}`;
+    for (let i = 0; i < reply.length; i += 9) await apply({ type: "assistant_delta", text: reply.slice(i, i + 9) });
+    await apply({ type: "assistant_message", text: reply }, 4);
+    expect(seen).toEqual(["old", "none"]);
+    await apply({ type: "run_settled", status: "completed", delivery: "delivered", answer_item_id: 4, work_item_ids: [] });
+    await apply({ type: "turn_finished", status: "completed" });
+    expect(seen).toEqual(["old", "none", "next"]);
+    expect(flow?.locked).toBeNull();
+  });
+
+  test("a run that fails after an answer brings the question back", async () => {
+    await show("probe");
+    await act(async () => {
+      useHarnessStore.setState({
+        items: { [THREAD]: [...useHarnessStore.getState().items[THREAD]!, item(3, "user", 2, 'Answer to q1: option 1, "Nothing follows"')] },
+        runs: { [THREAD]: { 1: run(1, 2), 2: { ...run(2, 0), status: "running" } } },
+      });
+    });
+    expect(options()).toHaveLength(0);
+    await act(async () => {
+      useHarnessStore.setState({ runs: { [THREAD]: { 1: run(1, 2), 2: { ...run(2, 0), status: "failed" } } } });
+    });
+    expect(options()).toHaveLength(3);
   });
 
   test("an empty box holds the answer back, and the same pick again clears it", async () => {
     await show("probe", { thought: false });
     await click(options()[0]);
-    await act(async () => flow!.setSure(20));
     expect(flow?.needs).toBe("Write your thinking in the box");
     expect(dock().textContent).toContain("Write your thinking in the box");
     await click(options()[0]);

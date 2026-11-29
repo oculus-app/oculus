@@ -704,6 +704,25 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
   };
 }
 
+const IN_FLIGHT: readonly string[] = ["preparing", "starting", "running"];
+
+/**
+ * Whether the answer panel waits for a reply before it shows `question`: the
+ * reply first asking it is still being written, or an answer to it (a pick, a
+ * written one, "I don't know" or the solution asked for) is with the tutor. So
+ * an answered question leaves at once and the next arrives once, ready to
+ * answer. A run that stops or fails brings the question back.
+ */
+export function waitsOnReply(question: TutorQuestion, items: HarnessItem[], runs: Record<number, HarnessRun> = {}): boolean {
+  const flying = (run: number | null | undefined) => run != null && IN_FLIGHT.includes(runs[run]?.status ?? "");
+  if (question.key === question.since && flying(question.run)) return true;
+  return items.some((item) => {
+    if ((item.kind !== "user" && item.kind !== "steer") || item.id <= question.row || !flying(item.run_id)) return false;
+    const answer = parseAnswer(item.content);
+    return answer?.id === question.id && answer.said.kind !== "hint";
+  });
+}
+
 /** `fold` with the block at `key` drawing nothing: what a surface that shows
  *  that question elsewhere gives its replies. */
 export function withoutCard(fold: TutorFold, key: string): TutorFold {

@@ -8,6 +8,7 @@ import { TutorRow } from "./context";
 import { OptionContent, type OptionMark } from "./OptionContent";
 import { QUESTION_KIND } from "./kinds";
 import { AskButton, useHasSide } from "./side/AskButton";
+import { sureFill } from "./sure";
 import { WrittenAnswer } from "./WrittenAnswer";
 
 type Tone = "good" | "bad" | "caution" | "plain";
@@ -27,15 +28,6 @@ const CHIP: Record<Tone, string> = {
   caution: "bg-warning/15 text-warning",
   plain: "bg-surface-raised text-muted-foreground",
 };
-
-/** The How sure bar's colour, by the number alone: the verdict has the chip
- *  and the options. */
-function sureFill(value: number): string {
-  if (value <= 25) return "bg-destructive";
-  if (value < 75) return "bg-chart-3";
-  if (value < 100) return "bg-success/55";
-  return "bg-success";
-}
 
 const OPTION: Record<OptionMark, string> = {
   right: "border-success/50 bg-success/[0.08]",

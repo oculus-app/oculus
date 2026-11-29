@@ -1,4 +1,6 @@
+import { useState } from "react";
 import {
+  DEFAULT_SURE,
   answerLock,
   answerMessage,
   answerNeeds,
@@ -6,6 +8,7 @@ import {
   asksSure,
   isWritten,
   pickFor,
+  waitsOnReply,
   writtenBody,
   type AnswerSaid,
   type AnswerTab,
@@ -29,7 +32,8 @@ export interface TutorAnswerFlow {
   question: TutorQuestion;
   open: boolean;
   pick: number | null;
-  sure: number | null;
+  /** How sure they say they are; the slider rests on `DEFAULT_SURE`. */
+  sure: number;
   /** Why no answer can be given now: the panel is read-only. */
   locked: string | null;
   /** A types card waits, so Hint and Show solution are off. */
@@ -97,11 +101,15 @@ export function useTutorAnswer({
   const noHelp = useTypesWaiting(id, fold);
   const stored = useDraftStore((s) => s.tutorPicks[draftKey]);
   const { out, deliver } = useSendGuard(draftKey, { running, queued, items });
+  const runs = useHarnessStore((s) => (id == null ? undefined : s.runs[id]));
+  /** The question the press still going out answered (`since`). */
+  const [pressed, setPressed] = useState<string | null>(null);
 
-  if (!question) return null;
+  if (!question || (out && pressed === question.since) || waitsOnReply(question, items, runs)) return null;
   const current = pickFor(stored, question);
   const open = current.open ?? arrivesOpen(question.kind);
   const pick = current.pick != null && current.pick <= question.options.length ? current.pick : null;
+  const sure = current.sure ?? DEFAULT_SURE;
   const locked = answerLock({ held, running, queued, sending: out });
   const written = isWritten(question);
   const tab = current.tab ?? null;
@@ -109,7 +117,7 @@ export function useTutorAnswer({
   const body = written ? writtenBody(question.parts, drafts) : "";
   const answering = open && !locked && (written ? tab !== "ask" : pick != null);
   const needs = answering
-    ? answerNeeds({ kind: question.kind, sure: current.sure, thought: written ? !!body || pasted : thought, written })
+    ? answerNeeds({ thought: written ? !!body || pasted : thought, written })
     : null;
 
   const save = (change: Partial<TutorPick>) => {
@@ -127,7 +135,7 @@ export function useTutorAnswer({
     question,
     open,
     pick,
-    sure: current.sure,
+    sure,
     locked,
     noHelp,
     answering,
@@ -156,10 +164,11 @@ export function useTutorAnswer({
       if (written) said = { kind: "written" };
       else if (pick != null) said = { kind: "option", pick, text: question.options[pick - 1] };
       else return;
-      const message = answerMessage({ id: question.id, said, sure: asksSure(question.kind) ? current.sure : null, thinking });
+      const message = answerMessage({ id: question.id, said, sure: asksSure(question.kind) ? sure : null, thinking });
       // Sent, so a wrong practice attempt starts clean; a refusal gives it back.
       const before = { ...current, open };
       save({ pick: null, sure: null, written: [] });
+      setPressed(question.since);
       deliver(
         () => onSend(message, extra),
         () => useDraftStore.getState().setTutorPick(draftKey, before),
@@ -167,6 +176,8 @@ export function useTutorAnswer({
     },
     say: (kind) => {
       if (locked || (noHelp && kind !== "unknown")) return;
+      // A hint leaves the question where it is.
+      setPressed(kind === "hint" ? null : question.since);
       deliver(() => onSend(answerMessage({ id: question.id, said: { kind }, sure: null, thinking: "" })));
     },
   };
