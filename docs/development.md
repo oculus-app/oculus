@@ -2,7 +2,10 @@
 
 How to build, run and check the app and the `oculus` CLI. macOS is the primary
 target; Windows x64 uses the same bun (never npm — see the root `CLAUDE.md`)
-and stable Rust, plus the MSVC toolchain, Windows SDK and WebView2.
+and Rust 1.99.1, plus the MSVC toolchain, Windows SDK and WebView2. The Windows
+jobs in CI and releases pin that version: `ort-sys` 2.0.0-rc.13 finds the folder
+for its DLLs by walking up from Cargo's build folder, and does not build on
+Rust 1.100's layout.
 
 ## Where
 
