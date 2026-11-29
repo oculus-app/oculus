@@ -6,6 +6,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import type { HarnessItem, HarnessRun, HarnessThread, TutorMode } from "@/lib/harness";
 import { writeCode } from "@/lib/harness/codeDraft";
+import { isMac } from "@/lib/platform";
 
 const dom = parseHTML("<!doctype html><html><body></body></html>");
 const noopObserver = class {
@@ -210,6 +211,8 @@ const press = (el: Element, key: string, held: object = {}) =>
     };
     props.onKeyDown(event);
   });
+/** ⌘ on macOS, Ctrl elsewhere. */
+const MOD = isMac ? { metaKey: true } : { ctrlKey: true };
 const pick = (change: object) =>
   act(async () => {
     useDraftStore.getState().setTutorPick(KEY, { id: "q1", question: "2:0", pick: null, sure: null, open: null, ...change });
@@ -242,7 +245,7 @@ describe("the box under a written question", () => {
     await pick({ sure: 70, written: ["Yes.", ""] });
     await press(fields()[0], "Enter");
     expect(sent).toEqual([]);
-    await press(fields()[0], "Enter", { metaKey: true });
+    await press(fields()[0], "Enter", MOD);
     expect(sent).toEqual(["Answer to q1: written\nHow sure: 70\nPart (a):\nYes.\n\nPart (b):"]);
   });
 
@@ -251,7 +254,7 @@ describe("the box under a written question", () => {
     await pick({ sure: 50, written: [writeCode("python", "x = 1")] });
     expect(fields()[0].textContent || fields()[0].value).toBe("x = 1");
     expect(button("Code language")).toBeDefined();
-    await press(fields()[0], "Enter", { metaKey: true });
+    await press(fields()[0], "Enter", MOD);
     expect(sent).toEqual([`Answer to q1: written\nHow sure: 50\n${writeCode("python", "x = 1")}`]);
   });
 
@@ -296,7 +299,7 @@ describe("the box elsewhere in a tutoring chat", () => {
     // Return added a line to the code instead.
     expect(useDraftStore.getState().drafts[KEY]).toContain("x <- 1");
     await act(async () => useDraftStore.getState().setDraft(KEY, writeCode("r", "x <- 1")));
-    await press(fields()[0], "Enter", { metaKey: true });
+    await press(fields()[0], "Enter", MOD);
     expect(sent).toEqual([writeCode("r", "x <- 1")]);
     expect(useDraftStore.getState().drafts[KEY] ?? "").toBe("");
     expect(mentionBox()).not.toBeNull();
@@ -305,7 +308,7 @@ describe("the box elsewhere in a tutoring chat", () => {
   test("an empty code box sends nothing", async () => {
     await act(async () => useDraftStore.getState().setDraft(KEY, writeCode("r", "")));
     await show(null);
-    await press(fields()[0], "Enter", { metaKey: true });
+    await press(fields()[0], "Enter", MOD);
     expect(sent).toEqual([]);
   });
 
