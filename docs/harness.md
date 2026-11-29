@@ -1735,6 +1735,15 @@ way a provider failure does: an error row, then a failed `TurnFinished`
 from the app, which settles the run. A send whose commit fails wrote
 nothing; the chat gets the error row and a failed turn's end with no run.
 
+**A run's id can be taken again.** Once a delete or a rewind removes the
+newest runs, SQLite gives their ids to the next ones written, while a
+question's item id is never reused. A start step can outlive its run, so its
+claim, its sent mark and its Antigravity restart name both ids, and a report
+whose pair no row holds changes nothing, its handoff included
+(`store::is_current`). What the consumer keeps by run id (handed over,
+accepted, asked to stop, a restart steer, unstored streamed text) goes when
+the run settles or its chat is deleted (`Consumer::forget_run`).
+
 **A command that needs the provider's answer first is decided twice.**
 A native rewind or edit-and-resend asks the provider to forget the question
 before the rows go, and the rows' fate depends on the answer (a fresh one

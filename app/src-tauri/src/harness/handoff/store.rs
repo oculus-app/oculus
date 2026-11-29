@@ -113,11 +113,12 @@ pub(in crate::harness) async fn restart(
     // Take the SQLite write lock before reading the claim, against Stop.
     let row: Option<(i64, i64, Option<String>, Option<String>)> = sqlx::query_as(
         "UPDATE harness_runs SET delivery_state = delivery_state
-          WHERE id = ?1 AND execution_status = 'running' AND stop_requested_at IS NULL
-            AND delivery_state = 'unknown'
+          WHERE id = ?1 AND initiating_item_id = ?2 AND execution_status = 'running'
+            AND stop_requested_at IS NULL AND delivery_state = 'unknown'
           RETURNING thread_id, ordinal, model, effort",
     )
     .bind(run.run_id)
+    .bind(run.item_id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(err)?;
