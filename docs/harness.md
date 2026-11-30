@@ -3559,7 +3559,8 @@ phrasings, or from a chip. Every new chat starts in Chat.
 ## A chat chooses its question types
 
 In Learn or Practice the Chat page's composer also holds the types of question
-the session may ask (`TutorTypesControl`, after Sources): **Suggested**, or any
+the session may ask (`TutorTypesControl`, after Sources): **Suggested**
+("Suggested types" on the button), or any
 of **Multiple choice, Short answer, Numeric, Multi-part and Code**. Ticking a
 type ends Suggested, and unticking the last one returns to it. Chat mode and the
 lecture dock have no control.
@@ -4119,7 +4120,8 @@ takes it, brings the card back. Asking the replacement is the skill's
 ## A chat can name its sources
 
 Beside the mode, the Chat page's composer holds the chat's **study sources**
-(`SourcesControl`), in every chat there and nowhere else: **Whole subject**,
+(`SourcesControl`), in every chat there and nowhere else: **Whole subject**
+(shown on the button as "Sources"),
 **Focus on these** (read them first, then the subject) or **Only these** (use
 them, and ask before going further). A General chat says library where a
 subject chat says subject. "Add file or folder" turns the popover into a

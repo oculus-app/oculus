@@ -53,6 +53,7 @@ export function SourcesControl({
   const setting = (!unscoped && sources?.setting) || "subject";
   const usable = chat.listed.filter((s) => !s.missing).length;
   const label = unscoped || !sources ? "Sources" : sourceLabel(sources, general);
+  const tip = unscoped || !sources ? "Sources" : `Sources: ${label}`;
   const TriggerIcon = SOURCE_ICON[setting];
 
   const [anchor, setAnchor] = useState<HTMLSpanElement | null>(null);
@@ -88,7 +89,7 @@ export function SourcesControl({
                 variant="ghost"
                 size="sm"
                 disabled={unscoped}
-                aria-label={`Sources: ${label}`}
+                aria-label={tip}
                 className={cn(
                   "h-6 shrink-0 gap-1 px-1.5 text-xs font-normal",
                   setting !== "subject" && usable > 0
@@ -98,7 +99,7 @@ export function SourcesControl({
               >
                 <TriggerIcon className="size-3.5 shrink-0" aria-hidden />
                 {!tight ? (
-                  <span className="tabular-nums">{label}</span>
+                  <span className="tabular-nums">{setting === "subject" ? "Sources" : label}</span>
                 ) : (
                   setting !== "subject" && <span className="tabular-nums">{sources?.items.length}</span>
                 )}
@@ -106,7 +107,7 @@ export function SourcesControl({
               </Button>
             </PopoverTrigger>
           </TooltipTrigger>
-          {!unscoped && <TooltipContent>{`Sources: ${label}`}</TooltipContent>}
+          {!unscoped && <TooltipContent>{tip}</TooltipContent>}
         </Tooltip>
         <PopoverContent
           align="start"

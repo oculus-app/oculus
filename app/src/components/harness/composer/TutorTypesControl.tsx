@@ -58,7 +58,7 @@ export function TutorTypesControl({ threadId, draftKey }: { threadId: number | n
                 <ListChecks className="size-3.5 shrink-0" aria-hidden />
                 {!tight && (
                   <>
-                    <span>{label}</span>
+                    <span>{types.length ? label : "Suggested types"}</span>
                     <CaretDown className="size-2.5 shrink-0" aria-hidden />
                   </>
                 )}
@@ -85,7 +85,7 @@ export function TutorTypesControl({ threadId, draftKey }: { threadId: number | n
           <div className="flex flex-col p-1">
             <Row
               label={SUGGESTED}
-              line="The tutor proposes types for you to accept."
+              line="Tutor suggests types first"
               on={!types.length}
               busy={chosen.busy}
               onClick={() => types.length && chosen.pick([])}

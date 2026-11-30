@@ -244,12 +244,14 @@ describe("the question types control", () => {
   });
 
   test.each([
-    [null, "Suggested"],
-    ["numeric", "Numeric"],
-    ["choice,short,code", "3 types"],
-  ])("names the chat's saved types (%s)", async (saved, label) => {
+    [null, "Suggested", "Suggested types"],
+    ["numeric", "Numeric", "Numeric"],
+    ["choice,short,code", "3 types", "3 types"],
+  ])("names the chat's saved types (%s)", async (saved, label, face) => {
     await control("practice", saved);
-    expect(host.querySelector("button")?.getAttribute("aria-label")).toBe(`Question types: ${label}`);
+    const btn = host.querySelector("button");
+    expect(btn?.getAttribute("aria-label")).toBe(`Question types: ${label}`);
+    expect(btn?.textContent).toBe(face);
   });
 
   let hook: ReturnType<typeof useTutorTypes>;

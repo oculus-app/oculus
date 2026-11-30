@@ -167,8 +167,8 @@ export function SourcePicker({
           <>
             {inside.folders.map((f) => folderRow(f, depth + 1))}
             {inside.files.map((f) => fileRow(f, depth + 1))}
-            {inside.more > 0 && <Line depth={depth + 1}>{`${inside.more} more files. Type a name to find one.`}</Line>}
-            {!inside.folders.length && !inside.files.length && <Line depth={depth + 1}>Nothing here to add.</Line>}
+            {inside.more > 0 && <Line depth={depth + 1}>{`${inside.more} more — type to search`}</Line>}
+            {!inside.folders.length && !inside.files.length && <Line depth={depth + 1}>Empty folder</Line>}
           </>
         )}
       </div>
@@ -200,9 +200,9 @@ export function SourcePicker({
       />
       <div ref={list} className="max-h-56 overflow-y-auto px-1 pb-1">
         {failed ? (
-          <Line depth={0}>The library could not be searched.</Line>
+          <Line depth={0}>Couldn't search files.</Line>
         ) : !found ? null : !found.folders.length && !found.files.length ? (
-          <Line depth={0}>No matching files or folders.</Line>
+          <Line depth={0}>No matches.</Line>
         ) : (
           <>
             {found.folders.length > 0 && <Heading>Folders</Heading>}
