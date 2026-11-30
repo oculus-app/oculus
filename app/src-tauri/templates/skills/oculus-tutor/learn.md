@@ -47,7 +47,7 @@ for the last probe question if you have not given them. Then, in this order:
 2. **Where you are.** Per idea: solid, shaky, missing, or untested. One line
    each. Never report an untested idea as a gap.
 3. **The route**, in two or three sentences.
-4. **The map**: a `tutor-map` block, every node `todo`, twelve nodes at most.
+4. **The map**: a `tutor-map` block, every node `todo`, nine nodes at most.
    Bottom nodes are facts they can accept as they stand, with no "usually" or
    "except". The goal is the only end node. Leave out what they already hold and
    what the goal does not need.

@@ -258,25 +258,11 @@ export function followSession() {
   };
 }
 
-const entities: Record<string, string> = { "#": "#35;", '"': "#quot;", "<": "#lt;", ">": "#gt;", "&": "#amp;", "`": "#96;", $: "#36;" };
-
-/** Words a node's box shows for its status, so shade is never the only mark. */
-export const STATUS_MARK: Record<NodeStatus, string> = {
+/** A step's status in words, so shade is never its only mark. */
+export const STATUS_WORD: Record<NodeStatus, string> = {
   todo: "To do",
   current: "Current",
   passed: "Passed",
-  told: "Told",
+  told: "Told, not checked",
   skipped: "Skipped",
 };
-
-/** The map as a mermaid flowchart. Node ids are the app's own, and a label is
- *  text only: nothing in it reaches mermaid's grammar, markdown or maths. */
-export function lessonMapSource({ nodes, edges }: LessonMapData): string {
-  const ids = new Map(nodes.map((n, i) => [n.id, `s${i}`]));
-  const label = (text: string) => text.replace(/[#"<>&`$]/g, (c) => entities[c]);
-  return [
-    "flowchart TD",
-    ...nodes.map((n) => `${ids.get(n.id)}["${label(n.label)}<br/>${STATUS_MARK[n.status]}"]:::lesson-${n.status}`),
-    ...edges.map(([a, b]) => `${ids.get(a)} --> ${ids.get(b)}`),
-  ].join("\n");
-}

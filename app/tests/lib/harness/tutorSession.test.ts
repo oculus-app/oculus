@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { flattenPreview } from "@/lib/harness/reads";
 import { blockKey, foldTutor } from "@/lib/harness/tutorCards";
-import { lessonMapSource, noCounts, parseMap, parseSession } from "@/lib/harness/tutorSession";
+import { noCounts, parseMap, parseSession } from "@/lib/harness/tutorSession";
 import type { HarnessItem, HarnessRun } from "@/lib/harness/types";
 
 const session = (fields: Record<string, string>, notes = "") =>
@@ -316,19 +316,5 @@ describe("a practice session", () => {
   test("an ended problem tells its target and hint level", () => {
     const solved = reply(2, [practice("practice", { problem: "1", hints: "2", target: "Squeezing" }), grade("q1", "correct")]);
     expect(state(open, solved)).toMatchObject({ hints: 2, target: "Squeezing", counts: { correct: 1 } });
-  });
-});
-
-describe("the map as mermaid", () => {
-  test("ids are the app's own, labels are text, and each status is a word", () => {
-    const parsed = parseMap('---\nend [passed] Say "a < b" & #1 `x` $y$\ngraph [told] Next\nend --> graph')!;
-    expect(lessonMapSource(parsed)).toBe(
-      [
-        "flowchart TD",
-        's0["Say #quot;a #lt; b#quot; #amp; #35;1 #96;x#96; #36;y#36;<br/>Passed"]:::lesson-passed',
-        's1["Next<br/>Told"]:::lesson-told',
-        "s0 --> s1",
-      ].join("\n"),
-    );
   });
 });

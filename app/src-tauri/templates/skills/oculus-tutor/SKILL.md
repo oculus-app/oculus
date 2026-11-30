@@ -275,7 +275,9 @@ n2 --> n3
   not changed, say it is above.
 - List the nodes in teaching order. An id keeps its step for the whole session:
   never renumber or reuse one, and keep a label unless the step itself changes.
-- A few words per label, and no LaTeX.
+- At most five words and 40 characters per label, and no LaTeX.
+- Write only the arrows that are needed: with `n1 --> n2` and `n2 --> n3`, write
+  no `n1 --> n3`. An arrow never points back to an earlier node.
 - Never write an id such as `n1` to the student: name the step by its label.
 
 ## Cards

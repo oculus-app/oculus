@@ -296,23 +296,29 @@ window inside it, above the message box, and keeps the saved box. It opens and c
 places are in
 [harness.md](./harness.md#a-finished-question-has-a-side-window).
 
-## A lesson map marks every step in words
+## A lesson map marks every step
 
-`LessonMap` (`app/src/components/harness/tutor/`) is a flowchart in a
-hairline-bordered rounded card, drawn and opened large like any mermaid
-diagram. Each box has the step's label and its status in words, so shade is
-never the only mark. `styles/diagram.css` styles the boxes by status, with
-theme tokens:
+`LessonMap` (`app/src/components/harness/tutor/`) sits in a hairline-bordered
+rounded card, as tall as its map: it never scrolls inside the reply. Boxes are
+one size across a map (200px wide, or 160px in a narrower column; 68px high, or
+more for a long label), `rounded-md` with a `muted-foreground/40` border, and
+hold the status mark, the label at 12px semibold and a 10.5px line with the
+step's number, "Goal" and its status in words. Arrows are 1.25px
+`muted-foreground/80`. Only the current step takes a colour of its own; the
+marks (`stepIcons.tsx`, shared with the session summary) carry the rest, so
+shade is never the only mark:
 
-| Status | Word | Box |
-| --- | --- | --- |
-| todo | To do | `card`, hairline border |
-| current | Current | `brand-muted`, 3px `brand` border |
-| passed | Passed | `success` border |
-| told | Told | dashed `warning` border |
-| skipped | Skipped | `surface`, dashed border, muted label |
+| Status | Mark | Word | Box |
+| --- | --- | --- | --- |
+| todo | open circle | none (read to screen readers) | `card` |
+| current | ringed dot, `brand` | Current | `brand-muted`, 2px `brand` border |
+| passed | filled check, `success` | Passed | `card` |
+| told | filled half circle, `warning` | Told, not checked | `card` |
+| skipped | minus circle, muted | Skipped | `surface`, dashed border, muted label |
 
-What draws when is in
+The list a narrow column takes has the same marks, numbers and words, the
+current step on `brand-muted`. A hover button at the card's top right opens the
+drawing in the lightbox. Where it goes and what draws when is in
 [harness.md](./harness.md#the-session-and-its-lesson-map).
 
 ## A tutoring session shares Thread info's card

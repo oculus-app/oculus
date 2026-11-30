@@ -28,6 +28,7 @@ export * from "./tutorCards";
 export * from "./tutorAnswers";
 export * from "./codeDraft";
 export * from "./tutorSession";
+export * from "./lessonLayout";
 export * from "./tutorPanel";
 export * from "./tutorPause";
 export * from "./tutorSide";

@@ -1,17 +1,12 @@
 import { useState } from "react";
-import { CheckCircle, CircleHalf, MinusCircle, WarningCircle } from "@phosphor-icons/react";
+import { WarningCircle } from "@phosphor-icons/react";
 import { InfoGroup, InfoRow } from "@/components/harness/threadInfo/InfoRow";
 import { InlineMd } from "@/components/markdown/MdComponents";
 import { Button } from "@/components/ui/button";
-import { countRows, stepGroups, type NodeStatus, type TutorSession } from "@/lib/harness";
+import { countRows, stepGroups, type TutorSession } from "@/lib/harness";
 import { cn } from "@/lib/utils";
 import { useTutorActions } from "./context";
-
-const STEP_ICON: Partial<Record<NodeStatus, React.ReactNode>> = {
-  passed: <CheckCircle size={15} weight="fill" className="text-success" />,
-  told: <CircleHalf size={15} weight="fill" className="text-warning" />,
-  skipped: <MinusCircle size={15} className="text-muted-foreground" />,
-};
+import { StepIcon } from "./stepIcons";
 
 /** How many weak spots show before "Show N more". */
 const FOLD = 3;
@@ -58,7 +53,9 @@ export function SummaryBody({ session, className }: { session: TutorSession; cla
           key={group.status}
           heading={group.heading}
           rows={group.nodes}
-          render={(node) => <InfoRow key={node.id} icon={STEP_ICON[node.status]} label={node.label} title={node.label} />}
+          render={(node) => (
+            <InfoRow key={node.id} icon={<StepIcon status={node.status} size={15} />} label={node.label} title={node.label} />
+          )}
         />
       ))}
       <section aria-label="Results" className="border-t border-border-subtle py-1">

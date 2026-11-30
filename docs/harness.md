@@ -59,7 +59,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Tutor mode: the saved mode, the lines it puts before a prompt, the composer's control and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeControl.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
 | A chat's question types: the saved list, the composer's control and the tutor's types card | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src/lib/harness/tutorTypes.ts`, `app/src/lib/harness/tutorCards.ts`, `app/src/components/harness/composer/TutorTypesControl.tsx`, `app/src/components/harness/composer/useTutorTypes.ts`, `app/src/components/harness/tutor/TypesCard.tsx`, `app/src/stores/chat/draftStore.ts` |
 | Tutor question cards: the blocks a reply carries, the fold that reads them over a thread's rows, and the card | `app/src/lib/harness/tutorCards.ts`, `app/src/lib/harness/tutorBlocks.ts`, `app/src/components/harness/tutor/`, `app/src/lib/markdown/fences.ts`, `app/src-tauri/templates/skills/oculus-tutor/` |
-| The tutor's session: its blocks, the session the fold keeps, and the lesson map a reply draws | `app/src/lib/harness/tutorSession.ts`, `app/src/components/harness/tutor/LessonMap.tsx`, `app/src/styles/diagram.css` |
+| The tutor's session: its blocks, the session the fold keeps, and the lesson map a reply draws | `app/src/lib/harness/tutorSession.ts`, `app/src/lib/harness/lessonLayout.ts`, `app/src/components/harness/tutor/LessonMap.tsx` |
 | The tutor's answer panel: the answer message, the panel's rules, its flow and the unsent pick | `app/src/lib/harness/tutorAnswers.ts`, `app/src/components/harness/tutor/AnswerPanel.tsx`, `app/src/components/harness/tutor/useThreadTutor.ts`, `app/src/components/harness/composer/useTutorAnswer.ts`, `app/src/stores/chat/draftStore.ts` |
 | The session panel: the session chip, the session card and its sources, the summary card and the buttons | `app/src/lib/harness/tutorPanel.ts`, `app/src/components/harness/tutor/useSessionPanel.tsx`, `app/src/components/harness/tutor/SessionPanel.tsx`, `app/src/components/harness/tutor/SummaryCard.tsx`, `app/src/components/harness/tutor/SessionHeader.tsx`, `app/src/components/harness/tutor/PanelSources.tsx`, `app/src/components/harness/composer/useSendGuard.ts`, `app/src/components/harness/threadInfo/` |
 | Pause to ask: the saved pause, its command and prompt line, the bar above the box and the empty send | `app/src-tauri/src/harness/tutor/pause.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/src/harness/app/send.rs`, `app/src/lib/harness/tutorPause.ts`, `app/src/components/harness/composer/useTutorPause.ts`, `app/src/components/harness/tutor/PauseBar.tsx` |
@@ -3842,11 +3842,26 @@ statuses. A block the app cannot read stays as its source: no valid `stage`; or,
 in a map, a line that is neither a node nor an arrow, an unknown status, an id
 used twice or an arrow to no node.
 
-**The map is mermaid** the app writes itself (`lessonMapSource`): its own node
-ids, labels as plain text, and each node's status as a word in the box
-(`Mermaid`, so it opens large to pan and zoom). A copied selection takes the
-block. `LessonMapViewer` opens a map large from outside a reply. Where nothing
-can draw it, the steps are a list. The lecture dock draws maps too.
+**The app draws the map itself**, with no mermaid. `lessonLayout.ts` places it:
+
+- A step's number is its place in teaching order, which the panel's "Step n of
+  N" counts too. Where one step alone is needed by no other, it is the goal.
+- Ranks run top to bottom by prerequisite, a step that needs nothing sitting
+  just above the first that needs it, and each rank left to right in teaching
+  order.
+- Arrows are right-angled, each with its own point on a box edge. One that
+  skips a rank takes a lane of its own, so none passes behind a box, and level
+  runs that would meet turn at different heights. Where two trade columns, one
+  meets its box a little to the side. Arrows may cross.
+- An arrow that would close a loop is not drawn, one pointing back up the
+  teaching order first.
+
+`LessonMap` draws the widest of two box widths that fits the reply's column, and
+where neither does, lists the steps in teaching order, a step saying what it
+comes after only where that isn't just the step above. Either way the drawing
+opens large to pan and zoom, as `LessonMapViewer` does from outside a reply. A
+label is plain text, and a copied selection takes the block. The lecture dock
+draws maps too.
 
 ## The session panel
 

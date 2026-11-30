@@ -328,16 +328,33 @@ const lesson = [
 ].join("\n\n");
 
 describe("a lesson map in a thread", () => {
+  const steps = () => Array.from(host.querySelectorAll('[aria-label="Lesson map"] [role="listitem"]'));
   test("the session block draws nothing and the map names each step's status", async () => {
     await show([item(1, "user", 1, "Teach me"), item(2, "assistant", 1, lesson)], [run(1, 2)]);
     expect(row(2).textContent).toContain("The route.");
     expect(row(2).textContent).not.toMatch(/tutor-|stage: plan|-->|Squeeze a sequence/);
-    expect(Array.from(row(2).querySelectorAll("li")).map((li) => li.textContent)).toEqual([
-      "Bounded sequences · Passed",
-      "Sandwich theorem · To do",
+    expect(steps().map((step) => [step.getAttribute("data-status"), step.textContent])).toEqual([
+      ["passed", "Bounded sequences1 · Passed"],
+      ["todo", "Sandwich theorem2 · Goal · To do · after 1"],
     ]);
+    expect(row(2).querySelectorAll("svg path[marker-end]")).toHaveLength(1);
+    expect(row(2).querySelector('[aria-label="Open map"]')).not.toBeNull();
     // A copied selection takes the block.
     expect(row(2).querySelector("[data-md]")?.getAttribute("data-md")).toContain("~~~tutor-map\n---\nn1 [passed]");
+  });
+
+  test("a column too narrow for the picture lists the steps, and the map still opens", async () => {
+    const proto = dom.window.HTMLElement.prototype;
+    Object.defineProperty(proto, "clientWidth", { configurable: true, get: () => 300 });
+    try {
+      const branches = "~~~tutor-map\n---\nn1 [current] Limits\nn2 [todo] Bounds\nn3 [todo] Signs\nn1 --> n2\nn1 --> n3\n~~~";
+      await show([item(1, "user", 1, "Teach me"), item(2, "assistant", 1, branches)], [run(1, 2)]);
+      expect(steps().map((step) => step.textContent)).toEqual(["1LimitsCurrent", "2BoundsTo do", "3SignsTo doafter 1"]);
+      expect(row(2).querySelector("svg path[marker-end]")).toBeNull();
+      expect(row(2).querySelector('[aria-label="Open map"]')).not.toBeNull();
+    } finally {
+      delete (proto as { clientWidth?: number }).clientWidth;
+    }
   });
 
   test("a map in a reply written before a tool call draws after its fold", async () => {
@@ -348,7 +365,7 @@ describe("a lesson map in a thread", () => {
       item(4, "assistant", 1, "Start with this?", { display_role: "answer" }),
     ];
     await show(rows, [run(1, 4)]);
-    expect(host.textContent).toContain("Sandwich theorem · To do");
+    expect(steps().at(-1)!.textContent).toContain("Sandwich theorem");
   });
 
   test("a map the app cannot read stays as its source", async () => {
