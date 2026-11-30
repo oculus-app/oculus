@@ -3,8 +3,8 @@ import { LETTERS } from "./OptionContent";
 
 const WORD: Record<AnswerWord, string> = {
   unknown: "I don't know",
-  hint: "Hint",
-  solution: "Show solution",
+  hint: "Hint used",
+  solution: "Solution shown",
 };
 
 const TAG = "rounded-full border border-border bg-surface px-2 py-px text-[11px] font-medium leading-4 text-muted-foreground";

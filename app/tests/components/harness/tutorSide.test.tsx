@@ -201,7 +201,7 @@ describe("a finished question's side window", () => {
     expect(dialog()?.getAttribute("aria-label")).toBe("Side question: Which one?");
     expect(dialog()?.textContent).toContain("Which one?");
     expect(dialog()?.textContent).toContain("Won't answer “And now?” yet.");
-    expect(dialog()?.textContent).toContain("sonnet · counts per message");
+    expect(dialog()?.textContent).toContain("sonnet");
     await click(buttons("Ask about Which one?")[0]);
     await wait(150);
     expect(dialog()).toBeNull();

@@ -8,7 +8,6 @@ import {
   clearOf,
   dragBox,
   HANDLES,
-  NARROW_PANE,
   questionLabel,
   sideChat,
   sideContext,
@@ -165,7 +164,7 @@ export function SideWindow({
       />
       <SideFooter
         chat={state}
-        meta={pane.width < NARROW_PANE ? surface.model : `${surface.model} · counts per message`}
+        meta={surface.model}
         withdrawable={surface.tutoring && of.withdrawable}
         running={surface.running}
         onDraft={(draft) => store().setDraft(chat, draft)}

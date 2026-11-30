@@ -4053,8 +4053,7 @@ words (`questionLabel`, a stem cut at a word), never by its id: the header says
 withdrawn line use the clip. The student's own withdraw message is drawn the
 same way (`useWithdrawText`); what is sent keeps the id.
 
-Enter sends and Shift+Enter starts a line. The foot names the chat's model and
-notes that each send counts separately ("counts per message"). While a reply is on its way the window
+Enter sends and Shift+Enter starts a line. The foot names the chat's model. While a reply is on its way the window
 shows "Thinking…" and its send button stops that reply alone. A stopped or
 failed send keeps the student's message, with **Retry**, which runs another
 one-off turn.
