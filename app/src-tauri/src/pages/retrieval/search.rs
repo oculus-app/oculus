@@ -6,6 +6,7 @@ use sqlx::Row;
 use crate::db::store::pool;
 use crate::embed;
 
+use super::plumbing::current_space;
 use super::SearchHit;
 
 /// Rank pages against a natural-language query.
@@ -23,7 +24,8 @@ pub async fn search(
 
 /// `search`, but over a set of subjects (empty means every subject), so the
 /// CLI's prefix codes embed the query once, and over `file_ids` alone when it
-/// names any.
+/// names any. A scope with no page in the current space has no hits, and says
+/// so without embedding the query: that call is billed and fails offline.
 pub async fn search_in(
     db_file: &Path,
     query: String,
@@ -31,6 +33,9 @@ pub async fn search_in(
     subject_ids: &[i64],
     file_ids: &[i64],
 ) -> Result<Vec<SearchHit>, String> {
+    if !any_ranked(db_file, subject_ids, file_ids).await? {
+        return Ok(Vec::new());
+    }
     let (qvec, model, dim) = tauri::async_runtime::spawn_blocking(move || {
         let backend = embed::backend()?;
         // Before the query costs anything; also names the space to scan.
@@ -58,6 +63,30 @@ pub async fn search_in(
         file_ids,
     )
     .await
+}
+
+/// Whether the scope holds a page `rank` would score.
+pub(super) async fn any_ranked(
+    db_file: &Path,
+    subject_ids: &[i64],
+    file_ids: &[i64],
+) -> Result<bool, String> {
+    let (model, dim) = current_space();
+    let sql = format!(
+        "SELECT EXISTS(SELECT 1 FROM pages p JOIN files f ON f.id = p.file_id
+          WHERE p.embedding IS NOT NULL AND p.embed_model = ?1 AND p.embed_dim = ?2{}{})",
+        among("f.subject_id", subject_ids),
+        among("f.id", file_ids)
+    );
+    let db = pool(db_file).await?;
+    let found = sqlx::query_scalar::<_, bool>(&sql)
+        .bind(model)
+        .bind(dim)
+        .fetch_one(&db)
+        .await
+        .map_err(|e| e.to_string());
+    db.close().await;
+    found
 }
 
 /// ` AND column IN (…)`, or nothing for an empty list. Inlined: sqlx has no
