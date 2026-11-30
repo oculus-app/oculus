@@ -24,7 +24,7 @@ function Goal({ goal }: { goal: string | null }) {
     <section aria-label="Goal" className="pt-0.5">
       <Heading>Goal</Heading>
       <InlineMd
-        text={goal ?? "Not stated yet"}
+        text={goal ?? "Not set"}
         className={cn("block px-2.5 pb-1 text-[12.5px] leading-5", !goal && "text-muted-foreground")}
       />
     </section>
@@ -61,16 +61,16 @@ interface Say {
  *  two things to ask for; once ended, what it tested. */
 function Problem({ problem, locked, onSay }: { problem: PracticeProblem } & Say) {
   const { number, hints, target } = problem;
-  const level = hints == null ? "No hints yet" : `Hint level ${hints}`;
+  const level = !hints ? "No hints" : `Hint ${hints} of 5`;
   return (
     <>
       <section aria-label="Problem" className="px-2.5 py-2">
         <div className="font-display text-[15px] font-semibold">{number == null ? "Problem" : `Problem ${number}`}</div>
-        <div className="text-xs text-muted-foreground tabular-nums">{target == null ? level : `Ended · ${level}`}</div>
+        <div className="text-xs text-muted-foreground tabular-nums">{target == null ? level : `Done · ${level}`}</div>
       </section>
       {target != null ? (
-        <section aria-label="Target" className="border-t border-border-subtle py-1">
-          <Heading>Target</Heading>
+        <section aria-label="Tested" className="border-t border-border-subtle py-1">
+          <Heading>Tested</Heading>
           <InlineMd text={target} className="block px-2.5 pb-1 text-[12.5px] leading-5" />
         </section>
       ) : (

@@ -248,6 +248,8 @@ it.
 - **Codex**: `workspace-write` rooted at the cwd (plus the own zone's roots
   and the two holes below), its approval policy is the chat's permission
   mode ([Requests](#requests)): `never` in "Don't ask" and every one-off turn.
+  A one-off turn's thread is `read-only` with no network instead
+  ([One-off turns](#one-off-turns)).
 - **opencode has no sandbox** — a rule list its runner checks. File tools are
   real (`edit` covers `write`/`edit`/`apply_patch`); `bash` is a glob over the
   command string, allow-listing `oculus …` and `ls …` — it stops `rm -rf`, not
@@ -991,16 +993,31 @@ maths-heavy replies mounts a page at a time.
 Naming, the lecture-end job, a widget's `ask` and a
 [side window](#a-finished-question-has-a-side-window) share
 `Harness::one_off`: a session outside any thread, no rows, no raw log,
-closed (an opencode session deleted) after its turn. Its brief is Claude's
+closed (an opencode session deleted) after its turn. Its cwd is a new empty
+folder in the system temp dir, removed with the turn (`EmptyCwd`), never
+`agents/`: agy reads its cwd unasked and Codex loads its `AGENTS.md`. Its
+brief is Claude's
 `--append-system-prompt`, Codex's `developerInstructions` or `agy`'s
 `systemPrompt.append`; opencode takes it as a hidden agent's prompt
 (`oculus-namer`, `oculus-lecture-end`, `oculus-widget` and
-the others in `agents/opencode.json`). Claude runs with `--tools ""`, no skills, no MCP and
-no persisted session, and Codex's thread is `ephemeral`; the opencode agents
-end on a `"*": "deny"`. Codex and `agy` cannot drop their tools, so the brief
-forbids them, and each of `agy`'s permission requests is answered by Rust's
-policy alone: what it does not allow is refused, never asked
-([Antigravity asks over ACP](#antigravity-asks-over-acp)).
+the others in `agents/opencode.json`). It has no tools on any agent:
+
+| Agent | How |
+| --- | --- |
+| Claude | `--tools ""`, no skills, no MCP, no persisted session |
+| opencode | the hidden agent ends on a `"*": "deny"` |
+| `agy` | no `--add-dir`, so its workspace is the empty cwd, and every permission request is refused unseen before Rust's policy runs ([Antigravity asks over ACP](#antigravity-asks-over-acp)) |
+| Codex | an `ephemeral` thread with a `read-only` sandbox and no network, approval policy `never`, and `features.shell_tool`, `unified_exec`, `plugins`, `apps`, `browser_use`, `computer_use` and `image_generation` off, `web_search` disabled, and every MCP server `config/read` names turned off (`server::one_off_config`) |
+
+Codex cannot drop every tool. What is left (measured on 0.170.0 with
+`codex debug prompt-input` and a live turn): `apply_patch`, which the
+read-only sandbox refuses; `view_image`, which shows an image at a path the
+model already knows, and it has no way to list a folder; MCP resource reads
+with no server to read; the clock, goals and subagents, which inherit the
+thread's config. A Codex config override merges into a table rather than
+replacing it, which is why the MCP servers are turned off by name. agy
+ends a turn silently after a refusal, so a one-off turn that tries a tool
+there answers nothing and fails.
 
 `Harness::one_turn` is the plain shape — prompt in, answer text out, no
 timeout — for a job whose prompt carries everything inline. A one-off turn's
@@ -2741,7 +2758,8 @@ are in `data/plans/chat/chat-experience/assets/probes-2026-11-22-agy-auto/`.
 #### The folder guard
 
 `acp/guard.rs` starts every agy ACP process, one-off turns included, as
-`/usr/bin/sandbox-exec -p <profile> agy acp --add-dir <library>`. The
+`/usr/bin/sandbox-exec -p <profile> agy acp --add-dir <library>` (a one-off
+turn without `--add-dir`). The
 profile allows everything and denies `file-write*` on the paths
 `protected.rs` lists, as anchored regexes over the library's real path:
 the `library_dirs`, each subject's `Course/` and `.oculus/` (any subject,
@@ -2776,7 +2794,8 @@ permitted" (measured 2026-11-25 on agy 1.5.16, macOS 26.3).
   turn silently after a decline, so the run's notice says why
   ([settlement](#one-answer-per-run)).
 
-In every mode, `acp/policy.rs` applies `judge` to each request agy sends.
+In every mode, `acp/policy.rs` applies `judge` to each request a chat's agy
+sends. A one-off turn's are all refused unseen before it.
 
 | Request | Answer |
 | --- | --- |
@@ -2790,8 +2809,7 @@ A request then goes where every bridge's does: the consumer declines it
 unseen in Don't ask, with no turn open, or for a protected path. In Ask and
 Auto, the student sees the remaining requests: in native Auto, whatever agy
 still forwards (1.5.14 forwarded a write outside the workspace, 1.5.16 does
-not). A one-off turn asks
-nobody: what the policy does not allow is refused. Options are Approve
+not). Options are Approve
 once (`allow_once`) and Decline (`reject_once`), the only two agy offers;
 there are no session grants. The answer is `{outcome: selected, optionId}`
 on the request's own id (agy's ids are strings), and a line the pipe took
@@ -3541,7 +3559,8 @@ phrasings, or from a chip. Every new chat starts in Chat.
 ## A chat chooses its question types
 
 In Learn or Practice the Chat page's composer also holds the types of question
-the session may ask (`TutorTypesControl`, after Sources): **Suggested**, or any
+the session may ask (`TutorTypesControl`, after Sources): **Suggested**
+("Suggested types" on the button), or any
 of **Multiple choice, Short answer, Numeric, Multi-part and Code**. Ticking a
 type ends Suggested, and unticking the last one returns to it. Chat mode and the
 lecture dock have no control.
@@ -3637,8 +3656,9 @@ deleted chat takes its cards with it, and no table or migration holds them. It
 is pure, for anything else that holds the rows.
 
 - **A result or why block belongs to the nearest question above it with its
-  id.** An id used again for a different question starts a new card and leaves
-  the old one as it was.
+  id**, in any case (`Q1` is `q1`, as is an answer message's or a withdraw's;
+  `sameId`). An id used again for a different question starts a new card and
+  leaves the old one as it was.
 - **A question written again moves to its latest block**: twice in one run, as
   when an agent repeats its reply around a tool call, or shown again while it
   is still open. A rewritten result moves the same way. The earlier block then
@@ -3687,8 +3707,11 @@ and number. Outside a chat reply, as in a library file, it is only code. A
 folded reply with a card or a lesson map to show draws it after the fold
 ([Widget and `ui` fences never fold](#a-runs-work-folds-above-its-answer)).
 While a reply streams, a block not yet closed never shows its source: a
-question says "Writing a question…", a result "Marking your answer…", a types
-block "Suggesting question types…" and any other block nothing. A card keeps its DOM when the reply commits. The thread list's preview leaves the blocks out
+question says "Writing question…", a result "Checking answer…", a types
+block "Suggesting types…", a map "Drawing lesson map…" and any
+other block nothing. A fence whose opening line is still arriving with a start
+of `tutor-` for its name (`~~~`, `~~~tutor`) draws nothing either, so no empty
+code bar flashes before the name is whole; `remarkWidgets` marks it. A card keeps its DOM when the reply commits. The thread list's preview leaves the blocks out
 (`flattenPreview`), and reads a reply that is only a question as its stem; maths in a preview is
 plain text (`plainMathIn`), and a generated thread name holding TeX is refused
 (`clean_title`). Copy under an answer, and search over messages, keep the
@@ -3796,8 +3819,8 @@ they are (`useTutorBox`, `app/src/components/harness/composer/box/`;
   Esc then Tab leaves. A picture goes to the shelf; another file is refused.
 - **A written answer's boxes** are the same fields (`AnswerEditor`): one, or
   one for each part under **Part (a)** and so on, each text or code by its own
-  menu. Each starts as text, and an empty box after the first says "Your
-  answer to part (b)". Code opens in the question's language, else the one last
+  menu. Each starts as text, with "Write your answer" for a single box or
+  "Answer part (a)" for each part. Code opens in the question's language, else the one last
   chosen in that chat, else plain.
 - **Sending.** In code, and in a multi-part answer, Return adds a line and ⌘↩
   sends, by the chat's follow-up behaviour: it flips nothing. ⌘⇧↩ still steers
@@ -3832,7 +3855,7 @@ block tells one.
   block. Fields the app does not know are ignored; the skill has the agent note
   sources the student typed in one.
 - **The map is the newest map block**, with the node `step` names as its current
-  one when another node is marked current.
+  one when that node is marked `todo` or another node is marked current.
 - **A new session starts** at a block of the other mode, or, after an `ended`
   one, at the next reply's first block that is not `ended`. It starts with no
   map, no weak spots and no results. A switch to Chat writes no block, so the
@@ -3870,8 +3893,7 @@ unknown status, an id used twice or an arrow to no node.
 
 `LessonMap` draws the widest of two box widths that fits the reply's column, and
 where neither does, lists every step in teaching order, each saying which steps
-unlock it ("Unlocked by 3, 5"); nothing is locked, the words name what a step
-needs. A drawing taller than the reply shows whole (`replyCut`) is cut to a part
+it needs ("Needs 3, 5"). A drawing taller than the reply shows whole (`replyCut`) is cut to a part
 holding the current step, the top where there is none, over "Show all N steps";
 a find for a step's words shows all of it. Either way the drawing opens large to
 pan and zoom, as `LessonMapViewer` does from outside a reply. A label is plain
@@ -3921,15 +3943,15 @@ ones (`useChatSources`), or the whole subject where none is named or usable.
 **The summary card** (`SummaryCard`) draws at the first reply that ends a
 session, once, with the same body as the `ended` tab: that session's steps,
 weak spots and counts, kept when a later session begins. Only the latest
-session's card has buttons: **Back to Chat**, which reads "Back in Chat." once
-the chat is in Chat, and on a lesson's card **Practice this**
+session's card has buttons: **Back to Chat**, which reads "In Chat" once the
+chat is in Chat, and on a lesson's card **Practice this**
 ([below](#practising-an-ended-lesson)).
 
 | Button | Does |
 | --- | --- |
 | End session | Sends "End the session", lifting a [pause](#a-lesson-can-be-paused) |
 | Start lesson (under the plan's map) | Sends "Start lesson"; off while paused |
-| Change something (beside it) | Focuses the message box |
+| Edit plan (beside it) | Focuses the message box |
 | Hint, Show solution | Sends `Answer to qN: hint` or `: show the solution` for an open card, else "hint" or "show the solution" |
 | View map | Opens the latest map large, the current step marked |
 | Back to Chat | Sets the chat to Chat. Sends nothing |
@@ -4039,11 +4061,17 @@ window.
 | Press anywhere in it | Brings it to the front |
 | Close, or Esc inside it | Closes it. The chat stays, and its ? reopens it where it was |
 
-Windows may overlap, in whatever order the student leaves them. Each is drawn
-at its saved box held inside the pane, so page zoom up, which shrinks the pane
-in layout pixels, moves one saved lower up off the message box. That is not
-saved: when the pane grows again the window is back where the student left it.
-A drag is saved at its end.
+Windows may overlap, in whatever order the student leaves them, but never
+stack: two whose top-left corners are within 28px on both axes would leave the
+one behind no edge to grab. Each is drawn at its saved box held inside the
+pane, then stepped clear of the windows opened before it (`cascade` in
+`app/src/lib/harness/tutorSide.ts`): 28px up and left, or down and right, or
+along one side, wherever the pane has room. So page zoom up, which shrinks the
+pane in layout pixels, moves one saved lower up off the message box, and two
+that it pushes into one corner fan out. That is not saved: when the pane grows
+again each window is back where the student left it. A drag is saved at its
+end, stepped clear of the others where it was dropped onto one, and a new
+window is placed clear of the pinned ones.
 
 The cards carry no numbers, so the app names a question to the student by its
 words (`questionLabel`, a stem cut at a word), never by its id: the header says
@@ -4051,11 +4079,10 @@ words (`questionLabel`, a stem cut at a word), never by its id: the header says
 withdrawn line use the clip. The student's own withdraw message is drawn the
 same way (`useWithdrawText`); what is sent keeps the id.
 
-Enter sends and Shift+Enter starts a line. The foot names the chat's model and
-says that each send is a model call. While a reply is on its way the window
+Enter sends and Shift+Enter starts a line. The foot names the chat's model. While a reply is on its way the window
 shows "Thinking…" and its send button stops that reply alone. A stopped or
-failed send keeps the student's message, with **Ask again** or **Try again**,
-which is another model call.
+failed send keeps the student's message, with **Retry**, which runs another
+one-off turn.
 
 **Each question keeps its own chat** (`tutor_side_messages`), named by the
 thread, the question's id and the row of its first block, so a reused id starts
@@ -4083,9 +4110,9 @@ the agent:
   it. It may clarify the wording, define a term, explain a related idea or nudge,
   leaving the reasoning the question tests to the student.
 - It names a question by what it asks, never by its id.
-- It uses no tools. Codex and `agy` cannot drop theirs in a one-off turn, so
-  there too this is an instruction, and opencode's hidden agent
-  (`oculus-side-window`) denies all.
+- It uses no tools. A one-off turn has none to use on any agent
+  ([One-off turns](#one-off-turns)), so this keeps a model from trying one;
+  opencode's hidden agent (`oculus-side-window`) denies all.
 
 **The main chat is told what was asked.** A run's prompt carries an "Asked in
 side windows" section, after the study sources and ahead of "Cards in this
@@ -4101,7 +4128,7 @@ fails leaves it for the next. A steered message carries no section.
 leave and stop their turns. A message told by a run that is rewound away is told
 again. A window whose question is no longer finished closes.
 
-**A faulty question** can be withdrawn from its window ("Question is faulty",
+**A faulty question** can be withdrawn from its window ("Faulty question",
 then a confirm step), in a tutoring chat, while no newer question has its id.
 Nothing judges whether it is faulty. **Withdraw** sends an ordinary message to
 the main chat, "Q2 is faulty. Withdraw it and ask a replacement.", which waits
@@ -4118,7 +4145,8 @@ takes it, brings the card back. Asking the replacement is the skill's
 ## A chat can name its sources
 
 Beside the mode, the Chat page's composer holds the chat's **study sources**
-(`SourcesControl`), in every chat there and nowhere else: **Whole subject**,
+(`SourcesControl`), in every chat there and nowhere else: **Whole subject**
+(shown on the button as "Sources"),
 **Focus on these** (read them first, then the subject) or **Only these** (use
 them, and ask before going further). A General chat says library where a
 subject chat says subject. "Add file or folder" turns the popover into a
@@ -4136,6 +4164,9 @@ in the dock, and a subagent's chat starts on the whole subject.
   The list is kept on the whole subject too.
 - **A file is saved by id and a folder by path.** A file follows any rename or
   move; a folder follows Drive's (`apply_moves`), not one made outside Oculus.
+  `harness_set_sources` takes any path in the student's library, the top level
+  beside `courses/` included, so a source Drive moves out of its subject still
+  saves; a hidden path such as `.oculus/` is refused (`Source::valid`).
 - **A source is usable while it is a file, or a folder holding one, in the
   chat's subject** (anywhere in General). One that is not stays listed, struck
   through as Missing, and is left out of prompts. Rust

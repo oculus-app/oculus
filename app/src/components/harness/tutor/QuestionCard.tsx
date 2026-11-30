@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { CaretRight, LockSimple } from "@phosphor-icons/react";
 import { CompactMd } from "@/components/markdown/MdComponents";
+import { Fold } from "@/components/ui/Fold";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { isWritten, type CardView, type CardWhy, type Marks, type Verdict } from "@/lib/harness/tutorCards";
 import { cn } from "@/lib/utils";
@@ -36,8 +37,8 @@ const OPTION: Record<OptionMark, string> = {
 };
 
 const LOCKED: Record<"probe" | "practice", string> = {
-  probe: "Why unlocks after the probe. You'll see every explanation once your lesson plan is ready.",
-  practice: "Why unlocks later. Solve this problem or open the solution to see it.",
+  probe: "Unlocks when your lesson plan is ready.",
+  practice: "Solve or show the solution to unlock.",
 };
 
 const FOOT =
@@ -113,13 +114,13 @@ export function QuestionCard({ card }: { card: CardView }) {
           <div className="flex items-end gap-2">
             <div className="flex min-w-0 flex-1 flex-col gap-2.5">
               {result?.thinking && (
-                <Fold label={written ? "Your answer" : "Your thinking"}>
+                <Disclosure label={written ? "Your answer" : "Your thinking"}>
                   {result.asTyped ? (
                     <WrittenAnswer body={result.thinking} />
                   ) : (
                     <CompactMd text={result.thinking} className="text-[13px] leading-relaxed text-foreground" />
                   )}
-                </Fold>
+                </Disclosure>
               )}
               {why && <Why why={why} />}
             </div>
@@ -164,11 +165,11 @@ function Sure({ value }: { value: number }) {
   );
 }
 
-/** A closed line that opens what it names; the content mounts while open. */
-function Fold({ label, openLabel = label, children }: { label: string; openLabel?: string; children: ReactNode }) {
+/** A closed line that opens what it names in a `Fold`. */
+function Disclosure({ label, openLabel = label, children }: { label: string; openLabel?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={FOOT}>
         <CaretRight
           size={11}
@@ -177,7 +178,9 @@ function Fold({ label, openLabel = label, children }: { label: string; openLabel
         />
         {open ? openLabel : label}
       </button>
-      {open && children}
+      <Fold open={open} className="flex min-w-0 flex-col pt-1.5">
+        {children}
+      </Fold>
     </div>
   );
 }
@@ -186,9 +189,9 @@ function Fold({ label, openLabel = label, children }: { label: string; openLabel
 function Why({ why }: { why: NonNullable<CardWhy> }) {
   if (why.state === "open")
     return (
-      <Fold label="Why" openLabel="Hide why">
+      <Disclosure label="Why" openLabel="Hide why">
         <CompactMd text={why.body} className="text-[13px] leading-relaxed text-foreground" />
-      </Fold>
+      </Disclosure>
     );
   return (
     <Popover>

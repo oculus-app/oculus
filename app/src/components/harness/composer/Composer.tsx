@@ -65,8 +65,10 @@ import { isMac } from "@/lib/platform";
 
 /** The empty box's hint, naming its two menus. */
 export const COMPOSER_PLACEHOLDER = "Ask anything. @ files, / skills";
-/** The hint while a tutor's question is docked: the box takes the thinking. */
-export const ANSWER_PLACEHOLDER = "What comes to your mind?";
+/** The hint while a choice question is docked: the box takes optional thinking. */
+export const ANSWER_PLACEHOLDER = "Add your thinking (optional)";
+/** The hint while a written question is docked: the box takes the answer. */
+export const WRITTEN_PLACEHOLDER = "Write your answer";
 
 /**
  * The chat box: text, then model picker / usage / send+stop. Enter sends,
@@ -503,7 +505,9 @@ export function Composer({
         ? UNSCOPED_PLACEHOLDER
         : // The Ask box is the plain one, hint and all.
           tutor && !(box.rich && !box.bar)
-          ? ANSWER_PLACEHOLDER
+          ? box.writing
+            ? WRITTEN_PLACEHOLDER
+            : ANSWER_PLACEHOLDER
           : (placeholder ?? COMPOSER_PLACEHOLDER);
   const editor = question ? (
     <QuestionEditor flow={question} inputRef={answerRef} />
@@ -645,7 +649,7 @@ export function Composer({
       )}
       {fileRefused && (
         <div className="px-0.5 text-[11px] text-destructive">
-          A code box takes pictures only. Switch it to Text to attach a file.
+          Switch to Text to attach files.
         </div>
       )}
       {(controls.error ?? mode.error) && (

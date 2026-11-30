@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import { MagnifyingGlass, Star } from "@phosphor-icons/react";
 import { PopoverContent } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProviderMark } from "@/components/icons/ProviderMark";
 import {
   providerLabel,
@@ -177,55 +178,64 @@ export function ModelMenu({
     <>
       {providers.length > 1 || stars.length > 0 ? (
         <div className="flex shrink-0 items-center gap-0.5 border-b border-border bg-surface px-2.5 pt-1">
-          <button
-            type="button"
-            title="Starred"
-            aria-label="Starred models"
-            aria-pressed={starView}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              setPeek(null);
-              setStarView(true);
-            }}
-            className={cn(
-              "flex size-8 items-center justify-center border-b-2 transition-colors focus-visible:outline-none",
-              starView
-                ? "border-foreground text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Star className="size-4" weight={starView ? "fill" : "regular"} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Starred models"
+                aria-pressed={starView}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setPeek(null);
+                  setStarView(true);
+                }}
+                className={cn(
+                  "flex size-8 items-center justify-center border-b-2 transition-colors focus-visible:outline-none",
+                  starView
+                    ? "border-foreground text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Star className="size-4" weight={starView ? "fill" : "regular"} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Starred</TooltipContent>
+          </Tooltip>
           {providers.map((p) => {
             const isActive = !starView && p.id === (peek ?? provider);
             // A missing or locked agent is dimmed but clickable: its panel says why.
             const gone = p.health === "missing";
             const shut = p.id !== provider && !!locked?.(p.id);
+            const tip = shut ? `${p.label} — ${SWITCH_LOCKED}` : gone ? `${p.label} — not installed` : p.label;
             return (
-              <button
-                key={p.id}
-                type="button"
-                title={shut ? `${p.label} — ${SWITCH_LOCKED}` : gone ? `${p.label} — not installed` : p.label}
-                aria-disabled={shut || undefined}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setStarView(false);
-                  if (shut) setPeek(p.id);
-                  else {
-                    setPeek(null);
-                    if (p.id !== provider) onProvider(p.id);
-                  }
-                }}
-                className={cn(
-                  "flex size-8 items-center justify-center border-b-2 transition-colors focus-visible:outline-none",
-                  isActive
-                    ? "border-foreground text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
-                  (gone || shut) && !isActive && "opacity-40",
-                )}
-              >
-                <ProviderMark provider={p.id} className="size-4" />
-              </button>
+              <Tooltip key={p.id}>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={tip}
+                    aria-disabled={shut || undefined}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setStarView(false);
+                      if (shut) setPeek(p.id);
+                      else {
+                        setPeek(null);
+                        if (p.id !== provider) onProvider(p.id);
+                      }
+                    }}
+                    className={cn(
+                      "flex size-8 items-center justify-center border-b-2 transition-colors focus-visible:outline-none",
+                      isActive
+                        ? "border-foreground text-foreground"
+                        : "border-transparent text-muted-foreground hover:text-foreground",
+                      (gone || shut) && !isActive && "opacity-40",
+                    )}
+                  >
+                    <ProviderMark provider={p.id} className="size-4" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>{tip}</TooltipContent>
+              </Tooltip>
             );
           })}
         </div>

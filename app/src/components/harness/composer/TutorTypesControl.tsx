@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CaretDown, Check, ListChecks } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SUGGESTED, toggleType, TUTOR_TYPES, typesLabel } from "@/lib/harness";
 import { cn } from "@/lib/utils";
 import { focusPickedMode } from "./PermissionModeControl";
@@ -40,28 +41,32 @@ export function TutorTypesControl({ threadId, draftKey }: { threadId: number | n
           if (!next) chosen.clear();
         }}
       >
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={`Question types: ${label}`}
-            title={`Question types: ${label}`}
-            className={cn(
-              "h-6 shrink-0 gap-1 px-1.5 text-xs font-normal",
-              tight && "w-6 px-0",
-              types.length ? "text-brand hover:text-brand" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <ListChecks className="size-3.5 shrink-0" aria-hidden />
-            {!tight && (
-              <>
-                <span>{label}</span>
-                <CaretDown className="size-2.5 shrink-0" aria-hidden />
-              </>
-            )}
-          </Button>
-        </PopoverTrigger>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Question types: ${label}`}
+                className={cn(
+                  "h-6 shrink-0 gap-1 px-1.5 text-xs font-normal",
+                  tight && "w-6 px-0",
+                  types.length ? "text-brand hover:text-brand" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <ListChecks className="size-3.5 shrink-0" aria-hidden />
+                {!tight && (
+                  <>
+                    <span>{types.length ? label : "Suggested types"}</span>
+                    <CaretDown className="size-2.5 shrink-0" aria-hidden />
+                  </>
+                )}
+              </Button>
+            </PopoverTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{`Question types: ${label}`}</TooltipContent>
+        </Tooltip>
         <PopoverContent
           align="start"
           sideOffset={6}
@@ -80,7 +85,7 @@ export function TutorTypesControl({ threadId, draftKey }: { threadId: number | n
           <div className="flex flex-col p-1">
             <Row
               label={SUGGESTED}
-              line="The tutor proposes types for you to accept."
+              line="Tutor suggests types first"
               on={!types.length}
               busy={chosen.busy}
               onClick={() => types.length && chosen.pick([])}

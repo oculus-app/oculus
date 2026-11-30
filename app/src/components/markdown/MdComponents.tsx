@@ -11,7 +11,7 @@ import { FileChip } from "@/components/markdown/FileChip";
 import { HighlightedCode } from "@/components/markdown/HighlightedCode";
 import { ReferenceLink } from "@/components/markdown/ReferenceLink";
 import { Mermaid } from "@/components/markdown/Mermaid";
-import { TutorBlock } from "@/components/harness/tutor/TutorBlock";
+import { TutorBlock, TutorFenceNaming } from "@/components/harness/tutor/TutorBlock";
 import { OPENUI_LANGS, OpenUIFence } from "@/components/markdown/openui/OpenUIFence";
 import { remarkFenceSplit, remarkWidgets, type FenceSplit } from "@/components/markdown/openui/remarkWidgets";
 import { WIDGET_LANG } from "@/components/markdown/widget/constants";
@@ -255,6 +255,8 @@ export const MD_COMPONENTS: Components = {
         />
       );
     }
+    if (isValidElement(el) && (el.props as Record<string, unknown>)["data-tutor-naming"] === true)
+      return <TutorFenceNaming code={block} />;
     // Matched before it has a line, so a fence just opened never shows as code.
     if (isFence(el, WIDGET_LANG)) return <WidgetFence source={fenceSource(children, WIDGET_LANG) ?? ""} blockIndex={index} code={block} />;
     // A ```ui fence is generative UI: sanitised markup drawn in place (`genui/`).

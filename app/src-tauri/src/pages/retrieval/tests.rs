@@ -6,7 +6,7 @@ use sqlx::SqlitePool;
 use crate::embed;
 use crate::test_support::Scratch;
 
-use super::search::{rank, score_blob};
+use super::search::{any_ranked, rank, score_blob};
 use super::*;
 
 /// A retired model, as a literal the code under test cannot change.
@@ -450,4 +450,27 @@ async fn a_file_filter_is_applied_before_the_best_pages_are_taken() {
     assert_eq!(found(&[], &[2]).await, [(2, 2)]);
     assert_eq!(found(&[10], &[2, 3]).await, [(2, 2)]);
     assert!(found(&[20], &[2]).await.is_empty(), "outside the subject");
+}
+
+/// A note, an unparsed document, or one embedded only by a retired model has
+/// nothing to rank: the answer is no hits, before the query reaches a backend.
+#[tokio::test]
+async fn a_scope_with_nothing_to_rank_never_embeds_the_query() {
+    let scratch = Scratch::new("retrieval-unranked");
+    let path = scratch.join("oculus.db");
+    let db = fixture(&path).await;
+    for (id, name) in [(1, "ranked.pdf"), (2, "retired.pdf"), (3, "notes.md")] {
+        add_file(&db, id, 10, name).await;
+    }
+    let dim = embed::EMBED_DIM as i64;
+    add_page(&db, 1, 1, &axis(0), embed::EMBED_MODEL, dim).await;
+    add_page(&db, 2, 1, &axis(0), RETIRED_MODEL, dim).await;
+    db.close().await;
+
+    for (subjects, files) in [(&[][..], &[2, 3][..]), (&[20][..], &[][..])] {
+        let hits = search_in(&path, "anything".into(), 5, subjects, files).await;
+        assert!(hits.unwrap().is_empty());
+    }
+    assert!(any_ranked(&path, &[], &[1, 3]).await.unwrap());
+    assert!(any_ranked(&path, &[10], &[]).await.unwrap());
 }

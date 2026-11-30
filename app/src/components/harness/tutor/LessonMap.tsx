@@ -19,7 +19,7 @@ const BOX: Record<NodeStatus, string> = {
   skipped: "border border-dashed border-muted-foreground/40 bg-surface text-muted-foreground",
 };
 
-const unlockedBy = (needs: number[]) => `Unlocked by ${needs.join(", ")}`;
+const unlockedBy = (needs: number[]) => `Needs ${needs.join(", ")}`;
 
 /** How far a cut edge of a drawing fades, in px. */
 const FADE = 32;

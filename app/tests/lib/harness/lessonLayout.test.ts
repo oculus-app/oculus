@@ -166,7 +166,7 @@ describe("a lesson map's layout", () => {
 
   test("the meta line numbers a step, names the goal and leaves to do unsaid", () => {
     const parsed = parseMap("---\na [told] One\nb [current] Two\nc [todo] Three\na --> b\nb --> c")!;
-    expect(layoutLesson(parsed).boxes.map((box) => box.meta)).toEqual(["1 · Told, not checked", "2 · Current", "3 · Goal"]);
+    expect(layoutLesson(parsed).boxes.map((box) => box.meta)).toEqual(["1 · Not checked", "2 · Current", "3 · Goal"]);
     // Two ends make no goal.
     expect(mapSteps(map(3, "1>2", "1>3")).some((s) => s.goal)).toBe(false);
   });

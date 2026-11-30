@@ -28,6 +28,9 @@ import { useNewChatMode } from "@/stores/chat/newChatMode";
 interface ThreadActionsOptions {
   /** The thread the actions act on, read at call time. */
   threadId: () => number | null;
+  /** Which new chat the composer is on (a draft, a lecture), read at call
+   *  time; one key when the surface has a single new chat. */
+  draftKey?: () => string;
   /** What the composer names: the open thread's selection (a held pick
    *  over it), else the session's. Every send carries it. */
   selection: Selection;
@@ -35,6 +38,11 @@ interface ThreadActionsOptions {
   onRestore: (text: string) => void;
   /** A send created a thread; the store's list is already reloaded. */
   onCreated: (id: number) => void | Promise<void>;
+}
+
+interface Starting {
+  done: Promise<string | null>;
+  created: number | null;
 }
 
 /**
@@ -46,14 +54,20 @@ export function useThreadActions(opts: ThreadActionsOptions) {
   const store = useHarnessStore;
   const ref = useRef(opts);
   ref.current = opts;
-  /** A new chat's first send, while it is on its way (its `extra` may take a
-   *  while, and nothing shows meanwhile), and the thread it made. A send in
-   *  that time goes to that thread, not to a second chat. */
-  const starting = useRef<Promise<string | null> | null>(null);
-  const created = useRef<number | null>(null);
+  /** Each new chat's first send while it is on its way (its `extra` may take
+   *  a while, and nothing shows meanwhile), and the thread it made, by
+   *  `draftKey`. A send from that chat in that time goes to that thread, not
+   *  to a second chat; a send from another new chat starts its own. */
+  const starting = useRef(new Map<string, Starting>());
 
   const sendNow = useCallback(
-    async (id: number | null, text: string, extra: () => SendOptions | Promise<SendOptions>, mode?: DeliveryMode): Promise<string | null> => {
+    async (
+      id: number | null,
+      text: string,
+      extra: () => SendOptions | Promise<SendOptions>,
+      mode?: DeliveryMode,
+      made?: (id: number) => void,
+    ): Promise<string | null> => {
       const s = store.getState();
       const o = ref.current;
       const more = await extra();
@@ -67,7 +81,7 @@ export function useThreadActions(opts: ThreadActionsOptions) {
         // The send carried the composer's pick; Rust stored it with the message.
         if (id != null) usePickStore.getState().sent(id);
         if (id == null) {
-          created.current = newId;
+          made?.(newId);
           // Rows were written under the new id while we waited; open it.
           await s.loadThreads();
           await ref.current.onCreated(newId);
@@ -91,18 +105,20 @@ export function useThreadActions(opts: ThreadActionsOptions) {
     async (text: string, extra: () => SendOptions | Promise<SendOptions> = () => ({}), mode?: DeliveryMode): Promise<string | null> => {
       const id = ref.current.threadId();
       if (id != null) return sendNow(id, text, extra, mode);
-      if (starting.current) {
-        await starting.current;
+      const key = ref.current.draftKey?.() ?? "";
+      const earlier = starting.current.get(key);
+      if (earlier) {
+        await earlier.done;
         // The first send made the thread, which may not be open yet.
-        if (created.current != null) return sendNow(created.current, text, extra, mode);
+        if (earlier.created != null) return sendNow(earlier.created, text, extra, mode);
       }
-      created.current = null;
-      const first = sendNow(null, text, extra, mode);
-      starting.current = first;
+      const first: Starting = { done: Promise.resolve(null), created: null };
+      first.done = sendNow(null, text, extra, mode, (made) => (first.created = made));
+      starting.current.set(key, first);
       try {
-        return await first;
+        return await first.done;
       } finally {
-        if (starting.current === first) starting.current = null;
+        if (starting.current.get(key) === first) starting.current.delete(key);
       }
     },
     [sendNow],

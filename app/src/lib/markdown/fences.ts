@@ -7,6 +7,16 @@ export interface FenceSpan {
   end: number;
 }
 
+const RUNS = { "`": /^[ \t]*(`{3,})/gm, "~": /^[ \t]*(~{3,})/gm };
+
+/** A fence of `char` longer than any run of it opening a line of `text`, so
+ *  no line inside can close it. */
+export function fenceFor(text: string, char: "`" | "~" = "`"): string {
+  let longest = 2;
+  for (const [, run] of text.matchAll(RUNS[char])) longest = Math.max(longest, run.length);
+  return char.repeat(longest + 1);
+}
+
 type FenceContainer =
   | { kind: "quote" }
   | { kind: "list"; indent: number; empty: boolean; marker: string };

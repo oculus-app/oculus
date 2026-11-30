@@ -100,6 +100,8 @@ export default function ChatPage() {
   // draws; read that one's scope meanwhile, so its subject is there from the start.
   const pendingDraft = useDraftStore((s) => (activeId == null && draftId == null ? newestEmptyChat(s) : null));
   const newKey = newChatKey(draftId ?? pendingDraft ?? "");
+  const newKeyRef = useRef(newKey);
+  newKeyRef.current = newKey;
   const storedScope = useDraftStore((s) => s.scopes[newKey]);
   // An entry point's `?s=` (a Subject group's "+") seeds the new thread's scope
   // once; read straight off the route until then, so the headline never draws
@@ -225,6 +227,7 @@ export default function ChatPage() {
   }, [activeId]);
   const { send: sendTurn, onStop, onResume, onForceStop, onProvider, onModel, onReasoning, questions, pending } = useThreadActions({
     threadId: () => activeRef.current,
+    draftKey: () => newKeyRef.current,
     selection,
     onRestore: handBack,
     // The empty composer became this conversation; replace, it isn't a page

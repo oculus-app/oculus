@@ -22,6 +22,10 @@ export function readBlock(source: string): { fields: Record<string, string>; bod
   return { fields, body };
 }
 
+/** A question id as every lookup compares it: the tutor may write `Q1` in a
+ *  question and `q1` in its result, and the student type either. */
+export const sameId = (id: string) => id.toLowerCase();
+
 /** `value` as the one of `all` it names, whatever its case. */
 export const oneOf = <T extends string>(all: readonly T[], value: string | undefined): T | undefined =>
   all.find((v) => v === value?.toLowerCase());

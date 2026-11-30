@@ -60,7 +60,7 @@ describe("what Practice this carries", () => {
     expect(notes).toContain('Lesson notes from the chat "Integrating factors"');
     expect(notes).toContain("Goal: Solve linear ODEs");
     expect(notes).toContain("- Passed: Standard form");
-    expect(notes).toContain("- Told, not checked: Integrating factor");
+    expect(notes).toContain("- Not checked: Integrating factor");
     expect(notes).toContain("- Skipped: Product rule; Full solve");
     expect(notes).toContain("- Incorrect: 1");
     expect(notes).toContain("- Signs when moving terms");

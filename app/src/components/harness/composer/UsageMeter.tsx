@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { fmtResets, nearestLimit, type RateWindow, type ThreadUsage } from "@/lib/harness";
 import { cn } from "@/lib/utils";
 
@@ -128,18 +129,22 @@ export function UsageMeter({
 
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label={`Usage — ${summary.ringLabel}`}
-          title={summary.ringLabel ?? undefined}
-          className="shrink-0 text-muted-foreground hover:text-foreground"
-        >
-          <Ring percent={summary.percent} />
-        </Button>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Usage — ${summary.ringLabel}`}
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              <Ring percent={summary.percent} />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        {summary.ringLabel && <TooltipContent>{summary.ringLabel}</TooltipContent>}
+      </Tooltip>
       <PopoverContent align="end" side="top" className="w-64 p-3">
         <UsageDetails rateLimits={rateLimits} />
       </PopoverContent>

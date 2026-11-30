@@ -314,11 +314,11 @@ with the session summary) carry the rest, so shade is never the only mark:
 | todo | open circle | none (read to screen readers) | `card` |
 | current | ringed dot, `brand` | Current | `brand-muted`, 2px `brand` border |
 | passed | filled check, `success` | Passed | `card` |
-| told | filled half circle, `warning` | Told, not checked | `card` |
+| told | filled half circle, `warning` | Not checked | `card` |
 | skipped | minus circle, muted | Skipped | `surface`, dashed border, muted label |
 
 The list a narrow column takes is never cut. It has the same marks, numbers and
-words, each step's "Unlocked by" line, and the current step on `brand-muted`. A
+words, each step's "Needs" line, and the current step on `brand-muted`. A
 hover button at the card's top right opens the drawing in the lightbox. Where
 it goes and what draws when is in
 [harness.md](./harness.md#the-session-and-its-lesson-map).
@@ -848,6 +848,10 @@ glyph; subject and project crumbs retain their custom identity icons.
   `justify-content: center`, which makes the start-edge overflow unreachable.
 - **Never nest a `<button>` in a row that is a button** — WebKit drops the inner
   clicks; use `RowAction` (`app/src/components/ui/RowAction.tsx`).
+- **An icon-only control is named by the app `Tooltip`** (`app/src/components/ui/tooltip.tsx`),
+  never a native `title`, which waits a second and draws the system's bubble;
+  it keeps an `aria-label`. A popover's trigger nests in the `TooltipTrigger`
+  (`TooltipTrigger asChild` › `PopoverTrigger asChild` › the button).
 - **A chip's × is `ChipRemove`** (`app/src/components/ui/ChipRemove.tsx`), the
   tab strip's close button as a component: muted to foreground over a subtle
   fill, a colour change only. `TagChip` and the task page's `FileChip` use it, as

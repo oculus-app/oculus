@@ -4,9 +4,10 @@
  * panel".
  */
 import { answerMessage, dockable, type AnswerWord } from "./tutorAnswers";
-import type { TutorQuestion } from "./tutorCards";
+import type { QuestionKind, TutorQuestion } from "./tutorCards";
 import {
   COUNTED,
+  STATUS_WORD,
   type CountedVerdict,
   type LessonMapData,
   type NodeStatus,
@@ -15,6 +16,14 @@ import {
   type TutorSession,
 } from "./tutorSession";
 import type { TutorMode } from "./types";
+
+/** A question's kind as the card, answer panel and fallback labels name it. */
+export const QUESTION_KIND: Record<QuestionKind, string> = {
+  probe: "Warm-up",
+  prediction: "Prediction",
+  check: "Quick check",
+  practice: "Practice",
+};
 
 /**
  * Whether the chat has a session to show. In Learn or Practice that is the
@@ -32,11 +41,21 @@ export function sessionShows(mode: TutorMode, session: TutorSession | null, aske
 export const sessionMode = (session: TutorSession, mode: TutorMode): SessionMode =>
   session.mode ?? (mode === "practice" ? "practice" : "learn");
 
-export const LEARN_STAGES = ["Probe", "Plan", "Teach", "Close"] as const;
+const LEARN_STAGE_KEYS = ["probe", "plan", "teach", "close"] as const;
+type LearnStageKey = (typeof LEARN_STAGE_KEYS)[number];
+
+const STAGE_LABEL: Record<LearnStageKey, string> = {
+  probe: "Warm-up",
+  plan: "Plan",
+  teach: "Lesson",
+  close: "Review",
+};
+
+export const LEARN_STAGES = ["Warm-up", "Plan", "Lesson", "Review"] as const;
 
 /** The stage bar's place, null where the session has not said. */
 export function stageIndex({ stage }: TutorSession): number | null {
-  const at = LEARN_STAGES.findIndex((s) => s.toLowerCase() === stage);
+  const at = LEARN_STAGE_KEYS.indexOf(stage as LearnStageKey);
   return at < 0 ? null : at;
 }
 
@@ -73,10 +92,10 @@ export function sessionPlace(session: TutorSession, mode: SessionMode, open: Tut
   if (problem) return problem.number == null ? "Problem" : `Problem ${problem.number}`;
   if (session.stage === "teach") {
     const step = stepOf(session);
-    return step ? `Step ${step.n} of ${step.of}` : "Teach";
+    return step ? `Step ${step.n} of ${step.of}` : STAGE_LABEL.teach;
   }
   const stage = session.stage;
-  return stage && stage !== "practice" ? stage[0].toUpperCase() + stage.slice(1) : "";
+  return stage && stage !== "practice" ? STAGE_LABEL[stage] : "";
 }
 
 /** Hint or Show solution for the open problem: an answer to its card, or the
@@ -87,9 +106,9 @@ export function problemMessage(kind: Exclude<AnswerWord, "unknown">, open: Tutor
 }
 
 const STEP_GROUPS: { status: NodeStatus; heading: string }[] = [
-  { status: "passed", heading: "Passed" },
-  { status: "told", heading: "Told, not checked" },
-  { status: "skipped", heading: "Skipped" },
+  { status: "passed", heading: STATUS_WORD.passed },
+  { status: "told", heading: STATUS_WORD.told },
+  { status: "skipped", heading: STATUS_WORD.skipped },
 ];
 
 /** The map's settled steps by how each went; a group with none is left out. */

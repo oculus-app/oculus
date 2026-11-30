@@ -20,7 +20,7 @@ export function OptionContent({ index, text, mark }: { index: number; text: stri
       {mark && (
         <span
           role="img"
-          aria-label={mark === "right" ? "Correct answer" : "Your pick, not correct"}
+          aria-label={mark === "right" ? "Correct" : "Incorrect pick"}
           className={cn(
             "mt-[3px] shrink-0",
             mark === "right" ? "text-success" : mark === "miss" ? "text-warning" : "text-destructive",

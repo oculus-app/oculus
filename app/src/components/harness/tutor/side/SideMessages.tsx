@@ -39,7 +39,7 @@ export function SideMessages({
           <p className="text-[13px] font-semibold text-foreground">Ask about this question</p>
           <p className="text-xs leading-relaxed text-muted-foreground">
             This chat sees this question, its answer and Why. It cannot open course files.
-            {openName && ` “${openName}” is still open, so it won't give that answer.`}
+            {openName && ` Won't answer “${openName}” yet.`}
           </p>
         </div>
       )}
@@ -68,10 +68,10 @@ export function SideMessages({
         {!busy && error && (
           <p className={NOTE}>
             <WarningCircle size={13} className="shrink-0 text-destructive" />
-            <span data-selectable className="min-w-0 break-words text-destructive">{`${agent} did not answer: ${error}`}</span>
+            <span data-selectable className="min-w-0 break-words text-destructive">{`${agent} failed: ${error}`}</span>
             {waiting && (
               <button type="button" onClick={onRetry} className={LINK}>
-                Try again
+                Retry
               </button>
             )}
           </p>
@@ -79,16 +79,16 @@ export function SideMessages({
         {waiting && !error && (
           <p className={NOTE}>
             <Stop size={12} className="shrink-0" />
-            {stopped ? "Stopped. No reply was saved." : "No reply was saved."}
+            {stopped ? "Stopped." : "No reply saved."}
             <button type="button" onClick={onRetry} className={LINK}>
-              Ask again
+              Retry
             </button>
           </p>
         )}
         {withdrawn && (
           <p className={NOTE}>
             <Flag size={13} className="shrink-0" />
-            Withdrawn. The main chat will ask a new question.
+            Withdrawn. Replacing in main chat.
           </p>
         )}
       </div>

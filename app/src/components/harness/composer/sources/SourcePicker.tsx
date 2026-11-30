@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { CaretDown, CaretLeft, CaretRight, Check, Folder, FolderOpen } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { SideNavSearch } from "@/components/ui/layout/SideNav";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useScrollFade } from "@/hooks/ui/useScrollFade";
 import {
   listMentionFolder,
@@ -141,19 +142,23 @@ export function SourcePicker({
           className={ROW}
         >
           {/* Not a button: the row is one, and WebKit drops a nested button's clicks. */}
-          <span
-            role="button"
-            aria-label={inside ? "Close folder" : "Open folder"}
-            title={inside ? "Close folder (←)" : "Open folder (→)"}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (inside) close(folder.path);
-              else open(folder.path);
-            }}
-            className="flex size-3.5 shrink-0 items-center justify-center rounded hover:bg-border hover:text-foreground"
-          >
-            <Arrow size={9} weight="bold" />
-          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                role="button"
+                aria-label={inside ? "Close folder" : "Open folder"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (inside) close(folder.path);
+                  else open(folder.path);
+                }}
+                className="flex size-3.5 shrink-0 items-center justify-center rounded hover:bg-border hover:text-foreground"
+              >
+                <Arrow size={9} weight="bold" />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{inside ? "Close folder (←)" : "Open folder (→)"}</TooltipContent>
+          </Tooltip>
           <Glyph size={12} weight="fill" className="shrink-0" />
           <span className="truncate">{folderTitle(folder.path)}</span>
           {check(source)}
@@ -162,8 +167,8 @@ export function SourcePicker({
           <>
             {inside.folders.map((f) => folderRow(f, depth + 1))}
             {inside.files.map((f) => fileRow(f, depth + 1))}
-            {inside.more > 0 && <Line depth={depth + 1}>{`${inside.more} more files. Type a name to find one.`}</Line>}
-            {!inside.folders.length && !inside.files.length && <Line depth={depth + 1}>Nothing here to add.</Line>}
+            {inside.more > 0 && <Line depth={depth + 1}>{`${inside.more} more — type to search`}</Line>}
+            {!inside.folders.length && !inside.files.length && <Line depth={depth + 1}>Empty folder</Line>}
           </>
         )}
       </div>
@@ -195,9 +200,9 @@ export function SourcePicker({
       />
       <div ref={list} className="max-h-56 overflow-y-auto px-1 pb-1">
         {failed ? (
-          <Line depth={0}>The library could not be searched.</Line>
+          <Line depth={0}>Couldn't search files.</Line>
         ) : !found ? null : !found.folders.length && !found.files.length ? (
-          <Line depth={0}>No matching files or folders.</Line>
+          <Line depth={0}>No matches.</Line>
         ) : (
           <>
             {found.folders.length > 0 && <Heading>Folders</Heading>}

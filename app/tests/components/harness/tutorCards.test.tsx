@@ -189,7 +189,7 @@ describe("question cards in a thread", () => {
     expect(row(2).textContent).not.toContain("It is three");
     const card = row(4).querySelector('[role="group"]')!;
     expect(card.textContent).toContain("Incorrect");
-    expect(marks(card)).toEqual(["Your pick, not correct", "Correct answer"]);
+    expect(marks(card)).toEqual(["Incorrect pick", "Correct"]);
     expect(card.querySelector('[role="meter"]')?.getAttribute("aria-valuenow")).toBe("70");
     expect(card.textContent).not.toContain("both bounds reach it");
     expect(card.textContent).not.toContain("The bounds differ.");
@@ -254,7 +254,7 @@ describe("question cards in a thread", () => {
     );
     const [open, attempt] = cards();
     expect(marks(open)).toEqual([]);
-    expect(marks(attempt)).toEqual(["Your pick, not correct"]);
+    expect(marks(attempt)).toEqual(["Incorrect pick"]);
     expect(button(attempt, "Why, locked")).toBeDefined();
   });
 
@@ -303,7 +303,7 @@ describe("question cards in a thread", () => {
     await act(async () => {
       root.render(<LiveTimeline />);
     });
-    expect(host.textContent).toContain("Writing a question…");
+    expect(host.textContent).toContain("Writing question…");
     expect(host.textContent).not.toContain("Nothing follows");
     expect(cards()).toHaveLength(0);
 
@@ -322,6 +322,39 @@ describe("question cards in a thread", () => {
   });
 });
 
+describe("a reply streaming a fence", () => {
+  const stream = async (text: string) => {
+    useHarnessStore.setState({
+      items: { [THREAD]: [item(1, "user", 1, "Teach me")] },
+      runs: { [THREAD]: { 1: run(1, null, "running") } },
+      live: { [THREAD]: { running: true, streaming: text, thinking: "", toolOutput: {} } },
+    });
+    await act(async () => {
+      root.render(<LiveTimeline />);
+    });
+  };
+
+  for (const opening of ["~~~", "~~~tutor", "~~~tutor-", "```tu"])
+    test(`a fence opened as ${opening} draws no code while its name arrives`, async () => {
+      await stream(`A lesson.\n\n${opening}`);
+      expect(host.textContent).toContain("A lesson.");
+      expect(host.querySelector("pre")).toBeNull();
+    });
+
+  test("a code block draws as it streams", async () => {
+    await stream("A lesson.\n\n~~~python\nprint(1)");
+    expect(host.querySelector("pre")?.textContent).toContain("print(1)");
+    await stream("A lesson.\n\n~~~\n");
+    expect(host.querySelector("pre")).not.toBeNull();
+  });
+
+  test("a lesson map shows its placeholder until it closes", async () => {
+    await stream("The route.\n\n~~~tutor-map\n---\nn1 [todo] Limits");
+    expect(host.textContent).toContain("Drawing lesson map…");
+    expect(host.textContent).not.toContain("n1 [todo]");
+  });
+});
+
 const lesson = [
   "~~~tutor-session\nmode: learn\nstage: plan\ngoal: Squeeze a sequence.\n---\n~~~",
   "The route.",
@@ -336,7 +369,7 @@ describe("a lesson map in a thread", () => {
     expect(row(2).textContent).not.toMatch(/tutor-|stage: plan|-->|Squeeze a sequence/);
     expect(steps().map((step) => [step.getAttribute("data-status"), step.textContent])).toEqual([
       ["passed", "Bounded sequences1 · Passed"],
-      ["todo", "Sandwich theorem2 · Goal · To do · Unlocked by 1"],
+      ["todo", "Sandwich theorem2 · Goal · To do · Needs 1"],
     ]);
     expect(row(2).querySelectorAll("svg path[marker-end]")).toHaveLength(1);
     expect(row(2).textContent).not.toContain("Show all");
@@ -353,8 +386,8 @@ describe("a lesson map in a thread", () => {
       await show([item(1, "user", 1, "Teach me"), item(2, "assistant", 1, branches)], [run(1, 2)]);
       expect(steps().map((step) => step.textContent)).toEqual([
         "1LimitsCurrent",
-        "2BoundsTo doUnlocked by 1",
-        "3SignsTo doUnlocked by 1",
+        "2BoundsTo doNeeds 1",
+        "3SignsTo doNeeds 1",
       ]);
       expect(row(2).querySelector("svg path[marker-end]")).toBeNull();
       expect(row(2).querySelector('[aria-label="Open map"]')).not.toBeNull();

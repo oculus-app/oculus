@@ -11,7 +11,7 @@ export function PlanButtons() {
         Start lesson
       </Button>
       <Button size="xs" variant="outline" onClick={actions.change}>
-        Change something
+        Edit plan
       </Button>
     </div>
   );

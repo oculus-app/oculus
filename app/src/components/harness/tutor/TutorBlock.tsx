@@ -11,9 +11,10 @@ import { WithdrawnCard } from "./WithdrawnCard";
 /** What a block shows while the reply is still writing it, by name; a name
  *  not here shows nothing. */
 const WRITING: Record<string, string> = {
-  question: "Writing a question…",
-  result: "Marking your answer…",
-  types: "Suggesting question types…",
+  question: "Writing question…",
+  result: "Checking answer…",
+  types: "Suggesting types…",
+  map: "Drawing lesson map…",
 };
 
 /**
@@ -53,4 +54,10 @@ export function TutorBlock({
   if (drawn.draw === "withdrawn") return <WithdrawnCard question={drawn.question} />;
   if (drawn.draw === "summary") return <SummaryCard session={drawn.summary} latest={cards.summaryCard === key} />;
   return drawn.draw === "card" ? <QuestionCard card={drawn.card} /> : null;
+}
+
+/** A fence whose name is still arriving (`remarkWidgets`): nothing while the
+ *  reply streams, since it may yet be a tutor block; code once it has ended. */
+export function TutorFenceNaming({ code }: { code: ReactNode }) {
+  return useTutorRow()?.streaming ? null : code;
 }

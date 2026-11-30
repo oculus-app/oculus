@@ -1,13 +1,13 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { DotsSixVertical, PushPin, X } from "@phosphor-icons/react";
 import { InlineMd } from "@/components/markdown/MdComponents";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { capturePress, useFrameDrag } from "@/hooks/gestures/useFrameDrag";
 import type { SideQuestion, TutorQuestion } from "@/lib/harness/tutorCards";
 import {
-  clampBox,
+  clearOf,
   dragBox,
   HANDLES,
-  NARROW_PANE,
   questionLabel,
   sideChat,
   sideContext,
@@ -58,11 +58,16 @@ export function SideWindow({
   win,
   of,
   pane,
+  at,
+  others,
 }: {
   surface: SideSurface;
   win: SideWin;
   of: SideQuestion;
   pane: Pane;
+  /** Its box as drawn (`cascade`), and the other open windows'. */
+  at: Box;
+  others: readonly Box[];
 }) {
   const { threadId, open } = surface;
   const chat = sideChat(threadId, of);
@@ -73,8 +78,9 @@ export function SideWindow({
   // The box while a drag is on; saved once, at its end.
   const [moving, setMoving] = useState<Box | null>(null);
   const drag = useRef<{ by: Handle | "move"; x: number; y: number; from: Box; to: Box } | null>(null);
-  // Where the student left it, held inside the pane; over another is fine.
-  const box = moving ?? clampBox(win.box, pane);
+  // Where the student left it, held inside the pane; over another is fine,
+  // stacked on one is not.
+  const box = moving ?? at;
   const grab = (by: Handle | "move") => (e: ReactPointerEvent) => {
     if (capturePress(e)) drag.current = { by, x: e.clientX, y: e.clientY, from: box, to: box };
   };
@@ -89,7 +95,7 @@ export function SideWindow({
       const d = drag.current!;
       drag.current = null;
       setMoving(null);
-      if (d.to !== d.from) store().place(threadId, win.since, d.to);
+      if (d.to !== d.from) store().place(threadId, win.since, clearOf(d.to, others, pane));
     },
   });
 
@@ -126,19 +132,28 @@ export function SideWindow({
             <InlineMd text={of.question.stem} />
           </p>
         </div>
-        <button
-          type="button"
-          aria-label="Pin window"
-          aria-pressed={win.pinned}
-          title="Pin: keep open beside another"
-          onClick={() => store().pin(threadId, win.since)}
-          className={cn(HEAD_BUTTON, win.pinned && "text-brand hover:text-brand")}
-        >
-          <PushPin size={15} weight={win.pinned ? "fill" : "regular"} />
-        </button>
-        <button type="button" aria-label="Close window" title="Close" onClick={close} className={HEAD_BUTTON}>
-          <X size={14} />
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label="Pin window"
+              aria-pressed={win.pinned}
+              onClick={() => store().pin(threadId, win.since)}
+              className={cn(HEAD_BUTTON, win.pinned && "text-brand hover:text-brand")}
+            >
+              <PushPin size={15} weight={win.pinned ? "fill" : "regular"} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{win.pinned ? "Unpin" : "Keep open"}</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button" aria-label="Close window" onClick={close} className={HEAD_BUTTON}>
+              <X size={14} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Close</TooltipContent>
+        </Tooltip>
       </div>
       <SideMessages
         chat={state}
@@ -149,7 +164,7 @@ export function SideWindow({
       />
       <SideFooter
         chat={state}
-        meta={pane.width < NARROW_PANE ? surface.model : `${surface.model} · each send is a model call`}
+        meta={surface.model}
         withdrawable={surface.tutoring && of.withdrawable}
         running={surface.running}
         onDraft={(draft) => store().setDraft(chat, draft)}

@@ -8,6 +8,11 @@ const NUMBERED = /^(?:openui(?:-lang)?|widget)$/;
 /** The tutor's card blocks, counted apart from widgets. */
 const TUTOR = /^tutor-[\w-]+$/;
 
+/** A fence whose opening line is all the text so far, its info a start of
+ *  `tutor-`: its name is still arriving, so it may yet be a tutor block. */
+const naming = (node: Code, source: string) =>
+  !node.value && "tutor-".startsWith(node.lang ?? "") && !source.slice(node.position?.start.offset).includes("\n");
+
 /** Fences lifted out of a folded reply into its artifact row (`remarkFenceSplit`). */
 const SPLIT_FENCE = /^(?:openui(?:-lang)?|widget|ui|tutor-[\w-]+)$/;
 
@@ -28,7 +33,13 @@ export function remarkWidgets() {
     let tutor = 0;
     visitParents(tree, "code", (node) => {
       const card = TUTOR.test(node.lang ?? "");
-      if (!card && !NUMBERED.test(node.lang ?? "")) return;
+      if (!card && !NUMBERED.test(node.lang ?? "")) {
+        if (naming(node, String(file.value))) {
+          node.data ??= {};
+          node.data.hProperties = { ...node.data.hProperties, "data-tutor-naming": true };
+        }
+        return;
+      }
       node.data ??= {};
       const raw = String(file.value).slice(node.position?.start.offset, node.position?.end.offset);
       const lines = raw.split("\n");

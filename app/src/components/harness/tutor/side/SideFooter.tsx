@@ -57,11 +57,11 @@ export function SideFooter({
       {asking && (
         <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-2.5 text-xs leading-relaxed text-foreground">
           <p>
-            {`Withdraw this question? Its result is removed and the main chat asks a new question${running ? " when this reply ends" : ""}.`}
+            {`Withdraw and replace this question${running ? " after this reply" : ""}? Its result won't count.`}
           </p>
           <div className="flex justify-end gap-1.5">
             <Button type="button" variant="outline" size="sm" disabled={sending} onClick={() => setConfirm(false)}>
-              Keep it
+              Keep
             </Button>
             <Button type="button" size="sm" disabled={sending} onClick={() => void withdraw()}>
               Withdraw
@@ -76,7 +76,7 @@ export function SideFooter({
             rows={1}
             value={draft}
             aria-label="Side question"
-            placeholder={messages.length ? "Ask a follow-up…" : "Ask a side question…"}
+            placeholder={messages.length ? "Follow up…" : "Ask a question…"}
             onChange={(e) => onDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
@@ -96,7 +96,7 @@ export function SideFooter({
           )}
         </div>
       )}
-      {refused && <p role="alert" className="text-xs text-destructive">{`Could not withdraw: ${refused}`}</p>}
+      {refused && <p role="alert" className="text-xs text-destructive">{`Couldn't withdraw: ${refused}`}</p>}
       {!asking && (
         <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
           <span className="min-w-0 truncate" title={meta}>
@@ -108,7 +108,7 @@ export function SideFooter({
               onClick={() => setConfirm(true)}
               className="ml-auto shrink-0 cursor-pointer rounded-md outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/25"
             >
-              Question is faulty
+              Faulty question
             </button>
           )}
         </div>

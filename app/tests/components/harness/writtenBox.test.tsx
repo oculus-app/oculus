@@ -223,9 +223,9 @@ describe("the box under a written question", () => {
     await show(question("short"));
     expect(fields().map((f) => f.getAttribute("aria-label"))).toEqual(["Your answer"]);
     expect(mentionBox()).toBeNull();
-    expect(fields()[0].getAttribute("placeholder")).toBe("What comes to your mind?");
+    expect(fields()[0].getAttribute("placeholder")).toBe("Write your answer");
     expect(button("Send answer")!.hasAttribute("disabled")).toBe(true);
-    expect(box().textContent).toContain("Write your answer in the box");
+    expect(box().textContent).toContain("Type your answer");
     await press(fields()[0], "Enter");
     expect(sent).toEqual([]);
   });
@@ -241,7 +241,7 @@ describe("the box under a written question", () => {
   test("multi-part has a box a part and sends with ⌘↩ alone", async () => {
     await show(question("multipart", "parts: a, b"));
     expect(fields().map((f) => f.getAttribute("aria-label"))).toEqual(["Part (a)", "Part (b)"]);
-    expect(fields()[1].getAttribute("placeholder")).toBe("Your answer to part (b)");
+    expect(fields().map((f) => f.getAttribute("placeholder"))).toEqual(["Answer part (a)", "Answer part (b)"]);
     await pick({ sure: 70, written: ["Yes.", ""] });
     await press(fields()[0], "Enter");
     expect(sent).toEqual([]);
@@ -295,6 +295,7 @@ describe("the box under a picked option", () => {
 
   test("Send answers with an empty box, once", async () => {
     await show(choice);
+    expect(mentionBox()!.getAttribute("aria-placeholder")).toBe("Add your thinking (optional)");
     expect(button("Send message")!.hasAttribute("disabled")).toBe(true);
     await pick({ pick: 2 });
     expect(button("Send answer")!.hasAttribute("disabled")).toBe(false);
@@ -374,14 +375,14 @@ describe("the box elsewhere in a tutoring chat", () => {
   test("has the Text menu and an expand button", async () => {
     await show(null);
     expect(button("Text or code")).toBeDefined();
-    await click(button("Expand the box")!);
-    expect(button("Shrink the box")).toBeDefined();
+    await click(button("Expand")!);
+    expect(button("Collapse")).toBeDefined();
   });
 
   test("Chat mode keeps today's box", async () => {
     await show(null, { mode: "chat" });
     expect(button("Text or code")).toBeUndefined();
-    expect(button("Expand the box")).toBeUndefined();
+    expect(button("Expand")).toBeUndefined();
     expect(mentionBox()).not.toBeNull();
   });
 });
@@ -402,7 +403,7 @@ describe("a written card and its answer", () => {
         runs: { [THREAD]: { 1: run(1), 2: run(2) } },
       });
     });
-    const card = host.querySelector('[aria-label="Probe question"]')!;
+    const card = host.querySelector('[aria-label="Warm-up question"]')!;
     expect(card.textContent).toContain("Partly correct");
     expect(card.textContent).toContain("1/3 marks");
     expect(card.textContent).toContain("(b) 0/2");

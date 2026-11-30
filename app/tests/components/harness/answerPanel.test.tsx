@@ -322,7 +322,7 @@ describe("the docked answer panel", () => {
     });
     expect(button("Hint")!.hasAttribute("disabled")).toBe(true);
     expect(button("Show solution")!.hasAttribute("disabled")).toBe(true);
-    expect(dock().textContent).toContain("Answer the question types card first");
+    expect(dock().textContent).toContain("Choose question types first");
     await act(async () => flow!.say("hint"));
     expect(sent).toEqual([]);
     // The open question can still be answered.
@@ -336,7 +336,7 @@ describe("the docked answer panel", () => {
     });
     expect(options()).toHaveLength(3);
     expect(options().every((b) => b.hasAttribute("disabled"))).toBe(true);
-    expect(dock().textContent).toContain("Waiting for the tutor");
+    expect(dock().textContent).toContain("Waiting for reply…");
   });
 
   test("a session the skill started in Chat docks once its run is read", async () => {

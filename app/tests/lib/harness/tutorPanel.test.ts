@@ -135,8 +135,9 @@ describe("what the panel says", () => {
     expect(stepOf(teaching)).toEqual({ n: 2, of: 3, label: "Step 2" });
     expect(stageIndex(teaching)).toBe(2);
     expect(sessionPlace(teaching, "learn", null)).toBe("Step 2 of 3");
-    expect(sessionPlace(told(reply(1, session("learn", "teach"))), "learn", null)).toBe("Teach");
-    expect(sessionPlace(told(reply(1, session("learn", "probe"))), "learn", null)).toBe("Probe");
+    expect(sessionPlace(told(reply(1, session("learn", "teach"))), "learn", null)).toBe("Lesson");
+    expect(sessionPlace(told(reply(1, session("learn", "probe"))), "learn", null)).toBe("Warm-up");
+    expect(sessionPlace(told(reply(1, session("learn", "close"))), "learn", null)).toBe("Review");
     expect(sessionPlace(told(reply(1, session("learn", "ended"))), "learn", null)).toBe("Summary");
   });
 
@@ -162,7 +163,7 @@ describe("what the panel says", () => {
     const map_ = told(reply(1, session("learn", "close"), map("passed", "told", "skipped", "todo"))).map;
     expect(stepGroups(map_).map((g) => [g.heading, g.nodes.length])).toEqual([
       ["Passed", 1],
-      ["Told, not checked", 1],
+      ["Not checked", 1],
       ["Skipped", 1],
     ]);
     expect(stepGroups(null)).toEqual([]);

@@ -222,7 +222,7 @@ describe("a session on the Chat page", () => {
     );
     const text = card()!.textContent!;
     expect(text).toContain("Problem 2");
-    expect(text).toContain("Hint level 1");
+    expect(text).toContain("Hint 1 of 5");
     expect(text).not.toContain("Limits.");
     expect(text).not.toContain("Sources");
     await press(button("Hint")!);
@@ -353,7 +353,7 @@ describe("a session on the Chat page", () => {
     await show([ended], "chat");
     expect(card()).toBeNull();
     expect(host.querySelector("header")!.textContent).toBe("");
-    expect(host.textContent).toContain("Back in Chat.");
+    expect(host.textContent).toContain("In Chat");
   });
 
   test("hiding the session card leaves the saved Thread info choice", async () => {

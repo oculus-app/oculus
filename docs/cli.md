@@ -196,7 +196,7 @@ rewriting itself in place is how a long run is told from a stuck one.
   as spelt, and a document also goes by its parsed `.md` and an Office file's
   converted PDF. A path that names nothing is an error, before `search` embeds
   the query. Unparsed documents are named on stderr, and a call left with
-  nothing it can read exits 1.
+  nothing it can read exits 1; `search` decides that before embedding too.
 - `-c/--category` is one filter (`filter_categories`) behind `grep` and
   `files`, validated against `library::paths::CATEGORIES`. An unknown word is refused
   with the real list; a real category a subject lacks returns nothing.
