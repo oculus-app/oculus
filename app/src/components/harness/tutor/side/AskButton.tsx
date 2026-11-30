@@ -3,6 +3,7 @@ import { questionLabel, sideChat, sideKey } from "@/lib/harness/tutorSide";
 import { cn } from "@/lib/utils";
 import { useSideStore } from "@/stores/chat/sideStore";
 import { useTutorCards, useTutorSides } from "../context";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /** Whether a question's cards draw a ?: it has a side window, on a surface
  *  that holds them. */
@@ -25,23 +26,27 @@ export function AskButton({ since }: { since: string }) {
   const open = sides.open.has(since);
   const label = questionLabel(of.question);
   return (
-    <button
-      type="button"
-      aria-label={asked ? `Ask about ${label}, ${asked} asked` : `Ask about ${label}`}
-      aria-expanded={open}
-      title="Ask about this question"
-      onClick={() => sides.toggle(of)}
-      className={cn(
-        "flex h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border px-2 text-xs font-semibold tabular-nums outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/25",
-        open
-          ? "border-brand bg-brand-muted text-brand"
-          : asked
-            ? "border-brand/40 text-brand hover:bg-brand-muted"
-            : "border-border text-muted-foreground hover:bg-surface-raised hover:text-foreground",
-      )}
-    >
-      <Question size={16} />
-      {asked > 0 && asked}
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={asked ? `Ask about ${label}, ${asked} asked` : `Ask about ${label}`}
+          aria-expanded={open}
+          onClick={() => sides.toggle(of)}
+          className={cn(
+            "flex h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border px-2 text-xs font-semibold tabular-nums outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/25",
+            open
+              ? "border-brand bg-brand-muted text-brand"
+              : asked
+                ? "border-brand/40 text-brand hover:bg-brand-muted"
+                : "border-border text-muted-foreground hover:bg-surface-raised hover:text-foreground",
+          )}
+        >
+          <Question size={16} />
+          {asked > 0 && asked}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>Ask about this question</TooltipContent>
+    </Tooltip>
   );
 }

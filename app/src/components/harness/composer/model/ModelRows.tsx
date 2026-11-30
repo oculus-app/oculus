@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Check, LockSimple, Star } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProviderMark } from "@/components/icons/ProviderMark";
 import { providerLabel, SWITCH_LOCKED, type PickerProvider, type Provider } from "@/lib/harness";
 import type { ModelStar } from "@/stores/chat/modelStars";
@@ -154,22 +155,26 @@ export function ModelRow({
           className={cn("ml-auto size-3.5 shrink-0 text-muted-foreground", selected ? "opacity-100" : "opacity-0")}
         />
       </button>
-      <button
-        type="button"
-        aria-label={starred ? `Unstar ${label}` : `Star ${label}`}
-        title={starred ? "Unstar" : "Star"}
-        aria-pressed={starred}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={onStar}
-        className={cn(
-          "flex size-7 shrink-0 cursor-default items-center justify-center rounded-md outline-none transition-opacity focus-visible:opacity-100",
-          starred
-            ? "text-warning"
-            : "text-muted-foreground opacity-0 hover:text-foreground group-hover/row:opacity-100",
-        )}
-      >
-        <Star className="size-3.5" weight={starred ? "fill" : "regular"} />
-      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label={starred ? `Unstar ${label}` : `Star ${label}`}
+            aria-pressed={starred}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onStar}
+            className={cn(
+              "flex size-7 shrink-0 cursor-default items-center justify-center rounded-md outline-none transition-opacity focus-visible:opacity-100",
+              starred
+                ? "text-warning"
+                : "text-muted-foreground opacity-0 hover:text-foreground group-hover/row:opacity-100",
+            )}
+          >
+            <Star className="size-3.5" weight={starred ? "fill" : "regular"} />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>{starred ? "Unstar" : "Star"}</TooltipContent>
+      </Tooltip>
     </div>
   );
 }

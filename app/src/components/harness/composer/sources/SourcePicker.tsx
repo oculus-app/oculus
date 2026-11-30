@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { CaretDown, CaretLeft, CaretRight, Check, Folder, FolderOpen } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { SideNavSearch } from "@/components/ui/layout/SideNav";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useScrollFade } from "@/hooks/ui/useScrollFade";
 import {
   listMentionFolder,
@@ -141,19 +142,23 @@ export function SourcePicker({
           className={ROW}
         >
           {/* Not a button: the row is one, and WebKit drops a nested button's clicks. */}
-          <span
-            role="button"
-            aria-label={inside ? "Close folder" : "Open folder"}
-            title={inside ? "Close folder (←)" : "Open folder (→)"}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (inside) close(folder.path);
-              else open(folder.path);
-            }}
-            className="flex size-3.5 shrink-0 items-center justify-center rounded hover:bg-border hover:text-foreground"
-          >
-            <Arrow size={9} weight="bold" />
-          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                role="button"
+                aria-label={inside ? "Close folder" : "Open folder"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (inside) close(folder.path);
+                  else open(folder.path);
+                }}
+                className="flex size-3.5 shrink-0 items-center justify-center rounded hover:bg-border hover:text-foreground"
+              >
+                <Arrow size={9} weight="bold" />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{inside ? "Close folder (←)" : "Open folder (→)"}</TooltipContent>
+          </Tooltip>
           <Glyph size={12} weight="fill" className="shrink-0" />
           <span className="truncate">{folderTitle(folder.path)}</span>
           {check(source)}

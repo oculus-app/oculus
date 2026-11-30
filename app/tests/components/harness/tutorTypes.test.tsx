@@ -229,7 +229,13 @@ describe("the types card", () => {
 describe("the question types control", () => {
   async function control(mode: TutorMode, saved: string | null = null) {
     useHarnessStore.setState({ threads: [thread(mode, saved)] });
-    await act(async () => root.render(<TutorTypesControl threadId={THREAD} draftKey={`thread:${THREAD}`} />));
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <TutorTypesControl threadId={THREAD} draftKey={`thread:${THREAD}`} />
+        </TooltipProvider>,
+      ),
+    );
   }
 
   test("is not offered in Chat", async () => {

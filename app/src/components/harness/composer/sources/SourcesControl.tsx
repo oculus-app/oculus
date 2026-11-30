@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CaretDown } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Subject } from "@/lib/db";
 import { displayCode } from "@/lib/format/format";
 import { sourceLabel } from "@/lib/harness";
@@ -79,30 +80,34 @@ export function SourcesControl({
           }
         }}
       >
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={unscoped}
-            aria-label={`Sources: ${label}`}
-            title={unscoped ? undefined : `Sources: ${label}`}
-            className={cn(
-              "h-6 shrink-0 gap-1 px-1.5 text-xs font-normal",
-              setting !== "subject" && usable > 0
-                ? "text-brand hover:text-brand"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <TriggerIcon className="size-3.5 shrink-0" aria-hidden />
-            {!tight ? (
-              <span className="tabular-nums">{label}</span>
-            ) : (
-              setting !== "subject" && <span className="tabular-nums">{sources?.items.length}</span>
-            )}
-            <CaretDown className="size-2.5 shrink-0" aria-hidden />
-          </Button>
-        </PopoverTrigger>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={unscoped}
+                aria-label={`Sources: ${label}`}
+                className={cn(
+                  "h-6 shrink-0 gap-1 px-1.5 text-xs font-normal",
+                  setting !== "subject" && usable > 0
+                    ? "text-brand hover:text-brand"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <TriggerIcon className="size-3.5 shrink-0" aria-hidden />
+                {!tight ? (
+                  <span className="tabular-nums">{label}</span>
+                ) : (
+                  setting !== "subject" && <span className="tabular-nums">{sources?.items.length}</span>
+                )}
+                <CaretDown className="size-2.5 shrink-0" aria-hidden />
+              </Button>
+            </PopoverTrigger>
+          </TooltipTrigger>
+          {!unscoped && <TooltipContent>{`Sources: ${label}`}</TooltipContent>}
+        </Tooltip>
         <PopoverContent
           align="start"
           sideOffset={6}

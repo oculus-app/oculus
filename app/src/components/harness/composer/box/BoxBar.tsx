@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ArrowsInSimple, ArrowsOutSimple } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { asCode, asText, readCode } from "@/lib/harness/codeDraft";
 import { withLanguage } from "@/lib/harness/tutorAnswers";
 
@@ -95,18 +96,22 @@ export function FormatControls({
 export function ExpandButton({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
   const label = expanded ? "Shrink the box" : "Expand the box";
   return (
-    <Button
-      type="button"
-      size="icon-xs"
-      variant="ghost"
-      aria-label={label}
-      title={label}
-      aria-pressed={expanded}
-      onClick={onToggle}
-      className="ml-auto shrink-0 text-muted-foreground"
-    >
-      {expanded ? <ArrowsInSimple /> : <ArrowsOutSimple />}
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost"
+          aria-label={label}
+          aria-pressed={expanded}
+          onClick={onToggle}
+          className="ml-auto shrink-0 text-muted-foreground"
+        >
+          {expanded ? <ArrowsInSimple /> : <ArrowsOutSimple />}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 

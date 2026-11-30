@@ -848,6 +848,10 @@ glyph; subject and project crumbs retain their custom identity icons.
   `justify-content: center`, which makes the start-edge overflow unreachable.
 - **Never nest a `<button>` in a row that is a button** — WebKit drops the inner
   clicks; use `RowAction` (`app/src/components/ui/RowAction.tsx`).
+- **An icon-only control is named by the app `Tooltip`** (`app/src/components/ui/tooltip.tsx`),
+  never a native `title`, which waits a second and draws the system's bubble;
+  it keeps an `aria-label`. A popover's trigger nests in the `TooltipTrigger`
+  (`TooltipTrigger asChild` › `PopoverTrigger asChild` › the button).
 - **A chip's × is `ChipRemove`** (`app/src/components/ui/ChipRemove.tsx`), the
   tab strip's close button as a component: muted to foreground over a subtle
   fill, a colour change only. `TagChip` and the task page's `FileChip` use it, as

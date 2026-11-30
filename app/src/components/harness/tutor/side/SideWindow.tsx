@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { DotsSixVertical, PushPin, X } from "@phosphor-icons/react";
 import { InlineMd } from "@/components/markdown/MdComponents";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { capturePress, useFrameDrag } from "@/hooks/gestures/useFrameDrag";
 import type { SideQuestion, TutorQuestion } from "@/lib/harness/tutorCards";
 import {
@@ -126,19 +127,28 @@ export function SideWindow({
             <InlineMd text={of.question.stem} />
           </p>
         </div>
-        <button
-          type="button"
-          aria-label="Pin window"
-          aria-pressed={win.pinned}
-          title="Pin: keep open beside another"
-          onClick={() => store().pin(threadId, win.since)}
-          className={cn(HEAD_BUTTON, win.pinned && "text-brand hover:text-brand")}
-        >
-          <PushPin size={15} weight={win.pinned ? "fill" : "regular"} />
-        </button>
-        <button type="button" aria-label="Close window" title="Close" onClick={close} className={HEAD_BUTTON}>
-          <X size={14} />
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label="Pin window"
+              aria-pressed={win.pinned}
+              onClick={() => store().pin(threadId, win.since)}
+              className={cn(HEAD_BUTTON, win.pinned && "text-brand hover:text-brand")}
+            >
+              <PushPin size={15} weight={win.pinned ? "fill" : "regular"} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Pin: keep open beside another</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button" aria-label="Close window" onClick={close} className={HEAD_BUTTON}>
+              <X size={14} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>Close</TooltipContent>
+        </Tooltip>
       </div>
       <SideMessages
         chat={state}

@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import { SlidersHorizontal } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProviderMark } from "@/components/icons/ProviderMark";
 import { MODE_LABEL, modeChoices, type PickerProvider, type Provider, type RateWindow, type ThreadUsage } from "@/lib/harness";
 import { cn } from "@/lib/utils";
@@ -95,18 +96,22 @@ export const CompactSettings = memo(function CompactSettings({
 
   return (
     <Popover open={menuOpen || modelOpen} onOpenChange={(open) => (open ? setMenuOpen(true) : close())}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Settings — ${summary.title}`}
-          title={summary.title}
-          className="shrink-0 text-muted-foreground hover:text-foreground"
-        >
-          <SlidersHorizontal />
-        </Button>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Settings — ${summary.title}`}
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              <SlidersHorizontal />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{summary.title}</TooltipContent>
+      </Tooltip>
       <PopoverContent
         side="top"
         align="end"
