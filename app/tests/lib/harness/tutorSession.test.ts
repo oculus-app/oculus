@@ -277,6 +277,33 @@ describe("which map a reply draws", () => {
     expect(draws(rows, 3, 1)).toBe("map");
     expect(draws(rows, 1, 1)).toBe("map");
   });
+
+  const skipped = route("passed", "skipped", "skipped");
+  const teach = reply(2, [learn("teach", { step: "n2" }), route("passed", "current")]);
+
+  test.each(["close", "ended"])("the reply that reaches %s draws its map, though only statuses changed", (stage) => {
+    const rows = [plan, teach, reply(3, [learn(stage), skipped])];
+    const drawn = foldTutor(rows).blocks.get(blockKey(3, 1));
+    expect(drawn?.draw === "map" && drawn.map.nodes.map((n) => n.status)).toEqual(["passed", "skipped", "skipped"]);
+    // The step before it still draws nothing.
+    expect(draws(rows, 2, 1)).toBe("none");
+  });
+
+  test("ending after the wrap-up draws the final map again, unchanged as it is", () => {
+    const rows = [plan, reply(2, [learn("close"), skipped]), reply(3, [learn("ended"), skipped])];
+    expect(draws(rows, 2, 1)).toBe("map");
+    expect(draws(rows, 3, 1)).toBe("map");
+  });
+
+  test.each(["close", "ended"])("a later reply still at %s draws only a changed map", (stage) => {
+    const rows = [plan, reply(2, [learn(stage), skipped]), reply(3, [learn(stage), route("passed", "passed", "skipped")])];
+    expect(draws(rows, 3, 1)).toBe("none");
+  });
+
+  test("a run that reaches close in one row and writes the map in the next draws it", () => {
+    const rows = [plan, reply(2, [learn("close")], 2), reply(3, [skipped], 2)];
+    expect(draws(rows, 3, 0)).toBe("map");
+  });
 });
 
 describe("a session's results", () => {

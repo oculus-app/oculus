@@ -89,6 +89,17 @@ function Problem({ problem, locked, onSay }: { problem: PracticeProblem } & Say)
   );
 }
 
+function ViewMap({ onViewMap }: { onViewMap: () => void }) {
+  return (
+    <div className="border-t border-border-subtle px-1.5 pt-2 pb-1">
+      <Button size="xs" variant="outline" className="w-full" onClick={onViewMap}>
+        <TreeStructure />
+        View map
+      </Button>
+    </div>
+  );
+}
+
 function Paused() {
   return (
     <p className="mx-2.5 mt-1.5 flex items-center gap-1.5 text-[12.5px] font-medium text-brand">
@@ -131,7 +142,15 @@ function Stage({
   onSay,
   onViewMap,
 }: Shown) {
-  if (session.stage === "ended") return <SummaryBody session={session} />;
+  const viewMap = session.map && <ViewMap onViewMap={onViewMap} />;
+  if (session.stage === "ended") {
+    return (
+      <>
+        <SummaryBody session={session} />
+        {viewMap}
+      </>
+    );
+  }
   const problem = practiceProblem(session, mode, open);
   if (problem) return <Problem problem={problem} locked={locked} onSay={onSay} />;
   if (mode === "practice") {
@@ -163,16 +182,9 @@ function Stage({
             </section>
           )}
           {sources}
-          {session.stage === "teach" && session.map && (
-            <div className="border-t border-border-subtle px-1.5 pt-2 pb-1">
-              <Button size="xs" variant="outline" className="w-full" onClick={onViewMap}>
-                <TreeStructure />
-                View map
-              </Button>
-            </div>
-          )}
         </>
       )}
+      {(session.stage === "teach" || session.stage === "close") && viewMap}
     </>
   );
 }

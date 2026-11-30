@@ -3816,7 +3816,7 @@ status line.
 | Block | Written | Holds |
 | --- | --- | --- |
 | `tutor-session` | First in every reply of a session | `stage` (`probe`, `plan`, `teach`, `practice`, `close`, `ended`), `mode` (`learn`, `practice`), `goal`, `step`, `problem`, `hints` (0 to 5), `target`; the body of an `ended` one is the weak spots, a line each |
-| `tutor-map` | At the plan, and when a step, a link or a status changes | The whole map: `id [status] label` lines (`todo`, `current`, `passed`, `told`, `skipped`) in teaching order, then `a --> b` lines, `a` needed before `b` |
+| `tutor-map` | At the plan, when a step, a link or a status changes, and in the reply that reaches `close` or `ended` | The whole map: `id [status] label` lines (`todo`, `current`, `passed`, `told`, `skipped`) in teaching order, then `a --> b` lines, `a` needed before `b` |
 
 `close` is the wrap-up (unchecked steps, retests) and `ended` the reply that
 closes the session. `step` is a node's id. `target` is what a practice problem
@@ -3846,12 +3846,13 @@ block tells one.
 **In a reply** a session block draws nothing, except the one that ends a
 session, which draws its summary card
 ([The session panel](#the-session-panel)). A map block draws `LessonMap` when
-it is the session's first, or when its steps, their order or its arrows differ
-from the map before it; a change of status alone draws nothing. A map written
-again within a run moves to the latest block. A drawn map keeps its own block's
-statuses. A block the app cannot read stays as its source: no valid `stage`; or,
-in a map, a line that is neither a node nor an arrow, an unknown status, an id
-used twice or an arrow to no node.
+it is the session's first, when its steps, their order or its arrows differ
+from the map before it, or when it is in the reply that reaches `close` or
+`ended`, so the final statuses show. Elsewhere a change of status alone draws
+nothing. A map written again within a run moves to the latest block. A drawn map
+keeps its own block's statuses. A block the app cannot read stays as its source:
+no valid `stage`; or, in a map, a line that is neither a node nor an arrow, an
+unknown status, an id used twice or an arrow to no node.
 
 **The app draws the map itself**, with no mermaid. `lessonLayout.ts` places it:
 
@@ -3906,12 +3907,12 @@ was missed first, and ends when they then say "stop" or skip the retest.
 | --- | --- |
 | Learn at `probe` or `plan` | Goal, stage bar, sources |
 | Learn at `teach` | The same, with the current step and **View map** |
-| Learn at `close` | Goal, stage bar, steps by how each went, result counts |
+| Learn at `close` | Goal, stage bar, steps by how each went, result counts, **View map** |
 | Practice, no problem yet | Goal, sources |
 | Practice, problem open | Its number and hint level, **Hint**, **Show solution** |
 | Practice, problem ended | Its number, hint level and target |
 | Practice at `close`, no problem | Result counts |
-| `ended` | Steps by how each went, result counts, weak spots |
+| `ended` | Steps by how each went, result counts, weak spots, and **View map** where the session has a map |
 
 An open practice card makes the problem open whatever the block says, and an
 open problem shows no goal, target or sources. Sources are the chat's saved

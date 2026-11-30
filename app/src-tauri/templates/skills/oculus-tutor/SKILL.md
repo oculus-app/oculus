@@ -269,10 +269,11 @@ n2 --> n3
   between ids. Write nothing else: this is not mermaid.
 - Write the whole map each time: at the plan, when a step or arrow changes, and
   when a status changes.
-- The app draws a map only when it is the session's first, or its steps or
-  arrows differ from the last one. Any other shows nothing where you write it,
-  so never announce it or say "here is the map". If they ask for a map that has
-  not changed, say it is above.
+- The app draws a map when it is the session's first, when its steps or arrows
+  differ from the last one, and in the reply that reaches `close` or `ended`:
+  write it in those two replies, changed or not. Any other shows nothing where
+  you write it, so never announce it or say "here is the map". If they ask for a
+  map that has not changed, say it is above.
 - List the nodes in teaching order. An id keeps its step for the whole session:
   never renumber or reuse one, and keep a label unless the step itself changes.
 - At most five words and 40 characters per label, and no LaTeX.

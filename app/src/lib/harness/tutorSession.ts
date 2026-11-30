@@ -158,6 +158,8 @@ interface Running {
   map: LessonMapData | null;
   /** The map block this session draws last. */
   drawn: { key: string; run: string } | null;
+  /** The reply that reached `close` or `ended`: its map draws, changed or not. */
+  due: string | null;
   /** The run of its latest session block. */
   run: number | null;
   /** The block that ends it, which draws its summary. */
@@ -171,6 +173,7 @@ const begin = (start: number): Running => ({
   endedBy: null,
   map: null,
   drawn: null,
+  due: null,
   run: null,
   card: null,
 });
@@ -217,6 +220,8 @@ export function followSession() {
         const over = now.endedBy != null && now.endedBy !== reply && block.stage !== "ended";
         const switched = !!block.mode && !!now.mode && block.mode !== now.mode;
         if (over || switched) now = open(at);
+        const finishing = block.stage === "close" || block.stage === "ended";
+        if (finishing && now.latest?.stage !== block.stage) now.due = reply;
         now.latest = block;
         now.run = run;
         now.mode = block.mode ?? now.mode;
@@ -234,7 +239,7 @@ export function followSession() {
         // A reply written twice, or redrawn within a run, keeps one drawing.
         const redrawn = now.drawn?.run === reply;
         if (redrawn) maps.delete(now.drawn!.key);
-        if (changed || redrawn) {
+        if (changed || redrawn || now.due === reply) {
           maps.set(key, map);
           now.drawn = { key, run: reply };
         }
