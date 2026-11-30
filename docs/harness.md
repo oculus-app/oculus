@@ -3907,12 +3907,12 @@ was missed first, and ends when they then say "stop" or skip the retest.
 | --- | --- |
 | Learn at `probe` or `plan` | Goal, stage bar, sources |
 | Learn at `teach` | The same, with the current step and **View map** |
-| Learn at `close` | Goal, stage bar, steps by how each went, result counts, **View map** |
+| Learn at `close` | Goal, stage bar, **View map**, steps by how each went, result counts |
 | Practice, no problem yet | Goal, sources |
 | Practice, problem open | Its number and hint level, **Hint**, **Show solution** |
 | Practice, problem ended | Its number, hint level and target |
 | Practice at `close`, no problem | Result counts |
-| `ended` | Steps by how each went, result counts, weak spots, and **View map** where the session has a map |
+| `ended` | **View map** where the session has a map, steps by how each went, result counts, weak spots |
 
 An open practice card makes the problem open whatever the block says, and an
 open problem shows no goal, target or sources. Sources are the chat's saved

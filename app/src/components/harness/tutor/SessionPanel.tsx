@@ -89,9 +89,9 @@ function Problem({ problem, locked, onSay }: { problem: PracticeProblem } & Say)
   );
 }
 
-function ViewMap({ onViewMap }: { onViewMap: () => void }) {
+function ViewMap({ onViewMap, className }: { onViewMap: () => void; className: string }) {
   return (
-    <div className="border-t border-border-subtle px-1.5 pt-2 pb-1">
+    <div className={cn("border-border-subtle px-1.5", className)}>
       <Button size="xs" variant="outline" className="w-full" onClick={onViewMap}>
         <TreeStructure />
         View map
@@ -142,12 +142,13 @@ function Stage({
   onSay,
   onViewMap,
 }: Shown) {
-  const viewMap = session.map && <ViewMap onViewMap={onViewMap} />;
+  // Above a summary, whose list can run past the window; under a step, below.
+  const viewMap = (className: string) => session.map && <ViewMap onViewMap={onViewMap} className={className} />;
   if (session.stage === "ended") {
     return (
       <>
+        {viewMap("border-b pt-1 pb-2")}
         <SummaryBody session={session} />
-        {viewMap}
       </>
     );
   }
@@ -168,9 +169,12 @@ function Stage({
       <Goal goal={session.goal} />
       <StageBar at={stageIndex(session)} />
       {session.stage === "close" ? (
-        <div className="border-t border-border-subtle">
-          <SummaryBody session={session} />
-        </div>
+        <>
+          {viewMap("border-t pt-2 pb-2")}
+          <div className="border-t border-border-subtle">
+            <SummaryBody session={session} />
+          </div>
+        </>
       ) : (
         <>
           {step && (
@@ -184,7 +188,7 @@ function Stage({
           {sources}
         </>
       )}
-      {(session.stage === "teach" || session.stage === "close") && viewMap}
+      {session.stage === "teach" && viewMap("border-t pt-2 pb-1")}
     </>
   );
 }

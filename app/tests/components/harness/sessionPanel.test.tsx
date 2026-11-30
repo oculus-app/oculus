@@ -276,6 +276,13 @@ describe("a session on the Chat page", () => {
     expect(sent).toEqual(["Start lesson"]);
   });
 
+  test.each(["close", "ended"])("at %s the panel offers the map above the summary", async (stage) => {
+    await show([reply(session("learn", stage), MAP)]);
+    const text = card()!.textContent!;
+    expect(text.indexOf("View map")).toBeGreaterThan(-1);
+    expect(text.indexOf("View map")).toBeLessThan(text.indexOf("Passed"));
+  });
+
   test("an ended session shows its summary and goes Back to Chat without sending", async () => {
     await show([reply(session("learn", "ended", "", "Bounds"), MAP)]);
     expect(button("End session")).toBeUndefined();
