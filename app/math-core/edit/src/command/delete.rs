@@ -5,7 +5,7 @@
 use core::ops::Range;
 
 use super::{
-    Target, alignment, finish, grid,
+    Target, alignment, diff, finish, grid,
     splice::splice,
     template::selection_slot,
     text::{cluster_after, cluster_before},
@@ -203,7 +203,15 @@ fn join_rows(field: &Field, row: SlotId, back: bool) -> Outcome {
         return Outcome::none(field);
     };
     let range = stops.slot(upper).interior.end..stops.slot(lower).interior.start;
-    remove(field, upper, range)
+    let empty = stops.slot(upper).is_empty() || stops.slot(lower).is_empty();
+    let mut outcome = remove(field, upper, range);
+    // An empty line gone from between two aligned rows (one Backspace took
+    // out of the alignment) lets them share one environment again.
+    if empty && !outcome.changes.is_empty() {
+        outcome.field = alignment::rejoin(outcome.field);
+        outcome.changes = vec![diff(field.source(), outcome.field.source())];
+    }
+    outcome
 }
 
 /// Selects atom `atom` of `slot`, the head on the side the key deletes

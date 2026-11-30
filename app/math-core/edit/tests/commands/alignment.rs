@@ -302,33 +302,63 @@ fn an_ampersand_fills_an_empty_next_cell_rather_than_adding_one() {
 }
 
 #[test]
-fn backspace_in_the_first_cell_of_an_empty_array_row_removes_the_row() {
+fn backspace_in_an_empty_array_row_unaligns_or_removes_it() {
     check_all(
         &[
+            // An empty aligned row leaves the alignment as an empty line;
+            // the next Backspace removes the line, and the rows either side
+            // share one alignment again.
             (
                 r"\begin{aligned}a&=b\\c&=d\\|&\end{aligned}",
                 &["bs"],
+                r"\begin{aligned}a&=b\\c&=d\end{aligned}\\|",
+            ),
+            (
+                r"\begin{aligned}a&=b\\c&=d\\|&\end{aligned}",
+                &["bs", "bs"],
                 r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
             ),
             (
                 r"\begin{aligned}a&=b\\|&\\c&=d\end{aligned}",
                 &["bs"],
+                r"\begin{aligned}a&=b\end{aligned}\\|\\\begin{aligned}c&=d\end{aligned}",
+            ),
+            (
+                r"\begin{aligned}a&=b\\|&\\c&=d\end{aligned}",
+                &["bs", "bs"],
                 r"\begin{aligned}a&=b|\\c&=d\end{aligned}",
             ),
             (
                 r"\begin{aligned}|&\\c&=d\end{aligned}",
                 &["bs"],
-                r"\begin{aligned}|c&=d\end{aligned}",
+                r"|\\\begin{aligned}c&=d\end{aligned}",
+            ),
+            // In its second cell too: the points go together.
+            (
+                r"\begin{aligned}a&=b\\&|\end{aligned}",
+                &["bs"],
+                r"\begin{aligned}a&=b\end{aligned}\\|",
             ),
             (
                 r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
-                &["enter", "bs"],
+                &["enter", "bs", "bs"],
                 r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
             ),
             (
                 "\\begin{aligned}\na&=b \\\\\nc&=d|\n\\end{aligned}",
                 &["enter", "bs"],
+                "\\begin{aligned}\na&=b \\\\\nc&=d\n\\end{aligned}\\\\|",
+            ),
+            (
                 "\\begin{aligned}\na&=b \\\\\nc&=d|\n\\end{aligned}",
+                &["enter", "bs", "bs"],
+                "\\begin{aligned}\na&=b \\\\\nc&=d|\n\\end{aligned}",
+            ),
+            // Nested in a structure, an empty aligned row goes at once.
+            (
+                r"\left(\begin{aligned}a&=b\\|&\end{aligned}\right)",
+                &["bs"],
+                r"\left(\begin{aligned}a&=b|\end{aligned}\right)",
             ),
             (
                 r"\begin{cases}a&b\\|&\end{cases}",
@@ -341,12 +371,10 @@ fn backspace_in_the_first_cell_of_an_empty_array_row_removes_the_row() {
                 &["bs"],
                 r"\begin{aligned}a&=b|\\&d\end{aligned}",
             ),
-            // In an empty row's second cell Backspace keeps the point and
-            // steps back; the next one removes the row.
             (
                 r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
                 &["enter", "t:&", "bs"],
-                r"\begin{aligned}a&=b\\c&=d\\|&\end{aligned}",
+                r"\begin{aligned}a&=b\\c&=d\end{aligned}\\|",
             ),
             (
                 r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
@@ -359,7 +387,8 @@ fn backspace_in_the_first_cell_of_an_empty_array_row_removes_the_row() {
                 r"\begin{aligned}a&=b|\\c&=d\end{aligned}",
             ),
             // Backspace in an empty cell beside a filled one keeps the
-            // point and steps back; the row goes once it is all empty.
+            // point and steps back; once the row is empty it leaves the
+            // alignment, then goes.
             (
                 r"\begin{aligned}a&=b\\33&|\end{aligned}",
                 &["bs"],
@@ -368,6 +397,11 @@ fn backspace_in_the_first_cell_of_an_empty_array_row_removes_the_row() {
             (
                 r"\begin{aligned}a&=b\\33&|\end{aligned}",
                 &["bs", "bs", "bs", "bs"],
+                r"\begin{aligned}a&=b\end{aligned}\\|",
+            ),
+            (
+                r"\begin{aligned}a&=b\\33&|\end{aligned}",
+                &["bs", "bs", "bs", "bs", "bs"],
                 r"\begin{aligned}a&=b|\end{aligned}",
             ),
             (
@@ -375,11 +409,11 @@ fn backspace_in_the_first_cell_of_an_empty_array_row_removes_the_row() {
                 &["bs"],
                 r"\begin{aligned}a|&\end{aligned}",
             ),
-            // The removed last row's `\\[…]` goes whole.
+            // The unaligned last row's `\\[…]` goes whole.
             (
                 r"\begin{aligned}a&=b\\[2pt]|&\\[2pt]\end{aligned}",
                 &["bs"],
-                r"\begin{aligned}a&=b|\end{aligned}",
+                r"\begin{aligned}a&=b\end{aligned}\\|",
             ),
             (
                 r"\begin{cases}x\\[2pt]|\\[2pt]\end{cases}",
@@ -419,7 +453,7 @@ fn backspace_in_the_first_cell_of_an_empty_array_row_removes_the_row() {
             (
                 "\\begin{aligned}\r\na&=b \\\\\r\nc&=d \\\\\r\n|&\r\n\\end{aligned}",
                 &["bs"],
-                "\\begin{aligned}\r\na&=b \\\\\r\nc&=d|\r\n\\end{aligned}",
+                "\\begin{aligned}\r\na&=b \\\\\r\nc&=d\r\n\\end{aligned}\\\\|",
             ),
         ],
         true,

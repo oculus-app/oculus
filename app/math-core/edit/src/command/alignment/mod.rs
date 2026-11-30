@@ -5,10 +5,15 @@ mod merge;
 mod normalize;
 
 pub(super) use insert::insert;
+pub(in crate::command) use merge::adjacent as rejoin;
 
 use core::ops::Range;
 
-use super::{Target, diff, finish, grid::read_array, splice::splice};
+use super::{
+    Target, diff, finish,
+    grid::{Array, read_array},
+    splice::splice,
+};
 use crate::{
     field::{Field, Outcome},
     slot::{SlotId, SlotKind},
@@ -27,11 +32,15 @@ pub fn boundary(field: &Field, cell: SlotId, back: bool) -> Option<Outcome> {
         return None;
     }
     let cells = array.cells.get(row)?;
-    // An empty row's points stay: Backspace and Delete step through its
-    // cells, and at its first (last) cell remove the whole row
-    // (`remove_array_row`).
+    // Backspace in an empty row of a block's own alignment takes its points,
+    // leaving it an empty line of the block out of the alignment; Delete
+    // steps through its cells and at the last removes the row, as Backspace
+    // does in an alignment nested in a structure (`remove_array_row`).
     if array.cells.len() > 1 && cells.iter().all(|&c| stops.slot(c).is_empty()) {
-        return None;
+        if !back || !field.display() || stops.owner(parent).is_some() {
+            return None;
+        }
+        return Some(unalign_empty_row(field, parent, atom, &array, row));
     }
     // Backspace in an empty cell keeps its point too and steps back to the
     // cell before, as the empty cell Shift+Enter leaves is a place to type.
@@ -44,17 +53,71 @@ pub fn boundary(field: &Field, cell: SlotId, back: bool) -> Option<Outcome> {
     let from = stops.slot(left).interior.end;
     let to = stops.slot(right).interior.start;
     let marker = separator(field.source(), from..to)?;
-    let spliced = splice(field, parent, marker..marker + 1, "");
-    let mut outcome = finish(
+    Some(remove_points(
         field,
-        spliced.source,
+        parent,
+        marker..marker + 1,
         &Target::Slot {
             path: stops.slot(left).path.clone(),
             offset: from,
         },
+    ))
+}
+
+/// An empty row's points removed, the caret on the plain line left. A last
+/// row's line would be one KaTeX drops inside the environment, so its `\\`
+/// moves after `\end{aligned}` instead, with what spaced it.
+fn unalign_empty_row(
+    field: &Field,
+    parent: SlotId,
+    atom: usize,
+    array: &Array<'_>,
+    row: usize,
+) -> Outcome {
+    let stops = field.stops();
+    let cells = &array.cells[row];
+    let first = stops.slot(cells[0]);
+    if row + 1 < array.cells.len() {
+        let from = first.interior.start;
+        let to = stops.slot(cells[cells.len() - 1]).interior.end;
+        let target = Target::Slot {
+            path: first.path.clone(),
+            offset: from,
+        };
+        return remove_points(field, parent, from..to, &target);
+    }
+    let src = field.source();
+    let above = &array.cells[row - 1];
+    let end = stops.slot(above[above.len() - 1]);
+    // An empty last cell's line ends on its `&`, as one is written.
+    let prev = if end.is_empty() {
+        src[..end.interior.end].trim_end().len()
+    } else {
+        end.interior.end
+    };
+    let range = stops.slot(parent).atoms[atom].clone();
+    let close = range.end - r"\end{aligned}".len();
+    let gap = &src[prev..close];
+    let ws = &gap[gap.trim_end().len()..];
+    let source = format!(
+        r"{}{ws}{}\\{}",
+        &src[..prev],
+        &src[close..range.end],
+        &src[range.end..]
     );
+    let caret = prev + ws.len() + (range.end - close) + 2;
+    let mut outcome = finish(field, source, &Target::Empty(caret));
     outcome.isolate = !outcome.changes.is_empty();
-    Some(outcome)
+    outcome
+}
+
+/// Removes `range` of `parent` (points and what lies between them), the
+/// caret at `target`.
+fn remove_points(field: &Field, parent: SlotId, range: Range<usize>, target: &Target) -> Outcome {
+    let spliced = splice(field, parent, range, "");
+    let mut outcome = finish(field, spliced.source, target);
+    outcome.isolate = !outcome.changes.is_empty();
+    outcome
 }
 
 /// The structural `&` between two parsed cells, ignoring comments and
