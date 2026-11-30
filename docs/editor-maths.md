@@ -142,10 +142,13 @@ at an argument's edge it exits that structure, so nested groups can be left
 one level at a time. Inside `\text{…}` it moves by words and whitespace.
 ⌥⇧←/→ extends by the same jumps.
 
-While the field has focus and nothing is selected, the cell the caret is in
-is tinted when its row has more than one cell (an `aligned` row's sides
-either side of its point, a matrix's columns), over its atoms and its own
-caret stops, so an empty cell's `□` is tinted too (`mathView/cell.ts`).
+While the field has focus and nothing is selected, the slot the caret is
+in is tinted, so where typing lands shows: a fraction's part, a script, a
+root, a bracket's inside, or a cell of a row with more than one (an
+`aligned` row's sides either side of its point, a matrix's columns). A
+plain line (a top-level row, a `gathered` row) has none. The tint covers
+the slot's atoms and its own caret stops, so an empty slot's `□` is tinted
+too (`mathView/slot.ts`).
 
 Typing `&` in a plain display row starts an `aligned` row at the caret,
 so `&=` creates an aligned equals sign. Adjacent aligned runs join into
@@ -159,8 +162,10 @@ Text runs, inline maths and nested argument slots keep a literal `\&`;
 `\&` typed as a control symbol is literal in display maths too.
 
 Backspace at the start of an `aligned` cell, or Delete at the end of the
-cell before it, removes the `&` and joins those cells. In an empty row
-Backspace and Delete keep the points and step a cell at a time; Backspace
+cell before it, removes the `&` and joins those cells. Backspace in an
+empty cell keeps its point and steps back to the cell before, so the
+empty cell Shift+Enter leaves isn't lost to a stray Backspace. In an empty
+row Backspace and Delete keep the points and step a cell at a time; Backspace
 at the row's first cell, or Delete at its last outside a matrix, removes
 the row. A row leaves the
 alignment once its last point is gone: only consecutive rows still holding
