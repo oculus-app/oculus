@@ -3,7 +3,11 @@ use std::path::Path;
 
 use super::kind::{jaccard, learn, plan, writer_of, Action, Pending, Writer};
 use super::vtt::{is_lecture_time, shifted, to_lecture_time, words_before};
-use super::{file_time, intro, transcript_in_file_time, MARKER};
+use super::{
+    chapters_in_lecture_time, file_shift, file_time, intro, lecture_second, lecture_time,
+    transcript_in_file_time, MARKER,
+};
+use crate::db::store::Chapter;
 
 const INTRO: f64 = 14.08;
 
@@ -535,4 +539,55 @@ fn real_vtts_split_by_their_opening() {
             after[0].start
         );
     }
+}
+
+#[test]
+fn lecture_time_is_file_time_less_the_intro_and_never_below_0() {
+    assert_eq!(lecture_time(734.0, Some(INTRO)), 734.0 - INTRO);
+    assert_eq!(
+        lecture_time(10.0, Some(INTRO)),
+        0.0,
+        "the intro is lecture 0"
+    );
+    assert_eq!(lecture_time(734.0, None), 734.0, "an unknown intro reads 0");
+    assert_eq!(lecture_time(734.0, Some(0.0)), 734.0);
+    assert!((file_time(lecture_time(734.0, Some(INTRO)), Some(INTRO)) - 734.0).abs() < 1e-9);
+    // Whole seconds round down, as a transcript's timestamps read.
+    assert_eq!(lecture_second(734, Some(INTRO)), 719);
+    assert_eq!(lecture_second(5, Some(INTRO)), 0);
+    assert_eq!(lecture_second(734, None), 734);
+}
+
+#[test]
+fn chapters_show_in_lecture_time_from_0() {
+    let chapter = |start_seconds: u32, title: &str| Chapter {
+        start_seconds,
+        title: title.into(),
+        summary: String::new(),
+    };
+    let stored = vec![chapter(0, "Admin"), chapter(734, "Entropy")];
+    let shown = chapters_in_lecture_time(stored.clone(), Some(INTRO));
+    assert_eq!(
+        shown.iter().map(|c| c.start_seconds).collect::<Vec<_>>(),
+        [0, 719]
+    );
+    assert_eq!(shown[1].title, "Entropy");
+    assert_eq!(chapters_in_lecture_time(stored.clone(), None), stored);
+}
+
+#[test]
+fn rows_move_by_a_known_intro_changing_and_not_by_a_first_measurement() {
+    assert_eq!(
+        file_shift(Some(4.07), INTRO),
+        10,
+        "a cut file downloaded whole"
+    );
+    assert_eq!(file_shift(Some(INTRO), 4.07), -10);
+    assert_eq!(file_shift(Some(INTRO), INTRO), 0);
+    assert_eq!(file_shift(Some(0.0), INTRO), 14);
+    assert_eq!(
+        file_shift(None, INTRO),
+        0,
+        "the same file, measured for the first time"
+    );
 }

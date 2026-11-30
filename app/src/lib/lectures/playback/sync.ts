@@ -1,5 +1,6 @@
 import { markAdopted, markPlaying } from "@/lib/lectures/playbackOwner";
 import type { Lecture } from "@/lib/db";
+import { openAt } from "@/lib/lectures/timeline";
 import { MAX_DRIFT, joinAt, release, syncFollowers } from "./follower";
 import { setLeader, startTickers } from "./leader";
 import { isLecturePlaying } from "./ownership";
@@ -11,9 +12,10 @@ import { leaderVideo, onScreen, state, videoFor, type SourcePlan } from "./sourc
  * is the leader**. Called by the player that may adopt them (`mayAdopt`)
  * whenever what it wants changes; its pane, `paneId` in strip tab `tabId`,
  * then owns playback. A changed leader is a different decoder, so position and
- * play state are carried across by hand. `start` plays the leader, from `at`
- * if given: a player taking playback over on a user action. Returns the
- * leader element.
+ * play state are carried across by hand. `start` plays the leader, from
+ * lecture second `at` if given: a player taking playback over on a user
+ * action. A fresh lecture opens where `openAt` says: its saved position, or
+ * the intro when it has none. Returns the leader element.
  */
 export function syncLectureSources(
   lecture: Lecture,
@@ -51,7 +53,7 @@ export function syncLectureSources(
     if (fresh) {
       v.dataset.lectureId = lecture.id;
       v.src = p.src;
-      joinAt(v, at ?? lecture.progress_seconds, wasPlaying && p.source === plan[0].source);
+      joinAt(v, at ?? openAt(lecture), wasPlaying && p.source === plan[0].source);
     }
     if (v.parentElement !== p.host) p.host.appendChild(v);
     onScreen.add(p.source);
@@ -63,7 +65,7 @@ export function syncLectureSources(
   if (lead && !leaderIsFresh && at != null && Math.abs(lead.currentTime - at) > MAX_DRIFT) {
     joinAt(lead, at, wasPlaying);
   }
-  if (lead && begin) joinAt(lead, begin.at ?? null, true);
+  if (lead && begin) joinAt(lead, begin.at != null ? openAt(lecture, begin.at) : null, true);
   syncFollowers();
   if (lead && !lead.paused) startTickers();
   markAdopted(paneId, tabId);

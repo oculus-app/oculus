@@ -885,3 +885,111 @@ async fn a_lecture_without_a_file_takes_the_stated_intro_and_one_with_a_file_kee
     );
     assert_eq!(intro_facts(&pool, "missing").await.unwrap(), (None, None));
 }
+
+async fn file_timeline(pool: &SqlitePool, id: &str) -> (Vec<u32>, Option<i64>) {
+    let starts = chapters(pool, id)
+        .await
+        .unwrap()
+        .iter()
+        .map(|c| c.start_seconds)
+        .collect();
+    let end = sqlx::query_scalar("SELECT content_end_seconds FROM lectures WHERE id = ?1")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    (starts, end)
+}
+
+async fn position(pool: &SqlitePool, id: &str) -> i64 {
+    sqlx::query_scalar("SELECT progress_seconds FROM lectures WHERE id = ?1")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_changed_intro_moves_the_chapters_the_end_and_the_position_with_it() {
+    let pool = migrated_pool().await;
+    sqlx::query("INSERT INTO subjects (id, code, name) VALUES (1, 'SUBJ', 'S')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    upsert_lectures(&pool, 1, &[synced("cut", Some(14.08))])
+        .await
+        .unwrap();
+    // Downloaded cut on a keyframe: 4.07 s of intro left, measured once.
+    sqlx::query("UPDATE lectures SET intro_secs = NULL, video_path = '/v.mp4' WHERE id = 'cut'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let chapter = |start_seconds: u32| Chapter {
+        start_seconds,
+        title: format!("at {start_seconds}"),
+        summary: String::new(),
+    };
+    save_chapters(&pool, "cut", &[chapter(0), chapter(734), chapter(1900)])
+        .await
+        .unwrap();
+    save_content_end(&pool, "cut", Some((2950, "see you next week")))
+        .await
+        .unwrap();
+    sqlx::query("UPDATE lectures SET progress_seconds = 600 WHERE id = 'cut'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    set_intro_secs(&pool, "cut", 4.07).await.unwrap();
+    assert_eq!(position(&pool, "cut").await, 600);
+    assert_eq!(
+        file_timeline(&pool, "cut").await,
+        (vec![0, 734, 1900], Some(2950)),
+        "a first measurement of the same file moves nothing"
+    );
+
+    // Deleted and downloaded again whole: the rows keep their lecture times.
+    set_intro_secs(&pool, "cut", 14.08).await.unwrap();
+    assert_eq!(
+        file_timeline(&pool, "cut").await,
+        (vec![10, 744, 1910], Some(2960))
+    );
+    assert_eq!(position(&pool, "cut").await, 610);
+    set_intro_secs(&pool, "cut", 14.08).await.unwrap();
+    assert_eq!(
+        file_timeline(&pool, "cut").await,
+        (vec![10, 744, 1910], Some(2960)),
+        "the same intro again moves nothing"
+    );
+
+    // Back to a cut file: never below 0.
+    set_intro_secs(&pool, "cut", 0.0).await.unwrap();
+    assert_eq!(
+        file_timeline(&pool, "cut").await,
+        (vec![0, 730, 1896], Some(2946))
+    );
+    assert_eq!(position(&pool, "cut").await, 596);
+
+    // With the file deleted, a sync takes the stated intro, and the rows
+    // move with it, so the download that follows has nothing to move.
+    sqlx::query("UPDATE lectures SET video_path = NULL WHERE id = 'cut'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    upsert_lectures(&pool, 1, &[synced("cut", Some(14.08))])
+        .await
+        .unwrap();
+    assert_eq!(intros(&pool, "cut").await.0, Some(14.08));
+    assert_eq!(
+        file_timeline(&pool, "cut").await,
+        (vec![14, 744, 1910], Some(2960))
+    );
+    assert_eq!(position(&pool, "cut").await, 610);
+
+    // A lecture not started stays at 0.
+    sqlx::query("UPDATE lectures SET progress_seconds = 0 WHERE id = 'cut'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    set_intro_secs(&pool, "cut", 4.07).await.unwrap();
+    assert_eq!(position(&pool, "cut").await, 0);
+}

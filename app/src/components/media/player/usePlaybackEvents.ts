@@ -1,24 +1,33 @@
 import { useMemo, useRef, useState, type RefObject } from "react";
 import { spanAt, type Cue } from "@/lib/lectures/media";
+import { elementTime, inLead, shownTime } from "@/components/media/player/lead";
 
 /** The clock: the playhead, the active cue and the file's own length, with the
- *  element-event handlers that keep them current. */
+ *  element-event handlers that keep them current. The clock, the cues and
+ *  `seekTo` are in shown time, the element's less its hidden `lead` (`lead.ts`). */
 export function usePlaybackEvents(
   cues: Cue[],
   videoRef: RefObject<HTMLVideoElement | null>,
+  lead: number,
 ) {
   const cueStarts = useMemo(() => cues.map((cue) => cue.start), [cues]);
+  const leadRef = useRef(lead);
+  leadRef.current = lead;
   const [activeCueIdx, setActiveCueIdx] = useState(-1);
   const [currentTime, setCurrentTime] = useState(0);
+  /** The element's time while it plays the lead, else null. */
+  const [leadAt, setLeadAt] = useState<number | null>(null);
   /** The playhead for consumers that must not re-render with it: a prop would
    *  break a memoised dock on every `timeupdate`. */
   const atRef = useRef(0);
+  /** `leadAt != null`, for the key handler. */
+  const leadingRef = useRef(false);
   /** The file's own length — a catalogue duration can run short of the
    *  recording. `fallbackDuration` stands in until metadata arrives. */
   const [fileDuration, setFileDuration] = useState(0);
 
-  /** Where a paused seek is headed until it lands: the clock shows this, not
-   *  the keyframe a `fastSeek` stops at on the way. */
+  /** Where a paused seek is headed until it lands, in element time: the clock
+   *  shows this, not the keyframe a `fastSeek` stops at on the way. */
   const targetRef = useRef<number | null>(null);
   /** The element with a seek in flight; another element starts afresh. */
   const busyRef = useRef<HTMLVideoElement | null>(null);
@@ -47,10 +56,12 @@ export function usePlaybackEvents(
     handleTimeUpdate();
   };
 
-  /** Seek the element. Playing, it simply jumps; paused, see `issue`. */
-  const seekTo = (seconds: number) => {
+  /** Seek the element to shown time `shown`. Playing, it simply jumps;
+   *  paused, see `issue`. */
+  const seekTo = (shown: number) => {
     const v = videoRef.current;
     if (!v) return;
+    const seconds = elementTime(shown, leadRef.current);
     if (!v.paused || v.readyState < 1) {
       targetRef.current = null;
       busyRef.current = null;
@@ -65,11 +76,17 @@ export function usePlaybackEvents(
   const handleTimeUpdate = () => {
     const v = videoRef.current;
     if (!v) return;
-    const t = targetRef.current ?? v.currentTime;
+    const at = targetRef.current ?? v.currentTime;
+    const t = shownTime(at, leadRef.current);
     setCurrentTime(t);
     atRef.current = t;
+    // Before metadata the element reads 0 whatever it is about to resume at.
+    const leading = (v.readyState >= 1 || targetRef.current != null) && inLead(at, leadRef.current);
+    leadingRef.current = leading;
+    setLeadAt(leading ? at : null);
 
-    setActiveCueIdx(spanAt(cueStarts, t));
+    // No captions over the lead.
+    setActiveCueIdx(leading ? -1 : spanAt(cueStarts, t));
   };
 
   // A stream still being sized reports Infinity or NaN; keep the fallback.
@@ -77,6 +94,7 @@ export function usePlaybackEvents(
     const v = videoRef.current;
     if (!v) return;
     if (Number.isFinite(v.duration) && v.duration > 0) setFileDuration(v.duration);
+    handleTimeUpdate();
   };
 
   return {
@@ -84,6 +102,9 @@ export function usePlaybackEvents(
     setActiveCueIdx,
     currentTime,
     setCurrentTime,
+    leadAt,
+    setLeadAt,
+    leadingRef,
     atRef,
     fileDuration,
     setFileDuration,

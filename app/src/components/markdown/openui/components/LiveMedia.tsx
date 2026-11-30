@@ -5,6 +5,7 @@ import { defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import { getLecture, getChapters } from "@/lib/db";
 import { lecturePagePath, LECTURE_CHAPTERS_EVENT } from "@/lib/lectures";
+import { chaptersInLectureTime, introSecs } from "@/lib/lectures/timeline";
 import { videoDetail, studioThumbnail } from "@/lib/studio/videos";
 import { videoHref } from "@/lib/studio/routes";
 import { useStill } from "@/hooks/studio/useStill";
@@ -46,9 +47,12 @@ export const Lecture = defineComponent({
       };
     }, [props.id]);
     const lecture = data.value?.lecture;
-    const chapter = data.value?.chapters
-      .filter((c) => c.start_seconds <= (props.at ?? 0))
-      .slice(-1)[0];
+    // `at` is lecture time, as the transcript and the player count.
+    const chapter =
+      lecture &&
+      chaptersInLectureTime(data.value?.chapters ?? [], introSecs(lecture))
+        .filter((c) => c.start_seconds <= (props.at ?? 0))
+        .slice(-1)[0];
     return (
       <Frame title={lecture?.title ?? "Lecture"}>
         {lecture ? (

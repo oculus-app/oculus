@@ -17,7 +17,7 @@ inside the app (on a plain thread, reporting through Tauri events) and in the
 | The Ed phase (one course resolve for threads and lessons), the lessons phase, and the challenge folders' mirror | `app/src-tauri/src/sync/phases/ed.rs`, `app/src-tauri/src/sync/phases/ed_lessons.rs`, `app/src-tauri/src/sync/phases/ed_workspace.rs` |
 | Echo360 core | `app/src-tauri/src/sources/echo360/` |
 | Echo360 Tauri commands, session cache, downloads | `app/src-tauri/src/lectures/commands.rs`, `app/src-tauri/src/lectures/mod.rs`, `app/src-tauri/src/lectures/downloads.rs` |
-| Transcripts in lecture time: which timeline a VTT is on, converting and marking it, the readers' mapping back to file time | `app/src-tauri/src/sources/echo360/timeline/`, `app/src/lib/lectures/timeline.ts` |
+| Transcripts in lecture time: which timeline a VTT is on, converting and marking it; the one mapping between lecture time and file time | `app/src-tauri/src/sources/echo360/timeline/`, `app/src/lib/lectures/timeline.ts` |
 | Canvas HTML → Markdown | `app/src-tauri/src/pages/md/` |
 | Where every phase writes (`synced`, `SyncedKind`), lecture folders, and the category each file gets | `app/src-tauri/src/library/layout/` ([architecture.md](./architecture.md#one-module-owns-every-path-shape-in-the-library)) |
 | App-side entry: thread + `AppReporter`; on-demand module videos and page embeds; one challenge workspace's Resync | `app/src-tauri/src/sync/scrape/`, `app/src/lib/ed/workspace.ts` |
@@ -633,7 +633,10 @@ have that intro baked in. So a lecture has two timelines:
   syllabus's `captureStartedAt`/`captureEndedAt`.
 - **File time** is a position in the downloaded file:
   `file time = lecture time + intro_secs`. Saved transcripts are in lecture
-  time ([below](#saved-transcripts-are-in-lecture-time)).
+  time ([below](#saved-transcripts-are-in-lecture-time)); the saved
+  position, chapter starts and the found end are in file time, and the
+  player and the CLI show them in lecture time
+  ([viewers.md](./viewers.md#a-lecture-plays-its-intro-then-counts-lecture-time)).
 
 Three `lectures` columns carry it (`sources/echo360/intro.rs`). NULL in any
 of them means not known yet, and a reader takes 0, which is how a lecture
@@ -661,7 +664,10 @@ with no intro reads.
   `intro_secs` is NULL once (`save_lectures`). A new download
   (`echo360::download_intro`) stores `echo_intro_secs` and logs a `warn` when
   its own leftover is more than 0.1 s off it; one `sibling_cut` cut to match
-  an older source takes that source's leftover, the one the pair shares.
+  an older source takes that source's leftover, the one the pair shares. A
+  change from a known `intro_secs` moves the lecture's chapter starts, found
+  end and saved position with it, in the same write
+  ([chapters.md](./chapters.md#what-is-stored)).
 
 ## Saved transcripts are in lecture time
 
@@ -716,12 +722,11 @@ any other name is left alone.
   `echo360_download_transcript` and `oculus run -l --transcripts`). A file
   is rewritten through a sibling temporary file.
 
-The player, chapters, the lecture-end job and `oculus lecture candidates`
-still run on file time, so each reads the transcript through one mapping:
-`timeline::transcript_in_file_time` in Rust (`lecture_jobs::Source`,
-`lecture_end::prepare`, the CLI) and `cuesInFileTime` in
-`app/src/lib/lectures/timeline.ts` (`useLectureTranscript`). Nothing else adds
-`intro_secs` to a cue.
+Chapters, the lecture-end job and `oculus lecture candidates` work on the
+file's timeline, so each reads the transcript through
+`timeline::transcript_in_file_time` (`lecture_jobs::Source`,
+`lecture_end::prepare`, the CLI). The player counts lecture time and reads
+cues as saved. Nothing else adds `intro_secs` to a cue.
 
 ## Scrape and parse are decoupled
 

@@ -176,6 +176,9 @@ rewriting itself in place is how a long run is told from a stuck one.
   against a database without them; the hidden `--print-prompt` prints the
   brief and the prompt and asks nothing
   ([chapters.md](./chapters.md#where-the-lecture-ends)).
+- `lecture candidates`, `chapters` and `end` print their seconds in lecture
+  time, as `transcript.vtt` counts, though the rows are stored on the file's
+  timeline ([chapters.md](./chapters.md#what-is-stored)).
 
 ## Read commands fail loudly rather than return nothing
 

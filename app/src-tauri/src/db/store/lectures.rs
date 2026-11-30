@@ -17,13 +17,16 @@ pub struct LectureRow {
 /// Store a sync's lectures. A lecture with no file downloaded takes the
 /// stated intro as its `intro_secs`, which a whole download will have; one
 /// with a file keeps its own (`intro_needing_probe`). An intro that could not
-/// be read leaves the known one standing.
+/// be read leaves the known one standing. A changed `intro_secs` moves the
+/// lecture's file-timeline rows with it ([`set_intro_secs`]).
 pub async fn upsert_lectures(
     pool: &SqlitePool,
     subject_id: i64,
     lectures: &[crate::sources::echo360::Lecture],
 ) -> Result<(), String> {
     for l in lectures {
+        let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+        let before = intro_secs_of(&mut tx, &l.id).await?;
         sqlx::query(
             r#"INSERT INTO lectures
                  (id, lesson_id, subject_id, title, date, duration_seconds, has_source2,
@@ -51,10 +54,68 @@ pub async fn upsert_lectures(
         .bind(l.has_second_source as i64)
         .bind(l.capture_secs)
         .bind(l.echo_intro_secs)
-        .execute(pool)
+        .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
+        if let Some(after) = intro_secs_of(&mut tx, &l.id).await? {
+            shift_file_timeline(&mut tx, &l.id, before, after).await?;
+        }
+        tx.commit().await.map_err(|e| e.to_string())?;
     }
+    Ok(())
+}
+
+/// A lecture's `intro_secs`, None when NULL or no such lecture.
+async fn intro_secs_of(conn: &mut sqlx::SqliteConnection, id: &str) -> Result<Option<f64>, String> {
+    sqlx::query_scalar::<_, Option<f64>>("SELECT intro_secs FROM lectures WHERE id = ?1")
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+        .map(Option::flatten)
+        .map_err(|e| e.to_string())
+}
+
+/// Move a lecture's chapter starts, found end and saved position, which are
+/// stored on its file's timeline, by the change of intro from `from` to `to`
+/// (`timeline::file_shift`), so their lecture times stand. Never below 0; a
+/// lecture not started (position 0) stays at 0.
+async fn shift_file_timeline(
+    conn: &mut sqlx::SqliteConnection,
+    id: &str,
+    from: Option<f64>,
+    to: f64,
+) -> Result<(), String> {
+    let shift = crate::sources::echo360::timeline::file_shift(from, to);
+    if shift == 0 {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE lecture_chapters SET start_seconds = MAX(0, start_seconds + ?1)
+          WHERE lecture_id = ?2",
+    )
+    .bind(shift)
+    .bind(id)
+    .execute(&mut *conn)
+    .await
+    .map_err(|e| e.to_string())?;
+    sqlx::query(
+        "UPDATE lectures SET content_end_seconds = MAX(0, content_end_seconds + ?1)
+          WHERE id = ?2 AND content_end_seconds IS NOT NULL",
+    )
+    .bind(shift)
+    .bind(id)
+    .execute(&mut *conn)
+    .await
+    .map_err(|e| e.to_string())?;
+    sqlx::query(
+        "UPDATE lectures SET progress_seconds = MAX(0, progress_seconds + ?1)
+          WHERE id = ?2 AND progress_seconds > 0",
+    )
+    .bind(shift)
+    .bind(id)
+    .execute(&mut *conn)
+    .await
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -106,13 +167,22 @@ pub async fn intro_facts(
         .map(|row| row.unwrap_or((None, None)))
 }
 
+/// Record the intro in a lecture's file on disk. A download that replaces a
+/// file with a different intro (an old keyframe-cut file downloaded again
+/// whole) moves the chapter starts and found end in the same write, so they
+/// still name the same moments; a first measurement of the same file moves
+/// nothing.
 pub async fn set_intro_secs(pool: &SqlitePool, id: &str, secs: f64) -> Result<(), String> {
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let before = intro_secs_of(&mut tx, id).await?;
     sqlx::query("UPDATE lectures SET intro_secs = ?1 WHERE id = ?2")
         .bind(secs)
         .bind(id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
+    shift_file_timeline(&mut tx, id, before, secs).await?;
+    tx.commit().await.map_err(|e| e.to_string())?;
     Ok(())
 }
 

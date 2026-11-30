@@ -1,4 +1,5 @@
 import { getDb } from "./connection";
+import { fileTimeSql } from "@/lib/lectures/timeline";
 
 /** A capture's stream: 1 the presenter screen, 2 the room camera. */
 export type SourceNum = 1 | 2;
@@ -125,10 +126,12 @@ export async function updateLectureProgress(id: string, seconds: number): Promis
   );
 }
 
+/** Done at its end: the position is stored in file time, like every save. */
 export async function markLectureComplete(id: string): Promise<void> {
   const db = await getDb();
   await db.execute(
-    `UPDATE lectures SET completed = 1, progress_seconds = duration_seconds,
+    `UPDATE lectures SET completed = 1,
+                         progress_seconds = ${fileTimeSql("duration_seconds", "lectures")},
                          last_watched_at = datetime('now')
      WHERE id = $1`,
     [id]

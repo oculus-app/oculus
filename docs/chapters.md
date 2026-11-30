@@ -124,6 +124,25 @@ replies with JSON and there is no `oculus chapter` write command.
 
 ## What is stored
 
+- **Starts are on the file's timeline** (file time, which opens on the
+  institution's intro, [sync.md](./sync.md#a-lectures-file-opens-with-the-institutions-intro)),
+  as the decode, the frames and validation's closed set are; so is the found
+  end. Everything shows them in **lecture time**, the file's less
+  `intro_secs`, never below 0, so the first chapter starts at 0:00: the
+  player (`chaptersInLectureTime` in `app/src/lib/lectures/timeline.ts`), a
+  chat thread's brief (`harness::app::send::lecture_brief`) and what
+  `oculus lecture candidates`, `chapters` and `end` print, JSON included
+  (`echo360::timeline::chapters_in_lecture_time`, `lecture_second`). The
+  outline, the frames' file names and `--print-prompt` are the job's own and
+  stay in file time.
+- **A changed intro moves them.** When a lecture's `intro_secs` changes from
+  a known value — a cut file deleted and downloaded again whole, 4 s to
+  14.08 s, or a sync giving a lecture with no file the stated intro —
+  `db::store::set_intro_secs` and `upsert_lectures` move its chapter starts,
+  `content_end_seconds` and a started lecture's saved position by the
+  difference, rounded, in the same
+  transaction (`timeline::file_shift`). The first measurement of a file
+  (NULL to a value) moves nothing: the rows were measured on that file.
 - `lecture_chapters` cascades with the lecture; `lectures` carries
   `chapter_status` (`NULL | running | ready | error`), `chaptered_at`
   (terminal states only) and `chapter_error`.
@@ -260,9 +279,11 @@ claims (the transcript gone from disk) shows the same line.
 
 Chapters appear three ways — the dock's chapter list, the name over the frame,
 and ticks on the scrub bar (2px cuts in the scrim's own black, fixed colours
-because the bar sits over the slide). A found lecture end is a white flag on
-the same bar, standing proud of the track, with the stretch after it dimmed
-(`endAt` on `MediaPlayer`, from `contentEnd`).
+because the bar sits over the slide), all in lecture time. A found lecture end
+is a white flag on the same bar, standing proud of the track, with the stretch
+after it dimmed (`endAt` on `MediaPlayer`, from `contentEnd` in lecture
+time). While the intro plays no chapter is current: no name over the frame
+and no card highlighted ([viewers.md](./viewers.md#a-lecture-plays-its-intro-then-counts-lecture-time)).
 
 **The dock is Chapters / Transcript / Chat.** Transcript is offered only
 when there are cues (`tabInFront` falls back to Chapters). The tabs stop

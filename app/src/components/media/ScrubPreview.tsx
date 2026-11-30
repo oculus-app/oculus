@@ -8,8 +8,10 @@ const THUMB_W = 168;
 interface ScrubPreviewProps {
   /** Same URL the player streams; `null` before download (time readout only). */
   src: string | null;
-  /** Time under the pointer, seconds. */
+  /** Time under the pointer, seconds, as the clock shows it. */
   time: number;
+  /** Where that is in the file, when the clock hides a lead; else `time`. */
+  seekTime?: number;
   /** Pointer offset inside the scrub bar, px. */
   x: number;
   /** Scrub bar width, px — the box is clamped to stay inside it. */
@@ -30,6 +32,7 @@ interface ScrubPreviewProps {
 export function ScrubPreview({
   src,
   time,
+  seekTime = time,
   x,
   trackWidth,
   forceHours,
@@ -58,9 +61,9 @@ export function ScrubPreview({
 
   useEffect(() => {
     if (!visible || !src) return;
-    pendingRef.current = time;
+    pendingRef.current = seekTime;
     flush();
-  }, [time, visible, src, flush]);
+  }, [seekTime, visible, src, flush]);
 
   const half = THUMB_W / 2;
   const left =

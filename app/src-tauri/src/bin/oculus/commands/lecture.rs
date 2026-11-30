@@ -2,6 +2,7 @@
 
 use crate::*;
 use app_lib::harness::{jobs, Provider};
+use app_lib::sources::echo360::timeline;
 
 impl Ctx {
     pub(crate) fn lecture_list(&self, args: &LectureListArgs) -> Result<(), String> {
@@ -35,7 +36,9 @@ impl Ctx {
     }
 
     /// Topic-change candidates from the recording; nothing stored unless
-    /// `--frames`. See `app_lib::lectures::chapters`.
+    /// `--frames`. See `app_lib::lectures::chapters`. They are found on the
+    /// file's timeline and printed in lecture time, as `transcript.vtt` counts;
+    /// the frames keep their file seconds in their names.
     pub(crate) fn lecture_candidates(&self, args: &LectureCandidatesArgs) -> Result<(), String> {
         let pool = self.db().ok_or("lectures live in the database")?;
         let (id, title, duration, video, transcript) = self.one_lecture(&pool, &args.id)?;
@@ -55,15 +58,15 @@ impl Ctx {
             .ok_or("no ffmpeg found — install it, or run `bun run ffmpeg`")?;
 
         // Without a transcript only the pause bonus is lost. Its cues go
-        // onto the file's timeline, which the candidates are printed on.
+        // onto the file's timeline, which the candidates are found on.
         let intro = self.rt.block_on(store::lecture_intro_secs(&pool, &id))?;
         let gaps = transcript
             .as_deref()
             .and_then(|p| std::fs::read_to_string(p).ok())
             .map(|vtt| {
-                app_lib::lectures::chapters::cue_gaps(
-                    &app_lib::sources::echo360::timeline::transcript_in_file_time(&vtt, intro),
-                )
+                app_lib::lectures::chapters::cue_gaps(&timeline::transcript_in_file_time(
+                    &vtt, intro,
+                ))
             })
             .unwrap_or_default();
         let dir = self
@@ -93,6 +96,13 @@ impl Ctx {
         } else {
             None
         };
+        let shown: Vec<app_lib::lectures::chapters::Candidate> = found
+            .iter()
+            .map(|c| app_lib::lectures::chapters::Candidate {
+                seconds: timeline::lecture_second(c.seconds, intro),
+                ..c.clone()
+            })
+            .collect();
 
         if self.json {
             #[derive(Serialize)]
@@ -112,7 +122,7 @@ impl Ctx {
                 duration_seconds: duration,
                 source: detected.source,
                 sampled_seconds: detected.diffs.len() + 1,
-                candidates: found,
+                candidates: &shown,
                 frames: frames
                     .as_ref()
                     .map(|f| f.iter().map(|p| p.to_string_lossy().into_owned()).collect()),
@@ -125,11 +135,11 @@ impl Ctx {
             paint(&clock(duration as u32), DIM),
             paint(&format!("source {}", detected.source), DIM)
         );
-        if found.is_empty() {
+        if shown.is_empty() {
             println!("{}", paint("no boundaries — one continuous slide?", DIM));
             return Ok(());
         }
-        for c in found {
+        for c in &shown {
             println!(
                 "  {}  {}{}",
                 clock(c.seconds),
@@ -141,7 +151,7 @@ impl Ctx {
                 }
             );
         }
-        println!("{}", paint(&format!("{} candidate(s)", found.len()), DIM));
+        println!("{}", paint(&format!("{} candidate(s)", shown.len()), DIM));
         if let Some(frames) = &frames {
             if let Some(first) = frames.first().and_then(|p| p.parent()) {
                 println!("{}", paint(&format!("frames in {}", first.display()), DIM));
@@ -151,6 +161,7 @@ impl Ctx {
     }
 
     /// Flags and printing around `chapters::run`, the job the app runs too.
+    /// Chapters are stored on the file's timeline and printed in lecture time.
     pub(crate) fn lecture_chapters(&self, args: &LectureChaptersArgs) -> Result<(), String> {
         let pool = self.db().ok_or("lectures live in the database")?;
         let (id, title, ..) = self.one_lecture(&pool, &args.id)?;
@@ -209,6 +220,8 @@ impl Ctx {
                 }
             },
         )?;
+        let intro = self.rt.block_on(store::lecture_intro_secs(&pool, &id))?;
+        let chapters = timeline::chapters_in_lecture_time(outcome.chapters.clone(), intro);
 
         if self.json {
             #[derive(Serialize)]
@@ -232,12 +245,12 @@ impl Ctx {
                 effort: outcome.selection.effort(),
                 source: outcome.source,
                 candidates: outcome.candidates,
-                chapters: &outcome.chapters,
+                chapters: &chapters,
             });
         }
 
         println!();
-        for chapter in &outcome.chapters {
+        for chapter in &chapters {
             println!(
                 "  {}  {}",
                 paint(&clock(chapter.start_seconds), DIM),
@@ -250,7 +263,7 @@ impl Ctx {
             paint(
                 &format!(
                     "{} chapter(s) written for {}",
-                    outcome.chapters.len(),
+                    chapters.len(),
                     outcome.title
                 ),
                 DIM
@@ -260,7 +273,8 @@ impl Ctx {
     }
 
     /// `lecture_end` over one lecture or many, the job the app runs too; one
-    /// line (or JSON object) per lecture. `--dry-run` and `--print-prompt`
+    /// line (or JSON object) per lecture, its seconds in lecture time (the end
+    /// is stored on the file's timeline). `--dry-run` and `--print-prompt`
     /// never touch the columns migration 42 adds.
     pub(crate) fn lecture_end(&self, args: &LectureEndArgs) -> Result<(), String> {
         use app_lib::lectures::lecture_end;
@@ -351,12 +365,14 @@ impl Ctx {
                 elapsed_ms: 0,
             };
             let mut marked_done = false;
+            let mut intro = None;
             let outcome = (|| -> Result<Option<lecture_end::Found>, String> {
                 let lecture = self
                     .rt
                     .block_on(lecture_end::load(&pool, &self.data_dir, id))?;
                 row.title = lecture.title.clone();
                 row.duration = Some(lecture.duration);
+                intro = lecture.intro_secs;
                 if !args.dry_run {
                     self.rt.block_on(lecture_end::claim(
                         &pool,
@@ -366,8 +382,10 @@ impl Ctx {
                     ))?;
                 }
                 let outcome = lecture_end::prepare(&lecture).and_then(|prepared| {
-                    row.duration = Some(prepared.length);
-                    row.black_from = prepared.black_from;
+                    row.duration = Some(timeline::lecture_second(prepared.length, intro));
+                    row.black_from = prepared
+                        .black_from
+                        .map(|at| timeline::lecture_second(at, intro));
                     row.window_cues = prepared.lines.len();
                     row.prompt_chars = prepared.prompt.chars().count();
                     lecture_end::find(&harness, &chain, &prepared)
@@ -381,8 +399,8 @@ impl Ctx {
             match outcome {
                 Ok(Some(found)) => {
                     row.status = "ready";
-                    row.ends_at = Some(found.end);
-                    row.cue_start = Some(found.cue_start);
+                    row.ends_at = Some(timeline::lecture_second(found.end, intro));
+                    row.cue_start = Some(timeline::lecture_second(found.cue_start, intro));
                     row.quote = Some(found.quote);
                 }
                 Ok(None) => row.status = "none",

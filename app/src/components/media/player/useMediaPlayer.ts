@@ -10,14 +10,19 @@ import { useFullscreen } from "@/components/media/player/useFullscreen";
 import { useKeyboardShortcuts } from "@/components/media/player/useKeyboardShortcuts";
 import { useMediaElement } from "@/components/media/player/useMediaElement";
 import { usePlaybackEvents } from "@/components/media/player/usePlaybackEvents";
+import { leadProgress, shownDuration } from "@/components/media/player/lead";
 
 export interface MediaPlayerOptions {
   cues: Cue[];
   /** Changes when the player shows another recording: the clock, play state,
    *  follow and the element's error start over. */
   resetKey: string;
-  /** The recording's length until the file reports its own. */
+  /** The recording's length until the file reports its own, in shown time. */
   fallbackDuration?: number;
+  /** Seconds at the start of the file the clock does not count (a lecture's
+   *  copyright intro, `lead.ts`). The clock, scrub bar, keys and `seek` are
+   *  in shown time; the lead plays with the bar dimmed and no captions. */
+  lead?: number;
   /** The dock tab whose minimum size applies (`useTranscriptDock`). */
   dockTab: DockTab;
   /** Width the video keeps beside a side dock, which draws at the bottom
@@ -44,6 +49,7 @@ export function useMediaPlayer({
   cues,
   resetKey,
   fallbackDuration = 0,
+  lead = 0,
   dockTab,
   dockKeepWidth,
   dockSide,
@@ -60,13 +66,16 @@ export function useMediaPlayer({
     setActiveCueIdx,
     currentTime,
     setCurrentTime,
+    leadAt,
+    setLeadAt,
+    leadingRef,
     atRef,
     fileDuration,
     setFileDuration,
     handleTimeUpdate,
     handleLoadedMetadata,
     seekTo,
-  } = usePlaybackEvents(cues, videoRef);
+  } = usePlaybackEvents(cues, videoRef, lead);
   const seekToRef = useRef(seekTo);
   seekToRef.current = seekTo;
   const [isPlaying, setIsPlaying] = useState(false);
@@ -102,6 +111,8 @@ export function useMediaPlayer({
   useEffect(() => {
     setActiveCueIdx(-1);
     setCurrentTime(0);
+    setLeadAt(null);
+    leadingRef.current = false;
     setFileDuration(0);
     setIsPlaying(false);
     setError(null);
@@ -110,7 +121,9 @@ export function useMediaPlayer({
   }, [resetKey]);
 
   /** What every clock in the player counts against. */
-  const duration = fileDuration || fallbackDuration;
+  const duration = fileDuration ? shownDuration(fileDuration, lead) : fallbackDuration;
+  /** The element is playing the lead; `leadProgress` is how far through. */
+  const leading = leadAt != null;
 
   const { controlsVisible, revealControls, onPanelOpenChange, holds } =
     useControlsVisibility(isPlaying, videoRef);
@@ -120,6 +133,7 @@ export function useMediaPlayer({
     isFullscreenRef,
     videoRef,
     atRef,
+    leadingRef,
     seekToRef,
     elsewhereRef,
     claimRef,
@@ -147,11 +161,16 @@ export function useMediaPlayer({
     else if (elsewhereRef.current) claimRef.current?.(seconds);
   }, []);
 
-  /** The scrub bar's seek: the clock moves before the element reports it. */
+  /** The scrub bar's seek: the clock moves before the element reports it.
+   *  Pressed during the lead, it ends it. */
   const scrub = (seconds: number) => {
     setCurrentTime(seconds);
+    setLeadAt(null);
     seekTo(seconds);
   };
+
+  /** Skip the lead: shown time 0. */
+  const skipLead = () => scrub(0);
 
   const togglePlay = () => {
     const v = videoRef.current;
@@ -188,6 +207,9 @@ export function useMediaPlayer({
     currentTime,
     atRef,
     duration,
+    lead,
+    leading,
+    leadProgress: leadAt != null ? leadProgress(leadAt, lead) : 0,
     isFullscreen,
     error,
     following,
@@ -203,6 +225,7 @@ export function useMediaPlayer({
     togglePlay,
     seek,
     scrub,
+    skipLead,
     toggleFullscreen,
     toggleDock,
     toggleCaptions,
