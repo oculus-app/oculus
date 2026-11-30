@@ -6,7 +6,7 @@
  * stored and a rewind takes a card away with its rows. Pure, so anything
  * holding the rows can ask. docs/harness.md, "Tutor questions are cards".
  */
-import { scanMarkdownFences } from "@/lib/markdown/fences";
+import { fenceFor, scanMarkdownFences } from "@/lib/markdown/fences";
 import { splitAttachments, splitPastedText, withAttachments } from "./attachments";
 import { parseAnswer, type AnswerMessage } from "./tutorAnswers";
 import { oneOf, readBlock } from "./tutorBlocks";
@@ -237,7 +237,11 @@ export function closedTutorBlocks(text: string): string {
   const fences = tutorFences(text);
   return fences
     .filter((f, i) => f.closed || i < fences.length - 1)
-    .map((f) => (f.closed ? `~~~~tutor-${f.name}\n${f.source}\n~~~~` : "~~~tutor-unread\n~~~"))
+    .map((f) => {
+      if (!f.closed) return "~~~tutor-unread\n~~~";
+      const fence = fenceFor(f.source, "~");
+      return `${fence}tutor-${f.name}\n${f.source}\n${fence}`;
+    })
     .join("\n\n");
 }
 
@@ -424,8 +428,6 @@ function heard(asked: Asked, runs: Record<number, HarnessRun>): boolean {
   );
 }
 
-const FENCE = "````";
-
 /** What a graded card takes from the answer message its result replies to,
  *  over the tutor's copy: null where the message says nothing exact. */
 function exactly(
@@ -442,7 +444,10 @@ function exactly(
   const { text, pasted } = splitPastedText(answer.thinking);
   // A written answer's pictures stay on its last line, where its card finds them.
   const { text: words, paths } = asTyped ? splitAttachments(text) : { text, paths: [] };
-  const blocks = pasted.map((p) => `${FENCE}\n${p}\n${FENCE}`);
+  const blocks = pasted.map((p) => {
+    const fence = fenceFor(p);
+    return `${fence}\n${p}\n${fence}`;
+  });
   const thinking = withAttachments([words, ...blocks].filter(Boolean).join("\n\n"), paths);
   return { pick, sure: answer.sure, thinking, asTyped };
 }

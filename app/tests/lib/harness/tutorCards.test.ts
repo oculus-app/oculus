@@ -318,6 +318,12 @@ describe("the other readers of a reply", () => {
     expect(at(foldTutor([reply(-1, closed)]), -1).question.id).toBe("q1");
   });
 
+  test("a closed block holding a shorter fence keeps it inside", () => {
+    const why = "id: q1\n---\nWritten as\n~~~~\nx = 1\n~~~~";
+    const closed = closedTutorBlocks(`~~~~~tutor-why\n${why}\n~~~~~\n\n~~~tutor-question\nid: q2`);
+    expect(tutorFences(closed).map((f) => [f.name, f.source, f.closed])).toEqual([["why", why, true]]);
+  });
+
   test("a preview shows the prose and none of the blocks", () => {
     const text = say(grade("q1", "incorrect"), ask("q2"));
     expect(stripTutorBlocks(text)).not.toContain("verdict");
@@ -375,7 +381,13 @@ describe("answer messages", () => {
   test("pasted cards in the thinking show as code", () => {
     const message = `${answered}\n\n<pasted_text>\nx = 1\n</pasted_text>`;
     const fold = foldTutor([open, sent(2, message, 2), reply(3, say(grade("q1", "incorrect")), 2)]);
-    expect(at(fold, 3).result?.thinking).toBe("Exactly my words.\n\n````\nx = 1\n````");
+    expect(at(fold, 3).result?.thinking).toBe("Exactly my words.\n\n```\nx = 1\n```");
+  });
+
+  test("a pasted card holding a fence shows whole, in a longer one", () => {
+    const message = `${answered}\n\n<pasted_text>\n\`\`\`\`\nx = 1\n\`\`\`\`\n</pasted_text>`;
+    const fold = foldTutor([open, sent(2, message, 2), reply(3, say(grade("q1", "incorrect")), 2)]);
+    expect(at(fold, 3).result?.thinking).toBe("Exactly my words.\n\n`````\n````\nx = 1\n````\n`````");
   });
 
   test.each(["probe", "prediction", "check"])("a %s closes once its answer's run completes, keeping its card", (kind) => {

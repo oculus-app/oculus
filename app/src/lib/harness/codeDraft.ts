@@ -6,6 +6,8 @@
  * docs/harness.md, "The message box in a tutoring chat".
  */
 
+import { fenceFor } from "@/lib/markdown/fences";
+
 export interface CodeDraft {
   /** The fence's tag, empty for plain code. */
   language: string;
@@ -13,14 +15,6 @@ export interface CodeDraft {
 }
 
 const OPENING = /^(`{3,})([^`\n]*)$/;
-const RUN = /^[ \t]*(`{3,})/gm;
-
-/** A fence longer than any line of `code` that could close it. */
-function fenceFor(code: string): string {
-  let longest = 2;
-  for (const [, run] of code.matchAll(RUN)) longest = Math.max(longest, run.length);
-  return "`".repeat(longest + 1);
-}
 
 export function writeCode(language: string, code: string): string {
   const fence = fenceFor(code);

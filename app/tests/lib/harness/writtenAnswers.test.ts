@@ -152,7 +152,7 @@ describe("written answers in a thread", () => {
     const thinking = `${body}\n\n<pasted_text>\nlog\n</pasted_text>\n\n\`./attachments/a.png\``;
     const sent = row(2, "user", answerMessage({ id: "q2", said: { kind: "written" }, sure: 80, thinking }), 2);
     const fold = foldTutor([row(1, "assistant", ask("check"), 1), sent, row(3, "assistant", grade("correct"), 2)]);
-    expect(card(fold, 3).result?.thinking).toBe(`${body}\n\n\`\`\`\`\nlog\n\`\`\`\`\n\n\`./attachments/a.png\``);
+    expect(card(fold, 3).result?.thinking).toBe(`${body}\n\n\`\`\`\nlog\n\`\`\`\n\n\`./attachments/a.png\``);
   });
 
   test("a typed answer shows the result's copy", () => {
