@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useWindowEvent } from "@/hooks/backend/useEvents";
-import { updateLectureTranscriptPath, type Lecture } from "@/lib/db";
+import type { Lecture } from "@/lib/db";
 import { parseVtt, type Cue } from "@/lib/lectures/media";
 import { LECTURE_DOWNLOADED_EVENT } from "@/stores/lectures/lectureDownloadStore";
 import {
@@ -19,7 +19,8 @@ interface LectureTranscriptArgs {
 }
 
 /** The lecture's cues: loading, downloading, transcribing, and what the T key
- *  does about them. */
+ *  does about them. Saved transcripts are in lecture time, as the player's
+ *  clock is. */
 export function useLectureTranscript({ lecture, onRefresh, setError }: LectureTranscriptArgs) {
   const [cues, setCues] = useState<Cue[]>([]);
   const transcriptVisible = usePlayerPrefs((s) => s.transcriptVisible);
@@ -35,8 +36,8 @@ export function useLectureTranscript({ lecture, onRefresh, setError }: LectureTr
     }
   }, []);
 
-  // Downloads the transcript alongside the video; both land in the DB before
-  // it resolves, so the refresh picks the paths up.
+  // The command saves the transcript in lecture time and records its path
+  // before it resolves, so the refresh picks the path up.
   const handleDownloadTranscript = async () => {
     setError(null);
     try {
@@ -45,7 +46,6 @@ export function useLectureTranscript({ lecture, onRefresh, setError }: LectureTr
         mediaId: lecture.id,
         canvasCourseId: lecture.subject_id,
       });
-      await updateLectureTranscriptPath(lecture.id, path);
       onRefresh();
       await loadTranscript(path);
       setPrefs({ transcriptVisible: true });
@@ -84,12 +84,13 @@ export function useLectureTranscript({ lecture, onRefresh, setError }: LectureTr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lecture.id, lecture.transcript_path, lecture.video_path]);
 
-  /** Records a finished run's VTT as the transcript, as a download does;
-   *  it runs even if this player has unmounted by then. */
+  /** Records a finished run's VTT as the transcript, which Rust converts
+   *  from the file's timeline to the lecture's, as a download does; it runs
+   *  even if this player has unmounted by then. */
   const lectureId = lecture.id;
   const recordTranscript = useCallback(
     async (vtt: string) => {
-      await updateLectureTranscriptPath(lectureId, vtt);
+      await invoke("lecture_record_transcription", { lectureId, path: vtt });
       window.dispatchEvent(new CustomEvent(LECTURE_DOWNLOADED_EVENT, { detail: lectureId }));
     },
     [lectureId],

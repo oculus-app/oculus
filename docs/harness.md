@@ -4454,10 +4454,13 @@ creation; Rust reads the subject off the lecture row. `instructions()` appends
 its recording folder (`../<lectures.folder_rel>/`, once anything of it is
 downloaded), the transcript if present, the recording's date (Echo360
 titles are timetable codes), the VTT's shape, the deck-finding recipe and the
-chapter list inline — rebuilt on every send and before any spawn.
+chapter list inline, its starts in lecture time as the VTT counts — rebuilt on
+every send and before any spawn. The moment's second is lecture time too; its
+frames are grabbed at the file time it maps to
+([viewers.md](./viewers.md#a-lecture-plays-its-intro-then-counts-lecture-time)).
 
 - **The moment rides the prompt, never the message.** `buildMoment` in
-  `LecturePlayer.tsx` goes out as `SendOptions.context`; the row stores the
+  `useDockProps.ts` goes out as `SendOptions.context`; the row stores the
   typed text plus `at`. `harness/app/send.rs` appends it under "What the student
   had open when this was sent", which an open notebook shares.
 - **`lecture_grab_frames` grabs every stream** — either can hold the teaching —

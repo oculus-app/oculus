@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use super::{Lecture, Session};
+use super::Session;
 use crate::runtime::clock::now_secs;
 use crate::sources::echo360;
 
@@ -43,22 +43,31 @@ pub fn get_or_auth(cache: &Echo360Cache, course_id: i64) -> Result<Session, Stri
     Ok(session)
 }
 
-/// A course's lectures, through its cached session; none when the course has
-/// no Echo360 tool.
-pub async fn sync_lectures(
-    cache: &Echo360Cache,
-    canvas_course_id: i64,
-) -> Result<Vec<Lecture>, String> {
+/// Sync a course's lectures into `oculus.db` through its cached session and
+/// return how many it has; none when the course has no Echo360 tool.
+pub async fn sync_lectures(cache: &Echo360Cache, canvas_course_id: i64) -> Result<usize, String> {
     let cache = cache.clone();
-    crate::runtime::blocking::run(move || {
+    let (lectures, ffmpeg) = crate::runtime::blocking::run(move || {
         let session = match get_or_auth(&cache, canvas_course_id) {
-            Err(e) if e == echo360::NO_TOOL => return Ok(Vec::new()),
+            Err(e) if e == echo360::NO_TOOL => return Ok((Vec::new(), None)),
             other => other?,
         };
-        echo360::syllabus(
-            &session,
-            echo360::lead_in_secs(&crate::library::paths::data_dir()),
-        )
+        let ffmpeg = echo360::find_ffmpeg(None);
+        Ok((echo360::syllabus(&session, ffmpeg.as_deref())?, ffmpeg))
     })
-    .await
+    .await?;
+    if lectures.is_empty() {
+        return Ok(0);
+    }
+    let pool = crate::db::store::open_pool().await?;
+    let saved = echo360::save_lectures(
+        &pool,
+        &crate::library::paths::data_dir(),
+        canvas_course_id,
+        &lectures,
+        ffmpeg.as_deref(),
+    )
+    .await;
+    pool.close().await;
+    saved.map(|()| lectures.len())
 }

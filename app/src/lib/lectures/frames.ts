@@ -9,7 +9,7 @@ export interface MomentFrame {
 }
 
 /**
- * One JPEG per *downloaded* stream at `seconds`, for a dock message — every
+ * One JPEG per *downloaded* stream at file second `seconds`, for a dock message — every
  * source, not just the visible one, since either may carry the teaching.
  * Returns `.oculus/agents/`-relative paths for the agent, not the webview.
  */

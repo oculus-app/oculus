@@ -18,7 +18,6 @@ impl Ctx {
         // A missing session is not a stop: keyd signs in on demand.
         canvas.base()?;
         canvas.check_keyd()?;
-        let lead_in = app_lib::sources::echo360::lead_in_secs(&self.data_dir);
 
         let subjects = self.rt.block_on(store::subjects(&pool))?;
         let wanted = filter_subjects(&subjects, &args.codes, !args.all)?;
@@ -26,9 +25,8 @@ impl Ctx {
             return Err("no subjects to sync — pass subject codes or --all".to_string());
         }
 
-        let ffmpeg = (args.videos)
-            .then(|| app_lib::sources::echo360::find_ffmpeg(None))
-            .flatten();
+        // Also what measures the intro, so it is looked for even without --videos.
+        let ffmpeg = app_lib::sources::echo360::find_ffmpeg(None);
         if args.videos && ffmpeg.is_none() {
             return Err("ffmpeg not found — run `bun run ffmpeg` in app/".to_string());
         }
@@ -42,9 +40,14 @@ impl Ctx {
                     continue;
                 }
             };
-            let lectures = app_lib::sources::echo360::syllabus(&session, lead_in)?;
-            self.rt
-                .block_on(store::upsert_lectures(&pool, s.id, &lectures))?;
+            let lectures = app_lib::sources::echo360::syllabus(&session, ffmpeg.as_deref())?;
+            self.rt.block_on(app_lib::sources::echo360::save_lectures(
+                &pool,
+                &self.data_dir,
+                s.id,
+                &lectures,
+                ffmpeg.as_deref(),
+            ))?;
             println!("  {} lecture(s)", lectures.len());
 
             for l in &lectures {
@@ -67,17 +70,17 @@ impl Ctx {
                         .is_some_and(|dir| dir.join("transcript.vtt").exists());
                     if !have {
                         let dir = folder()?;
-                        let path = dir.join("transcript.vtt");
-                        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                         match app_lib::sources::echo360::transcript(&session, &l.lesson_id, &l.id) {
                             Ok(vtt) => {
-                                std::fs::write(&path, vtt).map_err(|e| e.to_string())?;
-                                self.rt.block_on(store::set_lecture_path(
-                                    &pool,
-                                    &l.id,
-                                    "transcript_path",
-                                    &path.to_string_lossy(),
-                                ))?;
+                                self.rt.block_on(
+                                    app_lib::sources::echo360::timeline::save_transcript(
+                                        &pool,
+                                        &self.data_dir,
+                                        &l.id,
+                                        &dir,
+                                        vtt,
+                                    ),
+                                )?;
                                 println!("  {}  {date}  {}", paint("transcript", DIM), l.title);
                             }
                             Err(e) => eprintln!("  {} {}: {e}", paint("warn", YELLOW), l.title),
@@ -85,7 +88,7 @@ impl Ctx {
                     }
                 }
 
-                if let Some(ffmpeg) = &ffmpeg {
+                if let Some(ffmpeg) = ffmpeg.as_ref().filter(|_| args.videos) {
                     // Source 1 only (the Presenter screen); the app fetches room cameras on demand.
                     let have = recorded
                         .as_ref()
@@ -100,6 +103,8 @@ impl Ctx {
                     print!("  {}       {date}  {} ", paint("video", DIM), l.title);
                     let _ = std::io::stdout().flush();
 
+                    let sibling = app_lib::sources::echo360::source_path(&dir, 2);
+                    let mut cut = 0.0;
                     let outcome =
                         app_lib::sources::echo360::download_url(&session, &l.id, &l.lesson_id, 1)
                             // Ctrl-C is the CLI's cancel; nothing here can ask to stop.
@@ -112,8 +117,10 @@ impl Ctx {
                                 )
                             })
                             .and_then(|bytes| {
+                                cut =
+                                    app_lib::sources::echo360::sibling_cut(ffmpeg, &raw, &sibling);
                                 if app_lib::sources::echo360::compress_download(
-                                    ffmpeg, &raw, &final_, lead_in,
+                                    ffmpeg, &raw, &final_, cut,
                                 ) {
                                     Ok(bytes)
                                 } else {
@@ -131,6 +138,15 @@ impl Ctx {
                                 "video_path",
                                 &final_.to_string_lossy(),
                             ))?;
+                            let (capture, stated) =
+                                self.rt.block_on(store::intro_facts(&pool, &l.id))?;
+                            let intro = app_lib::sources::echo360::download_intro(
+                                ffmpeg, &final_, &sibling, cut, capture, stated,
+                            );
+                            if let Some(secs) = intro {
+                                self.rt
+                                    .block_on(store::set_intro_secs(&pool, &l.id, secs))?;
+                            }
                         }
                         Err(e) => {
                             std::fs::remove_file(&final_).ok();

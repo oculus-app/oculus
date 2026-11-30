@@ -25,9 +25,9 @@ const cues: Cue[] = [
   { start: 10, end: 20, text: "b" },
 ];
 
-function Probe({ video }: { video: { currentTime: number } }) {
+function Probe({ video, lead = 0 }: { video: { currentTime: number; readyState?: number }; lead?: number }) {
   const ref = useRef(video as unknown as HTMLVideoElement);
-  clock = usePlaybackEvents(cues, ref);
+  clock = usePlaybackEvents(cues, ref, lead);
   return <span>{clock.currentTime}</span>;
 }
 
@@ -76,5 +76,20 @@ describe("the playback clock's reset", () => {
     await act(async () => clock.handleTimeUpdate());
     expect(clock.atRef.current).toBe(754);
     expect(clock.currentTime).toBe(754);
+  });
+
+  test("a reset during the lead leaves the lead, at lecture time 0", async () => {
+    await act(async () => root.render(<Probe video={{ currentTime: 6, readyState: 4 }} lead={14} />));
+    await act(async () => clock.handleTimeUpdate());
+    expect(clock.leadAt).toBe(6);
+    expect(clock.leadingRef.current).toBe(true);
+    expect(clock.currentTime).toBe(0);
+
+    await act(async () => clock.resetClock());
+    expect(clock.leadAt).toBeNull();
+    // The arrow keys read this: → would otherwise skip a lead the new recording isn't in.
+    expect(clock.leadingRef.current).toBe(false);
+    expect(clock.currentTime).toBe(0);
+    expect(clock.atRef.current).toBe(0);
   });
 });

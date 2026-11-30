@@ -2,8 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   upsertFile, finishSyncRun, addLog, deleteFileRow, getFileByRelativePath,
   addSyncRunFile, getSyncOptions, markFileContentChanged, resetFilePipeline,
-  upsertLectures,
-  type LectureData, type SyncFileAction,
+  type SyncFileAction,
 } from "@/lib/db";
 import { useSyncStore } from "@/stores/sync/syncStore";
 import { NO_UPLOAD } from "@/stores/sync/pipelineStore";
@@ -150,10 +149,7 @@ export function useScrapeEvents() {
       if (lectures) {
         for (const s of subjects) {
           try {
-            const data = await invoke<LectureData[]>("echo360_sync_lectures", {
-              canvasCourseId: s.id,
-            });
-            await upsertLectures(s.id, data);
+            await invoke<number>("echo360_sync_lectures", { canvasCourseId: s.id });
           } catch (err) {
             addLog(`lectures ${s.code}: ${err}`, "warning").catch(() => {});
           }

@@ -63,20 +63,26 @@ pub(in crate::harness) enum Sent {
 /// The lecture section of a thread's brief, read off its row on every
 /// send (chapters can land after the conversation started). Needed
 /// before *any* spawn, a rewind's included: the brief binds at start.
+/// Chapters are given in lecture time, as `transcript.vtt` and the player
+/// count.
 pub(super) async fn lecture_brief(
     pool: &SqlitePool,
     row: &store::ThreadRow,
 ) -> Option<LectureBrief> {
     let l = row.lecture.as_ref()?;
+    let chapters = crate::db::store::chapters(pool, &l.id)
+        .await
+        .unwrap_or_default();
+    let intro = crate::db::store::lecture_intro_secs(pool, &l.id)
+        .await
+        .unwrap_or_default();
     Some(LectureBrief {
         id: l.id.clone(),
         title: l.title.clone(),
         date: l.date.clone(),
         folder: l.folder.clone(),
         has_transcript: l.has_transcript,
-        chapters: crate::db::store::chapters(pool, &l.id)
-            .await
-            .unwrap_or_default(),
+        chapters: crate::sources::echo360::timeline::chapters_in_lecture_time(chapters, intro),
     })
 }
 
