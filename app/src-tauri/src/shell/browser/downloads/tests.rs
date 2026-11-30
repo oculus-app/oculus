@@ -13,6 +13,15 @@ const URL: &str = "https://files.example.com/courses/1/files/2/download?verifier
 const MAC: bool = false;
 const WINDOWS: bool = true;
 
+/// A full path on this platform: Windows wants a drive.
+fn full(path: &str) -> String {
+    if cfg!(windows) {
+        format!("C:{path}")
+    } else {
+        path.into()
+    }
+}
+
 fn url(s: &str) -> url::Url {
     s.parse().unwrap()
 }
@@ -146,8 +155,8 @@ fn a_finish_before_the_choice_waits_then_delivers_once() {
     assert!(effects(finish(&mut d, &staged, true)).is_empty());
     assert_eq!(state(&d, id), State::Ready);
 
-    let path = "/Users/student/Downloads/notes.pdf";
-    let effects = d.choose(id, Dest::Path { path: path.into() }).unwrap();
+    let path = full("/Users/student/Downloads/notes.pdf");
+    let effects = d.choose(id, Dest::Path { path: path.clone() }).unwrap();
     assert_eq!(
         effects,
         [Effect::Deliver {
@@ -167,7 +176,8 @@ fn a_finish_before_the_choice_waits_then_delivers_once() {
 fn only_the_path_the_save_panel_confirmed_may_replace_a_file() {
     let (mut d, id, staged) = started();
     finish(&mut d, &staged, true);
-    let confirmed = PathBuf::from("/Users/student/Desktop/notes.pdf");
+    let confirmed = PathBuf::from(full("/Users/student/Desktop/notes.pdf"));
+    let other = full("/Users/student/Desktop/other.pdf");
     d.confirm(id, confirmed.clone());
     let to = |effects: Vec<Effect>| match effects.into_iter().next() {
         Some(Effect::Deliver { to, .. }) => to,
@@ -177,14 +187,14 @@ fn only_the_path_the_save_panel_confirmed_may_replace_a_file() {
         .choose(
             id,
             Dest::Path {
-                path: "/Users/student/Desktop/other.pdf".into(),
+                path: other.clone(),
             },
         )
         .unwrap();
     assert_eq!(
         to(elsewhere),
         Target::Path {
-            path: "/Users/student/Desktop/other.pdf".into(),
+            path: other.into(),
             may_replace: false
         }
     );
@@ -231,7 +241,7 @@ fn a_choice_can_change_while_bytes_arrive() {
     d.choose(
         id,
         Dest::Path {
-            path: "/tmp/notes.pdf".into(),
+            path: full("/tmp/notes.pdf"),
         },
     )
     .unwrap();
