@@ -3832,7 +3832,7 @@ block tells one.
   block. Fields the app does not know are ignored; the skill has the agent note
   sources the student typed in one.
 - **The map is the newest map block**, with the node `step` names as its current
-  one when another node is marked current.
+  one when that node is marked `todo` or another node is marked current.
 - **A new session starts** at a block of the other mode, or, after an `ended`
   one, at the next reply's first block that is not `ended`. It starts with no
   map, no weak spots and no results. A switch to Chat writes no block, so the

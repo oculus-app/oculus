@@ -120,10 +120,13 @@ export function parseMap(source: string): LessonMapData | null {
 const shape = ({ nodes, edges }: LessonMapData) =>
   JSON.stringify([nodes.map((n) => [n.id, n.label]), edges.map(([a, b]) => `${a} ${b}`).sort()]);
 
-/** `step` wins over a `current` mark on another node. */
+/** `step` is the current node: over a `current` mark on another node, and
+ *  over its own `todo`. A step marked passed, told or skipped keeps that mark
+ *  unless another node claims to be current. */
 function atStep(map: LessonMapData, step: string | null): LessonMapData {
   const marked = (n: MapNode) => n.status === "current" && n.id !== step;
-  if (!map.nodes.some((n) => n.id === step) || !map.nodes.some(marked)) return map;
+  const at = map.nodes.find((n) => n.id === step);
+  if (!at || at.status === "current" || (at.status !== "todo" && !map.nodes.some(marked))) return map;
   const nodes = map.nodes.map((n): MapNode =>
     n.id === step ? { ...n, status: "current" } : marked(n) ? { ...n, status: "todo" } : n,
   );

@@ -140,6 +140,11 @@ describe("the session a thread tells", () => {
     expect(statuses(reply(3, [learn("teach", { step: "n9" }), route("current")]))).toEqual(["current", "todo", "todo"]);
   });
 
+  test("the step is the current node when no node is marked current", () => {
+    expect(statuses(reply(3, [learn("teach", { step: "n1" }), route()]))).toEqual(["current", "todo", "todo"]);
+    expect(statuses(reply(3, [learn("teach", { step: "n2" }), route("passed")]))).toEqual(["passed", "current", "todo"]);
+  });
+
   test("a rewind takes the state back with its rows", () => {
     const rows = [probe, planned, teaching];
     expect(state(...rows).stage).toBe("teach");
