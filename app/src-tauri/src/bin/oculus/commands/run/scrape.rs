@@ -70,17 +70,17 @@ impl Ctx {
                         .is_some_and(|dir| dir.join("transcript.vtt").exists());
                     if !have {
                         let dir = folder()?;
-                        let path = dir.join("transcript.vtt");
-                        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                         match app_lib::sources::echo360::transcript(&session, &l.lesson_id, &l.id) {
                             Ok(vtt) => {
-                                std::fs::write(&path, vtt).map_err(|e| e.to_string())?;
-                                self.rt.block_on(store::set_lecture_path(
-                                    &pool,
-                                    &l.id,
-                                    "transcript_path",
-                                    &path.to_string_lossy(),
-                                ))?;
+                                self.rt.block_on(
+                                    app_lib::sources::echo360::timeline::save_transcript(
+                                        &pool,
+                                        &self.data_dir,
+                                        &l.id,
+                                        &dir,
+                                        vtt,
+                                    ),
+                                )?;
                                 println!("  {}  {date}  {}", paint("transcript", DIM), l.title);
                             }
                             Err(e) => eprintln!("  {} {}: {e}", paint("warn", YELLOW), l.title),

@@ -80,6 +80,7 @@ fn keyd_gets_okta_only_for_an_okta_university() {
         ed_api: Some("https://us.edstem.org/api".to_string()),
         ed_region: Some("us".to_string()),
         exclude_code_prefixes: Vec::new(),
+        echo360_intro_words: Vec::new(),
     };
     let site = rmit.site();
     assert_eq!(site.sso, None);
@@ -157,6 +158,7 @@ fn rmit() -> Institution {
         ed_api: None,
         ed_region: None,
         exclude_code_prefixes: Vec::new(),
+        echo360_intro_words: Vec::new(),
     }
 }
 

@@ -14,6 +14,7 @@ mod intro;
 mod media;
 mod store;
 mod syllabus;
+pub mod timeline;
 
 #[cfg(test)]
 mod tests;

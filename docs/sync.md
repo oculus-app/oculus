@@ -17,6 +17,7 @@ inside the app (on a plain thread, reporting through Tauri events) and in the
 | The Ed phase (one course resolve for threads and lessons), the lessons phase, and the challenge folders' mirror | `app/src-tauri/src/sync/phases/ed.rs`, `app/src-tauri/src/sync/phases/ed_lessons.rs`, `app/src-tauri/src/sync/phases/ed_workspace.rs` |
 | Echo360 core | `app/src-tauri/src/sources/echo360/` |
 | Echo360 Tauri commands, session cache, downloads | `app/src-tauri/src/lectures/commands.rs`, `app/src-tauri/src/lectures/mod.rs`, `app/src-tauri/src/lectures/downloads.rs` |
+| Transcripts in lecture time: which timeline a VTT is on, converting and marking it, the readers' mapping back to file time | `app/src-tauri/src/sources/echo360/timeline/`, `app/src/lib/lectures/timeline.ts` |
 | Canvas HTML → Markdown | `app/src-tauri/src/pages/md/` |
 | Where every phase writes (`synced`, `SyncedKind`), lecture folders, and the category each file gets | `app/src-tauri/src/library/layout/` ([architecture.md](./architecture.md#one-module-owns-every-path-shape-in-the-library)) |
 | App-side entry: thread + `AppReporter`; on-demand module videos and page embeds; one challenge workspace's Resync | `app/src-tauri/src/sync/scrape/`, `app/src/lib/ed/workspace.ts` |
@@ -631,9 +632,8 @@ have that intro baked in. So a lecture has two timelines:
   lecture time: `duration_seconds` is the capture's whole seconds, from the
   syllabus's `captureStartedAt`/`captureEndedAt`.
 - **File time** is a position in the downloaded file:
-  `file time = lecture time + intro_secs`. Echo360's captions are not
-  converted: some years' VTTs are timed to the file, with the intro's
-  voice-over as cues, others to the capture.
+  `file time = lecture time + intro_secs`. Saved transcripts are in lecture
+  time ([below](#saved-transcripts-are-in-lecture-time)).
 
 Three `lectures` columns carry it (`sources/echo360/intro.rs`). NULL in any
 of them means not known yet, and a reader takes 0, which is how a lecture
@@ -662,6 +662,66 @@ with no intro reads.
   (`echo360::download_intro`) stores `echo_intro_secs` and logs a `warn` when
   its own leftover is more than 0.1 s off it; one `sibling_cut` cut to match
   an older source takes that source's leftover, the one the pair shares.
+
+## Saved transcripts are in lecture time
+
+A lecture's transcript on disk, Echo360's `transcript.vtt` or our own
+transcription's `source1.mp4.vtt`, has a cue at t spoken at file time
+t + `intro_secs`. Each comes timed to something else, so it is converted
+once, when it is saved or, for one already on disk, at the next lecture sync
+(`sources/echo360/timeline/`). The file name says who wrote it:
+`transcript.vtt` is Echo360's, `<video>.vtt` ours (`timeline::kind::writer_of`);
+any other name is left alone.
+
+- **Echo360's VTTs come two ways.** Some open with the intro's voice-over as
+  cues and are timed to the whole download; others have no voice-over and
+  are timed to the capture. The words of the cues that start before
+  `echo_intro_secs` (tags dropped, lowercased, `[a-z0-9]+` only) are matched
+  against the institution's voice-over by Jaccard similarity: at 0.5 or more
+  the VTT is timed to the file. Measured on 13 lectures, voice-overs match
+  each other at 0.63–1.0 (0.63 for one whose first lecture cue starts at
+  14.079 s, inside the cut) and a capture-timed opening matches nothing above
+  0.19; ASR spells the voice-over a little differently each time, which is
+  why the match is fuzzy.
+- **The voice-over is learned, then kept in the profile.** With none saved,
+  the best-matching pair of unconverted Echo360 VTTs at 0.5 or more teaches
+  it, as the words both heard, when they are at least 12 (`MIN_WORDS`: a
+  notice runs to about 30 words, while two lectures opening on the same
+  greeting share a handful), and it is saved as the institution profile's
+  `echo360_intro_words` ([auth.md](./auth.md#one-institution-profile-says-which-university)).
+  After that any single VTT is judged against it. With neither, a VTT is left
+  unconverted, which reads as lecture time, and a later sync decides it.
+- **A VTT timed to the file** loses the cues whose midpoint is before
+  `echo_intro_secs` (the voice-over's last cue runs a little past the intro)
+  and the rest move back by `echo_intro_secs`, clamped at 0. That is the
+  whole intro, not `intro_secs`: Echo360 timed it to the whole download,
+  whatever the file on disk holds. **A capture-timed VTT** keeps its cues.
+- **Our own transcription** runs on `source1.mp4`, so it is timed to that
+  file: the cues whose midpoint is before `intro_secs` go and the rest move
+  back by `intro_secs`. The player's run records it through
+  `lecture_record_transcription`, which converts it; library videos are not
+  lectures and are never converted.
+- **Not known yet waits.** An Echo360 VTT whose lecture has no
+  `echo_intro_secs` yet, or our own one with no `intro_secs`, stays
+  unconverted until a sync has them. `echo_intro_secs` = 0 (no intro) only
+  marks the file.
+- **A converted file is marked** with a `NOTE oculus: lecture time` block
+  after the `WEBVTT` header, which every cue parser skips as it skips any
+  NOTE, so converting never runs twice. A settle reads each file's first KB
+  to find it, and the first 64 KB only of an unmarked one. A transcript
+  fetched from Echo360 again arrives unmarked and is decided again.
+- **Where it runs**: `echo360::save_lectures` settles every transcript on
+  record after measuring the intros; `timeline::save_transcript` writes a
+  fetched VTT, records it and settles it (the app's
+  `echo360_download_transcript` and `oculus run -l --transcripts`). A file
+  is rewritten through a sibling temporary file.
+
+The player, chapters, the lecture-end job and `oculus lecture candidates`
+still run on file time, so each reads the transcript through one mapping:
+`timeline::transcript_in_file_time` in Rust (`lecture_jobs::Source`,
+`lecture_end::prepare`, the CLI) and `cuesInFileTime` in
+`app/src/lib/lectures/timeline.ts` (`useLectureTranscript`). Nothing else adds
+`intro_secs` to a cue.
 
 ## Scrape and parse are decoupled
 

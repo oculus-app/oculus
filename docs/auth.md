@@ -50,7 +50,8 @@ assume which university, or which region of a service, they are at.
   shows it in place of the address with a *Try again*.
 - **What a launch reveals is learned, then saved to the profile**: Ed's API
   host and web region from the page its LTI launch lands on, the Echo360
-  tool from the course's tabs. A feature that needs one before any launch
+  tool from the course's tabs, and the words of the intro's voice-over from
+  two lectures' captions ([sync.md](./sync.md#saved-transcripts-are-in-lecture-time)). A feature that needs one before any launch
   says so in its error rather than guessing a region.
 - **A regional service is checked against all of its regions**, never one:
   Echo360's hosts are listed in `app/src-tauri/src/sources/echo360/embed/region.rs`, and
@@ -66,7 +67,8 @@ assume which university, or which region of a service, they are at.
 `institution.json` in the data dir holds the Canvas address (`https://host`),
 the path the sign-in window opens, the IdP type (`okta` or `other`) and its
 host, and what launches have learned: the Echo360 tool fallback,
-Ed's API base and web region, course-code prefixes that are never subjects. It is a file, not
+Ed's API base and web region, the words of the Echo360 intro's voice-over
+(`echo360_intro_words`), course-code prefixes that are never subjects. It is a file, not
 a `settings` row, because synchronous code needs the Canvas host without a
 database pool; reads are cached on the file's mtime, so the CLI and the app see
 each other's writes.

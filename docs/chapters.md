@@ -91,7 +91,10 @@ carries paths: the agent opens only the frames and spans it doubts, where an
 API call would have to carry fifty frames and ~2500 cues.
 
 **The outline** is the transcript and the slide-change markers merged in play
-order, every line `second  timestamp  text`. Both columns are printed because
+order, every line `second  timestamp  text`. Chapters are on the file's
+timeline, which the decode and the frames are on, so the transcript, saved in
+lecture time, is moved there first (`lecture_jobs::Source::transcript_vtt`,
+see [sync.md](./sync.md#saved-transcripts-are-in-lecture-time)). Both columns are printed because
 a model converting a clock to seconds sometimes rounds, and a rounded second
 fails validation. A lecture with no transcript gets markers only, and the
 prompt says so.
@@ -175,7 +178,9 @@ default is Claude `claude-haiku-4-5-20251001` with no effort level. On 30
 hand-labelled recordings it and Codex `gpt-5.6-luna` at `low` each place 28
 ends within 15 s (a phrase list, 26), on a prompt of ~4k tokens.
 
-**The prompt carries the tail inline.** The window is every cue starting in
+**The prompt carries the tail inline.** The transcript is moved onto the
+file's timeline first, as chapters' is, so the stored end and the black-tail
+hint share one clock. The window is every cue starting in
 the last `TAIL_SECS` (900 s) of the recording, whose length is the row's
 duration or the last cue's end, whichever is later. Each line is `second
 clock  Speaker N: text`, both columns for the reason the outline has them;
@@ -292,5 +297,6 @@ terminal states only. Buttons are disabled while a run is in flight.
 - Keep the startup reconciles, or a crashed run leaves the lecture `running` and every retry refused.
 - `oculus lecture end --dry-run` and `--print-prompt` must not touch the `content_end_*` columns: they run against databases without migration 42.
 - Don't listen on `lectures-changed` for a job's end; it fires on every progress save.
+- A transcript is in lecture time on disk; every reader here goes through `echo360::timeline::transcript_in_file_time`, never adding `intro_secs` itself.
 - `cue_gaps`/`parse_transcript` must read timestamps the way `parseVtt` in `app/src/lib/lectures/media/vtt.ts` does (`HH:MM:SS.mmm` and `MM:SS.mmm`), or a boundary lands on a different second in each.
 - Don't use a `currentTime` prop in the dock panels; it breaks their memo — read `atRef`.

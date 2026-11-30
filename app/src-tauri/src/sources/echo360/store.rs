@@ -7,11 +7,13 @@ use sqlx::SqlitePool;
 use super::ffmpeg::duration_of;
 use super::intro::leftover;
 use super::media::source_path;
+use super::timeline::settle_transcripts;
 use super::Lecture;
 use crate::db::store;
 
-/// Store a course's synced lectures, then give each downloaded one whose
-/// intro is not known yet its leftover (`measure_downloads`).
+/// Store a course's synced lectures, give each downloaded one whose intro is
+/// not known yet its leftover (`measure_downloads`), then bring transcripts
+/// already on disk to lecture time, which needs both.
 pub async fn save_lectures(
     pool: &SqlitePool,
     data_dir: &Path,
@@ -20,10 +22,10 @@ pub async fn save_lectures(
     ffmpeg: Option<&Path>,
 ) -> Result<(), String> {
     store::upsert_lectures(pool, subject_id, lectures).await?;
-    match ffmpeg {
-        Some(ffmpeg) => measure_downloads(pool, data_dir, subject_id, ffmpeg).await,
-        None => Ok(()),
+    if let Some(ffmpeg) = ffmpeg {
+        measure_downloads(pool, data_dir, subject_id, ffmpeg).await?;
     }
+    settle_transcripts(pool, data_dir).await
 }
 
 /// `intro_secs` for each downloaded lecture that lacks one: `file − capture`

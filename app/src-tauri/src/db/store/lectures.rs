@@ -116,6 +116,50 @@ pub async fn set_intro_secs(pool: &SqlitePool, id: &str, secs: f64) -> Result<()
     Ok(())
 }
 
+/// A lecture's transcript on record, with the intro facts its timeline needs
+/// (`echo360::timeline`).
+#[derive(Debug, PartialEq)]
+pub struct TranscriptOnRecord {
+    pub id: String,
+    pub path: String,
+    pub intro_secs: Option<f64>,
+    pub echo_intro_secs: Option<f64>,
+}
+
+pub async fn transcripts_on_record(pool: &SqlitePool) -> Result<Vec<TranscriptOnRecord>, String> {
+    let rows = sqlx::query(
+        "SELECT id, transcript_path, intro_secs, echo_intro_secs FROM lectures
+          WHERE transcript_path IS NOT NULL",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows
+        .iter()
+        .map(|r| TranscriptOnRecord {
+            id: r.get("id"),
+            path: r.get("transcript_path"),
+            intro_secs: r.get("intro_secs"),
+            echo_intro_secs: r.get("echo_intro_secs"),
+        })
+        .collect())
+}
+
+/// A lecture's `intro_secs`, for readers that move its transcript onto the
+/// file's timeline. A database without the column (the CLI runs against
+/// unmigrated ones) has converted no transcript, so it reads as `None`.
+pub async fn lecture_intro_secs(pool: &SqlitePool, id: &str) -> Result<Option<f64>, String> {
+    match sqlx::query_scalar::<_, Option<f64>>("SELECT intro_secs FROM lectures WHERE id = ?1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+    {
+        Ok(secs) => Ok(secs.flatten()),
+        Err(e) if e.to_string().contains("no such column") => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 /// A lecture's recording folder, data-dir-relative
 /// (`courses/<code>/Course/Recordings/<date>-<slug>`). Chosen from the row's
 /// date and title the first time it is asked for and stored on the row, so

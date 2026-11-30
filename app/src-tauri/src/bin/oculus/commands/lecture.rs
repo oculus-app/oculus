@@ -54,11 +54,17 @@ impl Ctx {
         let ffmpeg = app_lib::sources::echo360::find_ffmpeg(None)
             .ok_or("no ffmpeg found — install it, or run `bun run ffmpeg`")?;
 
-        // Without a transcript only the pause bonus is lost.
+        // Without a transcript only the pause bonus is lost. Its cues go
+        // onto the file's timeline, which the candidates are printed on.
+        let intro = self.rt.block_on(store::lecture_intro_secs(&pool, &id))?;
         let gaps = transcript
             .as_deref()
             .and_then(|p| std::fs::read_to_string(p).ok())
-            .map(|vtt| app_lib::lectures::chapters::cue_gaps(&vtt))
+            .map(|vtt| {
+                app_lib::lectures::chapters::cue_gaps(
+                    &app_lib::sources::echo360::timeline::transcript_in_file_time(&vtt, intro),
+                )
+            })
             .unwrap_or_default();
         let dir = self
             .rt

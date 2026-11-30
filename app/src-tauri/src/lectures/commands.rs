@@ -205,6 +205,8 @@ pub async fn echo360_delete_video(
     .await
 }
 
+/// Fetch a lecture's Echo360 transcript, save it in lecture time and record
+/// it on the row (`timeline::save_transcript`); answers its path.
 #[tauri::command]
 pub async fn echo360_download_transcript(
     cache: tauri::State<'_, Echo360Cache>,
@@ -214,17 +216,39 @@ pub async fn echo360_download_transcript(
 ) -> Result<String, String> {
     let cache = cache.inner().clone();
     let dir = recording_dir(&media_id).await?;
-    crate::runtime::blocking::run(move || {
+    let id = media_id.clone();
+    let vtt = crate::runtime::blocking::run(move || {
         let session = get_or_auth(&cache, canvas_course_id)?;
-        let vtt = echo360::transcript(&session, &lesson_id, &media_id)?;
-
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let path = dir.join("transcript.vtt");
-        std::fs::write(&path, vtt.as_bytes()).map_err(|e| e.to_string())?;
-        elog!("[oculus] transcript saved: {}", path.display());
-        Ok(path.to_string_lossy().to_string())
+        echo360::transcript(&session, &lesson_id, &media_id)
     })
-    .await
+    .await?;
+    let pool = crate::db::store::open_pool().await?;
+    let saved = echo360::timeline::save_transcript(
+        &pool,
+        &crate::library::paths::data_dir(),
+        &id,
+        &dir,
+        vtt,
+    )
+    .await;
+    pool.close().await;
+    let path = saved?;
+    elog!("[oculus] transcript saved: {}", path.display());
+    Ok(path.to_string_lossy().to_string())
+}
+
+/// Record a finished transcription of a lecture's `source1.mp4` as its
+/// transcript, converted to lecture time (`timeline::record_transcript`).
+#[tauri::command]
+pub async fn lecture_record_transcription(lecture_id: String, path: String) -> Result<(), String> {
+    let data_dir = crate::library::paths::data_dir();
+    let path = std::path::Path::new(&path);
+    // Stored as the run named it, as every transcript path is; only checked here.
+    crate::library::layout::resolve_absolute(&data_dir, path)?;
+    let pool = crate::db::store::open_pool().await?;
+    let recorded = echo360::timeline::record_transcript(&pool, &data_dir, &lecture_id, path).await;
+    pool.close().await;
+    recorded
 }
 
 /// A transcript by the absolute path its lecture row stores; only one inside

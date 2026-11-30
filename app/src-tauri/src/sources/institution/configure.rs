@@ -136,6 +136,7 @@ pub fn probe(data_dir: &Path, input: &str) -> Result<Institution, String> {
             ed_api: None,
             ed_region: None,
             exclude_code_prefixes: Vec::new(),
+            echo360_intro_words: Vec::new(),
         },
     };
     inst.login_path = login_path;

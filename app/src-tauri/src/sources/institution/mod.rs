@@ -52,6 +52,11 @@ pub struct Institution {
     /// Course codes that are never subjects (training shells and the like).
     #[serde(default)]
     pub exclude_code_prefixes: Vec<String>,
+    /// The words of the voice-over that opens Echo360 captions timed to the
+    /// whole download, learned from two lectures' captions
+    /// (`sources::echo360::timeline`); empty until then.
+    #[serde(default)]
+    pub echo360_intro_words: Vec<String>,
 }
 
 /// Okta Identity Engine is the one IdP Oculus can answer headlessly
@@ -79,6 +84,7 @@ pub fn unimelb() -> Institution {
         ed_api: Some("https://edstem.org/api".to_string()),
         ed_region: Some("au".to_string()),
         exclude_code_prefixes: vec!["MPMP".to_string()],
+        echo360_intro_words: Vec::new(),
     }
 }
 

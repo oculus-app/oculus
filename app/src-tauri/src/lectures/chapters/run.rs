@@ -61,7 +61,6 @@ pub fn run(
     let source = rt.block_on(crate::lectures::lecture_jobs::source(pool, id))?;
     let title = &source.title;
     let duration = source.duration;
-    let transcript = &source.transcript;
     let code = &source.code;
 
     let existing = rt.block_on(crate::db::store::chapters(pool, id))?;
@@ -90,9 +89,7 @@ pub fn run(
 
     let outcome = (|| -> Result<Outcome, String> {
         // A missing transcript is not fatal: chaptering works off the picture.
-        let vtt = transcript
-            .as_deref()
-            .and_then(|p| std::fs::read_to_string(p).ok());
+        let vtt = source.transcript_vtt();
         let gaps = vtt.as_deref().map(cue_gaps).unwrap_or_default();
         let cues = vtt.as_deref().map(parse_transcript).unwrap_or_default();
 

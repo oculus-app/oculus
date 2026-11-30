@@ -251,6 +251,7 @@ pub fn run() {
             lectures::commands::echo360_delete_video,
             lectures::commands::echo360_download_transcript,
             lectures::commands::echo360_read_transcript,
+            lectures::commands::lecture_record_transcription,
             lectures::commands::echo360_clear_transcripts,
             transcribe::app::transcribe_video,
             transcribe::dictation::dictation_status,

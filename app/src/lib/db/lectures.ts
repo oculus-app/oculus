@@ -26,6 +26,8 @@ export interface Lecture {
   video2_path: string | null;
   /** 1 when Echo360 publishes a camera stream for this capture. */
   has_source2: number;
+  /** The transcript, in lecture time (`lib/lectures/timeline.ts`). Rust
+   *  records it: Echo360's `transcript.vtt` or our own `source1.mp4.vtt`. */
   transcript_path: string | null;
   /** The recording folder, data-dir-relative
    *  (`courses/<code>/Course/Recordings/<date>-<slug>`): chosen once, when
@@ -111,11 +113,6 @@ export async function clearLectureVideoPath(
     // The column name is one of two literals, never user input.
     await db.execute(`UPDATE lectures SET ${videoPathColumn(s)} = NULL WHERE id = $1`, [id]);
   }
-}
-
-export async function updateLectureTranscriptPath(id: string, path: string): Promise<void> {
-  const db = await getDb();
-  await db.execute(`UPDATE lectures SET transcript_path = $1 WHERE id = $2`, [path, id]);
 }
 
 /** Saving a position is the record of watching, so it stamps `last_watched_at`. */

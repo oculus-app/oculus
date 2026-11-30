@@ -586,9 +586,16 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   player opened mid-run shows the run; a finished run fires
   `TRANSCRIBED_EVENT` and stays `done` (a spinner, no second Transcribe)
   until the player has read the cues and calls `settleTranscription`. A lecture transcribes
-  its `source1.mp4` and records the VTT in `lectures.transcript_path` in the
-  run's `after` step, which runs even if the player has gone. Echo360's own
+  its `source1.mp4`, and the run's `after` step, which runs even if the
+  player has gone, hands the VTT to `lecture_record_transcription`: it
+  converts it to lecture time and records it in `lectures.transcript_path`
+  ([sync.md](./sync.md#saved-transcripts-are-in-lecture-time)). Echo360's own
   transcript is still fetched by T and the dock button.
+- **A lecture's transcript is in lecture time; the player is on file
+  time.** `useLectureTranscript` moves the cues by the lecture's
+  `intro_secs` (`cuesInFileTime` in `app/src/lib/lectures/timeline.ts`), so
+  captions, the Transcript tab, its search and a chat message's last minute
+  all line up with the picture.
 
 ## The lecture player's elements outlive the page
 
@@ -823,9 +830,10 @@ Settings → Transcription's Dictation cleanup block calls these; none but
 Echo360 publishes WebVTT captions; other videos in the library have none.
 `transcribe_video` (`app/src-tauri/src/transcribe/app.rs`) takes one video —
 absolute, or relative to the data directory — and writes its transcript beside
-it as `<video>.vtt` (`Week 1.mp4` → `Week 1.mp4.vtt`), returning that path. It
-knows nothing of lectures or the database: a caller that tracks transcripts
-records the path itself. `transcribe` in `app/src/lib/lectures/transcribe/engines.ts` is the
+it as `<video>.vtt` (`Week 1.mp4` → `Week 1.mp4.vtt`), returning that path,
+timed to that file. It knows nothing of lectures or the database: a caller
+that tracks transcripts records the path itself, and a lecture's records it
+through `lecture_record_transcription`, which converts it to lecture time. `transcribe` in `app/src/lib/lectures/transcribe/engines.ts` is the
 frontend's call; `oculus transcribe` is the terminal's.
 
 1. The path is canonicalised and must land inside the data directory, so
