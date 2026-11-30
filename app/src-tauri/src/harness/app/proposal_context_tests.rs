@@ -1,6 +1,15 @@
 use super::proposal_context::{accepted, Audience, Cards, CARDS_CAP};
+use crate::harness::store::RunStart;
 use serde_json::Value;
 use sqlx::{sqlite::SqlitePoolOptions, SqlitePool};
+
+/// Run 100, asked by item 11.
+const RUN: RunStart = RunStart {
+    run_id: 100,
+    attempt_id: 0,
+    binding_id: 10,
+    item_id: 11,
+};
 
 /// A chat whose one session (binding 10) has seen run 100.
 async fn pool() -> SqlitePool {
@@ -16,8 +25,10 @@ async fn pool() -> SqlitePool {
         "INSERT INTO harness_threads (id, provider) VALUES (1, 'claude');
          INSERT INTO harness_bindings (id, thread_id, provider, native_session, covered_through)
          VALUES (10, 1, 'claude', 's1', 1);
-         INSERT INTO harness_runs (id, thread_id, ordinal, origin, binding_id, execution_status)
-         VALUES (100, 1, 1, 'student', 10, 'completed');",
+         INSERT INTO harness_items (id, thread_id, kind, content) VALUES (11, 1, 'user', 'q');
+         INSERT INTO harness_runs
+           (id, thread_id, ordinal, origin, binding_id, execution_status, initiating_item_id)
+         VALUES (100, 1, 1, 'student', 10, 'completed', 11);",
     )
     .execute(&pool)
     .await
@@ -43,7 +54,7 @@ async fn pending_repeats_decided_once_and_failed_send_retries() {
     let pool = pool().await;
     let first = read(&pool, 1, None).await.unwrap();
     assert_eq!(cards(&first.section)[0]["edited"], false);
-    accepted(&pool, first, 100).await.unwrap();
+    accepted(&pool, first, &RUN).await.unwrap();
     assert!(read(&pool, 1, None)
         .await
         .unwrap()
@@ -58,7 +69,7 @@ async fn pending_repeats_decided_once_and_failed_send_retries() {
     // A rejected dispatch never calls accepted.
     let retry = read(&pool, 1, None).await.unwrap();
     assert_eq!(retry.section, failed.section);
-    accepted(&pool, retry, 100).await.unwrap();
+    accepted(&pool, retry, &RUN).await.unwrap();
     assert!(read(&pool, 1, None).await.unwrap().section.is_empty());
 }
 
@@ -68,7 +79,7 @@ async fn dispatch_reads_the_state_after_queueing_and_told_does_not_race() {
     let queued = read(&pool, 1, None).await.unwrap();
     sqlx::query("UPDATE chat_proposals SET status='created',state='{\"items\":[{\"title\":\"Student edit\"}]}'").execute(&pool).await.unwrap();
     sqlx::query("INSERT INTO agent_changes(id,thread_id,proposal_id,entity,entity_id,op,after) VALUES(1,1,'12.0','task','42','create','{\"row\":{\"title\":\"Student edit\"}}')").execute(&pool).await.unwrap();
-    accepted(&pool, queued, 100).await.unwrap();
+    accepted(&pool, queued, &RUN).await.unwrap();
     let dispatch = read(&pool, 1, None).await.unwrap();
     let context = cards(&dispatch.section);
     assert_eq!(context[0]["status"], "created");
@@ -77,7 +88,7 @@ async fn dispatch_reads_the_state_after_queueing_and_told_does_not_race() {
         .execute(&pool)
         .await
         .unwrap();
-    accepted(&pool, dispatch, 100).await.unwrap();
+    accepted(&pool, dispatch, &RUN).await.unwrap();
     assert_eq!(
         cards(&read(&pool, 1, None).await.unwrap().section)[0]["status"],
         "undone"
@@ -91,7 +102,7 @@ async fn a_continuation_lists_its_own_card_after_another_turn_told_it() {
         .execute(&pool)
         .await
         .unwrap();
-    accepted(&pool, read(&pool, 1, None).await.unwrap(), 100)
+    accepted(&pool, read(&pool, 1, None).await.unwrap(), &RUN)
         .await
         .unwrap();
     assert!(read(&pool, 1, None).await.unwrap().section.is_empty());
@@ -113,7 +124,7 @@ async fn a_card_counts_as_told_only_to_the_session_of_its_run() {
         .execute(&pool)
         .await
         .unwrap();
-    accepted(&pool, read(&pool, 1, None).await.unwrap(), 100)
+    accepted(&pool, read(&pool, 1, None).await.unwrap(), &RUN)
         .await
         .unwrap();
     assert!(read(&pool, 1, None).await.unwrap().section.is_empty());
@@ -181,7 +192,7 @@ async fn the_cap_keeps_the_newest_and_the_continued_card() {
         "{}",
         first.section
     );
-    accepted(&pool, first, 100).await.unwrap();
+    accepted(&pool, first, &RUN).await.unwrap();
     let next = read(&pool, 1, None).await.unwrap();
     assert_eq!(ids(&next), ["12.0", "14.0", "15.0"]);
     assert!(!next.section.contains("not listed"));

@@ -94,7 +94,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: app/package.json
-      - uses: dtolnay/rust-toolchain@stable
+      # Pinned: ort-sys 2.0.0-rc.13 does not build for Windows on Rust 1.100
+      # (docs/development.md).
+      - uses: dtolnay/rust-toolchain@1.99.1
         with:
           targets: wasm32-unknown-unknown
       - uses: taiki-e/install-action@v2

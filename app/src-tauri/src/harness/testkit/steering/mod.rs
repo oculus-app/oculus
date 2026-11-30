@@ -4,7 +4,7 @@
 //! (`codex.rs`, `claude.rs`) and ACP cancellations (`antigravity.rs`).
 
 pub(super) mod antigravity;
-mod bench;
+pub(super) mod bench;
 mod claude;
 mod codex;
 mod fake;

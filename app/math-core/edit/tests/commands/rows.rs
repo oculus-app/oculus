@@ -98,6 +98,25 @@ fn enter_in_an_array_adds_an_array_row() {
             &["enter"],
             "\\begin{bmatrix}\na & b \\\\\nc & d \\\\\n|&\n\\end{bmatrix}",
         ),
+        // Enter then Backspace twice (out of the alignment, then gone)
+        // removes the empty row; block layout keeps its leading and
+        // trailing newlines around the remaining row.
+        (
+            r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
+            &["enter", "bs", "bs"],
+            r"\begin{aligned}a&=b\\c&=d|\end{aligned}",
+        ),
+        (
+            r"\begin{aligned}a&=b|\end{aligned}",
+            &["enter", "bs", "bs"],
+            "\\begin{aligned}\na&=b|\n\\end{aligned}",
+        ),
+        // An empty last cell ends its line on the `&` again.
+        (
+            r"\begin{aligned}{}&|\end{aligned}",
+            &["enter", "bs", "bs"],
+            "\\begin{aligned}\n{}&\n|\\end{aligned}",
+        ),
     ];
     check_all(cases, true);
 }

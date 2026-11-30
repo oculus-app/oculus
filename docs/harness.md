@@ -1764,6 +1764,17 @@ way a provider failure does: an error row, then a failed `TurnFinished`
 from the app, which settles the run. A send whose commit fails wrote
 nothing; the chat gets the error row and a failed turn's end with no run.
 
+**A run's id can be taken again.** Once a delete or a rewind removes the
+newest runs, SQLite gives their ids to the next ones written, while a
+question's item id is never reused. A start step can outlive its run, so its
+claim, its handoff read, its Antigravity restart, its sent mark, its tutor
+mode record and its marking of the cards and side window messages it listed
+name both ids, and a report whose pair no row holds changes nothing, its
+handoff included (`store::is_current`). What the consumer keeps by run id
+(handed over, accepted, asked to stop, a restart steer, unstored streamed
+text) goes when the run settles or its chat is deleted
+(`Consumer::forget_run`).
+
 **A command that needs the provider's answer first is decided twice.**
 A native rewind or edit-and-resend asks the provider to forget the question
 before the rows go, and the rows' fate depends on the answer (a fresh one
@@ -4650,7 +4661,7 @@ lecture moment, appending "Cards in this thread" to the provider prompt
 (`app/proposal_context.rs`). The user row keeps only the student's typed
 text. Pending cards repeat on every send. A decided card is listed until a
 send that listed it is accepted, which writes its status to `told` and the
-run to `told_run_id` (migration 67). After that it is left out only of a
+run to `told_run_id` (migration 67) if that run still exists. After that it is left out only of a
 send to the session that heard that run: the run still exists (a rewind
 deletes it and clears `told_run_id` on its cards), it went out on the
 binding this send goes out on (`harness_runs.binding_id`), that binding

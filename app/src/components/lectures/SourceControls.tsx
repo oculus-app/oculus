@@ -59,7 +59,7 @@ function SourceRowStatus({ state, active }: { state: SourceState; active: boolea
     return (
       <span className="flex items-center gap-1 text-[10.5px] tabular-nums text-white/60">
         <CircleNotch size={12} className="animate-spin" />
-        {state.phase === "trimming" ? "Trimming" : `${state.percent}%`}
+        {state.phase === "compressing" ? "Compressing" : `${state.percent}%`}
       </span>
     );
   }

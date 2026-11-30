@@ -22,8 +22,8 @@ export function DownloadPrompt({ lecture, downloading, progress, onDownload }: D
         <div className="flex items-center gap-2 text-sm">
           <CircleNotch size={16} className="animate-spin" />
           <span>
-            {progress?.phase === "trimming"
-              ? "Trimming…"
+            {progress?.phase === "compressing"
+              ? "Compressing…"
               : `Downloading… ${progress?.percent ?? 0}%`}
           </span>
         </div>

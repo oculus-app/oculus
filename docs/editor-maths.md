@@ -65,7 +65,8 @@ itself. A caret stop sits beside the atom it touches, or at an empty slot's
 `□`, and is drawn one em of that element's font tall, 0.75em above its
 baseline and 0.25em below, so in a script or a root's index it is the
 script's size. The baseline is the element's top plus its font face's
-ascent, measured once per face and size (`lib/maths/geometry/font.ts`): an
+ascent, measured once per face and size once that face has loaded
+(`lib/maths/geometry/font.ts`; until then a probe reads a fallback's): an
 inline box is as tall as its face's ascent and descent, which KaTeX's faces
 differ in, so no box's height sizes the caret. A top-level row with nothing
 in it gets a zero-size `oc-empty-row` marker on its baseline so the caret has
@@ -73,7 +74,11 @@ a place. Its styles are the `.cm-math-view` rules in `theme/math.ts`; the
 field takes the rendering's box exactly (an inline field's 2px of tint each
 side are taken back by a negative margin, a block's padding is the
 rendering's at the note's font size), so opening or closing maths moves
-neither it nor the text around it. Inline renderings and fields each have
+neither it nor the text around it. A block's frame scrolls only sideways:
+a `□`'s glyph box can reach a pixel past its bottom, so its vertical scroll
+is held at 0 and the formula never lifts. Its padding is inside that frame,
+so the tint and bands past the top or bottom row aren't clipped; a press
+there is the host's (`pressBeside`), not a hit test's. Inline renderings and fields each have
 one inline-block layout box, keeping scripts with their formula when prose
 beside them is indented or wraps. Spacing atoms' caret positions include
 their signed margin advance, so Tab's `\qquad` puts the caret after the gap.
@@ -140,15 +145,37 @@ at an argument's edge it exits that structure, so nested groups can be left
 one level at a time. Inside `\text{…}` it moves by words and whitespace.
 ⌥⇧←/→ extends by the same jumps.
 
+While the field has focus and nothing is selected, the slot the caret is
+in is tinted, so where typing lands shows: a fraction's part, a script, a
+root, a bracket's inside, or a cell of a row with more than one (an
+`aligned` row's sides either side of its point, a matrix's columns). A
+plain line (a top-level row, a `gathered` row) has none. The tint covers
+the slot's atoms and its own caret stops, so an empty slot's `□` is tinted
+too, round the square as drawn rather than its glyph's taller box
+(`mathView/slot.ts`).
+
 Typing `&` in a plain display row starts an `aligned` row at the caret,
 so `&=` creates an aligned equals sign. Adjacent aligned runs join into
 one shared environment; unrelated rows stay outside it. Reinsert `&`
-before an existing equals sign to restore a removed alignment point.
+before an existing equals sign to restore a removed alignment point. In
+a cell whose next cell in the row is empty (the row Shift+Enter adds
+copies the row's columns), `&` goes into that cell, taking what followed
+the caret, rather than adding a column, so `1&=` on a new row lines up
+under the `=` above with one point.
 Text runs, inline maths and nested argument slots keep a literal `\&`;
 `\&` typed as a control symbol is literal in display maths too.
 
 Backspace at the start of an `aligned` cell, or Delete at the end of the
-cell before it, removes the `&` and joins those cells. A row leaves the
+cell before it, removes the `&` and joins those cells. Backspace in an
+empty cell keeps its point and steps back to the cell before, so the
+empty cell Shift+Enter leaves isn't lost to a stray Backspace. Backspace
+anywhere in an empty row of a block's own alignment takes all its points,
+leaving an empty plain line out of the alignment (a last row's `\\` moves
+after `\end{aligned}`); the next Backspace removes that line, and the rows
+either side of it share one `aligned` again (`rejoin`). Delete in an empty
+row steps a cell at a time and at its last cell, outside a matrix, removes
+the row; so does Backspace at the first cell of an empty row in `cases`, a
+matrix, or an alignment nested in a structure. A row leaves the
 alignment once its last point is gone: only consecutive rows still holding
 points share an `aligned` wrapper. Removing every point leaves plain
 `\\` rows. Removing points through a selection does the same cleanup,

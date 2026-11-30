@@ -9,6 +9,7 @@ use sqlx::{Row as _, SqliteConnection, SqliteExecutor};
 
 use crate::harness::manager::transition::Selection;
 use crate::harness::store::bindings::{self, Binding};
+use crate::harness::store::RunStart;
 use crate::harness::Provider;
 
 use super::budget::{handoff_budget, usage_for, Budget, Usage, DEFAULT_CAP};
@@ -105,7 +106,7 @@ pub(in crate::harness) async fn plan(
 /// old binding. Stop/delete wins over recovery. The next send sees the new id.
 pub(in crate::harness) async fn restart(
     pool: &sqlx::SqlitePool,
-    run: &crate::harness::store::RunStart,
+    run: &RunStart,
     text: &str,
 ) -> Result<bool, String> {
     let err = |e: sqlx::Error| e.to_string();
@@ -113,11 +114,12 @@ pub(in crate::harness) async fn restart(
     // Take the SQLite write lock before reading the claim, against Stop.
     let row: Option<(i64, i64, Option<String>, Option<String>)> = sqlx::query_as(
         "UPDATE harness_runs SET delivery_state = delivery_state
-          WHERE id = ?1 AND execution_status = 'running' AND stop_requested_at IS NULL
-            AND delivery_state = 'unknown'
+          WHERE id = ?1 AND initiating_item_id = ?2 AND execution_status = 'running'
+            AND stop_requested_at IS NULL AND delivery_state = 'unknown'
           RETURNING thread_id, ordinal, model, effort",
     )
     .bind(run.run_id)
+    .bind(run.item_id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(err)?;
@@ -365,15 +367,19 @@ pub(in crate::harness) async fn save(
 
 /// The block a run's prompt opens with; `None` for a run with no handoff.
 /// An `Err` is a handoff that cannot be sent, and so a run that must not be.
+/// Read by both ids: a gone run's id may name another chat's run now.
 pub(in crate::harness) async fn outgoing(
     pool: &sqlx::SqlitePool,
-    run_id: i64,
+    run: &RunStart,
 ) -> Result<Option<String>, String> {
     let err = |e: sqlx::Error| e.to_string();
     let saved = sqlx::query(
-        "SELECT id, kind, items, omitted, status, error FROM harness_handoffs WHERE run_id = ?1",
+        "SELECT id, kind, items, omitted, status, error FROM harness_handoffs
+          WHERE run_id = ?1
+            AND run_id IN (SELECT id FROM harness_runs WHERE initiating_item_id = ?2)",
     )
-    .bind(run_id)
+    .bind(run.run_id)
+    .bind(run.item_id)
     .fetch_optional(pool)
     .await
     .map_err(err)?;

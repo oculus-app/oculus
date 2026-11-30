@@ -9,7 +9,8 @@ use crate::harness::app::continuation::{FAILED_BEFORE, STOPPED};
 use crate::harness::app::send::Sent;
 use crate::harness::app::BusMsg;
 use crate::harness::core::{load, Command, Kind, Outcome};
-use crate::harness::{store, HarnessEvent, Provider, SendOptions};
+use crate::harness::store::{self, RunStart};
+use crate::harness::{HarnessEvent, Provider, SendOptions};
 
 use super::commands::{ended, Bench};
 use super::continuation::{resend_as, seed_card};
@@ -60,11 +61,11 @@ fn queued(rig: &Rig) -> Vec<(String, bool)> {
     list.unwrap().into_iter().map(|m| (m.id, m.held)).collect()
 }
 
-fn accepted(bench: &Bench, run_id: i64) -> BusMsg {
+fn accepted(bench: &Bench, run: RunStart) -> BusMsg {
     BusMsg::Sent {
         thread_id: bench.thread,
         provider: Provider::Claude,
-        run_id,
+        run,
         outcome: Sent::Accepted,
     }
 }
@@ -346,7 +347,7 @@ fn a_sign_in_failure_leaves_the_queue_held() {
     let refused = BusMsg::Sent {
         thread_id: bench.thread,
         provider: Provider::Claude,
-        run_id: run.run_id,
+        run,
         outcome: Sent::Failed("Not logged in · Please run /login".into()),
     };
     bench.play(vec![refused]);
@@ -411,7 +412,8 @@ fn stop_asks_the_provider_once_it_has_the_turn_and_resume_lets_the_queue_go() {
         proposal: card.clone(),
     });
     bench.play(vec![first, typed, settled]);
-    let run = bench.got(sent).unwrap().run.unwrap().run_id;
+    let opened = bench.got(sent).unwrap().run.unwrap();
+    let run = opened.run_id;
 
     let stop = || Kind::Stop { run_id: Some(run) };
     let (stopping, stopped) = bench.command("c3", stop());
@@ -439,7 +441,7 @@ fn stop_asks_the_provider_once_it_has_the_turn_and_resume_lets_the_queue_go() {
         .bind(run)
         .execute(&bench.pool);
     bench.runtime.block_on(taken).unwrap();
-    bench.play(vec![accepted(&bench, run), accepted(&bench, run)]);
+    bench.play(vec![accepted(&bench, opened), accepted(&bench, opened)]);
     assert_eq!(bench.effects(), ["start first", "interrupt"]);
     let (again, _) = bench.command("c4", stop());
     bench.play(vec![again]);

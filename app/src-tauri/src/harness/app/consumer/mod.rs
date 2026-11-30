@@ -17,6 +17,7 @@ use crate::harness::core::effect::Effect;
 use crate::harness::event::{GapCause, Source};
 use crate::harness::providers::capabilities::{self, Capabilities};
 use crate::harness::requests::Registry;
+use crate::harness::store::RunStart;
 use crate::harness::{
     jobs, store, Generation, HarnessEvent, OwnTurns, Provider, Release, SendOptions,
 };
@@ -122,7 +123,8 @@ struct Consumer {
     /// Commands waiting on a provider's answer before they can commit, by
     /// thread (`commands.rs`).
     asking: HashMap<i64, commands::Asking>,
-    /// Runs already handed to their start step (`drive`), until they settle.
+    /// Runs already handed to their start step (`drive`). This and the other
+    /// per-run state goes with its run (`forget_run`).
     started: HashSet<i64>,
     /// Runs whose provider has the message (`sent`).
     accepted: HashSet<i64>,
@@ -174,9 +176,9 @@ impl Consumer {
             BusMsg::Sent {
                 thread_id,
                 provider,
-                run_id,
+                run,
                 outcome,
-            } => self.sent(thread_id, provider, run_id, outcome, io),
+            } => self.sent(thread_id, provider, run, outcome, io),
             BusMsg::Steered {
                 thread_id,
                 provider,
@@ -628,13 +630,7 @@ impl Consumer {
             io.ended(thread_id);
         }
         self.runs.close(thread_id);
-        self.restarting.remove(&run_id);
-        self.started.remove(&run_id);
-        self.accepted.remove(&run_id);
-        self.asked.remove(&run_id);
-        self.stops.remove(&run_id);
-        // Settlement removed the stored draft with the run.
-        self.drafts.take(run_id);
+        self.forget_run(run_id);
         // Requests still waiting in the turn end with it.
         let mut out = self.requests_left_by(thread_id, Some(run_id), status);
         if let Some(s) = settlement {
@@ -666,6 +662,31 @@ impl Consumer {
             }
         }
         Ok(out)
+    }
+
+    /// Drop what memory holds of a run that settled or whose rows are gone:
+    /// SQLite gives a deleted run's id to the next one written.
+    fn forget_run(&mut self, run_id: i64) {
+        self.restarting.remove(&run_id);
+        self.started.remove(&run_id);
+        self.accepted.remove(&run_id);
+        self.asked.remove(&run_id);
+        self.stops.remove(&run_id);
+        // Its stored draft went with the settlement or the rows.
+        self.drafts.take(run_id);
+    }
+
+    /// Whether `run`'s id names some other run now, or none: a run's question
+    /// keeps an item id that is never reused. A failed read says no.
+    fn gone(&self, run: &RunStart) -> bool {
+        let Some(pool) = &self.pool else { return false };
+        match self.rt.block_on(store::is_current(pool, run)) {
+            Ok(current) => !current,
+            Err(e) => {
+                elog!("[oculus] harness run {}: {e}", run.run_id);
+                false
+            }
+        }
     }
 
     /// Settle writes that failed and are due another try. Each waits twice

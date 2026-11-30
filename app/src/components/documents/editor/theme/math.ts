@@ -81,18 +81,37 @@ export const math: ThemeSpec = {
   // too wide, as `.cm-math-display` draws it, with its padding at the note's
   // font size (the view's is 1.21×); `contain` stops a too-wide formula
   // widening the whole note.
-  ".cm-math-view-block": { display: "block", padding: "calc(0.4em / 1.21) 0", margin: "0", contain: "inline-size" },
+  ".cm-math-view-block": { display: "block", padding: "0", margin: "0", contain: "inline-size" },
   ".cm-math-view-block .katex-display": { margin: "0" },
   ".cm-math-view-block .katex-html > .katex-newline": { height: `${MATH_LINE_GAP}em` },
   // The overlays' frame, stacking them over the bands but under nothing else.
   ".cm-math-view-frame": { position: "relative", display: "inline-block", isolation: "isolate" },
-  ".cm-math-view-block .cm-math-view-frame": { display: "block", overflowX: "auto", overflowY: "hidden" },
+  ".cm-math-view-block .cm-math-view-frame": {
+    display: "block",
+    overflowX: "auto",
+    overflowY: "hidden",
+    // The block's padding is inside the frame, so the tint and bands past
+    // a formula's top or bottom row aren't cut by its hidden overflow.
+    padding: "calc(0.4em / 1.21) 0",
+  },
   ".cm-math-view-bands": { position: "absolute", inset: "0", zIndex: "-1", pointerEvents: "none" },
   ".cm-math-view-band": {
     position: "absolute",
     borderRadius: "2px",
     backgroundColor: `color-mix(in srgb, ${brand} 22%, transparent)`,
   },
+  // The slot the caret is in (a cell, a fraction's part, a script), while
+  // the field has focus.
+  ".cm-math-view-slot": {
+    position: "absolute",
+    zIndex: "-1",
+    borderRadius: "3px",
+    pointerEvents: "none",
+    backgroundColor: `color-mix(in srgb, ${brand} 16%, transparent)`,
+    visibility: "hidden",
+  },
+  ".cm-math-view-focused .cm-math-view-slot": { visibility: "visible" },
+  ".cm-math-view-slot[hidden]": { display: "none" },
   ".cm-math-view-caret": {
     position: "absolute",
     width: "0",

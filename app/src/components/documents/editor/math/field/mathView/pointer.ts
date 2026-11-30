@@ -8,6 +8,8 @@ const presses = new WeakMap<MathView, Press>();
  *  use the same atom/group geometry as read-only rendered maths. */
 export function pointerDown(view: MathView, e: PointerEvent) {
   if (e.button !== 0 || view.dead || view.popover.contains(e.target as Node)) return;
+  // A press in a block's padding is its host's (`pressBeside`).
+  if (view.block && e.target === view.frame) return;
   const at = view.stopAtPoint(e.clientX, e.clientY);
   if (at == null) return;
   const anchor = e.shiftKey ? view.field.anchor : at;
@@ -42,6 +44,8 @@ export function pointerDown(view: MathView, e: PointerEvent) {
 /** Keep keyboard focus in the textarea and native selection off the glyphs. */
 export function mouseDown(view: MathView, e: MouseEvent) {
   if (e.button !== 0 || view.dead || view.popover.contains(e.target as Node)) return;
+  // A press in a block's padding is its host's (`pressBeside`).
+  if (view.block && e.target === view.frame) return;
   e.preventDefault();
   const press = presses.get(view);
   if (press && e.detail >= 2 && !e.shiftKey) {

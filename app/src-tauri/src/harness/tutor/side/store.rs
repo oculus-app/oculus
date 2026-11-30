@@ -4,6 +4,8 @@
 
 use sqlx::{Row, SqlitePool};
 
+use crate::harness::store::RunStart;
+
 use super::SideChat;
 
 pub const STUDENT: &str = "student";
@@ -166,15 +168,21 @@ pub async fn untold(pool: &SqlitePool, thread_id: i64) -> Result<Vec<Untold>, St
         .collect())
 }
 
-/// The provider has `run_id`'s prompt, which told it of the messages `ids`.
-pub async fn told(pool: &SqlitePool, run_id: i64, ids: &[i64]) -> Result<(), String> {
+/// The provider has `run`'s prompt, which told it of the messages `ids`. A
+/// gone run marks nothing: its id may name a later run, which told nobody.
+pub async fn told(pool: &SqlitePool, run: &RunStart, ids: &[i64]) -> Result<(), String> {
     for id in ids {
-        sqlx::query("UPDATE tutor_side_messages SET told_run_id = ?2 WHERE id = ?1")
-            .bind(id)
-            .bind(run_id)
-            .execute(pool)
-            .await
-            .map_err(|e| e.to_string())?;
+        sqlx::query(
+            "UPDATE tutor_side_messages SET told_run_id = ?2
+              WHERE id = ?1
+                AND EXISTS (SELECT 1 FROM harness_runs WHERE id = ?2 AND initiating_item_id = ?3)",
+        )
+        .bind(id)
+        .bind(run.run_id)
+        .bind(run.item_id)
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -225,6 +233,15 @@ mod tests {
         let asked = begin(pool, chat, "A stem", Some(text)).await.unwrap();
         assert!(reply(pool, asked.id, &format!("re: {text}")).await.unwrap());
         asked.id
+    }
+
+    fn started(run_id: i64, item_id: i64) -> RunStart {
+        RunStart {
+            run_id,
+            attempt_id: 0,
+            binding_id: 10,
+            item_id,
+        }
     }
 
     async fn texts(pool: &SqlitePool, chat: &SideChat) -> Vec<String> {
@@ -301,8 +318,11 @@ mod tests {
             .map(|m| m.id)
             .collect();
         assert_eq!(all.len(), 2);
-        told(&pool, 1, &all[..1]).await.unwrap();
-        told(&pool, 2, &all[1..]).await.unwrap();
+        // A run whose id another question's run has taken marks nothing.
+        told(&pool, &started(1, 99), &all).await.unwrap();
+        assert_eq!(untold(&pool, 1).await.unwrap().len(), 2);
+        told(&pool, &started(1, 1), &all[..1]).await.unwrap();
+        told(&pool, &started(2, 3), &all[1..]).await.unwrap();
         assert!(untold(&pool, 1).await.unwrap().is_empty());
         // Run 2 and its rows go; what it was told is told again.
         threads::truncate_from(&pool, 1, 3).await.unwrap();

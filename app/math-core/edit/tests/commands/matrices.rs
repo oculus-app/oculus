@@ -551,8 +551,8 @@ fn scripts_on_the_closer_stay_on_the_matrix() {
     check_all(cases, false);
 }
 
-/// `&` starts a new cell in any array cell (`aligned` too); elsewhere it
-/// is `\&`.
+/// `&` starts a new cell in any array cell (`aligned` too), or fills an
+/// empty next cell; elsewhere it is `\&`.
 #[test]
 fn ampersand_in_and_out_of_arrays() {
     let cases: &[Case] = &[
@@ -565,6 +565,16 @@ fn ampersand_in_and_out_of_arrays() {
             r"\begin{bmatrix}a|b\end{bmatrix}",
             &["t:&"],
             r"\begin{bmatrix}a&|b\end{bmatrix}",
+        ),
+        (
+            r"\begin{bmatrix}1&2\\|&\end{bmatrix}",
+            &["t:3&4"],
+            r"\begin{bmatrix}1&2\\3&4|\end{bmatrix}",
+        ),
+        (
+            r"\begin{cases}a&b\\|&\end{cases}",
+            &["t:c&d"],
+            r"\begin{cases}a&b\\c&d|\end{cases}",
         ),
         ("a|", &["t:&"], r"a\&|"),
         ("(a|", &["t:&"], r"(a\&|"),

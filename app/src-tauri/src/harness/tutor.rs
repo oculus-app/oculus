@@ -13,6 +13,8 @@ pub mod side;
 use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 
+use crate::harness::store::RunStart;
+
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum TutorMode {
@@ -198,14 +200,16 @@ pub(in crate::harness) async fn left_tutoring(
     .map_err(|e| e.to_string())
 }
 
-/// The provider has `run_id`'s prompt, which carried `mode`.
+/// The provider has `run`'s prompt, which carried `mode`. A gone run records
+/// nothing: its id may name a later run.
 pub(in crate::harness) async fn heard(
     pool: &SqlitePool,
-    run_id: i64,
+    run: &RunStart,
     mode: TutorMode,
 ) -> Result<(), String> {
-    sqlx::query("UPDATE harness_runs SET tutor_mode = ?2 WHERE id = ?1")
-        .bind(run_id)
+    sqlx::query("UPDATE harness_runs SET tutor_mode = ?3 WHERE id = ?1 AND initiating_item_id = ?2")
+        .bind(run.run_id)
+        .bind(run.item_id)
         .bind(mode.as_str())
         .execute(pool)
         .await
@@ -238,10 +242,17 @@ mod tests {
         pool
     }
 
+    /// Run `id`, asked by item `id`.
     async fn run(pool: &SqlitePool, id: i64, binding: i64) {
+        sqlx::query("INSERT INTO harness_items (id, thread_id, kind) VALUES (?1, 1, 'user')")
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
         sqlx::query(
-            "INSERT INTO harness_runs (id, thread_id, ordinal, origin, binding_id, execution_status)
-             VALUES (?1, 1, ?1, 'student', ?2, 'running')",
+            "INSERT INTO harness_runs
+               (id, thread_id, ordinal, origin, binding_id, execution_status, initiating_item_id)
+             VALUES (?1, 1, ?1, 'student', ?2, 'running', ?1)",
         )
         .bind(id)
         .bind(binding)
@@ -250,25 +261,49 @@ mod tests {
         .unwrap();
     }
 
+    fn started(id: i64) -> RunStart {
+        RunStart {
+            run_id: id,
+            attempt_id: 0,
+            binding_id: 0,
+            item_id: id,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_run_whose_id_was_taken_again_records_no_mode() {
+        let pool = chat().await;
+        run(&pool, 1, 10).await;
+        let gone = RunStart {
+            item_id: 99,
+            ..started(1)
+        };
+        heard(&pool, &gone, TutorMode::Learn).await.unwrap();
+        run(&pool, 2, 10).await;
+        assert!(!left_tutoring(&pool, 1, 2).await.unwrap());
+        heard(&pool, &started(1), TutorMode::Learn).await.unwrap();
+        assert!(left_tutoring(&pool, 1, 2).await.unwrap());
+    }
+
     #[tokio::test]
     async fn each_session_that_was_tutoring_hears_the_end_once() {
         let pool = chat().await;
         run(&pool, 1, 10).await;
         assert!(!left_tutoring(&pool, 1, 1).await.unwrap(), "never tutored");
-        heard(&pool, 1, TutorMode::Learn).await.unwrap();
+        heard(&pool, &started(1), TutorMode::Learn).await.unwrap();
 
         // The student moves to another provider and turns the mode off.
         run(&pool, 2, 20).await;
         assert!(left_tutoring(&pool, 1, 2).await.unwrap());
-        heard(&pool, 2, TutorMode::Chat).await.unwrap();
+        heard(&pool, &started(2), TutorMode::Chat).await.unwrap();
         run(&pool, 3, 20).await;
         assert!(!left_tutoring(&pool, 1, 3).await.unwrap(), "told once");
-        heard(&pool, 3, TutorMode::Chat).await.unwrap();
+        heard(&pool, &started(3), TutorMode::Chat).await.unwrap();
 
         // Back on the first session, which still believes it is tutoring.
         run(&pool, 4, 10).await;
         assert!(left_tutoring(&pool, 1, 4).await.unwrap());
-        heard(&pool, 4, TutorMode::Chat).await.unwrap();
+        heard(&pool, &started(4), TutorMode::Chat).await.unwrap();
         run(&pool, 5, 10).await;
         assert!(!left_tutoring(&pool, 1, 5).await.unwrap());
     }
@@ -277,7 +312,9 @@ mod tests {
     async fn a_run_the_provider_never_heard_settles_nothing() {
         let pool = chat().await;
         run(&pool, 1, 10).await;
-        heard(&pool, 1, TutorMode::Practice).await.unwrap();
+        heard(&pool, &started(1), TutorMode::Practice)
+            .await
+            .unwrap();
         // Run 2 failed before its provider heard it, so records no mode.
         run(&pool, 2, 10).await;
         run(&pool, 3, 10).await;

@@ -232,11 +232,16 @@ impl Model {
         }
     }
 
-    /// The tail without a `\\` (a row KaTeX drops), its spaces after it
-    /// kept.
+    /// The tail without a `\\` (a row KaTeX drops) and its `[…]`
+    /// argument, its spaces after it kept.
     fn drop_tail_break(&mut self) {
         if let Some(at) = self.tail.rfind(r"\\") {
-            self.tail = self.tail[at + 2..].to_owned();
+            let rest = &self.tail[at + 2..];
+            let rest = rest
+                .strip_prefix('[')
+                .and_then(|arg| arg.find(']').map(|end| &arg[end + 1..]))
+                .unwrap_or(rest);
+            self.tail = rest.to_owned();
         }
     }
 

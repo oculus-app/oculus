@@ -14,6 +14,7 @@ import {
 } from "@/lib/maths/geometry";
 import { unitAt, type StopRange } from "@/lib/maths/geometry/units";
 import { drawCaret, restartBlink } from "./caret";
+import { drawSlot } from "./slot";
 import { compositionEnd, compositionStart, beforeInput, inputEvent } from "./input";
 import { keyDown } from "./keys";
 import { drawPending, pendingHtml } from "./pending";
@@ -70,6 +71,8 @@ export class MathView {
   readonly frame: HTMLElement;
   readonly rendered: HTMLElement;
   readonly bandLayer: HTMLElement;
+  /** The tint over the slot the caret is in (`slot.ts`). */
+  readonly slotMark: HTMLElement;
   readonly caret: HTMLElement;
   readonly input: HTMLTextAreaElement;
   /** An IME's text while it composes, drawn at the caret. */
@@ -111,6 +114,8 @@ export class MathView {
     this.frame = el(block ? "div" : "span", "cm-math-view-frame");
     this.rendered = el(block ? "div" : "span", "cm-math-view-maths");
     this.bandLayer = el("span", "cm-math-view-bands");
+    this.slotMark = el("span", "cm-math-view-slot");
+    this.slotMark.hidden = true;
     this.caret = el("span", "cm-math-view-caret");
     this.preedit = el("span", "cm-math-view-preedit");
     this.preedit.hidden = true;
@@ -121,7 +126,7 @@ export class MathView {
     this.input.spellcheck = false;
     this.input.setAttribute("aria-label", "Maths");
     this.popover = createPopover(this);
-    this.frame.append(this.bandLayer, this.rendered, this.caret, this.preedit, this.input);
+    this.frame.append(this.slotMark, this.bandLayer, this.rendered, this.caret, this.preedit, this.input);
     this.dom.append(this.frame, this.popover);
 
     this.input.addEventListener("keydown", (e) => keyDown(this, e));
@@ -133,6 +138,14 @@ export class MathView {
     this.input.addEventListener("blur", () => this.focusChanged());
     this.dom.addEventListener("pointerdown", (e) => pointerDown(this, e));
     this.dom.addEventListener("mousedown", (e) => mouseDown(this, e));
+    // A block's frame scrolls only sideways. A glyph box reaching past its
+    // bottom (the `□`'s) leaves it a pixel of vertical scroll, and taking it
+    // lifts the whole formula.
+    if (block) {
+      this.frame.addEventListener("scroll", () => {
+        if (this.frame.scrollTop) this.frame.scrollTop = 0;
+      });
+    }
     // Fonts arriving, or the frame first laid out: the boxes moved.
     this.#resize = new ResizeObserver(() => this.redraw());
     this.#resize.observe(this.rendered);
@@ -301,6 +314,7 @@ export class MathView {
   }
 
   #draw() {
+    drawSlot(this);
     drawBands(this);
     drawCaret(this);
     drawPending(this);

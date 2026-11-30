@@ -6,6 +6,7 @@
 use sqlx::SqlitePool;
 
 use crate::harness::core::effect::{Runtime, Start};
+use crate::harness::store::RunStart;
 use crate::harness::tutor::pause::{self, Carried};
 use crate::harness::tutor::side;
 use crate::harness::tutor::{self, TutorMode};
@@ -22,7 +23,7 @@ use super::{sinks_for, BusMsg};
 /// heard of it, or failed, which the consumer commits as the run's failure
 /// so nothing waiting behind it is stranded.
 pub(in crate::harness) async fn start(rt: &Runtime, start: Start) {
-    let (thread_id, provider, run_id) = (start.thread_id, start.provider, start.run.run_id);
+    let (thread_id, provider, run) = (start.thread_id, start.provider, start.run);
     let outcome = match send(rt, start).await {
         Ok(true) => Sent::Accepted,
         Ok(false) => Sent::Withdrawn,
@@ -38,7 +39,7 @@ pub(in crate::harness) async fn start(rt: &Runtime, start: Start) {
     let _ = rt.bus.send(BusMsg::Sent {
         thread_id,
         provider,
-        run_id,
+        run,
         outcome,
     });
 }
@@ -163,7 +164,7 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
     }
     let mut recovered = false;
     loop {
-        let outgoing = match handoff::store::outgoing(&pool, run.run_id).await? {
+        let outgoing = match handoff::store::outgoing(&pool, &run).await? {
             Some(block) => handoff::history::with_block(&block, &ready.text),
             None => ready.text.clone(),
         };
@@ -211,7 +212,7 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
             Err(SendError::Unknown(e)) => {
                 // The agent may be tutoring now, so Chat must still end it.
                 if let Some(mode) = tutor_mode.filter(|m| *m != TutorMode::Chat) {
-                    note_tutor_mode(&pool, run.run_id, mode).await;
+                    note_tutor_mode(&pool, &run, mode).await;
                 }
                 return Err(Failure::Unknown(e));
             }
@@ -231,9 +232,9 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
         elog!("[oculus] harness run {}: {e}", run.run_id);
     }
     if let Some(mode) = tutor_mode {
-        note_tutor_mode(&pool, run.run_id, mode).await;
+        note_tutor_mode(&pool, &run, mode).await;
     }
-    if let Err(e) = side::store::told(&pool, run.run_id, &ready.sides).await {
+    if let Err(e) = side::store::told(&pool, &run, &ready.sides).await {
         elog!("[oculus] harness run {}: side windows: {e}", run.run_id);
     }
     match pause::accepted(&pool, thread_id, ready.carried).await {
@@ -243,13 +244,13 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
         Ok(None) => {}
         Err(e) => elog!("[oculus] harness run {}: tutor pause: {e}", run.run_id),
     }
-    proposal_context::accepted(&pool, ready.cards, run.run_id).await?;
+    proposal_context::accepted(&pool, ready.cards, &run).await?;
     Ok(true)
 }
 
-async fn note_tutor_mode(pool: &SqlitePool, run_id: i64, mode: TutorMode) {
-    if let Err(e) = tutor::heard(pool, run_id, mode).await {
-        elog!("[oculus] harness run {run_id}: tutor mode: {e}");
+async fn note_tutor_mode(pool: &SqlitePool, run: &RunStart, mode: TutorMode) {
+    if let Err(e) = tutor::heard(pool, run, mode).await {
+        elog!("[oculus] harness run {}: tutor mode: {e}", run.run_id);
     }
 }
 

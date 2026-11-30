@@ -268,6 +268,7 @@ mod tests {
     use super::*;
     use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::{channel, Receiver, Sender};
 
     /// Records the shape of every batch it is handed and answers immediately.
     struct Recorder {
@@ -277,6 +278,8 @@ mod tests {
         running: AtomicUsize,
         peak: AtomicUsize,
         hold_for: Duration,
+        /// Taken by the first batch, which runs until its sender is dropped.
+        gate: Mutex<Option<Receiver<()>>>,
     }
 
     impl Recorder {
@@ -287,6 +290,7 @@ mod tests {
                 running: AtomicUsize::new(0),
                 peak: AtomicUsize::new(0),
                 hold_for,
+                gate: Mutex::new(None),
             })
         }
 
@@ -303,6 +307,10 @@ mod tests {
             hold(&self.bytes).push(documents.iter().map(|document| document.bytes()).collect());
             let now = self.running.fetch_add(1, Ordering::SeqCst) + 1;
             self.peak.fetch_max(now, Ordering::SeqCst);
+            let gate = hold(&self.gate).take();
+            if let Some(gate) = gate {
+                let _ = gate.recv();
+            }
             std::thread::sleep(self.hold_for);
             self.running.fetch_sub(1, Ordering::SeqCst);
             documents
@@ -446,18 +454,47 @@ mod tests {
         hold(&recorder.bytes).concat()
     }
 
+    /// Wait for `ready`, so a slow machine cannot reorder what a test sets up.
+    fn until(what: &str, ready: impl Fn() -> bool) {
+        let started = Instant::now();
+        while !ready() {
+            assert!(started.elapsed() < Duration::from_secs(10), "never {what}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    type Submitted = std::thread::JoinHandle<(Result<(), ParseError>, Duration)>;
+
+    /// One file per batch and one batch at a time, so every run is one pick:
+    /// `head` (10 bytes) runs until the gate drops, and `waiting` queue behind
+    /// it in that order.
+    fn queued_behind(
+        head: &str,
+        waiting: &[(&str, u64)],
+    ) -> (Arc<Recorder>, Sender<()>, Vec<Submitted>) {
+        let recorder = Recorder::new(Duration::ZERO);
+        let (gate, held) = channel();
+        *hold(&recorder.gate) = Some(held);
+        let batcher = Arc::new(Batcher::new(Duration::from_millis(10), 1, 1));
+        let mut handles = vec![submit_sized(&batcher, recorder.clone(), head, 10)];
+        until("started the first file", || {
+            !hold(&recorder.bytes).is_empty()
+        });
+        for (index, (name, bytes)) in waiting.iter().enumerate() {
+            handles.push(submit_sized(&batcher, recorder.clone(), name, *bytes));
+            until("queued the next file", || {
+                hold(&batcher.queue).waiting.len() == index + 1
+            });
+        }
+        (recorder, gate, handles)
+    }
+
     #[test]
     fn a_prioritised_file_is_sent_before_the_ones_waiting() {
-        let recorder = Recorder::new(Duration::from_millis(200));
-        // One file per batch and one batch at a time: every run is one pick.
-        let batcher = Arc::new(Batcher::new(Duration::from_millis(10), 1, 1));
-        let mut handles = vec![submit_sized(&batcher, recorder.clone(), "prio-head", 10)];
-        std::thread::sleep(Duration::from_millis(80));
-        for (name, bytes) in [("prio-a", 1), ("prio-b", 2), ("prio-c", 3)] {
-            handles.push(submit_sized(&batcher, recorder.clone(), name, bytes));
-            std::thread::sleep(Duration::from_millis(30));
-        }
+        let (recorder, gate, handles) =
+            queued_behind("prio-head", &[("prio-a", 1), ("prio-b", 2), ("prio-c", 3)]);
         Priority::shared().prioritise(Path::new("/library/prio-c.pdf"));
+        drop(gate);
         for handle in handles {
             handle.join().unwrap().0.unwrap();
         }
@@ -470,16 +507,13 @@ mod tests {
 
     #[test]
     fn several_prioritised_files_keep_the_order_they_were_pushed_in() {
-        let recorder = Recorder::new(Duration::from_millis(200));
-        let batcher = Arc::new(Batcher::new(Duration::from_millis(10), 1, 1));
-        let mut handles = vec![submit_sized(&batcher, recorder.clone(), "order-head", 10)];
-        std::thread::sleep(Duration::from_millis(80));
-        for (name, bytes) in [("order-a", 1), ("order-b", 2), ("order-c", 3)] {
-            handles.push(submit_sized(&batcher, recorder.clone(), name, bytes));
-            std::thread::sleep(Duration::from_millis(30));
-        }
+        let (recorder, gate, handles) = queued_behind(
+            "order-head",
+            &[("order-a", 1), ("order-b", 2), ("order-c", 3)],
+        );
         Priority::shared().prioritise(Path::new("/library/order-c.pdf"));
         Priority::shared().prioritise(Path::new("/library/order-b.pdf"));
+        drop(gate);
         for handle in handles {
             handle.join().unwrap().0.unwrap();
         }
@@ -488,14 +522,12 @@ mod tests {
 
     #[test]
     fn a_running_batch_is_not_interrupted_by_a_push() {
-        let recorder = Recorder::new(Duration::from_millis(200));
-        let batcher = Arc::new(Batcher::new(Duration::from_millis(10), 1, 1));
-        let first = submit_sized(&batcher, recorder.clone(), "busy-first", 10);
-        std::thread::sleep(Duration::from_millis(80));
-        let second = submit_sized(&batcher, recorder.clone(), "busy-second", 20);
+        let (recorder, gate, handles) = queued_behind("busy-first", &[("busy-second", 20)]);
         Priority::shared().prioritise(Path::new("/library/busy-second.pdf"));
-        first.join().unwrap().0.unwrap();
-        second.join().unwrap().0.unwrap();
+        drop(gate);
+        for handle in handles {
+            handle.join().unwrap().0.unwrap();
+        }
         assert_eq!(ran_in_order(&recorder), vec![10, 20]);
     }
 

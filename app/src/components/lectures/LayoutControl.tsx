@@ -113,8 +113,8 @@ export function LayoutControl({
               <>
                 <CircleNotch size={12} className="animate-spin" />
                 <span className="tabular-nums">
-                  {second.phase === "trimming"
-                    ? "Trimming Source 2…"
+                  {second.phase === "compressing"
+                    ? "Compressing Source 2…"
                     : `Downloading Source 2… ${second.percent}%`}
                 </span>
               </>

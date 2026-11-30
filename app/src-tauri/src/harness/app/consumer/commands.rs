@@ -11,6 +11,7 @@ use crate::harness::core::state::{self, Live, Steering, Takeover};
 use crate::harness::core::{receipts, Command, Kind, Outcome};
 use crate::harness::handoff::store as handoff;
 use crate::harness::store::queue::Waiting;
+use crate::harness::store::RunStart;
 use crate::harness::{store, HarnessEvent, Provider, Release, SendOptions};
 
 use super::super::run_scope::From;
@@ -367,6 +368,9 @@ impl Consumer {
                 // Whatever its session still says is nobody's: the rows are
                 // gone, and a late event must not write new ones.
                 self.forget_requests(thread_id, io);
+                if let Some(run_id) = self.runs.draft_run(thread_id) {
+                    self.forget_run(run_id);
+                }
                 self.runs.forget(thread_id);
                 self.runs.silence(thread_id);
                 self.parked.remove(&thread_id);
@@ -628,15 +632,23 @@ impl Consumer {
     /// the rest. Withdrawn: the run was stopped before the provider heard
     /// of it, so it ends here, interrupted. Failed: the failure is the
     /// run's, an error row and a failed end. Each closes only the run it
-    /// names, and only while that run is still the chat's open one.
+    /// names, and only while that run is still the chat's open one. A report
+    /// for a run whose rows are gone changes nothing.
     pub(super) fn sent(
         &mut self,
         thread_id: i64,
         provider: Provider,
-        run_id: i64,
+        run: RunStart,
         outcome: Sent,
         io: &mut impl ConsumerIo,
     ) {
+        let run_id = run.run_id;
+        if self.gone(&run) {
+            elog!(
+                "[oculus] harness run {run_id}: its start ended ({outcome:?}) after its rows went"
+            );
+            return;
+        }
         let open = self.runs.open_run(thread_id) == Some(run_id);
         // Whether the provider has the prompt decides its handoff, whatever
         // has become of the run since: `None` when nobody knows.

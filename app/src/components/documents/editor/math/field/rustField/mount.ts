@@ -33,12 +33,12 @@ export function placeCaret(ctl: RustFieldController) {
   else if (target && sel.head <= target.from) mv.select(0, 0);
 }
 
-/** A press in a block's padding, above or below its maths: the field's
- *  caret goes to its start or end. */
+/** A press in a block's padding (inside its frame), above or below its
+ *  maths: the field's caret goes to its start or end. */
 export function pressBeside(ctl: RustFieldController, e: MouseEvent) {
-  if (e.button !== 0 || e.target !== ctl.dom || !ctl.block) return;
+  if (e.button !== 0 || !ctl.block || (e.target !== ctl.dom && e.target !== ctl.mv.frame)) return;
   e.preventDefault();
-  const above = e.clientY < ctl.mv.frame.getBoundingClientRect().top;
+  const above = e.clientY < ctl.mv.rendered.getBoundingClientRect().top;
   const end = above ? 0 : ctl.mv.field.stops.length - 1;
   ctl.mv.select(end, end);
   ctl.mv.focus();

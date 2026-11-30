@@ -225,7 +225,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: app/package.json
-      - uses: dtolnay/rust-toolchain@stable
+      # Pinned: ort-sys 2.0.0-rc.13 does not build for Windows on Rust 1.100
+      # (docs/development.md).
+      - uses: dtolnay/rust-toolchain@1.99.1
       - uses: mozilla-actions/sccache-action@v0.0.11
       - uses: Swatinem/rust-cache@v2
         with:
@@ -258,9 +260,10 @@ jobs:
         run: bun run stage-keyd
       - name: Build and stage the oculus CLI
         run: bun run stage-cli
+      # One run lists every failing test, not only the first test binary's.
       - name: Rust tests
         working-directory: app/src-tauri
-        run: cargo test --release --locked --workspace
+        run: cargo test --release --locked --workspace --no-fail-fast
       - name: keyd core tests
         working-directory: app/keyd/core
         run: cargo test --locked --all-features

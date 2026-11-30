@@ -2,6 +2,12 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { versionTitle, type DocumentVersion } from "@/lib/notes/documentVersions";
 import { shortcut } from "@/lib/platform";
 
+/** "v3 · Draft" names itself; a bare snapshot time reads as a date, not a
+ *  version, so it says so. */
+function replaceTarget(v: DocumentVersion): string {
+  return v.kind === "checkpoint" && v.number != null ? versionTitle(v) : `the version from ${versionTitle(v)}`;
+}
+
 /** The confirmations before Replace current and a checkpoint's delete. */
 export function HistoryDialogs({
   selected,
@@ -23,9 +29,11 @@ export function HistoryDialogs({
       <ConfirmDialog
         open={confirm === "replace" && !!selected}
         onCancel={onCancel}
-        title={selected ? `Replace the note with ${versionTitle(selected)}?` : ""}
-        description={`The note's current text is saved as a snapshot first, and ${shortcut("mod+Z")} in the note undoes the replace.`}
-        confirmLabel="Replace"
+        title={selected ? `Replace the note with ${replaceTarget(selected)}?` : ""}
+        description={`The note's text is swapped for this version's. What's in the note now is saved to History first, so nothing is lost, and ${shortcut("mod+Z")} undoes it.`}
+        confirmLabel="Replace note"
+        cancelLabel="Cancel"
+        confirmVariant="default"
         busyLabel="Replacing…"
         busy={busy === "replace"}
         onConfirm={async () => {

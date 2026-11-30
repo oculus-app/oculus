@@ -9,7 +9,7 @@ use crate::{
     stops::Affinity,
 };
 
-pub(super) fn adjacent(field: Field) -> Field {
+pub(in crate::command) fn adjacent(field: Field) -> Field {
     let stops = field.stops();
     let head = field.selection().head;
     let row = stops.row_of(stops.stop(head).slot);

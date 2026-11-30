@@ -22,15 +22,15 @@ use super::{
     template::{place, selection_slot},
 };
 use crate::{
-    field::{Field, Outcome},
-    slot::SlotKind,
+    field::{Field, Outcome, Selection},
+    slot::{SlotId, SlotKind},
 };
 use find::grid_at;
-use model::Model;
+use model::{Model, Piece};
 
-pub use enter::array_row;
+pub use enter::{array_row, remove_array_row};
 pub use find::MATRIX_ENVS;
-pub(super) use find::read_array;
+pub(super) use find::{Array, read_array};
 pub use layout::top_break;
 
 /// Which end of a cell the caret goes to.
@@ -101,17 +101,23 @@ pub fn takes_space(field: &Field) -> bool {
     key(field, ' ').is_some()
 }
 
-/// `&`: in an array cell (any array: `aligned` too) a raw `&`, starting a
-/// new cell, the caret at its start. A plain display row starts alignment
-/// and joins adjacent aligned rows; elsewhere, or where a new cell would
-/// not render, `\&`.
+/// `&`: in an array cell a raw `&`, starting a new cell, the caret at its
+/// start; when the next cell in the row is empty, the caret goes into it
+/// instead, taking what followed it there. A plain display row starts
+/// alignment and joins adjacent aligned rows; elsewhere, or where a new
+/// cell would not render, `\&`.
 pub fn ampersand(field: &Field) -> Outcome {
     if let Some(outcome) = alignment::insert(field) {
         return outcome;
     }
     let (slot, range) = selection_slot(field);
     let stops = field.stops();
-    if matches!(stops.slot(slot).kind, SlotKind::Cell { .. }) {
+    if let SlotKind::Cell { row, col } = stops.slot(slot).kind {
+        if field.selection().is_caret()
+            && let Some(outcome) = ampersand_next_cell(field, slot, row, col)
+        {
+            return outcome;
+        }
         let mut path = stops.slot(slot).path.clone();
         if let Some(last) = path.steps.last_mut() {
             last.1 += 1;
@@ -130,6 +136,93 @@ pub fn ampersand(field: &Field) -> Outcome {
         }
     }
     place(field, slot, range, r"\&", "")
+}
+
+/// `&` at a caret in an array cell whose next cell in the same row exists
+/// and is empty: moves into that cell, carrying any text after the caret.
+fn ampersand_next_cell(field: &Field, slot: SlotId, row: usize, col: usize) -> Option<Outcome> {
+    let stops = field.stops();
+    let (parent, atom) = stops.owner(slot)?;
+    let array = read_array(field, parent, atom)?;
+    let next = *array.cells.get(row)?.get(col + 1)?;
+    if !stops.slot(next).is_empty() {
+        return None;
+    }
+    let offset = stops.offset(field.selection().head);
+    let interior = &stops.slot(slot).interior;
+    let at = offset.clamp(interior.start, interior.end);
+    let source = field.source();
+    let before = &source[interior.start..at];
+    let after = &source[at..interior.end];
+    if after.trim().is_empty() {
+        return Some(Outcome::moved(
+            field
+                .clone()
+                .select(Selection::caret(stops.first_stop(next))),
+        ));
+    }
+    let mut model = array.model;
+    before
+        .trim_end()
+        .clone_into(&mut model.rows[row].cells[col]);
+    after
+        .trim_start()
+        .clone_into(&mut model.rows[row].cells[col + 1]);
+    space_filled_cell(&mut model, row, col);
+    let written = model.write();
+    let spliced = super::splice::splice(field, parent, array.content, &written.text);
+    let outcome = finish(
+        field,
+        spliced.source,
+        &Target::Slot {
+            path: write::cell_path(&stops.slot(parent).path, atom, model.index(row, col + 1)),
+            offset: spliced.at + written.cells[row][col + 1].start,
+        },
+    );
+    (!outcome.changes.is_empty()).then_some(outcome)
+}
+
+/// Keeps a filled empty cell's spacing consistent with `splice::cell_space`:
+/// a trailing newline after `&` moves past the new cell content, and a spaced
+/// separator keeps a space before a following `&` or `\\`.
+fn space_filled_cell(model: &mut Model, row: usize, col: usize) {
+    let sep = match &mut model.rows[row].seps[col] {
+        Piece::Kept(text) => text,
+        Piece::New => return,
+    };
+    let line_end = sep.trim_end().len();
+    let suffix = if sep[..line_end].ends_with('&') && sep[line_end..].contains('\n') {
+        let rest = sep[line_end..].to_owned();
+        sep.truncate(line_end);
+        sep.push(' ');
+        Some(rest)
+    } else if sep.ends_with(char::is_whitespace) {
+        Some(" ".to_owned())
+    } else {
+        None
+    };
+    let Some(suffix) = suffix else {
+        return;
+    };
+    let needs_sep = suffix == " ";
+    let after = if let Some(Piece::Kept(text)) = model.rows[row].seps.get_mut(col + 1) {
+        Some(text)
+    } else if col + 1 + 1 == model.rows[row].cells.len() {
+        if let Some(Piece::Kept(text)) = model.breaks.get_mut(row) {
+            Some(text)
+        } else if row + 1 == model.rows.len() {
+            Some(&mut model.tail)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if let Some(text) = after
+        && (!needs_sep || text.starts_with('&') || text.starts_with(r"\\"))
+    {
+        text.insert_str(0, &suffix);
+    }
 }
 
 /// The outcome, when it changed the source or moved the caret.

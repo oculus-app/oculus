@@ -2,7 +2,10 @@
 
 How to build, run and check the app and the `oculus` CLI. macOS is the primary
 target; Windows x64 uses the same bun (never npm — see the root `CLAUDE.md`)
-and stable Rust, plus the MSVC toolchain, Windows SDK and WebView2.
+and Rust 1.99.1, plus the MSVC toolchain, Windows SDK and WebView2. The Windows
+jobs in CI and releases pin that version: `ort-sys` 2.0.0-rc.13 finds the folder
+for its DLLs by walking up from Cargo's build folder, and does not build on
+Rust 1.100's layout.
 
 ## Where
 
@@ -351,7 +354,8 @@ checks representative frontend, native and shared-dependency changes.
 Native jobs download the frontend job's bundle, retained for one day, rather
 than compiling it again. They install sccache before Cargo, fetch or build
 native helpers, stage the real release keyd and CLI, and run the app's release
-Rust tests plus keyd's core, release-policy and dev tests. macOS also runs
+Rust tests plus keyd's core, release-policy and dev tests. Windows runs the
+app's with `--no-fail-fast`, so one run lists every failing test. macOS also runs
 clippy and verifies the CLI reference using `docs:cli --staged`, reading the
 CLI already built. `stage-keyd` precedes `stage-cli`, which bootstraps the CLI
 sidecar before tauri-build checks every `externalBin`. Native CI checks code
