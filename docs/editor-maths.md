@@ -76,7 +76,9 @@ side are taken back by a negative margin, a block's padding is the
 rendering's at the note's font size), so opening or closing maths moves
 neither it nor the text around it. A block's frame scrolls only sideways:
 a `□`'s glyph box can reach a pixel past its bottom, so its vertical scroll
-is held at 0 and the formula never lifts. Inline renderings and fields each have
+is held at 0 and the formula never lifts. Its padding is inside that frame,
+so the tint and bands past the top or bottom row aren't clipped; a press
+there is the host's (`pressBeside`), not a hit test's. Inline renderings and fields each have
 one inline-block layout box, keeping scripts with their formula when prose
 beside them is indented or wraps. Spacing atoms' caret positions include
 their signed margin advance, so Tab's `\qquad` puts the caret after the gap.

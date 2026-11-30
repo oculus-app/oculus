@@ -81,12 +81,19 @@ export const math: ThemeSpec = {
   // too wide, as `.cm-math-display` draws it, with its padding at the note's
   // font size (the view's is 1.21×); `contain` stops a too-wide formula
   // widening the whole note.
-  ".cm-math-view-block": { display: "block", padding: "calc(0.4em / 1.21) 0", margin: "0", contain: "inline-size" },
+  ".cm-math-view-block": { display: "block", padding: "0", margin: "0", contain: "inline-size" },
   ".cm-math-view-block .katex-display": { margin: "0" },
   ".cm-math-view-block .katex-html > .katex-newline": { height: `${MATH_LINE_GAP}em` },
   // The overlays' frame, stacking them over the bands but under nothing else.
   ".cm-math-view-frame": { position: "relative", display: "inline-block", isolation: "isolate" },
-  ".cm-math-view-block .cm-math-view-frame": { display: "block", overflowX: "auto", overflowY: "hidden" },
+  ".cm-math-view-block .cm-math-view-frame": {
+    display: "block",
+    overflowX: "auto",
+    overflowY: "hidden",
+    // The block's padding is inside the frame, so the tint and bands past
+    // a formula's top or bottom row aren't cut by its hidden overflow.
+    padding: "calc(0.4em / 1.21) 0",
+  },
   ".cm-math-view-bands": { position: "absolute", inset: "0", zIndex: "-1", pointerEvents: "none" },
   ".cm-math-view-band": {
     position: "absolute",
