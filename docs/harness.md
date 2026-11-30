@@ -3689,7 +3689,10 @@ folded reply with a card or a lesson map to show draws it after the fold
 ([Widget and `ui` fences never fold](#a-runs-work-folds-above-its-answer)).
 While a reply streams, a block not yet closed never shows its source: a
 question says "Writing a question…", a result "Marking your answer…", a types
-block "Suggesting question types…" and any other block nothing. A card keeps its DOM when the reply commits. The thread list's preview leaves the blocks out
+block "Suggesting question types…", a map "Drawing the lesson map…" and any
+other block nothing. A fence whose opening line is still arriving with a start
+of `tutor-` for its name (`~~~`, `~~~tutor`) draws nothing either, so no empty
+code bar flashes before the name is whole; `remarkWidgets` marks it. A card keeps its DOM when the reply commits. The thread list's preview leaves the blocks out
 (`flattenPreview`), and reads a reply that is only a question as its stem; maths in a preview is
 plain text (`plainMathIn`), and a generated thread name holding TeX is refused
 (`clean_title`). Copy under an answer, and search over messages, keep the

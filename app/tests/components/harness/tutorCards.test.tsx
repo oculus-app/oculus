@@ -322,6 +322,39 @@ describe("question cards in a thread", () => {
   });
 });
 
+describe("a reply streaming a fence", () => {
+  const stream = async (text: string) => {
+    useHarnessStore.setState({
+      items: { [THREAD]: [item(1, "user", 1, "Teach me")] },
+      runs: { [THREAD]: { 1: run(1, null, "running") } },
+      live: { [THREAD]: { running: true, streaming: text, thinking: "", toolOutput: {} } },
+    });
+    await act(async () => {
+      root.render(<LiveTimeline />);
+    });
+  };
+
+  for (const opening of ["~~~", "~~~tutor", "~~~tutor-", "```tu"])
+    test(`a fence opened as ${opening} draws no code while its name arrives`, async () => {
+      await stream(`A lesson.\n\n${opening}`);
+      expect(host.textContent).toContain("A lesson.");
+      expect(host.querySelector("pre")).toBeNull();
+    });
+
+  test("a code block draws as it streams", async () => {
+    await stream("A lesson.\n\n~~~python\nprint(1)");
+    expect(host.querySelector("pre")?.textContent).toContain("print(1)");
+    await stream("A lesson.\n\n~~~\n");
+    expect(host.querySelector("pre")).not.toBeNull();
+  });
+
+  test("a lesson map shows its placeholder until it closes", async () => {
+    await stream("The route.\n\n~~~tutor-map\n---\nn1 [todo] Limits");
+    expect(host.textContent).toContain("Drawing the lesson map…");
+    expect(host.textContent).not.toContain("n1 [todo]");
+  });
+});
+
 const lesson = [
   "~~~tutor-session\nmode: learn\nstage: plan\ngoal: Squeeze a sequence.\n---\n~~~",
   "The route.",
