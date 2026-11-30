@@ -51,7 +51,8 @@ pub(in crate::harness) fn bridge(outbound: Outbound, sink: Sink, id: &str, root:
         model,
         reasoning_effort: None,
         instructions: String::new(),
-        ephemeral: true,
+        // A chat's thread, as the recordings were.
+        ephemeral: false,
         mode: crate::harness::requests::PermissionMode::Quiet,
         library: root.to_path_buf(),
     });

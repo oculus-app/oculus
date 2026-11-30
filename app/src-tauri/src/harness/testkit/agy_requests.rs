@@ -669,7 +669,7 @@ fn a_pipe_that_dies_mid_reply_leaves_the_answer_uncertain_and_never_resends_it()
 }
 
 #[test]
-fn a_one_off_turn_answers_by_policy_alone_and_finishes_without_asking() {
+fn a_one_off_turn_refuses_every_request_and_finishes_without_asking() {
     let scratch = super::guard::scratch("agy-one-off");
     let root = super::guard::assert_scratch(&scratch, &scratch);
     let scenario = Scenario::recorded("antigravity-acp-full-turn");
@@ -681,9 +681,10 @@ fn a_one_off_turn_answers_by_policy_alone_and_finishes_without_asking() {
         any_prompt: false,
     };
     let mut expected = vec![scenario.fixture.expected_outbound[0].clone()];
-    // The write in its folder is allowed; nobody is asked about pwd or false.
+    // Even the write in its folder, which a chat allows unseen, is refused;
+    // nobody is asked about pwd or false.
     expected.extend([
-        answer("1", "allow"),
+        answer("1", "deny"),
         answer("2", "deny"),
         answer("3", "deny"),
     ]);
@@ -723,7 +724,7 @@ fn a_one_off_turn_answers_by_policy_alone_and_finishes_without_asking() {
 }
 
 #[test]
-fn a_one_off_bypassed_oculus_command_is_allowed_without_a_question() {
+fn a_one_off_bypassed_oculus_command_is_refused_without_a_question() {
     let scratch = super::guard::scratch("agy-oculus-bypass");
     let scenario = Scenario::recorded("antigravity-acp-full-turn");
     let mut params = scenario
@@ -738,7 +739,7 @@ fn a_one_off_bypassed_oculus_command_is_allowed_without_a_question() {
         vec![
             scenario.fixture.expected_outbound[0].clone(),
             Expected {
-                frame: json!({"jsonrpc":"2.0","id":"bypass","result":{"outcome":{"outcome":"selected","optionId":"allow"}}}),
+                frame: json!({"jsonrpc":"2.0","id":"bypass","result":{"outcome":{"outcome":"selected","optionId":"deny"}}}),
                 response: Value::Null,
                 error: None,
                 any_prompt: false,

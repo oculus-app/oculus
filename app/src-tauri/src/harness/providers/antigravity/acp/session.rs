@@ -49,15 +49,16 @@ impl From<&str> for OpenError {
 /// What one `agy acp` process is started with.
 pub struct AcpSpawn {
     /// `base.cwd` is the chat's folder and write root; `base.library` is
-    /// added to the workspace so the agent reads it without asking.
+    /// added to the workspace so the agent reads it without asking, except
+    /// on a one-off turn.
     pub base: ThreadSpawn,
     /// Appended to the agent's system prompt through
     /// `_meta.antigravity.systemPrompt.append`, on a new session and on a
     /// load.
     pub brief: String,
     pub mode: PermissionMode,
-    /// A turn outside any chat: nobody is asked, so a request Rust's policy
-    /// does not allow is refused.
+    /// A turn outside any chat: it has no tools, so every request is refused
+    /// unseen, even one Rust's policy would allow.
     pub one_off: bool,
 }
 
@@ -131,13 +132,16 @@ pub(super) fn too_old(version: &str) -> bool {
 }
 
 /// With Oculus's folder guard, agy's terminal sandbox cannot nest inside it.
-/// Other sessions use agy's own command sandbox.
-pub(super) fn launch_args(base: &ThreadSpawn, guarded: bool) -> Vec<String> {
+/// Other sessions use agy's own command sandbox. A one-off turn's workspace
+/// is its empty folder alone: agy reads inside an `--add-dir` without asking.
+pub(super) fn launch_args(base: &ThreadSpawn, guarded: bool, one_off: bool) -> Vec<String> {
     let mut args = vec!["acp".into()];
     if !guarded {
         args.push("--sandbox".into());
     }
-    args.extend(["--add-dir".into(), base.library.display().to_string()]);
+    if !one_off {
+        args.extend(["--add-dir".into(), base.library.display().to_string()]);
+    }
     args
 }
 
@@ -188,7 +192,7 @@ impl AcpSession {
             }
             None => crate::runtime::platform::cli_command(&base.bin)?,
         };
-        cmd.args(launch_args(&base, guarded))
+        cmd.args(launch_args(&base, guarded, cfg.one_off))
             .current_dir(&base.cwd)
             .env_clear()
             .envs(base.env.iter().map(|(k, v)| (k, v)));
@@ -494,9 +498,10 @@ impl AcpSession {
         }
     }
 
-    /// A `session/request_permission`: Rust's policy first
-    /// ([`judge`]), then the student for what it leaves, unless nobody can
-    /// be asked (a one-off turn, no prompt running, a stop on its way).
+    /// A `session/request_permission`: refused on a one-off turn, which has
+    /// no tools; otherwise Rust's policy first ([`judge`]), then the student
+    /// for what it leaves, unless nobody can be asked (no prompt running, a
+    /// stop on its way).
     fn permission(&self, id: &Value, params: &Value) {
         let options = Options::of(params);
         let reject = options.reject.clone();
@@ -514,6 +519,9 @@ impl AcpSession {
             && !self.closing.load(Ordering::SeqCst);
         if !running {
             return refuse("no turn is running", None);
+        }
+        if self.one_off {
+            return refuse("a one-off turn has no tools", None);
         }
         self.translator
             .lock()
@@ -533,7 +541,6 @@ impl AcpSession {
                 Some(Refusal::ProtectedPath),
             ),
             Verdict::Deny(why) => refuse(&why, Some(Refusal::Other)),
-            Verdict::Ask(_) if self.one_off => refuse("a one-off turn asks nobody", None),
             Verdict::Ask(mut request) => {
                 let wire = id.to_string();
                 request.native_ref = wire.clone();

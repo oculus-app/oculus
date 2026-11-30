@@ -248,6 +248,8 @@ it.
 - **Codex**: `workspace-write` rooted at the cwd (plus the own zone's roots
   and the two holes below), its approval policy is the chat's permission
   mode ([Requests](#requests)): `never` in "Don't ask" and every one-off turn.
+  A one-off turn's thread is `read-only` with no network instead
+  ([One-off turns](#one-off-turns)).
 - **opencode has no sandbox** — a rule list its runner checks. File tools are
   real (`edit` covers `write`/`edit`/`apply_patch`); `bash` is a glob over the
   command string, allow-listing `oculus …` and `ls …` — it stops `rm -rf`, not
@@ -991,16 +993,31 @@ maths-heavy replies mounts a page at a time.
 Naming, the lecture-end job, a widget's `ask` and a
 [side window](#a-finished-question-has-a-side-window) share
 `Harness::one_off`: a session outside any thread, no rows, no raw log,
-closed (an opencode session deleted) after its turn. Its brief is Claude's
+closed (an opencode session deleted) after its turn. Its cwd is a new empty
+folder in the system temp dir, removed with the turn (`EmptyCwd`), never
+`agents/`: agy reads its cwd unasked and Codex loads its `AGENTS.md`. Its
+brief is Claude's
 `--append-system-prompt`, Codex's `developerInstructions` or `agy`'s
 `systemPrompt.append`; opencode takes it as a hidden agent's prompt
 (`oculus-namer`, `oculus-lecture-end`, `oculus-widget` and
-the others in `agents/opencode.json`). Claude runs with `--tools ""`, no skills, no MCP and
-no persisted session, and Codex's thread is `ephemeral`; the opencode agents
-end on a `"*": "deny"`. Codex and `agy` cannot drop their tools, so the brief
-forbids them, and each of `agy`'s permission requests is answered by Rust's
-policy alone: what it does not allow is refused, never asked
-([Antigravity asks over ACP](#antigravity-asks-over-acp)).
+the others in `agents/opencode.json`). It has no tools on any agent:
+
+| Agent | How |
+| --- | --- |
+| Claude | `--tools ""`, no skills, no MCP, no persisted session |
+| opencode | the hidden agent ends on a `"*": "deny"` |
+| `agy` | no `--add-dir`, so its workspace is the empty cwd, and every permission request is refused unseen before Rust's policy runs ([Antigravity asks over ACP](#antigravity-asks-over-acp)) |
+| Codex | an `ephemeral` thread with a `read-only` sandbox and no network, approval policy `never`, and `features.shell_tool`, `unified_exec`, `plugins`, `apps`, `browser_use`, `computer_use` and `image_generation` off, `web_search` disabled, and every MCP server `config/read` names turned off (`server::one_off_config`) |
+
+Codex cannot drop every tool. What is left (measured on 0.170.0 with
+`codex debug prompt-input` and a live turn): `apply_patch`, which the
+read-only sandbox refuses; `view_image`, which shows an image at a path the
+model already knows, and it has no way to list a folder; MCP resource reads
+with no server to read; the clock, goals and subagents, which inherit the
+thread's config. A Codex config override merges into a table rather than
+replacing it, which is why the MCP servers are turned off by name. agy
+ends a turn silently after a refusal, so a one-off turn that tries a tool
+there answers nothing and fails.
 
 `Harness::one_turn` is the plain shape — prompt in, answer text out, no
 timeout — for a job whose prompt carries everything inline. A one-off turn's
@@ -2741,7 +2758,8 @@ are in `data/plans/chat/chat-experience/assets/probes-2026-11-22-agy-auto/`.
 #### The folder guard
 
 `acp/guard.rs` starts every agy ACP process, one-off turns included, as
-`/usr/bin/sandbox-exec -p <profile> agy acp --add-dir <library>`. The
+`/usr/bin/sandbox-exec -p <profile> agy acp --add-dir <library>` (a one-off
+turn without `--add-dir`). The
 profile allows everything and denies `file-write*` on the paths
 `protected.rs` lists, as anchored regexes over the library's real path:
 the `library_dirs`, each subject's `Course/` and `.oculus/` (any subject,
@@ -2776,7 +2794,8 @@ permitted" (measured 2026-11-25 on agy 1.5.16, macOS 26.3).
   turn silently after a decline, so the run's notice says why
   ([settlement](#one-answer-per-run)).
 
-In every mode, `acp/policy.rs` applies `judge` to each request agy sends.
+In every mode, `acp/policy.rs` applies `judge` to each request a chat's agy
+sends. A one-off turn's are all refused unseen before it.
 
 | Request | Answer |
 | --- | --- |
@@ -2790,8 +2809,7 @@ A request then goes where every bridge's does: the consumer declines it
 unseen in Don't ask, with no turn open, or for a protected path. In Ask and
 Auto, the student sees the remaining requests: in native Auto, whatever agy
 still forwards (1.5.14 forwarded a write outside the workspace, 1.5.16 does
-not). A one-off turn asks
-nobody: what the policy does not allow is refused. Options are Approve
+not). Options are Approve
 once (`allow_once`) and Decline (`reject_once`), the only two agy offers;
 there are no session grants. The answer is `{outcome: selected, optionId}`
 on the request's own id (agy's ids are strings), and a line the pipe took
@@ -4067,9 +4085,9 @@ the agent:
   it. It may clarify the wording, define a term, explain a related idea or nudge,
   leaving the reasoning the question tests to the student.
 - It names a question by what it asks, never by its id.
-- It uses no tools. Codex and `agy` cannot drop theirs in a one-off turn, so
-  there too this is an instruction, and opencode's hidden agent
-  (`oculus-side-window`) denies all.
+- It uses no tools. A one-off turn has none to use on any agent
+  ([One-off turns](#one-off-turns)), so this keeps a model from trying one;
+  opencode's hidden agent (`oculus-side-window`) denies all.
 
 **The main chat is told what was asked.** A run's prompt carries an "Asked in
 side windows" section, after the study sources and ahead of "Cards in this

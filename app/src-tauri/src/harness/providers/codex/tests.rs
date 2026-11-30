@@ -1,4 +1,4 @@
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::harness::event::{HarnessEvent, ToolKind};
 
@@ -248,10 +248,15 @@ fn a_turn_writes_what_the_top_level_holds_when_it_starts() {
 /// while the workspace-write policy has network access (measured: the
 /// connect gets EPERM without it); Codex has no per-socket grant.
 #[test]
-fn every_thread_and_turn_keeps_the_sandbox_network_open() {
-    for (model, effort, instructions, ephemeral) in [
-        (Some("gpt-5.3-codex"), Some("high"), "brief", false),
-        (None, None, "", true),
+fn every_chat_thread_and_turn_keeps_the_sandbox_network_open() {
+    for (model, effort, instructions, mode) in [
+        (
+            Some("gpt-5.3-codex"),
+            Some("high"),
+            "brief",
+            PermissionMode::Ask,
+        ),
+        (None, None, "", PermissionMode::Quiet),
     ] {
         let opts = CodexThreadOpts {
             cwd: "/lib/agents".into(),
@@ -259,8 +264,8 @@ fn every_thread_and_turn_keeps_the_sandbox_network_open() {
             model: model.map(String::from),
             reasoning_effort: effort.map(String::from),
             instructions: instructions.into(),
-            ephemeral,
-            mode: PermissionMode::Quiet,
+            ephemeral: false,
+            mode,
             library: "/lib".into(),
         };
         let thread = CodexServer::thread_params(&opts);
@@ -273,10 +278,75 @@ fn every_thread_and_turn_keeps_the_sandbox_network_open() {
             thread["config"]["sandbox_workspace_write.network_access"],
             true
         );
+        assert!(thread["config"].get("features.shell_tool").is_none());
+        assert!(thread["config"].get("web_search").is_none());
         let turn = CodexServer::turn_params("t", "hi", &opts);
         assert_eq!(turn["sandboxPolicy"]["type"], "workspaceWrite");
         assert_eq!(turn["sandboxPolicy"]["networkAccess"], true);
     }
+}
+
+#[test]
+fn a_one_off_thread_is_read_only_offline_and_has_no_shell_plugins_or_web() {
+    let opts = CodexThreadOpts {
+        cwd: "/tmp/oculus-one-off-1-0".into(),
+        writes_library: false,
+        model: None,
+        reasoning_effort: None,
+        instructions: "brief".into(),
+        ephemeral: true,
+        mode: PermissionMode::Quiet,
+        library: "/lib".into(),
+    };
+    let thread = CodexServer::thread_params(&opts);
+    assert_eq!(thread["sandbox"], "read-only");
+    assert_eq!(thread["approvalPolicy"], "never");
+    let config = &thread["config"];
+    for feature in [
+        "shell_tool",
+        "unified_exec",
+        "plugins",
+        "apps",
+        "browser_use",
+        "computer_use",
+        "image_generation",
+    ] {
+        assert_eq!(config[format!("features.{feature}")], false, "{feature}");
+    }
+    assert_eq!(config["web_search"], "disabled");
+    assert!(config
+        .get("sandbox_workspace_write.writable_roots")
+        .is_none());
+    assert!(config
+        .get("sandbox_workspace_write.network_access")
+        .is_none());
+    let turn = CodexServer::turn_params("t", "hi", &opts);
+    assert_eq!(turn["approvalPolicy"], "never");
+    assert_eq!(
+        turn["sandboxPolicy"],
+        json!({ "type": "readOnly", "networkAccess": false })
+    );
+}
+
+#[test]
+fn a_one_off_thread_turns_off_every_mcp_server_it_can_name() {
+    let mut overrides = json!({});
+    let read = json!({ "mcp_servers": {
+        "node_repl": { "enabled": true },
+        "computer-use": { "enabled": false },
+        "a.b": { "enabled": true },
+    }});
+    super::server::without_mcp_servers(&mut overrides, &read);
+    assert_eq!(
+        overrides,
+        json!({
+            "mcp_servers.node_repl.enabled": false,
+            "mcp_servers.computer-use.enabled": false,
+        })
+    );
+    let mut none = json!({});
+    super::server::without_mcp_servers(&mut none, &json!({}));
+    assert_eq!(none, json!({}));
 }
 
 /// Recorded (0.153.4): a finished `webSearch` has no `status`, and
