@@ -3637,8 +3637,9 @@ deleted chat takes its cards with it, and no table or migration holds them. It
 is pure, for anything else that holds the rows.
 
 - **A result or why block belongs to the nearest question above it with its
-  id.** An id used again for a different question starts a new card and leaves
-  the old one as it was.
+  id**, in any case (`Q1` is `q1`, as is an answer message's or a withdraw's;
+  `sameId`). An id used again for a different question starts a new card and
+  leaves the old one as it was.
 - **A question written again moves to its latest block**: twice in one run, as
   when an agent repeats its reply around a tool call, or shown again while it
   is still open. A rewritten result moves the same way. The earlier block then

@@ -9,6 +9,7 @@ import {
   parseResult,
   stripTutorBlocks,
   tutorFences,
+  waitsOnReply,
   withoutCard,
   type CardView,
   type TutorFold,
@@ -376,6 +377,16 @@ describe("answer messages", () => {
   test("a pick no option has is not taken", () => {
     const fold = foldTutor([open, sent(2, 'Answer to q1: option 9, "x"', 2), reply(3, say(grade("q1", "incorrect")), 2)]);
     expect(at(fold, 3).result?.pick).toBe(1);
+  });
+
+  test("an id is the same id in any case", () => {
+    const asked = reply(1, say(ask("Q1")));
+    const flying = foldTutor([asked, sent(2, answered, 2)], { 2: ran(2, "running") });
+    expect(waitsOnReply(flying.open!, [asked, sent(2, answered, 2)], { 2: ran(2, "running") })).toBe(true);
+    const fold = foldTutor([asked, sent(2, answered, 2), reply(3, say(grade("q1", "incorrect"), why("q1")), 2)]);
+    expect(fold.open).toBeNull();
+    expect(at(fold, 3).result).toMatchObject({ pick: 2, sure: 85, thinking: "Exactly my words." });
+    expect(at(fold, 3).why).toMatchObject({ state: "open", body: expect.stringContaining("It is 3: yes.") });
   });
 
   test("pasted cards in the thinking show as code", () => {

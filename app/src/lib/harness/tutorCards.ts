@@ -9,7 +9,7 @@
 import { fenceFor, scanMarkdownFences } from "@/lib/markdown/fences";
 import { splitAttachments, splitPastedText, withAttachments } from "./attachments";
 import { parseAnswer, type AnswerMessage } from "./tutorAnswers";
-import { oneOf, readBlock } from "./tutorBlocks";
+import { oneOf, readBlock, sameId } from "./tutorBlocks";
 import { parseWithdraw } from "./tutorSide";
 import { orderTypes, parseTypesReply, TUTOR_TYPES, type TutorType, type TypesReply } from "./tutorTypes";
 import {
@@ -539,6 +539,7 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
   const blocks = new Map<string, Drawn>();
   const rows = new Set<number>();
   const all: Asked[] = [];
+  /** Each id's newest question, by `sameId`. */
   const byId = new Map<string, Asked>();
   const follow = followSession();
   const maps: { key: string; row: number; source: string }[] = [];
@@ -558,12 +559,12 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
     const run = item.run_id ?? null;
     if (item.kind === "user" || item.kind === "steer") {
       const answer = parseAnswer(item.content);
-      if (answer) byId.get(answer.id)?.sent.push({ answer, at, run });
+      if (answer) byId.get(sameId(answer.id))?.sent.push({ answer, at, run });
       const reply = parseTypesReply(item.content);
       if (reply) settle(reply);
       const faulty = parseWithdraw(item.content);
       if (faulty) {
-        const asked = [...byId].find(([id]) => id.toLowerCase() === faulty)?.[1];
+        const asked = byId.get(faulty);
         if (asked) asked.faulty = true;
       }
       return;
@@ -582,7 +583,7 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
         const block = parseQuestion(fence.source);
         if (!block) return unread();
         const question = { ...block, key, row: item.id, since: key, run };
-        const before = byId.get(block.id);
+        const before = byId.get(sameId(block.id));
         const sameRun = run != null && before?.question.run === run;
         const again =
           !!before &&
@@ -596,14 +597,14 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
         } else {
           newest = { question, at, answers: [], sent: [], why: null, faulty: false, probeOver: false };
           all.push(newest);
-          byId.set(block.id, newest);
+          byId.set(sameId(block.id), newest);
           // The session moved on. A question beside its card, in one run, did not.
           if (waiting && (run == null ? waiting.row !== item.id : waiting.run !== run)) settle("passed");
         }
       } else if (fence.name === "result") {
-        const to = byId.get(readBlock(fence.source).fields.id);
+        const to = byId.get(sameId(readBlock(fence.source).fields.id ?? ""));
         const result = parseResult(fence.source, !!to && isWritten(to.question));
-        const asked = result && byId.get(result.id);
+        const asked = result && byId.get(sameId(result.id));
         const count = asked?.question.options.length ?? 0;
         if (!result || !asked || (result.pick ?? 0) > count || (result.correct ?? 0) > count) return unread();
         // Withdrawn by the student: the card's line says it all.
@@ -615,7 +616,7 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
         asked.answers = [...asked.answers.filter((a) => !replaced.includes(a)), { key, row: item.id, at, run, result: exact }];
       } else if (fence.name === "why") {
         const why = parseWhy(fence.source);
-        const asked = why && byId.get(why.id);
+        const asked = why && byId.get(sameId(why.id));
         if (!why || !asked) return unread();
         asked.why = why.body;
         none(key);
@@ -658,7 +659,7 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
   const sides = new Map<string, SideQuestion>();
   for (const asked of all) {
     const { question } = asked;
-    const side = sideOf(asked, byId.get(question.id) === asked);
+    const side = sideOf(asked, byId.get(sameId(question.id)) === asked);
     if (side) sides.set(question.since, side);
     if (asked.faulty) {
       // One line, where its last card was.
@@ -724,7 +725,7 @@ export function waitsOnReply(question: TutorQuestion, items: HarnessItem[], runs
   return items.some((item) => {
     if ((item.kind !== "user" && item.kind !== "steer") || item.id <= question.row || !flying(item.run_id)) return false;
     const answer = parseAnswer(item.content);
-    return answer?.id === question.id && answer.said.kind !== "hint";
+    return !!answer && sameId(answer.id) === sameId(question.id) && answer.said.kind !== "hint";
   });
 }
 

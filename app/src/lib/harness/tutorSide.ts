@@ -5,6 +5,7 @@
  * has a side window".
  */
 import { plainMathIn } from "./plainMath";
+import { sameId } from "./tutorBlocks";
 import type { SideQuestion, TutorQuestion } from "./tutorCards";
 
 /** One saved side chat, as `harness/tutor/side/` names it. */
@@ -93,10 +94,11 @@ export const withdrawMessage = (id: string) => `${questionName(id)} is faulty. W
 
 const WITHDRAW = /^([\w-]+) is faulty\. Withdraw it and ask a replacement\.[ \t\r\n]*$/;
 
-/** The id, in lower case, a message withdraws, also one typed by hand; null
- *  for any other message. */
+/** The id (`sameId`) a message withdraws, also one typed by hand; null for
+ *  any other message. */
 export function parseWithdraw(message: string | null | undefined): string | null {
-  return (message ? WITHDRAW.exec(message)?.[1].toLowerCase() : null) ?? null;
+  const id = message ? WITHDRAW.exec(message)?.[1] : null;
+  return id ? sameId(id) : null;
 }
 
 /** A withdraw message as its bubble draws it, naming the question by its
@@ -106,7 +108,7 @@ export function withdrawText(message: string | null | undefined, sides: Iterable
   const id = parseWithdraw(message);
   if (!id) return null;
   let found: TutorQuestion | null = null;
-  for (const { question } of sides) if (question.id.toLowerCase() === id) found = question;
+  for (const { question } of sides) if (sameId(question.id) === id) found = question;
   return found && `“${questionLabel(found)}” is faulty. Withdraw it and ask a replacement.`;
 }
 
