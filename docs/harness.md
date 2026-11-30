@@ -4017,11 +4017,17 @@ window.
 | Press anywhere in it | Brings it to the front |
 | Close, or Esc inside it | Closes it. The chat stays, and its ? reopens it where it was |
 
-Windows may overlap, in whatever order the student leaves them. Each is drawn
-at its saved box held inside the pane, so page zoom up, which shrinks the pane
-in layout pixels, moves one saved lower up off the message box. That is not
-saved: when the pane grows again the window is back where the student left it.
-A drag is saved at its end.
+Windows may overlap, in whatever order the student leaves them, but never
+stack: two whose top-left corners are within 28px on both axes would leave the
+one behind no edge to grab. Each is drawn at its saved box held inside the
+pane, then stepped clear of the windows opened before it (`cascade` in
+`app/src/lib/harness/tutorSide.ts`): 28px up and left, or down and right, or
+along one side, wherever the pane has room. So page zoom up, which shrinks the
+pane in layout pixels, moves one saved lower up off the message box, and two
+that it pushes into one corner fan out. That is not saved: when the pane grows
+again each window is back where the student left it. A drag is saved at its
+end, stepped clear of the others where it was dropped onto one, and a new
+window is placed clear of the pinned ones.
 
 The cards carry no numbers, so the app names a question to the student by its
 words (`questionLabel`, a stem cut at a word), never by its id: the header says

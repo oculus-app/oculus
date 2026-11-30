@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { useProviderModels } from "@/hooks/agents/useProviderModels";
 import { providerLabel, type HarnessThread } from "@/lib/harness";
 import type { SideQuestion, TutorFold } from "@/lib/harness/tutorCards";
-import { clampBox, defaultBox, type Pane } from "@/lib/harness/tutorSide";
+import { cascade, defaultBox, type Pane } from "@/lib/harness/tutorSide";
 import { useSideStore, type SideWin } from "@/stores/chat/sideStore";
 import type { TutorSides } from "../context";
 import { SideWindow, type SideSurface } from "./SideWindow";
@@ -87,9 +87,11 @@ export function useSideWindows({
         const el = paneRef.current;
         if (!el) return;
         const pane = measure(el, dockRef.current, latest.current.aside, latest.current.session);
-        const pinned = latest.current.windows
-          .filter((w) => w.pinned && !w.closing && latest.current.fold.sides.has(w.since))
-          .map((w) => clampBox(w.box, pane));
+        const pinned = cascade(
+          latest.current.windows.filter((w) => w.pinned && !w.closing && latest.current.fold.sides.has(w.since)),
+          pane,
+        );
+        // A remembered place stacked on a pinned window is stepped off it as it draws (`cascade`).
         const place = store.places[id]?.[of.since] ?? defaultBox(pane, pinned);
         store.open(id, { since: of.since, question: of.question.id }, place);
         void store.load(id);
@@ -167,12 +169,21 @@ function SideLayer({
   const pane: Pane | null = size?.width ? { ...size, header: headerOf(session), aside: 0 } : null;
   // A pane not yet measured (a hidden tab) draws none.
   if (!pane) return null;
+  const shown = windows.filter((w) => fold.sides.has(w.since));
+  const boxes = cascade(shown, pane);
   return (
     <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
-      {windows.map((w) => {
-        const of = fold.sides.get(w.since);
-        return of && <SideWindow key={`${thread.id}:${w.since}`} surface={surface} win={w} of={of} pane={pane} />;
-      })}
+      {shown.map((w, i) => (
+        <SideWindow
+          key={`${thread.id}:${w.since}`}
+          surface={surface}
+          win={w}
+          of={fold.sides.get(w.since)!}
+          pane={pane}
+          at={boxes[i]}
+          others={boxes.filter((_, j) => j !== i && !shown[j].closing)}
+        />
+      ))}
     </div>
   );
 }

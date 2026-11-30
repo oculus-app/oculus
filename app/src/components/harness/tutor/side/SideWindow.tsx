@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { capturePress, useFrameDrag } from "@/hooks/gestures/useFrameDrag";
 import type { SideQuestion, TutorQuestion } from "@/lib/harness/tutorCards";
 import {
-  clampBox,
+  clearOf,
   dragBox,
   HANDLES,
   NARROW_PANE,
@@ -59,11 +59,16 @@ export function SideWindow({
   win,
   of,
   pane,
+  at,
+  others,
 }: {
   surface: SideSurface;
   win: SideWin;
   of: SideQuestion;
   pane: Pane;
+  /** Its box as drawn (`cascade`), and the other open windows'. */
+  at: Box;
+  others: readonly Box[];
 }) {
   const { threadId, open } = surface;
   const chat = sideChat(threadId, of);
@@ -74,8 +79,9 @@ export function SideWindow({
   // The box while a drag is on; saved once, at its end.
   const [moving, setMoving] = useState<Box | null>(null);
   const drag = useRef<{ by: Handle | "move"; x: number; y: number; from: Box; to: Box } | null>(null);
-  // Where the student left it, held inside the pane; over another is fine.
-  const box = moving ?? clampBox(win.box, pane);
+  // Where the student left it, held inside the pane; over another is fine,
+  // stacked on one is not.
+  const box = moving ?? at;
   const grab = (by: Handle | "move") => (e: ReactPointerEvent) => {
     if (capturePress(e)) drag.current = { by, x: e.clientX, y: e.clientY, from: box, to: box };
   };
@@ -90,7 +96,7 @@ export function SideWindow({
       const d = drag.current!;
       drag.current = null;
       setMoving(null);
-      if (d.to !== d.from) store().place(threadId, win.since, d.to);
+      if (d.to !== d.from) store().place(threadId, win.since, clearOf(d.to, others, pane));
     },
   });
 

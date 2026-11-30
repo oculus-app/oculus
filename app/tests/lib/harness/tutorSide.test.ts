@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { blockKey, foldTutor, type TutorFold } from "@/lib/harness/tutorCards";
 import {
+  cascade,
   clampBox,
+  clearOf,
   defaultBox,
   dragBox,
   MIN_BOX,
@@ -231,6 +233,42 @@ describe("where a window sits", () => {
     expect(clampBox({ x: 100, y: 0, w: 300, h: 250 }, short).y).toBe(48 + 8);
     expect(dragBox({ x: 100, y: 100, w: 300, h: 250 }, "move", 0, -900, short).y).toBe(48 + 8);
     expect(dragBox({ x: 100, y: 100, w: 300, h: 250 }, "n", 0, -900, short).y).toBe(48 + 8);
+  });
+
+  test("two windows a small pane holds in one place cascade, each with an edge to grab", () => {
+    // Left apart in a large pane; at 820 × 620 both clamp to the same box.
+    const left = [
+      { box: { x: 700, y: 400, w: 360, h: 400 } },
+      { box: { x: 900, y: 500, w: 360, h: 400 } },
+    ];
+    const small: Pane = { width: 820, height: 620, header: 84, dock: 140, aside: 0 };
+    expect(clampBox(left[0].box, small)).toEqual(clampBox(left[1].box, small));
+    const [a, b] = cascade(left, small);
+    expect(a).toEqual(clampBox(left[0].box, small));
+    expect(Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))).toBeGreaterThanOrEqual(28);
+    for (const box of [a, b]) expect(clampBox(box, small)).toEqual(box);
+    // A third steps clear of both.
+    const [, , c] = cascade([...left, { box: left[0].box }], small);
+    for (const other of [a, b]) expect(Math.max(Math.abs(c.x - other.x), Math.abs(c.y - other.y))).toBeGreaterThanOrEqual(28);
+    expect(clampBox(c, small)).toEqual(c);
+  });
+
+  test("a closing window holds no place, and one apart stays where it was left", () => {
+    const pane = { width: 1100, height: 800 };
+    const box = { x: 400, y: 200, w: 360, h: 400 };
+    expect(cascade([{ box, closing: true }, { box }], pane)).toEqual([box, box]);
+    const apart = { ...box, x: 100 };
+    expect(cascade([{ box }, { box: apart }], pane)).toEqual([box, apart]);
+    expect(clearOf(box, [apart], pane)).toEqual(box);
+  });
+
+  test("a window opening by a pinned one in a small pane is not stacked on it", () => {
+    const small: Pane = { width: 820, height: 620, header: 84, dock: 140, aside: 0 };
+    // Pinned where a second window's step up and left would clamp back onto it.
+    const pinned = { x: 8, y: 92, w: 360, h: 384 };
+    const next = defaultBox(small, [pinned]);
+    expect(Math.max(Math.abs(next.x - pinned.x), Math.abs(next.y - pinned.y))).toBeGreaterThanOrEqual(28);
+    expect(clampBox(next, small)).toEqual(next);
   });
 
   test("a resize keeps the far side and the least size", () => {

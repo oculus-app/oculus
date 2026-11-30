@@ -166,10 +166,58 @@ export function clampBox(box: Box, pane: Bounds): Box {
   };
 }
 
+/** Two windows whose top-left corners are closer than a step on both axes:
+ *  the one behind shows too little edge to grab. */
+const stacked = (a: Box, b: Box) => Math.abs(a.x - b.x) < STEP && Math.abs(a.y - b.y) < STEP;
+
+/** Where to step a stacked window, nearest first: up and left as a cascade
+ *  does, then down and right, then along one side. */
+const STEPS = [
+  [-1, -1],
+  [1, 1],
+  [-1, 1],
+  [1, -1],
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+] as const;
+
+/** `box`, held inside the pane, stepped clear of every one of `others` it
+ *  stacks on, still inside the pane. Where the pane has no free place it
+ *  stays where it is. */
+export function clearOf(box: Box, others: readonly Box[], pane: Bounds): Box {
+  const held = clampBox(box, pane);
+  const free = (b: Box) => !others.some((o) => stacked(b, o));
+  if (free(held)) return held;
+  for (let n = 1; n <= 8; n++) {
+    for (const [dx, dy] of STEPS) {
+      const next = clampBox({ ...held, x: held.x + dx * n * STEP, y: held.y + dy * n * STEP }, pane);
+      if (free(next)) return next;
+    }
+  }
+  return held;
+}
+
+/** Each window's box as drawn, in the order they opened: held inside the
+ *  pane, and stepped clear of those opened before it, so a pane too small
+ *  for two never hides one wholly under another. A closing window keeps its
+ *  place but holds none: the one replacing it goes where it was. */
+export function cascade(windows: readonly { box: Box; closing?: boolean }[], pane: Bounds): Box[] {
+  const placed: Box[] = [];
+  const taken: Box[] = [];
+  for (const w of windows) {
+    const box = clearOf(w.box, taken, pane);
+    placed.push(box);
+    if (!w.closing) taken.push(box);
+  }
+  return placed;
+}
+
 /** Where a window opens: the bottom right of the chat column, above the
  *  message box. Beside the leftmost of the `pinned` windows, narrower where
  *  the room is under a full width, or a step up and left of it where there is
- *  less than the least width. */
+ *  less than the least width; never stacked on one (`clearOf`). */
 export function defaultBox(pane: Pane, pinned: readonly Box[]): Box {
   const narrow = pane.width < NARROW_PANE;
   const { h: tall, ...size } = narrow ? NARROW_SIZE : SIZE;
@@ -189,7 +237,7 @@ export function defaultBox(pane: Pane, pinned: readonly Box[]): Box {
       y = Math.max(topOf(pane), left.y - STEP);
     }
   }
-  return clampBox({ x, y, w, h }, pane);
+  return clearOf({ x, y, w, h }, pinned, pane);
 }
 
 export const HANDLES = ["n", "s", "e", "w", "nw", "ne", "sw", "se"] as const;
