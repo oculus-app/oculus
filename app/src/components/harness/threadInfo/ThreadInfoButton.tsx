@@ -13,8 +13,8 @@ import type { ThreadInfoState } from "./useThreadInfo";
  */
 export function ThreadInfoButton({ info, ...card }: ThreadInfoProps & { info: ThreadInfoState }) {
   const pressed = info.floats ? info.shown : info.popoverOpen;
-  const name = card.session ? "Session panel" : "Thread info";
-  const what = card.session ? "session panel" : "thread info";
+  const name = card.session ? "Session" : "Thread info";
+  const what = card.session ? "session" : "thread info";
   return (
     <Popover open={!info.floats && info.popoverOpen} onOpenChange={info.setPopoverOpen}>
       <Tooltip>
