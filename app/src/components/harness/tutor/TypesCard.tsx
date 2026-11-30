@@ -114,7 +114,7 @@ export function TypesCard({ proposal }: { proposal: TypesCardView }) {
                 Keep current
               </Button>
             )}
-            {!ticked.length && <span className="text-[11px] text-muted-foreground">Tick at least one</span>}
+            {!ticked.length && <span className="text-[11px] text-muted-foreground">Pick at least one</span>}
           </div>
         )}
         {refused && (
@@ -124,7 +124,7 @@ export function TypesCard({ proposal }: { proposal: TypesCardView }) {
         )}
         {typeof state === "object" && (
           <span className="text-xs text-muted-foreground">
-            {state.kept ? "You kept your current types." : `You chose ${typeNames(state.types).join(", ")}.`}
+            {state.kept ? "Kept current types" : `Using ${typeNames(state.types).join(", ")}`}
           </span>
         )}
       </div>

@@ -118,19 +118,19 @@ export function AnswerPanelView({
   const written = isWritten(question);
   const asking = written && tab === "ask";
   const held = noHelp && answerWords(question.kind).some((word) => word !== "unknown");
-  const note = locked ?? needs ?? (held ? "Answer the question types card first" : null);
+  const note = locked ?? needs ?? (held ? "Choose question types first" : null);
   return (
     <div
       ref={rootRef}
       role="group"
-      aria-label={`${QUESTION_KIND[question.kind]} question to answer`}
+      aria-label={`${QUESTION_KIND[question.kind]} question`}
       data-tutor-panel={question.id}
       className="flex min-w-0 flex-col rounded-t-[inherit] px-3.5 py-2.5"
     >
       <div className="flex min-w-0 items-center gap-2">
         <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">{QUESTION_KIND[question.kind]}</span>
         {!open && (
-          <span className="min-w-0 truncate text-[11px] text-muted-foreground">{locked ?? "A question is waiting"}</span>
+          <span className="min-w-0 truncate text-[11px] text-muted-foreground">{locked ?? "Question waiting"}</span>
         )}
         {written && open && !locked && (
           <PillTabs tabs={TABS} value={tab ?? "answer"} onChange={(next) => onTab?.(next)} className="ml-1" />

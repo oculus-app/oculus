@@ -189,7 +189,7 @@ describe("question cards in a thread", () => {
     expect(row(2).textContent).not.toContain("It is three");
     const card = row(4).querySelector('[role="group"]')!;
     expect(card.textContent).toContain("Incorrect");
-    expect(marks(card)).toEqual(["Your pick, not correct", "Correct answer"]);
+    expect(marks(card)).toEqual(["Incorrect pick", "Correct"]);
     expect(card.querySelector('[role="meter"]')?.getAttribute("aria-valuenow")).toBe("70");
     expect(card.textContent).not.toContain("both bounds reach it");
     expect(card.textContent).not.toContain("The bounds differ.");
@@ -254,7 +254,7 @@ describe("question cards in a thread", () => {
     );
     const [open, attempt] = cards();
     expect(marks(open)).toEqual([]);
-    expect(marks(attempt)).toEqual(["Your pick, not correct"]);
+    expect(marks(attempt)).toEqual(["Incorrect pick"]);
     expect(button(attempt, "Why, locked")).toBeDefined();
   });
 
@@ -303,7 +303,7 @@ describe("question cards in a thread", () => {
     await act(async () => {
       root.render(<LiveTimeline />);
     });
-    expect(host.textContent).toContain("Writing a question…");
+    expect(host.textContent).toContain("Writing question…");
     expect(host.textContent).not.toContain("Nothing follows");
     expect(cards()).toHaveLength(0);
 
@@ -350,7 +350,7 @@ describe("a reply streaming a fence", () => {
 
   test("a lesson map shows its placeholder until it closes", async () => {
     await stream("The route.\n\n~~~tutor-map\n---\nn1 [todo] Limits");
-    expect(host.textContent).toContain("Drawing the lesson map…");
+    expect(host.textContent).toContain("Drawing lesson map…");
     expect(host.textContent).not.toContain("n1 [todo]");
   });
 });

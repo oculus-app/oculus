@@ -24,13 +24,13 @@ export function WrittenAnswer({ body }: { body: string }) {
               ),
             )
           ) : (
-            <span className="text-[13px] text-muted-foreground">Left blank</span>
+            <span className="text-[13px] text-muted-foreground">Blank</span>
           )}
         </div>
       ))}
       {paths.length > 0 && (
         <span className="text-[11px] text-muted-foreground">
-          {paths.length === 1 ? "With a picture" : `With ${paths.length} pictures`}
+          {paths.length === 1 ? "1 picture" : `${paths.length} pictures`}
         </span>
       )}
     </div>

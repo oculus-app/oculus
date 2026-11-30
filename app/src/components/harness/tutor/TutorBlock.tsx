@@ -11,10 +11,10 @@ import { WithdrawnCard } from "./WithdrawnCard";
 /** What a block shows while the reply is still writing it, by name; a name
  *  not here shows nothing. */
 const WRITING: Record<string, string> = {
-  question: "Writing a question…",
-  result: "Marking your answer…",
-  types: "Suggesting question types…",
-  map: "Drawing the lesson map…",
+  question: "Writing question…",
+  result: "Checking answer…",
+  types: "Suggesting types…",
+  map: "Drawing lesson map…",
 };
 
 /**

@@ -37,8 +37,8 @@ const OPTION: Record<OptionMark, string> = {
 };
 
 const LOCKED: Record<"probe" | "practice", string> = {
-  probe: "Why unlocks after the probe. You'll see every explanation once your lesson plan is ready.",
-  practice: "Why unlocks later. Solve this problem or open the solution to see it.",
+  probe: "Unlocks when your lesson plan is ready.",
+  practice: "Solve or show the solution to unlock.",
 };
 
 const FOOT =

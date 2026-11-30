@@ -193,17 +193,17 @@ export function answerLock(i: {
   queued: boolean;
   sending: boolean;
 }): string | null {
-  if (i.held === "approval") return "Answer the request below first";
-  if (i.held === "question") return "Answer the agent's question below first";
-  if (i.running) return "Waiting for the tutor";
-  if (i.queued) return "Send or remove the waiting messages first";
+  if (i.held === "approval") return "Respond to request below";
+  if (i.held === "question") return "Answer question below";
+  if (i.running) return "Waiting for reply…";
+  if (i.queued) return "Clear waiting messages first";
   return i.sending ? "Sending…" : null;
 }
 
 /** What an answer still needs before it can be sent, or null. A picked option
  *  is an answer by itself; a written one needs its words. */
 export function answerNeeds(i: { written: boolean; words: boolean }): string | null {
-  return i.written && !i.words ? "Write your answer in the box" : null;
+  return i.written && !i.words ? "Type your answer" : null;
 }
 
 /** Whether the panel takes this question. A question asked while the chat was

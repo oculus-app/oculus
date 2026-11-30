@@ -98,17 +98,17 @@ describe("the panel's rules", () => {
 
   test("only a written answer needs words", () => {
     expect(answerNeeds({ written: false, words: false })).toBeNull();
-    expect(answerNeeds({ written: true, words: false })).toBe("Write your answer in the box");
+    expect(answerNeeds({ written: true, words: false })).toBe("Type your answer");
     expect(answerNeeds({ written: true, words: true })).toBeNull();
   });
 
   test("a request, a run, a waiting message and a send each lock it", () => {
     const free = { held: null, running: false, queued: false, sending: false } as const;
     expect(answerLock(free)).toBeNull();
-    expect(answerLock({ ...free, held: "approval", running: true })).toBe("Answer the request below first");
-    expect(answerLock({ ...free, held: "question" })).toBe("Answer the agent's question below first");
-    expect(answerLock({ ...free, running: true, queued: true })).toBe("Waiting for the tutor");
-    expect(answerLock({ ...free, queued: true })).toBe("Send or remove the waiting messages first");
+    expect(answerLock({ ...free, held: "approval", running: true })).toBe("Respond to request below");
+    expect(answerLock({ ...free, held: "question" })).toBe("Answer question below");
+    expect(answerLock({ ...free, running: true, queued: true })).toBe("Waiting for reply…");
+    expect(answerLock({ ...free, queued: true })).toBe("Clear waiting messages first");
     expect(answerLock({ ...free, sending: true })).toBe("Sending…");
   });
 

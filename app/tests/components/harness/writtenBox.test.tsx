@@ -225,7 +225,7 @@ describe("the box under a written question", () => {
     expect(mentionBox()).toBeNull();
     expect(fields()[0].getAttribute("placeholder")).toBe("What comes to your mind?");
     expect(button("Send answer")!.hasAttribute("disabled")).toBe(true);
-    expect(box().textContent).toContain("Write your answer in the box");
+    expect(box().textContent).toContain("Type your answer");
     await press(fields()[0], "Enter");
     expect(sent).toEqual([]);
   });

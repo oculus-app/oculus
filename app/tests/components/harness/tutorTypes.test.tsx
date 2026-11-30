@@ -189,7 +189,7 @@ describe("the types card", () => {
     await click(boxes()[0]);
     await click(boxes()[2]);
     expect(button("Use these")!.hasAttribute("disabled")).toBe(true);
-    expect(card().textContent).toContain("Tick at least one");
+    expect(card().textContent).toContain("Pick at least one");
   });
 
   test("a failed save sends nothing and says why", async () => {
@@ -216,7 +216,7 @@ describe("the types card", () => {
     await show({ items: [offer, item(3, "user", "Use these question types: Code")] });
     expect(button("Use these")).toBeUndefined();
     expect(ticked()).toEqual([false, false, false, false, true]);
-    expect(card().textContent).toContain("You chose Code.");
+    expect(card().textContent).toContain("Using Code");
     expect(boxes().every((b) => b.hasAttribute("disabled"))).toBe(true);
   });
 
