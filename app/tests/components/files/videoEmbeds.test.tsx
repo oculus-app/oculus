@@ -88,14 +88,14 @@ describe("video tags in library markdown", () => {
 describe("task lists", () => {
   test("keep their indent, drop their bullets and keep a disabled box", () => {
     const html = rendered("- [ ] read the brief\n- [x] submit");
-    expect(html).toMatch(/<ul class="[^"]*list-none[^"]*pl-6[^"]*contains-task-list/);
+    expect(html).toMatch(/<ul class="[^"]*list-none[^"]*ps-6[^"]*contains-task-list/);
     expect(html).not.toContain("list-disc");
     expect(html).toContain("<li class=\"leading-relaxed task-list-item\"");
-    expect(html).toMatch(/<input class="[^"]*-ml-5[^"]*" type="checkbox" disabled=""/);
+    expect(html).toMatch(/<input class="[^"]*-ms-5[^"]*" type="checkbox" disabled=""/);
   });
 
   test("a plain list is untouched", () => {
-    expect(rendered("- a\n- b")).toContain('<ul class="list-disc pl-5');
+    expect(rendered("- a\n- b")).toContain('<ul class="list-disc ps-5');
   });
 });
 

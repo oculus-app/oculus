@@ -702,3 +702,22 @@ fn the_agent_docs_spell_the_layout_they_describe() {
         }
     }
 }
+
+/// The chat offers a language at the third translation request, and a tutor
+/// session's plain-text rule leaves that one question to the question tool.
+#[test]
+fn the_brief_offers_a_language_at_the_third_translation_request() {
+    let harness = include_str!("../../templates/HARNESS.template.md");
+    let flat = harness.split_whitespace().collect::<Vec<_>>().join(" ");
+    for rule in [
+        "## Translation requests",
+        "At the third, unless they have already said which language to use from now on",
+        "**<Language> from now on:**",
+        "**Key terms only:**",
+        "**Keep English:**",
+        "Do not ask again in this chat.",
+        "the question under Translation requests still uses the tool",
+    ] {
+        assert!(flat.contains(rule), "{rule}");
+    }
+}

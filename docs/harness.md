@@ -4044,6 +4044,8 @@ the agent:
   it. It may clarify the wording, define a term, explain a related idea or nudge,
   leaving the reasoning the question tests to the student.
 - It names a question by what it asks, never by its id.
+- It [offers a language](#a-third-translation-request-offers-a-language) at the
+  window's third translation request.
 - It uses no tools. Codex and `agy` cannot drop theirs in a one-off turn, so
   there too this is an instruction, and opencode's hidden agent
   (`oculus-side-window`) denies all.
@@ -4075,6 +4077,28 @@ reads "Withdrew a faulty question", since a line of text cannot map the id back
 to its question. Removing the waiting message, or a rewind that
 takes it, brings the card back. Asking the replacement is the skill's
 (`oculus-tutor`, "Side windows").
+
+## A third translation request offers a language
+
+At a chat's third request for a translation or another language, the agent asks
+through its [question tool](#requests) which to use from then on: that language,
+English with key terms translated, or English only. It asks once, before it
+writes that reply; a provider with no question tool (opencode) offers the three
+in the reply. Chat, Learn, Practice and the lecture dock share the rule, and
+requests made in side windows count toward it.
+
+It is only an instruction (`HARNESS.template.md`, "Translation requests"): the
+agent does the counting and keeps the choice in its conversation, and the app
+saves neither. A side window sees only its own messages, so its brief
+(`tutor/side/prompt.rs`) has it count, ask in text and follow the answer in that
+window alone.
+
+**Any script.** A reply's paragraphs, headings, lists, quotes and tables take
+their direction from their first letter (`app/src/lib/markdown/direction.ts`),
+passing over code and maths, which stay left to right. So Arabic or Hebrew reads
+right to left, and a block that opens with an English word reads left to right.
+Markdown leaves `**` unread where a bracket or quotation mark inside it touches
+Chinese, Japanese or Korean text, so the rule has the agent bold the words alone.
 
 ## A chat can name its sources
 
