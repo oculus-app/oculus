@@ -79,3 +79,30 @@ test("a second send while a new chat is still starting waits for it, not a secon
   // Had it started its own chat it would have prepared its options at once.
   expect(prepared).toBe(0);
 });
+
+test("a send in another new chat while the first is still starting starts its own chat", async () => {
+  let draft = "a";
+  let out: Actions | null = null;
+  function Probe() {
+    out = useThreadActions({
+      threadId: () => null,
+      draftKey: () => draft,
+      selection: { provider: "codex", model: "gpt", effort: "high" },
+      onRestore: () => {},
+      onCreated: () => {},
+    });
+    return null;
+  }
+  renderToStaticMarkup(<Probe />);
+  const actions = out! as Actions;
+  void actions.send("hello", () => new Promise(() => {}));
+  // The tab moved to a new chat (or the dock to another lecture) and sent there.
+  draft = "b";
+  let prepared = 0;
+  void actions.send("in chat b", () => {
+    prepared++;
+    return new Promise(() => {});
+  });
+  await new Promise((done) => setTimeout(done, 20));
+  expect(prepared).toBe(1);
+});

@@ -67,6 +67,8 @@ export const LectureChatPanel = memo(function LectureChatPanel({
 
   const threadIdRef = useRef(threadId);
   threadIdRef.current = threadId;
+  const lectureRef = useRef(lectureId);
+  lectureRef.current = lectureId;
 
   const items = useHarnessStore((s) => itemsFor(threadId, s.items));
   const running = useHarnessStore((s) => (threadId != null && s.live[threadId]?.running) || false);
@@ -149,6 +151,7 @@ export const LectureChatPanel = memo(function LectureChatPanel({
 
   const { send: sendTurn, onStop, onResume, onForceStop, onProvider, onModel, onReasoning, questions, pending } = useThreadActions({
     threadId: () => threadIdRef.current,
+    draftKey: () => lectureRef.current,
     selection,
     onRestore: (text) => setRestore((r) => ({ text, n: (r?.n ?? 0) + 1 })),
     onCreated: (id) => {
