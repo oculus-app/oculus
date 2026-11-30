@@ -2,9 +2,11 @@
 //! Neither what the consumer held of the old run nor its start step, which
 //! may still be going, reaches the run that has the id next.
 
+use crate::harness::app::proposal_context::{self, Audience};
 use crate::harness::app::send::Sent;
 use crate::harness::app::BusMsg;
 use crate::harness::core::{Command, Kind};
+use crate::harness::handoff::store as handoff;
 use crate::harness::manager::policy::Mode;
 use crate::harness::store::{self, RunStart};
 use crate::harness::{HarnessEvent, Provider, SendOptions};
@@ -269,4 +271,101 @@ fn a_start_step_cannot_claim_the_run_that_took_its_runs_id() {
         ),
         0
     );
+}
+
+/// The old start step's handoff read, once a run in another chat has its
+/// run's id and a handoff of its own: none of that chat's history.
+#[test]
+fn a_start_step_does_not_read_the_handoff_of_the_run_that_took_its_runs_id() {
+    let mut bench = Bench::new("reuse-handoff");
+    let old = start(&mut bench, "first", "first");
+    let new = delete_and_send_elsewhere(&mut bench, old);
+    let pending = sqlx::query(
+        "INSERT INTO harness_handoffs
+           (thread_id, run_id, to_binding_id, kind, covered_from, covered_to, items, omitted,
+            bytes, status)
+         VALUES (?1, ?2, ?3, 'full', 1, 1, '[]', 0, 0, 'pending')",
+    )
+    .bind(bench.thread)
+    .bind(new.run_id)
+    .bind(new.binding_id)
+    .execute(&bench.pool);
+    bench.runtime.block_on(pending).unwrap();
+    let outgoing = |run: RunStart| {
+        let read = handoff::outgoing(&bench.pool, &run);
+        bench.runtime.block_on(read).unwrap()
+    };
+    assert_eq!(outgoing(old), None);
+    assert!(outgoing(new).is_some(), "the new run keeps its own");
+}
+
+/// The old start step's Antigravity restart cannot rebind the run that has
+/// its run's id now.
+#[test]
+fn a_start_step_cannot_restart_the_run_that_took_its_runs_id() {
+    let mut bench = Bench::new("reuse-restart");
+    let old = start(&mut bench, "first", "first");
+    let new = delete_and_send_elsewhere(&mut bench, old);
+    let claimed = store::claim_start(&bench.pool, &new);
+    assert!(bench.runtime.block_on(claimed).unwrap());
+    let restart = handoff::restart(&bench.pool, &old, "first");
+    assert!(!bench.runtime.block_on(restart).unwrap());
+    let binding = bench.count(&format!(
+        "SELECT binding_id FROM harness_runs WHERE id = {}",
+        new.run_id
+    ));
+    assert_eq!(binding, new.binding_id);
+}
+
+/// A turn can settle and be rewound before its start step marks the cards
+/// it listed, and the edit's run takes its id: the card stays untold.
+#[test]
+fn a_rewound_runs_start_step_does_not_mark_a_card_told_by_the_edits_run() {
+    let mut bench = Bench::new("reuse-cards");
+    start(&mut bench, "first", "first");
+    let over = bench.app(ended("completed"));
+    bench.play(vec![over]);
+    let state = r#"{"title":"Week 3","task":"Summarise week 3","job":{"phase":"complete","result":"DFAs"}}"#;
+    let card = sqlx::query(
+        "INSERT INTO chat_proposals
+           (item_id, block, thread_id, kind, status, state, initial_state)
+         SELECT MAX(id), 0, ?1, 'Subagent', 'created', ?2, ?2 FROM harness_items",
+    )
+    .bind(bench.thread)
+    .bind(state)
+    .execute(&bench.pool);
+    bench.runtime.block_on(card).unwrap();
+
+    let old = start(&mut bench, "second", "second");
+    let listed = cards(&bench);
+    let over = bench.app(ended("completed"));
+    let edit = Kind::EditResend {
+        item_id: old.item_id,
+        text: "again".into(),
+        options: SendOptions::default(),
+        provider: None,
+    };
+    let (edited, sent) = bench.command("edit", edit);
+    bench.play(vec![over, edited]);
+    let new = bench.got(sent).unwrap().run.expect("the edit's run");
+    assert_eq!(new.run_id, old.run_id, "the id is taken again");
+
+    let told = |bench: &Bench| {
+        let read = sqlx::query_scalar("SELECT told_run_id FROM chat_proposals");
+        let told: Option<i64> = bench.runtime.block_on(read.fetch_one(&bench.pool)).unwrap();
+        told
+    };
+    let mark = proposal_context::accepted(&bench.pool, listed, &old);
+    bench.runtime.block_on(mark).unwrap();
+    assert_eq!(told(&bench), None);
+    let mark = proposal_context::accepted(&bench.pool, cards(&bench), &new);
+    bench.runtime.block_on(mark).unwrap();
+    assert_eq!(told(&bench), Some(new.run_id));
+}
+
+/// The cards the bench chat's next prompt lists, for a session that has
+/// heard nothing.
+fn cards(bench: &Bench) -> proposal_context::Cards {
+    let read = proposal_context::read(&bench.pool, bench.thread, None, Audience::NEW);
+    bench.runtime.block_on(read).unwrap()
 }

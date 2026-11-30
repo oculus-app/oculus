@@ -155,7 +155,7 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
     }
     let mut recovered = false;
     loop {
-        let outgoing = match handoff::store::outgoing(&pool, run.run_id).await? {
+        let outgoing = match handoff::store::outgoing(&pool, &run).await? {
             Some(block) => handoff::history::with_block(&block, &text),
             None => text.clone(),
         };
@@ -208,7 +208,7 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
     if let Err(e) = store::mark_sent(&pool, &run).await {
         elog!("[oculus] harness run {}: {e}", run.run_id);
     }
-    proposal_context::accepted(&pool, cards, run.run_id).await?;
+    proposal_context::accepted(&pool, cards, &run).await?;
     Ok(true)
 }
 

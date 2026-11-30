@@ -5,6 +5,8 @@
 use serde_json::{json, Value};
 use sqlx::{Row, SqlitePool};
 
+use crate::harness::store::RunStart;
+
 /// The most the cards section's list may take, in bytes of JSON: room for
 /// one Subagent report at its 12,000-character cap and a few small cards,
 /// beside a handoff's 16,000. Cards that do not fit come with a later send.
@@ -170,15 +172,28 @@ async fn card(
 }
 
 /// The provider accepted the send that listed `cards`: each is told its
-/// status by `run_id`, unless an edit or Undo changed it meanwhile.
+/// status by `run`, unless an edit or Undo changed it meanwhile, or the run
+/// is gone: its id may name a later run, which told nobody.
 pub(in crate::harness) async fn accepted(
     pool: &SqlitePool,
     cards: Cards,
-    run_id: i64,
+    run: &RunStart,
 ) -> Result<(), String> {
     for (item, block, status, state) in cards.versions {
-        sqlx::query("UPDATE chat_proposals SET told = ?3, told_run_id = ?5 WHERE item_id = ?1 AND block = ?2 AND status = ?3 AND state = ?4")
-            .bind(item).bind(block).bind(status).bind(state).bind(run_id).execute(pool).await.map_err(|e| e.to_string())?;
+        sqlx::query(
+            "UPDATE chat_proposals SET told = ?3, told_run_id = ?5
+              WHERE item_id = ?1 AND block = ?2 AND status = ?3 AND state = ?4
+                AND EXISTS (SELECT 1 FROM harness_runs WHERE id = ?5 AND initiating_item_id = ?6)",
+        )
+        .bind(item)
+        .bind(block)
+        .bind(status)
+        .bind(state)
+        .bind(run.run_id)
+        .bind(run.item_id)
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
