@@ -33,14 +33,14 @@ pub(super) fn start(bench: &mut Bench, id: &str, text: &str) -> RunStart {
 }
 
 /// The start step of `run` took it and its provider accepted it as `turn`.
-pub(super) fn accept(bench: &mut Bench, run: RunStart, turn: &str) {
+pub(in crate::harness::testkit) fn accept(bench: &mut Bench, run: RunStart, turn: &str) {
     let claimed = store::claim_start(&bench.pool, &run);
     assert!(bench.runtime.block_on(claimed).unwrap());
     bench.play(vec![
         BusMsg::Sent {
             thread_id: bench.thread,
             provider: Provider::Claude,
-            run_id: run.run_id,
+            run,
             outcome: Sent::Accepted,
         },
         BusMsg::Bound {
@@ -52,7 +52,12 @@ pub(super) fn accept(bench: &mut Bench, run: RunStart, turn: &str) {
 }
 
 /// A send under `mode`, decided and committed.
-pub(super) fn say(bench: &mut Bench, id: &str, text: &str, mode: Mode) -> Result {
+pub(in crate::harness::testkit) fn say(
+    bench: &mut Bench,
+    id: &str,
+    text: &str,
+    mode: Mode,
+) -> Result {
     let kind = Kind::Send {
         provider: Provider::Claude,
         text: text.into(),

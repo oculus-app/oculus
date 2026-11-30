@@ -286,14 +286,29 @@ pub async fn last_selection(
 pub async fn claim_start(pool: &SqlitePool, run: &RunStart) -> Result<bool, String> {
     let claimed = sqlx::query(
         "UPDATE harness_runs SET execution_status = 'running'
-          WHERE id = ?1 AND execution_status = 'starting' AND stop_requested_at IS NULL",
+          WHERE id = ?1 AND initiating_item_id = ?2 AND execution_status = 'starting'
+            AND stop_requested_at IS NULL",
     )
     .bind(run.run_id)
+    .bind(run.item_id)
     .execute(pool)
     .await
     .map_err(|e| e.to_string())?
     .rows_affected();
     Ok(claimed == 1)
+}
+
+/// Whether `run`'s id still names that run. SQLite gives a deleted run's id
+/// to the next one written; its question's item id is never reused.
+pub async fn is_current(pool: &SqlitePool, run: &RunStart) -> Result<bool, String> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM harness_runs WHERE id = ?1 AND initiating_item_id = ?2)",
+    )
+    .bind(run.run_id)
+    .bind(run.item_id)
+    .fetch_one(pool)
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// The provider accepted the send: the run's clock starts. Conditional,
@@ -303,17 +318,20 @@ pub async fn mark_sent(pool: &SqlitePool, run: &RunStart) -> Result<(), String> 
     for (sql, id) in [
         (
             "UPDATE harness_runs SET started_at = datetime('now')
-              WHERE id = ?1 AND execution_status = 'running' AND started_at IS NULL",
+              WHERE id = ?1 AND initiating_item_id = ?2 AND execution_status = 'running'
+                AND started_at IS NULL",
             run.run_id,
         ),
         (
             "UPDATE harness_attempts SET status = 'running', started_at = datetime('now')
-              WHERE id = ?1 AND status IN ('preparing', 'starting')",
+              WHERE id = ?1 AND status IN ('preparing', 'starting')
+                AND run_id IN (SELECT id FROM harness_runs WHERE initiating_item_id = ?2)",
             run.attempt_id,
         ),
     ] {
         sqlx::query(sql)
             .bind(id)
+            .bind(run.item_id)
             .execute(pool)
             .await
             .map_err(|e| e.to_string())?;

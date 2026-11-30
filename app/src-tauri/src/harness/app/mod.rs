@@ -108,7 +108,7 @@ pub(in crate::harness) enum BusMsg {
     Sent {
         thread_id: i64,
         provider: Provider,
-        run_id: i64,
+        run: crate::harness::store::RunStart,
         outcome: send::Sent,
     },
     /// What a steer's write came to (`Effect::Steer`).

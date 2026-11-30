@@ -32,6 +32,7 @@ mod recovery;
 mod reload;
 pub(in crate::harness) mod replay;
 mod requests;
+mod reuse;
 mod rig;
 mod runs;
 mod scenario;
