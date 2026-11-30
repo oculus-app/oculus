@@ -146,7 +146,8 @@ export type Drawn =
   | { draw: "card"; card: CardView }
   | { draw: "withdrawn"; question: TutorQuestion }
   | { draw: "map"; map: LessonMapData; source: string }
-  | { draw: "summary"; summary: TutorSession }
+  /** `from` and `to` are the row ids its session ran between, `to` excluded. */
+  | { draw: "summary"; summary: TutorSession; from: number; to: number }
   | { draw: "types"; proposal: TypesCardView }
   | { draw: "none" }
   | { draw: "source" };
@@ -455,7 +456,7 @@ const sameQuestion = (a: QuestionBlock, b: QuestionBlock) =>
   a.parts.join() === b.parts.join();
 
 /** The attempts a restart steer replaced: their replies are partial work. */
-function supersededAttempts(items: HarnessItem[], runs: Record<number, HarnessRun>): Set<number> {
+export function supersededAttempts(items: HarnessItem[], runs: Record<number, HarnessRun>): Set<number> {
   const out = new Set<number>();
   for (const item of items) {
     if (item.kind !== "steer" || item.attempt_id == null || item.run_id == null) continue;
@@ -679,7 +680,8 @@ export function foldTutor(items: HarnessItem[], runs: Record<number, HarnessRun>
     rows.add(row);
   }
   for (const { key, start, end, session } of follow.ended()) {
-    blocks.set(key, { draw: "summary", summary: { ...session, counts: countResults(all, start, end) } });
+    const summary = { ...session, counts: countResults(all, start, end) };
+    blocks.set(key, { draw: "summary", summary, from: items[start].id, to: items[end]?.id ?? Infinity });
     rows.add(sessionRows.get(key)!);
   }
   const last = newest as Asked | null;

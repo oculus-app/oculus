@@ -5,7 +5,10 @@ import type { SessionTabs } from "@/components/harness/threadInfo/ThreadInfoCard
 import { useThreadInfo } from "@/components/harness/threadInfo/useThreadInfo";
 import type { Subject } from "@/lib/db";
 import {
+  lessonNotes,
   pauseOffer,
+  PRACTICE_HERE,
+  practiceChatStart,
   problemMessage,
   sessionMode,
   sessionPlace,
@@ -15,6 +18,7 @@ import {
   type SendOptions,
 } from "@/lib/harness";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
+import { useSourcesStore } from "@/stores/chat/sourcesStore";
 import type { TutorActions } from "./context";
 import { LessonMapViewer } from "./LessonMap";
 import { PanelSources } from "./PanelSources";
@@ -38,6 +42,7 @@ export function useSessionPanel({
   scroller,
   send,
   focusBox,
+  startChat,
 }: {
   /** The open thread; undefined or null on a new chat. */
   thread: HarnessThread | null | undefined;
@@ -49,6 +54,8 @@ export function useSessionPanel({
   /** The page's send; resolves to why it was refused. */
   send: (text: string, extra?: SendOptions) => unknown;
   focusBox: () => void;
+  /** Make a chat with its first message and open it; resolves to why not. */
+  startChat: (text: string, options: SendOptions) => Promise<string | null>;
 }) {
   const id = thread?.id ?? null;
   // Rows borrowed from the outgoing thread tell no session of this one.
@@ -66,14 +73,22 @@ export function useSessionPanel({
   const locked = running || queued || out;
   const proposing = useTypesWaiting(id, fold);
   const [mapOf, setMapOf] = useState<number | null>(null);
+  /** The new practice chat asked for from this one. */
+  const [newChat, setNewChat] = useState<{ from: number | null; busy: boolean; refused: string | null }>({
+    from: null,
+    busy: false,
+    refused: null,
+  });
+  const made = newChat.from === id ? newChat : null;
 
   const { clear } = tutorMode;
   useEffect(() => clear(), [id, clear]);
 
   // The buttons' value changes only with what they show, so a streaming reply
   // doesn't redraw every card.
-  const latest = useRef({ send, focusBox, deliver, locked, pick: tutorMode.pick, close: info.setPopoverOpen });
-  latest.current = { send, focusBox, deliver, locked, pick: tutorMode.pick, close: info.setPopoverOpen };
+  const now = { send, focusBox, deliver, locked, pick: tutorMode.pick, close: info.setPopoverOpen, thread, items: own, fold, startChat };
+  const latest = useRef(now);
+  latest.current = now;
   const say = useMemo(
     () => (text: string, extra?: SendOptions) => {
       const now = latest.current;
@@ -83,19 +98,37 @@ export function useSessionPanel({
   );
   const live = session != null;
   const paused = !!pauseOffer(tutorMode.mode, thread?.tutor_paused, fold.session).paused;
-  const { refused } = tutorMode;
+  const refused = tutorMode.refused ?? made?.refused ?? null;
+  const starting = !!made?.busy;
+  const practiceNew = useMemo(
+    () => async () => {
+      const { thread, items, fold, startChat } = latest.current;
+      const lesson = thread && lessonNotes(fold, items, thread.title?.trim() || "Lesson");
+      if (!thread || !lesson) return;
+      setNewChat({ from: thread.id, busy: true, refused: null });
+      const sources = useSourcesStore.getState();
+      if (!sources.byThread[thread.id]) await sources.load(thread.id);
+      const { text, options } = practiceChatStart(thread, useSourcesStore.getState().byThread[thread.id], lesson);
+      const why = await startChat(text, options);
+      setNewChat({ from: thread.id, busy: false, refused: why });
+    },
+    [],
+  );
   const actions = useMemo(
     (): TutorActions => ({
       live,
       chat,
       locked,
       paused,
+      starting,
       refused,
       start: () => say("Start lesson"),
       change: () => latest.current.focusBox(),
       backToChat: () => latest.current.pick("chat", () => latest.current.close(false)),
+      practiceHere: () => latest.current.pick("practice", () => say(PRACTICE_HERE, { liftPause: true })),
+      practiceNew: () => void practiceNew(),
     }),
-    [live, chat, locked, paused, refused, say],
+    [live, chat, locked, paused, starting, refused, say, practiceNew],
   );
 
   // The thread's cards, for the side windows over the pane.

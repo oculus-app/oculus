@@ -30,6 +30,7 @@ export * from "./codeDraft";
 export * from "./tutorSession";
 export * from "./lessonLayout";
 export * from "./tutorPanel";
+export * from "./tutorHandoff";
 export * from "./tutorPause";
 export * from "./tutorSide";
 export * from "./sources";

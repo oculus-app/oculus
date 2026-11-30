@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { countRows, stepGroups, type TutorSession } from "@/lib/harness";
 import { cn } from "@/lib/utils";
 import { useTutorActions } from "./context";
+import { PracticeMenu } from "./PracticeMenu";
 import { StepIcon } from "./stepIcons";
 
 /** How many weak spots show before "Show N more". */
@@ -79,9 +80,11 @@ export function SummaryBody({ session, className }: { session: TutorSession; cla
 }
 
 /** The card an ended session leaves in its reply. The latest session's one
- *  takes the chat back to Chat, on a surface that can (`TutorActions`). */
+ *  takes the chat back to Chat, and a lesson's offers practice on it, on a
+ *  surface that can (`TutorActions`). */
 export function SummaryCard({ session, latest }: { session: TutorSession; latest: boolean }) {
   const actions = useTutorActions();
+  const lesson = session.mode !== "practice";
   return (
     <div data-tutor-summary className="my-3 overflow-hidden rounded-xl border border-border bg-card">
       <div role="heading" aria-level={3} className="border-b border-border-subtle px-3.5 py-2 font-display text-[13px] font-semibold">
@@ -91,10 +94,11 @@ export function SummaryCard({ session, latest }: { session: TutorSession; latest
       <SummaryBody session={session} className="p-1 [&_:is(h3,p,ul,dl)]:my-0! [&_h3]:text-[11px]!" />
       {latest && actions && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle px-3 py-2">
+          {lesson && <PracticeMenu actions={actions} />}
           {actions.chat ? (
             <span className="text-xs text-muted-foreground">Back in Chat.</span>
           ) : (
-            <Button size="xs" onClick={actions.backToChat}>
+            <Button size="xs" variant={lesson ? "outline" : "default"} onClick={actions.backToChat}>
               Back to Chat
             </Button>
           )}

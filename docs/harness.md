@@ -61,7 +61,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Tutor question cards: the blocks a reply carries, the fold that reads them over a thread's rows, and the card | `app/src/lib/harness/tutorCards.ts`, `app/src/lib/harness/tutorBlocks.ts`, `app/src/components/harness/tutor/`, `app/src/lib/markdown/fences.ts`, `app/src-tauri/templates/skills/oculus-tutor/` |
 | The tutor's session: its blocks, the session the fold keeps, and the lesson map a reply draws | `app/src/lib/harness/tutorSession.ts`, `app/src/lib/harness/lessonLayout.ts`, `app/src/components/harness/tutor/LessonMap.tsx` |
 | The tutor's answer panel: the answer message, the panel's rules, its flow and the unsent pick | `app/src/lib/harness/tutorAnswers.ts`, `app/src/components/harness/tutor/AnswerPanel.tsx`, `app/src/components/harness/tutor/useThreadTutor.ts`, `app/src/components/harness/composer/useTutorAnswer.ts`, `app/src/stores/chat/draftStore.ts` |
-| The session panel: the session chip, the session card and its sources, the summary card and the buttons | `app/src/lib/harness/tutorPanel.ts`, `app/src/components/harness/tutor/useSessionPanel.tsx`, `app/src/components/harness/tutor/SessionPanel.tsx`, `app/src/components/harness/tutor/SummaryCard.tsx`, `app/src/components/harness/tutor/SessionHeader.tsx`, `app/src/components/harness/tutor/PanelSources.tsx`, `app/src/components/harness/composer/useSendGuard.ts`, `app/src/components/harness/threadInfo/` |
+| The session panel: the session chip, the session card and its sources, the summary card and the buttons | `app/src/lib/harness/tutorPanel.ts`, `app/src/components/harness/tutor/useSessionPanel.tsx`, `app/src/components/harness/tutor/SessionPanel.tsx`, `app/src/components/harness/tutor/SummaryCard.tsx`, `app/src/components/harness/tutor/SessionHeader.tsx`, `app/src/components/harness/tutor/PanelSources.tsx`, `app/src/components/harness/tutor/PracticeMenu.tsx`, `app/src/lib/harness/tutorHandoff.ts`, `app/src/components/harness/composer/useSendGuard.ts`, `app/src/components/harness/threadInfo/` |
 | Pause to ask: the saved pause, its command and prompt line, the bar above the box and the empty send | `app/src-tauri/src/harness/tutor/pause.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/src/harness/app/send.rs`, `app/src/lib/harness/tutorPause.ts`, `app/src/components/harness/composer/useTutorPause.ts`, `app/src/components/harness/tutor/PauseBar.tsx` |
 | A finished question's side window: its saved chat, turn and prompts, the section the main chat is told, withdrawing a faulty question, and the window | `app/src-tauri/src/harness/tutor/side/`, `app/src-tauri/src/harness/app/side.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src/lib/harness/tutorSide.ts`, `app/src/lib/db/tutorSide.ts`, `app/src/stores/chat/sideStore.ts`, `app/src/components/harness/tutor/side/`, `app/src/components/harness/tutor/WithdrawnCard.tsx`, `app/src/components/harness/tutor/useWithdrawText.ts` |
 | Study sources: the saved setting and list, the prompt section, and the composer's control and picker | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
@@ -3921,8 +3921,9 @@ ones (`useChatSources`), or the whole subject where none is named or usable.
 **The summary card** (`SummaryCard`) draws at the first reply that ends a
 session, once, with the same body as the `ended` tab: that session's steps,
 weak spots and counts, kept when a later session begins. Only the latest
-session's card has **Back to Chat**, which reads "Back in Chat." once the chat
-is in Chat.
+session's card has buttons: **Back to Chat**, which reads "Back in Chat." once
+the chat is in Chat, and on a lesson's card **Practice this**
+([below](#practising-an-ended-lesson)).
 
 | Button | Does |
 | --- | --- |
@@ -3932,12 +3933,36 @@ is in Chat.
 | Hint, Show solution | Sends `Answer to qN: hint` or `: show the solution` for an open card, else "hint" or "show the solution" |
 | View map | Opens the latest map large, the current step marked |
 | Back to Chat | Sets the chat to Chat. Sends nothing |
+| Practice this | Opens **In this chat** and **In a new chat** |
 
 The plan's buttons sit under the newest map drawn while the stage is `plan`. A
 button that sends is inert during a run, while a message waits in the queue,
 and between its press and the message's row (`useSendGuard`, shared with the
 answer panel). Hint and Show solution are also off while a
 [types card](#a-chat-chooses-its-question-types) waits.
+
+## Practising an ended lesson
+
+**Practice this** (`PracticeMenu`) is on the summary card of the chat's latest
+session when that was a lesson. It is off during a run, while a message waits in
+the queue and while a new chat is being made.
+
+- **In this chat** sets the chat to Practice, then sends "Give me practice on
+  what this lesson covered." The lesson stays above. The Practice session's
+  first block starts a session of its own, so the panel moves to it.
+- **In a new chat** leaves this chat as it is, and makes and opens one in
+  Practice under the composer's model, with the lesson chat's subject, question
+  types, permission mode and study sources (`practiceChatStart`). A refusal
+  shows on the card.
+- **The new chat's first message** asks for practice and carries the lesson's
+  notes as [pasted text](#pasted-text-is-a-card-sent-inline) (`lessonNotes`,
+  `app/src/lib/harness/tutorHandoff.ts`): the goal, the steps by how each went,
+  the result counts, the weak spots, each probe or check question missed (their
+  answer, the right one and why) and the prose of the teaching replies, newest
+  kept past 12,000 characters. Predictions and faulty questions are left out.
+  The notes are read from the chat's rows, so nothing extra is stored.
+- **What to practise is the agent's** (`oculus-tutor`, `practice.md`): targets
+  from that lesson first, on new cases.
 
 ## A lesson can be paused
 

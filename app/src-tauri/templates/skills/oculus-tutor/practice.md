@@ -5,7 +5,10 @@ lesson and not an exam.
 
 ## Choose the material
 
-From the session's sources only:
+From the session's sources only. Where their message carries lesson notes from
+another chat, or this chat holds an ended lesson they ask to practise, take
+targets from that lesson first: weak spots and missed questions, then the steps
+it passed, each on a new case rather than the question already asked. Otherwise:
 
 1. `open` lines in `gaps`.
 2. Their saved questions: `oculus quiz list -s <CODE>`, `--due` for those due,

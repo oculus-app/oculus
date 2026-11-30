@@ -36,6 +36,8 @@ import { usePresence } from "@/hooks/ui/usePresence";
 import {
   harnessDeleteAttachments,
   harnessDeleteThread,
+  harnessSend,
+  commandError,
   chatHref,
   chatChoose,
   chatDraftId,
@@ -322,6 +324,23 @@ export default function ChatPage() {
     },
     [choosing, newKey, navigate],
   );
+  /** A second chat made from the open one ("Practice this"), under the
+   *  composer's model, then opened. */
+  const startChat = useCallback(
+    async (text: string, options: SendOptions) => {
+      const { provider, model, effort } = selection;
+      try {
+        const id = await harnessSend(null, provider, text, { model, reasoningEffort: effort, ...options });
+        await store.getState().loadThreads();
+        onOpen(id);
+        return null;
+      } catch (e) {
+        await store.getState().loadThreads();
+        return commandError(e);
+      }
+    },
+    [selection, store, onOpen],
+  );
   const composerRef = useRef<HTMLDivElement>(null);
   // The Overview's ask bar, sent from this pane, morphs into this composer.
   const warping = useWarpLanding(paneId, activeId);
@@ -358,6 +377,7 @@ export default function ChatPage() {
     scroller: scroll.outer,
     send: sendFromSession,
     focusBox: focusComposer,
+    startChat,
   });
   const { info } = tutor;
   const infoCard: ThreadInfoProps | null = thread && {

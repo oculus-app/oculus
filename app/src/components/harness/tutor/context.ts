@@ -35,11 +35,17 @@ export interface TutorActions {
   locked: boolean;
   /** The session is paused, so the lesson cannot be started. */
   paused: boolean;
-  /** Why Back to Chat was refused. */
+  /** A new practice chat is being made. */
+  starting: boolean;
+  /** Why Back to Chat or Practice this was refused. */
   refused: string | null;
   start: () => void;
   change: () => void;
   backToChat: () => void;
+  /** Set this chat to Practice and ask for practice on the lesson. */
+  practiceHere: () => void;
+  /** Start a Practice chat that carries the lesson's notes. */
+  practiceNew: () => void;
 }
 export const TutorActionsContext = createContext<TutorActions | null>(null);
 export const useTutorActions = () => useContext(TutorActionsContext);

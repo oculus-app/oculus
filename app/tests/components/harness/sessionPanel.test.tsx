@@ -41,6 +41,9 @@ let useSessionPanel: typeof import("@/components/harness/tutor/useSessionPanel")
 let ThreadInfoCard: typeof import("@/components/harness/threadInfo/ThreadInfoCard").ThreadInfoCard;
 let Timeline: typeof import("@/components/harness/timeline/Timeline").Timeline;
 let TutorActionsContext: typeof import("@/components/harness/tutor/context").TutorActionsContext;
+let PracticeChoices: typeof import("@/components/harness/tutor/PracticeMenu").PracticeChoices;
+/** What the page's cards were last given. */
+let actions: import("@/components/harness/tutor/context").TutorActions;
 let useThreadInfo: typeof import("@/components/harness/threadInfo/useThreadInfo").useThreadInfo;
 let useSourcesStore: typeof import("@/stores/chat/sourcesStore").useSourcesStore;
 let TooltipProvider: typeof import("@/components/ui/tooltip").TooltipProvider;
@@ -54,6 +57,9 @@ let host: HTMLDivElement;
 const sent: string[] = [];
 const extras: unknown[] = [];
 const modes: unknown[] = [];
+const started: { text: string; options: unknown }[] = [];
+/** Why the new chat is refused, null where it is made. */
+let refuses: string | null = null;
 
 const THREAD = 91;
 const SHOWN = "oculus-thread-info-shown";
@@ -81,6 +87,7 @@ beforeAll(async () => {
   ({ ThreadInfoCard } = await import("@/components/harness/threadInfo/ThreadInfoCard"));
   ({ Timeline } = await import("@/components/harness/timeline/Timeline"));
   ({ TutorActionsContext } = await import("@/components/harness/tutor/context"));
+  ({ PracticeChoices } = await import("@/components/harness/tutor/PracticeMenu"));
   ({ useThreadInfo } = await import("@/components/harness/threadInfo/useThreadInfo"));
   ({ useSourcesStore } = await import("@/stores/chat/sourcesStore"));
   ({ TooltipProvider } = await import("@/components/ui/tooltip"));
@@ -104,6 +111,8 @@ beforeEach(() => {
   sent.length = 0;
   extras.length = 0;
   modes.length = 0;
+  started.length = 0;
+  refuses = null;
   host = document.createElement("div") as unknown as HTMLDivElement;
   document.body.appendChild(host as never);
   root = createRoot(host);
@@ -145,7 +154,12 @@ function Page({ items, mode, running, paused }: { items: HarnessItem[]; mode: Tu
       extras.push(extra);
     },
     focusBox: () => {},
+    startChat: async (text, options) => {
+      started.push({ text, options });
+      return refuses;
+    },
   });
+  actions = panel.actions;
   return (
     <TooltipProvider>
       <header>{panel.header}</header>
@@ -269,6 +283,62 @@ describe("a session on the Chat page", () => {
     await press(button("Back to Chat")!);
     expect(modes).toEqual([[THREAD, "chat"]]);
     expect(sent).toEqual([]);
+  });
+
+  const lesson = reply(session("learn", "ended", "goal: Squeeze it.\n", "Bounds"), MAP);
+
+  test("an ended lesson's card offers Practice this", async () => {
+    await show([lesson]);
+    expect(button("Practice this")!.disabled).toBe(false);
+  });
+
+  test("its menu offers this chat or a new one", async () => {
+    const picked: string[] = [];
+    await act(async () =>
+      root.render(<PracticeChoices onHere={() => picked.push("here")} onNew={() => picked.push("new")} />),
+    );
+    const rows = buttons();
+    expect(rows.map((row) => row.querySelector("span span")!.textContent)).toEqual(["In this chat", "In a new chat"]);
+    for (const row of rows) await press(row);
+    expect(picked).toEqual(["here", "new"]);
+  });
+
+  test("Practice this in this chat switches to Practice, then asks", async () => {
+    await show([lesson]);
+    await act(async () => actions.practiceHere());
+    expect(modes).toEqual([[THREAD, "practice"]]);
+    expect(sent).toEqual(["Give me practice on what this lesson covered."]);
+    expect(extras).toEqual([{ liftPause: true }]);
+    expect(started).toEqual([]);
+  });
+
+  test("Practice this in a new chat sends the lesson's notes and leaves this chat", async () => {
+    await show([lesson]);
+    await act(async () => actions.practiceNew());
+    expect(started).toHaveLength(1);
+    expect(started[0].text).toContain("<pasted_text>");
+    expect(started[0].text).toContain("Goal: Squeeze it.");
+    expect(started[0].text).toContain("- Bounds");
+    expect(started[0].options).toMatchObject({
+      chatScope: "general",
+      startTutorMode: "practice",
+      startSources: { setting: "only" },
+    });
+    expect([modes, sent]).toEqual([[], []]);
+  });
+
+  test("a refused new chat says why on the card", async () => {
+    refuses = "no room";
+    await show([lesson]);
+    await act(async () => actions.practiceNew());
+    expect(host.querySelector("[data-tutor-summary]")!.textContent).toContain("no room");
+  });
+
+  test("a practice session's card offers no Practice this, nor does a run", async () => {
+    await show([reply(session("practice", "ended"))], "practice");
+    expect(button("Practice this")).toBeUndefined();
+    await show([lesson], "learn", true);
+    expect(button("Practice this")!.disabled).toBe(true);
   });
 
   test("in Chat the panel is gone and the card says so", async () => {
