@@ -8,6 +8,7 @@ export const subject = (id = 1, term_name: string | null = "2026 Semester 2"): S
 
 export const lecture = (date: string, subject_id = 1, id = `${subject_id}-${date}`): Lecture => ({
   id, lesson_id: id, subject_id, title: "Lecture", date, duration_seconds: 3600,
+  intro_secs: null, echo_intro_secs: null, capture_secs: null,
   video_path: null, video2_path: null, has_source2: 0, transcript_path: null,
   progress_seconds: 0, last_watched_at: null, completed: 0, synced_at: "2026-01-01",
   chapter_status: null, chaptered_at: null, chapter_error: null,

@@ -1,9 +1,10 @@
 import { getDb } from "./connection";
 import type { Lecture } from "./lectures";
 import type { LibraryFileHit } from "./search";
+import { lecturePositionSql } from "@/lib/lectures/timeline";
 
-/** Lectures in progress, most recently watched first. The `> 5` must match
- *  the "started" threshold in `progressLabel` (lib/lectures/end.ts). */
+/** Lectures in progress, most recently watched first. The `> 5` lecture
+ *  seconds must match `isStarted` (lib/lectures/end.ts). */
 export async function getRecentlyWatchedLectures(
   limit = 8,
 ): Promise<(Lecture & { subject_code: string })[]> {
@@ -14,7 +15,7 @@ export async function getRecentlyWatchedLectures(
        JOIN subjects s ON s.id = l.subject_id
       WHERE l.completed = 0
         AND l.last_watched_at IS NOT NULL
-        AND l.progress_seconds > 5
+        AND ${lecturePositionSql("l")} > 5
       ORDER BY l.last_watched_at DESC
       LIMIT $1`,
     [limit],

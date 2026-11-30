@@ -17,6 +17,7 @@ inside the app (on a plain thread, reporting through Tauri events) and in the
 | The Ed phase (one course resolve for threads and lessons), the lessons phase, and the challenge folders' mirror | `app/src-tauri/src/sync/phases/ed.rs`, `app/src-tauri/src/sync/phases/ed_lessons.rs`, `app/src-tauri/src/sync/phases/ed_workspace.rs` |
 | Echo360 core | `app/src-tauri/src/sources/echo360/` |
 | Echo360 Tauri commands, session cache, downloads | `app/src-tauri/src/lectures/commands.rs`, `app/src-tauri/src/lectures/mod.rs`, `app/src-tauri/src/lectures/downloads.rs` |
+| Transcripts in lecture time: which timeline a VTT is on, converting and marking it; the one mapping between lecture time and file time | `app/src-tauri/src/sources/echo360/timeline/`, `app/src/lib/lectures/timeline.ts` |
 | Canvas HTML → Markdown | `app/src-tauri/src/pages/md/` |
 | Where every phase writes (`synced`, `SyncedKind`), lecture folders, and the category each file gets | `app/src-tauri/src/library/layout/` ([architecture.md](./architecture.md#one-module-owns-every-path-shape-in-the-library)) |
 | App-side entry: thread + `AppReporter`; on-demand module videos and page embeds; one challenge workspace's Resync | `app/src-tauri/src/sync/scrape/`, `app/src/lib/ed/workspace.ts` |
@@ -595,24 +596,137 @@ Workers share the course session cache and source-qualified cancellation flags.
   `courses/<code>/Course/Recordings/<date>-<slug>/`, chosen once and kept on
   its row (`lectures.folder_rel`, see
   [architecture.md](./architecture.md#a-recordings-folder-is-chosen-once-and-kept-on-its-row)),
-  with its `transcript.vtt`, as `source1.mp4`/`source2.mp4`, trimmed
-  identically so the player runs them off one clock. The trim is the
-  university's intro bumper, `echo360_lead_in_secs` in the profile (UniMelb's
-  is 14 s). VTT captions are aligned to the trimmed timeline.
+  with its `transcript.vtt`, as `source1.mp4`/`source2.mp4`. A recording is
+  kept whole, with any copyright intro the university opens it with (see
+  below), and the player runs both sources off one clock.
 - Every download goes through ffmpeg once it is written
   (`compress_download` in `sources/echo360/ffmpeg.rs`): the video stream is
   copied unchanged and the audio is re-encoded to 64 kbps mono AAC. Echo360
   sends ~230 kbps stereo speech, so a lecture comes out a third to two thirds
   smaller with the picture untouched. The player shows "Compressing" for the
   ~10 s it takes.
+- Older downloads had the intro cut off, on the keyframe at or before its
+  end. When a lecture's other source is one of those (more than 2 s shorter
+  than the new download), `sibling_cut` drops the difference from the new
+  one, so the pair still shares a clock.
 - A sync fetches only source 1; the camera downloads per lecture from the
   player. Its existence is probed — the syllabus here carries no
   `secondaryFiles`, so each lecture asks for `hd2.mp4`, which 500s if absent
   (a `warn` line says the fallback is in use).
+- A sync stores every lecture through `echo360::save_lectures`
+  (`sources/echo360/store.rs`): the app's `echo360_sync_lectures` and the
+  scrape's lecture pass through `cache::sync_lectures`, the CLI's
+  `oculus run -l` directly, so the rows come out the same.
 - `echo360_cancel_download` sets an `AtomicBool` in `DownloadCancels` that the
   read loop checks between chunks, returning `echo360::CANCELLED`; the error
   path deletes the partial. `echo360_delete_video` removes only the video
   files — transcripts, chapters and recaps cost an agent turn to rebuild.
+
+## A lecture's file opens with the institution's intro
+
+Echo360's player streams the capture alone and plays the institution's
+copyright intro (e.g. 14 s) as a separate clip; the `hd1`/`hd2` downloads
+have that intro baked in. So a lecture has two timelines:
+
+- **Lecture time** starts where the capture starts. Echo360's durations are
+  lecture time: `duration_seconds` is the capture's whole seconds, from the
+  syllabus's `captureStartedAt`/`captureEndedAt`.
+- **File time** is a position in the downloaded file:
+  `file time = lecture time + intro_secs`. Saved transcripts are in lecture
+  time ([below](#saved-transcripts-are-in-lecture-time)); the saved
+  position, chapter starts and the found end are in file time, and the
+  player and the CLI show them in lecture time
+  ([viewers.md](./viewers.md#a-lecture-plays-its-intro-then-counts-lecture-time)).
+
+Three `lectures` columns carry it (`sources/echo360/intro.rs`). NULL in any
+of them means not known yet, and a reader takes 0, which is how a lecture
+with no intro reads.
+
+- `echo_intro_secs` is the intro as Echo360 states it. A sync reads it once
+  per course, from one lesson's classroom page
+  (`{base}/lesson/{lesson_id}/classroom`, with the session cookie): an inline
+  `Echo["echoPlayerV2FullApp"]("…")` call hands the player its config as a
+  JSON string, and `playerBranding.branding[]`'s `Intro` entry gives an
+  ISO-8601 `duration` in whole seconds and `variants[]` of the clip under
+  `baseUri`. The smallest variant is public and a few hundred KB, so the sync
+  downloads it and ffmpeg reads its exact length; without ffmpeg or the clip,
+  the stated `duration` stands. A player with no branding or no `Intro` entry
+  gives 0. A page that fails to load or parse gives NULL with a `warn` line,
+  and leaves a known value standing; the lecture sync carries on.
+- `capture_secs` is the capture's length to the millisecond, from the same
+  two stamps as `duration_seconds`.
+- `intro_secs` is the seconds of intro in this lecture's file on disk, which
+  both sources share. With nothing downloaded it is `echo_intro_secs`, what a
+  whole download will have. A file on disk has the **leftover**:
+  `file duration − capture_secs`, clamped at 0, which is the whole intro for
+  a whole download (within a tenth of a second) and 0 to all of it for a file
+  cut on a keyframe. A sync measures each downloaded lecture whose
+  `intro_secs` is NULL once (`save_lectures`). A new download
+  (`echo360::download_intro`) stores `echo_intro_secs` and logs a `warn` when
+  its own leftover is more than 0.1 s off it; one `sibling_cut` cut to match
+  an older source takes that source's leftover, the one the pair shares. A
+  change from a known `intro_secs` moves the lecture's chapter starts, found
+  end and saved position with it, in the same write
+  ([chapters.md](./chapters.md#what-is-stored)).
+
+## Saved transcripts are in lecture time
+
+A lecture's transcript on disk, Echo360's `transcript.vtt` or our own
+transcription's `source1.mp4.vtt`, has a cue at t spoken at file time
+t + `intro_secs`. Each comes timed to something else, so it is converted
+once, when it is saved or, for one already on disk, at the next lecture sync
+(`sources/echo360/timeline/`). The file name says who wrote it:
+`transcript.vtt` is Echo360's, `<video>.vtt` ours (`timeline::kind::writer_of`);
+any other name is left alone.
+
+- **Echo360's VTTs come two ways.** Some open with the intro's voice-over as
+  cues and are timed to the whole download; others have no voice-over and
+  are timed to the capture. The words of the cues that start before
+  `echo_intro_secs` (tags dropped, lowercased, `[a-z0-9]+` only) are matched
+  against the institution's voice-over by Jaccard similarity: at 0.5 or more
+  the VTT is timed to the file. Measured on 13 lectures, voice-overs match
+  each other at 0.63–1.0 (0.63 for one whose first lecture cue starts at
+  14.079 s, inside the cut) and a capture-timed opening matches nothing above
+  0.19; ASR spells the voice-over a little differently each time, which is
+  why the match is fuzzy.
+- **The voice-over is learned, then kept in the profile.** With none saved,
+  the best-matching pair of unconverted Echo360 VTTs at 0.5 or more teaches
+  it, as the words both heard, when they are at least 12 (`MIN_WORDS`: a
+  notice runs to about 30 words, while two lectures opening on the same
+  greeting share a handful), and it is saved as the institution profile's
+  `echo360_intro_words` ([auth.md](./auth.md#one-institution-profile-says-which-university)).
+  After that any single VTT is judged against it. With neither, a VTT is left
+  unconverted, which reads as lecture time, and a later sync decides it.
+- **A VTT timed to the file** loses the cues whose midpoint is before
+  `echo_intro_secs` (the voice-over's last cue runs a little past the intro)
+  and the rest move back by `echo_intro_secs`, clamped at 0. That is the
+  whole intro, not `intro_secs`: Echo360 timed it to the whole download,
+  whatever the file on disk holds. **A capture-timed VTT** keeps its cues.
+- **Our own transcription** runs on `source1.mp4`, so it is timed to that
+  file: the cues whose midpoint is before `intro_secs` go and the rest move
+  back by `intro_secs`. The player's run records it through
+  `lecture_record_transcription`, which converts it; library videos are not
+  lectures and are never converted.
+- **Not known yet waits.** An Echo360 VTT whose lecture has no
+  `echo_intro_secs` yet, or our own one with no `intro_secs`, stays
+  unconverted until a sync has them. `echo_intro_secs` = 0 (no intro) only
+  marks the file.
+- **A converted file is marked** with a `NOTE oculus: lecture time` block
+  after the `WEBVTT` header, which every cue parser skips as it skips any
+  NOTE, so converting never runs twice. A settle reads each file's first KB
+  to find it, and the first 64 KB only of an unmarked one. A transcript
+  fetched from Echo360 again arrives unmarked and is decided again.
+- **Where it runs**: `echo360::save_lectures` settles every transcript on
+  record after measuring the intros; `timeline::save_transcript` writes a
+  fetched VTT, records it and settles it (the app's
+  `echo360_download_transcript` and `oculus run -l --transcripts`). A file
+  is rewritten through a sibling temporary file.
+
+Chapters, the lecture-end job and `oculus lecture candidates` work on the
+file's timeline, so each reads the transcript through
+`timeline::transcript_in_file_time` (`lecture_jobs::Source`,
+`lecture_end::prepare`, the CLI). The player counts lecture time and reads
+cues as saved. Nothing else adds `intro_secs` to a cue.
 
 ## Scrape and parse are decoupled
 

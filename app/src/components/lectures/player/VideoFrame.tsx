@@ -1,14 +1,17 @@
 import { cn } from "@/lib/utils";
 import type { SourceNum } from "@/lib/db";
 import { SourceSwitcher, type SourceStates } from "@/components/lectures/SourceControls";
+import { IntroLabel } from "@/components/lectures/player/SkipIntro";
 
 /** One picture: the box a long-lived `<video>` is moved into
- *  (`lib/lectures/playback/`), plus its source switcher. */
+ *  (`lib/lectures/playback/`), plus its source switcher, or the intro's
+ *  label in its place while the intro plays. */
 export function VideoFrame({
   hostRef,
   source,
   sources,
   showSwitcher,
+  intro = false,
   chromeVisible,
   pinned,
   onSelectSource,
@@ -24,6 +27,8 @@ export function VideoFrame({
   sources: SourceStates;
   /** False for a single-stream capture: nothing to switch to. */
   showSwitcher: boolean;
+  /** The intro is playing: "Copyright notice" takes the switcher's place. */
+  intro?: boolean;
   /** The control bar is showing, so frame chrome may show too. */
   chromeVisible: boolean;
   /** This frame's switcher is open, so it stays put whatever the pointer does. */
@@ -46,7 +51,9 @@ export function VideoFrame({
       {/* Empty on purpose: the shared element is moved in here. */}
       <div ref={hostRef} className="h-full w-full" />
 
-      {showSwitcher && (
+      {intro && <IntroLabel visible={chromeVisible} />}
+
+      {showSwitcher && !intro && (
         <div
           className={cn(
             "absolute left-2 top-2 z-20 transition-opacity will-change-[opacity] duration-150",

@@ -89,8 +89,16 @@ Where the chat sandbox restricts shell reads, use the native `grep` and
 
 ## 4. Quote it by time
 
-Cite the clock — "at 12:03 they say…" — never the bare second in the first
-column, which is for matching a chapter's `start` to a detected boundary.
+Cite the clock the student's player shows — "at 12:03 they say…". That clock
+counts from where the lecture starts, as do `transcript.vtt`, a chat's
+chapters, a message's moment and what `oculus lecture` prints.
+
+`outline.md` counts from the start of the recording's file, which often
+opens on the university's copyright intro (about 14 s), so its clocks can
+run ahead of the player's. Find the span in the outline, then take the time
+to cite from `transcript.vtt`: `grep -n` a few words of the line there and
+quote its timestamp. Never cite the outline's bare second, which is for
+matching a chapter's `start` to a detected boundary.
 
 ## What not to run to answer a question
 

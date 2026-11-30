@@ -17,7 +17,8 @@ library video in the media player, a video's transcript, and a web page.
 | An Ed lesson's view: the slide sidebar and pane, a challenge slide's Description \| Workspace strip and read-only workspace, the index reader, statuses Ed answered this session | `app/src/components/lessons/`, `app/src/hooks/data/useLessonIndex.ts`, `app/src/lib/ed/lessons.ts`, `app/src/lib/ed/slideStatus.ts`, `app/src/lib/ed/views.ts`, `app/src/lib/ed/workspace.ts` |
 | The code editor and a library source file's read-only view | `app/src/components/code/`, `app/src/components/files/CodeFileViewer.tsx`, `fileLanguage` in `app/src/components/documents/editor/syntax/codeLanguages.ts`, `CODE_EXTS` in `app/src/lib/files/fileTypes.ts` |
 | Media player: clock, controls, keys, fullscreen, captions, dock frame, cue list | `app/src/components/media/`, `app/src/lib/lectures/media/`, `app/src/stores/lectures/playerPrefsStore.ts`, `app/src/hooks/lectures/useTranscriptDock.ts` |
-| Lecture player: two sources, playback owner, chapters, chat | `app/src/components/lectures/`, `app/src/lib/lectures/playback/`, `app/src/lib/lectures/playbackOwner.ts` |
+| Lecture player: two sources, playback owner, the intro, chapters, chat | `app/src/components/lectures/`, `app/src/lib/lectures/playback/`, `app/src/lib/lectures/playbackOwner.ts`, `app/src/components/lectures/player/SkipIntro.tsx` |
+| Lecture time and file time: the one mapping; the player's hidden lead | `app/src/lib/lectures/timeline.ts`; `app/src/components/media/player/lead.ts` |
 | Done and Up Next: the lecture's end, the card, its thumbnail | `app/src/lib/lectures/end.ts`, `app/src/components/lectures/UpNext.tsx`, `lecture_thumbnail` in `app/src-tauri/src/lectures/chapters/app.rs` |
 | Library videos | `app/src/components/files/VideoFileViewer.tsx`, `app/src/lib/files/openFile.ts` |
 | A page's video cards: Echo360, Canvas, YouTube/Vimeo; their shared frame, the subject, the stores | `app/src/components/markdown/embed/EmbedVideoCard.tsx`, `app/src/components/markdown/embed/CanvasVideoCard.tsx`, `app/src/components/markdown/embed/WebVideoCard.tsx`, `app/src/components/markdown/embed/card/`, `app/src/components/markdown/embed/EmbedSubject.tsx`, `app/src/stores/lectures/embedDownloadStore.ts`, `app/src/stores/lectures/videoDownloadStore.ts`, `app/src/stores/lectures/webVideoStore.ts` |
@@ -545,6 +546,17 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
 (`app/src/lib/lectures/media/src.ts`, absolute or library-relative), not `convertFileSrc`
 ([architecture.md](./architecture.md)).
 
+- **A hidden lead** (`lead`, seconds, default 0) is the start of the file
+  the clock does not count: a lecture's copyright intro. The clock, duration,
+  scrub bar and its preview, chapter ticks, arrow keys and `seek` are all in
+  shown time, the element's less the lead (`lead.ts`), and a seek to `t`
+  sets the element to `t + lead`, so nothing seeks back into it. While the
+  element is in the lead the scrub bar and clock are dimmed at 0, no
+  captions show and no cue is active; pressing the bar seeks past it, →
+  skips to 0, ← does nothing and Space plays and pauses. The player says
+  `leading` and how far through (`leadProgress`), and `skipLead` ends it. A
+  library video or a Studio render passes none, and every branch is a no-op
+  at 0.
 - **A paused seek moves the picture** — scrub bar, arrow keys and the dock all
   go through `seekTo` (`usePlaybackEvents.ts`): one seek in flight, the newest
   target winning, a keyframe `fastSeek` and then the exact time, the way the
@@ -586,9 +598,55 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   player opened mid-run shows the run; a finished run fires
   `TRANSCRIBED_EVENT` and stays `done` (a spinner, no second Transcribe)
   until the player has read the cues and calls `settleTranscription`. A lecture transcribes
-  its `source1.mp4` and records the VTT in `lectures.transcript_path` in the
-  run's `after` step, which runs even if the player has gone. Echo360's own
+  its `source1.mp4`, and the run's `after` step, which runs even if the
+  player has gone, hands the VTT to `lecture_record_transcription`: it
+  converts it to lecture time and records it in `lectures.transcript_path`
+  ([sync.md](./sync.md#saved-transcripts-are-in-lecture-time)). Echo360's own
   transcript is still fetched by T and the dock button.
+
+## A lecture plays its intro, then counts lecture time
+
+A downloaded lecture opens on the institution's copyright intro
+([sync.md](./sync.md#a-lectures-file-opens-with-the-institutions-intro)).
+The player passes the lecture's `intro_secs` as `MediaPlayer`'s lead, so
+everything a person reads is **lecture time** — 0 where the capture starts —
+and the elements stay on **file time**.
+
+- **Stored on the file's timeline**, unchanged: the saved position (the
+  leader's `currentTime`), the chapter rows and the found end, which the
+  detector, frame grabs and both `<video>`s measure. Two sources share one
+  intro, measured on both files, so the follower keeps the leader's
+  `currentTime`; a `sibling_cut` pair shares one `intro_secs`.
+- **Shown in lecture time**, converted only through
+  `app/src/lib/lectures/timeline.ts` (`toLectureTime`, `toFileTime`,
+  `chaptersInLectureTime`): the clock, the scrub bar and its preview, "x
+  left", the chapter list and the name over the frame (the first chapter
+  starts at 0:00), the end flag, Up Next's second, the transcript, captions
+  and a chat message's moment. Saved transcripts are already in lecture time,
+  so cues meet the clock directly; a moment's frames are grabbed at
+  `toFileTime` of its second. A chat agent reads lecture time too: the
+  thread brief's chapters and what `oculus lecture` prints
+  ([chapters.md](./chapters.md#what-is-stored)).
+- **Where it opens** is `openAt`: with no saved position, or one still
+  inside the intro, at file 0, so the intro plays; past the intro, at the
+  saved position, straight into the lecture. A requested second (a chat link's
+  `at`, a dock seek that takes playback over, Up Next starting a watched
+  lecture again) is lecture time, so 0 is the lecture's first second and
+  never the intro. Up Next into an unwatched lecture plays its intro.
+- **While the intro plays**, Skip intro (`SkipIntro`) sits bottom-right in
+  the `overlay` slot where Up Next goes, on its layer and glass, lifted by
+  the same fixed translate while the bar shows and still there when the bar
+  hides; its fill is the intro's progress and its tooltip "Skip intro (→)".
+  A "Copyright notice" label takes the main frame's source switcher's place.
+  There is no chapter name and no chapter or cue highlighted. The intro ends
+  at lecture 0, by playing through, Skip, → or a press on the scrub bar.
+- **Progress and Done** keep counting the file (`isWatched`, `lectureEnd`);
+  the labels count the lecture: `watchedFraction`, `progressLabel` and the
+  started test (`isStarted`, more than 5 lecture seconds, which
+  `getRecentlyWatchedLectures` matches with `lecturePositionSql`) treat a
+  position inside the intro as not started.
+- **`intro_secs` 0 or NULL** is a lead of 0: no label, no Skip, no dimming,
+  and every time the same as the file's.
 
 ## The lecture player's elements outlive the page
 
@@ -603,7 +661,7 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   `lectureEnd` in `app/src/lib/lectures/end.ts` is the one place that end is
   chosen, from the latest state of the end job rather than the player's row,
   and Up Next reads it too. So does `progressLabel`, the lists' "x left",
-  counted to that end.
+  counted to that end in lecture time.
 - **Done is also a toggle.** The status circle at the left of a `LectureRow`
   marks the lecture Done or not (`setLectureDone`). Marking keeps the
   position, since it may not have been watched; unmarking one watched to its
@@ -678,7 +736,7 @@ lecture player shows bottom-right in the frame once the lecture is over.
 - **It shows** while the playhead is at or past `upNextFrom` — the found end,
   else 20 s before the file's — and the player holds the element. Seeking back
   hides it; × hides it until the lecture is opened again (player state).
-- **It goes through `MediaPlayer`'s `overlay` slot**, so it is inside the video
+- **It goes through `MediaPlayer`'s `overlay` slot**, as Skip intro does, so it is inside the video
   area and therefore inside the fullscreen overlay. `z-35` puts it over the
   control bar's scrim (`z-30`) and under the other pane's still (`z-40`); while
   the bar shows it is lifted by a fixed translate, never a measurement, so page
@@ -691,8 +749,8 @@ lecture player shows bottom-right in the frame once the lecture is over.
   `markLectureComplete`, on the same chain so no write lands after), sets
   `playOnAdopt` and replaces the pane's route with the next lecture page. Same
   route, so the page and player stay mounted (fullscreen too); the next
-  `syncLectureSources` for that lecture plays it, from the start if it was
-  already watched. The player tags its media URLs with their lecture, so the
+  `syncLectureSources` for that lecture plays it, from lecture 0 if it was
+  already watched and from where it opens (`openAt`) if not. The player tags its media URLs with their lecture, so the
   last lecture's file is never adopted under the new one's id.
 - **The thumbnail** is `lecture_thumbnail`: one `grab_frame` (with its probes)
   a quarter of the way in, source 1 else source 2, 320 px wide, cached as
@@ -823,9 +881,10 @@ Settings → Transcription's Dictation cleanup block calls these; none but
 Echo360 publishes WebVTT captions; other videos in the library have none.
 `transcribe_video` (`app/src-tauri/src/transcribe/app.rs`) takes one video —
 absolute, or relative to the data directory — and writes its transcript beside
-it as `<video>.vtt` (`Week 1.mp4` → `Week 1.mp4.vtt`), returning that path. It
-knows nothing of lectures or the database: a caller that tracks transcripts
-records the path itself. `transcribe` in `app/src/lib/lectures/transcribe/engines.ts` is the
+it as `<video>.vtt` (`Week 1.mp4` → `Week 1.mp4.vtt`), returning that path,
+timed to that file. It knows nothing of lectures or the database: a caller
+that tracks transcripts records the path itself, and a lecture's records it
+through `lecture_record_transcription`, which converts it to lecture time. `transcribe` in `app/src/lib/lectures/transcribe/engines.ts` is the
 frontend's call; `oculus transcribe` is the terminal's.
 
 1. The path is canonicalised and must land inside the data directory, so

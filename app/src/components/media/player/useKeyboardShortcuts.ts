@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { arrowSeek } from "@/components/media/player/lead";
 
 interface KeyboardShortcutsArgs {
   focused: boolean;
@@ -7,6 +8,8 @@ interface KeyboardShortcutsArgs {
   videoRef: RefObject<HTMLVideoElement | null>;
   /** The clock, which leads the element while a paused seek is landing. */
   atRef: RefObject<number>;
+  /** The element is in the hidden lead: → skips it, ← waits. */
+  leadingRef: RefObject<boolean>;
   seekToRef: RefObject<(seconds: number) => void>;
   // The handler registers once and reaches actions through refs.
   elsewhereRef: RefObject<boolean>;
@@ -24,6 +27,7 @@ export function useKeyboardShortcuts({
   isFullscreenRef,
   videoRef,
   atRef,
+  leadingRef,
   seekToRef,
   elsewhereRef,
   claimRef,
@@ -54,13 +58,12 @@ export function useKeyboardShortcuts({
           togglePlayRef.current();
           break;
         case "ArrowLeft":
+        case "ArrowRight": {
           e.preventDefault();
-          if (videoRef.current) seekToRef.current(Math.max(0, atRef.current - 5));
+          const to = arrowSeek(e.key, atRef.current, leadingRef.current);
+          if (videoRef.current && to != null) seekToRef.current(to);
           break;
-        case "ArrowRight":
-          e.preventDefault();
-          if (videoRef.current) seekToRef.current(atRef.current + 5);
-          break;
+        }
         case "f":
           if (!e.ctrlKey && !e.metaKey && !e.altKey) {
             e.preventDefault();

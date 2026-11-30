@@ -9,6 +9,7 @@ import { displayCode, fmtAgo, sqliteUtcToMs } from "@/lib/format/format";
 import { chatHref } from "@/lib/harness";
 import { loadRecent, type RecentItem } from "@/lib/activity/home";
 import { LECTURES_CHANGED_EVENT, lecturePagePath } from "@/lib/lectures";
+import { lecturePosition } from "@/lib/lectures/timeline";
 import {
   FILE_ACCESSED_EVENT,
   filePageHref,
@@ -120,7 +121,7 @@ function Card({
     title = lectureLabel(lecture.title, lecture.subject_code);
     code = lecture.subject_code;
     watched = lecture.duration_seconds > 0
-      ? Math.min(1, lecture.progress_seconds / lecture.duration_seconds)
+      ? Math.min(1, lecturePosition(lecture) / lecture.duration_seconds)
       : 0;
     open = () => openBeside(lecturePagePath(lecture));
     tabHref = lecturePagePath(lecture);

@@ -27,6 +27,8 @@ pub(crate) struct Source {
     pub(crate) duration: u32,
     pub(crate) video: Option<String>,
     pub(crate) transcript: Option<String>,
+    /// `lectures.intro_secs`, which puts the transcript on the file's timeline.
+    pub(crate) intro_secs: Option<f64>,
     pub(crate) code: Option<String>,
 }
 
@@ -49,6 +51,16 @@ impl Source {
         }
         Ok(path)
     }
+
+    /// The transcript on the file's timeline, which the frames and the
+    /// decode are on; `None` when there is none to read.
+    pub(crate) fn transcript_vtt(&self) -> Option<String> {
+        let vtt = std::fs::read_to_string(self.transcript.as_deref()?).ok()?;
+        Some(crate::sources::echo360::timeline::transcript_in_file_time(
+            &vtt,
+            self.intro_secs,
+        ))
+    }
 }
 
 pub(crate) async fn source(pool: &sqlx::SqlitePool, id: &str) -> Result<Source, String> {
@@ -67,6 +79,7 @@ pub(crate) async fn source(pool: &sqlx::SqlitePool, id: &str) -> Result<Source, 
         duration: row.get::<i64, _>("duration_seconds").max(0) as u32,
         video: row.get("video_path"),
         transcript: row.get("transcript_path"),
+        intro_secs: crate::db::store::lecture_intro_secs(pool, id).await?,
         code: row.get("code"),
     })
 }
