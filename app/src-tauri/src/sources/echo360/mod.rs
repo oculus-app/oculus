@@ -17,7 +17,7 @@ mod syllabus;
 mod tests;
 
 pub use auth::connect;
-pub use ffmpeg::{compress_download, find_ffmpeg, lead_in_secs};
+pub use ffmpeg::{compress_download, find_ffmpeg, sibling_cut};
 pub use media::{
     cleanup_partial_downloads, download_url, is_partial_download, partial_path, source_path,
     stream_to_file, transcript,

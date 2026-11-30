@@ -85,12 +85,9 @@ pub async fn echo360_download_video(
             emit(100, "compressing");
             let ffmpeg = echo360::find_ffmpeg(app.path().resource_dir().ok())
                 .ok_or("ffmpeg not found — run `bun run ffmpeg` in app/")?;
-            if !echo360::compress_download(
-                &ffmpeg,
-                &raw,
-                &final_,
-                echo360::lead_in_secs(&crate::library::paths::data_dir()),
-            ) {
+            let sibling = echo360::source_path(&dir, if source == 1 { 2 } else { 1 });
+            let cut = echo360::sibling_cut(&ffmpeg, &raw, &sibling);
+            if !echo360::compress_download(&ffmpeg, &raw, &final_, cut) {
                 return Err("ffmpeg could not compress the download".to_string());
             }
             std::fs::remove_file(&raw).ok();

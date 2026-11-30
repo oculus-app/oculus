@@ -1,5 +1,5 @@
 use super::auth::{extract_section_id, first_launch, parse_lti_form, tool_candidates, LaunchForm};
-use super::ffmpeg::compress_args;
+use super::ffmpeg::{compress_args, sibling_gap};
 use super::syllabus::{duration_between, second_source_hint};
 use super::NO_TOOL;
 
@@ -193,11 +193,11 @@ fn candidates_are_the_tabs_labelled_for_lecture_capture() {
     );
 }
 
-fn args(lead_in: u32) -> Vec<String> {
+fn args(cut: f64) -> Vec<String> {
     compress_args(
         std::path::Path::new("raw.mp4"),
         std::path::Path::new("source1.mp4"),
-        lead_in,
+        cut,
     )
     .into_iter()
     .map(|a| a.into_string().unwrap())
@@ -207,11 +207,11 @@ fn args(lead_in: u32) -> Vec<String> {
 #[test]
 fn a_download_keeps_its_video_and_gets_mono_64k_audio() {
     assert_eq!(
-        args(14),
+        args(10.07),
         [
             "-y",
             "-ss",
-            "14",
+            "10.070",
             "-i",
             "raw.mp4",
             "-c:v",
@@ -228,11 +228,20 @@ fn a_download_keeps_its_video_and_gets_mono_64k_audio() {
 }
 
 #[test]
-fn without_a_lead_in_nothing_is_cut_but_the_audio_is_still_compressed() {
-    let args = args(0);
+fn a_whole_download_is_not_cut_but_its_audio_is_still_compressed() {
+    let args = args(0.0);
     assert!(!args.iter().any(|a| a == "-ss"));
     assert_eq!(args[..3], ["-y", "-i", "raw.mp4"]);
     assert!(args.windows(2).any(|w| w == ["-b:a", "64k"]));
+}
+
+#[test]
+fn a_new_source_is_cut_only_to_match_a_trimmed_older_one() {
+    // Two whole downloads of one capture differ by a fraction of a second.
+    assert_eq!(sibling_gap(2832.0, 2831.6), 0.0);
+    assert_eq!(sibling_gap(2831.6, 2832.0), 0.0);
+    // The other source lost a lead-in cut on its keyframe at 10.07 s.
+    assert!((sibling_gap(2842.0, 2831.93) - 10.07).abs() < 1e-9);
 }
 
 #[test]

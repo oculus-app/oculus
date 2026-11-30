@@ -65,7 +65,7 @@ assume which university, or which region of a service, they are at.
 
 `institution.json` in the data dir holds the Canvas address (`https://host`),
 the path the sign-in window opens, the IdP type (`okta` or `other`) and its
-host, and what launches have learned: the Echo360 tool fallback and lead-in,
+host, and what launches have learned: the Echo360 tool fallback,
 Ed's API base and web region, course-code prefixes that are never subjects. It is a file, not
 a `settings` row, because synchronous code needs the Canvas host without a
 database pool; reads are cached on the file's mtime, so the CLI and the app see

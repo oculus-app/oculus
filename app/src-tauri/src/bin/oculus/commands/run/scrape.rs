@@ -18,7 +18,6 @@ impl Ctx {
         // A missing session is not a stop: keyd signs in on demand.
         canvas.base()?;
         canvas.check_keyd()?;
-        let lead_in = app_lib::sources::echo360::lead_in_secs(&self.data_dir);
 
         let subjects = self.rt.block_on(store::subjects(&pool))?;
         let wanted = filter_subjects(&subjects, &args.codes, !args.all)?;
@@ -42,7 +41,7 @@ impl Ctx {
                     continue;
                 }
             };
-            let lectures = app_lib::sources::echo360::syllabus(&session, lead_in)?;
+            let lectures = app_lib::sources::echo360::syllabus(&session)?;
             self.rt
                 .block_on(store::upsert_lectures(&pool, s.id, &lectures))?;
             println!("  {} lecture(s)", lectures.len());
@@ -112,8 +111,11 @@ impl Ctx {
                                 )
                             })
                             .and_then(|bytes| {
+                                let sibling = app_lib::sources::echo360::source_path(&dir, 2);
+                                let cut =
+                                    app_lib::sources::echo360::sibling_cut(ffmpeg, &raw, &sibling);
                                 if app_lib::sources::echo360::compress_download(
-                                    ffmpeg, &raw, &final_, lead_in,
+                                    ffmpeg, &raw, &final_, cut,
                                 ) {
                                     Ok(bytes)
                                 } else {

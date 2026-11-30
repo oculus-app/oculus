@@ -497,9 +497,9 @@ or the workflow, and from the Actions tab. It builds each target (Windows on
 Ubuntu, macOS on a macOS runner), writes fixtures with Ubuntu's full ffmpeg
 (`fixtures.sh`), and `smoke.sh` runs on a runner of each OS. It checks that
 the components the app needs are built in and libx264 is not, then every
-command shape the app uses — the Echo360 trim, the Opus extraction with its
-`Duration:` and "matches no streams" stderr, the WAV decode and Ogg part
-copies, thumbnails and 160×90 grey frames, and Studio's render (raw RGBA
+command shape the app uses — the Echo360 trim with its audio re-encode, the
+Opus extraction with its `Duration:` and "matches no streams" stderr, the WAV
+decode and Ogg part copies, thumbnails and 160×90 grey frames, and Studio's render (raw RGBA
 frames encoded by the OS encoder as two segments, joined by the concat demuxer
 beside AAC, and an m4a) — against mp4, mov, webm, mkv, AV1, MPEG-TS, AVI, WMV,
 MP3, M4A, WAV, FLAC, Ogg, a video without audio and a rotated one, and that

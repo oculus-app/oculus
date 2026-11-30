@@ -595,16 +595,20 @@ Workers share the course session cache and source-qualified cancellation flags.
   `courses/<code>/Course/Recordings/<date>-<slug>/`, chosen once and kept on
   its row (`lectures.folder_rel`, see
   [architecture.md](./architecture.md#a-recordings-folder-is-chosen-once-and-kept-on-its-row)),
-  with its `transcript.vtt`, as `source1.mp4`/`source2.mp4`, trimmed
-  identically so the player runs them off one clock. The trim is the
-  university's intro bumper, `echo360_lead_in_secs` in the profile (UniMelb's
-  is 14 s). VTT captions are aligned to the trimmed timeline.
+  with its `transcript.vtt`, as `source1.mp4`/`source2.mp4`. A recording is
+  kept whole, with any copyright notice the university opens it with, so
+  Echo360's captions and durations match the file as they come and the player
+  runs both sources off one clock.
 - Every download goes through ffmpeg once it is written
   (`compress_download` in `sources/echo360/ffmpeg.rs`): the video stream is
   copied unchanged and the audio is re-encoded to 64 kbps mono AAC. Echo360
   sends ~230 kbps stereo speech, so a lecture comes out a third to two thirds
   smaller with the picture untouched. The player shows "Compressing" for the
   ~10 s it takes.
+- Older downloads had the notice cut off, on the keyframe at or before 14 s
+  at UniMelb. When a lecture's other source is one of those (more than 2 s
+  shorter than the new download), `sibling_cut` drops the difference from the
+  new one, so the pair still shares a clock.
 - A sync fetches only source 1; the camera downloads per lecture from the
   player. Its existence is probed — the syllabus here carries no
   `secondaryFiles`, so each lecture asks for `hd2.mp4`, which 500s if absent

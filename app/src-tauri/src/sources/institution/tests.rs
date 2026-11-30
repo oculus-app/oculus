@@ -60,7 +60,6 @@ fn a_saved_profile_round_trips_and_defaults_missing_fields() {
     let inst = load(&dir).unwrap();
     assert_eq!(inst.login_path, "/login");
     assert_eq!(inst.idp, Idp::Other);
-    assert_eq!(inst.echo360_lead_in_secs, 0);
 
     save(&dir, &unimelb()).unwrap();
     assert_eq!(load(&dir), Some(unimelb()));
@@ -78,7 +77,6 @@ fn keyd_gets_okta_only_for_an_okta_university() {
         idp: Idp::Other,
         sso_host: Some("myapps.rmit.edu.au".to_string()),
         echo360_tool: None,
-        echo360_lead_in_secs: 0,
         ed_api: Some("https://us.edstem.org/api".to_string()),
         ed_region: Some("us".to_string()),
         exclude_code_prefixes: Vec::new(),
@@ -156,7 +154,6 @@ fn rmit() -> Institution {
         idp: Idp::Other,
         sso_host: None,
         echo360_tool: None,
-        echo360_lead_in_secs: 0,
         ed_api: None,
         ed_region: None,
         exclude_code_prefixes: Vec::new(),

@@ -55,10 +55,7 @@ pub async fn sync_lectures(
             Err(e) if e == echo360::NO_TOOL => return Ok(Vec::new()),
             other => other?,
         };
-        echo360::syllabus(
-            &session,
-            echo360::lead_in_secs(&crate::library::paths::data_dir()),
-        )
+        echo360::syllabus(&session)
     })
     .await
 }
