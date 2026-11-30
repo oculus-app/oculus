@@ -3,6 +3,7 @@ import Database from "@tauri-apps/plugin-sql";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { parseHTML } from "linkedom";
 import { act } from "react";
+import { expandWithin } from "@/lib/ui/expandable";
 import type { Root } from "react-dom/client";
 import type { HarnessEnvelope, HarnessItem, HarnessRun } from "@/lib/harness";
 
@@ -335,9 +336,10 @@ describe("a lesson map in a thread", () => {
     expect(row(2).textContent).not.toMatch(/tutor-|stage: plan|-->|Squeeze a sequence/);
     expect(steps().map((step) => [step.getAttribute("data-status"), step.textContent])).toEqual([
       ["passed", "Bounded sequences1 · Passed"],
-      ["todo", "Sandwich theorem2 · Goal · To do · after 1"],
+      ["todo", "Sandwich theorem2 · Goal · To do · Unlocked by 1"],
     ]);
     expect(row(2).querySelectorAll("svg path[marker-end]")).toHaveLength(1);
+    expect(row(2).textContent).not.toContain("Show all");
     expect(row(2).querySelector('[aria-label="Open map"]')).not.toBeNull();
     // A copied selection takes the block.
     expect(row(2).querySelector("[data-md]")?.getAttribute("data-md")).toContain("~~~tutor-map\n---\nn1 [passed]");
@@ -349,12 +351,36 @@ describe("a lesson map in a thread", () => {
     try {
       const branches = "~~~tutor-map\n---\nn1 [current] Limits\nn2 [todo] Bounds\nn3 [todo] Signs\nn1 --> n2\nn1 --> n3\n~~~";
       await show([item(1, "user", 1, "Teach me"), item(2, "assistant", 1, branches)], [run(1, 2)]);
-      expect(steps().map((step) => step.textContent)).toEqual(["1LimitsCurrent", "2BoundsTo do", "3SignsTo doafter 1"]);
+      expect(steps().map((step) => step.textContent)).toEqual([
+        "1LimitsCurrent",
+        "2BoundsTo doUnlocked by 1",
+        "3SignsTo doUnlocked by 1",
+      ]);
       expect(row(2).querySelector("svg path[marker-end]")).toBeNull();
       expect(row(2).querySelector('[aria-label="Open map"]')).not.toBeNull();
     } finally {
       delete (proto as { clientWidth?: number }).clientWidth;
     }
+  });
+
+  test("a tall drawing is cut short, opens from its button and shows whole for a find", async () => {
+    const chain = [
+      "~~~tutor-map\n---",
+      ...[1, 2, 3, 4, 5, 6].map((n) => `n${n} [todo] Idea ${n}`),
+      ...[1, 2, 3, 4, 5].map((n) => `n${n} --> n${n + 1}`),
+      "~~~",
+    ].join("\n");
+    await show([item(1, "user", 1, "Teach me"), item(2, "assistant", 1, chain)], [run(1, 2)]);
+    const button = () => Array.from(row(2).querySelectorAll("button")).find((b) => b.textContent === "Show all 6 steps");
+    expect(button()).toBeDefined();
+    expect(steps()).toHaveLength(6);
+
+    await act(async () => expandWithin(row(2), { sync: false, query: "elsewhere" }));
+    expect(button()).toBeDefined();
+    await act(async () => expandWithin(row(2), { sync: false, query: "idea 6" }));
+    expect(button()).toBeUndefined();
+    await act(async () => expandWithin(row(2), { sync: false, query: "" }));
+    expect(button()).toBeDefined();
   });
 
   test("a map in a reply written before a tool call draws after its fold", async () => {

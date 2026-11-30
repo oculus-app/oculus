@@ -1,9 +1,12 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { ArrowsOutSimple } from "@phosphor-icons/react";
+import { Button } from "@/components/ui/button";
 import { Lightbox } from "@/components/ui/lightbox/Lightbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useBoxWidth } from "@/hooks/ui/useBoxWidth";
-import { fitLesson, layoutLesson, mapSteps, STATUS_WORD, type LessonLayout, type LessonMapData, type MapStep, type NodeStatus } from "@/lib/harness";
+import { fitLesson, layoutLesson, mapSteps, replyCut, REPLY_VIEW, STATUS_WORD, type LessonLayout, type LessonMapData, type MapStep, type NodeStatus } from "@/lib/harness";
+import { EXPANDABLE, onExpand } from "@/lib/ui/expandable";
 import { cn } from "@/lib/utils";
 import { StepIcon } from "./stepIcons";
 
@@ -16,7 +19,10 @@ const BOX: Record<NodeStatus, string> = {
   skipped: "border border-dashed border-muted-foreground/40 bg-surface text-muted-foreground",
 };
 
-const after = (needs: number[]) => `after ${needs.join(", ")}`;
+const unlockedBy = (needs: number[]) => `Unlocked by ${needs.join(", ")}`;
+
+/** How far a cut edge of a drawing fades, in px. */
+const FADE = 32;
 
 /** The map as a picture: arrows under a box per step, in teaching order. */
 function Drawing({ layout }: { layout: LessonLayout }) {
@@ -50,7 +56,7 @@ function Drawing({ layout }: { layout: LessonLayout }) {
                 {meta}
                 <span className="sr-only">
                   {node.status === "todo" && ` · ${STATUS_WORD.todo}`}
-                  {needs.length > 0 && ` · ${after(needs)}`}
+                  {needs.length > 0 && ` · ${unlockedBy(needs)}`}
                 </span>
               </div>
             </div>
@@ -61,8 +67,42 @@ function Drawing({ layout }: { layout: LessonLayout }) {
   );
 }
 
-/** The map where no drawing fits: its steps in teaching order. A step says what
- *  it comes after only where that isn't just the step above it. */
+/** A tall drawing's part in its reply, faded where more lies past it, over a
+ *  button to the whole. A find for a step's words shows it all here. */
+function Cut({ layout, top, onOpen }: { layout: LessonLayout; top: number; onOpen: () => void }) {
+  const view = useRef<HTMLDivElement>(null);
+  const [found, setFound] = useState(false);
+  useLayoutEffect(
+    () =>
+      onExpand(view.current!, ({ sync, query }) => {
+        if (query === undefined) return;
+        const sought = query.trim().toLowerCase();
+        const hit = !!sought && layout.boxes.some(({ node, meta }) => [node.label, meta].some((text) => text.toLowerCase().includes(sought)));
+        if (sync) flushSync(() => setFound(hit));
+        else setFound(hit);
+      }),
+    [layout],
+  );
+  const below = layout.height - REPLY_VIEW - top;
+  const maskImage = `linear-gradient(transparent, #000 ${top ? FADE : 0}px, #000 calc(100% - ${below ? FADE : 0}px), transparent)`;
+  return (
+    <>
+      <div ref={view} {...{ [EXPANDABLE]: "" }} className="flex flex-col overflow-clip" style={found ? undefined : { height: REPLY_VIEW, maskImage }}>
+        <div className="flex shrink-0 flex-col" style={found ? undefined : { marginTop: -top }}>
+          <Drawing layout={layout} />
+        </div>
+      </div>
+      {!found && (
+        <Button size="xs" variant="outline" className="mt-3 self-center" onClick={onOpen}>
+          Show all {layout.boxes.length} steps
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** The map where no drawing fits: its steps in teaching order, each saying which
+ *  steps unlock it. */
 function Steps({ steps }: { steps: MapStep[] }) {
   return (
     <div role="list" aria-label="Lesson map" className="flex flex-col">
@@ -70,7 +110,7 @@ function Steps({ steps }: { steps: MapStep[] }) {
         const told = [
           goal && "Goal",
           node.status !== "todo" && STATUS_WORD[node.status],
-          needs.length > 0 && !(needs.length === 1 && needs[0] === n - 1) && after(needs),
+          needs.length > 0 && unlockedBy(needs),
         ].filter(Boolean);
         return (
           <div
@@ -102,19 +142,26 @@ function Steps({ steps }: { steps: MapStep[] }) {
 }
 
 /**
- * A reply's lesson map: the drawing where it fits the column, else its steps as
- * a list, and either way the drawing opens large. `source` is the block, which
- * a copy takes.
+ * A reply's lesson map: the drawing where it fits the column, cut short where it
+ * is tall, else its steps as a list; either way the drawing opens large.
+ * `source` is the block, which a copy takes.
  */
 export function LessonMap({ map, source, footer }: { map: LessonMapData; source: string; footer?: ReactNode }) {
   const [column, width] = useBoxWidth();
   const [open, setOpen] = useState(false);
   const layout = useMemo(() => fitLesson(map, width), [map, width]);
+  const cut = layout && replyCut(layout);
   return (
     <div className="my-3 overflow-hidden rounded-xl border border-border bg-card">
       <div data-md={`~~~tutor-map\n${source}\n~~~`} className="group relative px-3 py-5">
         <div ref={column} className="flex flex-col">
-          {layout ? <Drawing layout={layout} /> : <Steps steps={mapSteps(map)} />}
+          {!layout ? (
+            <Steps steps={mapSteps(map)} />
+          ) : cut == null ? (
+            <Drawing layout={layout} />
+          ) : (
+            <Cut layout={layout} top={cut} onOpen={() => setOpen(true)} />
+          )}
         </div>
         <Tooltip>
           <TooltipTrigger asChild>

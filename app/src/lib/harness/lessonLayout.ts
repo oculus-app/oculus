@@ -304,6 +304,20 @@ export function layoutLesson(map: LessonMapData, boxWidth: number = BOX_WIDTHS[0
   };
 }
 
+/** The tallest drawing a reply shows whole. */
+const REPLY_MAX = 480;
+/** The height a reply shows of a taller one. */
+export const REPLY_VIEW = 400;
+
+/** The px of a drawing hidden above the part its reply shows, which holds the
+ *  current step mid-view where there is one; null where it shows whole. */
+export function replyCut({ height, box, boxes }: LessonLayout): number | null {
+  if (height <= REPLY_MAX) return null;
+  const now = boxes.find((b) => b.node.status === "current");
+  if (!now) return 0;
+  return Math.round(Math.min(height - REPLY_VIEW, Math.max(0, now.y + box.height / 2 - REPLY_VIEW / 2)));
+}
+
 /** The widest drawing that fits `width` px, or null where none does. An
  *  unmeasured column (0) takes the widest. */
 export function fitLesson(map: LessonMapData, width: number): LessonLayout | null {

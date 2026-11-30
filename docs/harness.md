@@ -3857,11 +3857,13 @@ used twice or an arrow to no node.
   teaching order first.
 
 `LessonMap` draws the widest of two box widths that fits the reply's column, and
-where neither does, lists the steps in teaching order, a step saying what it
-comes after only where that isn't just the step above. Either way the drawing
-opens large to pan and zoom, as `LessonMapViewer` does from outside a reply. A
-label is plain text, and a copied selection takes the block. The lecture dock
-draws maps too.
+where neither does, lists every step in teaching order, each saying which steps
+unlock it ("Unlocked by 3, 5"); nothing is locked, the words name what a step
+needs. A drawing taller than the reply shows whole (`replyCut`) is cut to a part
+holding the current step, the top where there is none, over "Show all N steps";
+a find for a step's words shows all of it. Either way the drawing opens large to
+pan and zoom, as `LessonMapViewer` does from outside a reply. A label is plain
+text, and a copied selection takes the block. The lecture dock draws maps too.
 
 ## The session panel
 

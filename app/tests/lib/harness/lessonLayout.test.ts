@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { fitLesson, layoutLesson, mapSteps, type LessonLayout } from "@/lib/harness/lessonLayout";
+import { fitLesson, layoutLesson, mapSteps, replyCut, REPLY_VIEW, type LessonLayout } from "@/lib/harness/lessonLayout";
 import { parseMap, type LessonMapData } from "@/lib/harness/tutorSession";
 
 /** `count` steps named n1…, and arrows as "1>2". */
@@ -169,6 +169,22 @@ describe("a lesson map's layout", () => {
     expect(layoutLesson(parsed).boxes.map((box) => box.meta)).toEqual(["1 · Told, not checked", "2 · Current", "3 · Goal"]);
     // Two ends make no goal.
     expect(mapSteps(map(3, "1>2", "1>3")).some((s) => s.goal)).toBe(false);
+  });
+
+  test("a reply cuts a tall drawing around its current step", () => {
+    expect(replyCut(layoutLesson(fan))).toBeNull();
+    const chain = (current: number) => {
+      const lines = Array.from({ length: 9 }, (_, i) => `n${i + 1} [${i + 1 === current ? "current" : "todo"}] Step ${i + 1}`);
+      const edges = Array.from({ length: 8 }, (_, i) => `n${i + 1} --> n${i + 2}`);
+      return layoutLesson(parseMap(["---", ...lines, ...edges].join("\n"))!);
+    };
+    // A plan has no current step, so it shows from the top.
+    expect(replyCut(chain(0))).toBe(0);
+    expect(replyCut(chain(1))).toBe(0);
+    const middle = chain(5);
+    expect(replyCut(middle)).toBe(middle.boxes[4].y + middle.box.height / 2 - REPLY_VIEW / 2);
+    const last = chain(9);
+    expect(replyCut(last)).toBe(last.height - REPLY_VIEW);
   });
 
   test("a narrow column takes narrower boxes, then no drawing", () => {
