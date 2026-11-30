@@ -46,7 +46,7 @@ export function AskButton({ since }: { since: string }) {
           {asked > 0 && asked}
         </button>
       </TooltipTrigger>
-      <TooltipContent>Ask about this question</TooltipContent>
+      <TooltipContent>Ask about this</TooltipContent>
     </Tooltip>
   );
 }

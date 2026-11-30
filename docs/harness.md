@@ -4053,10 +4053,10 @@ withdrawn line use the clip. The student's own withdraw message is drawn the
 same way (`useWithdrawText`); what is sent keeps the id.
 
 Enter sends and Shift+Enter starts a line. The foot names the chat's model and
-says that each send is a model call. While a reply is on its way the window
+notes that each send counts separately ("counts per message"). While a reply is on its way the window
 shows "Thinking…" and its send button stops that reply alone. A stopped or
-failed send keeps the student's message, with **Ask again** or **Try again**,
-which is another model call.
+failed send keeps the student's message, with **Retry**, which runs another
+one-off turn.
 
 **Each question keeps its own chat** (`tutor_side_messages`), named by the
 thread, the question's id and the row of its first block, so a reused id starts
@@ -4102,7 +4102,7 @@ fails leaves it for the next. A steered message carries no section.
 leave and stop their turns. A message told by a run that is rewound away is told
 again. A window whose question is no longer finished closes.
 
-**A faulty question** can be withdrawn from its window ("Question is faulty",
+**A faulty question** can be withdrawn from its window ("Faulty question",
 then a confirm step), in a tutoring chat, while no newer question has its id.
 Nothing judges whether it is faulty. **Withdraw** sends an ordinary message to
 the main chat, "Q2 is faulty. Withdraw it and ask a replacement.", which waits

@@ -145,7 +145,7 @@ export function SideWindow({
               <PushPin size={15} weight={win.pinned ? "fill" : "regular"} />
             </button>
           </TooltipTrigger>
-          <TooltipContent>Pin: keep open beside another</TooltipContent>
+          <TooltipContent>{win.pinned ? "Unpin" : "Keep open"}</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -165,7 +165,7 @@ export function SideWindow({
       />
       <SideFooter
         chat={state}
-        meta={pane.width < NARROW_PANE ? surface.model : `${surface.model} · each send is a model call`}
+        meta={pane.width < NARROW_PANE ? surface.model : `${surface.model} · counts per message`}
         withdrawable={surface.tutoring && of.withdrawable}
         running={surface.running}
         onDraft={(draft) => store().setDraft(chat, draft)}

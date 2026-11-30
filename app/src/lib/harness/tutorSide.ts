@@ -7,6 +7,7 @@
 import { plainMathIn } from "./plainMath";
 import { sameId } from "./tutorBlocks";
 import type { SideQuestion, TutorQuestion } from "./tutorCards";
+import { QUESTION_KIND } from "./tutorPanel";
 
 /** One saved side chat, as `harness/tutor/side/` names it. */
 export interface SideChat {
@@ -83,7 +84,7 @@ const LABEL_MAX = 48;
  *  line, cut at a word, or its kind where the stem has no words. */
 export function questionLabel({ stem, kind }: Pick<TutorQuestion, "stem" | "kind">): string {
   const line = plainMathIn(stem).replace(/[*`~|$]+/g, "").replace(/\s+/g, " ").trim();
-  if (!line) return `the ${kind} question`;
+  if (!line) return `the ${QUESTION_KIND[kind].toLowerCase()} question`;
   if (line.length <= LABEL_MAX) return line;
   const cut = line.slice(0, LABEL_MAX);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), LABEL_MAX / 2)).replace(/[\s,;:.]+$/, "")}…`;
@@ -109,7 +110,7 @@ export function withdrawText(message: string | null | undefined, sides: Iterable
   if (!id) return null;
   let found: TutorQuestion | null = null;
   for (const { question } of sides) if (sameId(question.id) === id) found = question;
-  return found && `“${questionLabel(found)}” is faulty. Withdraw it and ask a replacement.`;
+  return found && `Replace faulty question: “${questionLabel(found)}”`;
 }
 
 /** A window's place and size, in the chat pane's layout pixels. */

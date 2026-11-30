@@ -134,12 +134,14 @@ describe("how the student is told which question", () => {
     expect(questionLabel(long)).toBe("A damped spring system has β² - 4mk < 0. What…");
     expect(questionLabel(long).length).toBeLessThanOrEqual(50);
     expect(questionLabel({ kind: "practice", stem: "  " })).toBe("the practice question");
+    expect(questionLabel({ kind: "probe", stem: "  " })).toBe("the warm-up question");
+    expect(questionLabel({ kind: "check", stem: "  " })).toBe("the quick check question");
   });
 
   test("a withdraw message is drawn with the question's words, and sent with its id", () => {
     const fold = foldTutor([reply(2, ask("q1", "check", "Which row?")), said(3, withdrawMessage("q1"))]);
     expect(withdrawText(withdrawMessage("q1"), fold.sides.values())).toBe(
-      "“Which row?” is faulty. Withdraw it and ask a replacement.",
+      "Replace faulty question: “Which row?”",
     );
     expect(withdrawText(withdrawMessage("q9"), fold.sides.values())).toBeNull();
     expect(withdrawText("Which row?", fold.sides.values())).toBeNull();

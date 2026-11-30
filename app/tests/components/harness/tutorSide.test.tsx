@@ -200,8 +200,8 @@ describe("a finished question's side window", () => {
     await click(buttons("Ask about Which one?")[0]);
     expect(dialog()?.getAttribute("aria-label")).toBe("Side question: Which one?");
     expect(dialog()?.textContent).toContain("Which one?");
-    expect(dialog()?.textContent).toContain("“And now?” is still open, so it won't give that answer.");
-    expect(dialog()?.textContent).toContain("sonnet · each send is a model call");
+    expect(dialog()?.textContent).toContain("Won't answer “And now?” yet.");
+    expect(dialog()?.textContent).toContain("sonnet · counts per message");
     await click(buttons("Ask about Which one?")[0]);
     await wait(150);
     expect(dialog()).toBeNull();
@@ -239,20 +239,20 @@ describe("a finished question's side window", () => {
   test("withdrawing asks first, sends the main chat a message and collapses the card", async () => {
     await show(graded);
     await click(buttons("Ask about Which one?")[0]);
-    await click(buttons("Question is faulty")[0]);
-    expect(dialog()?.textContent).toContain("Withdraw this question? Its result is removed and the main chat asks a new question.");
+    await click(buttons("Faulty question")[0]);
+    expect(dialog()?.textContent).toContain("Withdraw and replace this question? Its result won't count.");
     // The confirm stands in for the box, so it fits a window at its least height.
     expect(dialog()?.querySelector("textarea")).toBeNull();
     expect(said).toEqual([]);
     await click(buttons("Withdraw")[0]);
     expect(said).toEqual(["Q1 is faulty. Withdraw it and ask a replacement."]);
     await show([...graded, item(5, "user", said[0])]);
-    expect(host.textContent).toContain("“Which one?” withdrawn as faulty. Its result no longer counts.");
+    expect(host.textContent).toContain("“Which one?” withdrawn — not counted.");
     // The student reads their own message by the question's words, with no id.
-    expect(host.textContent).toContain("“Which one?” is faulty. Withdraw it and ask a replacement.");
+    expect(host.textContent).toContain("Replace faulty question: “Which one?”");
     expect(host.textContent).not.toContain("Q1");
-    expect(dialog()?.textContent).toContain("Withdrawn. The main chat will ask a new question.");
-    expect(buttons("Question is faulty")).toHaveLength(0);
+    expect(dialog()?.textContent).toContain("Withdrawn. Replacing in main chat.");
+    expect(buttons("Faulty question")).toHaveLength(0);
     expect(buttons("Ask about Which one?")).toHaveLength(1);
   });
 
@@ -263,11 +263,11 @@ describe("a finished question's side window", () => {
         queued: { [THREAD]: [{ id: "9", text: "Q1 is faulty. Withdraw it and ask a replacement.", held: false }] },
       });
     });
-    expect(host.textContent).toContain("“Which one?” withdrawn as faulty.");
+    expect(host.textContent).toContain("“Which one?” withdrawn — not counted.");
     await act(async () => {
       useHarnessStore.setState({ queued: {} });
     });
-    expect(host.textContent).not.toContain("withdrawn as faulty");
+    expect(host.textContent).not.toContain("withdrawn — not counted");
   });
 
   test("a pinned window stays while its chat's rows are still loading", async () => {
