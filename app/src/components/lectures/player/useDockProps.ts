@@ -1,7 +1,8 @@
 import { useCallback, useMemo, type RefObject } from "react";
-import type { Lecture } from "@/lib/db";
+import type { Chapter, Lecture } from "@/lib/db";
 import { fmtClockSecs, spanAt, type Cue } from "@/lib/lectures/media";
 import { lectureGrabFrames } from "@/lib/lectures";
+import { introSecs, toFileTime } from "@/lib/lectures/timeline";
 import type { useLectureChapters } from "@/hooks/lectures/useLectureChapters";
 import type { ChaptersPanelProps } from "@/components/lectures/ChaptersPanel";
 import type { LectureChatPanelProps } from "@/components/lectures/LectureChatPanel";
@@ -12,6 +13,8 @@ import { MOMENT_TRANSCRIPT_S } from "@/components/lectures/player/constants";
 interface DockPropsArgs {
   lecture: Lecture;
   cues: Cue[];
+  /** The chapters with lecture-time starts. */
+  chapters: Chapter[];
   chapterState: ReturnType<typeof useLectureChapters>;
   chapterStarts: number[];
   activeChapterIdx: number;
@@ -26,10 +29,11 @@ interface DockPropsArgs {
 
 /** What each dock tab is handed — one memoised bag per tab, because
  *  `TranscriptPanel` is memo'd against a player that re-renders on every
- *  `timeupdate`. */
+ *  `timeupdate`. Every second here is lecture time. */
 export function useDockProps({
   lecture,
   cues,
+  chapters,
   chapterState,
   chapterStarts,
   activeChapterIdx,
@@ -43,7 +47,7 @@ export function useDockProps({
 }: DockPropsArgs) {
   const chaptersProps: ChaptersPanelProps = useMemo(
     () => ({
-      chapters: chapterState.chapters,
+      chapters,
       activeIdx: activeChapterIdx,
       atRef,
       duration,
@@ -59,7 +63,7 @@ export function useDockProps({
       onRetryEnd,
     }),
     [
-      chapterState.chapters,
+      chapters,
       chapterState.status,
       chapterState.error,
       chapterState.since,
@@ -99,7 +103,7 @@ export function useDockProps({
       ];
 
       const idx = spanAt(chapterStarts, at);
-      const chapter = idx >= 0 ? chapterState.chapters[idx] : null;
+      const chapter = idx >= 0 ? chapters[idx] : null;
       if (chapter) {
         parts.push(
           `That is inside chapter ${idx + 1}, "${chapter.title}", which starts at ${fmtClockSecs(chapter.start_seconds, true)}.`,
@@ -118,7 +122,10 @@ export function useDockProps({
         );
       }
 
-      const frames = await lectureGrabFrames(lecture.id, at).catch(() => []);
+      // Frames are grabbed from the file, which opens on the intro.
+      const frames = await lectureGrabFrames(lecture.id, toFileTime(at, introSecs(lecture))).catch(
+        () => [],
+      );
       if (frames.length) {
         const shots = frames
           .map((f) => `- source ${f.source} (usually the ${SOURCE_HINT[f.source].toLowerCase()}): \`${f.path}\``)
@@ -132,7 +139,7 @@ export function useDockProps({
 
       return parts.join("\n\n");
     },
-    [lecture.id, cues, chapterStarts, chapterState.chapters],
+    [lecture.id, lecture.intro_secs, cues, chapterStarts, chapters],
   );
 
   // Stable across `timeupdate`: the playhead travels by ref.

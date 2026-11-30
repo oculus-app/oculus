@@ -1,5 +1,5 @@
 //! Locating ffmpeg and finishing a download: the audio compressed, the video
-//! copied as it came, the university's fixed lead-in dropped.
+//! copied as it came.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -33,21 +33,13 @@ pub fn find_ffmpeg(resource_dir: Option<PathBuf>) -> Option<PathBuf> {
     candidates.into_iter().find(|p| is_runnable(p))
 }
 
-/// Seconds of intro the university puts on every recording (the institution
-/// profile's `echo360_lead_in_secs`); 0 for most.
-pub fn lead_in_secs(data_dir: &Path) -> u32 {
-    crate::sources::institution::load(data_dir)
-        .map(|i| i.echo360_lead_in_secs)
-        .unwrap_or(0)
-}
-
 /// Write the finished lecture: the video stream copied as it came and the
 /// audio re-encoded to 64 kbps mono AAC (Echo360 sends ~230 kbps stereo
-/// speech, most of a slide capture's bytes). `lead_in` seconds are dropped
-/// with `-ss` before `-i`, which cuts on the keyframe at or before it.
-pub fn compress_download(ffmpeg: &Path, raw: &Path, out: &Path, lead_in: u32) -> bool {
+/// speech, most of a slide capture's bytes). `cut` seconds are dropped from
+/// the start; see [`sibling_cut`].
+pub fn compress_download(ffmpeg: &Path, raw: &Path, out: &Path, cut: f64) -> bool {
     crate::runtime::platform::command(ffmpeg)
-        .args(compress_args(raw, out, lead_in))
+        .args(compress_args(raw, out, cut))
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
@@ -55,11 +47,12 @@ pub fn compress_download(ffmpeg: &Path, raw: &Path, out: &Path, lead_in: u32) ->
         .unwrap_or(false)
 }
 
-/// The ffmpeg arguments for [`compress_download`].
-pub(super) fn compress_args(raw: &Path, out: &Path, lead_in: u32) -> Vec<OsString> {
+/// The ffmpeg arguments for [`compress_download`]. `-ss` before `-i` with
+/// the video copied cuts on the keyframe at or before `cut`.
+pub(super) fn compress_args(raw: &Path, out: &Path, cut: f64) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec!["-y".into()];
-    if lead_in > 0 {
-        args.extend(["-ss".into(), lead_in.to_string().into()]);
+    if cut > 0.0 {
+        args.extend(["-ss".into(), format!("{cut:.3}").into()]);
     }
     args.extend(["-i".into(), raw.into()]);
     for arg in ["-c:v", "copy", "-c:a", "aac", "-b:a", "64k", "-ac", "1"] {
@@ -67,4 +60,38 @@ pub(super) fn compress_args(raw: &Path, out: &Path, lead_in: u32) -> Vec<OsStrin
     }
     args.push(out.into());
     args
+}
+
+/// Shorter than this, two sources of one capture are the same length.
+const SAME_LENGTH_SECS: f64 = 2.0;
+
+/// Seconds to drop from a new download so it runs on one clock with the
+/// lecture's other source, `sibling`. Downloads are whole, so that is 0
+/// unless the sibling is shorter: an older download with the university's
+/// copyright lead-in cut off. The player keeps both on one `currentTime`.
+pub fn sibling_cut(ffmpeg: &Path, raw: &Path, sibling: &Path) -> f64 {
+    if !sibling.exists() {
+        return 0.0;
+    }
+    match (duration_of(ffmpeg, raw), duration_of(ffmpeg, sibling)) {
+        (Some(new), Some(old)) => sibling_gap(new, old),
+        _ => 0.0,
+    }
+}
+
+pub(super) fn sibling_gap(new: f64, old: f64) -> f64 {
+    if new - old > SAME_LENGTH_SECS {
+        new - old
+    } else {
+        0.0
+    }
+}
+
+pub(super) fn duration_of(ffmpeg: &Path, file: &Path) -> Option<f64> {
+    let out = crate::runtime::platform::command(ffmpeg)
+        .args(["-hide_banner", "-nostdin", "-i"])
+        .arg(file)
+        .output()
+        .ok()?;
+    crate::transcribe::audio::duration(&String::from_utf8_lossy(&out.stderr))
 }

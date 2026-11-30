@@ -20,12 +20,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useWindowEvent } from "@/hooks/backend/useEvents";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  setLectureDone,
-  upsertLectures,
-  type Lecture,
-  type LectureData,
-} from "@/lib/db";
+import { setLectureDone, type Lecture } from "@/lib/db";
 import { useSubject } from "@/layouts/SubjectLayout";
 import { sideFront, useTabStore } from "@/stores/shell/tabStore";
 import { usePaneTab } from "@/components/tabs/TabContext";
@@ -109,10 +104,7 @@ export default function SubjectLecturesPage() {
     setSyncing(true);
     setSyncError(null);
     try {
-      const data = await invoke<LectureData[]>("echo360_sync_lectures", {
-        canvasCourseId: subject.id,
-      });
-      await upsertLectures(subject.id, data);
+      await invoke<number>("echo360_sync_lectures", { canvasCourseId: subject.id });
       window.dispatchEvent(new CustomEvent(LECTURES_CHANGED_EVENT));
     } catch (e) {
       setSyncError(String(e));

@@ -1118,6 +1118,21 @@ CREATE INDEX IF NOT EXISTS idx_chat_saves_file ON chat_saves(file_id);
         },
         Migration {
             version: 71,
+            description: "lectures: the copyright intro at the start of each file",
+            // `intro_secs`: seconds of intro in the lecture's file on disk, or,
+            // with none downloaded, in a whole download. `echo_intro_secs`: the
+            // intro as Echo360 states it. `capture_secs`: the capture's length
+            // to the ms, for `file − capture`. NULL is not known yet; readers
+            // take 0. See docs/sync.md.
+            sql: r#"
+ALTER TABLE lectures ADD COLUMN intro_secs REAL;
+ALTER TABLE lectures ADD COLUMN echo_intro_secs REAL;
+ALTER TABLE lectures ADD COLUMN capture_secs REAL;
+                        "#,
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 72,
             description: "chats: a chat's tutor mode, and the mode each run carried",
             // A thread's NULL is Chat. A run's is written once the provider
             // has its prompt (`harness/tutor.rs`).
@@ -1128,7 +1143,7 @@ ALTER TABLE harness_runs ADD COLUMN tutor_mode TEXT;
             kind: MigrationKind::Up,
         },
         Migration {
-            version: 72,
+            version: 73,
             description: "chats: a chat's study sources",
             // A thread's NULL setting is the whole subject. A file is kept by
             // id with its last known path; a folder by path, with no id
@@ -1146,7 +1161,7 @@ CREATE TABLE harness_thread_sources (
             kind: MigrationKind::Up,
         },
         Migration {
-            version: 73,
+            version: 74,
             description: "chats: the question types a tutoring chat may ask",
             // NULL is Suggested; else a comma list (`harness/tutor.rs`).
             sql: r#"
@@ -1155,7 +1170,7 @@ ALTER TABLE harness_threads ADD COLUMN tutor_types TEXT;
             kind: MigrationKind::Up,
         },
         Migration {
-            version: 74,
+            version: 75,
             description: "chats: a paused tutoring session",
             // NULL is not paused; else 'new' or 'told' (`harness/tutor/pause.rs`).
             sql: r#"
@@ -1164,7 +1179,7 @@ ALTER TABLE harness_threads ADD COLUMN tutor_paused TEXT;
             kind: MigrationKind::Up,
         },
         Migration {
-            version: 75,
+            version: 76,
             description: "chats: the side chats about a tutor's finished questions",
             // `anchor_item` is the question's first row, which tells a reused
             // `question` id apart. `told_run_id` is the main chat's run that

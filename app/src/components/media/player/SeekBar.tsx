@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { ScrubPreview } from "@/components/media/ScrubPreview";
 import { panelOnScreen } from "@/components/media/player/constants";
+import { elementTime } from "@/components/media/player/lead";
 
 /** Video scrub bar. `offsetX / offsetWidth` keeps the maths in the element's
  *  own coordinates. Colours are fixed: it sits on the video scrim. */
@@ -9,19 +10,25 @@ export function SeekBar({
   value,
   max,
   previewSrc,
+  previewLead = 0,
   chapters,
   endAt,
+  dimmed = false,
   onSeek,
 }: {
   value: number;
   max: number;
   /** Source for the hover thumbnail; `null` until the video is downloaded. */
   previewSrc: string | null;
+  /** The source's hidden lead (`lead.ts`): the preview seeks past it. */
+  previewLead?: number;
   /** Chapter boundaries, in seconds — notched into the track. */
   chapters: number[];
   /** Where the content ends, in seconds, when known — a flag on the track
    *  with what follows dimmed. */
   endAt: number | null;
+  /** Faded while the player's lead plays; it still seeks. */
+  dimmed?: boolean;
   onSeek: (seconds: number) => void;
 }) {
   const endPct = endAt != null && endAt > 0 && endAt < max ? (endAt / max) * 100 : null;
@@ -80,6 +87,7 @@ export function SeekBar({
         <ScrubPreview
           src={previewSrc}
           time={preview.t}
+          seekTime={elementTime(preview.t, previewLead)}
           x={preview.x}
           trackWidth={preview.w}
           forceHours={max >= 3600}
@@ -92,6 +100,7 @@ export function SeekBar({
         className={cn(
           "pointer-events-none relative w-full overflow-hidden rounded-full bg-white/25",
           "h-[3px] transition-[height] group-hover/seek:h-[5px]",
+          dimmed && "opacity-40",
         )}
       >
         {endPct != null && (
@@ -119,7 +128,10 @@ export function SeekBar({
       {endPct != null && (
         <span
           aria-hidden
-          className="pointer-events-none absolute h-[9px] w-[2px] -translate-x-1/2 rounded-full bg-white shadow-sm"
+          className={cn(
+            "pointer-events-none absolute h-[9px] w-[2px] -translate-x-1/2 rounded-full bg-white shadow-sm",
+            dimmed && "opacity-40",
+          )}
           style={{ left: `${endPct}%` }}
         />
       )}
@@ -127,6 +139,7 @@ export function SeekBar({
         className={cn(
           "pointer-events-none absolute size-3 -translate-x-1/2 rounded-full bg-brand shadow-sm",
           "transition-transform group-hover/seek:scale-115",
+          dimmed && "opacity-40",
         )}
         style={{ left: `${pct}%` }}
       />

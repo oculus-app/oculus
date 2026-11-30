@@ -16,6 +16,9 @@ pub struct Lecture {
     pub code: Option<String>,
     pub duration: u32,
     pub transcript: PathBuf,
+    /// `lectures.intro_secs`, which puts the transcript on the file's
+    /// timeline, where the picture's black tail is found and the end stored.
+    pub intro_secs: Option<f64>,
     /// Downloaded streams, source 1 first.
     pub videos: Vec<PathBuf>,
 }
@@ -57,6 +60,7 @@ pub async fn load(pool: &sqlx::SqlitePool, data_dir: &Path, id: &str) -> Result<
         code: source.code,
         duration: source.duration,
         transcript,
+        intro_secs: source.intro_secs,
         videos,
     })
 }
@@ -73,6 +77,7 @@ pub struct Prepared {
 pub fn prepare(lecture: &Lecture) -> Result<Prepared, String> {
     let vtt = std::fs::read_to_string(&lecture.transcript)
         .map_err(|e| format!("{}: {e}", lecture.transcript.display()))?;
+    let vtt = crate::sources::echo360::timeline::transcript_in_file_time(&vtt, lecture.intro_secs);
     let cues = crate::lectures::chapters::parse_transcript_voiced(&vtt);
     if cues.is_empty() {
         return Err(format!(

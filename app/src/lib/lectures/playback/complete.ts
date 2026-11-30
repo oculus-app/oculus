@@ -14,8 +14,9 @@ export async function completeLecture(id: string): Promise<void> {
   await state.saving;
 }
 
-/** The next adoption of `id` plays it, from `at` if given, else from its
- *  saved position. Up Next sets it before replacing the route. */
+/** The next adoption of `id` plays it, from lecture second `at` if given,
+ *  else from where it opens (`openAt`). Up Next sets it before replacing the
+ *  route. */
 export function playOnAdopt(id: string, at?: number): void {
   state.autoplay = { id, at };
 }

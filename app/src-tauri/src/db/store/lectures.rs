@@ -14,21 +14,35 @@ pub struct LectureRow {
     pub folder: Option<String>,
 }
 
+/// Store a sync's lectures. A lecture with no file downloaded takes the
+/// stated intro as its `intro_secs`, which a whole download will have; one
+/// with a file keeps its own (`intro_needing_probe`). An intro that could not
+/// be read leaves the known one standing. A changed `intro_secs` moves the
+/// lecture's file-timeline rows with it ([`set_intro_secs`]).
 pub async fn upsert_lectures(
     pool: &SqlitePool,
     subject_id: i64,
     lectures: &[crate::sources::echo360::Lecture],
 ) -> Result<(), String> {
     for l in lectures {
+        let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+        let before = intro_secs_of(&mut tx, &l.id).await?;
         sqlx::query(
             r#"INSERT INTO lectures
-                 (id, lesson_id, subject_id, title, date, duration_seconds, has_source2, synced_at)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, datetime('now'))
+                 (id, lesson_id, subject_id, title, date, duration_seconds, has_source2,
+                  capture_secs, echo_intro_secs, intro_secs, synced_at)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, datetime('now'))
                ON CONFLICT(id) DO UPDATE SET
                  title            = excluded.title,
                  date             = excluded.date,
                  duration_seconds = excluded.duration_seconds,
                  has_source2      = excluded.has_source2,
+                 capture_secs     = COALESCE(excluded.capture_secs, lectures.capture_secs),
+                 echo_intro_secs  = COALESCE(excluded.echo_intro_secs, lectures.echo_intro_secs),
+                 intro_secs       = CASE
+                   WHEN lectures.video_path IS NULL AND lectures.video2_path IS NULL
+                   THEN COALESCE(excluded.echo_intro_secs, lectures.intro_secs)
+                   ELSE lectures.intro_secs END,
                  synced_at        = datetime('now')"#,
         )
         .bind(&l.id)
@@ -38,11 +52,182 @@ pub async fn upsert_lectures(
         .bind(&l.date)
         .bind(l.duration_seconds)
         .bind(l.has_second_source as i64)
-        .execute(pool)
+        .bind(l.capture_secs)
+        .bind(l.echo_intro_secs)
+        .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
+        if let Some(after) = intro_secs_of(&mut tx, &l.id).await? {
+            shift_file_timeline(&mut tx, &l.id, before, after).await?;
+        }
+        tx.commit().await.map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// A lecture's `intro_secs`, None when NULL or no such lecture.
+async fn intro_secs_of(conn: &mut sqlx::SqliteConnection, id: &str) -> Result<Option<f64>, String> {
+    sqlx::query_scalar::<_, Option<f64>>("SELECT intro_secs FROM lectures WHERE id = ?1")
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+        .map(Option::flatten)
+        .map_err(|e| e.to_string())
+}
+
+/// Move a lecture's chapter starts, found end and saved position, which are
+/// stored on its file's timeline, by the change of intro from `from` to `to`
+/// (`timeline::file_shift`), so their lecture times stand. Never below 0; a
+/// lecture not started (position 0) stays at 0.
+async fn shift_file_timeline(
+    conn: &mut sqlx::SqliteConnection,
+    id: &str,
+    from: Option<f64>,
+    to: f64,
+) -> Result<(), String> {
+    let shift = crate::sources::echo360::timeline::file_shift(from, to);
+    if shift == 0 {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE lecture_chapters SET start_seconds = MAX(0, start_seconds + ?1)
+          WHERE lecture_id = ?2",
+    )
+    .bind(shift)
+    .bind(id)
+    .execute(&mut *conn)
+    .await
+    .map_err(|e| e.to_string())?;
+    sqlx::query(
+        "UPDATE lectures SET content_end_seconds = MAX(0, content_end_seconds + ?1)
+          WHERE id = ?2 AND content_end_seconds IS NOT NULL",
+    )
+    .bind(shift)
+    .bind(id)
+    .execute(&mut *conn)
+    .await
+    .map_err(|e| e.to_string())?;
+    sqlx::query(
+        "UPDATE lectures SET progress_seconds = MAX(0, progress_seconds + ?1)
+          WHERE id = ?2 AND progress_seconds > 0",
+    )
+    .bind(shift)
+    .bind(id)
+    .execute(&mut *conn)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// A downloaded lecture whose `intro_secs` is not known yet.
+#[derive(Debug, PartialEq)]
+pub struct UnmeasuredIntro {
+    pub id: String,
+    pub folder: String,
+    pub capture_secs: f64,
+}
+
+/// A subject's downloaded lectures with no `intro_secs`, which only a probe
+/// of the file on disk can give (`echo360::store::measure_downloads`).
+pub async fn intro_needing_probe(
+    pool: &SqlitePool,
+    subject_id: i64,
+) -> Result<Vec<UnmeasuredIntro>, String> {
+    let rows = sqlx::query(
+        "SELECT id, folder_rel, capture_secs FROM lectures
+          WHERE subject_id = ?1 AND intro_secs IS NULL
+            AND folder_rel IS NOT NULL AND capture_secs IS NOT NULL
+            AND (video_path IS NOT NULL OR video2_path IS NOT NULL)",
+    )
+    .bind(subject_id)
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows
+        .iter()
+        .map(|r| UnmeasuredIntro {
+            id: r.get("id"),
+            folder: r.get("folder_rel"),
+            capture_secs: r.get("capture_secs"),
+        })
+        .collect())
+}
+
+/// A lecture's capture length and stated intro, which a new download's
+/// `intro_secs` is worked out from.
+pub async fn intro_facts(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<(Option<f64>, Option<f64>), String> {
+    sqlx::query_as("SELECT capture_secs, echo_intro_secs FROM lectures WHERE id = ?1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())
+        .map(|row| row.unwrap_or((None, None)))
+}
+
+/// Record the intro in a lecture's file on disk. A download that replaces a
+/// file with a different intro (an old keyframe-cut file downloaded again
+/// whole) moves the chapter starts and found end in the same write, so they
+/// still name the same moments; a first measurement of the same file moves
+/// nothing.
+pub async fn set_intro_secs(pool: &SqlitePool, id: &str, secs: f64) -> Result<(), String> {
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let before = intro_secs_of(&mut tx, id).await?;
+    sqlx::query("UPDATE lectures SET intro_secs = ?1 WHERE id = ?2")
+        .bind(secs)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    shift_file_timeline(&mut tx, id, before, secs).await?;
+    tx.commit().await.map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// A lecture's transcript on record, with the intro facts its timeline needs
+/// (`echo360::timeline`).
+#[derive(Debug, PartialEq)]
+pub struct TranscriptOnRecord {
+    pub id: String,
+    pub path: String,
+    pub intro_secs: Option<f64>,
+    pub echo_intro_secs: Option<f64>,
+}
+
+pub async fn transcripts_on_record(pool: &SqlitePool) -> Result<Vec<TranscriptOnRecord>, String> {
+    let rows = sqlx::query(
+        "SELECT id, transcript_path, intro_secs, echo_intro_secs FROM lectures
+          WHERE transcript_path IS NOT NULL",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows
+        .iter()
+        .map(|r| TranscriptOnRecord {
+            id: r.get("id"),
+            path: r.get("transcript_path"),
+            intro_secs: r.get("intro_secs"),
+            echo_intro_secs: r.get("echo_intro_secs"),
+        })
+        .collect())
+}
+
+/// A lecture's `intro_secs`, for readers that move its transcript onto the
+/// file's timeline. A database without the column (the CLI runs against
+/// unmigrated ones) has converted no transcript, so it reads as `None`.
+pub async fn lecture_intro_secs(pool: &SqlitePool, id: &str) -> Result<Option<f64>, String> {
+    match sqlx::query_scalar::<_, Option<f64>>("SELECT intro_secs FROM lectures WHERE id = ?1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+    {
+        Ok(secs) => Ok(secs.flatten()),
+        Err(e) if e.to_string().contains("no such column") => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// A lecture's recording folder, data-dir-relative

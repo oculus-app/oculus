@@ -42,9 +42,6 @@ pub struct Institution {
     /// (`sources::echo360`).
     #[serde(default)]
     pub echo360_tool: Option<String>,
-    /// Seconds of intro the university puts on every recording, trimmed off.
-    #[serde(default)]
-    pub echo360_lead_in_secs: u32,
     /// Ed's API base, learned from the first LTI launch (`sources::ed`).
     #[serde(default)]
     pub ed_api: Option<String>,
@@ -55,6 +52,11 @@ pub struct Institution {
     /// Course codes that are never subjects (training shells and the like).
     #[serde(default)]
     pub exclude_code_prefixes: Vec<String>,
+    /// The words of the voice-over that opens Echo360 captions timed to the
+    /// whole download, learned from two lectures' captions
+    /// (`sources::echo360::timeline`); empty until then.
+    #[serde(default)]
+    pub echo360_intro_words: Vec<String>,
 }
 
 /// Okta Identity Engine is the one IdP Oculus can answer headlessly
@@ -79,10 +81,10 @@ pub fn unimelb() -> Institution {
         idp: Idp::Okta,
         sso_host: Some("sso.unimelb.edu.au".to_string()),
         echo360_tool: Some("/external_tools/701".to_string()),
-        echo360_lead_in_secs: 14,
         ed_api: Some("https://edstem.org/api".to_string()),
         ed_region: Some("au".to_string()),
         exclude_code_prefixes: vec!["MPMP".to_string()],
+        echo360_intro_words: Vec::new(),
     }
 }
 

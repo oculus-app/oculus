@@ -4,6 +4,7 @@ import { getLectureEnd, type Lecture, type LectureEndRow } from "@/lib/db";
 import { LECTURES_CHANGED_EVENT } from "./download";
 import { LECTURE_END_EVENT, findLectureEnd, type LectureEndFinished } from "./endJob";
 import { fmtClockSecs } from "./media/clock";
+import { introSecs, lecturePosition, toFileTime, toLectureTime } from "./timeline";
 
 /**
  * Where the player treats a lecture as over (docs/chapters.md, "Where the
@@ -13,6 +14,9 @@ import { fmtClockSecs } from "./media/clock";
  * what SQLite and the job's event said last is kept here, keyed by lecture.
  * Module-level: playback (`lib/lectures/playback/`) reads it with no player
  * mounted, and a run outlives the player that started it.
+ *
+ * The end, like the saved position, is file time (`timeline.ts`); the labels
+ * and Up Next's second are lecture time.
  */
 
 /** The end columns as last read or reported; `status` as `content_end_status`. */
@@ -28,6 +32,8 @@ const DONE_BEFORE_END = 10;
 const COMPLETE_WITHIN = 30;
 /** Without a found end: Up Next shows this long before the file ends. */
 const UP_NEXT_BEFORE_FILE_END = 20;
+/** Lecture seconds past which a saved position counts as started. */
+const STARTED_AFTER = 5;
 
 const known = new Map<string, LectureEndState>();
 /** Bumped per lecture by each event, so a read that started before it is dropped. */
@@ -70,7 +76,7 @@ export function lectureEndState(id: string): LectureEndState | undefined {
   return known.get(id);
 }
 
-/** The found content end in seconds, when the job found one. */
+/** The found content end in file seconds, when the job found one. */
 export function contentEnd(lecture: Lecture): number | null {
   const s = known.get(lecture.id) ?? {
     status: lecture.content_end_status,
@@ -85,17 +91,18 @@ export interface LectureEnd {
   found: boolean;
 }
 
-/** Where the player treats `lecture` as over: the found content end, else the
- *  file's. Pass the element's duration (0 if unknown); Echo360's catalogue
- *  length, the fallback, runs short. Null with neither. */
+/** Where the player treats `lecture` as over, in file time: the found content
+ *  end, else the file's. Pass the element's duration (0 if unknown); Echo360's
+ *  catalogue length, the fallback, runs short. Null with neither. */
 export function lectureEnd(lecture: Lecture, fileDuration: number): LectureEnd | null {
   const found = contentEnd(lecture);
   if (found != null) return { seconds: found, found: true };
-  const total = fileDuration > 0 ? fileDuration : lecture.duration_seconds;
-  return total > 0 ? { seconds: total, found: false } : null;
+  if (fileDuration > 0) return { seconds: fileDuration, found: false };
+  const total = lecture.duration_seconds;
+  return total > 0 ? { seconds: toFileTime(total, introSecs(lecture)), found: false } : null;
 }
 
-/** Whether a position counts as having watched the lecture — Done. */
+/** Whether a file-time position counts as having watched the lecture — Done. */
 export function isWatched(lecture: Lecture, at: number, fileDuration: number): boolean {
   const end = lectureEnd(lecture, fileDuration);
   if (!end) return false;
@@ -103,17 +110,24 @@ export function isWatched(lecture: Lecture, at: number, fileDuration: number): b
 }
 
 /** How far through the lecture its saved position is, 0–1, against the end
- *  Done counts to — the catalogue length stands in for the file's. */
+ *  Done counts to — the catalogue length stands in for the file's. Counted in
+ *  lecture time, so a position in the intro is 0. */
 export function watchedFraction(lecture: Lecture): number {
   const end = lectureEnd(lecture, 0);
-  return end ? Math.min(1, lecture.progress_seconds / end.seconds) : 0;
+  const length = end ? toLectureTime(end.seconds, introSecs(lecture)) : 0;
+  return length > 0 ? Math.min(1, lecturePosition(lecture) / length) : 0;
 }
 
-/** The list's status text: Done, time left to the lecture's end, or unwatched.
- *  The `> 5` must match `getRecentlyWatchedLectures` (lib/db/index.ts). */
+/** Whether the lecture counts as started: past 5 s of lecture time. The 5
+ *  must match `getRecentlyWatchedLectures` (lib/db/recency.ts). */
+export function isStarted(lecture: Lecture): boolean {
+  return lecturePosition(lecture) > STARTED_AFTER;
+}
+
+/** The list's status text: Done, time left to the lecture's end, or unwatched. */
 export function progressLabel(lecture: Lecture): { text: string; color: string } {
   if (lecture.completed) return { text: "Done", color: "text-success" };
-  if (lecture.progress_seconds > 5) {
+  if (isStarted(lecture)) {
     const end = lectureEnd(lecture, 0)?.seconds ?? 0;
     const left = Math.max(0, end - lecture.progress_seconds);
     return { text: `${fmtClockSecs(left)} left`, color: "text-warning" };
@@ -121,11 +135,15 @@ export function progressLabel(lecture: Lecture): { text: string; color: string }
   return { text: "Not watched", color: "text-muted-foreground" };
 }
 
-/** The second from which Up Next shows: the found end, else just before the file's. */
-export function upNextFrom(lecture: Lecture, fileDuration: number): number | null {
-  const end = lectureEnd(lecture, fileDuration);
+/** The lecture-time second from which Up Next shows: the found end, else just
+ *  before the file's. `duration` is the player's, in lecture time (0 if
+ *  unknown). */
+export function upNextFrom(lecture: Lecture, duration: number): number | null {
+  const intro = introSecs(lecture);
+  const end = lectureEnd(lecture, duration > 0 ? toFileTime(duration, intro) : 0);
   if (!end) return null;
-  return end.found ? end.seconds : Math.max(0, end.seconds - UP_NEXT_BEFORE_FILE_END);
+  const at = end.found ? end.seconds : Math.max(0, end.seconds - UP_NEXT_BEFORE_FILE_END);
+  return toLectureTime(at, intro);
 }
 
 /** Start a run, showing it as running at once; a refusal or a missing
@@ -169,7 +187,7 @@ export async function openLectureEnd(id: string): Promise<void> {
 export function findStartedLectureEnds(lectures: Lecture[]): void {
   for (const l of lectures) {
     const status = known.get(l.id)?.status ?? l.content_end_status;
-    if (l.completed || l.progress_seconds <= 5 || status !== null) continue;
+    if (l.completed || !isStarted(l) || status !== null) continue;
     if (!l.transcript_path || asked.has(l.id)) continue;
     listenOnce();
     asked.add(l.id);

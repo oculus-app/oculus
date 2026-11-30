@@ -124,7 +124,7 @@ pub fn probe(data_dir: &Path, input: &str) -> Result<Institution, String> {
     }
     let mut inst = match previous {
         Some(p) => p,
-        // What is known about UniMelb (the lead-in, the Echo360 tool) holds
+        // What is known about UniMelb (the Echo360 tool) holds
         // for a student who types its address, not only for an old install.
         None if canvas == unimelb().canvas => unimelb(),
         None => Institution {
@@ -133,10 +133,10 @@ pub fn probe(data_dir: &Path, input: &str) -> Result<Institution, String> {
             idp: Idp::Other,
             sso_host: None,
             echo360_tool: None,
-            echo360_lead_in_secs: 0,
             ed_api: None,
             ed_region: None,
             exclude_code_prefixes: Vec::new(),
+            echo360_intro_words: Vec::new(),
         },
     };
     inst.login_path = login_path;

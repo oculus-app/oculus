@@ -4,7 +4,6 @@ import { listen } from "@tauri-apps/api/event";
 import {
   clearLectureVideoPath,
   updateLectureVideoPath,
-  updateLectureTranscriptPath,
   type Lecture,
   type SourceNum,
 } from "@/lib/db";
@@ -64,12 +63,12 @@ export async function downloadLecture(
 
     if (source === 1 && !lecture.transcript_path) {
       try {
-        const tPath = await invoke<string>("echo360_download_transcript", {
+        // Saved in lecture time and recorded on the row by the command.
+        await invoke<string>("echo360_download_transcript", {
           lessonId: lecture.lesson_id,
           mediaId: lecture.id,
           canvasCourseId: lecture.subject_id,
         });
-        await updateLectureTranscriptPath(lecture.id, tPath);
       } catch {
         /* no transcript published for this lecture */
       }

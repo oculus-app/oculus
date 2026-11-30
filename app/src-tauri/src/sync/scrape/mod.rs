@@ -275,13 +275,11 @@ where
         for (done, target) in targets.iter().enumerate() {
             app.emit("scrape-progress", serde_json::json!({"course":target.code,"phase":"lectures","done":done,"total":targets.len(),"runId":run_id})).ok();
             use tauri::Manager;
-            let lectures = crate::sources::echo360::cache::sync_lectures(
+            crate::sources::echo360::cache::sync_lectures(
                 app.state::<crate::sources::echo360::cache::Echo360Cache>().inner(),
                 target.id,
             )
             .await?;
-            let pool = crate::db::store::open_pool().await?;
-            crate::db::store::upsert_lectures(&pool, target.id, &lectures).await?;
             app.emit("lectures-changed", ()).ok();
         }
         Ok(())

@@ -53,10 +53,14 @@ os_encoder=
 for e in h264_videotoolbox h264_mf; do has encoders "$e" && os_encoder=$e; done
 [ -n "$os_encoder" ] && pass "OS H.264 encoder built in: $os_encoder" || fail "no OS H.264 encoder (h264_videotoolbox, h264_mf)"
 
-# Echo360's lead-in trim: a stream copy into mp4.
-if "$ff" -y -ss 14 -i "$fixtures/h264-aac.mp4" -c copy source.mp4 2> trim.err; then
+# Echo360's finished download: video copied, audio to 64k mono AAC, cut to
+# match an older trimmed source.
+if "$ff" -y -ss 14 -i "$fixtures/h264-aac.mp4" -c:v copy -c:a aac -b:a 64k -ac 1 source.mp4 2> trim.err; then
   bytes=$("$ff" -v error -nostdin -ss 1 -i source.mp4 -frames:v 1 -vf scale=160:90,format=gray -f rawvideo - | wc -c)
   [ "$bytes" -eq "$FRAME" ] && pass "trim: source.mp4 decodes" || fail "trim: frame read $bytes bytes"
+  # -i with no output exits nonzero, so read its stream list before matching.
+  streams=$("$ff" -hide_banner -nostdin -i source.mp4 2>&1)
+  [[ "$streams" == *"Audio: aac"*mono* ]] && pass "trim: audio is mono AAC" || fail "trim: audio is not mono AAC"
 else
   fail "trim exited nonzero: $(tail -3 trim.err)"
 fi

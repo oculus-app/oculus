@@ -12,4 +12,3 @@ pub use downloads::DownloadCancels;
 
 use crate::sources::echo360::cache::get_or_auth;
 pub use crate::sources::echo360::cache::Echo360Cache;
-pub use crate::sources::echo360::Lecture as LectureData;

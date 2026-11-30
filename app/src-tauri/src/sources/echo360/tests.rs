@@ -1,5 +1,8 @@
 use super::auth::{extract_section_id, first_launch, parse_lti_form, tool_candidates, LaunchForm};
-use super::ffmpeg::compress_args;
+use super::ffmpeg::{compress_args, sibling_gap};
+use super::intro::{
+    after_download, capture_secs, intro_from_classroom, iso_duration, leftover, IntroClip,
+};
 use super::syllabus::{duration_between, second_source_hint};
 use super::NO_TOOL;
 
@@ -193,11 +196,11 @@ fn candidates_are_the_tabs_labelled_for_lecture_capture() {
     );
 }
 
-fn args(lead_in: u32) -> Vec<String> {
+fn args(cut: f64) -> Vec<String> {
     compress_args(
         std::path::Path::new("raw.mp4"),
         std::path::Path::new("source1.mp4"),
-        lead_in,
+        cut,
     )
     .into_iter()
     .map(|a| a.into_string().unwrap())
@@ -207,11 +210,11 @@ fn args(lead_in: u32) -> Vec<String> {
 #[test]
 fn a_download_keeps_its_video_and_gets_mono_64k_audio() {
     assert_eq!(
-        args(14),
+        args(10.07),
         [
             "-y",
             "-ss",
-            "14",
+            "10.070",
             "-i",
             "raw.mp4",
             "-c:v",
@@ -228,11 +231,20 @@ fn a_download_keeps_its_video_and_gets_mono_64k_audio() {
 }
 
 #[test]
-fn without_a_lead_in_nothing_is_cut_but_the_audio_is_still_compressed() {
-    let args = args(0);
+fn a_whole_download_is_not_cut_but_its_audio_is_still_compressed() {
+    let args = args(0.0);
     assert!(!args.iter().any(|a| a == "-ss"));
     assert_eq!(args[..3], ["-y", "-i", "raw.mp4"]);
     assert!(args.windows(2).any(|w| w == ["-b:a", "64k"]));
+}
+
+#[test]
+fn a_new_source_is_cut_only_to_match_a_trimmed_older_one() {
+    // Two whole downloads of one capture differ by a fraction of a second.
+    assert_eq!(sibling_gap(2832.0, 2831.6), 0.0);
+    assert_eq!(sibling_gap(2831.6, 2832.0), 0.0);
+    // The other source lost a lead-in cut on its keyframe at 10.07 s.
+    assert!((sibling_gap(2842.0, 2831.93) - 10.07).abs() < 1e-9);
 }
 
 #[test]
@@ -288,4 +300,137 @@ fn durations_read_every_timestamp_shape_echo360_sends() {
         duration_between("2026-01-01T10:00:00", "2026-01-01T10:50:00"),
         3000
     );
+}
+
+/// A classroom page whose player config is `config`, written the way the page
+/// writes it: a JSON string literal handed to the player inside a script.
+fn classroom(config: serde_json::Value) -> String {
+    let literal = serde_json::to_string(&config.to_string()).unwrap();
+    format!(
+        "<html><head><script>window.Echo = window.Echo || {{}};</script></head><body>\n\
+         <script type=\"text/javascript\">\n  Echo[\"echoPlayerV2FullApp\"]({literal});\n</script>\n\
+         </body></html>"
+    )
+}
+
+fn branding(entries: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "video": { "duration": "PT2243.047S", "title": "Lecture \"one\" </script>" },
+        "playerBranding": { "name": "Player", "branding": entries },
+    })
+}
+
+#[test]
+fn the_classroom_page_states_the_intro_and_its_smallest_clip() {
+    let html = classroom(branding(serde_json::json!([
+        {
+            "brandingType": "Intro",
+            "duration": "PT14S",
+            "baseUri": "https://media.echo.example/branding/intro",
+            "variants": [
+                { "fileName": "Intro-1280x720.mp4", "sizeInBytes": 363759 },
+                { "fileName": "Intro-320x180.mp4", "sizeInBytes": 254409 },
+                { "fileName": "poster-320x180.jpg", "sizeInBytes": 1000 },
+            ],
+        },
+        { "brandingType": "Logo", "duration": "PT0S", "variants": [] },
+    ])));
+    assert_eq!(
+        intro_from_classroom(&html).unwrap(),
+        Some(IntroClip {
+            stated_secs: 14.0,
+            clip_url: Some("https://media.echo.example/branding/intro/Intro-320x180.mp4".into()),
+        })
+    );
+}
+
+#[test]
+fn a_base_with_a_trailing_slash_joins_once() {
+    let html = classroom(branding(serde_json::json!([{
+        "brandingType": "Intro",
+        "duration": "PT14.08S",
+        "baseUri": "https://media.echo.example/b/",
+        "variants": [{ "fileName": "Intro-640x360.mp4" }],
+    }])));
+    let clip = intro_from_classroom(&html).unwrap().unwrap();
+    assert_eq!(
+        clip.clip_url.as_deref(),
+        Some("https://media.echo.example/b/Intro-640x360.mp4")
+    );
+    assert!((clip.stated_secs - 14.08).abs() < 1e-9);
+}
+
+#[test]
+fn a_player_with_no_intro_has_none() {
+    let logo_only = classroom(branding(serde_json::json!([
+        { "brandingType": "Logo", "duration": "PT0S", "variants": [] },
+    ])));
+    assert_eq!(intro_from_classroom(&logo_only).unwrap(), None);
+    let no_branding = classroom(serde_json::json!({ "video": { "duration": "PT60S" } }));
+    assert_eq!(intro_from_classroom(&no_branding).unwrap(), None);
+    let null_branding = classroom(serde_json::json!({ "playerBranding": null }));
+    assert_eq!(intro_from_classroom(&null_branding).unwrap(), None);
+}
+
+#[test]
+fn a_page_without_a_player_config_is_an_error_not_a_zero() {
+    assert!(intro_from_classroom("<html><body>Sign in</body></html>").is_err());
+    assert!(intro_from_classroom("Echo[\"echoPlayerV2FullApp\"](\"{\\\"a\\\": ").is_err());
+}
+
+#[test]
+fn iso_durations_in_seconds() {
+    assert_eq!(iso_duration("PT14S"), Some(14.0));
+    assert_eq!(iso_duration("PT14.08S"), Some(14.08));
+    assert_eq!(iso_duration("PT1M2.5S"), Some(62.5));
+    assert_eq!(iso_duration("PT1H"), Some(3600.0));
+    assert_eq!(iso_duration("PT2243.047S"), Some(2243.047));
+    assert_eq!(iso_duration("P1DT2S"), Some(86_402.0));
+    assert_eq!(iso_duration("PT0S"), Some(0.0));
+    for bad in ["", "14", "P", "PT", "PT14", "P1Y", "PTXS"] {
+        assert_eq!(iso_duration(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn capture_length_keeps_its_milliseconds() {
+    let secs = capture_secs("2026-07-27T12:05:00.009", "2026-07-27T12:56:04.114").unwrap();
+    assert!((secs - 3064.105).abs() < 1e-9);
+    let across_midnight = capture_secs("2026-01-01T23:30:00Z", "2026-01-02T00:30:00.5Z").unwrap();
+    assert!((across_midnight - 3600.5).abs() < 1e-9);
+    assert_eq!(capture_secs("", "2026-07-27T12:56:04.114"), None);
+    assert_eq!(
+        capture_secs("2026-07-27T12:56:04", "2026-07-27T12:05:00"),
+        None
+    );
+}
+
+#[test]
+fn the_leftover_is_the_file_past_its_capture() {
+    // A whole download keeps the whole intro.
+    assert!((leftover(3078.18, 3064.105) - 14.075).abs() < 1e-9);
+    // An older download cut on the keyframe before 14 s keeps the rest.
+    assert!((leftover(3068.18, 3064.105) - 4.075).abs() < 1e-9);
+    // Cut past the intro, or rounding the other way: never below 0.
+    assert_eq!(leftover(3063.9, 3064.105), 0.0);
+}
+
+#[test]
+fn a_download_takes_the_stated_intro_unless_it_was_cut_to_its_sibling() {
+    // Whole: the stated intro, else what the file itself shows.
+    assert_eq!(
+        after_download(0.0, Some(14.03), None, Some(14.08)),
+        Some(14.08)
+    );
+    assert_eq!(after_download(0.0, Some(14.03), None, None), Some(14.03));
+    // Cut to match an older source: the leftover the pair shares.
+    assert_eq!(
+        after_download(10.07, Some(4.2), Some(4.01), Some(14.08)),
+        Some(4.01)
+    );
+    assert_eq!(
+        after_download(10.07, Some(4.2), None, Some(14.08)),
+        Some(4.2)
+    );
+    assert_eq!(after_download(0.0, None, None, None), None);
 }

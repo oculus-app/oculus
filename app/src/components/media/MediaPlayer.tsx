@@ -90,6 +90,8 @@ export function MediaPlayer({
     isPlaying,
     currentTime,
     duration,
+    lead,
+    leading,
     isFullscreen,
     controlsVisible,
     elsewhere,
@@ -173,12 +175,15 @@ export function MediaPlayer({
             <div className="relative px-3 pb-1">
               {aboveSeek}
 
+              {/* Dimmed at 0 while the lead plays; a press seeks past it. */}
               <SeekBar
                 value={Math.min(currentTime, duration)}
                 max={duration || 1}
                 previewSrc={previewSrc}
+                previewLead={lead}
                 chapters={chapters}
                 endAt={endAt}
+                dimmed={leading}
                 onSeek={player.scrub}
               />
 
@@ -206,7 +211,12 @@ export function MediaPlayer({
                   onDraggingChange={holds.volumeDragging}
                 />
 
-                <span className="ml-1 select-none whitespace-nowrap text-[11.5px] tabular-nums text-white/85">
+                <span
+                  className={cn(
+                    "ml-1 select-none whitespace-nowrap text-[11.5px] tabular-nums",
+                    leading ? "text-white/50" : "text-white/85",
+                  )}
+                >
                   {fmtClockSecs(Math.floor(currentTime), duration >= 3600)}{" "}
                   <span className="text-white/45">/</span>{" "}
                   {fmtClockSecs(duration)}

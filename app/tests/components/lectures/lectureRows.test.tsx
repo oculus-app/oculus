@@ -48,8 +48,8 @@ describe("lecture catalogue download controls", () => {
     expect(html).not.toContain('aria-label="Download video"');
   });
 
-  test("trimming hides cancel after the transfer completes", () => {
-    const html = render({ [dlKey(lecture.id)]: progress(1, "trimming") });
+  test("compressing hides cancel after the transfer completes", () => {
+    const html = render({ [dlKey(lecture.id)]: progress(1, "compressing") });
     expect(html).not.toContain('aria-label="Cancel download"');
     expect(html).not.toContain("43%");
     expect(html).not.toContain('aria-label="Download video"');

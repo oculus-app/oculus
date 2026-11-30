@@ -91,7 +91,10 @@ carries paths: the agent opens only the frames and spans it doubts, where an
 API call would have to carry fifty frames and ~2500 cues.
 
 **The outline** is the transcript and the slide-change markers merged in play
-order, every line `second  timestamp  text`. Both columns are printed because
+order, every line `second  timestamp  text`. Chapters are on the file's
+timeline, which the decode and the frames are on, so the transcript, saved in
+lecture time, is moved there first (`lecture_jobs::Source::transcript_vtt`,
+see [sync.md](./sync.md#saved-transcripts-are-in-lecture-time)). Both columns are printed because
 a model converting a clock to seconds sometimes rounds, and a rounded second
 fails validation. A lecture with no transcript gets markers only, and the
 prompt says so.
@@ -121,6 +124,25 @@ replies with JSON and there is no `oculus chapter` write command.
 
 ## What is stored
 
+- **Starts are on the file's timeline** (file time, which opens on the
+  institution's intro, [sync.md](./sync.md#a-lectures-file-opens-with-the-institutions-intro)),
+  as the decode, the frames and validation's closed set are; so is the found
+  end. Everything shows them in **lecture time**, the file's less
+  `intro_secs`, never below 0, so the first chapter starts at 0:00: the
+  player (`chaptersInLectureTime` in `app/src/lib/lectures/timeline.ts`), a
+  chat thread's brief (`harness::app::send::lecture_brief`) and what
+  `oculus lecture candidates`, `chapters` and `end` print, JSON included
+  (`echo360::timeline::chapters_in_lecture_time`, `lecture_second`). The
+  outline, the frames' file names and `--print-prompt` are the job's own and
+  stay in file time.
+- **A changed intro moves them.** When a lecture's `intro_secs` changes from
+  a known value — a cut file deleted and downloaded again whole, 4 s to
+  14.08 s, or a sync giving a lecture with no file the stated intro —
+  `db::store::set_intro_secs` and `upsert_lectures` move its chapter starts,
+  `content_end_seconds` and a started lecture's saved position by the
+  difference, rounded, in the same
+  transaction (`timeline::file_shift`). The first measurement of a file
+  (NULL to a value) moves nothing: the rows were measured on that file.
 - `lecture_chapters` cascades with the lecture; `lectures` carries
   `chapter_status` (`NULL | running | ready | error`), `chaptered_at`
   (terminal states only) and `chapter_error`.
@@ -175,7 +197,9 @@ default is Claude `claude-haiku-4-5-20251001` with no effort level. On 30
 hand-labelled recordings it and Codex `gpt-5.6-luna` at `low` each place 28
 ends within 15 s (a phrase list, 26), on a prompt of ~4k tokens.
 
-**The prompt carries the tail inline.** The window is every cue starting in
+**The prompt carries the tail inline.** The transcript is moved onto the
+file's timeline first, as chapters' is, so the stored end and the black-tail
+hint share one clock. The window is every cue starting in
 the last `TAIL_SECS` (900 s) of the recording, whose length is the row's
 duration or the last cue's end, whichever is later. Each line is `second
 clock  Speaker N: text`, both columns for the reason the outline has them;
@@ -255,9 +279,11 @@ claims (the transcript gone from disk) shows the same line.
 
 Chapters appear three ways — the dock's chapter list, the name over the frame,
 and ticks on the scrub bar (2px cuts in the scrim's own black, fixed colours
-because the bar sits over the slide). A found lecture end is a white flag on
-the same bar, standing proud of the track, with the stretch after it dimmed
-(`endAt` on `MediaPlayer`, from `contentEnd`).
+because the bar sits over the slide), all in lecture time. A found lecture end
+is a white flag on the same bar, standing proud of the track, with the stretch
+after it dimmed (`endAt` on `MediaPlayer`, from `contentEnd` in lecture
+time). While the intro plays no chapter is current: no name over the frame
+and no card highlighted ([viewers.md](./viewers.md#a-lecture-plays-its-intro-then-counts-lecture-time)).
 
 **The dock is Chapters / Transcript / Chat.** Transcript is offered only
 when there are cues (`tabInFront` falls back to Chapters). The tabs stop
@@ -292,5 +318,6 @@ terminal states only. Buttons are disabled while a run is in flight.
 - Keep the startup reconciles, or a crashed run leaves the lecture `running` and every retry refused.
 - `oculus lecture end --dry-run` and `--print-prompt` must not touch the `content_end_*` columns: they run against databases without migration 42.
 - Don't listen on `lectures-changed` for a job's end; it fires on every progress save.
+- A transcript is in lecture time on disk; every reader here goes through `echo360::timeline::transcript_in_file_time`, never adding `intro_secs` itself.
 - `cue_gaps`/`parse_transcript` must read timestamps the way `parseVtt` in `app/src/lib/lectures/media/vtt.ts` does (`HH:MM:SS.mmm` and `MM:SS.mmm`), or a boundary lands on a different second in each.
 - Don't use a `currentTime` prop in the dock panels; it breaks their memo — read `atRef`.

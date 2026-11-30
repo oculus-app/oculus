@@ -26,8 +26,9 @@ const settling = new WeakMap<HTMLVideoElement, { at: number; learn: boolean }>()
 /** The leader seeked: followers take its exact time, since both restart together. */
 let leaderJumped = false;
 
-/** Both files are trimmed alike (`echo360::compress_download`, by the university's
- *  lead-in), so in sync means the same `currentTime` — no offset. */
+/** Both files start at the same instant (`echo360::sibling_cut` keeps a new
+ *  download in step with an older, trimmed one), so in sync means the same
+ *  `currentTime` — no offset. */
 export function syncFollowers() {
   const lead = leaderVideo();
   if (!lead) return;

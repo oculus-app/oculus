@@ -5,6 +5,7 @@ import { downloadLecture } from "@/stores/lectures/lectureDownloadStore";
 import { spanAt } from "@/lib/lectures/media";
 import type { Lecture, SourceNum } from "@/lib/db";
 import { contentEnd } from "@/lib/lectures/end";
+import { chaptersInLectureTime, introSecs, toLectureTime } from "@/lib/lectures/timeline";
 import {
   claimPlayback,
   mayAdopt,
@@ -29,6 +30,7 @@ import { useDockProps } from "@/components/lectures/player/useDockProps";
 import { useLectureSources } from "@/components/lectures/player/useLectureSources";
 import { useLectureTranscript } from "@/components/lectures/player/useLectureTranscript";
 import { useSharedElement } from "@/components/lectures/player/useSharedElement";
+import { SkipIntro } from "@/components/lectures/player/SkipIntro";
 import { VideoFrame } from "@/components/lectures/player/VideoFrame";
 
 interface LecturePlayerProps {
@@ -41,7 +43,9 @@ interface LecturePlayerProps {
 /**
  * The lecture page's player: `MediaPlayer` over the shared elements
  * (`lib/lectures/playback/`), with what only a lecture has — two sources, the
- * pane that owns playback, chapters, chat and downloads.
+ * pane that owns playback, the copyright intro, chapters, chat and downloads.
+ * Everything shown is lecture time; the intro is the player's hidden lead
+ * (`lib/lectures/timeline.ts`).
  */
 export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProps) {
   const [error, setError] = useState<string | null>(null);
@@ -109,13 +113,17 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
   /** Which frame has its source pill open, so it stays put while it is. */
   const [openSwitcher, setOpenSwitcher] = useState<SourceNum | null>(null);
 
+  /** Seconds of copyright intro the file opens with; both sources share it. */
+  const intro = introSecs(lecture);
+
   // Read from SQLite, not the `lecture` row: that row is a snapshot a
-  // chaptering run outlives.
+  // chaptering run outlives. Stored on the file's timeline, shown in lecture time.
   const chapterState = useLectureChapters(lecture.id);
-  const chapterStarts = useMemo(
-    () => chapterState.chapters.map((c) => c.start_seconds),
-    [chapterState.chapters],
+  const chapters = useMemo(
+    () => chaptersInLectureTime(chapterState.chapters, intro),
+    [chapterState.chapters, intro],
   );
+  const chapterStarts = useMemo(() => chapters.map((c) => c.start_seconds), [chapters]);
 
   // Found on first open; Done (`lib/lectures/playback/`) and Up Next read it.
   const end = useLectureEnd(lecture.id, lecture.transcript_path);
@@ -132,6 +140,7 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
     resetKey: lecture.id,
     // Echo360's catalogue length, until the file reports its own.
     fallbackDuration: lecture.duration_seconds,
+    lead: intro,
     dockTab,
     allowSideDock: !splitPane,
     // Captions come from the cues: no transcript, nothing to toggle.
@@ -189,14 +198,16 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
   /** The tab the dock is actually showing — what T shows or hides. */
   const frontTab = tabInFront(dockTab, hasTranscriptTab);
 
-  /** The chapter the playhead is in; its name sits above the scrub bar. */
-  const activeChapterIdx = spanAt(chapterStarts, currentTime);
-  const activeChapter =
-    activeChapterIdx >= 0 ? chapterState.chapters[activeChapterIdx] : null;
+  /** The chapter the playhead is in; its name sits above the scrub bar. None
+   *  during the intro, which is no chapter's. */
+  const activeChapterIdx = player.leading ? -1 : spanAt(chapterStarts, currentTime);
+  const activeChapter = activeChapterIdx >= 0 ? chapters[activeChapterIdx] : null;
+  const found = contentEnd(lecture);
 
   const { chaptersProps, transcribeProps, chatProps } = useDockProps({
     lecture,
     cues,
+    chapters,
     chapterState,
     chapterStarts,
     activeChapterIdx,
@@ -218,7 +229,7 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
       canPlay={!!mainSrc}
       previewSrc={mainSrc}
       chapters={chapterStarts}
-      endAt={contentEnd(lecture)}
+      endAt={found != null ? toLectureTime(found, intro) : null}
       error={error}
       dockLabel={
         !lecture.transcript_path && dockTab === "transcript"
@@ -269,6 +280,13 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
               onPlayHere={() => playHere()}
             />
           )}
+          {player.leading && !elsewhere && (
+            <SkipIntro
+              progress={player.leadProgress}
+              liftedAbove={controlsVisible}
+              onSkip={player.skipLead}
+            />
+          )}
           <UpNextPanel
             lecture={lecture}
             element={player.element}
@@ -310,6 +328,7 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
             source={mainSource}
             sources={sources}
             showSwitcher={hasSecondSource}
+            intro={player.leading && !elsewhere}
             chromeVisible={controlsVisible}
             pinned={openSwitcher === mainSource}
             onSelectSource={selectSource}
