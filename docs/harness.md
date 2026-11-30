@@ -3819,8 +3819,8 @@ they are (`useTutorBox`, `app/src/components/harness/composer/box/`;
   Esc then Tab leaves. A picture goes to the shelf; another file is refused.
 - **A written answer's boxes** are the same fields (`AnswerEditor`): one, or
   one for each part under **Part (a)** and so on, each text or code by its own
-  menu. Each starts as text, and an empty box after the first says "Your
-  answer to part (b)". Code opens in the question's language, else the one last
+  menu. Each starts as text, with "Write your answer" for a single box or
+  "Answer part (a)" for each part. Code opens in the question's language, else the one last
   chosen in that chat, else plain.
 - **Sending.** In code, and in a multi-part answer, Return adds a line and ⌘↩
   sends, by the chat's follow-up behaviour: it flips nothing. ⌘⇧↩ still steers

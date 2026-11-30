@@ -82,7 +82,7 @@ export function AnswerEditor({
             draft={drafts[i] ?? ""}
             onDraft={(draft) => onDraft(i, draft)}
             label={part ? `Part (${part})` : "Your answer"}
-            placeholder={i === 0 ? placeholder : `Your answer to part (${part})`}
+            placeholder={part ? `Answer part (${part})` : placeholder}
             language={language}
             autoFocus={false}
             onKeyDown={onKeyDown}

@@ -94,7 +94,7 @@ export function FormatControls({
 }
 
 export function ExpandButton({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
-  const label = expanded ? "Shrink the box" : "Expand the box";
+  const label = expanded ? "Collapse" : "Expand";
   return (
     <Tooltip>
       <TooltipTrigger asChild>
