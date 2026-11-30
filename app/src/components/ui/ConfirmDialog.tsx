@@ -13,7 +13,8 @@ import {
 /** The app's "delete this?" confirmation: a title, a sentence saying what goes,
  *  any `children` (an option such as "also delete its files"), "Keep it" and a
  *  destructive confirm. While `busy`, both buttons are disabled and dismissal
- *  is ignored, so the dialog cannot close under a running delete. */
+ *  is ignored, so the dialog cannot close under a running delete. A confirm
+ *  that loses nothing passes `cancelLabel` and `confirmVariant="default"`. */
 export function ConfirmDialog({
   open,
   onCancel,
@@ -21,6 +22,8 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  cancelLabel = "Keep it",
+  confirmVariant = "destructive",
   busyLabel,
   busy = false,
   children,
@@ -31,6 +34,8 @@ export function ConfirmDialog({
   title: string;
   description: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
+  confirmVariant?: "destructive" | "default";
   busyLabel?: string;
   busy?: boolean;
   children?: ReactNode;
@@ -45,9 +50,9 @@ export function ConfirmDialog({
         {children}
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onCancel}>
-            Keep it
+            {cancelLabel}
           </Button>
-          <Button variant="destructive" disabled={busy} onClick={onConfirm}>
+          <Button variant={confirmVariant} disabled={busy} onClick={onConfirm}>
             {busy && <CircleNotch className="animate-spin" aria-hidden />}
             {busy ? (busyLabel ?? confirmLabel) : confirmLabel}
           </Button>
