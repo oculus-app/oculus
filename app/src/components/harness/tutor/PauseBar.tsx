@@ -22,7 +22,7 @@ export function PauseBar({ pause }: { pause: TutorPauseFlow }) {
   return (
     <>
       {paused === "new" ? (
-        <Button size="xs" variant="ghost" aria-pressed title="Turn the pause off" disabled={busy} onClick={pause.toggle} className={chip}>
+        <Button size="xs" variant="ghost" aria-pressed title="Cancel pause" disabled={busy} onClick={pause.toggle} className={chip}>
           <Pause weight="fill" aria-hidden />
           Paused
         </Button>

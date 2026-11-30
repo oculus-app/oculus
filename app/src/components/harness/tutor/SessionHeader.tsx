@@ -37,7 +37,7 @@ export function SessionHeader({
       <button
         type="button"
         data-thread-info-toggle
-        aria-label={`${[label, place, state].filter(Boolean).join(", ")}: show the session panel`}
+        aria-label={`${[label, place, state].filter(Boolean).join(", ")}, open session panel`}
         onClick={onShow}
         className="flex h-6 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-brand-muted px-2.5 text-xs font-medium text-brand tabular-nums"
       >

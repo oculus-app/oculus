@@ -314,11 +314,11 @@ with the session summary) carry the rest, so shade is never the only mark:
 | todo | open circle | none (read to screen readers) | `card` |
 | current | ringed dot, `brand` | Current | `brand-muted`, 2px `brand` border |
 | passed | filled check, `success` | Passed | `card` |
-| told | filled half circle, `warning` | Told, not checked | `card` |
+| told | filled half circle, `warning` | Not checked | `card` |
 | skipped | minus circle, muted | Skipped | `surface`, dashed border, muted label |
 
 The list a narrow column takes is never cut. It has the same marks, numbers and
-words, each step's "Unlocked by" line, and the current step on `brand-muted`. A
+words, each step's "Needs" line, and the current step on `brand-muted`. A
 hover button at the card's top right opens the drawing in the lightbox. Where
 it goes and what draws when is in
 [harness.md](./harness.md#the-session-and-its-lesson-map).

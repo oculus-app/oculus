@@ -266,6 +266,6 @@ export const STATUS_WORD: Record<NodeStatus, string> = {
   todo: "To do",
   current: "Current",
   passed: "Passed",
-  told: "Told, not checked",
+  told: "Not checked",
   skipped: "Skipped",
 };

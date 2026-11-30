@@ -76,7 +76,7 @@ export function SummaryBody({ session, className }: { session: TutorSession; cla
             ))}
           </dl>
         ) : (
-          <p className="my-0 px-2.5 pb-1 text-[12.5px] leading-5 text-muted-foreground">No graded questions</p>
+          <p className="my-0 px-2.5 pb-1 text-[12.5px] leading-5 text-muted-foreground">None graded</p>
         )}
       </section>
       {session.weak.length > 0 && <WeakSpots rows={session.weak} />}
@@ -91,14 +91,14 @@ export function SummaryCard({ session, latest }: { session: TutorSession; latest
   return (
     <div data-tutor-summary className="my-3 overflow-hidden rounded-xl border border-border bg-card">
       <div role="heading" aria-level={3} className="border-b border-border-subtle px-3.5 py-2 font-display text-[13px] font-semibold">
-        Session summary
+        Summary
       </div>
       {/* The reply's markdown styles outrank utilities; the body keeps the card's type. */}
       <SummaryBody session={session} className="p-1 [&_:is(h3,p,ul,dl)]:my-0! [&_h3]:text-[11px]!" />
       {latest && actions && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle px-3 py-2">
           {actions.chat ? (
-            <span className="text-xs text-muted-foreground">Back in Chat.</span>
+            <span className="text-xs text-muted-foreground">In Chat</span>
           ) : (
             <Button size="xs" onClick={actions.backToChat}>
               Back to Chat

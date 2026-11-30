@@ -402,7 +402,7 @@ describe("a written card and its answer", () => {
         runs: { [THREAD]: { 1: run(1), 2: run(2) } },
       });
     });
-    const card = host.querySelector('[aria-label="Probe question"]')!;
+    const card = host.querySelector('[aria-label="Warm-up question"]')!;
     expect(card.textContent).toContain("Partly correct");
     expect(card.textContent).toContain("1/3 marks");
     expect(card.textContent).toContain("(b) 0/2");

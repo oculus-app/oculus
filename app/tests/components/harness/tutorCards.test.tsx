@@ -369,7 +369,7 @@ describe("a lesson map in a thread", () => {
     expect(row(2).textContent).not.toMatch(/tutor-|stage: plan|-->|Squeeze a sequence/);
     expect(steps().map((step) => [step.getAttribute("data-status"), step.textContent])).toEqual([
       ["passed", "Bounded sequences1 · Passed"],
-      ["todo", "Sandwich theorem2 · Goal · To do · Unlocked by 1"],
+      ["todo", "Sandwich theorem2 · Goal · To do · Needs 1"],
     ]);
     expect(row(2).querySelectorAll("svg path[marker-end]")).toHaveLength(1);
     expect(row(2).textContent).not.toContain("Show all");
@@ -386,8 +386,8 @@ describe("a lesson map in a thread", () => {
       await show([item(1, "user", 1, "Teach me"), item(2, "assistant", 1, branches)], [run(1, 2)]);
       expect(steps().map((step) => step.textContent)).toEqual([
         "1LimitsCurrent",
-        "2BoundsTo doUnlocked by 1",
-        "3SignsTo doUnlocked by 1",
+        "2BoundsTo doNeeds 1",
+        "3SignsTo doNeeds 1",
       ]);
       expect(row(2).querySelector("svg path[marker-end]")).toBeNull();
       expect(row(2).querySelector('[aria-label="Open map"]')).not.toBeNull();

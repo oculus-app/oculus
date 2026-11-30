@@ -3891,8 +3891,7 @@ used twice or an arrow to no node.
 
 `LessonMap` draws the widest of two box widths that fits the reply's column, and
 where neither does, lists every step in teaching order, each saying which steps
-unlock it ("Unlocked by 3, 5"); nothing is locked, the words name what a step
-needs. A drawing taller than the reply shows whole (`replyCut`) is cut to a part
+it needs ("Needs 3, 5"). A drawing taller than the reply shows whole (`replyCut`) is cut to a part
 holding the current step, the top where there is none, over "Show all N steps";
 a find for a step's words shows all of it. Either way the drawing opens large to
 pan and zoom, as `LessonMapViewer` does from outside a reply. A label is plain
@@ -3942,14 +3941,14 @@ ones (`useChatSources`), or the whole subject where none is named or usable.
 **The summary card** (`SummaryCard`) draws at the first reply that ends a
 session, once, with the same body as the `ended` tab: that session's steps,
 weak spots and counts, kept when a later session begins. Only the latest
-session's card has **Back to Chat**, which reads "Back in Chat." once the chat
+session's card has **Back to Chat**, which reads "In Chat" once the chat
 is in Chat.
 
 | Button | Does |
 | --- | --- |
 | End session | Sends "End the session", lifting a [pause](#a-lesson-can-be-paused) |
 | Start lesson (under the plan's map) | Sends "Start lesson"; off while paused |
-| Change something (beside it) | Focuses the message box |
+| Edit plan (beside it) | Focuses the message box |
 | Hint, Show solution | Sends `Answer to qN: hint` or `: show the solution` for an open card, else "hint" or "show the solution" |
 | View map | Opens the latest map large, the current step marked |
 | Back to Chat | Sets the chat to Chat. Sends nothing |
