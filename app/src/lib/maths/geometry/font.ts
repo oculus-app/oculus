@@ -26,6 +26,8 @@ export function fontAscent(style: CSSStyleDeclaration): number {
   measurer.append(span);
   const ascent = probe.getBoundingClientRect().bottom - span.getBoundingClientRect().top;
   span.remove();
-  ascents.set(key, ascent);
+  // Until its face has loaded the probe measures a fallback's ascent (an
+  // empty span never asks for the face), so only a loaded face's is kept.
+  if (document.fonts?.check(`${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`) ?? true) ascents.set(key, ascent);
   return ascent;
 }

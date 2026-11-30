@@ -1,4 +1,4 @@
-import { union, type Box } from "@/lib/maths/geometry";
+import { union, type Box, type MappedBox } from "@/lib/maths/geometry";
 import { inSlot } from "@/lib/maths/geometry/shape";
 import type { MathField } from "@/lib/maths";
 import type { MathView } from "./index";
@@ -24,11 +24,33 @@ function caretSlot(field: MathField): number | null {
   return id;
 }
 
-/** The box over the slot: its atoms' ink and its own caret stops, so an
- *  empty slot's `□` and a slot of one short glyph are still a line tall. */
+/** AMS `\square`'s ink in ems from its origin, measured from the glyph
+ *  drawn: 0.05em in from each side of its 0.778em advance and 0.69em tall
+ *  on its baseline. Canvas `measureText` reports the whole advance. */
+const SQUARE = { left: 0.051, right: 0.72, ascent: 0.688 };
+
+/** The `□` as drawn; its element's box is the AMS face's ascent and
+ *  descent, far taller, and its advance is wider than the square. */
+function square(item: MappedBox): Box {
+  const { box, size, baseline } = item;
+  return {
+    left: box.left + SQUARE.left * size,
+    right: box.left + SQUARE.right * size,
+    top: baseline - SQUARE.ascent * size,
+    bottom: baseline,
+  };
+}
+
+/** The box over the slot. An empty one's is its `□`, so the tint sits
+ *  evenly round it; else its atoms' ink and its own caret stops, so a slot
+ *  of one short glyph is still a line tall. */
 function slotBox(view: MathView, id: number): Box | null {
   const { field, layout, measured } = view;
   const slot = field.slots[id];
+  if (slot.from === slot.to) {
+    const mark = layout.items.find((item) => item.placeholder && item.from === slot.from);
+    if (mark) return square(mark);
+  }
   let box: Box | null = null;
   for (const item of layout.items) {
     if (!inSlot(item, slot) || item.ink.right <= item.ink.left) continue;
