@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { WarningCircle } from "@phosphor-icons/react";
 import { InfoGroup, InfoRow } from "@/components/harness/threadInfo/InfoRow";
 import { InlineMd } from "@/components/markdown/MdComponents";
 import { Button } from "@/components/ui/button";
+import { useClipMotion } from "@/hooks/ui/useClipMotion";
 import { countRows, stepGroups, type TutorSession } from "@/lib/harness";
 import { cn } from "@/lib/utils";
 import { useTutorActions } from "./context";
@@ -15,11 +16,13 @@ const FOLD = 3;
  *  `FOLD` they fold. */
 function WeakSpots({ rows }: { rows: string[] }) {
   const [all, setAll] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const animateNext = useClipMotion(list, all);
   const hidden = rows.length - FOLD;
   return (
     <section aria-label="Weak spots" className="border-t border-border-subtle py-1">
       <h3 className="px-2.5 pt-1.5 pb-0.5 font-sans text-[11px] font-medium text-muted-foreground">Weak spots</h3>
-      <ul className="my-0 list-none pl-0">
+      <ul ref={list} className="my-0 list-none pl-0">
         {(all ? rows : rows.slice(0, FOLD)).map((weak, i) => (
           <li key={i} className="my-0 flex gap-2.5 px-2.5 py-1 text-[12.5px] leading-5">
             <span className="flex h-5 w-[15px] shrink-0 items-center justify-center">
@@ -32,7 +35,10 @@ function WeakSpots({ rows }: { rows: string[] }) {
       {hidden > 0 && (
         <button
           type="button"
-          onClick={() => setAll((a) => !a)}
+          onClick={() => {
+            animateNext();
+            setAll((a) => !a);
+          }}
           className="w-full cursor-pointer rounded-lg px-2.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           {all ? "Show less" : `Show ${hidden} more`}

@@ -4,6 +4,7 @@ import type { TutorAnswerFlow } from "@/components/harness/composer/useTutorAnsw
 import { CompactMd } from "@/components/markdown/MdComponents";
 import { useTabActive, useTabId } from "@/components/tabs/TabContext";
 import { Button } from "@/components/ui/button";
+import { Fold } from "@/components/ui/Fold";
 import { Slider } from "@/components/ui/slider";
 import { PillTabs } from "@/components/ui/table/PillTabs";
 import { useScrollFade } from "@/hooks/ui/useScrollFade";
@@ -124,7 +125,7 @@ export function AnswerPanelView({
       role="group"
       aria-label={`${QUESTION_KIND[question.kind]} question to answer`}
       data-tutor-panel={question.id}
-      className="flex min-w-0 flex-col gap-2.5 rounded-t-[inherit] px-3.5 py-2.5"
+      className="flex min-w-0 flex-col rounded-t-[inherit] px-3.5 py-2.5"
     >
       <div className="flex min-w-0 items-center gap-2">
         <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">{QUESTION_KIND[question.kind]}</span>
@@ -144,60 +145,58 @@ export function AnswerPanelView({
           {open ? "Hide" : "Open"}
         </Button>
       </div>
-      {open && (
-        <>
-          <Scroll question={question}>
-            <div data-selectable onCopy={copyAsMarkdown} className="min-w-0">
-              <CompactMd text={question.stem} className="text-[13px] font-medium leading-relaxed text-foreground" />
-            </div>
-            {!written && (
-              <ul className="flex flex-col gap-1.5">
-                {question.options.map((text, i) => {
-                  const picked = pick === i + 1;
-                  return (
-                    <li key={i} className="flex">
-                      <button
-                        type="button"
-                        aria-pressed={picked}
-                        disabled={!!locked}
-                        onClick={() => onChoose(i + 1)}
-                        className={cn(
-                          "flex w-full min-w-0 items-start gap-2.5 rounded-lg border bg-card px-3 py-2 text-left text-[13px] text-foreground outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/25",
-                          picked ? "border-brand bg-brand/[0.08]" : "border-border",
-                          locked ? "cursor-default" : "cursor-pointer",
-                          !locked && !picked && "hover:border-ring",
-                        )}
-                      >
-                        <OptionContent index={i} text={text} />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Scroll>
-          {asksSure(question.kind) && <HowSure value={sure} locked={!!locked} onChange={onSure} hidden={asking} />}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {answerWords(question.kind).map((word) => (
-              <Button
-                key={word}
-                size="xs"
-                variant="outline"
-                disabled={!!locked || (noHelp && word !== "unknown")}
-                onClick={() => onSay(word)}
-                className={cn("will-change-[opacity]", word === "unknown" && "border-dashed")}
-              >
-                {WORD[word]}
-              </Button>
-            ))}
-            {note && (
-              <span role="status" className="ml-auto text-right text-[11px] text-muted-foreground">
-                {note}
-              </span>
-            )}
+      <Fold open={open} className="flex min-w-0 flex-col gap-2.5 pt-2.5">
+        <Scroll question={question}>
+          <div data-selectable onCopy={copyAsMarkdown} className="min-w-0">
+            <CompactMd text={question.stem} className="text-[13px] font-medium leading-relaxed text-foreground" />
           </div>
-        </>
-      )}
+          {!written && (
+            <ul className="flex flex-col gap-1.5">
+              {question.options.map((text, i) => {
+                const picked = pick === i + 1;
+                return (
+                  <li key={i} className="flex">
+                    <button
+                      type="button"
+                      aria-pressed={picked}
+                      disabled={!!locked}
+                      onClick={() => onChoose(i + 1)}
+                      className={cn(
+                        "flex w-full min-w-0 items-start gap-2.5 rounded-lg border bg-card px-3 py-2 text-left text-[13px] text-foreground outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/25",
+                        picked ? "border-brand bg-brand/[0.08]" : "border-border",
+                        locked ? "cursor-default" : "cursor-pointer",
+                        !locked && !picked && "hover:border-ring",
+                      )}
+                    >
+                      <OptionContent index={i} text={text} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Scroll>
+        {asksSure(question.kind) && <HowSure value={sure} locked={!!locked} onChange={onSure} hidden={asking} />}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {answerWords(question.kind).map((word) => (
+            <Button
+              key={word}
+              size="xs"
+              variant="outline"
+              disabled={!!locked || (noHelp && word !== "unknown")}
+              onClick={() => onSay(word)}
+              className={cn("will-change-[opacity]", word === "unknown" && "border-dashed")}
+            >
+              {WORD[word]}
+            </Button>
+          ))}
+          {note && (
+            <span role="status" className="ml-auto text-right text-[11px] text-muted-foreground">
+              {note}
+            </span>
+          )}
+        </div>
+      </Fold>
     </div>
   );
 }
