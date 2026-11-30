@@ -1116,6 +1116,21 @@ CREATE INDEX IF NOT EXISTS idx_chat_saves_file ON chat_saves(file_id);
                         "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 71,
+            description: "lectures: the copyright intro at the start of each file",
+            // `intro_secs`: seconds of intro in the lecture's file on disk, or,
+            // with none downloaded, in a whole download. `echo_intro_secs`: the
+            // intro as Echo360 states it. `capture_secs`: the capture's length
+            // to the ms, for `file − capture`. NULL is not known yet; readers
+            // take 0. See docs/sync.md.
+            sql: r#"
+ALTER TABLE lectures ADD COLUMN intro_secs REAL;
+ALTER TABLE lectures ADD COLUMN echo_intro_secs REAL;
+ALTER TABLE lectures ADD COLUMN capture_secs REAL;
+                        "#,
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

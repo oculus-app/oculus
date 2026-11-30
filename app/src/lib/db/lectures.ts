@@ -9,7 +9,18 @@ export interface Lecture {
   subject_id: number;
   title: string;
   date: string;
+  /** Whole seconds of capture: lecture time, with no intro. */
   duration_seconds: number;
+  /** Seconds of copyright intro before the capture in this lecture's file,
+   *  so file time = lecture time + intro_secs; both sources share it. With
+   *  nothing downloaded, what a whole download will have. Null is not known
+   *  yet: read it as 0 (docs/sync.md). */
+  intro_secs: number | null;
+  /** The institution's whole intro as Echo360 states it; a file cut before
+   *  downloads were kept whole holds less (`intro_secs`). Null is not known. */
+  echo_intro_secs: number | null;
+  /** The capture's length to the millisecond; null when Echo360 gave none. */
+  capture_secs: number | null;
   video_path: string | null;
   /** The camera stream, downloaded separately and often not at all. */
   video2_path: string | null;
@@ -42,15 +53,6 @@ export interface Lecture {
   content_end_error: string | null;
 }
 
-export interface LectureData {
-  id: string;
-  lesson_id: string;
-  title: string;
-  date: string;
-  duration_seconds: number;
-  has_second_source: boolean;
-}
-
 /** The column a source's file path is stored in. */
 const videoPathColumn = (source: SourceNum) =>
   source === 1 ? "video_path" : "video2_path";
@@ -58,32 +60,6 @@ const videoPathColumn = (source: SourceNum) =>
 /** A lecture's downloaded file for one source, or null. */
 export const videoPathFor = (lec: Lecture, source: SourceNum) =>
   source === 1 ? lec.video_path : lec.video2_path;
-
-export async function upsertLectures(subjectId: number, lectures: LectureData[]): Promise<void> {
-  const db = await getDb();
-  for (const l of lectures) {
-    await db.execute(
-      `INSERT INTO lectures
-         (id, lesson_id, subject_id, title, date, duration_seconds, has_source2, synced_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, datetime('now'))
-       ON CONFLICT(id) DO UPDATE SET
-         title            = excluded.title,
-         date             = excluded.date,
-         duration_seconds = excluded.duration_seconds,
-         has_source2      = excluded.has_source2,
-         synced_at        = datetime('now')`,
-      [
-        l.id,
-        l.lesson_id,
-        subjectId,
-        l.title,
-        l.date,
-        l.duration_seconds,
-        l.has_second_source ? 1 : 0,
-      ]
-    );
-  }
-}
 
 export async function getLecture(id: string): Promise<Lecture | null> {
   const db = await getDb();

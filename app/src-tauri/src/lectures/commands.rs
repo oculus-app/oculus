@@ -5,7 +5,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::downloads::{cancel_key, DownloadCancels};
-use super::{get_or_auth, Echo360Cache, LectureData};
+use super::{get_or_auth, Echo360Cache};
 use crate::sources::echo360;
 
 /// A lecture's recording folder (`store::recording_folder`), chosen now if
@@ -18,11 +18,12 @@ async fn recording_dir(media_id: &str) -> Result<std::path::PathBuf, String> {
     dir
 }
 
+/// Sync a course's lecture list into `oculus.db`; answers how many it has.
 #[tauri::command]
 pub async fn echo360_sync_lectures(
     cache: tauri::State<'_, Echo360Cache>,
     canvas_course_id: i64,
-) -> Result<Vec<LectureData>, String> {
+) -> Result<usize, String> {
     echo360::cache::sync_lectures(cache.inner(), canvas_course_id).await
 }
 
@@ -41,7 +42,12 @@ pub async fn echo360_download_video(
     let cache = cache.inner().clone();
     let cancels = cancels.inner().clone();
     let dir = recording_dir(&media_id).await?;
-    crate::runtime::blocking::run(move || {
+    let pool = crate::db::store::open_pool().await?;
+    let facts = crate::db::store::intro_facts(&pool, &media_id).await;
+    pool.close().await;
+    let (capture, stated) = facts?;
+    let id = media_id.clone();
+    let (path, intro) = crate::runtime::blocking::run(move || {
         let source = source.unwrap_or(1);
         let session = get_or_auth(&cache, canvas_course_id)?;
         let url = echo360::download_url(&session, &media_id, &lesson_id, source)?;
@@ -72,7 +78,7 @@ pub async fn echo360_download_video(
         };
 
         // On ANY error, clean up partial files so a retry starts fresh.
-        let result = (|| -> Result<String, String> {
+        let result = (|| -> Result<(String, Option<f64>), String> {
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let bytes = echo360::stream_to_file(&url, &raw, &|p| emit(p, "downloading"), &|| {
                 flag.load(Ordering::Relaxed)
@@ -91,9 +97,10 @@ pub async fn echo360_download_video(
                 return Err("ffmpeg could not compress the download".to_string());
             }
             std::fs::remove_file(&raw).ok();
+            let intro = echo360::download_intro(&ffmpeg, &final_, &sibling, cut, capture, stated);
 
             emit(100, "complete");
-            Ok(final_.to_string_lossy().to_string())
+            Ok((final_.to_string_lossy().to_string(), intro))
         })();
 
         cancels.0.lock().unwrap().remove(&key);
@@ -113,7 +120,20 @@ pub async fn echo360_download_video(
         }
         result
     })
-    .await
+    .await?;
+    // The file is written either way; a lecture without its intro reads 0.
+    if let Some(secs) = intro {
+        let stored = async {
+            let pool = crate::db::store::open_pool().await?;
+            let stored = crate::db::store::set_intro_secs(&pool, &id, secs).await;
+            pool.close().await;
+            stored
+        };
+        if let Err(e) = stored.await {
+            elog!("[oculus] warn: could not store {id}'s intro: {e}");
+        }
+    }
+    Ok(path)
 }
 
 /// Ask an in-flight download to stop; false when nothing runs under that key.

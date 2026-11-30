@@ -807,3 +807,81 @@ async fn a_sync_never_lists_or_rewrites_the_top_level_row() {
         ("My Drive", "reserved", 0)
     );
 }
+
+fn synced(id: &str, intro: Option<f64>) -> crate::sources::echo360::Lecture {
+    crate::sources::echo360::Lecture {
+        id: id.into(),
+        lesson_id: format!("lesson-{id}"),
+        title: "Lecture".into(),
+        date: "2026-07-27T11:05:00.000".into(),
+        duration_seconds: 3064,
+        capture_secs: Some(3064.105),
+        echo_intro_secs: intro,
+        has_second_source: false,
+    }
+}
+
+async fn intros(pool: &SqlitePool, id: &str) -> (Option<f64>, Option<f64>, Option<f64>) {
+    sqlx::query_as("SELECT intro_secs, echo_intro_secs, capture_secs FROM lectures WHERE id = ?1")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_lecture_without_a_file_takes_the_stated_intro_and_one_with_a_file_keeps_its_own() {
+    let pool = migrated_pool().await;
+    sqlx::query("INSERT INTO subjects (id, code, name) VALUES (1, 'SUBJ', 'S')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    upsert_lectures(
+        &pool,
+        1,
+        &[synced("new", Some(14.08)), synced("cut", Some(14.08))],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        intros(&pool, "new").await,
+        (Some(14.08), Some(14.08), Some(3064.105))
+    );
+
+    // "cut" was downloaded before downloads were kept whole: only a probe
+    // of its file can say what is left of the intro.
+    sqlx::query(
+        "UPDATE lectures SET intro_secs = NULL, video_path = '/v.mp4',
+                folder_rel = 'courses/SUBJ/Course/Recordings/x' WHERE id = 'cut'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    upsert_lectures(&pool, 1, &[synced("new", None), synced("cut", Some(14.08))])
+        .await
+        .unwrap();
+    // An unreadable classroom page leaves what was known.
+    assert_eq!(intros(&pool, "new").await.0, Some(14.08));
+    assert_eq!(intros(&pool, "cut").await.0, None);
+    let pending = intro_needing_probe(&pool, 1).await.unwrap();
+    assert_eq!(
+        pending,
+        [UnmeasuredIntro {
+            id: "cut".into(),
+            folder: "courses/SUBJ/Course/Recordings/x".into(),
+            capture_secs: 3064.105,
+        }]
+    );
+
+    set_intro_secs(&pool, "cut", 4.07).await.unwrap();
+    upsert_lectures(&pool, 1, &[synced("cut", Some(14.08))])
+        .await
+        .unwrap();
+    assert_eq!(intros(&pool, "cut").await.0, Some(4.07));
+    assert!(intro_needing_probe(&pool, 1).await.unwrap().is_empty());
+    assert_eq!(
+        intro_facts(&pool, "cut").await.unwrap(),
+        (Some(3064.105), Some(14.08))
+    );
+    assert_eq!(intro_facts(&pool, "missing").await.unwrap(), (None, None));
+}

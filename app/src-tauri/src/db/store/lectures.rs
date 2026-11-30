@@ -14,6 +14,10 @@ pub struct LectureRow {
     pub folder: Option<String>,
 }
 
+/// Store a sync's lectures. A lecture with no file downloaded takes the
+/// stated intro as its `intro_secs`, which a whole download will have; one
+/// with a file keeps its own (`intro_needing_probe`). An intro that could not
+/// be read leaves the known one standing.
 pub async fn upsert_lectures(
     pool: &SqlitePool,
     subject_id: i64,
@@ -22,13 +26,20 @@ pub async fn upsert_lectures(
     for l in lectures {
         sqlx::query(
             r#"INSERT INTO lectures
-                 (id, lesson_id, subject_id, title, date, duration_seconds, has_source2, synced_at)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, datetime('now'))
+                 (id, lesson_id, subject_id, title, date, duration_seconds, has_source2,
+                  capture_secs, echo_intro_secs, intro_secs, synced_at)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, datetime('now'))
                ON CONFLICT(id) DO UPDATE SET
                  title            = excluded.title,
                  date             = excluded.date,
                  duration_seconds = excluded.duration_seconds,
                  has_source2      = excluded.has_source2,
+                 capture_secs     = COALESCE(excluded.capture_secs, lectures.capture_secs),
+                 echo_intro_secs  = COALESCE(excluded.echo_intro_secs, lectures.echo_intro_secs),
+                 intro_secs       = CASE
+                   WHEN lectures.video_path IS NULL AND lectures.video2_path IS NULL
+                   THEN COALESCE(excluded.echo_intro_secs, lectures.intro_secs)
+                   ELSE lectures.intro_secs END,
                  synced_at        = datetime('now')"#,
         )
         .bind(&l.id)
@@ -38,10 +49,70 @@ pub async fn upsert_lectures(
         .bind(&l.date)
         .bind(l.duration_seconds)
         .bind(l.has_second_source as i64)
+        .bind(l.capture_secs)
+        .bind(l.echo_intro_secs)
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
     }
+    Ok(())
+}
+
+/// A downloaded lecture whose `intro_secs` is not known yet.
+#[derive(Debug, PartialEq)]
+pub struct UnmeasuredIntro {
+    pub id: String,
+    pub folder: String,
+    pub capture_secs: f64,
+}
+
+/// A subject's downloaded lectures with no `intro_secs`, which only a probe
+/// of the file on disk can give (`echo360::store::measure_downloads`).
+pub async fn intro_needing_probe(
+    pool: &SqlitePool,
+    subject_id: i64,
+) -> Result<Vec<UnmeasuredIntro>, String> {
+    let rows = sqlx::query(
+        "SELECT id, folder_rel, capture_secs FROM lectures
+          WHERE subject_id = ?1 AND intro_secs IS NULL
+            AND folder_rel IS NOT NULL AND capture_secs IS NOT NULL
+            AND (video_path IS NOT NULL OR video2_path IS NOT NULL)",
+    )
+    .bind(subject_id)
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows
+        .iter()
+        .map(|r| UnmeasuredIntro {
+            id: r.get("id"),
+            folder: r.get("folder_rel"),
+            capture_secs: r.get("capture_secs"),
+        })
+        .collect())
+}
+
+/// A lecture's capture length and stated intro, which a new download's
+/// `intro_secs` is worked out from.
+pub async fn intro_facts(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<(Option<f64>, Option<f64>), String> {
+    sqlx::query_as("SELECT capture_secs, echo_intro_secs FROM lectures WHERE id = ?1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())
+        .map(|row| row.unwrap_or((None, None)))
+}
+
+pub async fn set_intro_secs(pool: &SqlitePool, id: &str, secs: f64) -> Result<(), String> {
+    sqlx::query("UPDATE lectures SET intro_secs = ?1 WHERE id = ?2")
+        .bind(secs)
+        .bind(id)
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 

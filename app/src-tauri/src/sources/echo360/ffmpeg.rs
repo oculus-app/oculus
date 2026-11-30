@@ -87,7 +87,7 @@ pub(super) fn sibling_gap(new: f64, old: f64) -> f64 {
     }
 }
 
-fn duration_of(ffmpeg: &Path, file: &Path) -> Option<f64> {
+pub(super) fn duration_of(ffmpeg: &Path, file: &Path) -> Option<f64> {
     let out = crate::runtime::platform::command(ffmpeg)
         .args(["-hide_banner", "-nostdin", "-i"])
         .arg(file)

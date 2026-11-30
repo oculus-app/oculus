@@ -1,11 +1,16 @@
 //! A course's finished recordings, from the Echo360 syllabus API.
 
+use std::path::Path;
+
+use super::intro::{capture_secs, course_intro};
 use super::media::download_url;
 use super::{Lecture, Session};
 
 /// Every past lesson with a finished recording — one still processing has a
-/// media id but its download 404s.
-pub fn syllabus(session: &Session) -> Result<Vec<Lecture>, String> {
+/// media id but its download 404s — each with the course's intro, read from
+/// one lesson's classroom page (`intro::course_intro`; `ffmpeg` measures it
+/// exactly).
+pub fn syllabus(session: &Session, ffmpeg: Option<&Path>) -> Result<Vec<Lecture>, String> {
     let url = format!("{}/section/{}/syllabus", session.base, session.section_id);
     let raw = ureq::get(&url)
         .set("Cookie", &session.cookie_header())
@@ -39,10 +44,11 @@ pub fn syllabus(session: &Session) -> Result<Vec<Lecture>, String> {
         if media_id.is_empty() {
             continue;
         }
-        let raw_dur = duration_between(
+        let (started, ended) = (
             lesson["captureStartedAt"].as_str().unwrap_or(""),
             lesson["captureEndedAt"].as_str().unwrap_or(""),
         );
+        let raw_dur = duration_between(started, ended);
         let lesson_id = inner["id"].as_str().unwrap_or("").to_string();
         let has_second_source = match second_source_hint(lesson) {
             Some(known) => known,
@@ -58,8 +64,16 @@ pub fn syllabus(session: &Session) -> Result<Vec<Lecture>, String> {
             title: inner["name"].as_str().unwrap_or("").to_string(),
             date: inner["timing"]["start"].as_str().unwrap_or("").to_string(),
             duration_seconds: raw_dur.max(0),
+            capture_secs: capture_secs(started, ended),
+            echo_intro_secs: None,
             has_second_source,
         });
+    }
+    if let Some(first) = out.first() {
+        let intro = course_intro(session, &first.lesson_id, ffmpeg);
+        for lecture in &mut out {
+            lecture.echo_intro_secs = intro;
+        }
     }
     let dual = out.iter().filter(|l| l.has_second_source).count();
     elog!(
@@ -87,7 +101,7 @@ pub(super) fn second_source_hint(lesson: &serde_json::Value) -> Option<bool> {
 }
 
 /// First value under `key` anywhere in the tree.
-fn find_key<'a>(v: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Value> {
+pub(super) fn find_key<'a>(v: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Value> {
     match v {
         serde_json::Value::Object(map) => {
             if let Some(hit) = map.get(key) {

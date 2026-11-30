@@ -10,7 +10,9 @@ mod auth;
 pub mod cache;
 pub mod embed;
 mod ffmpeg;
+mod intro;
 mod media;
+mod store;
 mod syllabus;
 
 #[cfg(test)]
@@ -18,10 +20,12 @@ mod tests;
 
 pub use auth::connect;
 pub use ffmpeg::{compress_download, find_ffmpeg, sibling_cut};
+pub use intro::{download_intro, leftover};
 pub use media::{
     cleanup_partial_downloads, download_url, is_partial_download, partial_path, source_path,
     stream_to_file, transcript,
 };
+pub use store::save_lectures;
 pub use syllabus::syllabus;
 
 /// `connect`'s answer for a course with no Echo360 tool — no lectures, not a
@@ -74,7 +78,14 @@ pub struct Lecture {
     pub lesson_id: String,
     pub title: String,
     pub date: String,
+    /// Whole seconds of capture: lecture time, which leaves out the intro.
     pub duration_seconds: i64,
+    /// The capture's length to the millisecond, for the leftover rule
+    /// (`intro::leftover`); `None` when Echo360 gave no capture times.
+    pub capture_secs: Option<f64>,
+    /// The institution's intro as Echo360 states it, the same for every
+    /// lecture of a course; `None` when the classroom page could not be read.
+    pub echo_intro_secs: Option<f64>,
     /// A room-camera stream alongside the Presenter screen (`second_source_hint`).
     pub has_second_source: bool,
 }
