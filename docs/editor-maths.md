@@ -142,6 +142,11 @@ at an argument's edge it exits that structure, so nested groups can be left
 one level at a time. Inside `\text{…}` it moves by words and whitespace.
 ⌥⇧←/→ extends by the same jumps.
 
+While the field has focus and nothing is selected, the cell the caret is in
+is tinted when its row has more than one cell (an `aligned` row's sides
+either side of its point, a matrix's columns), over its atoms and its own
+caret stops, so an empty cell's `□` is tinted too (`mathView/cell.ts`).
+
 Typing `&` in a plain display row starts an `aligned` row at the caret,
 so `&=` creates an aligned equals sign. Adjacent aligned runs join into
 one shared environment; unrelated rows stay outside it. Reinsert `&`

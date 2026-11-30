@@ -14,6 +14,7 @@ import {
 } from "@/lib/maths/geometry";
 import { unitAt, type StopRange } from "@/lib/maths/geometry/units";
 import { drawCaret, restartBlink } from "./caret";
+import { drawCell } from "./cell";
 import { compositionEnd, compositionStart, beforeInput, inputEvent } from "./input";
 import { keyDown } from "./keys";
 import { drawPending, pendingHtml } from "./pending";
@@ -70,6 +71,8 @@ export class MathView {
   readonly frame: HTMLElement;
   readonly rendered: HTMLElement;
   readonly bandLayer: HTMLElement;
+  /** The tint over the aligned or matrix cell the caret is in (`cell.ts`). */
+  readonly cellMark: HTMLElement;
   readonly caret: HTMLElement;
   readonly input: HTMLTextAreaElement;
   /** An IME's text while it composes, drawn at the caret. */
@@ -111,6 +114,8 @@ export class MathView {
     this.frame = el(block ? "div" : "span", "cm-math-view-frame");
     this.rendered = el(block ? "div" : "span", "cm-math-view-maths");
     this.bandLayer = el("span", "cm-math-view-bands");
+    this.cellMark = el("span", "cm-math-view-cell");
+    this.cellMark.hidden = true;
     this.caret = el("span", "cm-math-view-caret");
     this.preedit = el("span", "cm-math-view-preedit");
     this.preedit.hidden = true;
@@ -121,7 +126,7 @@ export class MathView {
     this.input.spellcheck = false;
     this.input.setAttribute("aria-label", "Maths");
     this.popover = createPopover(this);
-    this.frame.append(this.bandLayer, this.rendered, this.caret, this.preedit, this.input);
+    this.frame.append(this.cellMark, this.bandLayer, this.rendered, this.caret, this.preedit, this.input);
     this.dom.append(this.frame, this.popover);
 
     this.input.addEventListener("keydown", (e) => keyDown(this, e));
@@ -309,6 +314,7 @@ export class MathView {
   }
 
   #draw() {
+    drawCell(this);
     drawBands(this);
     drawCaret(this);
     drawPending(this);

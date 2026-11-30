@@ -93,6 +93,17 @@ export const math: ThemeSpec = {
     borderRadius: "2px",
     backgroundColor: `color-mix(in srgb, ${brand} 22%, transparent)`,
   },
+  // The caret's cell in an aligned row or a matrix, while the field has focus.
+  ".cm-math-view-cell": {
+    position: "absolute",
+    zIndex: "-1",
+    borderRadius: "3px",
+    pointerEvents: "none",
+    backgroundColor: `color-mix(in srgb, ${brand} 16%, transparent)`,
+    visibility: "hidden",
+  },
+  ".cm-math-view-focused .cm-math-view-cell": { visibility: "visible" },
+  ".cm-math-view-cell[hidden]": { display: "none" },
   ".cm-math-view-caret": {
     position: "absolute",
     width: "0",
