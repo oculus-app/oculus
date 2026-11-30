@@ -364,7 +364,7 @@ Options:
           Parse PDFs but do not embed them into the retrieval index
 
       --videos
-          With -l: also download and trim the lecture videos
+          With -l: also download and compress the lecture videos
 
       --transcripts
           With -l: also download the lecture transcripts

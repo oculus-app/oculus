@@ -164,7 +164,7 @@ pub(crate) struct RunArgs {
     /// Parse PDFs but do not embed them into the retrieval index
     #[arg(long)]
     pub(crate) no_embed: bool,
-    /// With -l: also download and trim the lecture videos
+    /// With -l: also download and compress the lecture videos
     #[arg(long)]
     pub(crate) videos: bool,
     /// With -l: also download the lecture transcripts

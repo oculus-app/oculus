@@ -1,6 +1,7 @@
 use super::auth::{extract_section_id, first_launch, parse_lti_form, tool_candidates, LaunchForm};
+use super::ffmpeg::compress_args;
 use super::syllabus::{duration_between, second_source_hint};
-use super::{trim_video, NO_TOOL};
+use super::NO_TOOL;
 
 #[test]
 fn reads_the_section_id_out_of_a_launch_url() {
@@ -192,20 +193,46 @@ fn candidates_are_the_tabs_labelled_for_lecture_capture() {
     );
 }
 
+fn args(lead_in: u32) -> Vec<String> {
+    compress_args(
+        std::path::Path::new("raw.mp4"),
+        std::path::Path::new("source1.mp4"),
+        lead_in,
+    )
+    .into_iter()
+    .map(|a| a.into_string().unwrap())
+    .collect()
+}
+
 #[test]
-fn without_a_lead_in_the_download_is_the_file() {
-    let dir = crate::test_support::Scratch::new("echo-trim");
-    let (raw, out) = (dir.join("raw.mp4"), dir.join("source1.mp4"));
-    std::fs::write(&raw, b"video").unwrap();
-    // No ffmpeg is run, so a missing one cannot fail it.
-    assert!(trim_video(
-        std::path::Path::new("/nonexistent/ffmpeg"),
-        &raw,
-        &out,
-        0
-    ));
-    assert_eq!(std::fs::read(&out).unwrap(), b"video");
-    assert!(!raw.exists());
+fn a_download_keeps_its_video_and_gets_mono_64k_audio() {
+    assert_eq!(
+        args(14),
+        [
+            "-y",
+            "-ss",
+            "14",
+            "-i",
+            "raw.mp4",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "64k",
+            "-ac",
+            "1",
+            "source1.mp4"
+        ]
+    );
+}
+
+#[test]
+fn without_a_lead_in_nothing_is_cut_but_the_audio_is_still_compressed() {
+    let args = args(0);
+    assert!(!args.iter().any(|a| a == "-ss"));
+    assert_eq!(args[..3], ["-y", "-i", "raw.mp4"]);
+    assert!(args.windows(2).any(|w| w == ["-b:a", "64k"]));
 }
 
 #[test]

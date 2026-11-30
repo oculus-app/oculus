@@ -92,15 +92,15 @@ export const LectureRow = memo(function LectureRow({
           </>
         ) : isDown ? (
           <>
-            {prog == null || prog.phase === "trimming" ? (
+            {prog == null || prog.phase === "compressing" ? (
               <CircleNotch size={11} className="animate-spin text-brand" />
             ) : (
               <span className="text-[10px] tabular-nums text-brand">
                 {prog.percent}%
               </span>
             )}
-            {/* Trimming has no transfer left to cancel. */}
-            {prog?.phase !== "trimming" && (
+            {/* Compressing has no transfer left to cancel. */}
+            {prog?.phase !== "compressing" && (
               <RowAction
                 label="Cancel download"
                 onTrigger={() => cancelLectureDownload(lec.id)}

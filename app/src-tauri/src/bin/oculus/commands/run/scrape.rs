@@ -112,12 +112,12 @@ impl Ctx {
                                 )
                             })
                             .and_then(|bytes| {
-                                if app_lib::sources::echo360::trim_video(
+                                if app_lib::sources::echo360::compress_download(
                                     ffmpeg, &raw, &final_, lead_in,
                                 ) {
                                     Ok(bytes)
                                 } else {
-                                    Err("ffmpeg trim failed".to_string())
+                                    Err("ffmpeg could not compress the download".to_string())
                                 }
                             });
                     std::fs::remove_file(&raw).ok();

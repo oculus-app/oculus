@@ -598,8 +598,13 @@ Workers share the course session cache and source-qualified cancellation flags.
   with its `transcript.vtt`, as `source1.mp4`/`source2.mp4`, trimmed
   identically so the player runs them off one clock. The trim is the
   university's intro bumper, `echo360_lead_in_secs` in the profile (UniMelb's
-  is 14 s); with none the download is the file and ffmpeg is not run. VTT
-  captions are aligned to the trimmed timeline.
+  is 14 s). VTT captions are aligned to the trimmed timeline.
+- Every download goes through ffmpeg once it is written
+  (`compress_download` in `sources/echo360/ffmpeg.rs`): the video stream is
+  copied unchanged and the audio is re-encoded to 64 kbps mono AAC. Echo360
+  sends ~230 kbps stereo speech, so a lecture comes out a third to two thirds
+  smaller with the picture untouched. The player shows "Compressing" for the
+  ~10 s it takes.
 - A sync fetches only source 1; the camera downloads per lecture from the
   player. Its existence is probed — the syllabus here carries no
   `secondaryFiles`, so each lecture asks for `hd2.mp4`, which 500s if absent
