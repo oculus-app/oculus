@@ -680,8 +680,13 @@ impl Consumer {
     /// keeps an item id that is never reused. A failed read says no.
     fn gone(&self, run: &RunStart) -> bool {
         let Some(pool) = &self.pool else { return false };
-        let current = store::is_current(pool, run);
-        matches!(self.rt.block_on(current), Ok(false))
+        match self.rt.block_on(store::is_current(pool, run)) {
+            Ok(current) => !current,
+            Err(e) => {
+                elog!("[oculus] harness run {}: {e}", run.run_id);
+                false
+            }
+        }
     }
 
     /// Settle writes that failed and are due another try. Each waits twice

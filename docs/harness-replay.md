@@ -295,8 +295,9 @@ at a time, and a start step that finds its run gone.
 `testkit/reuse.rs` checks a run id taken again. Through Claude's recording, a
 chat deleted mid-answer leaves the next chat's message sent and answered. On
 the scripted bus, the next send starts, can be stopped and steered by restart,
-and keeps its own draft, and the old run's late report or claim leaves the new
-run alone, after a delete and after an edit.
+and keeps its own draft, and the old run's late report, claim, handoff read,
+restart or card marking leaves the new run alone, after a delete and after an
+edit.
 `testkit/reload.rs` reloads (`core::load::read`) after every frame of a
 recording on all four bridges and folds the remaining envelopes as the
 webview does: the streamed text equals what a view that never reloaded
