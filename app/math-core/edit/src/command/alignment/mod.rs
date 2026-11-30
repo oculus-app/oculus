@@ -33,6 +33,11 @@ pub fn boundary(field: &Field, cell: SlotId, back: bool) -> Option<Outcome> {
     if array.cells.len() > 1 && cells.iter().all(|&c| stops.slot(c).is_empty()) {
         return None;
     }
+    // Backspace in an empty cell keeps its point too and steps back to the
+    // cell before, as the empty cell Shift+Enter leaves is a place to type.
+    if back && stops.slot(cell).is_empty() {
+        return None;
+    }
     let left_col = if back { col.checked_sub(1)? } else { col };
     let left = *cells.get(left_col)?;
     let right = *cells.get(left_col + 1)?;

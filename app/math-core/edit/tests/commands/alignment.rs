@@ -85,8 +85,8 @@ fn empty_cells_and_literal_ampersands_do_not_keep_alignment_alive() {
     check_all(
         &[
             (r"\begin{aligned}&|=b\end{aligned}", &["bs"], "|=b"),
-            (r"\begin{aligned}a&|\end{aligned}", &["bs"], "a|"),
-            (r"\begin{aligned}&|\end{aligned}", &["bs"], "|"),
+            (r"\begin{aligned}a|&\end{aligned}", &["del"], "a|"),
+            (r"\begin{aligned}|&\end{aligned}", &["bs"], "|"),
             (
                 r"\begin{aligned}\text{a\&b}&|=c\end{aligned}",
                 &["bs"],
@@ -357,6 +357,23 @@ fn backspace_in_the_first_cell_of_an_empty_array_row_removes_the_row() {
                 r"\begin{aligned}a&=b|\\c&=d\end{aligned}",
                 &["enter", "t:&", "bs", "bs"],
                 r"\begin{aligned}a&=b|\\c&=d\end{aligned}",
+            ),
+            // Backspace in an empty cell beside a filled one keeps the
+            // point and steps back; the row goes once it is all empty.
+            (
+                r"\begin{aligned}a&=b\\33&|\end{aligned}",
+                &["bs"],
+                r"\begin{aligned}a&=b\\33|&\end{aligned}",
+            ),
+            (
+                r"\begin{aligned}a&=b\\33&|\end{aligned}",
+                &["bs", "bs", "bs", "bs"],
+                r"\begin{aligned}a&=b|\end{aligned}",
+            ),
+            (
+                r"\begin{aligned}a&|\end{aligned}",
+                &["bs"],
+                r"\begin{aligned}a|&\end{aligned}",
             ),
             // The removed last row's `\\[…]` goes whole.
             (
