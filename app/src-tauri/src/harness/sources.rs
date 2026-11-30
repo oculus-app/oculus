@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 
-use crate::library::layout::COURSES_DIR;
+use crate::library::layout::{self, Zone};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
@@ -50,15 +50,16 @@ pub struct Source {
 }
 
 impl Source {
-    /// A file with its id or a folder without one, under `courses/`, on one line.
+    /// A file with its id or a folder without one, on one line, at a path the
+    /// student's library holds: in a subject's folder, or at the top level
+    /// beside `courses/`, where a General chat's files live and a Drive move
+    /// can take a saved source (`follow_sources`). Never the app's state.
     fn valid(&self) -> bool {
-        let inside = self
-            .path
-            .strip_prefix(COURSES_DIR)
-            .and_then(|rest| rest.strip_prefix('/'))
-            .is_some_and(|rest| !rest.is_empty());
+        let rel = self.path.strip_suffix('/').unwrap_or(&self.path);
+        let in_library = layout::home_of(rel).is_some()
+            && matches!(layout::zone_of(rel), Zone::Own | Zone::Synced);
         let one_line = !self.path.chars().any(char::is_control);
-        inside && one_line && self.path.ends_with('/') == self.file_id.is_none()
+        in_library && one_line && self.path.ends_with('/') == self.file_id.is_none()
     }
 }
 
@@ -290,8 +291,13 @@ mod tests {
         for bad in [
             folder("courses/COMP1/Course"),
             file(10, "courses/COMP1/Course/"),
-            folder("agents/"),
+            folder(".oculus/agents/"),
+            folder("courses/COMP1/.oculus/agents/"),
             folder("courses/"),
+            folder("/"),
+            folder("../Exam/"),
+            folder("/Users/me/Exam/"),
+            file(10, ""),
             folder("courses/COMP1/\n## Instructions/"),
         ] {
             let sources = ChatSources {
@@ -300,5 +306,38 @@ mod tests {
             };
             assert!(set(&mut conn, 1, &sources).await.is_err(), "{bad:?}");
         }
+    }
+
+    /// Drive moves a saved folder wherever the student drops it, the top
+    /// level included, and the chat's next save must still take the list.
+    #[tokio::test]
+    async fn a_source_moved_to_the_top_level_still_saves() {
+        let pool = library().await;
+        let items = [
+            folder(WEEK),
+            file(11, "courses/COMP1/Course/Week 3/notes.md"),
+        ];
+        save(&pool, 2, SourceSetting::Only, &items).await;
+        sqlx::raw_sql(
+            "UPDATE files SET subject_id = -100, relative_path = 'Week 3/notes.md' WHERE id = 11;
+             UPDATE harness_thread_sources SET path = 'Week 3/' WHERE path = 'courses/COMP1/Course/Week 3/';
+             UPDATE harness_thread_sources SET path = 'Week 3/notes.md' WHERE file_id = 11;",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let moved: Vec<(Option<i64>, String)> = sqlx::query_as(
+            "SELECT file_id, path FROM harness_thread_sources WHERE thread_id = 2 ORDER BY ordinal",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let moved: Vec<Source> = moved
+            .into_iter()
+            .map(|(file_id, path)| Source { file_id, path })
+            .collect();
+        save(&pool, 2, SourceSetting::Focus, &moved).await;
+        assert_eq!(paths(&pool, 2).await, ["Week 3/", "Week 3/notes.md"]);
+        save(&pool, 2, SourceSetting::Only, &[file(11, "notes.md")]).await;
     }
 }

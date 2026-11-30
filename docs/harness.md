@@ -4111,6 +4111,9 @@ in the dock, and a subagent's chat starts on the whole subject.
   The list is kept on the whole subject too.
 - **A file is saved by id and a folder by path.** A file follows any rename or
   move; a folder follows Drive's (`apply_moves`), not one made outside Oculus.
+  `harness_set_sources` takes any path in the student's library, the top level
+  beside `courses/` included, so a source Drive moves out of its subject still
+  saves; a hidden path such as `.oculus/` is refused (`Source::valid`).
 - **A source is usable while it is a file, or a folder holding one, in the
   chat's subject** (anywhere in General). One that is not stays listed, struck
   through as Missing, and is left out of prompts. Rust
