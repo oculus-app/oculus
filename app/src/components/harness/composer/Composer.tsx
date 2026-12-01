@@ -561,7 +561,7 @@ export function Composer({
           ? answerPlaceholder(tutor)
           : (placeholder ?? COMPOSER_PLACEHOLDER);
   const editor = question ? (
-    <QuestionEditor flow={question} inputRef={answerRef} />
+    <QuestionEditor flow={question} inputRef={answerRef} onLanguage={box.setLanguage} />
   ) : (
     <TutorEditor
       box={box}
@@ -808,8 +808,6 @@ export function Composer({
                 canType={!question || question.question.allowsTypedAnswer}
                 onFiles={question ? undefined : att.attach}
                 language={box.language}
-                why={tutor?.question.language ? "question" : box.language ? "last" : null}
-                onLanguage={box.setLanguage}
               />
               <ModelPicker
                 providers={pickerProviders}

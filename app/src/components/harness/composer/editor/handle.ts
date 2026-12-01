@@ -132,10 +132,10 @@ export function composerHandle(ctx: EditorCtx): MentionInputHandle {
       const next = atCaret(view, chunksOf(view.state), paths.map((path) => ({ kind: "attachment" as const, path })));
       commit(view, next.chunks, next.caret, { focus: true });
     },
-    insertBlock(kind, language) {
+    insertBlock(kind, language, pickLanguage) {
       if (!ctx.view) return;
       settleField(ctx.view);
-      insertBlock(ctx.view, kind, language);
+      insertBlock(ctx.view, kind, language, pickLanguage);
     },
     removeAttachment(path) {
       const view = ctx.view;

@@ -309,8 +309,8 @@ mark is drawn in the text colour so it reads in dark themes. SQL has no logo
 and takes Phosphor's `Database` in the text colour; a language with no mark
 takes Phosphor's `FileCode`. A note's fence header draws the same mark. The composer header's
 name is a button opening the language picker (`LanguagePicker`), a 224px
-`popover` holding the language list that the + menu's Code block submenu
-holds too (`LanguageList`): a search field on `bg-surface` at the top, then
+`popover` holding the language list (`LanguageList`), which the + menu's
+Code block also opens on the block it inserts: a search field on `bg-surface` at the top, then
 one scroller of 28px rows of mark and name, about six and a half rows tall
 and never taller than the room the popup has, the default first and set off
 by a hairline, the highlight on `accent`, a check on the current language,
@@ -386,10 +386,8 @@ The full composer's control row is the **+** menu, the model picker, one
 settings button (`ChatSettings`), and at the right the context ring, the mic
 and Send. The + is the settings button's ghost 24px pill with a Phosphor
 plus, and its menu the app's dropdown (`rounded-xl` popover, 12.5px rows with
-a muted icon column): Code block, whose language submenu is the header
-picker's list (a search field over one scroller of brand marks and names),
-the default first with a muted word saying why, then Maths block and Attach
-file or picture
+a muted icon column): Code block, which inserts a block and opens its
+header's language picker, then Maths block and Attach file or picture
 ([harness.md](./harness.md#the--menu)). The
 settings button is a ghost `sm` at 24px: grey sliders in Chat, `brand`
 sliders in Learn or Practice, with the mode's name beside them unless the

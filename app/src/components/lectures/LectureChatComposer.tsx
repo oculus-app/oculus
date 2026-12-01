@@ -307,7 +307,7 @@ export function LectureChatComposer({
         stacked={!question && (tray?.count ?? 0) > 1}
       >
         {question ? (
-          <QuestionEditor flow={question} inputRef={answerRef} />
+          <QuestionEditor flow={question} inputRef={answerRef} onLanguage={setLanguage} />
         ) : (
           <>
             <AttachmentStrip
@@ -370,8 +370,6 @@ export function LectureChatComposer({
             canType={!question || question.question.allowsTypedAnswer}
             onFiles={question ? undefined : att.attach}
             language={language}
-            why={language ? "last" : null}
-            onLanguage={setLanguage}
           />
           <ModelPicker
             className="min-w-0"

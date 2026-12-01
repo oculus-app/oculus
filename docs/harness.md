@@ -56,7 +56,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The JSON in a model's reply (whole reply, fences, balanced brackets), for the jobs that want JSON back | `app/src-tauri/src/harness/reply_json.rs` |
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/composer/editor/`, `app/src/components/harness/mentions/chunks.ts`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Code blocks in the message box: fences, header, picker, keys; language marks shared with message and note code headers | `app/src/components/harness/composer/editor/blocks.ts`, `app/src/components/harness/composer/editor/codeKeys.ts`, `app/src/components/harness/composer/editor/syntax.ts`, `app/src/components/code/languages/`, `app/src/components/markdown/CodeBlock.tsx`, `app/src/lib/harness/codeDraft.ts` |
-| The composer's + menu: a code block in a chosen language, a `$$` block, a file chooser into the attach flow | `app/src/components/harness/composer/insert/`, `app/src/components/harness/composer/editor/insertBlock.ts` |
+| The composer's + menu: a code block with its language picker open, a `$$` block, a file chooser into the attach flow | `app/src/components/harness/composer/insert/`, `app/src/components/harness/composer/editor/insertBlock.ts` |
 | Maths in the message box: rendering, the note's visual field and toolbox in it, `$` pairing, its keys | `app/src/components/harness/composer/editor/maths.ts`, `app/src/components/harness/composer/editor/field.ts`, `app/src/components/harness/composer/editor/fieldLoad.ts`, `app/src/components/harness/composer/editor/fieldParts.ts`, `app/src/components/harness/composer/editor/mathKeys.ts`, `app/src/components/harness/composer/editor/syntax.ts`, `app/src/components/documents/editor/math/dollarPairing.ts`, `app/src/components/documents/editor/live-preview/widgets/math.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
 | Tutor mode: the saved mode, the lines it puts before a prompt, its page in the chat settings and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeChoices.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/settings/ChatSettings.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
@@ -3893,7 +3893,7 @@ Code mode to pick first (`app/src/components/harness/composer/editor/`).
   only two, it turns the line into an empty block, closed, the caret inside,
   with no Return; text before and after stays text (`fenceTyped` in
   `codeKeys.ts`). The block takes the language last picked in that chat (in
-  its header's picker or the + menu, kept per draft in `draftStore`), or the
+  a block's header picker, kept per draft in `draftStore`), or the
   question's in a code question (`useTutorBox`), else none, and the
   header's picker changes it. A fence left open just above with nothing under
   it becomes that block; a backtick that closes code typed above, or opens
@@ -3914,12 +3914,11 @@ Code mode to pick first (`app/src/components/harness/composer/editor/`).
   closing fence shows only while the caret is on its line, and typing on
   either fence line goes onto a line beside the block, so a block stays
   whole.
-- **The language list** is one component, `LanguageList`
-  (`components/code/languages/`), in the header's picker and in the + menu's
-  Code block submenu: a search field, which has focus, over one scroller
+- **The language list** is `LanguageList` (`components/code/languages/`),
+  in the header's picker: a search field, which has focus, over one scroller
   about six rows tall. With no query the default comes first (the language
   three backticks open with, which the box passes its headers through the
-  `newBlockLanguage` facet; only the + menu says why), then the languages
+  `newBlockLanguage` facet), then the languages
   the student writes in, most used first, the more recent breaking a tie,
   then the rest in the catalogue's order, none twice; with a query, the
   matches, the used ones first (`pickerRows`, `order.ts`). Arrows move the
@@ -4063,14 +4062,16 @@ the lecture dock) has a **+** just left of it (`InsertMenu`,
 the picker: gone while dictating, absent from the compact composer. Skills
 stay `/` chips and are not in it. Its menu:
 
-- **Code block**, with a submenu holding the language list (see "Code in
-  the message box"), its field focused as the submenu opens by pointer,
-  ArrowRight or Return. Typing filters; ArrowLeft in the empty field goes
-  back to Code block, Escape closes the whole menu, and a pick closes it. The
-  default comes first with a muted word saying why: the open question's
-  language ("This question"), else the one last picked in the chat ("Last
-  used"), else Plain text ("Default"), the same language three typed
-  backticks open with. A pick here is the chat's last pick too.
+- **Code block**: an empty code block in the language three typed
+  backticks open with (the open question's in Practice, else the one last
+  picked in the chat, else none), its header's language picker open on it
+  (see "Code in the message box"): the search field focused, the highlight
+  on the block's language. Typing filters and Return picks, rewriting the
+  fence and putting the caret in the code, so Code block then Return keeps
+  the default; Escape, or a press elsewhere, closes the picker with the
+  block as inserted. A pick is the chat's last pick, as any header pick is,
+  and its own undo step after the insert's. A block opened by typing
+  backticks opens no picker.
 - **Maths block**: an empty `$$` block, its visual field open with the
   caret in it (see "Maths in the message box").
 - **Attach file or picture**: a file chooser for pictures, PDFs and text
@@ -4089,22 +4090,22 @@ the box takes focus. It goes into the editor on screen: a written answer's
 part last focused, or an agent's question's typed answer (a choice-only
 question has none, and the block items are off).
 
-The menu is Radix's, not modal, so a pick's focus in the box stays; Escape or
-the + itself closes it and puts focus back in the box last focused, the caret
-where it was; a press elsewhere keeps its own focus. A menu easing shut is
+A code block's picker opens through the same transaction: `insertBlock`
+with `pickLanguage` adds an `openPickerAt` effect naming where the new
+block opens, and `blockField` gives that block's header widget a request
+the header takes as it is first drawn (`CodeHeader` mounts its
+`LanguagePicker` with `defaultOpen`). Drawing marks the request taken, so a
+later redraw of that header, an undo or redo, a `replace` or a caller's
+`draft` never opens a picker: none of them carries the effect.
+
+The menu is Radix's, not modal, so a pick's focus in the box (or in the
+picker's search field) stays; Escape or the + itself closes it and puts
+focus back in the box last focused, the caret where it was; a press
+elsewhere keeps its own focus. A menu easing shut is
 still mounted for its exit: its rows ignore the pointer then (`closing.ts`),
 or Radix would focus the menu as the pointer left and take the box's focus,
 and a press on the + then reopens it rather than letting the shutting layer
 close it again.
-
-The submenu is Radix's too, but its rows are the list's own buttons, not
-menu items, so focus stays in the field: the field keeps its keys from the
-menu's typeahead (`LanguageList` stops them, letting only Escape, Tab and an
-empty field's ArrowLeft on), the Code block row does not take focus back as
-the pointer moves on it while the submenu is open, and each opening mounts a
-fresh list, so the field has focus even when the submenu reopens while it
-eases shut and Radix would focus the submenu itself (`CodeBlockMenu`). A pick
-closes the menu through its controlled `open`.
 
 ### The message box in a tutoring chat
 

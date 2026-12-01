@@ -9,23 +9,20 @@ import { isCurrent, markFor, type PickerLanguage, type ResolvedLanguage } from "
 import { pickerRows } from "./order";
 
 /**
- * The one list a code block's language is chosen from, in its header's
- * picker and in the + menu's Code block submenu: a search field over a
- * listbox of marks and names, in `pickerRows`' order (the default first,
- * then the languages this student writes in). The field keeps focus; arrows
- * move the highlight, Enter picks. Its host sizes it: a flex column whose
- * height is clamped to the room it has, the list shrinking first.
+ * The list a code block's language is chosen from, in its header's picker:
+ * a search field over a listbox of marks and names, in `pickerRows`' order
+ * (the default first, then the languages this student writes in). The field
+ * keeps focus; arrows move the highlight, Enter picks. Its host sizes it: a
+ * flex column whose height is clamped to the room it has, the list
+ * shrinking first.
  */
 export function LanguageList({
   first,
-  hint,
   current,
   onPick,
 }: {
   /** The language a new block opens with, listed first with no query. */
   first?: PickerLanguage;
-  /** The muted word beside `first`, saying why it is first. */
-  hint?: string;
   /** The block's language, checked and highlighted at open. */
   current?: ResolvedLanguage;
   /** The fence tag to write; empty for plain text. */
@@ -72,10 +69,6 @@ export function LanguageList({
   };
 
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
-    // A menu around the field would take its keys (typeahead, moving focus
-    // to a row). Escape and Tab go on, and so does ArrowLeft in an empty
-    // field, which takes a submenu back to its parent.
-    if (!(e.key === "Escape" || e.key === "Tab" || (e.key === "ArrowLeft" && !query))) e.stopPropagation();
     if (e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -134,7 +127,6 @@ export function LanguageList({
             >
               <LanguageIcon mark={markFor(l.label) ?? markFor(l.tag)} className="size-3.5 shrink-0" />
               <span className="min-w-0 flex-1 truncate">{l.label}</span>
-              {i === 0 && leads && hint && <span className="shrink-0 text-[11px] text-muted-foreground">{hint}</span>}
               {current && isCurrent(l, current) && <Check size={12} aria-label="Current" className="shrink-0" />}
             </button>
             {i === 0 && leads && <div role="separator" className="mx-1 my-1 h-px bg-border-subtle" />}

@@ -45,7 +45,7 @@ export function AnswerEditor({
       insertSkill: (start, name) => box()?.insertSkill(start, name),
       removeSkill: (name) => box()?.removeSkill(name),
       insertAttachments: (paths) => box()?.insertAttachments(paths),
-      insertBlock: (kind, language) => box()?.insertBlock(kind, language),
+      insertBlock: (kind, language, pickLanguage) => box()?.insertBlock(kind, language, pickLanguage),
       removeAttachment: (path) => boxes.current.forEach((b) => b?.removeAttachment(path)),
       removeToken: (start) => box()?.removeToken(start),
       pickedSkills: () => [],

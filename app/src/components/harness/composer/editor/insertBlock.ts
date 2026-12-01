@@ -2,7 +2,7 @@ import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
 import { emptyPair } from "@/components/documents/editor/math/mathContext";
-import { blocksOf } from "./blocks";
+import { blocksOf, openPickerAt } from "./blocks";
 import { chipsOf } from "./chips";
 import { emptyFence } from "./codeKeys";
 import { EMPTY_MATHS_BLOCK, onOwnLines } from "./mathKeys";
@@ -29,11 +29,20 @@ function spotFor(state: EditorState, pos: number): number {
 
 /** Puts an empty block at the caret the box keeps, on lines of its own, in
  *  one transaction (one undo step); the caret lands inside it and the box
- *  takes focus. `language` is a code block's fence tag, empty for none. */
-export function insertBlock(view: EditorView, kind: "code" | "maths", language = "") {
+ *  takes focus. `language` is a code block's fence tag, empty for none;
+ *  `pickLanguage` opens the new code block's language picker as its header
+ *  is drawn (`openPickerAt`). */
+export function insertBlock(view: EditorView, kind: "code" | "maths", language = "", pickLanguage = false) {
   const { state } = view;
   const at = spotFor(state, state.selection.main.head);
   const block = kind === "code" ? emptyFence(language) : EMPTY_MATHS_BLOCK;
-  view.dispatch({ ...onOwnLines(state, at, at, block), userEvent: "input.block", scrollIntoView: true });
+  const placed = onOwnLines(state, at, at, block);
+  const opens = kind === "code" && pickLanguage;
+  view.dispatch({
+    ...placed,
+    effects: opens ? openPickerAt.of(placed.selection.anchor - block.caret) : [],
+    userEvent: "input.block",
+    scrollIntoView: true,
+  });
   view.focus();
 }

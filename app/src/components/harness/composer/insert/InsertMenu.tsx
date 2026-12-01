@@ -1,6 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { DropdownMenu } from "radix-ui";
-import { Paperclip, Plus, Sigma } from "@phosphor-icons/react";
+import { CodeBlock, Paperclip, Plus, Sigma } from "@phosphor-icons/react";
 
 import type { MentionInputHandle } from "@/components/harness/mentions/types";
 import { Button } from "@/components/ui/button";
@@ -8,26 +8,22 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { ATTACHABLE_ACCEPT } from "@/lib/harness/attachments";
 import { cn } from "@/lib/utils";
 import { QUIET_WHILE_CLOSING } from "./closing";
-import { CodeBlockMenu } from "./CodeBlockMenu";
-import type { LanguageWhy } from "./defaultLanguage";
 import { CONTENT, ICON, ITEM } from "./styles";
 import { useBoxFocus } from "./useBoxFocus";
 
 /**
  * The composer's + button, left of the model picker: a menu that puts a code
- * block (in a language from its submenu) or a `$$` block into the editor on
- * screen (`insertBlock`), or opens a file chooser whose files go into the
- * attach flow, as a paste's do. Not modal, so a pick's focus in the box
- * stays; Escape, or a close by the + itself, hands focus back to the box,
- * the caret where it was.
+ * block (in the default language, its header's picker opened on it) or a
+ * `$$` block into the editor on screen (`insertBlock`), or opens a file
+ * chooser whose files go into the attach flow, as a paste's do. Not modal,
+ * so a pick's focus (in the box, or the picker's field) stays; Escape, or a
+ * close by the + itself, hands focus back to the box, the caret where it was.
  */
 export function InsertMenu({
   editor,
   canType,
   onFiles,
   language,
-  why,
-  onLanguage,
   className,
 }: {
   /** The editor on screen, read at the pick. */
@@ -38,9 +34,6 @@ export function InsertMenu({
   onFiles?: (files: File[]) => void;
   /** The default language's fence tag, the one three backticks open with. */
   language: string;
-  why: LanguageWhy;
-  /** A picked language, which the next block opens with. */
-  onLanguage?: (tag: string) => void;
   className?: string;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
@@ -48,16 +41,13 @@ export function InsertMenu({
   const returnFocus = useBoxFocus(trigger);
   /** The menu closed by a press elsewhere, which keeps whatever focus it gave. */
   const pressedOutside = useRef(false);
-  const [open, setOpen] = useState(false);
 
   return (
     <>
       <DropdownMenu.Root
         modal={false}
-        open={open}
-        onOpenChange={(next) => {
-          if (next) pressedOutside.current = false;
-          setOpen(next);
+        onOpenChange={(open) => {
+          if (open) pressedOutside.current = false;
         }}
       >
         <Tooltip>
@@ -94,25 +84,17 @@ export function InsertMenu({
               if (trigger.current?.contains(e.target as Node)) e.preventDefault();
               else pressedOutside.current = true;
             }}
-            // A pick has put focus in the box; anything else (Escape, the +)
-            // leaves it nowhere, and it goes back to the box.
+            // A pick has put focus in the box or the picker's field; anything
+            // else (Escape, the +) leaves it nowhere, and it goes back to the box.
             onCloseAutoFocus={(e) => {
               e.preventDefault();
               const at = document.activeElement;
               if (!pressedOutside.current && (!at || at === document.body || at.closest('[role="menu"]'))) returnFocus();
             }}
           >
-            <CodeBlockMenu
-              language={language}
-              why={why}
-              disabled={!canType}
-              // As an item's pick does: the block takes focus, then the menu shuts.
-              onPick={(tag) => {
-                onLanguage?.(tag);
-                editor()?.insertBlock("code", tag);
-                setOpen(false);
-              }}
-            />
+            <Item icon={<CodeBlock size={14} />} disabled={!canType} onSelect={() => editor()?.insertBlock("code", language, true)}>
+              Code block
+            </Item>
             <Item icon={<Sigma size={14} />} disabled={!canType} onSelect={() => editor()?.insertBlock("maths")}>
               Maths block
             </Item>

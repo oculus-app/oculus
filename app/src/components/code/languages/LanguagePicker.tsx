@@ -10,12 +10,15 @@ import type { PickerLanguage, ResolvedLanguage } from "./languages";
  */
 export function LanguagePicker({
   current,
+  defaultOpen = false,
   first,
   onPick,
   onClosed,
   children,
 }: {
   current: ResolvedLanguage;
+  /** Open from the first render, its search field focused. */
+  defaultOpen?: boolean;
   /** The language a new block opens with, read as the picker opens. */
   first?: () => PickerLanguage | undefined;
   /** The fence tag to write; empty for plain text. */
@@ -24,7 +27,7 @@ export function LanguagePicker({
   /** The trigger. */
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <Popover
       open={open}

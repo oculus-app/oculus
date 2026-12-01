@@ -13,8 +13,9 @@ export interface MentionInputHandle {
   /** An empty code block (`language` its fence tag, empty or left out for
    *  none) or `$$` block at the caret the box keeps, on lines of its own and
    *  after any code block or maths the caret is in or chip it is against, as
-   *  one undo step; the caret lands inside it and the box takes focus. */
-  insertBlock(kind: "code" | "maths", language?: string): void;
+   *  one undo step; the caret lands inside it and the box takes focus.
+   *  `pickLanguage` then opens the new code block's language picker. */
+  insertBlock(kind: "code" | "maths", language?: string, pickLanguage?: boolean): void;
   /** Every chip of this attachment taken out of the box. */
   removeAttachment(path: string): void;
   /** Drop the token from `start` to the caret (a command that sends nothing). */

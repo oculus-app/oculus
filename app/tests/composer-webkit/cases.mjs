@@ -174,14 +174,36 @@ const pickerRowShown = (page) =>
     return b.top >= r.top - 0.5 && b.bottom <= r.bottom + 0.5;
   }, PICKER_LIST);
 
-/** The composer's + button, and the menus it opens (each while open). */
+/** The composer's + button, and its menu while open. */
 const INSERT = "[data-insert-menu]";
-const LANG_MENU = '[role="menu"][aria-label="Code block language"][data-state="open"]';
-const ROOT_MENU = '[role="menu"]:not([aria-label="Code block language"])[data-state="open"]';
+const ROOT_MENU = '[role="menu"][data-state="open"]';
 /** The + menu's items, in order; empty while it is shut. */
 const menuItems = (page) => page.locator(`${ROOT_MENU} > [role="menuitem"]`).allTextContents();
-/** The language submenu's rows, each its name and any hint run together. */
-const languageRows = (page) => page.locator(`${LANG_MENU} [role="option"]`).allTextContents();
+/** Which code block's picker is open, by its order among every box's
+ *  headers on the page; null with none open. */
+const pickerOn = (page) =>
+  page.evaluate(() => {
+    const at = [...document.querySelectorAll('[role="textbox"] [data-code-language]')].findIndex((h) => h.getAttribute("aria-expanded") === "true");
+    return at < 0 ? null : at;
+  });
+/** Whether the open picker lies wholly in the window, and its rect. */
+const pickerPlace = (page) =>
+  page.evaluate(() => {
+    const p = document.querySelector("[data-language-picker]").getBoundingClientRect();
+    return {
+      inWindow: p.left >= 0 && p.top >= 0 && p.right <= innerWidth + 0.5 && p.bottom <= innerHeight + 0.5,
+      rect: [p.left, p.top, p.right, p.bottom].map(Math.round),
+    };
+  });
+/** Records whether an `@` or `/` menu row shows from now on (`menuSeen`). */
+const watchMenus = (page) =>
+  page.evaluate((sel) => {
+    window.__menuSeen = false;
+    new MutationObserver(() => {
+      if (document.querySelector(sel)) window.__menuSeen = true;
+    }).observe(document.body, { childList: true, subtree: true });
+  }, ROW);
+const menuSeen = (page) => page.evaluate(() => window.__menuSeen);
 /** The header picker's rows, in order. */
 const pickerRows = (page) => page.locator(`${PICKER_LIST} [role="option"]`).allTextContents();
 /** Whether the language search field has focus, and what it holds. */
@@ -209,22 +231,18 @@ const storedUses = (page) =>
   );
 /** The highlighted row of whichever menu has one. */
 const highlightedItem = (page) => page.evaluate(() => document.querySelector('[role="menuitem"][data-highlighted]')?.textContent ?? null);
-/** How many elements in the open menus scroll. */
-const scrollers = (page) =>
-  page.evaluate(
-    () =>
-      [...document.querySelectorAll('[role="menu"], [role="menu"] *')].filter((el) => {
-        const y = getComputedStyle(el).overflowY;
-        return (y === "auto" || y === "scroll") && el.scrollHeight > el.clientHeight + 1;
-      }).length,
-  );
-/** + › Code block › the row reading `row`, all by pointer. */
-async function pickLanguage(page, row) {
+/** + › Code block, by pointer; waits for the new block's picker, its
+ *  search field focused. */
+async function insertCode(page) {
   await page.locator(INSERT).click();
   await page.getByRole("menuitem", { name: "Code block" }).click();
-  await until(page, (p) => languageRows(p).then((r) => r.includes(row)), true, `the row ${row}`);
-  const at = (await languageRows(page)).indexOf(row);
-  await page.locator(`${LANG_MENU} [role="option"]`).nth(at).click();
+  await until(page, searchFocused, true, "the new block's picker, its field focused");
+}
+/** Clicks the open picker's row reading `row`. */
+async function clickRow(page, row) {
+  const at = (await pickerRows(page)).indexOf(row);
+  ok(at >= 0, `the row ${row}`);
+  await page.locator(`${PICKER_LIST} [role="option"]`).nth(at).click();
 }
 
 /** Waits until `read` gives `expected`, then checks it once more for the message. */
@@ -2308,7 +2326,19 @@ export const cases = [
     },
   },
   {
-    name: "insert: the + is in the tab order; Enter opens, ArrowRight opens the language submenu on its field, arrows move, Enter picks",
+    name: "insert: the menu has three plain items and no submenu",
+    async run(page) {
+      await page.locator(INSERT).click();
+      await until(page, menuItems, ["Code block", "Maths block", "Attach file or picture"], "three items");
+      eq(await page.locator(`${ROOT_MENU} [aria-haspopup]`).count(), 0, "no item opens a submenu");
+      await page.getByRole("menuitem", { name: "Code block" }).hover();
+      await settle(page, 200);
+      eq(await page.locator('[role="menu"]').count(), 1, "hovering Code block opens nothing");
+      eq(await page.locator(PICKER_LIST).count(), 0, "and no list");
+    },
+  },
+  {
+    name: "insert: the + is in the tab order; Enter opens, Enter on Code block inserts a block and opens its picker on its field; arrows move, Enter picks",
     setup: { draft: "x" },
     async run(page) {
       // WebKit on macOS tabs to buttons with Option held (or with Keyboard
@@ -2319,120 +2349,130 @@ export const cases = [
         reached = await page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, INSERT);
       }
       ok(reached, "Tab reaches the +");
+      await watchMenus(page);
       await page.keyboard.press("Enter");
       await until(page, menuItems, ["Code block", "Maths block", "Attach file or picture"], "opened by Enter");
       await until(page, highlightedItem, "Code block", "the first item highlighted");
-      await page.keyboard.press("ArrowRight");
-      await until(page, (p) => languageRows(p).then((r) => r.slice(0, 2)), ["Plain textDefault", "Python"], "the submenu, plain text first");
-      await until(page, searchFocused, true, "its search field has focus");
-      eq(await pickerRow(page), "Plain textDefault", "its first row highlighted");
+      await page.keyboard.press("Enter");
+      await until(page, draft, "x\n```\n\n```", "an empty block on lines of its own, plain by default");
+      await until(page, searchFocused, true, "its picker's search field has focus");
+      await until(page, menuItems, [], "the menu closed");
+      eq(await pickerOn(page), 0, "the new block's picker");
+      eq(await pickerRow(page), "Plain text", "highlighted on the block's language");
+      await settle(page, 300);
+      ok(await searchFocused(page), "the menu's close left the field its focus");
       await page.keyboard.press("ArrowDown");
       eq(await pickerRow(page), "Python", "ArrowDown moved the highlight");
       await page.keyboard.press("Enter");
-      await until(page, draft, "x\n```python\n\n```", "a Python block on lines of its own");
+      await until(page, draft, "x\n```python\n\n```", "the pick rewrote the fence");
       await until(page, focused, true, "focus in the box");
       await page.keyboard.type("y = 2");
       await until(page, draft, "x\n```python\ny = 2\n```", "typed into the block");
+      eq(await menuSeen(page), false, "no mention menu showed");
     },
   },
   {
-    name: "insert: Code block › a language inserts a block with that header, the caret inside; the pick leads the list next time",
+    name: "insert: Code block by click inserts a block and opens its picker on its language; a row picked rewrites it, the caret in its code; the next block opens in that language",
     async run(page) {
       await page.keyboard.type("hello");
-      await pickLanguage(page, "Rust");
+      await watchMenus(page);
+      await insertCode(page);
+      eq(await draft(page), "hello\n```\n\n```", "the fence, on lines of its own");
+      eq(await pickerOn(page), 0, "the new block's picker");
+      eq(await pickerRow(page), "Plain text", "highlighted on its language");
+      ok((await page.locator(`${PICKER_LIST} [role="option"]:has([aria-label="Current"])`).textContent()).includes("Plain text"), "checked");
+      await settle(page, 300);
+      ok(await searchFocused(page), "the click's release and the menu's close left the field its focus");
+      await clickRow(page, "Rust");
       await until(page, headers, ["Rust"], "a Rust header");
-      eq(await draft(page), "hello\n```rust\n\n```", "the fence, on lines of its own");
-      ok(await focused(page), "focus in the box");
+      eq(await draft(page), "hello\n```rust\n\n```", "the fence's tag");
+      await until(page, focused, true, "focus in the box");
       await page.keyboard.type("fn main() {}");
       await until(page, draft, "hello\n```rust\nfn main() {}\n```", "typed code lands in it");
-      await page.locator(INSERT).click();
-      await page.getByRole("menuitem", { name: "Code block" }).click();
-      await until(page, (p) => languageRows(p).then((r) => r[0]), "RustLast used", "the last pick first, marked");
-      eq((await languageRows(page)).filter((r) => r.startsWith("Rust")).length, 1, "listed once");
-      ok((await languageRows(page)).length > 20, "every language, in one list");
-      eq(await scrollers(page), 1, "one scroll area");
+      await insertCode(page);
+      eq(await draft(page), "hello\n```rust\nfn main() {}\n```\n```rust\n\n```", "the next block in the last pick");
+      eq(await pickerOn(page), 1, "the new block's picker, not the first's");
+      eq(await pickerRow(page), "Rust", "highlighted on its language");
+      eq((await pickerRows(page))[0], "Rust", "the default first");
+      await page.keyboard.press("Escape");
+      await until(page, (p) => p.locator(PICKER_LIST).count(), 0, "closed");
+      eq(await menuSeen(page), false, "no mention menu showed");
     },
   },
   {
-    name: "insert: the submenu opened by pointer has its field focused; typing filters, a resting pointer keeps the focus, Enter inserts",
+    name: "insert: in the new block's picker typing filters; py and Enter give a Python block, the caret in its code",
     setup: { draft: "x" },
     async run(page) {
-      await page.locator(INSERT).click();
-      const trigger = page.getByRole("menuitem", { name: "Code block" });
-      const box = await trigger.boundingBox();
-      await page.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 3 });
-      await until(page, searchFocused, true, "hovering Code block opens the submenu on its field");
-      // Small moves over the trigger while the submenu is open.
-      for (let i = 1; i <= 3; i++) await page.mouse.move(box.x + 20 + i * 3, box.y + box.height / 2);
-      await settle(page);
-      ok(await searchFocused(page), "the resting pointer left the field its focus");
-      await page.keyboard.type("c++");
-      eq(await searchText(page), "c++", "every key went into the field, none to the menu's typeahead");
-      await until(page, languageRows, ["C++"], "filtered");
+      await insertCode(page);
+      await page.keyboard.type("py");
+      eq(await searchText(page), "py", "the keys went into the field");
+      await until(page, pickerRow, "Python", "Python highlighted");
       await page.keyboard.press("Enter");
-      await until(page, draft, "x\n```cpp\n\n```", "a C++ block");
-      await until(page, menuItems, [], "the menu closed");
+      await until(page, draft, "x\n```python\n\n```", "a Python block");
+      await until(page, (p) => p.locator(PICKER_LIST).count(), 0, "the picker closed");
       await until(page, focused, true, "focus in the box");
-      await page.keyboard.type("int");
-      await until(page, draft, "x\n```cpp\nint\n```", "the caret inside");
+      await page.keyboard.type("a = 1");
+      await until(page, draft, "x\n```python\na = 1\n```", "the caret in its code");
     },
   },
   {
-    name: "insert: in the submenu's field ArrowLeft moves the caret, and in an empty field goes back to Code block; Enter reopens; Escape closes the menu",
-    setup: { draft: "hello" },
+    name: "insert: Escape closes the new block's picker, the block as inserted and the caret in its code; the box still counts as focused",
+    setup: { draft: "$a$ hi" },
     async run(page) {
-      await page.locator(INSERT).click();
-      await until(page, highlightedItem, null, "nothing highlighted yet");
-      await page.keyboard.press("ArrowDown");
-      await until(page, highlightedItem, "Code block", "Code block highlighted");
-      await page.keyboard.press("Enter");
-      await until(page, searchFocused, true, "Enter opened the submenu on its field");
-      await page.keyboard.type("ja");
-      await until(page, languageRows, ["Java", "JavaScript"], "filtered");
-      await page.keyboard.press("ArrowLeft");
-      await settle(page);
-      ok(await searchFocused(page), "ArrowLeft with words in the field stays in it");
-      eq((await languageRows(page)).length, 2, "the submenu still open");
-      await page.keyboard.press("ArrowDown");
-      eq(await pickerRow(page), "JavaScript", "ArrowDown moved down");
-      await page.keyboard.press("ArrowUp");
-      eq(await pickerRow(page), "Java", "ArrowUp moved back");
-      await page.keyboard.press(`${mod}+a`);
-      await page.keyboard.press("Backspace");
-      await until(page, searchText, "", "emptied");
-      await page.keyboard.press("ArrowLeft");
-      await until(page, languageRows, [], "ArrowLeft in the empty field closed the submenu");
-      await until(page, highlightedItem, "Code block", "back on Code block");
-      eq(await menuItems(page), ["Code block", "Maths block", "Attach file or picture"], "the + menu still open");
-      await page.keyboard.press("ArrowRight");
-      await until(page, searchFocused, true, "ArrowRight reopened it on its field");
-      await page.keyboard.type("go");
+      await watchMenus(page);
+      await insertCode(page);
       await page.keyboard.press("Escape");
-      await until(page, menuItems, [], "Escape closed the whole menu");
-      await until(page, focused, true, "focus back in the box");
-      await page.keyboard.type("!");
-      await until(page, draft, "hello!", "the caret where the box kept it, nothing inserted");
+      await until(page, (p) => p.locator(PICKER_LIST).count(), 0, "closed");
+      eq(await draft(page), "$a$ hi\n```\n\n```", "the block kept");
+      await until(page, focused, true, "focus in the box");
+      await page.keyboard.type("z");
+      await until(page, draft, "$a$ hi\n```\nz\n```", "the caret in its code");
+      eq(await menuSeen(page), false, "no mention menu showed");
+      await page.keyboard.press(`${mod}+ArrowUp`);
+      await page.keyboard.press("ArrowRight");
+      await until(page, fieldOpen, "inline", "the maths at the start opens its field, the box focused");
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
+      await until(page, fieldOpen, null, "ArrowRight past its end leaves it");
+      await page.keyboard.press(`${mod}+ArrowDown`);
+      await page.keyboard.type("@");
+      await until(page, rowCount, 6, "an @ after the block opens the menu");
     },
   },
   {
-    name: "insert: the language list shows about six rows in one scroller, the same height as the header's picker",
+    name: "insert: a press in the text closes the new block's picker, the block kept, the caret where pressed",
+    setup: { draft: "hello world" },
+    async run(page) {
+      await insertCode(page);
+      const line = await page.locator(`${BOX} .cm-line`).first().boundingBox();
+      await page.mouse.click(line.x + line.width - 4, line.y + line.height / 2);
+      await until(page, (p) => p.locator(PICKER_LIST).count(), 0, "closed");
+      await until(page, focused, true, "focus in the box");
+      await page.keyboard.type("!");
+      await until(page, draft, "hello world!\n```\n\n```", "the block kept, the caret at the press");
+    },
+  },
+  {
+    name: "insert: three backticks typed open a block and no picker",
+    async run(page) {
+      await page.keyboard.type("```");
+      await until(page, headers, ["Plain text"], "a block");
+      await settle(page, 250);
+      eq(await page.locator(PICKER_LIST).count(), 0, "no picker");
+      ok(await focused(page), "focus in the box");
+      await page.keyboard.type("q");
+      await until(page, draft, "```\nq\n```", "the caret in its code");
+    },
+  },
+  {
+    name: "insert: the new block's picker shows about six rows in one scroller",
     setup: { draft: "```py\nx\n```" },
     async run(page, log) {
-      await page.locator(INSERT).click();
-      await page.getByRole("menuitem", { name: "Code block" }).click();
-      await until(page, searchFocused, true, "opened");
-      const sub = await listSize(page);
-      log(`submenu list: ${sub.height}px, rows ${sub.row}px, ${(sub.height / sub.row).toFixed(2)} rows showing of ${sub.rows}`);
-      ok(sub.scrolls, "it scrolls");
-      ok(sub.height / sub.row >= 5.5 && sub.height / sub.row <= 7, `about six rows (${(sub.height / sub.row).toFixed(2)})`);
-      eq(await scrollers(page), 1, "one scroll area in the menus");
-      await page.keyboard.press("Escape");
-      await until(page, (p) => p.locator(PICKER_LIST).count(), 0, "closed and gone");
-      await page.locator(`${BOX} [data-code-language]`).click();
-      await until(page, searchFocused, true, "the header's picker open");
-      const header = await listSize(page);
-      log(`header picker list: ${header.height}px`);
-      eq(header.height, sub.height, "the same height");
+      await insertCode(page);
+      const size = await listSize(page);
+      log(`list: ${size.height}px, rows ${size.row}px, ${(size.height / size.row).toFixed(2)} rows showing of ${size.rows}`);
+      ok(size.scrolls, "it scrolls");
+      ok(size.height / size.row >= 5.5 && size.height / size.row <= 7, `about six rows (${(size.height / size.row).toFixed(2)})`);
       const scrolling = await page.evaluate(
         () =>
           [...document.querySelectorAll("[data-language-picker], [data-language-picker] *")].filter((el) => {
@@ -2444,38 +2484,7 @@ export const cases = [
     },
   },
   {
-    name: "insert: the submenu's pointer highlights a row and never scrolls the list; a wheel under a still pointer keeps the highlight",
-    async run(page) {
-      await page.locator(INSERT).click();
-      await page.getByRole("menuitem", { name: "Code block" }).click();
-      await until(page, searchFocused, true, "opened");
-      const edge = await page.evaluate((sel) => {
-        const list = document.querySelector(sel);
-        list.scrollTop = list.querySelector('[role="option"]').offsetHeight / 2;
-        const r = list.getBoundingClientRect();
-        const cut = [...list.querySelectorAll('[role="option"]')].find((o) => {
-          const b = o.getBoundingClientRect();
-          return b.top < r.bottom - 2 && b.bottom > r.bottom + 2;
-        });
-        return { x: r.left + 40, y: (cut.getBoundingClientRect().top + r.bottom) / 2, mid: r.top + r.height / 2, cut: cut.textContent, top: list.scrollTop };
-      }, PICKER_LIST);
-      await page.mouse.move(edge.x, edge.mid);
-      await page.mouse.move(edge.x, edge.y, { steps: 4 });
-      await settle(page, 150);
-      eq(await pickerRow(page), edge.cut, "the row the pointer moved onto is highlighted");
-      eq(await pickerTop(page), edge.top, "and the list did not scroll to it");
-      await page.mouse.move(edge.x, edge.mid, { steps: 4 });
-      await settle(page);
-      const held = await pickerRow(page);
-      for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, 25);
-      await settle(page, 300);
-      eq(await pickerTop(page), edge.top + 100, "the wheel alone scrolled the list");
-      eq(await pickerRow(page), held, "rows sliding under the still pointer left the highlight");
-      ok(await searchFocused(page), "the field kept its focus");
-    },
-  },
-  {
-    name: "insert: the languages sent most lead both lists, after the default; a py fence is Python, an untagged one nothing; a reload keeps the order",
+    name: "insert: the languages sent most lead the picker, after the default; a py fence is Python, an untagged one nothing; a reload keeps the order",
     async run(page) {
       await sendText(page, "first\n```java\nclass A {}\n```");
       await sendText(page, "```py\nx = 1\n```");
@@ -2489,9 +2498,9 @@ export const cases = [
           await page.waitForFunction(() => window.__ready === true && window.__handle != null);
           await page.waitForTimeout(100);
         }
-        await page.locator(INSERT).click();
-        await page.getByRole("menuitem", { name: "Code block" }).click();
-        await until(page, (p) => languageRows(p).then((r) => r.slice(0, 7)), ["Plain textDefault", ...expected.slice(1)], `the submenu's order ${pass} a reload`);
+        await page.evaluate(() => window.__focusBox());
+        await insertCode(page);
+        await until(page, (p) => pickerRows(p).then((r) => r.slice(0, 7)), expected, `the new block's picker's order ${pass} a reload`);
         await page.keyboard.press("Escape");
         await until(page, (p) => p.locator(PICKER_LIST).count(), 0, "closed and gone");
         await handle(page, "replace", "```rust\nfn main() {}\n```");
@@ -2510,33 +2519,42 @@ export const cases = [
     },
   },
   {
-    name: "insert: a pick in the header's picker is the menu's default too; three backticks agree",
+    name: "insert: a pick in a header's picker is the language the + menu's block opens in; three backticks agree",
     setup: { draft: "```py\nx\n```" },
     async run(page) {
       await page.locator(`${BOX} [data-code-language]`).click();
       await page.keyboard.type("hask");
       await page.keyboard.press("Enter");
       await until(page, headers, ["Haskell"], "picked");
-      await page.locator(INSERT).click();
-      await page.getByRole("menuitem", { name: "Code block" }).click();
-      await until(page, (p) => languageRows(p).then((r) => r[0]), "HaskellLast used", "the header's pick first");
+      await insertCode(page);
+      eq(await headers(page), ["Haskell", "Haskell"], "the new block in Haskell");
+      eq(await pickerOn(page), 1, "its picker open");
+      eq(await pickerRow(page), "Haskell", "highlighted on Haskell");
+      eq((await pickerRows(page))[0], "Haskell", "the default first");
+      await page.keyboard.press("Escape");
+      await until(page, (p) => p.locator(PICKER_LIST).count(), 0, "closed");
+      await page.keyboard.press(`${mod}+ArrowDown`);
+      await page.keyboard.type("```");
+      await until(page, headers, ["Haskell", "Haskell", "Haskell"], "three backticks agree");
     },
   },
   {
-    name: "insert: in Practice the open question's language leads the list; the block goes after the answer's code",
+    name: "insert: in Practice the new block opens in the open question's language, after the answer's code, its picker on it",
     setup: { practice: true, question: "type: code\nlanguage: python" },
     async run(page) {
       await until(page, headers, ["Python"], "the answer box opens on a Python block");
       await page.evaluate(() => window.__focusBox());
       await page.keyboard.type("x = 1");
-      await page.locator(INSERT).click();
-      await page.getByRole("menuitem", { name: "Code block" }).click();
-      await until(page, (p) => languageRows(p).then((r) => r[0]), "PythonThis question", "the question's language first");
+      await insertCode(page);
+      await until(page, written, ["```python\nx = 1\n```\n```python\n\n```"], "a Python block after the answer's code");
+      eq(await pickerOn(page), 1, "the new block's picker");
+      eq(await pickerRow(page), "Python", "highlighted on Python");
+      eq((await pickerRows(page))[0], "Python", "the question's language first");
       await page.keyboard.press("Escape");
-      await until(page, menuItems, [], "Escape in the submenu closes the menu");
+      await until(page, (p) => p.locator(PICKER_LIST).count(), 0, "closed");
       await page.locator(INSERT).click();
       await page.getByRole("menuitem", { name: "Maths block" }).click();
-      await until(page, written, ["```python\nx = 1\n```\n$$\n\n$$"], "a maths block after the code block, in the answer");
+      await until(page, written, ["```python\nx = 1\n```\n```python\n\n```\n$$\n\n$$"], "a maths block after the new block, in the answer");
     },
   },
   {
@@ -2567,16 +2585,28 @@ export const cases = [
     },
   },
   {
-    name: "insert: mid-line, the line splits round the block",
+    name: "insert: mid-line, the line splits round the block, whose picker opens; Enter keeps its language",
     setup: { draft: "before after" },
     async run(page) {
       await page.keyboard.press(`${mod}+ArrowLeft`);
       for (let i = 0; i < 7; i++) await page.keyboard.press("ArrowRight");
-      await pickLanguage(page, "Plain textDefault");
+      await insertCode(page);
       await until(page, draft, "before\n```\n\n```\nafter", "text before and after on lines of their own");
+      eq(await pickerOn(page), 0, "its picker");
+      await page.keyboard.press("Enter");
+      await until(page, (p) => p.locator(PICKER_LIST).count(), 0, "closed");
+      eq(await draft(page), "before\n```\n\n```\nafter", "the language kept");
       eq(await caretAt(page), "before\n```\n".length, "the caret inside");
       await page.keyboard.type("z");
       await until(page, draft, "before\n```\nz\n```\nafter", "typed in it");
+      await page.keyboard.press("Backspace");
+      for (const line of ["def greet(name):", "print(name)", "return True"]) {
+        await page.keyboard.type(line);
+        await page.keyboard.press("Enter");
+      }
+      await until(page, headerText, ["Python· guessed"], "the header drawn again with its guess");
+      await settle(page, 250);
+      eq(await page.locator(PICKER_LIST).count(), 0, "and its picker not opened again");
     },
   },
   {
@@ -2590,13 +2620,31 @@ export const cases = [
     },
   },
   {
-    name: "insert: with the caret in inline maths the new block goes after it",
+    name: "insert: with the caret in a code block a new code block goes after it, and the new block's picker opens",
+    setup: { draft: "```js\nx\n```" },
+    async run(page) {
+      await insertCode(page);
+      await until(page, draft, "```js\nx\n```\n```\n\n```", "after the code block, not in it");
+      eq(await pickerOn(page), 1, "the new block's picker, not the first's");
+      eq(await pickerRow(page), "Plain text", "on the new block's language");
+      await page.keyboard.press("Enter");
+      await until(page, focused, true, "focus in the box");
+      eq(await caretAt(page), "```js\nx\n```\n```\n".length, "the caret in the new block");
+    },
+  },
+  {
+    name: "insert: with the caret in inline maths the new block goes after it, its picker open",
     setup: { draft: "a $x+y$ b" },
     async run(page) {
       for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
       eq(await caretAt(page), 6, "the caret in the TeX");
-      await pickLanguage(page, "Plain textDefault");
+      await insertCode(page);
       await until(page, draft, "a $x+y$\n```\n\n```\nb", "after the maths, the rest of the line below");
+      eq(await pickerOn(page), 0, "its picker");
+      await page.keyboard.press("Escape");
+      await until(page, focused, true, "focus in the box");
+      await page.keyboard.type("c");
+      await until(page, draft, "a $x+y$\n```\nc\n```\nb", "the caret in its code");
     },
   },
   {
@@ -2613,6 +2661,19 @@ export const cases = [
     },
   },
   {
+    name: "insert: with the caret against a chip a new code block goes after it, its picker open",
+    setup: { draft: `see ${tick(WEEK1)} now` },
+    async run(page) {
+      await until(page, chips, 1, "the chip");
+      for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
+      eq(await caretAt(page), 4, "the caret before the chip");
+      await insertCode(page);
+      await until(page, draft, `see ${tick(WEEK1)}\n\`\`\`\n\n\`\`\`\nnow`, "after the chip");
+      eq(await chips(page), 1, "the chip whole");
+      eq(await pickerOn(page), 0, "its picker");
+    },
+  },
+  {
     name: "insert: one undo takes the block out; redo puts it back",
     async run(page) {
       await page.keyboard.type("hi");
@@ -2626,11 +2687,41 @@ export const cases = [
     },
   },
   {
+    name: "insert: a language picked after a code block's insert is an undo step of its own; undo and redo open no picker",
+    async run(page) {
+      await page.keyboard.type("hi");
+      await insertCode(page);
+      await clickRow(page, "Rust");
+      await until(page, draft, "hi\n```rust\n\n```", "picked");
+      await until(page, focused, true, "focus in the box");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, "hi\n```\n\n```", "one undo takes the pick back");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, "hi", "the next takes the block out");
+      await settle(page, 200);
+      eq(await page.locator(PICKER_LIST).count(), 0, "no picker left open");
+      await page.keyboard.press(`${mod}+Shift+z`);
+      await until(page, draft, "hi\n```\n\n```", "redo puts the block back");
+      await settle(page, 250);
+      eq(await page.locator(PICKER_LIST).count(), 0, "and opens no picker");
+      ok(await focused(page), "focus in the box");
+      await page.keyboard.press(`${mod}+Shift+z`);
+      await until(page, draft, "hi\n```rust\n\n```", "then the pick");
+      await settle(page, 250);
+      eq(await page.locator(PICKER_LIST).count(), 0, "still no picker");
+      await handle(page, "replace", "```go\nx\n```");
+      await settle(page, 250);
+      eq(await page.locator(PICKER_LIST).count(), 0, "nor for a block a replace brings");
+    },
+  },
+  {
     name: "insert: Backspace in an inserted empty block removes it",
     setup: { draft: "hi" },
     async run(page) {
-      await pickLanguage(page, "Plain textDefault");
+      await insertCode(page);
+      await page.keyboard.press("Escape");
       await until(page, draft, "hi\n```\n\n```", "a block");
+      await until(page, focused, true, "focus in the box");
       await page.keyboard.press("Backspace");
       await until(page, draft, "hi", "removed");
       await page.locator(INSERT).click();
@@ -2656,6 +2747,19 @@ export const cases = [
     },
   },
   {
+    name: "insert: after Code block the pointer moving off the shutting menu leaves the picker's field its focus",
+    setup: { draft: "x" },
+    async run(page) {
+      await insertCode(page);
+      await page.mouse.move(5, 5, { steps: 4 });
+      await settle(page, 300);
+      ok(await searchFocused(page), "the field kept its focus");
+      await page.keyboard.type("go");
+      await page.keyboard.press("Enter");
+      await until(page, draft, "x\n```go\n\n```", "the keys reached the field");
+    },
+  },
+  {
     name: "insert: in a multi-part answer the block goes into the part last focused, and Escape returns there",
     setup: { question: "type: multipart\nparts: a, b" },
     async run(page) {
@@ -2670,6 +2774,21 @@ export const cases = [
     },
   },
   {
+    name: "insert: in a multi-part answer a code block goes into the part last focused and opens its picker there",
+    setup: { question: "type: multipart\nparts: a, b" },
+    async run(page) {
+      await page.locator('[role="textbox"][aria-label="Part (b)"]').click();
+      await page.keyboard.type("b:");
+      await insertCode(page);
+      await until(page, written, ["", "b:\n```\n\n```"], "in part (b)");
+      eq(await page.locator('[role="textbox"][aria-label="Part (b)"] [data-code-language][aria-expanded="true"]').count(), 1, "part (b)'s block's picker");
+      await page.keyboard.press("Enter");
+      await until(page, (p) => p.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Part (b)", "focus back in part (b)");
+      await page.keyboard.type("c");
+      await until(page, written, ["", "b:\n```\nc\n```"], "the caret in its code");
+    },
+  },
+  {
     name: "insert: in a narrow pane the control row wraps, the + and Send both inside the box",
     setup: { width: 300 },
     async run(page) {
@@ -2681,6 +2800,29 @@ export const cases = [
         return { plus: within(plus), send: within(send) };
       }, INSERT);
       eq(inside, { plus: true, send: true }, "nothing cut off");
+    },
+  },
+  {
+    name: "insert: at the window's bottom the new block's picker stays in the window",
+    setup: { bottom: 16, draft: "hi" },
+    async run(page) {
+      await insertCode(page);
+      await settle(page, 250);
+      const at = await pickerPlace(page);
+      ok(at.inWindow, `in the window at ${at.rect}`);
+    },
+  },
+  {
+    name: "insert: in a box at its 160px cap, a block put in at the top opens its picker in the window",
+    setup: { bottom: 16, noPane: true, draft: Array.from({ length: 14 }, (_, i) => `line ${i}`).join("\n") },
+    async run(page) {
+      await page.keyboard.press(`${mod}+ArrowUp`);
+      await insertCode(page);
+      await until(page, (p) => draft(p).then((d) => d.startsWith("```\n\n```\nline 0")), true, "a block at the top");
+      await settle(page, 250);
+      eq(await boxHeight(page), 160, "capped");
+      const at = await pickerPlace(page);
+      ok(at.inWindow, `in the window at ${at.rect}`);
     },
   },
   {
@@ -2700,7 +2842,7 @@ export const cases = [
     },
   },
   {
-    name: "insert: the lecture dock has the same menu, and remembers its pick",
+    name: "insert: the lecture dock has the same menu; a block's pick is the next block's language",
     setup: { lecture: true },
     async run(page) {
       await page.evaluate(() => window.__focusBox());
@@ -2709,12 +2851,14 @@ export const cases = [
       await until(page, draft, "$$\n\n$$", "a maths block");
       await page.keyboard.type("y");
       await page.keyboard.press(`${mod}+ArrowDown`);
-      await pickLanguage(page, "Go");
+      await insertCode(page);
+      await clickRow(page, "Go");
       await until(page, headers, ["Go"], "a Go block");
       await until(page, draft, "$$\ny\n$$\n```go\n\n```", "after the maths");
-      await page.locator(INSERT).click();
-      await page.getByRole("menuitem", { name: "Code block" }).click();
-      await until(page, (p) => languageRows(p).then((r) => r[0]), "GoLast used", "the pick first");
+      await insertCode(page);
+      await until(page, draft, "$$\ny\n$$\n```go\n\n```\n```go\n\n```", "the next block in Go");
+      eq(await pickerOn(page), 1, "the new block's picker");
+      eq(await pickerRow(page), "Go", "highlighted on Go");
     },
   },
 

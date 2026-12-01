@@ -8,18 +8,21 @@ import type { PickerLanguage, ResolvedLanguage } from "@/components/code/languag
  *  names), a button opening the language picker. */
 export function CodeHeader({
   lang,
+  open,
   first,
   onPick,
   onClosed,
 }: {
   lang: ResolvedLanguage;
+  /** The picker opens as the header mounts (a block the + menu put in). */
+  open: boolean;
   /** The language a new block opens with, listed first in the picker. */
   first: () => PickerLanguage;
   onPick: (tag: string) => void;
   onClosed: () => void;
 }) {
   return (
-    <LanguagePicker current={lang} first={first} onPick={onPick} onClosed={onClosed}>
+    <LanguagePicker current={lang} defaultOpen={open} first={first} onPick={onPick} onClosed={onClosed}>
       <button
         type="button"
         aria-label={`Code language: ${lang.label}`}
