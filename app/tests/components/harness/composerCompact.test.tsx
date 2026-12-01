@@ -50,9 +50,9 @@ test("a compact box is one bar: hint, the settings button, mic and send", () => 
   expect(html).toContain("rounded-2xl");
   // Its controls are a 32px row: the bar is 44px on one line.
   expect(html).toMatch(/data-size="icon-sm"[^>]*aria-label="Send message"/);
-  expect(html).toContain(`aria-placeholder="${HINT}"`);
+  expect(html).toContain(`data-placeholder="${HINT}"`);
   // The hint is cut to one line rather than wrapping the bar.
-  expect(html).toMatch(/class="[^"]*truncate[^"]*">Ask about COMP30022/);
+  expect(html).toContain(`data-one-line="true"`);
   // The settings button stands in for the control row and still names the model.
   expect(html).toMatch(/aria-label="Settings — Claude Code · opus"/);
   expect(html).not.toContain('aria-label="Model and reasoning"');
@@ -61,7 +61,7 @@ test("a compact box is one bar: hint, the settings button, mic and send", () => 
   expect(html).toContain('aria-label="Dictate message"');
   // The controls come after the text, held at the bar's bottom edge.
   expect(html).toContain("items-end");
-  expect(html.indexOf('role="textbox"')).toBeLessThan(html.indexOf("aria-label=\"Settings"));
+  expect(html.indexOf("data-composer-editor")).toBeLessThan(html.indexOf("aria-label=\"Settings"));
 });
 
 test("a running compact bar keeps Send's slot beside Stop, disabled while the box is empty", () => {

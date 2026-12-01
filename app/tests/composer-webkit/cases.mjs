@@ -40,6 +40,10 @@ const lastEdit = (page) => page.evaluate(() => window.__edits.at(-1) ?? null);
 const handle = (page, fn, ...args) => page.evaluate(([fn, args]) => window.__handle[fn](...args), [fn, args]);
 const focused = (page) => page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, BOX);
 const rows = (page) => page.locator(ROW).allTextContents();
+/** The editor's height on screen, in layout px. */
+const boxHeight = (page) => page.evaluate(() => document.querySelector("[data-composer-editor]")?.getBoundingClientRect().height ?? 0);
+/** The words of each link drawn in the box. */
+const links = (page) => page.locator(`${BOX} [data-link]`).allTextContents();
 const rowCount = (page) => page.locator(ROW).count();
 const stash = (page) => page.evaluate(() => window.__stash());
 /** The highlighted row's text, or null with the menu shut. */
@@ -58,6 +62,14 @@ async function until(page, read, expected, what, ms = 1500) {
     await page.waitForTimeout(25);
   }
   eq(last, expected, what);
+}
+
+/** Runs `act`, then waits for focus to land in another text box: the code
+ *  box that replaced the text box. */
+async function swapsBox(page, act) {
+  await page.evaluate(() => (window.__was = document.activeElement));
+  await act();
+  await page.waitForFunction((sel) => document.activeElement?.matches(sel) && document.activeElement !== window.__was, BOX);
 }
 
 /** Puts `text` on the clipboard as a plain-text copy from another field. */
@@ -180,7 +192,8 @@ export const cases = [
       await page.keyboard.press("Enter");
       await until(page, sent, [{ text: "hi there", mode: null, skills: [] }], "sent");
       await until(page, draft, "", "draft after send");
-      eq(await page.locator(BOX).textContent(), "", "box after send");
+      eq((await lastEdit(page))?.text, "", "the box reports itself empty");
+      eq(await chips(page), 0, "chips after send");
       ok(await focused(page), "focus stays in the box");
     },
   },
@@ -244,9 +257,8 @@ export const cases = [
     setup: { learn: true },
     async run(page) {
       await page.keyboard.type("```python");
-      await page.keyboard.press("Enter");
+      await swapsBox(page, () => page.keyboard.press("Enter"));
       await until(page, draft, "```python\n\n```", "the fence");
-      await page.waitForFunction((sel) => document.activeElement?.matches(`textarea${sel}`), BOX);
       await page.keyboard.type("def f():");
       await page.keyboard.press("Enter");
       await page.keyboard.press("Tab");
@@ -385,6 +397,19 @@ export const cases = [
     },
   },
   {
+    name: "clipboard: pasted chips keep a space from a chip or word they land against",
+    setup: { draft: `a ${tick(WEEK1)}` },
+    async run(page) {
+      await until(page, chips, 1, "chips");
+      await page.keyboard.press(`${mod}+a`);
+      await page.keyboard.press(`${mod}+c`);
+      await page.keyboard.press(`${mod}+ArrowDown`);
+      await page.keyboard.press(`${mod}+v`);
+      await until(page, draft, `a ${tick(WEEK1)} a ${tick(WEEK1)}`, "after the chip");
+    },
+  },
+  {
+    // A known composer quirk, kept: only a stored or recalled draft chips its words.
     name: "clipboard: a plain-text paste stays text, a /skill word and a path too",
     async run(page) {
       await copyPlain(page, `try /review on ${tick(WEEK1)}`);
@@ -662,14 +687,15 @@ export const cases = [
     },
   },
   {
-    // The send's clear is an undo step like any other.
-    name: "undo: ⌘Z after a send puts the sent words back",
+    // A send empties the box and its history, so nothing sends twice.
+    name: "undo: ⌘Z after a send does not bring the sent words back",
     async run(page) {
       await page.keyboard.type("hello");
       await page.keyboard.press("Enter");
       await until(page, sent, [{ text: "hello", mode: null, skills: [] }], "sent");
       await page.keyboard.press(`${mod}+z`);
-      await until(page, draft, "hello", "after undo");
+      await settle(page, 150);
+      eq(await draft(page), "", "after undo");
     },
   },
   {
@@ -717,6 +743,7 @@ export const cases = [
     },
   },
   {
+    // A known quirk, kept: the space before a skill chip at the end goes with it.
     name: "handle: removeSkill takes every chip of that skill out",
     setup: { draft: "a /review b /explain c /review" },
     async run(page) {
@@ -814,7 +841,6 @@ export const cases = [
   // IME composition: the Enter that accepts a composition is the IME's.
   {
     name: "ime: Enter inside a composition (keydown with isComposing) does not send",
-    known: "boxKey runs before MentionInput's composition guard and enterKey ignores isComposing",
     async run(page) {
       await page.keyboard.type("nihon ");
       await composeAndEnter(page, "日本", "chromium");
@@ -824,12 +850,79 @@ export const cases = [
   },
   {
     name: "ime: Enter accepting a composition in WebKit's order (compositionend, then keydown 229) does not send",
-    known: "nothing checks keyCode 229, the only mark WebKit's accepting keydown carries",
     async run(page) {
       await page.keyboard.type("nihon ");
       await composeAndEnter(page, "日本", "webkit");
       await settle(page, 150);
       eq(await sent(page), [], "sent");
+    },
+  },
+
+  // Height.
+  {
+    name: "height: the box grows a line at a time up to half the pane, then scrolls with the caret",
+    async run(page) {
+      const h1 = await boxHeight(page);
+      await page.keyboard.type("one");
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("two");
+      await settle(page);
+      ok((await boxHeight(page)) > h1, "a second line grows the box");
+      for (let i = 0; i < 40; i++) await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("last");
+      await settle(page, 150);
+      const capped = await boxHeight(page);
+      ok(capped <= 360 && capped >= 200, `capped at the pane's half: ${capped}`);
+      ok(await page.evaluate((sel) => {
+        const caret = document.getSelection()?.getRangeAt(0).getBoundingClientRect();
+        const box = document.querySelector(sel)?.closest("[data-composer-editor]")?.getBoundingClientRect();
+        return !!caret && !!box && caret.bottom <= box.bottom + 1 && caret.top >= box.top - 1;
+      }, BOX), "the caret's line is in view");
+    },
+  },
+  {
+    name: "height: Expand opens the box at its cap, even empty; Collapse lets it go",
+    async run(page) {
+      const rest = await boxHeight(page);
+      await page.locator('button[aria-label="Expand"]').click();
+      await settle(page, 150);
+      const open = await boxHeight(page);
+      ok(open >= 200 && open > rest, `expanded: ${open}`);
+      await page.locator('button[aria-label="Collapse"]').click();
+      await settle(page, 150);
+      eq(await boxHeight(page), rest, "collapsed");
+    },
+  },
+  {
+    name: "height: with no pane to share, the box stops at 160px",
+    setup: { noPane: true },
+    async run(page) {
+      for (let i = 0; i < 20; i++) await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("x");
+      await settle(page, 150);
+      eq(await boxHeight(page), 160, "height");
+    },
+  },
+
+  // Links.
+  {
+    name: "links: a typed link is drawn once the space after it is typed, and stays text in the draft",
+    async run(page) {
+      await page.keyboard.type("see https://example.com/a");
+      await settle(page);
+      eq(await links(page), [], "not while typing it");
+      await page.keyboard.type(" ok");
+      await until(page, links, ["https://example.com/a"], "after the space");
+      eq(await draft(page), "see https://example.com/a ok", "draft");
+    },
+  },
+  {
+    name: "links: a pasted markdown link shows its words; the draft keeps it whole",
+    async run(page) {
+      await copyPlain(page, "read [the docs](https://example.com/docs) first");
+      await page.keyboard.press(`${mod}+v`);
+      await until(page, links, ["the docs"], "drawn as its words");
+      eq(await draft(page), "read [the docs](https://example.com/docs) first", "draft");
     },
   },
 
@@ -844,8 +937,7 @@ export const cases = [
     async run(page, log) {
       if (open.length) {
         await page.keyboard.type(open[0]);
-        await page.keyboard.press(open[1]);
-        await page.waitForFunction((sel) => document.activeElement?.matches(`textarea${sel}`), BOX);
+        await swapsBox(page, () => page.keyboard.press(open[1]));
       }
       await page.keyboard.type("The first line of what I want to ask");
       await page.keyboard.press(breakKey);

@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, te
 import Database from "@tauri-apps/plugin-sql";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { parseHTML } from "linkedom";
+import { shimEditorDom } from "./editorDom";
 import { act, useRef } from "react";
 import type { Root } from "react-dom/client";
 import type { HarnessItem, HarnessThread, TutorMode, TutorPause } from "@/lib/harness";
@@ -88,6 +89,7 @@ beforeAll(async () => {
   // linkedom lays nothing out: every box the chip's popover measures is empty.
   const rect = { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
   Object.assign(dom.window.Element.prototype, { getBoundingClientRect: () => rect, getClientRects: () => [] });
+  shimEditorDom(dom as never);
   ({ createRoot } = await import("react-dom/client"));
   ({ useSessionPanel } = await import("@/components/harness/tutor/useSessionPanel"));
   ({ Timeline } = await import("@/components/harness/timeline/Timeline"));

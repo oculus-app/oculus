@@ -1,10 +1,10 @@
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { TutorAnswerFlow } from "@/components/harness/composer/useTutorAnswer";
-import type { MentionInputHandle } from "@/components/harness/mentions/types";
+import type { BoxKey, MentionInputHandle } from "@/components/harness/mentions/types";
+import { ComposerEditor } from "@/components/harness/composer/editor/ComposerEditor";
 import { AnswerEditor } from "./AnswerEditor";
 import { BoxBar, ExpandButton, FormatMenus } from "./BoxBar";
 import { BAR_HEIGHT } from "./boxShape";
-import { PlainEditor } from "./PlainEditor";
 import type { useTutorBox } from "./useTutorBox";
 
 /**
@@ -39,7 +39,7 @@ export function TutorEditor({
   onDraft: (draft: string) => void;
   placeholder: string;
   autoFocus?: boolean;
-  onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
+  onKeyDown: (e: BoxKey) => void;
   onFiles: (files: File[]) => void;
   onRefused: () => void;
   /** The mention box, given the cap it takes under the row. */
@@ -91,10 +91,11 @@ export function TutorEditor({
         </div>
       ) : box.code ? (
         <div className="flex min-h-0 flex-auto flex-col overflow-y-auto">
-          <PlainEditor
+          <ComposerEditor
+            plain
             ref={inputRef}
             draft={draft}
-            onDraft={onDraft}
+            onEdit={(next) => onDraft(next)}
             label="Message"
             placeholder={placeholder}
             language={box.language}

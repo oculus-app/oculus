@@ -2,7 +2,7 @@ import { useEffect, useRef, type Ref } from "react";
 import { paneTakesDigit } from "@/components/harness/composer/QuestionPanel";
 import type { TutorAnswerFlow } from "@/components/harness/composer/useTutorAnswer";
 import { KeyCap } from "@/components/harness/composer/KeyCap";
-import { focusTextBox } from "@/components/harness/mentions/dom";
+import { focusTextBox } from "@/components/harness/composer/editor/focus";
 import { useTabActive, useTabId } from "@/components/tabs/TabContext";
 import { Button } from "@/components/ui/button";
 import { ChipRemove } from "@/components/ui/ChipRemove";

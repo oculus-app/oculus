@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Composer } from "@/components/harness/composer/Composer";
-import { placeCaretAtEnd } from "@/components/harness/mentions/dom";
+import { placeCaretAtEnd } from "@/components/harness/composer/editor/focus";
 import { DraftHero } from "@/components/harness/composer/DraftHero";
 import { TutorModeCards } from "@/components/harness/composer/TutorModeCards";
 import { NewThreadDialog } from "@/components/harness/threads/NewThreadDialog";

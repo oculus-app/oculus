@@ -46,7 +46,7 @@
 .md-compact > :first-child {
   margin-block-start: 0;
 }
-/* A composer link's site icon (`ComposerLink`): drawn rather than a node, so
+/* A composer link's site icon (`composer/editor/links.ts`): drawn rather than a node, so
  * the caret and Backspace move through the link's text alone. The globe is
  * Phosphor's, as `WebIcon` draws it. */
 .composer-link::before {

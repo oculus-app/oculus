@@ -787,8 +787,8 @@ WebKit (`bunx playwright-core@1.65.0 install webkit` if it is missing); it
 needs the two wasm packages built (`bun run math`, `bun run whiteboard`).
 
 The editor under test is the one line in `editor.ts`: the build routes every
-import of `mentions/MentionInput` through `probe.tsx`, which renders that
-editor and puts its handle and each `onEdit` on `window`. A case marked
+import of `composer/editor/ComposerEditor` through `probe.tsx`, which renders
+that editor and puts its handle and each `onEdit` on `window`. A case marked
 `known` is expected to fail for the reason it gives, and fails the run once it
 passes. Chips are found by their `data-path`, `data-skill` and
 `data-attachment` attributes.

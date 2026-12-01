@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 /**
  * A web link in a sent message, drawn as a note draws one: the site's icon and
  * its words (or its host), underlined. The composer draws its links as text
- * instead (`ComposerLink`), so they edit like text.
+ * instead (`composer/editor/links.ts`), so they edit like text.
  */
 export function LinkChip({ raw, onClick }: { raw: string; onClick: (newTab: boolean) => void }) {
   const link = parseLink(raw);

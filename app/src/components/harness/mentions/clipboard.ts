@@ -1,6 +1,5 @@
 import { skillText } from "@/lib/harness/skills";
-import type { Chunk } from "./chunks";
-import { readEditor } from "./dom";
+import { chunksText, type Chunk } from "./chunks";
 
 /** The flavour a copy from a composer carries beside its plain text: the
  *  selection's chunks, so a paste into a composer keeps its mentions,
@@ -8,22 +7,13 @@ import { readEditor } from "./dom";
 const CHUNKS_TYPE = "application/x-oculus-composer";
 
 /**
- * Writes the box's selection to `data` as the message spells it (a skill is
- * `/name`, a mention its backticked path) and as chunks. WebKit's own copy
- * takes the drawn text, so a chip would paste as its label. False when the
- * selection is empty or not in the box.
+ * Writes a selection to `data` as the message spells it (a skill is `/name`,
+ * a mention its backticked path) and as chunks, so a paste into a composer
+ * keeps its chips.
  */
-export function copySelection(root: HTMLElement, data: DataTransfer): boolean {
-  const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return false;
-  const range = sel.getRangeAt(0);
-  if (!root.contains(range.commonAncestorContainer)) return false;
-  const holder = document.createElement("div");
-  holder.append(range.cloneContents());
-  const { text, chunks } = readEditor(holder, null);
-  data.setData("text/plain", text);
+export function writeSelection(data: DataTransfer, chunks: Chunk[]): void {
+  data.setData("text/plain", chunksText(chunks));
   data.setData(CHUNKS_TYPE, JSON.stringify(chunks));
-  return true;
 }
 
 function asChunk(value: unknown, skills: ReadonlySet<string> | null): Chunk | null {

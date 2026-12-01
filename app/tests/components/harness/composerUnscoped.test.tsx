@@ -46,14 +46,14 @@ function render(unscoped: boolean, placeholder?: string) {
 }
 
 test("an unscoped box says why it will not send, over any caller's hint", () => {
-  expect(render(true)).toContain(`aria-placeholder="${UNSCOPED_PLACEHOLDER}"`);
-  expect(render(true, "Ask for a change")).toContain(`aria-placeholder="${UNSCOPED_PLACEHOLDER}"`);
+  expect(render(true)).toContain(`data-placeholder="${UNSCOPED_PLACEHOLDER}"`);
+  expect(render(true, "Ask for a change")).toContain(`data-placeholder="${UNSCOPED_PLACEHOLDER}"`);
   expect(render(false)).not.toContain(UNSCOPED_PLACEHOLDER);
-  expect(render(false, "Ask for a change")).toContain('aria-placeholder="Ask for a change"');
+  expect(render(false, "Ask for a change")).toContain('data-placeholder="Ask for a change"');
 });
 
 test("an empty box names its two menus unless the caller gives its own hint", () => {
-  expect(render(false)).toContain('aria-placeholder="Ask anything. @ files, / skills"');
+  expect(render(false)).toContain('data-placeholder="Ask anything. @ files, / skills"');
   expect(render(false, "Ask for a change")).not.toContain("Ask anything.");
 });
 

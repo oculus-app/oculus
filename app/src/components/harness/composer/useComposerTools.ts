@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type RefObject } from "react";
-import type { MentionInputHandle } from "@/components/harness/mentions/MentionInput";
+import type { MentionInputHandle } from "@/components/harness/mentions/types";
 import { useComposerMenu } from "@/components/harness/mentions/useComposerMenu";
 import { composerCommands, type ComposerCommandId } from "@/lib/harness/composerCommands";
 import { useSkillStore } from "@/stores/chat/skillStore";

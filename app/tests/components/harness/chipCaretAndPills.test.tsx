@@ -1,18 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import {
-  caretChunk,
-  chunksText,
-  dropSkill,
-  equalChunks,
-  insertAt,
-  normalize,
-  pasteAt,
-  removeChipByOrdinal,
-  ZWSP,
-  type Chunk,
-} from "@/components/harness/mentions/chunks";
+import { chunksText, dropSkill, insertAt, normalize, pasteAt, type Chunk } from "@/components/harness/mentions/chunks";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useSkillStore } from "@/stores/chat/skillStore";
 
@@ -29,126 +18,49 @@ const text = (t: string): Chunk => ({ kind: "text", text: t });
 const skill = (name: string): Chunk => ({ kind: "skill", name });
 const chip = (path: string): Chunk => ({ kind: "chip", path });
 const att = (path: string): Chunk => ({ kind: "attachment", path });
-const link = (raw: string): Chunk => ({ kind: "link", raw });
 
-describe("atomic chip caret guards", () => {
-  test("every atomic chip is flanked by text nodes on both sides", () => {
-    expect(normalize([skill("oculus-studio")])).toEqual([text(ZWSP), skill("oculus-studio"), text(ZWSP)]);
-    expect(normalize([chip("courses/M/a.md")])).toEqual([text(ZWSP), chip("courses/M/a.md"), text(ZWSP)]);
-    expect(normalize([att("./attachments/a.png")])).toEqual([text(ZWSP), att("./attachments/a.png"), text(ZWSP)]);
-  });
-
-  test("adjacent chips get one guard between them and on the outer edges", () => {
-    const out = normalize([skill("oculus-studio"), att("./attachments/a.png"), chip("courses/M/a.md")]);
-    expect(out).toEqual([
-      text(ZWSP),
-      skill("oculus-studio"),
-      text(ZWSP),
-      att("./attachments/a.png"),
-      text(ZWSP),
-      chip("courses/M/a.md"),
-      text(ZWSP),
-    ]);
-    expect(chunksText(out)).toBe("/oculus-studio`./attachments/a.png``courses/M/a.md`");
-  });
-
-  test("chips beside real text keep that text without adding redundant guards", () => {
-    expect(normalize([text("hi "), skill("oculus-studio"), text(" there")])).toEqual([
-      text("hi "),
-      skill("oculus-studio"),
-      text(" there"),
-    ]);
-    expect(normalize([text("hi "), skill("oculus-studio")])).toEqual([
-      text("hi "),
-      skill("oculus-studio"),
-      text(ZWSP),
-    ]);
-    expect(normalize([skill("oculus-studio"), text(" there")])).toEqual([
-      text(ZWSP),
-      skill("oculus-studio"),
-      text(" there"),
-    ]);
-  });
-
-  test("a chip beside a link gets a guard between them while a bare link stays unguarded", () => {
-    expect(normalize([link("https://example.com")])).toEqual([link("https://example.com")]);
-    expect(normalize([link("https://example.com"), skill("oculus-studio")])).toEqual([
-      link("https://example.com"),
-      text(ZWSP),
-      skill("oculus-studio"),
-      text(ZWSP),
-    ]);
-  });
-
-  test("caretChunk lands at offset 1 inside a ZWSP guard and offset 0 in real text", () => {
-    const solo = normalize([skill("oculus-studio")]);
-    expect(caretChunk(solo, 0)).toEqual({ chunk: 0, offset: 1 });
-    expect(caretChunk(solo, "/oculus-studio".length)).toEqual({ chunk: 2, offset: 1 });
-
-    const pair = normalize([skill("oculus-studio"), chip("courses/M/a.md")]);
-    expect(caretChunk(pair, "/oculus-studio".length)).toEqual({ chunk: 2, offset: 1 });
-    expect(caretChunk(pair, chunksText(pair).length)).toEqual({ chunk: 4, offset: 1 });
-
-    const withText = normalize([skill("oculus-studio"), text(" explain")]);
-    expect(caretChunk(withText, "/oculus-studio".length)).toEqual({ chunk: 2, offset: 0 });
+describe("chip edits", () => {
+  test("normalize joins text runs and drops empty ones, chips untouched", () => {
+    expect(normalize([text("a"), text(""), text("b"), skill("oculus-studio"), text("")])).toEqual([text("ab"), skill("oculus-studio")]);
   });
 
   test("dropSkill removes the skill chip and closes its surrounding space", () => {
-    const solo = normalize([skill("oculus-studio"), text(" ")]);
+    const solo = [skill("oculus-studio"), text(" ")];
     const cleared = dropSkill(solo, "oculus-studio", chunksText(solo).length);
     expect(cleared.chunks).toEqual([]);
     expect(cleared.caret).toBe(0);
 
-    const prefixed = normalize([skill("oculus-studio"), text(" explain RSA")]);
+    const prefixed = [skill("oculus-studio"), text(" explain RSA")];
     const after = dropSkill(prefixed, "oculus-studio", chunksText(prefixed).length);
     expect(chunksText(after.chunks)).toBe("explain RSA");
     expect(after.caret).toBe("explain RSA".length);
 
-    const trailing = normalize([text("explain RSA "), skill("oculus-studio")]);
+    const trailing = [text("explain RSA "), skill("oculus-studio")];
     const trimmed = dropSkill(trailing, "oculus-studio", chunksText(trailing).length);
     expect(chunksText(trimmed.chunks)).toBe("explain RSA");
     expect(trimmed.caret).toBe("explain RSA".length);
   });
 
-  test("insertAt and pasteAt split before a chip at its exact start and between adjacent chips", () => {
+  test("insertAt splits before a chip at its exact start", () => {
     const lead = insertAt([skill("oculus-studio")], 0, [att("./attachments/a.png")]);
-    expect(lead.chunks.filter((c) => c.kind !== "text")).toEqual([
-      att("./attachments/a.png"),
-      skill("oculus-studio"),
-    ]);
+    expect(lead.chunks.filter((c) => c.kind !== "text")).toEqual([att("./attachments/a.png"), skill("oculus-studio")]);
     expect(chunksText(lead.chunks)).toBe("`./attachments/a.png` /oculus-studio");
+  });
 
-    const between = pasteAt(
-      [skill("oculus-studio"), chip("courses/M/a.md")],
-      "/oculus-studio".length,
-      [att("./attachments/a.png")],
-    );
+  test("pasteAt keeps a pasted chip a space from the chips and words it lands against", () => {
+    const between = pasteAt([skill("oculus-studio"), chip("courses/M/a.md")], "/oculus-studio".length, [att("./attachments/a.png")]);
     expect(between.chunks.filter((c) => c.kind !== "text")).toEqual([
       skill("oculus-studio"),
       att("./attachments/a.png"),
       chip("courses/M/a.md"),
     ]);
-  });
+    expect(chunksText(between.chunks)).toBe("/oculus-studio `./attachments/a.png` `courses/M/a.md`");
+    expect(between.caret).toBe("/oculus-studio `./attachments/a.png` ".length);
 
-  test("removeChipByOrdinal removes only the targeted chip and keeps single guards", () => {
-    const three = normalize([skill("oculus-studio"), att("./attachments/a.png"), chip("courses/M/a.md")]);
-    const mid = removeChipByOrdinal(three, 1)!;
-    expect(mid.chunks).toEqual([
-      text(ZWSP),
-      skill("oculus-studio"),
-      text(ZWSP),
-      chip("courses/M/a.md"),
-      text(ZWSP),
-    ]);
-    expect(mid.caret).toBe("/oculus-studio".length);
-
-    const leadWithText = normalize([skill("oculus-studio"), text(" hello")]);
-    const removed = removeChipByOrdinal(leadWithText, 0)!;
-    expect(removed.chunks).toEqual([text(" hello")]);
-    expect(removed.caret).toBe(0);
-    expect(caretChunk(removed.chunks, removed.caret)).toEqual({ chunk: 0, offset: 0 });
-    expect(equalChunks(removed.chunks, [text(" hello")])).toBe(true);
-    expect(equalChunks(removed.chunks, [text(" world")])).toBe(false);
+    const words = pasteAt([text("see")], 3, [chip("courses/M/a.md"), text("now")]);
+    expect(chunksText(words.chunks)).toBe("see `courses/M/a.md`now");
+    const spaced = pasteAt([text("see ")], 4, [text("plain")]);
+    expect(chunksText(spaced.chunks)).toBe("see plain");
   });
 });
 
@@ -205,7 +117,7 @@ describe("SkillPills active state", () => {
     expect(html).toContain("h-8 min-h-8");
     expect(html).toContain("flex-nowrap");
     expect(html).toContain("Make a video");
-    expect(html.indexOf("Make a video")).toBeLessThan(html.indexOf('role="textbox"'));
+    expect(html.indexOf("Make a video")).toBeLessThan(html.indexOf("data-composer-editor"));
     expect(html).not.toContain('aria-label="Video style"');
     expect(html).not.toContain("text-[12px] text-destructive");
     expect(skillsInText("/oculus-studio explain RSA", new Set(["oculus-studio"]))).toEqual(["oculus-studio"]);

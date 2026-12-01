@@ -1,10 +1,10 @@
-// Stands in for `mentions/MentionInput` in the spec's bundle: renders the
+// Stands in for the composer's editor module in the spec's bundle: renders the
 // editor `editor.ts` names and puts its handle and each `onEdit` on `window`.
 import { useCallback, type ComponentProps, type Ref } from "react";
 import type { MentionInputHandle } from "@/components/harness/mentions/types";
 import { Editor } from "./editor";
 
-export type { MentionInputHandle } from "@/components/harness/mentions/types";
+export type { ComposerEditorProps } from "@/components/harness/composer/editor/ComposerEditor";
 
 export interface Edit {
   text: string;
@@ -17,11 +17,11 @@ const w = window as unknown as { __handle: MentionInputHandle | null; __edits: E
 w.__handle = null;
 w.__edits = [];
 
-export function MentionInput(props: ComponentProps<typeof Editor>) {
+export function ComposerEditor(props: ComponentProps<typeof Editor>) {
   const { ref, onEdit } = props;
   const capture = useCallback(
     (handle: MentionInputHandle | null) => {
-      w.__handle = handle;
+      if (handle) w.__handle = handle;
       if (typeof ref === "function") ref(handle);
       else if (ref) (ref as { current: MentionInputHandle | null }).current = handle;
     },
@@ -31,9 +31,9 @@ export function MentionInput(props: ComponentProps<typeof Editor>) {
     <Editor
       {...props}
       ref={capture as Ref<MentionInputHandle>}
-      onEdit={(text, caret, masked, skills) => {
+      onEdit={(text, caret, masked, skills, anchor) => {
         w.__edits.push({ text, caret, masked, skills });
-        onEdit(text, caret, masked, skills);
+        onEdit(text, caret, masked, skills, anchor);
       }}
     />
   );

@@ -1,5 +1,6 @@
 import type { Ref } from "react";
-import { MentionInput, type MentionInputHandle } from "@/components/harness/mentions/MentionInput";
+import type { MentionInputHandle } from "@/components/harness/mentions/types";
+import { ComposerEditor } from "@/components/harness/composer/editor/ComposerEditor";
 import type { QuestionComposer } from "./useQuestionComposer";
 
 /**
@@ -18,7 +19,7 @@ export function QuestionEditor({ flow, inputRef }: { flow: QuestionComposer; inp
     );
   }
   return (
-    <MentionInput
+    <ComposerEditor
       key={flow.editorKey}
       ref={inputRef}
       initialText={flow.draft.text}

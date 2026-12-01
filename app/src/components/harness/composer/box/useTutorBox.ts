@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { TutorAnswerFlow } from "@/components/harness/composer/useTutorAnswer";
 import { useTutorMode } from "@/components/harness/composer/useTutorMode";
-import { focusTextBox } from "@/components/harness/mentions/dom";
+import { focusTextBox } from "@/components/harness/composer/editor/focus";
 import { asCode, asText, readCode } from "@/lib/harness/codeDraft";
 import { withLanguage } from "@/lib/harness/tutorAnswers";
 import { useDraftStore } from "@/stores/chat/draftStore";

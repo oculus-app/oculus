@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, te
 import Database from "@tauri-apps/plugin-sql";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { parseHTML } from "linkedom";
+import { shimEditorDom } from "./editorDom";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import type { HarnessItem, HarnessRun, HarnessThread, SendOptions, TutorMode, TutorPause } from "@/lib/harness";
@@ -72,7 +73,7 @@ beforeAll(async () => {
     if (cmd === "harness_sign_in_status") return { provider: "claude", signedIn: true, account: null };
     return null;
   });
-  Object.assign(dom.window.HTMLTextAreaElement.prototype, { setSelectionRange() {} });
+  shimEditorDom(dom as never);
   // Other test files replace `invoke` for the whole run, so the command is spied.
   toggled = spyOn(await import("@/lib/harness/commands"), "harnessSetTutorPaused").mockImplementation(async (id, paused) => {
     toggles.push([id, paused]);

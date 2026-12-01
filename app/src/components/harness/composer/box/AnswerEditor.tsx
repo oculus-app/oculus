@@ -1,7 +1,8 @@
-import { useImperativeHandle, useRef, type KeyboardEvent, type ReactNode, type Ref } from "react";
-import type { MentionInputHandle } from "@/components/harness/mentions/types";
+import { useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
+import type { BoxKey, MentionInputHandle } from "@/components/harness/mentions/types";
+import { ComposerEditor } from "@/components/harness/composer/editor/ComposerEditor";
+import { focusTextBox } from "@/components/harness/composer/editor/focus";
 import { BoxBar, FormatControls } from "./BoxBar";
-import { PlainEditor } from "./PlainEditor";
 
 /**
  * A written answer's boxes: one, or one under each part's heading, each text
@@ -30,7 +31,7 @@ export function AnswerEditor({
   onLanguage: (language: string) => void;
   /** The expand button, at the end of the first box's row. */
   expand: ReactNode;
-  onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
+  onKeyDown: (e: BoxKey) => void;
   onFiles: (files: File[]) => void;
   onRefused: () => void;
 }) {
@@ -71,16 +72,17 @@ export function AnswerEditor({
               onDraft={(draft) => onDraft(i, draft)}
               language={language}
               onLanguage={onLanguage}
-              onDone={() => rows.current[i]?.querySelector("textarea")?.focus()}
+              onDone={() => focusTextBox(rows.current[i] ?? null, false)}
             />
             {i === 0 && expand}
           </BoxBar>
-          <PlainEditor
+          <ComposerEditor
+            plain
             ref={(handle) => {
               boxes.current[i] = handle;
             }}
             draft={drafts[i] ?? ""}
-            onDraft={(draft) => onDraft(i, draft)}
+            onEdit={(draft) => onDraft(i, draft)}
             label={part ? `Part (${part})` : "Your answer"}
             placeholder={part ? `Answer part (${part})` : placeholder}
             language={language}

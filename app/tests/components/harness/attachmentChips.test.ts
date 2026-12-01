@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { chunksText, dropAttachment, insertAt, normalize, type Chunk } from "@/components/harness/mentions/chunks";
+import { chunksText, dropAttachment, insertAt, normalize, toChunks, type Chunk } from "@/components/harness/mentions/chunks";
 import { splitLibraryPaths } from "@/lib/files/libraryPaths";
 import {
   appendAttachmentRefs,
@@ -13,15 +13,6 @@ import {
 import { addName, attachmentKindLabel, currentNames } from "@/stores/chat/attachmentNames";
 import { useDraftStore } from "@/stores/chat/draftStore";
 
-// `dom.ts` reaches modules that may listen on `window` and `document` at
-// load; they get inert stand-ins for the import, then the globals go back.
-const globals = globalThis as { window?: unknown; document?: unknown };
-const before = { window: globals.window, document: globals.document };
-const inert = { addEventListener: () => {}, removeEventListener: () => {} };
-globals.window ??= inert;
-globals.document ??= { ...inert, documentElement: { style: {} } };
-const { toChunks } = await import("@/components/harness/mentions/dom");
-Object.assign(globals, before);
 
 const A = "./attachments/20261115-101500-0000000a.png";
 const B = "./attachments/20261115-101500-0000000b.png";
@@ -46,12 +37,6 @@ describe("attachment chips in the box", () => {
       att("../agents/attachments/y.pdf"),
       att(".oculus/agents/attachments/z.png"),
     ]);
-  });
-
-  test("a chip that starts the box gets the caret's landing strip, which reads as nothing", () => {
-    const chunks = normalize([att(A), text(" hi")]);
-    expect(chunks[0]).toEqual(text("​"));
-    expect(chunksText(chunks)).toBe(`\`${A}\` hi`);
   });
 
   test("inserting at the caret puts a space on each side and the caret after", () => {

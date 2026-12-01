@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
-import { focusTextBox } from "@/components/harness/mentions/dom";
+import { focusTextBox } from "@/components/harness/composer/editor/focus";
 
 /**
  * Keeps the typist in the message box across a re-key. A new lecture chat's box

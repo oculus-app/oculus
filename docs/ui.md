@@ -519,9 +519,9 @@ themes are opt-in and keep the same structure.
   (`app/src/components/search/KeyHint.tsx`). `NewThreadDialog` asks for a new
   thread's subject this way.
 - **The composer's `@` and `/` menu hangs off its trigger character**
-  (`ComposerMenu`): a `fixed` popover portalled to the body, measured over the
-  range from the `@` or `/` to the caret (a collapsed range can measure zero
-  in WebKit) and clamped to the root element's box, never `window` sizes. It
+  (`ComposerMenu`): a `fixed` popover portalled to the body, placed from the
+  editor's measure of the `@` or `/` (`coordsAtPos`, so it never slides as the
+  query grows) and clamped to the root element's box, never `window` sizes. It
   opens below when the full menu fits there, otherwise on the roomier side;
   filtering to a loading or empty line keeps that placement. Its
   class names one position: `cn` keeps the last of two, so a `relative` after

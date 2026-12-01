@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { BoxKey } from "@/components/harness/mentions/types";
 import { useShallow } from "zustand/react/shallow";
 import {
   EMPTY_DRAFT,
@@ -53,7 +54,7 @@ export interface QuestionComposer {
   primary: () => void;
   dismiss: () => void;
   /** The editor's Enter: the answer, never a message. */
-  keyDown: (e: KeyboardEvent<HTMLElement>) => void;
+  keyDown: (e: BoxKey) => void;
 }
 
 /**

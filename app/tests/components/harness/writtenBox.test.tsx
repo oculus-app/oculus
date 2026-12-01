@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, te
 import Database from "@tauri-apps/plugin-sql";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { parseHTML } from "linkedom";
+import { keydown, shimEditorDom } from "./editorDom";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import type { HarnessItem, HarnessRun, HarnessThread, TutorMode } from "@/lib/harness";
@@ -73,7 +74,7 @@ beforeAll(async () => {
     if (cmd === "harness_sign_in_status") return { provider: "claude", signedIn: true, account: null };
     return null;
   });
-  Object.assign(dom.window.HTMLTextAreaElement.prototype, { setSelectionRange() {} });
+  shimEditorDom(dom as never);
   ({ createRoot } = await import("react-dom/client"));
   ({ Composer } = await import("@/components/harness/composer/Composer"));
   ({ Timeline } = await import("@/components/harness/timeline/Timeline"));
@@ -180,36 +181,18 @@ async function show(asked: string | null, { mode = "learn" as TutorMode, restore
 }
 
 const box = () => host.querySelector("[data-box]")!;
-const fields = () => Array.from(box().querySelectorAll("textarea"));
-const mentionBox = () => box().querySelector('div[role="textbox"]');
+const fields = () => Array.from(box().querySelectorAll('[data-composer-editor="plain"] [role="textbox"]'));
+const mentionBox = () => box().querySelector('[data-composer-editor="mentions"] [role="textbox"]');
 const button = (label: string) =>
   Array.from(box().querySelectorAll("button")).find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
 const click = (el: Element) =>
   act(async () => {
     el.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
   });
-/** The element's own key handler: React, loaded without an `input` event,
- *  cannot take a dispatched keydown on a text field. */
+/** A keydown on a text box. */
 const press = (el: Element, key: string, held: object = {}) =>
   act(async () => {
-    const props = Object.entries(el).find(([k]) => k.startsWith("__reactProps"))![1] as { onKeyDown: (e: object) => void };
-    const event = {
-      key,
-      shiftKey: false,
-      metaKey: false,
-      ctrlKey: false,
-      altKey: false,
-      ...held,
-      nativeEvent: { isComposing: false },
-      currentTarget: el,
-      target: el,
-      defaultPrevented: false,
-      preventDefault() {
-        event.defaultPrevented = true;
-      },
-      stopPropagation() {},
-    };
-    props.onKeyDown(event);
+    keydown(dom as never, el, key, held);
   });
 /** ⌘ on macOS, Ctrl elsewhere. */
 const MOD = isMac ? { metaKey: true } : { ctrlKey: true };
@@ -223,7 +206,7 @@ describe("the box under a written question", () => {
     await show(question("short"));
     expect(fields().map((f) => f.getAttribute("aria-label"))).toEqual(["Your answer"]);
     expect(mentionBox()).toBeNull();
-    expect(fields()[0].getAttribute("placeholder")).toBe("Write your answer");
+    expect(fields()[0].getAttribute("aria-placeholder")).toBe("Write your answer");
     expect(button("Send answer")!.hasAttribute("disabled")).toBe(true);
     expect(box().textContent).toContain("Type your answer");
     await press(fields()[0], "Enter");
@@ -241,7 +224,7 @@ describe("the box under a written question", () => {
   test("multi-part has a box a part and sends with ⌘↩ alone", async () => {
     await show(question("multipart", "parts: a, b"));
     expect(fields().map((f) => f.getAttribute("aria-label"))).toEqual(["Part (a)", "Part (b)"]);
-    expect(fields().map((f) => f.getAttribute("placeholder"))).toEqual(["Answer part (a)", "Answer part (b)"]);
+    expect(fields().map((f) => f.getAttribute("aria-placeholder"))).toEqual(["Answer part (a)", "Answer part (b)"]);
     await pick({ sure: 70, written: ["Yes.", ""] });
     await press(fields()[0], "Enter");
     expect(sent).toEqual([]);
@@ -252,7 +235,7 @@ describe("the box under a written question", () => {
   test("a code answer is a code box that sends with ⌘↩", async () => {
     await show(question("code", "language: python"));
     await pick({ sure: 50, written: [writeCode("python", "x = 1")] });
-    expect(fields()[0].textContent || fields()[0].value).toBe("x = 1");
+    expect(fields()[0].textContent).toBe("x = 1");
     expect(button("Code language")).toBeDefined();
     await press(fields()[0], "Enter", MOD);
     expect(sent).toEqual([`Answer to q1: written\nHow sure: 50\n${writeCode("python", "x = 1")}`]);

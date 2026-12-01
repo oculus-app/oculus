@@ -609,7 +609,7 @@ The editor root scopes shortcuts and participates in native Edit menu
 routing. A visible note editor must not claim undo while a drawing owns focus.
 Text inputs keep their own native editing behavior. Pressing the drawing takes
 focus and clears retained DOM selections, so WebKit cannot send clipboard
-commands to a chat's old contenteditable caret. Drawing gestures capture
+commands to a chat composer's old caret. Drawing gestures capture
 the active pointer and suppress WebKit text selection: `installBrowserSelectionGuard`
 on the editor root cancels `selectstart` and `contextmenu` outside text fields and
 native touch defaults on the drawing element. In the companion these touch

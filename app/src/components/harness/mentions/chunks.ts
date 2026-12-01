@@ -1,13 +1,14 @@
+import { splitLibraryPaths } from "@/lib/files/libraryPaths";
 import { attachmentPath } from "@/lib/harness/attachments";
-import { parseLink, splitLinks } from "@/lib/harness/links";
-import { skillText } from "@/lib/harness/skills";
+import { splitLinks } from "@/lib/harness/links";
+import { skillText, splitSkillTokens } from "@/lib/harness/skills";
 
-/** Runs of text with atomic mentions (a mention is only its path), atomic
- *  attachments (only their `./attachments/…` path, as the message spells
- *  it), atomic skills (only their name) and links (their text as written, which the caret
- *  edits like any other). The DOM, not this model, is the truth while typing:
- *  React renders it once per structural change, because a contenteditable
- *  re-rendered per keystroke drops the caret. */
+/** A composer message as runs of text with atomic mentions (a mention is only
+ *  its path), atomic attachments (only their `./attachments/…` path, as the
+ *  message spells it), atomic skills (only their name) and links (their text
+ *  as written, which the caret edits like any other). The editor holds the
+ *  message text itself; these are what its chips and links are made from and
+ *  what the structural edits (`insertAt`, `dropSkill`, …) work on. */
 export type Chunk =
   | { kind: "text"; text: string }
   | { kind: "chip"; path: string }
@@ -15,26 +16,22 @@ export type Chunk =
   | { kind: "skill"; name: string }
   | { kind: "link"; raw: string };
 
+/** A chunk drawn as one chip: atomic to the caret and to Backspace. */
+export type AtomChunk = Extract<Chunk, { kind: "chip" | "attachment" | "skill" }>;
+
 /** A mention as the message spells it: the backticked path `oculus read` takes. */
 export function chipText(path: string): string {
   return `\`${path}\``;
 }
 
-/** Caret landing strip: WebKit cannot place a visible caret directly before,
- *  between or after `contenteditable="false"` chips without an editable text
- *  node on both sides. Stripped from every read. */
-export const ZWSP = "\u200b";
-export const ZWSP_RE = /\u200b/g;
-
-/** An inline `contenteditable="false"` chip: atomic to the caret. */
-export function isAtomic(c: Chunk): boolean {
+export function isAtomic(c: Chunk): c is AtomChunk {
   return c.kind !== "text" && c.kind !== "link";
 }
 
 export function chunkText(c: Chunk): string {
   if (c.kind === "chip" || c.kind === "attachment") return chipText(c.path);
   if (c.kind === "skill") return skillText(c.name);
-  return c.kind === "link" ? c.raw : c.text.replace(ZWSP_RE, "");
+  return c.kind === "link" ? c.raw : c.text;
 }
 
 export function chunksText(chunks: Chunk[]): string {
@@ -42,7 +39,7 @@ export function chunksText(chunks: Chunk[]): string {
 }
 
 /** Stands in for each character of a picked skill in `maskedText`. */
-const MASK = "\ufffc";
+const MASK = "￼";
 
 /** `chunksText` with every picked skill's characters masked, same length: a
  *  chip reads as `/name`, which must not open the `/` menu again. */
@@ -50,73 +47,34 @@ export function maskedText(chunks: Chunk[]): string {
   return chunks.map((c) => (c.kind === "skill" ? MASK.repeat(chunkText(c).length) : chunkText(c))).join("");
 }
 
-/** No empty or adjacent text runs (the caret maths addresses one DOM node per
- *  chunk by index), plus a ZWSP guard on every side of an atomic chip that has
- *  no adjacent text run. */
+/** No empty or adjacent text runs. */
 export function normalize(chunks: Chunk[]): Chunk[] {
-  const merged: Chunk[] = [];
+  const out: Chunk[] = [];
   for (const c of chunks) {
     if (c.kind !== "text") {
-      merged.push(c);
+      out.push(c);
       continue;
     }
-    const text = c.text.replace(ZWSP_RE, "");
-    if (!text) continue;
-    const last = merged[merged.length - 1];
-    if (last?.kind === "text") merged[merged.length - 1] = { kind: "text", text: last.text + text };
-    else merged.push({ kind: "text", text });
-  }
-  const out: Chunk[] = [];
-  for (let i = 0; i < merged.length; i++) {
-    const c = merged[i];
-    if (isAtomic(c)) {
-      const prev = out[out.length - 1];
-      if (!prev || prev.kind !== "text") out.push({ kind: "text", text: ZWSP });
-      out.push(c);
-      const next = merged[i + 1];
-      if (!next || next.kind !== "text") out.push({ kind: "text", text: ZWSP });
-    } else {
-      out.push(c);
-    }
+    if (!c.text) continue;
+    const last = out[out.length - 1];
+    if (last?.kind === "text") out[out.length - 1] = { kind: "text", text: last.text + c.text };
+    else out.push(c);
   }
   return out;
 }
 
-/** DOM offset of the nth message character in a chunk, skipping ZWSP guards. */
-export function domOffset(text: string, n: number): number {
-  let seen = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (seen === n && text[i] !== ZWSP) return i;
-    if (text[i] !== ZWSP) seen++;
-  }
-  return text.length;
-}
-
-/** A message offset as (chunk, offset) — chunks, since the old nodes are gone by
- *  the time the caret lands and `childNodes[chunk]` is what that chunk became.
- *  An offset inside a mention resolves to just after it; one inside a link
- *  lands in its drawn text (a markdown link's words). */
-export function caretChunk(chunks: Chunk[], offset: number): { chunk: number; offset: number } {
-  let at = 0;
-  for (let i = 0; i < chunks.length; i++) {
-    const c = chunks[i];
-    const len = chunkText(c).length;
-    if (c.kind === "link" && offset < at + len) {
-      const label = parseLink(c.raw)?.label;
-      const inner = offset - at;
-      return { chunk: i, offset: label == null ? inner : Math.max(0, Math.min(label.length, inner - 1)) };
-    }
-    if (c.kind !== "text") {
-      if (offset <= at + len) {
-        const next = chunks[i + 1];
-        return { chunk: i + 1, offset: next?.kind === "text" ? domOffset(next.text, 0) : 0 };
-      }
-    } else if (offset <= at + len) {
-      return { chunk: i, offset: domOffset(c.text, offset - at) };
-    }
-    at += len;
-  }
-  return { chunk: chunks.length, offset: 0 };
+/** Text back into chunks via `splitLibraryPaths`, so a restored draft chips the
+ *  same runs a sent message does, and its links draw as links. An attachment
+ *  keeps the message's spelling of its path. A `/name` word becomes a skill
+ *  chip only when `skills` (the installed catalogue) holds it. */
+export function toChunks(text: string, skills?: ReadonlySet<string>): Chunk[] {
+  const paths = splitLibraryPaths(text).flatMap((p): Chunk[] => {
+    if (p.kind === "path") return [{ kind: "chip", path: p.path }];
+    if (p.kind === "image" || p.kind === "attachment") return [{ kind: "attachment", path: p.raw }];
+    if (!skills?.size) return [{ kind: "text", text: p.text }];
+    return splitSkillTokens(p.text, skills);
+  });
+  return linkChunks(paths);
 }
 
 /** How far `linkChunks` looks for new links in prose: every link (`all`, a
@@ -135,33 +93,6 @@ export function linkChunks(chunks: Chunk[], scan: LinkScan = "all"): Chunk[] {
   });
 }
 
-/** Whether two chunk lists hold the exact same content (text, paths, skills, links). */
-export function equalChunks(a: Chunk[], b: Chunk[]): boolean {
-  if (a.length !== b.length) return false;
-  return a.every((c, i) => {
-    const o = b[i];
-    if (c.kind !== o.kind) return false;
-    if (c.kind === "text") return c.text.replace(ZWSP_RE, "") === (o as typeof c).text.replace(ZWSP_RE, "");
-    if (c.kind === "link") return c.raw === (o as typeof c).raw;
-    if (c.kind === "skill") return c.name === (o as typeof c).name;
-    return c.path === (o as typeof c).path;
-  });
-}
-
-/** Whether two chunk lists draw the same nodes. */
-export function sameChunks(a: Chunk[], b: Chunk[]): boolean {
-  return (
-    a.length === b.length &&
-    a.every(
-      (c, i) =>
-        c.kind === b[i].kind &&
-        (c.kind !== "link" || c.raw === (b[i] as typeof c).raw) &&
-        (c.kind !== "attachment" || c.path === (b[i] as typeof c).path) &&
-        (c.kind !== "skill" || c.name === (b[i] as typeof c).name),
-    )
-  );
-}
-
 /** The chunks before and after message offset `offset`; an offset at the exact
  *  start of a chip splits before it, while one strictly inside goes after. */
 function splitAt(chunks: Chunk[], offset: number): [Chunk[], Chunk[]] {
@@ -174,7 +105,7 @@ function splitAt(chunks: Chunk[], offset: number): [Chunk[], Chunk[]] {
         if (offset === at) return [chunks.slice(0, i), chunks.slice(i)];
         return [chunks.slice(0, i + 1), chunks.slice(i + 1)];
       }
-      const cut = domOffset(c.text, offset - at);
+      const cut = offset - at;
       return [
         [...chunks.slice(0, i), { kind: "text", text: c.text.slice(0, cut) }],
         [{ kind: "text", text: c.text.slice(cut) }, ...chunks.slice(i + 1)],
@@ -183,25 +114,6 @@ function splitAt(chunks: Chunk[], offset: number): [Chunk[], Chunk[]] {
     at += len;
   }
   return [chunks, []];
-}
-
-/** Removes the `chipOrdinal`-th atomic chip from `chunks` and returns the
- *  normalized result with the caret at the spot the chip occupied. */
-export function removeChipByOrdinal(chunks: Chunk[], chipOrdinal: number): { chunks: Chunk[]; caret: number } | null {
-  let seen = 0;
-  let at = 0;
-  for (let i = 0; i < chunks.length; i++) {
-    const c = chunks[i];
-    if (isAtomic(c)) {
-      if (seen === chipOrdinal) {
-        const next = normalize([...chunks.slice(0, i), ...chunks.slice(i + 1)]);
-        return { chunks: next, caret: at };
-      }
-      seen++;
-    }
-    at += chunkText(c).length;
-  }
-  return null;
 }
 
 /** `insert` placed at message offset `offset` (the caret), each chip a space
@@ -221,22 +133,37 @@ export function insertAt(chunks: Chunk[], offset: number, insert: Chunk[]): { ch
   return { chunks: next, caret: head.length + chunksText(added).length };
 }
 
-/** `insert` placed at message offset `offset` exactly as copied, with no
- *  spaces added; the caret lands after it. */
+/** Whether a chip would touch a non-space where `left` meets `right`. */
+function gluesChip(left: Chunk[], right: Chunk[]): boolean {
+  const l = left[left.length - 1];
+  const r = right[0];
+  if (!l || !r) return false;
+  const lText = chunkText(l);
+  const rText = chunkText(r);
+  if (!lText || !rText || /\s$/.test(lText) || /^\s/.test(rText)) return false;
+  return isAtomic(l) || isAtomic(r);
+}
+
+/** `insert` placed at message offset `offset` as copied; where a chip would
+ *  meet a word or another chip, a space keeps them apart. The caret lands
+ *  after it. */
 export function pasteAt(chunks: Chunk[], offset: number, insert: Chunk[]): { chunks: Chunk[]; caret: number } {
   const [before, after] = splitAt(chunks, offset);
-  return { chunks: normalize([...before, ...insert, ...after]), caret: chunksText(before).length + chunksText(insert).length };
+  const lead = normalize(before);
+  const tail = normalize(after);
+  const body = normalize(insert);
+  const space: Chunk = { kind: "text", text: " " };
+  const added = [...(gluesChip(lead, body) ? [space] : []), ...body, ...(gluesChip(body, tail) ? [space] : [])];
+  return { chunks: normalize([...lead, ...added, ...tail]), caret: chunksText(lead).length + chunksText(added).length };
 }
 
 /** Every matching chip taken out, one space closing each gap; the caret moves
  *  back by what went before it. */
 function dropChips(chunks: Chunk[], match: (c: Chunk) => boolean, caret: number): { chunks: Chunk[]; caret: number } {
-  // The guard is not text; `normalize` puts it back where it is needed.
-  const plain = chunks.map((c): Chunk => (c.kind === "text" ? { kind: "text", text: c.text.replace(ZWSP_RE, "") } : c));
-  const text = chunksText(plain);
+  const text = chunksText(chunks);
   const cuts: [number, number][] = [];
   let at = 0;
-  for (const c of plain) {
+  for (const c of chunks) {
     const len = chunkText(c).length;
     if (match(c)) {
       let [from, to] = [at, at + len];
@@ -251,7 +178,7 @@ function dropChips(chunks: Chunk[], match: (c: Chunk) => boolean, caret: number)
   if (!cuts.length) return { chunks, caret };
   const out: Chunk[] = [];
   at = 0;
-  for (const c of plain) {
+  for (const c of chunks) {
     const len = chunkText(c).length;
     const start = at;
     at += len;

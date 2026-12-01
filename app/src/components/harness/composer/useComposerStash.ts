@@ -1,5 +1,5 @@
-import { useState, type KeyboardEvent, type RefObject } from "react";
-import type { MentionInputHandle } from "@/components/harness/mentions/MentionInput";
+import { useState, type RefObject } from "react";
+import type { BoxKey, MentionInputHandle } from "@/components/harness/mentions/types";
 import type { Attachments } from "@/hooks/agents/useAttachments";
 import { isBlankDraft, joinDrafts } from "@/lib/harness/codeDraft";
 import { useStashStore, type StashEntry } from "@/stores/chat/stashStore";
@@ -54,7 +54,7 @@ export function useComposerStash({
     setOpen(false);
   }
 
-  function keyDown(e: KeyboardEvent<HTMLElement>) {
+  function keyDown(e: BoxKey) {
     if (!isStashKey(e)) return;
     e.preventDefault();
     e.stopPropagation();

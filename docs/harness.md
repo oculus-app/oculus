@@ -54,7 +54,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Per-job models | `app/src-tauri/src/harness/jobs.rs`, `JOBS` in `app/src/lib/db/jobModels.ts`, `app/src/components/settings/jobs/`, `app/src/hooks/agents/useJobAudit.ts` |
 | One-off turns (`Harness::one_off`, `Harness::one_turn`): thread names, where a lecture ends, a widget's `ask` and a side window's reply (both stoppable) | `app/src-tauri/src/harness/manager/one_off.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src-tauri/src/lectures/lecture_end/`, `app/src-tauri/src/widgets/ask/` |
 | The JSON in a model's reply (whole reply, fences, balanced brackets), for the jobs that want JSON back | `app/src-tauri/src/harness/reply_json.rs` |
-| `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/mentions/MentionInput.tsx`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
+| `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/composer/editor/`, `app/src/components/harness/mentions/chunks.ts`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
 | Tutor mode: the saved mode, the lines it puts before a prompt, its page in the chat settings and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeChoices.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/settings/ChatSettings.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
 | A chat's question types: the saved list, their page in the chat settings and the tutor's types card | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src/lib/harness/tutorTypes.ts`, `app/src/lib/harness/tutorCards.ts`, `app/src/components/harness/composer/TutorTypesChoices.tsx`, `app/src/components/harness/composer/useTutorTypes.ts`, `app/src/components/harness/tutor/TypesCard.tsx`, `app/src/stores/chat/draftStore.ts` |
@@ -907,7 +907,7 @@ maths-heavy replies mounts a page at a time.
   would otherwise unpin. Find, typed into its field, declares its jumps with
   `noteScrollIntent`. Upward movement with no input is the
   browser clamping `scrollTop` during a layout where content shrank and
-  regrew between frames, and keeps following. A native contenteditable deletion
+  regrew between frames, and keeps following. A deletion in the composer
   may clamp and restore within one edit without changing the final viewport
   size; a pinned thread restores its bottom immediately, before publishing the
   arrow state. Typing clears the recent click's scroll-intent timestamp, so
@@ -3442,46 +3442,50 @@ quietly, being more likely prose.
 **A mention is a glyph and a name on screen and a path on the wire**
 (`FileChip`, built from the path alone, drawn as a note draws a reference:
 underlined, `referenceRestClass`, with no hover since a click there belongs to
-the caret), which is why `MentionInput.tsx` is a contenteditable:
-the DOM is the source of truth while typing, React re-renders only on
-structural changes (bumping `key`), and `revealCaret` scrolls the box because
-a contenteditable follows its caret only for edits it made. Every atomic
-`contenteditable="false"` chip (`FileChip`, `AttachmentChip`, `SkillChip`)
-keeps an editable text node on both sides — `normalize` in `mentions/chunks.ts`
-for committed chunks and `ensureChipGuards` in `mentions/dom.ts` on live edits,
-focus, clicks and `selectionchange` — resolving clicks or selections inside a
-chip to the nearest editable edge (`chipSideForPoint`), merging adjacent text
-guards, stepping across chips with ArrowLeft/ArrowRight (`moveCaretPastChip`)
-and unstalling wrapped ArrowUp/ArrowDown (`stepVerticallyPastChip`), deleting
-chips through the chunk model (`removeChipByOrdinal`), and owning undo/redo
-history (`editRouting.ts`) so typing, chip insertions and deletions undo and
-redo cleanly without WebKit DOM drift. Structural redraws defer during IME
-composition and never steal focus or collapse an active range when a late skill
-catalogue resolves; typing or pasting non-whitespace directly against a skill
-chip inserts a separating space so the draft keeps its skill identity. Copy and
+the caret). The box is `ComposerEditor` (`composer/editor/`), one CodeMirror
+view whose text is the message itself, byte for byte. Each chip (`FileChip`,
+`AttachmentChip`, `SkillChip`, each in a React root of its own) is a replace
+decoration over the text it stands for (`chips.ts`) and an atomic range, so
+the caret steps over it and Backspace takes it whole; the chips carry
+`data-path`, `data-attachment` and `data-skill`. Which runs are chips is the
+editor's to say, not the text's: a draft loaded, recalled from history or put
+back by `replace` chips its paths and catalogue skills (`toChunks` in
+`mentions/chunks.ts`), while a typed or pasted `/review` or backticked path
+stays words. An edit that reaches into a chip unmakes it. A skill catalogue
+that lands after mount chips a box not yet edited, leaving the caret and focus
+alone, and typing or pasting non-whitespace straight against a skill chip
+inserts a separating space so the draft keeps its skill identity. The
+structural edits (`MentionInputHandle`, `editor/handle.ts`) work on the
+message as chunks (`insertAt`, `dropSkill`, …) and put back only what changed.
+The box has its own undo history (`editor/history.ts`), whole snapshots of
+text and chips so an undo restores a chip as a chip: typing coalesces while
+keys come within 600 ms and next to each other, a space, a line break or a
+chip's change starts the next step, and 100 steps are kept. Sending empties
+the box and its history, so ⌘Z never brings a sent message back. An IME
+composition's keys never reach the composer's own: WebKit sends the Enter
+that accepts one after `compositionend`, marked only by keyCode 229. Copy and
 cut write the selection as the message spells it and, beside it, as chunks
-(`mentions/clipboard.ts`), because WebKit's own copy takes a chip's drawn
-label; a paste carrying those chunks puts the chips back, and any other
-paste is plain text. The menu anchors
-on a range over the trigger character and its query, since a collapsed
-range's rect can be zeros in WebKit, and clamps to the root element's box.
+(`mentions/clipboard.ts`); a paste carrying those chunks puts the chips back,
+a space keeping a pasted chip off a chip or word it lands against, and any
+other paste is plain text. The menu hangs off the trigger character, measured
+by the editor (`coordsAtPos`), and clamps to the root element's box.
 The box refuses control characters (`lib/harness/controlChars.ts`): WebKit can
-turn an arrow key into text (U+001D for Right Arrow), which draws as tofu, so a
-native `beforeinput` cancels it and a stored draft is stripped on load.
+turn an arrow key into text (U+001D for Right Arrow), which draws as tofu, so
+the editor drops it as typed and a stored draft is stripped on load.
 A web link (`https://…` or `[words](https://…)`, `lib/harness/links.ts`) is
 drawn as a link, the site's icon before it. In the sent bubble it is a
 reference (`LinkChip`: its words or host). In the composer it stays text
-(`ComposerLink`: the URL as typed, or a markdown link's words): the caret walks
-through it and Backspace takes one character, the icon being a pseudo-element
-rather than a node in the caret's way. It is drawn when pasted or when the
-space or line break after it is typed (past any closing punctuation, as in
-`https://a.io, ok`), and a restored draft draws its links too. Every keystroke
-checks the links again (`linkChunks` in `mentions/chunks.ts`): a space or
-trailing punctuation typed into one splits it, and an edit that leaves no link
-turns it back into prose. The text on the wire
-is the link as written, so a conversion never moves the caret.
+(`editor/links.ts`: the URL as typed, or a markdown link's words with its
+brackets and address hidden): the caret walks through it and Backspace takes
+one character, the icon being a pseudo-element rather than a node in the
+caret's way. It is drawn when pasted or when the space or line break after it
+is typed (past any closing punctuation, as in `https://a.io, ok`), and a
+restored draft draws its links too. Every edit checks the links again
+(`linkChunks` in `mentions/chunks.ts`): a space or trailing punctuation typed
+into one splits it, and an edit that leaves no link turns it back into prose.
+The text on the wire is the link as written.
 The menu's rows draw the chip's own glyph and colour
-(`fileReferenceAppearance`), and the lecture dock's composer uses the same input
+(`fileReferenceAppearance`), and the lecture dock's composer uses the same editor
 and menu, scoped to the lecture's subject.
 A note's or task body's `@` (the note editor's own completion) writes the
 same backticked path and draws the same reference
@@ -3897,7 +3901,7 @@ box alone, and the lecture dock's stays as it is (`useTutorBox`,
   draft that is exactly one backtick fence shows as a code box, so the format
   survives a relaunch, the stash and a hand-back, and the message sent is that
   fence. A code box with no code is an empty draft.
-- **A code box is a plain text field** (`PlainEditor`): monospace, wrapping,
+- **A code box is a plain field** (`ComposerEditor` with `plain`): monospace, wrapping,
   uncoloured, with no `@` or `/` menu, chips or history. Pasted text stays in
   the box whatever its length. Return keeps the line's indent, Tab indents and
   Esc then Tab leaves. A picture goes to the shelf; another file is refused.

@@ -14,6 +14,7 @@ import {
 import { imageFiles } from "@/lib/harness/attachments";
 
 import { noteKeymap } from "../commands";
+import { noFunctionKeyText } from "./noFunctionKeyText";
 import { findExtension } from "../chrome/find";
 import { hostCompartment, linkAt, noteHost, type NoteHost } from "./host";
 import { noteMarkdown } from "./language";
@@ -36,10 +37,6 @@ export function modeExtension(live: boolean): Extension {
   return [liveMode.of(live), live ? livePreview() : rawMode()];
 }
 
-/** macOS reports arrow and function keys as private-use characters
- *  (→ is U+F703); WebKit can deliver one as typed text, which shows as a
- *  missing-glyph box. A key is never text, so none is inserted. */
-const noFunctionKeyText = EditorView.inputHandler.of((_view, _from, _to, text) => /^[\uF700-\uF8FF]+$/.test(text));
 
 /** ⌘/Ctrl-click opens a link in either mode; a plain click edits it. */
 const linkClicks = EditorView.domEventHandlers({

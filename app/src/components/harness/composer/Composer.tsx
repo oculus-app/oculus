@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { useStudioStyle } from "./useStudioStyle";
 import { SkillPills } from "./SkillPills";
 import type { SendOptions } from "@/lib/harness";
 import { SendControls } from "@/components/harness/composer/SendControls";
 import { useTutorPause } from "@/components/harness/composer/useTutorPause";
 import { PauseBar } from "@/components/harness/tutor/PauseBar";
-import { MentionInput, type MentionInputHandle } from "@/components/harness/mentions/MentionInput";
-import { focusTextBox, toChunks } from "@/components/harness/mentions/dom";
+import type { BoxKey, MentionInputHandle } from "@/components/harness/mentions/types";
+import { toChunks } from "@/components/harness/mentions/chunks";
+import { ComposerEditor } from "@/components/harness/composer/editor/ComposerEditor";
+import { focusTextBox } from "@/components/harness/composer/editor/focus";
 import { TutorEditor } from "@/components/harness/composer/box/TutorEditor";
 import { useTutorBox } from "@/components/harness/composer/box/useTutorBox";
 import { backtickSwitch, isBlankDraft, joinDrafts } from "@/lib/harness/codeDraft";
@@ -91,7 +93,7 @@ export function answerPlaceholder(flow: { written: boolean; pick: number | null 
  * Scope is chosen above the box, only while the thread is new; a new Chat
  * thread chooses it in `NewThreadDialog` and, while it has none,
  * the box is `unscoped`: it keeps collecting but will not send. `@` mentions
- * insert library paths (drawn as chips by `MentionInput`), never file content.
+ * insert library paths (drawn as chips by `ComposerEditor`), never file content.
  * Unsent text lives in `draftStore` under `draftKey`, so it outlives the box;
  * so do long pastes, held as cards in the attachment strip.
  * `compact` is one bar: the text, then a settings button (`CompactSettings`:
@@ -515,7 +517,7 @@ export function Composer({
     />
   );
   /** Every editor's keys, the mention box's and the plain ones'. */
-  const boxKey = (e: KeyboardEvent<HTMLElement>) => {
+  const boxKey = (e: BoxKey) => {
     // The menu's claimed keys come back prevented, so a pick never sends.
     if (!plain) mentions.keyDown(e);
     if (e.defaultPrevented) return;
@@ -578,17 +580,17 @@ export function Composer({
     >
       {(tall) => (
         // Keyed: the editor reads its text once, at mount.
-        <MentionInput
+        <ComposerEditor
           key={draftKey}
           ref={ref}
           initialText={text}
           skills={skillNames}
           autoFocus={autoFocus && !box.swapped}
           tall={tall}
-          onEdit={(next, caret, masked, skills) => {
+          onEdit={(next, caret, masked, skills, anchor) => {
             reportPicked(skills);
             setDraft(draftKey, next);
-            if (!toolless) mentions.track(next, caret, masked);
+            if (!toolless) mentions.track(next, caret, masked, anchor);
             const tab = tutor?.written ? tabForTyping(tutor, next) : null;
             if (tab) tutor!.setTab(tab);
           }}

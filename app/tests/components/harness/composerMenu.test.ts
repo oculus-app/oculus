@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { caretChunk, chunksText, maskedText, normalize, type Chunk } from "@/components/harness/mentions/chunks";
+import { chunksText, maskedText, normalize, toChunks, type Chunk } from "@/components/harness/mentions/chunks";
 import { detectTrigger, isPathWord, slashQuery } from "@/components/harness/mentions/trigger";
 import { composerCommands } from "@/lib/harness/composerCommands";
 import type { MentionFile } from "@/lib/db";
 import type { Skill } from "@/lib/harness/skills";
 
-// `dom.ts` and the menu hook reach modules that listen on `window` and
+// The menu hook reaches modules that listen on `window` and
 // `document` at load; they get inert stand-ins for the import, then the
 // globals go back so no other test sees a half DOM.
 const globals = globalThis as { window?: unknown; document?: unknown };
@@ -14,7 +14,6 @@ const before = { window: globals.window, document: globals.document };
 const inert = { addEventListener: () => {}, removeEventListener: () => {} };
 globals.window ??= inert;
 globals.document ??= { ...inert, documentElement: { style: {} } };
-const { toChunks } = await import("@/components/harness/mentions/dom");
 const { menuContent, menuDirection, pickable } = await import("@/components/harness/mentions/useComposerMenu");
 Object.assign(globals, before);
 
@@ -85,13 +84,6 @@ describe("skill chunks", () => {
     expect(normalize(toChunks("/oculus-plan", undefined))).toEqual([{ kind: "text", text: "/oculus-plan" }]);
   });
 
-  test("a leading chip gets a caret guard, and an offset inside lands after it", () => {
-    const chunks = normalize(toChunks("/oculus-plan go", known));
-    expect(chunks[0].kind).toBe("text");
-    expect(chunks[1]).toEqual({ kind: "skill", name: "oculus-plan" });
-    expect(caretChunk(chunks, 3)).toEqual({ chunk: 2, offset: 0 });
-  });
-
   test("a folder chip round-trips with its trailing slash", () => {
     const text = "list `courses/MAST20004/Course/Pages/` please";
     const chunks = normalize(toChunks(text, known));
@@ -102,7 +94,7 @@ describe("skill chunks", () => {
   test("mentions and skills share a sentence", () => {
     const text = "/oculus-plan using `courses/MAST20004/Course/Pages/week-1.md`";
     const chunks = normalize(toChunks(text, known));
-    expect(chunks.map((c) => c.kind)).toEqual(["text", "skill", "text", "chip", "text"]);
+    expect(chunks.map((c) => c.kind)).toEqual(["skill", "text", "chip"]);
     expect(chunksText(chunks)).toBe(text);
   });
 });

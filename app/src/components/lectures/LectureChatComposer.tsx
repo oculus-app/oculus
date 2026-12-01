@@ -4,8 +4,9 @@ import { Camera, CameraSlash } from "@phosphor-icons/react";
 import { useDictation } from "@/components/harness/dictation/useDictation";
 import { DictationBar, DictationMic, DictationFeedback } from "@/components/harness/dictation/DictationControls";
 import { SendControls } from "@/components/harness/composer/SendControls";
-import { MentionInput, type MentionInputHandle } from "@/components/harness/mentions/MentionInput";
-import { placeCaretAtEnd } from "@/components/harness/mentions/dom";
+import type { MentionInputHandle } from "@/components/harness/mentions/types";
+import { ComposerEditor } from "@/components/harness/composer/editor/ComposerEditor";
+import { placeCaretAtEnd } from "@/components/harness/composer/editor/focus";
 import { ComposerMenu } from "@/components/harness/mentions/ComposerMenu";
 import { useComposerTools } from "@/components/harness/composer/useComposerTools";
 import { useComposerStash } from "@/components/harness/composer/useComposerStash";
@@ -103,7 +104,7 @@ const LECTURE_PLACEHOLDER = "Ask about this lecture. @ files, / skills";
  * variant: the lecture fixes the subject and the agent already has the
  * recording folder (`docs/harness.md`), so there is no scope picker, and it adds
  * the moment instead. The `@` and `/` menu is the page composer's, `@` fixed
- * to the lecture's subject (`MentionInput`, `useComposerTools`). Attachments
+ * to the lecture's subject (`ComposerEditor`, `useComposerTools`). Attachments
  * are shared outright (`useAttachments`, `AttachmentStrip`).
  *
  * Enter sends, Shift+Enter breaks a line. While a turn runs, Enter steers or
@@ -316,14 +317,14 @@ export function LectureChatComposer({
               compact
             />
             {/* Keyed: the editor reads its text once, at mount. */}
-            <MentionInput
+            <ComposerEditor
               key={draftKey}
               ref={ref}
               initialText={text}
               skills={tools.skillNames}
-              onEdit={(next, caret, masked) => {
+              onEdit={(next, caret, masked, _skills, anchor) => {
                 setDraft(draftKey, next);
-                mentions.track(next, caret, masked);
+                mentions.track(next, caret, masked, anchor);
               }}
               onFiles={att.attach}
               onPasteText={att.attachText}

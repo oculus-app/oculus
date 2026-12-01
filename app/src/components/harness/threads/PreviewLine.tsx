@@ -1,7 +1,7 @@
 import { memo, useMemo, type ComponentType, type ReactNode } from "react";
 import type { IconProps } from "@phosphor-icons/react";
 import { middleTruncate } from "@/components/markdown/AttachmentChip";
-import { toChunks } from "@/components/harness/mentions/dom";
+import { toChunks } from "@/components/harness/mentions/chunks";
 import { SkillChip } from "@/components/harness/mentions/SkillChip";
 import { parsedSourceOf } from "@/lib/citations";
 import { fileIconFor } from "@/lib/files/fileTypes";

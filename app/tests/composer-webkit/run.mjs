@@ -40,7 +40,7 @@ function loadPlaywright() {
   return createRequire(join(dir, "package.json"))("playwright-core");
 }
 
-/** Vite, as the app builds, with every import of `mentions/MentionInput`
+/** Vite, as the app builds, with every import of `composer/editor/ComposerEditor`
  *  routed to `probe.tsx` (which renders the editor `editor.ts` names). */
 async function bundle(out) {
   const req = createRequire(join(app, "package.json"));
@@ -55,8 +55,8 @@ async function bundle(out) {
     resolveId(source, importer) {
       if (!importer || own.has(importer)) return null;
       // Vite's alias has already turned `@/` into the source folder.
-      if (source.endsWith("/components/harness/mentions/MentionInput")) return probe;
-      if (source === "./MentionInput" && importer.includes("/components/harness/mentions/")) return probe;
+      if (source.endsWith("/components/harness/composer/editor/ComposerEditor")) return probe;
+      if (source === "./ComposerEditor" && importer.includes("/components/harness/composer/editor/")) return probe;
       return null;
     },
   };

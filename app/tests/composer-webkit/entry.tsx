@@ -25,6 +25,8 @@ export interface Setup {
   unscoped?: boolean;
   /** Earlier messages in the thread, oldest first, for ArrowUp. */
   history?: string[];
+  /** No pane to take half of: the box keeps the dock's own cap. */
+  noPane?: boolean;
 }
 
 const setup: Setup = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {};
@@ -128,7 +130,7 @@ function Page() {
         threadId={threadId}
         tutorDock
         tutorControl
-        paneRef={pane}
+        paneRef={setup.noPane ? undefined : pane}
         autoFocus
       />
     </div>

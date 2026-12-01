@@ -1,14 +1,4 @@
-export type CaretSpot = { chunk: number; offset: number };
-
-export type Landing = {
-  chunk: number;
-  offset: number;
-  /** Present when preserving a non-collapsed range selection across a redraw. */
-  anchor?: CaretSpot;
-  focus: boolean;
-};
-
-/** The structural edits. Typing, caret, selection and undo stay the browser's;
+/** The structural edits. Typing, caret and selection stay the editor's;
  *  content comes back through `onEdit`. */
 export interface MentionInputHandle {
   /** Swap the `@…` token starting at message offset `start` for a chip plus a space. */
@@ -26,8 +16,9 @@ export interface MentionInputHandle {
   removeToken(start: number): void;
   /** The names of the skill chips in the box, in order. */
   pickedSkills(): string[];
-  /** Empty the box. `focus` puts the caret in it even if focus was elsewhere
-   *  (the Send button); left out, focus stays where it was. */
+  /** Empty the box, and its undo history with it. `focus` puts the caret in
+   *  it even if focus was elsewhere (the Send button); left out, focus stays
+   *  where it was. */
   clear(focus?: boolean): void;
   /** Everything typed swapped for `text`, its chips drawn, the caret at the end. */
   replace(text: string): void;
@@ -36,3 +27,24 @@ export interface MentionInputHandle {
   /** Put text after what is typed, a blank line between, as plain text. */
   append(text: string): void;
 }
+
+/** A key in a composer's editor as its `onKeyDown` gets it: what the
+ *  composer's hooks read of a keydown. `preventDefault` claims it, so the
+ *  editor does nothing more with it. */
+export interface BoxKey {
+  key: string;
+  shiftKey: boolean;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  repeat: boolean;
+  nativeEvent: KeyboardEvent;
+  readonly defaultPrevented: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+/** Where the composer's menu hangs off message offset `offset`: that
+ *  character's left edge and its line's top and bottom, in viewport pixels,
+ *  or null when it cannot be measured. */
+export type AnchorAt = (offset: number) => { left: number; top: number; bottom: number } | null;

@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import type { MentionInputHandle } from "@/components/harness/mentions/MentionInput";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { AnchorAt, BoxKey, MentionInputHandle } from "@/components/harness/mentions/types";
 import {
   countUnparsedMentionMatches,
   listMentionFolder,
@@ -76,45 +76,6 @@ function folderRows(folder: MentionFolder, depth: number, opened: OpenedFolders)
   else if (inside.more > 0) rows.push(line(`${inside.more} more. Type a name to find one.`));
   return rows;
 }
-
-/**
- * The trigger's rect off the live selection; `back` is query length + 1. Anchored
- * to the trigger character, not the caret, so the menu doesn't slide as the
- * query grows and a re-measure is idempotent. Measured over the range
- * trigger→caret because WebKit can return an all-zero rect for a collapsed
- * Range; the character is checked, not trusted (the DOM holds ZWSP guards).
- * Fallbacks never yield 0,0.
- */
-function measureAnchor(back: number, char: string): MenuAnchor | null {
-  const sel = window.getSelection();
-  const node = sel?.focusNode;
-  if (!sel || !node) return null;
-
-  const range = document.createRange();
-  const at = sel.focusOffset - back;
-  if (node.nodeType === Node.TEXT_NODE && at >= 0 && (node as Text).data[at] === char) {
-    range.setStart(node, at);
-    range.setEnd(node, sel.focusOffset);
-  } else {
-    range.setStart(node, sel.focusOffset);
-    range.collapse(true);
-  }
-
-  const rects = range.getClientRects();
-  let rect: DOMRect | null = rects.length > 0 ? rects[0] : null;
-  if (!rect) {
-    const bounds = range.getBoundingClientRect();
-    if (bounds.height > 0) rect = bounds;
-  }
-  if (!rect) {
-    const el = node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element);
-    const bounds = el?.getBoundingClientRect();
-    if (bounds && (bounds.height > 0 || bounds.width > 0)) rect = bounds;
-  }
-  return rect ? { left: rect.left, top: rect.top, bottom: rect.bottom } : null;
-}
-
-const triggerChar = (t: ComposerTrigger) => (t.kind === "mention" ? "@" : "/");
 
 /** The groups and the line under them for a trigger: what `ComposerMenu`
  *  draws. Pure, so the copy and the order are tested without a DOM. */
@@ -218,9 +179,11 @@ export function useComposerMenu({
   const [drop, setDrop] = useState<"up" | "down">("down");
   // Guards against a slow lookup overwriting a newer list.
   const latest = useRef("");
-  /** The token Escape closed. The Escape keyup reports the same text, which
-   *  would reopen it; it stays shut until the text or caret leaves it. */
+  /** The token Escape closed. The box's next report names the same token,
+   *  which would reopen it; it stays shut until the text or caret leaves it. */
   const dismissed = useRef<ComposerTrigger | null>(null);
+  /** The editor's measure, from its last report. */
+  const anchorAt = useRef<AnchorAt | null>(null);
 
   const mention = trigger?.kind === "mention" ? trigger.query : null;
   useEffect(() => {
@@ -265,7 +228,7 @@ export function useComposerMenu({
   // a `fixed` popup doesn't follow. Capture phase, since scroll doesn't bubble.
   useEffect(() => {
     if (!trigger) return;
-    const remeasure = () => setAnchor(measureAnchor(trigger.query.length + 1, triggerChar(trigger)));
+    const remeasure = () => setAnchor(anchorAt.current?.(trigger.start) ?? null);
     window.addEventListener("scroll", remeasure, true);
     return () => window.removeEventListener("scroll", remeasure, true);
   }, [trigger]);
@@ -289,21 +252,22 @@ export function useComposerMenu({
     setDrop(menuDirection(anchor, document.documentElement.clientHeight));
   }, [shown, anchor]);
 
-  /** The editor's `onEdit`. The anchor is measured here, inside the event, so the
-   *  selection is live and the menu lands placed in the same commit. `commit`'s
-   *  calls report before re-render but never leave a token open to place.
-   *  `masked` hides picked skills, which read as `/name`. */
-  function track(_text: string, caret: number, masked: string) {
+  /** The editor's `onEdit`. The anchor is measured here, from the editor's
+   *  `anchor`, so the menu lands placed in the same commit; it hangs off the
+   *  trigger character, so it doesn't slide as the query grows. `masked`
+   *  hides picked skills, which read as `/name`. */
+  function track(_text: string, caret: number, masked: string, anchor: AnchorAt) {
+    anchorAt.current = anchor;
     let next = detectTrigger(masked, caret);
     const shut = dismissed.current;
     if (shut && next && shut.kind === next.kind && shut.query === next.query && shut.start === next.start) next = null;
     else dismissed.current = null;
-    // The box reports on every keyup, arrows included. Keeping the same token
+    // The box reports every caret move, arrows included. Keeping the same token
     // keeps the lookup and the highlighted row from resetting.
     setTrigger((prev) =>
       prev && next && prev.kind === next.kind && prev.query === next.query && prev.start === next.start ? prev : next,
     );
-    setAnchor(next ? measureAnchor(next.query.length + 1, triggerChar(next)) : null);
+    setAnchor(next ? anchor(next.start) : null);
   }
 
   function close() {
@@ -345,7 +309,7 @@ export function useComposerMenu({
   /** Claims nothing while the menu is shut, and only Escape while it shows a
    *  line but no rows, so the caller keeps its Enter: `/word` that matches
    *  nothing is sent as typed. */
-  function keyDown(e: KeyboardEvent<HTMLElement>) {
+  function keyDown(e: BoxKey) {
     if (!shown) return;
     if (e.key === "Escape") {
       e.preventDefault();

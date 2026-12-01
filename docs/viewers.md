@@ -435,7 +435,7 @@ classes work even when there are no dollar delimiters.
     page size in points. A record without blocks boxes nothing; its
     citations mark spans.
 
-Chat's composer (`harness/mentions/MentionInput.tsx` sends chips as backticked library paths),
+Chat's composer (`harness/composer/editor/ComposerEditor.tsx` sends chips as backticked library paths),
 picker and timeline are [harness.md](./harness.md).
 
 ## An Ed lesson opens as its slides

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { focusTextBox } from "@/components/harness/mentions/dom";
+import { focusTextBox } from "@/components/harness/composer/editor/focus";
 import type { HarnessThread } from "@/lib/harness";
 import type { SideQuestion, TutorFold } from "@/lib/harness/tutorCards";
 import { cascade, defaultBox, type Pane } from "@/lib/harness/tutorSide";

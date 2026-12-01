@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, te
 import Database from "@tauri-apps/plugin-sql";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { parseHTML } from "linkedom";
+import { shimEditorDom } from "./editorDom";
 import { act, useRef } from "react";
 import type { Root } from "react-dom/client";
 import type { HarnessItem, HarnessThread } from "@/lib/harness";
@@ -76,6 +77,7 @@ beforeAll(async () => {
   Object.assign(dom.window.Element.prototype, { getBoundingClientRect: () => rect, getClientRects: () => [] });
   // linkedom keeps no selection: a window's box takes focus without a caret.
   Object.assign(dom.window, { getSelection: () => null });
+  shimEditorDom(dom as never);
   // linkedom lays nothing out: give the pane a size.
   Object.defineProperty(dom.window.HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1000 });
   Object.defineProperty(dom.window.HTMLElement.prototype, "clientHeight", { configurable: true, get: () => 700 });
