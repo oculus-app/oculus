@@ -17,7 +17,11 @@ const globals = {
   window: dom.window,
   document: dom.document,
   HTMLElement: dom.window.HTMLElement,
+  Element: dom.window.Element,
+  HTMLInputElement: dom.window.HTMLInputElement,
   Node: dom.window.Node,
+  // linkedom has no NodeFilter, which Radix's focus scope walks with.
+  NodeFilter: { SHOW_ELEMENT: 1, FILTER_ACCEPT: 1, FILTER_SKIP: 3 },
   Event: dom.window.Event,
   CustomEvent: dom.window.CustomEvent,
   MutationObserver: noopObserver,
@@ -38,13 +42,11 @@ const previous = Object.getOwnPropertyDescriptors(globalThis);
 
 let createRoot: typeof import("react-dom/client").createRoot;
 let useSessionPanel: typeof import("@/components/harness/tutor/useSessionPanel").useSessionPanel;
-let ThreadInfoCard: typeof import("@/components/harness/threadInfo/ThreadInfoCard").ThreadInfoCard;
 let Timeline: typeof import("@/components/harness/timeline/Timeline").Timeline;
 let TutorActionsContext: typeof import("@/components/harness/tutor/context").TutorActionsContext;
 let PracticeChoices: typeof import("@/components/harness/tutor/PracticeMenu").PracticeChoices;
 /** What the page's cards were last given. */
 let actions: import("@/components/harness/tutor/context").TutorActions;
-let useThreadInfo: typeof import("@/components/harness/threadInfo/useThreadInfo").useThreadInfo;
 let useSourcesStore: typeof import("@/stores/chat/sourcesStore").useSourcesStore;
 let TooltipProvider: typeof import("@/components/ui/tooltip").TooltipProvider;
 let useHarnessStore: typeof import("@/stores/chat/harnessStore").useHarnessStore;
@@ -58,11 +60,12 @@ const sent: string[] = [];
 const extras: unknown[] = [];
 const modes: unknown[] = [];
 const started: { text: string; options: unknown }[] = [];
+/** What went out to wait behind a running turn. */
+const queued: string[] = [];
 /** Why the new chat is refused, null where it is made. */
 let refuses: string | null = null;
 
 const THREAD = 91;
-const SHOWN = "oculus-thread-info-shown";
 
 beforeAll(async () => {
   Object.assign(globalThis, globals);
@@ -82,13 +85,14 @@ beforeAll(async () => {
   saved = spyOn(await import("@/lib/harness/commands"), "harnessSetTutorMode").mockImplementation(async (id, mode) => {
     modes.push([id, mode]);
   });
+  // linkedom lays nothing out: every box the chip's popover measures is empty.
+  const rect = { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  Object.assign(dom.window.Element.prototype, { getBoundingClientRect: () => rect, getClientRects: () => [] });
   ({ createRoot } = await import("react-dom/client"));
   ({ useSessionPanel } = await import("@/components/harness/tutor/useSessionPanel"));
-  ({ ThreadInfoCard } = await import("@/components/harness/threadInfo/ThreadInfoCard"));
   ({ Timeline } = await import("@/components/harness/timeline/Timeline"));
   ({ TutorActionsContext } = await import("@/components/harness/tutor/context"));
   ({ PracticeChoices } = await import("@/components/harness/tutor/PracticeMenu"));
-  ({ useThreadInfo } = await import("@/components/harness/threadInfo/useThreadInfo"));
   ({ useSourcesStore } = await import("@/stores/chat/sourcesStore"));
   ({ TooltipProvider } = await import("@/components/ui/tooltip"));
   ({ useHarnessStore } = await import("@/stores/chat/harnessStore"));
@@ -112,6 +116,7 @@ beforeEach(() => {
   extras.length = 0;
   modes.length = 0;
   started.length = 0;
+  queued.length = 0;
   refuses = null;
   host = document.createElement("div") as unknown as HTMLDivElement;
   document.body.appendChild(host as never);
@@ -153,6 +158,10 @@ function Page({ items, mode, running, paused }: { items: HarnessItem[]; mode: Tu
       sent.push(text);
       extras.push(extra);
     },
+    sendQueued: async (text) => {
+      queued.push(text);
+      return refuses;
+    },
     focusBox: () => {},
     startChat: async (text, options) => {
       started.push({ text, options });
@@ -163,19 +172,6 @@ function Page({ items, mode, running, paused }: { items: HarnessItem[]; mode: Tu
   return (
     <TooltipProvider>
       <header>{panel.header}</header>
-      {thread && panel.tabs && panel.info.shown && (
-        <ThreadInfoCard
-          thread={thread}
-          items={items}
-          subjects={[]}
-          provider="claude"
-          model={null}
-          effort={null}
-          usage={null}
-          session={panel.tabs}
-          onHeight={() => {}}
-        />
-      )}
       <TutorActionsContext.Provider value={panel.actions}>
         <Timeline items={items} threadId={THREAD} running={running} />
       </TutorActionsContext.Provider>
@@ -192,9 +188,19 @@ async function show(items: HarnessItem[], mode: TutorMode = "learn", running = f
   await act(async () => root.render(<Page items={items} mode={mode} running={running} paused={paused} />));
 }
 
-const buttons = () => [...host.querySelectorAll("button")] as unknown as HTMLButtonElement[];
+// The chip's details are drawn outside the page, in the popover's portal.
+const buttons = () => [...document.querySelectorAll("button")] as unknown as HTMLButtonElement[];
 const button = (name: string) => buttons().find((b) => b.textContent?.trim() === name);
-const card = () => host.querySelector('[aria-label="Session"]');
+/** The session's chip, in the bar above the message box. */
+const chip = () => host.querySelector<HTMLButtonElement>('header button[aria-label$="session details"]');
+/** The chip's details, once it is pressed. */
+const details = () => document.querySelector('[data-slot="popover-content"]');
+const open = async () => {
+  await press(chip()!);
+  return details()!.textContent!;
+};
+/** An ended session's summary, the card in the reply. */
+const summary = () => host.querySelector("[data-tutor-summary]");
 const press = async (b: HTMLButtonElement) => {
   const key = Object.keys(b).find((k) => k.startsWith("__reactProps"))!;
   const props = (b as unknown as Record<string, { onClick: (e: object) => void }>)[key];
@@ -204,69 +210,58 @@ const press = async (b: HTMLButtonElement) => {
 describe("a session on the Chat page", () => {
   const teaching = reply(session("learn", "teach", "goal: Squeeze it.\nstep: n2\n"), MAP);
 
-  test("teach shows the goal, the step, the sources and View map", async () => {
+  test("the chip names the mode and the place, and opens the goal, the step, the sources and View map", async () => {
     await show([teaching]);
-    const text = card()!.textContent!;
+    expect(chip()!.textContent).toBe("Learn · Step 2 of 2");
+    expect(details()).toBeNull();
+    const text = await open();
     expect(text).toContain("Squeeze it.");
     expect(text).toContain("Step 2 of 2");
     expect(text).toContain("Sources · Only these");
     expect(text).toContain("L05");
     expect(button("View map")).toBeDefined();
-    expect(host.querySelector("header")!.textContent).toContain("Step 2 of 2");
   });
 
-  test("an open problem shows nothing that names its target", async () => {
+  test("an open problem shows nothing that names its target, and no Hint: that is the answer row's", async () => {
     await show(
       [reply(session("practice", "practice", "goal: Limits.\nproblem: 2\nhints: 1\ntarget: none\n"))],
       "practice",
     );
-    const text = card()!.textContent!;
+    expect(chip()!.textContent).toBe("Practice · Problem 2");
+    const text = await open();
     expect(text).toContain("Problem 2");
     expect(text).toContain("Hint 1 of 5");
     expect(text).not.toContain("Limits.");
     expect(text).not.toContain("Sources");
-    await press(button("Hint")!);
-    expect(sent).toEqual(["hint"]);
-  });
-
-  test("a waiting types card holds Hint and Show solution", async () => {
-    const proposing = reply(
-      session("practice", "practice", "problem: 2\nhints: 1\ntarget: none\n"),
-      "~~~tutor-types\ntypes: numeric\n---\nSums.\n~~~",
-    );
-    await show([proposing], "practice");
-    const panel = [...card()!.querySelectorAll("button")] as unknown as HTMLButtonElement[];
-    const help = panel.filter((b) => ["Hint", "Show solution"].includes(b.textContent!.trim()));
-    expect(help.map((b) => b.disabled)).toEqual([true, true]);
-    expect(button("End session")!.disabled).toBe(false);
-  });
-
-  test("an ended problem tells its target and offers no hint", async () => {
-    await show([reply(session("practice", "practice", "problem: 2\ntarget: Squeezing\n"))], "practice");
-    expect(card()!.textContent).toContain("Squeezing");
     expect(button("Hint")).toBeUndefined();
+    expect(button("Show solution")).toBeUndefined();
   });
 
-  test("End session sends once", async () => {
+  test("an ended problem tells its target", async () => {
+    await show([reply(session("practice", "practice", "problem: 2\ntarget: Squeezing\n"))], "practice");
+    expect(await open()).toContain("Squeezing");
+  });
+
+  test("End session is at the foot of the details, sends once and closes them", async () => {
     await show([teaching]);
+    expect(button("End session")).toBeUndefined();
+    await open();
     await press(button("End session")!);
-    await press(button("End session")!);
+    expect(details()).toBeNull();
     expect(sent).toEqual(["End the session"]);
     expect(extras).toEqual([{ liftPause: true }]);
   });
 
-  test("a paused session says so, holds Start lesson and keeps Hint", async () => {
+  test("a paused session holds Start lesson, and the chip leaves Paused to the pause bar", async () => {
     await show([reply(session("learn", "plan"), MAP)], "learn", false, "told");
-    expect(card()!.textContent).toContain("Paused");
-    expect(host.querySelector("header")!.textContent).toContain("Plan · Paused");
+    expect(chip()!.textContent).toBe("Learn · Plan");
     expect(button("Start lesson")!.disabled).toBe(true);
-    await show([reply(session("practice", "practice", "problem: 2\ntarget: none\n"))], "practice", false, "new");
-    expect(card()!.textContent).toContain("Paused");
-    expect(button("Hint")!.disabled).toBe(false);
+    expect(await open()).not.toContain("Paused");
   });
 
   test("nothing sends during a run", async () => {
     await show([teaching], "learn", true);
+    await open();
     expect(button("End session")!.disabled).toBe(true);
   });
 
@@ -276,20 +271,32 @@ describe("a session on the Chat page", () => {
     expect(sent).toEqual(["Start lesson"]);
   });
 
-  test.each(["close", "ended"])("at %s the panel offers the map above the summary", async (stage) => {
-    await show([reply(session("learn", stage), MAP)]);
-    const text = card()!.textContent!;
+  test("at close the details offer the map above the summary", async () => {
+    await show([reply(session("learn", "close"), MAP)]);
+    const text = await open();
     expect(text.indexOf("View map")).toBeGreaterThan(-1);
     expect(text.indexOf("View map")).toBeLessThan(text.indexOf("Passed"));
   });
 
-  test("an ended session shows its summary and goes Back to Chat without sending", async () => {
+  test("an ended session has no chip: its summary is the card in the reply, which goes Back to Chat without sending", async () => {
     await show([reply(session("learn", "ended", "", "Bounds"), MAP)]);
+    expect(chip()).toBeNull();
     expect(button("End session")).toBeUndefined();
-    expect(card()!.textContent).toContain("Weak spots");
+    expect(summary()!.textContent).toContain("Weak spots");
     await press(button("Back to Chat")!);
     expect(modes).toEqual([[THREAD, "chat"]]);
     expect(sent).toEqual([]);
+  });
+
+  test("a card's withdrawal goes out to wait behind a running turn", async () => {
+    await show([teaching], "learn", true);
+    let refusal: string | null = "unset";
+    await act(async () => {
+      refusal = await actions.withdraw("q2");
+    });
+    expect(queued).toEqual(["Q2 is faulty. Withdraw it and ask a replacement."]);
+    expect(sent).toEqual([]);
+    expect(refusal).toBeNull();
   });
 
   const lesson = reply(session("learn", "ended", "goal: Squeeze it.\n", "Bounds"), MAP);
@@ -348,38 +355,11 @@ describe("a session on the Chat page", () => {
     expect(button("Practice this")!.disabled).toBe(true);
   });
 
-  test("in Chat the panel is gone and the card says so", async () => {
+  test("in Chat the chip is gone and the card says so", async () => {
     const ended = { ...reply(session("learn", "ended")), run_id: 4 };
     await show([ended], "chat");
-    expect(card()).toBeNull();
+    expect(chip()).toBeNull();
     expect(host.querySelector("header")!.textContent).toBe("");
     expect(host.textContent).toContain("In Chat");
-  });
-
-  test("hiding the session card leaves the saved Thread info choice", async () => {
-    stored.set(SHOWN, "true");
-    let info!: ReturnType<typeof useThreadInfo>;
-    function Info({ session }: { session: number | null }) {
-      info = useThreadInfo({ current: null }, session);
-      return null;
-    }
-    await act(async () => root.render(<Info session={THREAD} />));
-    await act(async () => info.areaRef({ clientWidth: 1400, clientHeight: 900 } as HTMLDivElement));
-    expect([info.floats, info.shown, info.tab]).toEqual([true, true, "session"]);
-    await act(async () => info.toggle());
-    expect(info.shown).toBe(false);
-    // The chip brings it back on the session's tab.
-    await act(async () => info.setTab("info"));
-    await act(async () => info.showSession());
-    expect([info.shown, info.tab]).toEqual([true, "session"]);
-    await act(async () => info.showSession());
-    expect(info.shown).toBe(false);
-    expect(stored.get(SHOWN)).toBe("true");
-    // Out of the session, Thread info is as it was left; another thread's
-    // session opens by itself.
-    await act(async () => root.render(<Info session={null} />));
-    expect(info.shown).toBe(true);
-    await act(async () => root.render(<Info session={THREAD + 1} />));
-    expect(info.shown).toBe(true);
   });
 });

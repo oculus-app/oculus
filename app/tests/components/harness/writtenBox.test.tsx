@@ -126,7 +126,7 @@ function Page({ restore }: { restore?: string }) {
   const items = useHarnessStore((s) => itemsFor(THREAD, s.items));
   return (
     <TooltipProvider>
-      <Timeline items={items} threadId={THREAD} running={false} docked />
+      <Timeline items={items} threadId={THREAD} running={false} />
       <div data-box>
         <Composer
           draftKey={KEY}
@@ -295,9 +295,11 @@ describe("the box under a picked option", () => {
 
   test("Send answers with an empty box, once", async () => {
     await show(choice);
-    expect(mentionBox()!.getAttribute("aria-placeholder")).toBe("Add your thinking (optional)");
+    // The box says what Send would do with its words.
+    expect(mentionBox()!.getAttribute("aria-placeholder")).toBe("Ask about the question, or pick an option above to answer");
     expect(button("Send message")!.hasAttribute("disabled")).toBe(true);
     await pick({ pick: 2 });
+    expect(mentionBox()!.getAttribute("aria-placeholder")).toBe("Add your reasoning if you like, then send");
     expect(button("Send answer")!.hasAttribute("disabled")).toBe(false);
     await click(button("Send answer")!);
     await press(mentionBox()!, "Enter");
@@ -337,13 +339,6 @@ describe("the box under a picked option", () => {
 
   test("with nothing picked, an empty box sends nothing", async () => {
     await show(choice);
-    await press(mentionBox()!, "Enter");
-    expect(sent).toEqual([]);
-  });
-
-  test("a closed panel keeps its pick and sends nothing", async () => {
-    await show(choice);
-    await pick({ pick: 2, open: false });
     await press(mentionBox()!, "Enter");
     expect(sent).toEqual([]);
   });

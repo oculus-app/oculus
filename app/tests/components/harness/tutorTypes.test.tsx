@@ -17,6 +17,10 @@ const globals = {
   window: dom.window,
   document: dom.document,
   HTMLElement: dom.window.HTMLElement,
+  Element: dom.window.Element,
+  HTMLInputElement: dom.window.HTMLInputElement,
+  // linkedom has no NodeFilter, which Radix's focus scope walks with.
+  NodeFilter: { SHOW_ELEMENT: 1, FILTER_ACCEPT: 1, FILTER_SKIP: 3 },
   // Radix's checkbox looks for a form around it.
   HTMLFormElement: dom.window.HTMLFormElement,
   Node: dom.window.Node,
@@ -35,13 +39,14 @@ const previous = Object.getOwnPropertyDescriptors(globalThis);
 
 let createRoot: typeof import("react-dom/client").createRoot;
 let Timeline: typeof import("@/components/harness/timeline/Timeline").Timeline;
-let TutorTypesControl: typeof import("@/components/harness/composer/TutorTypesControl").TutorTypesControl;
+let ChatSettings: typeof import("@/components/harness/composer/settings/ChatSettings").ChatSettings;
 let useTutorTypes: typeof import("@/components/harness/composer/useTutorTypes").useTutorTypes;
 let TooltipProvider: typeof import("@/components/ui/tooltip").TooltipProvider;
 let useHarnessStore: typeof import("@/stores/chat/harnessStore").useHarnessStore;
 let useDraftStore: typeof import("@/stores/chat/draftStore").useDraftStore;
 let dbLoad: { mockRestore(): void } | undefined;
 let saved: { mockRestore(): void } | undefined;
+let logged: { mockRestore(): void } | undefined;
 
 let root: Root;
 let host: HTMLDivElement;
@@ -66,9 +71,13 @@ beforeAll(async () => {
     if (refuseSave) throw refuseSave;
     did.push(types);
   });
+  // linkedom lays nothing out: every box the settings menu measures is empty.
+  const rect = { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  Object.assign(dom.window.Element.prototype, { getBoundingClientRect: () => rect, getClientRects: () => [] });
+  logged = spyOn(console, "error").mockImplementation(() => {});
   ({ createRoot } = await import("react-dom/client"));
   ({ Timeline } = await import("@/components/harness/timeline/Timeline"));
-  ({ TutorTypesControl } = await import("@/components/harness/composer/TutorTypesControl"));
+  ({ ChatSettings } = await import("@/components/harness/composer/settings/ChatSettings"));
   ({ useTutorTypes } = await import("@/components/harness/composer/useTutorTypes"));
   ({ TooltipProvider } = await import("@/components/ui/tooltip"));
   ({ useHarnessStore } = await import("@/stores/chat/harnessStore"));
@@ -117,6 +126,7 @@ afterEach(async () => {
 afterAll(() => {
   dbLoad?.mockRestore();
   saved?.mockRestore();
+  logged?.mockRestore();
   for (const key of Object.keys(globals)) {
     const descriptor = previous[key as keyof typeof globalThis];
     if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -226,32 +236,74 @@ describe("the types card", () => {
   });
 });
 
-describe("the question types control", () => {
-  async function control(mode: TutorMode, saved: string | null = null) {
+describe("question types in the chat settings", () => {
+  async function control(mode: TutorMode, saved: string | null = null, chip = false) {
     useHarnessStore.setState({ threads: [thread(mode, saved)] });
     await act(async () =>
       root.render(
         <TooltipProvider>
-          <TutorTypesControl threadId={THREAD} draftKey={`thread:${THREAD}`} />
+          <ChatSettings
+            threadId={THREAD}
+            draftKey={`thread:${THREAD}`}
+            provider="claude"
+            subjectId={null}
+            subjects={[]}
+            unscoped={false}
+            tutor
+            sources
+            chip={chip}
+          />
         </TooltipProvider>,
       ),
     );
   }
+  const trigger = () => host.querySelector<HTMLElement>("[data-chat-settings]")!;
+  const row = (page: string) => document.querySelector<HTMLElement>(`[data-settings-row="${page}"]`);
+  const rows = () => [...document.querySelectorAll("[data-settings-row]")].map((r) => r.getAttribute("data-settings-row"));
 
-  test("is not offered in Chat", async () => {
+  test("in Chat the button is plain and the menu has no question types", async () => {
     await control("chat", "code");
-    expect(host.querySelector("button")).toBeNull();
+    expect(trigger().getAttribute("aria-label")).toBe("Chat settings");
+    expect(trigger().textContent).toBe("");
+    await click(trigger());
+    expect(rows()).toEqual(["mode", "sources", "permission"]);
+    expect(row("mode")!.textContent).toContain("Chat");
+  });
+
+  test("while tutoring the button names the mode, unless the session chip already does", async () => {
+    await control("learn");
+    expect(trigger().getAttribute("aria-label")).toBe("Chat settings, Learn");
+    expect(trigger().textContent).toBe("Learn");
+    expect(trigger().className).toContain("text-brand");
+    await control("practice", null, true);
+    expect(trigger().getAttribute("aria-label")).toBe("Chat settings, Practice");
+    expect(trigger().textContent).toBe("");
+    expect(trigger().className).toContain("text-brand");
   });
 
   test.each([
-    [null, "Suggested", "Suggested types"],
-    ["numeric", "Numeric", "Numeric"],
-    ["choice,short,code", "3 types", "3 types"],
-  ])("names the chat's saved types (%s)", async (saved, label, face) => {
+    [null, "Suggested"],
+    ["numeric", "Numeric"],
+    ["choice,short,code", "3 types"],
+  ])("the row names the chat's saved types (%s)", async (saved, label) => {
     await control("practice", saved);
-    const btn = host.querySelector("button");
-    expect(btn?.getAttribute("aria-label")).toBe(`Question types: ${label}`);
-    expect(btn?.textContent).toBe(face);
+    await click(trigger());
+    expect(rows()).toEqual(["mode", "sources", "types", "permission"]);
+    expect(row("types")!.textContent).toBe(`Question types${label}`);
+  });
+
+  test("its page ticks a type and stays open, and Back returns to the list", async () => {
+    await control("learn");
+    await click(trigger());
+    await click(row("types")!);
+    const choice = (name: string) =>
+      [...document.querySelectorAll<HTMLElement>("button[aria-pressed]")].find((b) => b.textContent?.startsWith(name))!;
+    expect(choice("Suggested").getAttribute("aria-pressed")).toBe("true");
+    await click(choice("Numeric"));
+    expect(did).toEqual([["numeric"]]);
+    expect(choice("Numeric")).toBeDefined();
+    await click(document.querySelector("[data-page-back]")!);
+    expect(rows()).toContain("types");
   });
 
   let hook: ReturnType<typeof useTutorTypes>;

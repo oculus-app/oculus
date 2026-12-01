@@ -36,6 +36,7 @@ const previous = Object.getOwnPropertyDescriptors(globalThis);
 let createRoot: typeof import("react-dom/client").createRoot;
 let Timeline: typeof import("@/components/harness/timeline/Timeline").Timeline;
 let AnswerPanel: typeof import("@/components/harness/tutor/AnswerPanel").AnswerPanel;
+let TutorDockContext: typeof import("@/components/harness/tutor/context").TutorDockContext;
 let useTutorAnswer: typeof import("@/components/harness/composer/useTutorAnswer").useTutorAnswer;
 let TooltipProvider: typeof import("@/components/ui/tooltip").TooltipProvider;
 let useHarnessStore: typeof import("@/stores/chat/harnessStore").useHarnessStore;
@@ -71,6 +72,7 @@ beforeAll(async () => {
   ({ createRoot } = await import("react-dom/client"));
   ({ Timeline } = await import("@/components/harness/timeline/Timeline"));
   ({ AnswerPanel } = await import("@/components/harness/tutor/AnswerPanel"));
+  ({ TutorDockContext } = await import("@/components/harness/tutor/context"));
   ({ useTutorAnswer } = await import("@/components/harness/composer/useTutorAnswer"));
   ({ TooltipProvider } = await import("@/components/ui/tooltip"));
   ({ useHarnessStore, itemsFor } = await import("@/stores/chat/harnessStore"));
@@ -78,6 +80,8 @@ beforeAll(async () => {
 });
 
 let sent: string[];
+/** How often the card asked for the caret in the message box. */
+let focused = 0;
 let refuse: string | null;
 let flow: TutorAnswerFlow | null;
 
@@ -121,7 +125,11 @@ afterAll(() => {
   }
 });
 
-/** The Chat page's two halves: the timeline, and the panel over the box. */
+const DOCK = { draftKey: KEY, focusBox: () => void focused++ };
+const QUESTIONS = { edit() {}, retry() {}, rewind() {}, followUp: async () => {} };
+
+/** The Chat page's two halves: the timeline, whose open card takes the pick,
+ *  and the answer bar over the box. */
 function Page() {
   const items = useHarnessStore((s) => itemsFor(THREAD, s.items));
   const running = useHarnessStore((s) => s.live[THREAD]?.running ?? false);
@@ -136,10 +144,13 @@ function Page() {
       sent.push(message);
       return Promise.resolve(refuse);
     },
+    onTakeBack: () => {},
   });
   return (
     <TooltipProvider>
-      <Timeline items={items} threadId={THREAD} running={running} docked />
+      <TutorDockContext.Provider value={DOCK}>
+        <Timeline items={items} threadId={THREAD} running={running} questions={QUESTIONS} />
+      </TutorDockContext.Provider>
       <div data-dock>{flow && <AnswerPanel flow={flow} />}</div>
     </TooltipProvider>
   );
@@ -175,44 +186,69 @@ async function show(kind: string, { mode = "learn" as TutorMode } = {}) {
 }
 
 const dock = () => host.querySelector("[data-dock]")!;
-const button = (label: string) => Array.from(dock().querySelectorAll("button")).find((b) => b.textContent === label);
-const options = () => Array.from(dock().querySelectorAll("li button"));
+const button = (label: string) =>
+  Array.from(dock().querySelectorAll("button")).find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
+/** The open question's options, on its card in the reply. */
+const options = () => Array.from(host.querySelectorAll("[data-tutor-card] li button"));
+const row = () => dock().querySelector("[data-answer-row]")!;
 const replyCards = () => host.querySelectorAll('[data-revision-row] [role="group"]');
 const click = (el: Element) =>
   act(async () => {
     el.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
   });
 
-describe("the docked answer panel", () => {
-  test("takes the open question out of the reply", async () => {
+describe("the answer bar and the open card", () => {
+  test("the open question stays on its card, and the bar holds its own answers", async () => {
     await show("probe");
     expect(options()).toHaveLength(3);
-    expect(replyCards()).toHaveLength(0);
+    expect(replyCards()).toHaveLength(1);
     expect(host.textContent).toContain("A lesson.");
+    // The bar never repeats the question.
+    expect(dock().textContent).not.toContain("What is the limit?");
+    expect(dock().textContent).toContain("Pick an option above");
     expect(button("I don't know")).toBeDefined();
     expect(button("Hint")).toBeUndefined();
   });
 
-  test("a check arrives closed, and answers nothing until opened", async () => {
+  test("a check is answerable at once: there is nothing to open", async () => {
     await show("check");
-    expect(options()).toHaveLength(0);
-    expect(flow?.answering).toBe(false);
-    await click(button("Open")!);
+    expect(button("Open")).toBeUndefined();
     expect(options()).toHaveLength(3);
+    expect(flow?.answering).toBe(false);
+    await click(options()[0]);
+    expect(flow?.answering).toBe(true);
   });
 
-  test("a pick sends with its thinking and How sure, and leaves the box at once", async () => {
+  test("a pick on the card shows in the bar, puts the caret in the box, and sends with its thinking and How sure", async () => {
     await show("probe");
+    const before = focused;
     await click(options()[1]);
     expect(options()[1].getAttribute("aria-pressed")).toBe("true");
+    expect(focused).toBe(before + 1);
+    expect(dock().textContent).toContain("Answer B");
+    expect(dock().textContent).not.toContain("Pick an option above");
     expect(flow?.needs).toBeNull();
     await act(async () => flow!.setSure(70));
     await act(async () => flow!.answer("The bounds differ."));
     expect(sent).toEqual(['Answer to q1: option 2, "It is zero"\nHow sure: 70\nThe bounds differ.']);
     // Gone before its row arrives, so a second press cannot answer twice.
     expect(flow).toBeNull();
-    expect(options()).toHaveLength(0);
-    expect(replyCards()).toHaveLength(0);
+    expect(options().some((o) => o.getAttribute("aria-pressed") === "true")).toBe(false);
+  });
+
+  test("the bar is one row that keeps the percent and the answers, with the hint in two lengths", async () => {
+    await show("probe");
+    expect(row().getAttribute("class")).not.toContain("flex-wrap");
+    const hint = row().querySelector("[data-answer-hint]")!;
+    expect([...hint.querySelectorAll("span")].map((part) => part.textContent)).toEqual(["Pick an option above", "Pick", "to"]);
+    expect(row().textContent).toContain("50%");
+    expect(button("I don't know")!.getAttribute("class")).toContain("whitespace-nowrap");
+    // Two answers of its own leave less room: the row says so for its narrow form.
+    expect(row().hasAttribute("data-crowded")).toBe(false);
+    await show("practice");
+    expect(row().hasAttribute("data-crowded")).toBe(true);
+    expect(button("Hint")).toBeDefined();
+    expect(dock().querySelector('button[aria-label="Show solution"]')!.textContent).toBe("Show solutionSolution");
   });
 
   test("How sure rests on 50, drawn in its colour, and sends it untouched", async () => {
@@ -232,8 +268,8 @@ describe("the docked answer panel", () => {
     await show("probe");
     const seen: string[] = [];
     const look = () => {
-      const text = dock().textContent ?? "";
-      const now = text.includes("What comes next?") ? "next" : text.includes("What is the limit?") ? "old" : "none";
+      const stem = flow?.question.stem ?? "";
+      const now = stem.includes("What comes next?") ? "next" : stem.includes("What is the limit?") ? "old" : "none";
       if (seen[seen.length - 1] !== now) seen.push(now);
     };
     look();
@@ -264,17 +300,21 @@ describe("the docked answer panel", () => {
         runs: { [THREAD]: { 1: run(1, 2), 2: { ...run(2, 0), status: "running" } } },
       });
     });
-    expect(options()).toHaveLength(0);
+    // Sent and waiting to be marked: no bar, and nothing on the card says picked.
+    expect(flow).toBeNull();
+    expect(options().some((o) => o.getAttribute("aria-pressed") === "true")).toBe(false);
     await act(async () => {
       useHarnessStore.setState({ runs: { [THREAD]: { 1: run(1, 2), 2: { ...run(2, 0), status: "failed" } } } });
     });
-    expect(options()).toHaveLength(3);
+    // Never marked: the pick is back on the card, and the bar says why.
+    expect(options().map((o) => o.getAttribute("aria-pressed"))).toEqual(["true", "false", "false"]);
+    expect(flow?.pick).toBe(1);
+    expect(dock().querySelector('[role="status"]')?.textContent).toContain("The reply stopped before your answer was marked");
   });
 
   for (const kind of ["probe", "prediction", "check", "practice"]) {
     test(`a ${kind} pick needs no thinking`, async () => {
       await show(kind);
-      if (kind === "check") await click(button("Open")!);
       await click(options()[0]);
       expect(flow?.needs).toBeNull();
       expect(dock().querySelector('[role="status"]')).toBeNull();
