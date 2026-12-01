@@ -607,6 +607,29 @@ fn a_one_off_turns_workspace_leaves_out_the_library() {
     );
 }
 
+#[test]
+fn a_one_off_turn_sets_its_model_and_level_and_still_adds_no_folder() {
+    let spawn = base(None, Some("gemini-3.8-flash"), Some("high"));
+    let (session, heard, _) = scripted_as(&spawn, true, true, |m| match m {
+        "session/new" => json!({ "sessionId": "n", "modes": offers_auto() }),
+        _ => json!({}),
+    });
+    session
+        .open(&spawn, "brief", PermissionMode::Quiet)
+        .unwrap();
+    let frames = heard.lock().unwrap().clone();
+    let set = frames
+        .iter()
+        .find(|f| f["method"] == "session/set_model")
+        .expect("the model is set");
+    assert_eq!(set["params"]["modelId"], "gemini-3.8-flash-high");
+    assert!(
+        !frames.iter().any(|f| f["params"]["modeId"] == "auto"),
+        "a one-off turn never runs in auto"
+    );
+    assert_eq!(super::session::launch_args(&spawn, true, true), ["acp"]);
+}
+
 /// A plain `oculus …` line the policy allows unseen in a chat, and a read
 /// it asks the student about.
 fn allowed_and_asked() -> [Value; 2] {

@@ -329,6 +329,32 @@ fn a_one_off_thread_is_read_only_offline_and_has_no_shell_plugins_or_web() {
 }
 
 #[test]
+fn a_one_off_thread_names_its_model_and_level_and_still_has_no_tools() {
+    let opts = CodexThreadOpts {
+        cwd: "/tmp/oculus-one-off-1-0".into(),
+        writes_library: false,
+        model: Some("gpt-6.2-sol".into()),
+        reasoning_effort: Some("high".into()),
+        instructions: "brief".into(),
+        ephemeral: true,
+        mode: PermissionMode::Quiet,
+        library: "/lib".into(),
+    };
+    let thread = CodexServer::thread_params(&opts);
+    assert_eq!(thread["model"], "gpt-6.2-sol");
+    assert_eq!(thread["config"]["model_reasoning_effort"], "high");
+    assert_eq!(thread["sandbox"], "read-only");
+    assert_eq!(thread["config"]["features.shell_tool"], false);
+    assert_eq!(thread["config"]["web_search"], "disabled");
+    let turn = CodexServer::turn_params("t", "hi", &opts);
+    assert_eq!(turn["model"], "gpt-6.2-sol");
+    assert_eq!(
+        turn["sandboxPolicy"],
+        json!({ "type": "readOnly", "networkAccess": false })
+    );
+}
+
+#[test]
 fn a_one_off_thread_turns_off_every_mcp_server_it_can_name() {
     let mut overrides = json!({});
     let read = json!({ "mcp_servers": {

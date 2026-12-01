@@ -13,7 +13,7 @@ use crate::harness::requests::{Action, PermissionMode, Reply};
 use crate::harness::{HarnessEvent, Sink};
 
 use super::approvals::{DECLINED, DECLINED_UNSEEN};
-use super::session::{permission_args, ClaudeSession};
+use super::session::{launch_args, permission_args, ClaudeSession};
 use super::translate::Translator;
 
 /// A session whose writes land in `written` (or fail, with `broken`), and
@@ -760,4 +760,37 @@ fn a_turn_the_cli_started_itself_takes_no_steer() {
         rig.session.steer("go on", "u-1"),
         crate::harness::Steered::Missed
     );
+}
+
+#[test]
+fn a_one_off_turn_names_its_model_and_level_and_still_has_no_tools() {
+    let base = crate::harness::child::ThreadSpawn {
+        bin: "claude".into(),
+        cwd: "/tmp/oculus-one-off-1-0".into(),
+        library: "/lib".into(),
+        resume: None,
+        model: Some("claude-opus-5-5".into()),
+        effort: Some("high".into()),
+        env: Vec::new(),
+        raw_log: None,
+    };
+    let args = launch_args(&base, "brief", true, PermissionMode::Quiet);
+    let after = |flag: &str| {
+        let at = args.iter().position(|a| a == flag);
+        at.and_then(|i| args.get(i + 1)).map(String::as_str)
+    };
+    assert_eq!(after("--model"), Some("claude-opus-5-5"));
+    assert_eq!(after("--effort"), Some("high"));
+    assert_eq!(after("--tools"), Some(""), "no tools, whatever the model");
+    for flag in [
+        "--disable-slash-commands",
+        "--strict-mcp-config",
+        "--no-session-persistence",
+    ] {
+        assert!(args.iter().any(|a| a == flag), "{flag}");
+    }
+    // A chat's launch names the same model and keeps its tools.
+    let chat = launch_args(&base, "brief", false, PermissionMode::Ask);
+    assert!(chat.iter().any(|a| a == "claude-opus-5-5"));
+    assert!(!chat.iter().any(|a| a == "--tools"));
 }
