@@ -13,6 +13,7 @@ import { useComposerStash } from "@/components/harness/composer/useComposerStash
 import { useKeepFocus } from "@/components/harness/composer/useKeepFocus";
 import { StashMenu } from "@/components/harness/composer/StashMenu";
 import { usePromptHistory } from "@/hooks/agents/usePromptHistory";
+import { noteUsedLanguages } from "@/components/code/languages/languageUse";
 import { notePickedSkills } from "@/lib/harness/skills";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ModelPicker, type PickerProvider } from "@/components/harness/composer/ModelPicker";
@@ -259,6 +260,7 @@ export function LectureChatComposer({
     if (message == null) return;
 
     notePickedSkills(message, ref.current?.pickedSkills() ?? []);
+    noteUsedLanguages(message);
     // The student is typing in the box (or pressed its Send): they stay there,
     // even when the send starts a thread and the box is replaced for it.
     const stay = clicked || !!wrapRef.current?.contains(document.activeElement);

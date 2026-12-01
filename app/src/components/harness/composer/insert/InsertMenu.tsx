@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { DropdownMenu } from "radix-ui";
 import { Paperclip, Plus, Sigma } from "@phosphor-icons/react";
 
@@ -48,13 +48,16 @@ export function InsertMenu({
   const returnFocus = useBoxFocus(trigger);
   /** The menu closed by a press elsewhere, which keeps whatever focus it gave. */
   const pressedOutside = useRef(false);
+  const [open, setOpen] = useState(false);
 
   return (
     <>
       <DropdownMenu.Root
         modal={false}
-        onOpenChange={(open) => {
-          if (open) pressedOutside.current = false;
+        open={open}
+        onOpenChange={(next) => {
+          if (next) pressedOutside.current = false;
+          setOpen(next);
         }}
       >
         <Tooltip>
@@ -103,9 +106,11 @@ export function InsertMenu({
               language={language}
               why={why}
               disabled={!canType}
+              // As an item's pick does: the block takes focus, then the menu shuts.
               onPick={(tag) => {
                 onLanguage?.(tag);
                 editor()?.insertBlock("code", tag);
+                setOpen(false);
               }}
             />
             <Item icon={<Sigma size={14} />} disabled={!canType} onSelect={() => editor()?.insertBlock("maths")}>

@@ -1,22 +1,25 @@
 import { CaretDown } from "@phosphor-icons/react";
 import { LanguageIcon } from "@/components/code/languages/LanguageIcon";
 import { LanguagePicker } from "@/components/code/languages/LanguagePicker";
-import type { ResolvedLanguage } from "@/components/code/languages/languages";
+import type { PickerLanguage, ResolvedLanguage } from "@/components/code/languages/languages";
 
 /** A composer code block's header, in place of its opening fence: the
  *  language's mark and name ("· guessed" for an untagged block the guess
  *  names), a button opening the language picker. */
 export function CodeHeader({
   lang,
+  first,
   onPick,
   onClosed,
 }: {
   lang: ResolvedLanguage;
+  /** The language a new block opens with, listed first in the picker. */
+  first: () => PickerLanguage;
   onPick: (tag: string) => void;
   onClosed: () => void;
 }) {
   return (
-    <LanguagePicker current={lang} onPick={onPick} onClosed={onClosed}>
+    <LanguagePicker current={lang} first={first} onPick={onPick} onClosed={onClosed}>
       <button
         type="button"
         aria-label={`Code language: ${lang.label}`}

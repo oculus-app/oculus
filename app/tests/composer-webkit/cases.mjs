@@ -110,7 +110,32 @@ const ROOT_MENU = '[role="menu"]:not([aria-label="Code block language"])[data-st
 /** The + menu's items, in order; empty while it is shut. */
 const menuItems = (page) => page.locator(`${ROOT_MENU} > [role="menuitem"]`).allTextContents();
 /** The language submenu's rows, each its name and any hint run together. */
-const languageRows = (page) => page.locator(`${LANG_MENU} [role="menuitem"]`).allTextContents();
+const languageRows = (page) => page.locator(`${LANG_MENU} [role="option"]`).allTextContents();
+/** The header picker's rows, in order. */
+const pickerRows = (page) => page.locator(`${PICKER_LIST} [role="option"]`).allTextContents();
+/** Whether the language search field has focus, and what it holds. */
+const searchFocused = (page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Search languages");
+const searchText = (page) => page.evaluate(() => document.activeElement?.value ?? null);
+/** The open language list's height and its rows', in layout px. */
+const listSize = (page) =>
+  page.evaluate((sel) => {
+    const list = document.querySelector(sel);
+    // Offsets, not rects: a popup's opening spring scales its rects.
+    const row = list.querySelector('[role="option"]').offsetHeight;
+    return { height: list.clientHeight, row, rows: list.querySelectorAll('[role="option"]').length, scrolls: list.scrollHeight > list.clientHeight };
+  }, PICKER_LIST);
+/** Sends `text` from the box with ⌘↩, which sends from inside a block too. */
+async function sendText(page, text) {
+  const before = (await sent(page)).length;
+  await handle(page, "replace", text);
+  await page.keyboard.press(`${mod}+Enter`);
+  await until(page, (p) => sent(p).then((s) => s.length), before + 1, `sent ${JSON.stringify(text)}`);
+}
+/** The stored language uses, by tag: count only. */
+const storedUses = (page) =>
+  page.evaluate(() =>
+    Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem("oculus.codeLanguageUses") ?? "{}")).map(([k, v]) => [k, v.count]).sort()),
+  );
 /** The highlighted row of whichever menu has one. */
 const highlightedItem = (page) => page.evaluate(() => document.querySelector('[role="menuitem"][data-highlighted]')?.textContent ?? null);
 /** How many elements in the open menus scroll. */
@@ -128,7 +153,7 @@ async function pickLanguage(page, row) {
   await page.getByRole("menuitem", { name: "Code block" }).click();
   await until(page, (p) => languageRows(p).then((r) => r.includes(row)), true, `the row ${row}`);
   const at = (await languageRows(page)).indexOf(row);
-  await page.locator(`${LANG_MENU} [role="menuitem"]`).nth(at).click();
+  await page.locator(`${LANG_MENU} [role="option"]`).nth(at).click();
 }
 
 /** Waits until `read` gives `expected`, then checks it once more for the message. */
@@ -1664,7 +1689,7 @@ export const cases = [
     },
   },
   {
-    name: "insert: the + is in the tab order; Enter opens, arrows walk into the language submenu, Enter picks",
+    name: "insert: the + is in the tab order; Enter opens, ArrowRight opens the language submenu on its field, arrows move, Enter picks",
     setup: { draft: "x" },
     async run(page) {
       // WebKit on macOS tabs to buttons with Option held (or with Keyboard
@@ -1680,8 +1705,10 @@ export const cases = [
       await until(page, highlightedItem, "Code block", "the first item highlighted");
       await page.keyboard.press("ArrowRight");
       await until(page, (p) => languageRows(p).then((r) => r.slice(0, 2)), ["Plain textDefault", "Python"], "the submenu, plain text first");
-      await until(page, highlightedItem, "Plain textDefault", "its first row highlighted");
+      await until(page, searchFocused, true, "its search field has focus");
+      eq(await pickerRow(page), "Plain textDefault", "its first row highlighted");
       await page.keyboard.press("ArrowDown");
+      eq(await pickerRow(page), "Python", "ArrowDown moved the highlight");
       await page.keyboard.press("Enter");
       await until(page, draft, "x\n```python\n\n```", "a Python block on lines of its own");
       await until(page, focused, true, "focus in the box");
@@ -1705,6 +1732,162 @@ export const cases = [
       eq((await languageRows(page)).filter((r) => r.startsWith("Rust")).length, 1, "listed once");
       ok((await languageRows(page)).length > 20, "every language, in one list");
       eq(await scrollers(page), 1, "one scroll area");
+    },
+  },
+  {
+    name: "insert: the submenu opened by pointer has its field focused; typing filters, a resting pointer keeps the focus, Enter inserts",
+    setup: { draft: "x" },
+    async run(page) {
+      await page.locator(INSERT).click();
+      const trigger = page.getByRole("menuitem", { name: "Code block" });
+      const box = await trigger.boundingBox();
+      await page.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 3 });
+      await until(page, searchFocused, true, "hovering Code block opens the submenu on its field");
+      // Small moves over the trigger while the submenu is open.
+      for (let i = 1; i <= 3; i++) await page.mouse.move(box.x + 20 + i * 3, box.y + box.height / 2);
+      await settle(page);
+      ok(await searchFocused(page), "the resting pointer left the field its focus");
+      await page.keyboard.type("c++");
+      eq(await searchText(page), "c++", "every key went into the field, none to the menu's typeahead");
+      await until(page, languageRows, ["C++"], "filtered");
+      await page.keyboard.press("Enter");
+      await until(page, draft, "x\n```cpp\n\n```", "a C++ block");
+      await until(page, menuItems, [], "the menu closed");
+      await until(page, focused, true, "focus in the box");
+      await page.keyboard.type("int");
+      await until(page, draft, "x\n```cpp\nint\n```", "the caret inside");
+    },
+  },
+  {
+    name: "insert: in the submenu's field ArrowLeft moves the caret, and in an empty field goes back to Code block; Enter reopens; Escape closes the menu",
+    setup: { draft: "hello" },
+    async run(page) {
+      await page.locator(INSERT).click();
+      await until(page, highlightedItem, null, "nothing highlighted yet");
+      await page.keyboard.press("ArrowDown");
+      await until(page, highlightedItem, "Code block", "Code block highlighted");
+      await page.keyboard.press("Enter");
+      await until(page, searchFocused, true, "Enter opened the submenu on its field");
+      await page.keyboard.type("ja");
+      await until(page, languageRows, ["Java", "JavaScript"], "filtered");
+      await page.keyboard.press("ArrowLeft");
+      await settle(page);
+      ok(await searchFocused(page), "ArrowLeft with words in the field stays in it");
+      eq((await languageRows(page)).length, 2, "the submenu still open");
+      await page.keyboard.press("ArrowDown");
+      eq(await pickerRow(page), "JavaScript", "ArrowDown moved down");
+      await page.keyboard.press("ArrowUp");
+      eq(await pickerRow(page), "Java", "ArrowUp moved back");
+      await page.keyboard.press(`${mod}+a`);
+      await page.keyboard.press("Backspace");
+      await until(page, searchText, "", "emptied");
+      await page.keyboard.press("ArrowLeft");
+      await until(page, languageRows, [], "ArrowLeft in the empty field closed the submenu");
+      await until(page, highlightedItem, "Code block", "back on Code block");
+      eq(await menuItems(page), ["Code block", "Maths block", "Attach file or picture"], "the + menu still open");
+      await page.keyboard.press("ArrowRight");
+      await until(page, searchFocused, true, "ArrowRight reopened it on its field");
+      await page.keyboard.type("go");
+      await page.keyboard.press("Escape");
+      await until(page, menuItems, [], "Escape closed the whole menu");
+      await until(page, focused, true, "focus back in the box");
+      await page.keyboard.type("!");
+      await until(page, draft, "hello!", "the caret where the box kept it, nothing inserted");
+    },
+  },
+  {
+    name: "insert: the language list shows about six rows in one scroller, the same height as the header's picker",
+    setup: { draft: "```py\nx\n```" },
+    async run(page, log) {
+      await page.locator(INSERT).click();
+      await page.getByRole("menuitem", { name: "Code block" }).click();
+      await until(page, searchFocused, true, "opened");
+      const sub = await listSize(page);
+      log(`submenu list: ${sub.height}px, rows ${sub.row}px, ${(sub.height / sub.row).toFixed(2)} rows showing of ${sub.rows}`);
+      ok(sub.scrolls, "it scrolls");
+      ok(sub.height / sub.row >= 5.5 && sub.height / sub.row <= 7, `about six rows (${(sub.height / sub.row).toFixed(2)})`);
+      eq(await scrollers(page), 1, "one scroll area in the menus");
+      await page.keyboard.press("Escape");
+      await until(page, (p) => p.locator(PICKER_LIST).count(), 0, "closed and gone");
+      await page.locator(`${BOX} [data-code-language]`).click();
+      await until(page, searchFocused, true, "the header's picker open");
+      const header = await listSize(page);
+      log(`header picker list: ${header.height}px`);
+      eq(header.height, sub.height, "the same height");
+      const scrolling = await page.evaluate(
+        () =>
+          [...document.querySelectorAll("[data-language-picker], [data-language-picker] *")].filter((el) => {
+            const y = getComputedStyle(el).overflowY;
+            return (y === "auto" || y === "scroll") && el.scrollHeight > el.clientHeight + 1;
+          }).length,
+      );
+      eq(scrolling, 1, "one scroll area in the picker");
+    },
+  },
+  {
+    name: "insert: the submenu's pointer highlights a row and never scrolls the list; a wheel under a still pointer keeps the highlight",
+    async run(page) {
+      await page.locator(INSERT).click();
+      await page.getByRole("menuitem", { name: "Code block" }).click();
+      await until(page, searchFocused, true, "opened");
+      const edge = await page.evaluate((sel) => {
+        const list = document.querySelector(sel);
+        list.scrollTop = list.querySelector('[role="option"]').offsetHeight / 2;
+        const r = list.getBoundingClientRect();
+        const cut = [...list.querySelectorAll('[role="option"]')].find((o) => {
+          const b = o.getBoundingClientRect();
+          return b.top < r.bottom - 2 && b.bottom > r.bottom + 2;
+        });
+        return { x: r.left + 40, y: (cut.getBoundingClientRect().top + r.bottom) / 2, mid: r.top + r.height / 2, cut: cut.textContent, top: list.scrollTop };
+      }, PICKER_LIST);
+      await page.mouse.move(edge.x, edge.mid);
+      await page.mouse.move(edge.x, edge.y, { steps: 4 });
+      await settle(page, 150);
+      eq(await pickerRow(page), edge.cut, "the row the pointer moved onto is highlighted");
+      eq(await pickerTop(page), edge.top, "and the list did not scroll to it");
+      await page.mouse.move(edge.x, edge.mid, { steps: 4 });
+      await settle(page);
+      const held = await pickerRow(page);
+      for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, 25);
+      await settle(page, 300);
+      eq(await pickerTop(page), edge.top + 100, "the wheel alone scrolled the list");
+      eq(await pickerRow(page), held, "rows sliding under the still pointer left the highlight");
+      ok(await searchFocused(page), "the field kept its focus");
+    },
+  },
+  {
+    name: "insert: the languages sent most lead both lists, after the default; a py fence is Python, an untagged one nothing; a reload keeps the order",
+    async run(page) {
+      await sendText(page, "first\n```java\nclass A {}\n```");
+      await sendText(page, "```py\nx = 1\n```");
+      await sendText(page, "again\n```java\nclass B {}\n```\nand\n```java\nclass C {}\n```");
+      await sendText(page, "plain\n```\nno tag\n```");
+      eq(await storedUses(page), { java: 2, python: 1 }, "two Java messages, one Python; the untagged fence counted nothing");
+      const expected = ["Plain text", "Java", "Python", "R", "MATLAB", "C", "C++"];
+      for (const pass of ["before", "after"]) {
+        if (pass === "after") {
+          await page.reload();
+          await page.waitForFunction(() => window.__ready === true && window.__handle != null);
+          await page.waitForTimeout(100);
+        }
+        await page.locator(INSERT).click();
+        await page.getByRole("menuitem", { name: "Code block" }).click();
+        await until(page, (p) => languageRows(p).then((r) => r.slice(0, 7)), ["Plain textDefault", ...expected.slice(1)], `the submenu's order ${pass} a reload`);
+        await page.keyboard.press("Escape");
+        await until(page, (p) => p.locator(PICKER_LIST).count(), 0, "closed and gone");
+        await handle(page, "replace", "```rust\nfn main() {}\n```");
+        await page.locator(`${BOX} [data-code-language]`).click();
+        await until(page, (p) => pickerRows(p).then((r) => r.slice(0, 7)), expected, `the header picker's order ${pass} a reload`);
+        eq(await pickerRow(page), "Rust", "it opens on the block's language");
+        ok((await page.locator(`${PICKER_LIST} [role="option"]:has([aria-label="Current"])`).textContent()).includes("Rust"), "checked");
+        await page.keyboard.press("Escape");
+        await until(page, (p) => p.locator(PICKER_LIST).count(), 0, "the picker gone");
+      }
+      await page.locator(`${BOX} [data-code-language]`).click();
+      await page.keyboard.type("j");
+      await until(page, (p) => pickerRows(p).then((r) => r[0]), "Java", "with a query the used match leads");
+      await page.keyboard.press("Enter");
+      await until(page, draft, "```java\nfn main() {}\n```", "the pick rewrote the fence");
     },
   },
   {

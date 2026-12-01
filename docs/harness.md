@@ -3908,11 +3908,33 @@ Code mode to pick first (`app/src/components/harness/composer/editor/`).
 - **A block's header** stands in for its opening fence: the language's mark
   and name, "· guessed" for untagged code the guess names
   (`components/code/languages/`, over `syntax/codeLanguages.ts`), and a
-  button opening the language picker, a search field over the languages,
-  the current one checked. A pick rewrites the fence's tag and puts the caret
-  back in the code. The caret steps over the header; the closing fence shows
-  only while the caret is on its line, and typing on either fence line goes
-  onto a line beside the block, so a block stays whole.
+  button opening the language picker, the language list below with the
+  current one checked and highlighted. A pick rewrites the fence's tag and
+  puts the caret back in the code. The caret steps over the header; the
+  closing fence shows only while the caret is on its line, and typing on
+  either fence line goes onto a line beside the block, so a block stays
+  whole.
+- **The language list** is one component, `LanguageList`
+  (`components/code/languages/`), in the header's picker and in the + menu's
+  Code block submenu: a search field, which has focus, over one scroller
+  about six rows tall. With no query the default comes first (the language
+  three backticks open with, which the box passes its headers through the
+  `newBlockLanguage` facet; only the + menu says why), then the languages
+  the student writes in, most used first, the more recent breaking a tie,
+  then the rest in the catalogue's order, none twice; with a query, the
+  matches, the used ones first (`pickerRows`, `order.ts`). Arrows move the
+  highlight and Return picks. The pointer highlights the row it moves onto
+  and never scrolls the list, and rows sliding under a still pointer keep the
+  highlight.
+- **A use is a sent message holding a fence in that language.** Both send
+  paths (`Composer`, `LectureChatComposer`) call `noteUsedLanguages` beside
+  `notePickedSkills`, which counts each picker language the message's
+  closed fences name once (`fencedBlocks`): `py` is Python, a picker search
+  word such as `octave` finds its language, and an untagged or plain fence or
+  a language the picker does not list counts nothing. A pick alone is no
+  use. Each language's count and last use are app-wide, kept in localStorage
+  (`oculus.codeLanguageUses`, `languageUse.ts`), one entry per picker
+  language at most.
 - **Its code** is coloured by its grammar (`syntax.ts`: CommonMark with
   `CodeLanguages`' mixed parse, `lineSafeFragments` against Lezer's fragment
   reuse, `codeStyle`), plain until the grammar's import lands, in the code
@@ -3981,10 +4003,13 @@ the lecture dock) has a **+** just left of it (`InsertMenu`,
 the picker: gone while dictating, absent from the compact composer. Skills
 stay `/` chips and are not in it. Its menu:
 
-- **Code block**, with a submenu of every picker language, each its mark and
-  name. The default comes first with a muted word saying why: the open
-  question's language ("This question"), else the one last picked in the chat
-  ("Last used"), else Plain text ("Default"), the same language three typed
+- **Code block**, with a submenu holding the language list (see "Code in
+  the message box"), its field focused as the submenu opens by pointer,
+  ArrowRight or Return. Typing filters; ArrowLeft in the empty field goes
+  back to Code block, Escape closes the whole menu, and a pick closes it. The
+  default comes first with a muted word saying why: the open question's
+  language ("This question"), else the one last picked in the chat ("Last
+  used"), else Plain text ("Default"), the same language three typed
   backticks open with. A pick here is the chat's last pick too.
 - **Maths block**: an empty `$$` block.
 - **Attach file or picture**: a file chooser for pictures, PDFs and text
@@ -4010,6 +4035,15 @@ still mounted for its exit: its rows ignore the pointer then (`closing.ts`),
 or Radix would focus the menu as the pointer left and take the box's focus,
 and a press on the + then reopens it rather than letting the shutting layer
 close it again.
+
+The submenu is Radix's too, but its rows are the list's own buttons, not
+menu items, so focus stays in the field: the field keeps its keys from the
+menu's typeahead (`LanguageList` stops them, letting only Escape, Tab and an
+empty field's ArrowLeft on), the Code block row does not take focus back as
+the pointer moves on it while the submenu is open, and each opening mounts a
+fresh list, so the field has focus even when the submenu reopens while it
+eases shut and Radix would focus the submenu itself (`CodeBlockMenu`). A pick
+closes the menu through its controlled `open`.
 
 ### The message box in a tutoring chat
 

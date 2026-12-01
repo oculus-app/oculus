@@ -20,6 +20,7 @@ import { useComposerTools } from "@/components/harness/composer/useComposerTools
 import { isStashKey, useComposerStash } from "@/components/harness/composer/useComposerStash";
 import { StashMenu } from "@/components/harness/composer/StashMenu";
 import { usePromptHistory } from "@/hooks/agents/usePromptHistory";
+import { noteUsedLanguages } from "@/components/code/languages/languageUse";
 import { notePickedSkills } from "@/lib/harness/skills";
 import { ModelPicker } from "@/components/harness/composer/ModelPicker";
 import { InsertMenu } from "@/components/harness/composer/insert/InsertMenu";
@@ -485,6 +486,7 @@ export function Composer({
     if (message == null) return;
 
     notePickedSkills(message, skills);
+    noteUsedLanguages(message);
     // A written answer is the flow's to clear; the plain box keeps its words.
     if (!box.writing) ref.current?.clear();
     mentions.close();

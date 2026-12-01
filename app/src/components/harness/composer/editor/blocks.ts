@@ -1,9 +1,10 @@
-import { StateField, type EditorState, type Range } from "@codemirror/state";
+import { Facet, StateField, type EditorState, type Range } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { resolveLanguage } from "@/components/code/languages/languages";
+import { entryFor } from "@/components/code/languages/order";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { fencedBlocks, type FencedBlock } from "@/lib/harness/codeDraft";
 import { CodeHeader } from "./CodeHeader";
@@ -29,6 +30,12 @@ interface Blocks {
 
 const roots = new WeakMap<HTMLElement, Root>();
 
+/** The tag a new block opens with (the box's `language`), read as a header's
+ *  picker opens: the picker lists it first, as the + menu does. */
+export const newBlockLanguage = Facet.define<() => string, () => string>({
+  combine: (values) => values[0] ?? (() => ""),
+});
+
 class HeaderWidget extends WidgetType {
   readonly lang;
   constructor(
@@ -52,6 +59,7 @@ class HeaderWidget extends WidgetType {
         delayDuration: 500,
         children: createElement(CodeHeader, {
           lang: this.lang,
+          first: () => entryFor(view.state.facet(newBlockLanguage)()),
           onPick: (tag: string) => pickLanguage(view, view.posAtDOM(dom), tag),
           onClosed: () => view.focus(),
         }),

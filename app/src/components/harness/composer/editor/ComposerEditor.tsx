@@ -9,7 +9,7 @@ import type { AnchorAt, BoxKey, MentionInputHandle } from "@/components/harness/
 import { toChunks } from "@/components/harness/mentions/chunks";
 import { onEdit as registerEditHandler } from "@/lib/menu/editRouting";
 import { cn } from "@/lib/utils";
-import { blockField, blocksOf } from "./blocks";
+import { blockField, blocksOf, newBlockLanguage } from "./blocks";
 import { chipField, chipsOf, layout, sameChips, setChips } from "./chips";
 import { endOffset, quiet, report, type EditorCtx } from "./ctx";
 import { composerHandle } from "./handle";
@@ -99,6 +99,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       selection: { anchor: endOffset(start.text) },
       extensions: [
         blockField,
+        newBlockLanguage.of(() => ctx.props.language ?? ""),
         chipField,
         links,
         composerMaths,
