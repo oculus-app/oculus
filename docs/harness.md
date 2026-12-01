@@ -3996,9 +3996,20 @@ drawn is only decorations.
   menu, prompt history, the stash, Return to send) never see them, but ⌘↩
   sends, by the chat's follow-up behaviour as from a code block, a
   `\command` still being typed going in first; ⌘S is stopped in the box and
-  sets nothing aside. Back in the text, Return keeps the box's rule. A block
-  with nothing before or after it in the box stays in its field on an arrow
-  or Esc past that edge; Enter makes the line out.
+  sets nothing aside. Back in the text, Return keeps the box's rule.
+  Leaving a block past the box's first or last line (↑ off its first row or
+  ← at its start, ↓ off its last row, → at its end or Esc) makes an empty
+  line there with the caret on it, as Enter does (`fieldEdgeLines`), so a
+  block that is the whole message never holds the caret; one undo takes the
+  line, and a line left empty is never sent, since the send trims the
+  message. Tab with no empty slot ahead types a `\qquad`, as in a note.
+- **The field's popups stay on screen.** The toolbox hangs outside the box
+  (on the page, or in the dialog the box is in), so a pane that clips, as
+  the lecture dock does, never cuts it; it flips above the maths when there
+  is more room there, as at the window's bottom. Space's picks and the
+  `\command` list float over the page (`floatingFieldLists`), clear of the
+  whole field, cut to the room on the side they take, their rows scrolling,
+  and placed again when their size changes (a preview's font loading).
 - **⌘Z and ⌘⇧Z in the field**, and the Edit menu's Undo and Redo while it
   has focus, step the box's own history (`fieldHistory`, `history.ts`): a run
   of keys is one step, a shortcut's expansion or a matrix edit one of its

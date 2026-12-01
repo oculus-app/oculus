@@ -5,7 +5,7 @@ import type { MathView } from "../index";
 import { pendingBox } from "../pending";
 import { listKey, moved, type ListKind } from "./keys";
 import { commandOptions, entryOptions, type CommandOption } from "./options";
-import { placeList, visibleBounds, windowBounds } from "./place";
+import { GAP, placeList, visibleBounds, windowBounds } from "./place";
 
 export { listKey, moved, type ListKey, type ListKind } from "./keys";
 export { commandOptions, entryOptions, type CommandOption } from "./options";
@@ -213,7 +213,9 @@ export function drawPopover(view: MathView) {
   const caret = (field.mode !== "command" ? view.host.caretAnchor?.() : null) ??
     { left: o.x + at.left, right: o.x + at.left, top: o.y + at.top, bottom: o.y + at.bottom };
   if (view.host.floatingList) {
-    floatList(popover, caret);
+    floatList(popover, beside(caret, dom));
+    // Its height may have been cut to the room it has.
+    highlight(view, state);
     return;
   }
   const size = { width: popover.offsetWidth, height: popover.offsetHeight };
@@ -223,15 +225,56 @@ export function drawPopover(view: MathView) {
   popover.style.top = `${top - box.top - dom.clientTop}px`;
 }
 
+/** The caret's left edge with the field's shown height: a floating list
+ *  clears the whole field, never covering a row of the maths. */
+function beside(caret: Box, dom: HTMLElement): Box {
+  const field = dom.getBoundingClientRect();
+  const shown = visibleBounds(dom);
+  const top = Math.min(caret.top, Math.max(field.top, shown.top));
+  const bottom = Math.max(caret.bottom, Math.min(field.bottom, shown.bottom));
+  return { left: caret.left, right: caret.right, top, bottom };
+}
+
+/** Where each floating list was last hung, to hang it again when its size
+ *  changes after it was placed (a font for its previews loading). */
+const floated = new WeakMap<HTMLElement, { caret: Box; observer: ResizeObserver }>();
+
 /** The list fixed over the page, inside the window only. Its offset is
  *  measured from where it lands at 0,0, which a transformed ancestor moves. */
 function floatList(popover: HTMLElement, caret: Box) {
+  const known = floated.get(popover);
+  if (known) known.caret = caret;
+  else {
+    const observer = new ResizeObserver(() => {
+      const last = floated.get(popover);
+      if (!popover.isConnected) {
+        observer.disconnect();
+        floated.delete(popover);
+      } else if (last && !popover.hidden) placeFloating(popover, last.caret);
+    });
+    observer.observe(popover);
+    floated.set(popover, { caret, observer });
+  }
+  placeFloating(popover, caret);
+}
+
+/** Placed by `placeList` in the window, its height cut to the room on the
+ *  side it takes (its rows scroll), so a short window never pushes it off. */
+function placeFloating(popover: HTMLElement, caret: Box) {
   popover.style.position = "fixed";
   popover.style.left = "0px";
   popover.style.top = "0px";
+  popover.style.maxHeight = "";
   const origin = popover.getBoundingClientRect();
   const size = { width: popover.offsetWidth, height: popover.offsetHeight };
-  const { left, top } = placeList(caret, size, windowBounds(popover));
+  const bounds = windowBounds(popover);
+  const { left, above, ...placed } = placeList(caret, size, bounds);
+  const room = Math.max(0, above ? caret.top - GAP - bounds.top : bounds.bottom - caret.bottom - GAP);
+  let top = placed.top;
+  if (size.height > room) {
+    popover.style.maxHeight = `${room}px`;
+    top = above ? caret.top - GAP - room : caret.bottom + GAP;
+  }
   popover.style.left = `${left - origin.left}px`;
   popover.style.top = `${top - origin.top}px`;
 }

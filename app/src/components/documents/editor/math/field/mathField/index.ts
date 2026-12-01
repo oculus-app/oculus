@@ -22,7 +22,7 @@ import { visualMath, visualMathField } from "./visual-state";
 
 export { MATH_ARRAYSTRETCH, MATH_LINE_GAP } from "./layout";
 export { noteMathPress } from "./keys";
-export { activeMathField, fieldHistory, fieldKeys, fieldTools, floatingFieldLists, type VisualField } from "./registry";
+export { activeMathField, fieldEdgeLines, fieldHistory, fieldKeys, fieldTools, floatingFieldLists, type VisualField } from "./registry";
 export { layoutBlock } from "./serialize";
 export {
   fieldOpensOn,

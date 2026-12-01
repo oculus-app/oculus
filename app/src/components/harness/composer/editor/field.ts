@@ -1,8 +1,9 @@
 import { Compartment, Prec, type Extension } from "@codemirror/state";
-import { ViewPlugin, type EditorView } from "@codemirror/view";
+import { ViewPlugin, tooltips, type EditorView } from "@codemirror/view";
 
 import {
   activeMathField,
+  fieldEdgeLines,
   fieldHistory,
   fieldKeys,
   fieldOpensOn,
@@ -29,9 +30,11 @@ import { mathFree } from "./maths";
  * maths over a chip, a link or code stays text (`fieldOpensOn`); an empty
  * pair is `$$` at a line's start too (`pairsAtLineStart`); ⌘Z steps the
  * box's own history (`fieldHistory`); the field's lists float out of the
- * short box (`floatingFieldLists`); and in the field, ahead of its keys, ⌘↩
- * sends, ⌘S stays the box's, and in an empty pair a `$` makes a block and a
- * digit a price, as they do typed in text.
+ * short box (`floatingFieldLists`) and the toolbox hangs outside it; leaving
+ * a block past the box's first or last line makes a line there
+ * (`fieldEdgeLines`); and in the field, ahead of its keys, ⌘↩ sends, ⌘S
+ * stays the box's, and in an empty pair a `$` makes a block and a digit a
+ * price, as they do typed in text.
  */
 
 const toolbox = new Compartment();
@@ -117,9 +120,18 @@ function fieldKey(ctx: EditorCtx) {
   };
 }
 
-/** The field and its toolbox in the box, `ctx` for its keys and history. */
-export function composerField(ctx: EditorCtx): Extension {
+/** Where the toolbox hangs: outside the box, since the pane around it may
+ *  clip it (the lecture dock's does); in the dialog the box is in, whose
+ *  outside a press would close it, else on the page. */
+function tooltipParent(host: HTMLElement): HTMLElement {
+  return host.closest<HTMLElement>('[role="dialog"]') ?? host.ownerDocument.body;
+}
+
+/** The field and its toolbox in the box mounted in `host`, `ctx` for its
+ *  keys and history. */
+export function composerField(ctx: EditorCtx, host: HTMLElement): Extension {
   return [
+    tooltips({ parent: tooltipParent(host) }),
     mathField(),
     toolbox.of(fieldParts()?.toolbox ?? []),
     fieldLoader,
@@ -128,5 +140,6 @@ export function composerField(ctx: EditorCtx): Extension {
     Prec.high(fieldKeys.of(fieldKey(ctx))),
     fieldHistory.of((view, redo) => ctx.history?.step(view, redo)),
     floatingFieldLists.of(true),
+    fieldEdgeLines.of(true),
   ];
 }

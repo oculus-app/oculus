@@ -69,6 +69,11 @@ export const fieldHistory = Facet.define<(view: EditorView, redo: boolean) => vo
  *  composer, a line or a few tall). */
 export const floatingFieldLists = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
 
+/** Leaving a block past the editor's first or last line makes an empty line
+ *  there, the caret on it (the chat composer, where a block is often the
+ *  whole message); a note keeps the field open there (`leaveMaths`). */
+export const fieldEdgeLines = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
+
 export function activeMathField(view: EditorView): VisualField | null {
   return fields.get(view) ?? null;
 }

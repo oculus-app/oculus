@@ -2,6 +2,7 @@ import { isolateHistory } from "@codemirror/commands";
 import { EditorSelection, Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
+import { fieldEdgeLines } from "./mathField/registry";
 import { focusNote, keepPosVisible } from "./noteScroll";
 import type { ActiveMath } from "./mathField/visual-state";
 import { fieldWrite, minimalChange, squeezeBlankLines } from "./mathFieldEdits";
@@ -18,7 +19,8 @@ export type Direction = "forward" | "backward" | "upward" | "downward";
 /** Back to the note, the caret just outside the maths on that side, never
  *  editing it: from a block onto the line before or after, which opens a
  *  touching block's field at its near end (its edge is in it); with nothing
- *  past the note's start or end, the field stays. The page stays put unless
+ *  past the note's start or end, the field stays, or where the editor asks
+ *  (`fieldEdgeLines`) an empty line is made there. The page stays put unless
  *  that caret is off screen (`keepPosVisible`). */
 export function leaveMaths(view: EditorView, target: ActiveMath | null, dir: Direction) {
   if (!target) {
@@ -31,7 +33,10 @@ export function leaveMaths(view: EditorView, target: ActiveMath | null, dir: Dir
   if (target.block) {
     const first = doc.lineAt(target.start);
     const last = doc.lineAt(target.end);
-    if (ahead ? last.to >= doc.length : first.from === 0) return;
+    if (ahead ? last.to >= doc.length : first.from === 0) {
+      if (view.state.facet(fieldEdgeLines)) newlineBeside(view, target, !ahead);
+      return;
+    }
     anchor = ahead ? last.to + 1 : first.from - 1;
   } else {
     anchor = ahead ? target.end : target.start;

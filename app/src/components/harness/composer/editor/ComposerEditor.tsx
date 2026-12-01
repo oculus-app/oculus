@@ -109,7 +109,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
         chipField,
         links,
         composerMaths,
-        composerField(ctx),
+        composerField(ctx, parent),
         composerSyntax,
         EditorView.lineWrapping,
         composerTheme,

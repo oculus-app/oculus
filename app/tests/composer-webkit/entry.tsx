@@ -50,6 +50,13 @@ export interface Setup {
   lecture?: boolean;
   /** The pane's width in layout px; 720 when left out. */
   width?: number;
+  /** The pane fills the window's height, the box this many px above its
+   *  bottom edge, as in the app (the Chat page's 16, the dock's 8); else
+   *  the pane is 720 tall in an 800px window. */
+  bottom?: number;
+  /** The pane clips what overflows it, as the lecture dock's does
+   *  (`MediaDock`); the pane sits at the window's right edge. */
+  clip?: boolean;
 }
 
 const setup: Setup = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {};
@@ -141,7 +148,16 @@ function Page() {
     <div
       ref={pane}
       className="bg-background text-foreground"
-      style={{ height: 720, width: setup.width ?? 720, padding: 24, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}
+      style={{
+        height: setup.bottom != null ? "100vh" : 720,
+        width: setup.width ?? 720,
+        padding: 24,
+        paddingBottom: setup.bottom ?? 24,
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "flex-end",
+        ...(setup.clip ? { overflow: "hidden", marginLeft: "auto" } : {}),
+      }}
     >
       {setup.message && (
         <div data-spec="message">

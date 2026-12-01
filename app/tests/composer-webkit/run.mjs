@@ -114,7 +114,8 @@ try {
   const chosen = cases.filter((c) => !filters.length || filters.some((f) => c.name.includes(f)));
   const counts = { pass: 0, fail: 0, known: 0, xpass: 0 };
   for (const c of chosen) {
-    const context = await browser.newContext({ viewport: { width: 800, height: 800 } });
+    // A case may set its own window size (`viewport`), else 800 × 800.
+    const context = await browser.newContext({ viewport: c.viewport ?? { width: 800, height: 800 } });
     const page = await context.newPage();
     page.setDefaultTimeout(4000);
     const errors = [];

@@ -90,6 +90,55 @@ const fieldOpen = (page) =>
   }, BOX);
 /** Whether focus is in the box's maths field. */
 const inField = (page) => page.evaluate((sel) => !!document.activeElement?.matches(`${sel} .cm-math-view-input`), BOX);
+/** The open maths toolbox, and the field's open list (Space's picks or a
+ *  `\command`'s). */
+const TOOLBOX = ".cm-math-tools:not(.cm-math-tools-hidden)";
+const FIELD_LIST = `${BOX} .cm-math-view-popover:not([hidden])`;
+/** Where the popup `sel` is against the window and the open field: wholly
+ *  in the window, above the field (else below it), clear of the field and
+ *  its caret, and drawn whole (no clipping ancestor cuts it: each corner
+ *  and its middle are the popup's own). Its rect too, for the message. */
+const popupPlace = (page, sel) =>
+  page.evaluate(
+    ([sel, box]) => {
+      const pop = [...document.querySelectorAll(sel)].find((e) => e.getClientRects().length);
+      if (!pop) return null;
+      const p = pop.getBoundingClientRect();
+      const view = document.querySelector(`${box} .cm-math-view`);
+      const f = view.getBoundingClientRect();
+      const c = (view.querySelector(".cm-math-hint:not([hidden])") ?? view.querySelector(".cm-math-view-caret")).getBoundingClientRect();
+      const meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      const points = [[p.left + 4, p.top + 4], [p.right - 4, p.top + 4], [p.left + 4, p.bottom - 4], [p.right - 4, p.bottom - 4], [(p.left + p.right) / 2, (p.top + p.bottom) / 2]];
+      return {
+        inWindow: p.left >= 0 && p.top >= 0 && p.right <= innerWidth + 0.5 && p.bottom <= innerHeight + 0.5,
+        side: p.bottom <= f.top + 0.5 ? "above" : p.top >= f.bottom - 0.5 ? "below" : "over",
+        clear: !meets(p, f) && !meets(p, c),
+        whole: points.every(([x, y]) => pop.contains(document.elementFromPoint(x, y))),
+        rect: [p.left, p.top, p.right, p.bottom].map(Math.round),
+      };
+    },
+    [sel, BOX],
+  );
+/** Checks the popup `sel` is wholly in the window, on `side` of the field
+ *  (above it, at the window's bottom), clear of it and drawn whole. */
+async function placed(page, sel, side, what) {
+  await until(page, (p) => p.locator(sel).count().then((n) => n > 0), true, `${what} opened`);
+  await settle(page, 120);
+  const at = await popupPlace(page, sel);
+  eq({ inWindow: at.inWindow, side: at.side, clear: at.clear, whole: at.whole }, { inWindow: true, side, clear: true, whole: true }, `${what} at ${at.rect}`);
+}
+/** Space's picks, then the full toolbox (Space again), then, closed, a
+ *  `\s` typed for its list, each checked by `placed`. */
+async function fieldPopups(page, side, what) {
+  await page.keyboard.press(" ");
+  await placed(page, FIELD_LIST, side, `${what}: the picks`);
+  await page.keyboard.press(" ");
+  await placed(page, TOOLBOX, side, `${what}: the toolbox`);
+  await page.keyboard.press("Escape");
+  await until(page, (p) => p.locator(".cm-math-tools").count(), 0, `${what}: the toolbox closed`);
+  await page.keyboard.type("\\s");
+  await placed(page, FIELD_LIST, side, `${what}: the \\command list`);
+}
 /** Whether focus is in the box at all: its text or its maths field. */
 const inBox = (page) => page.evaluate((sel) => !!document.activeElement?.closest(sel), BOX);
 /** The open field's own box, in layout px. */
@@ -1629,6 +1678,90 @@ export const cases = [
     },
   },
   {
+    name: "maths: a block that is the whole box: ArrowDown off its last row, ArrowRight at its end and Escape make a line after it; ArrowUp off its first row and ArrowLeft at its start a line before it; one undo takes the line",
+    async run(page) {
+      const block = "$$\nx \\\\\ny\n$$";
+      const exits = [
+        [["ArrowDown"], `${block}\n`, block.length + 1],
+        [["ArrowRight"], `${block}\n`, block.length + 1],
+        [["Escape"], `${block}\n`, block.length + 1],
+        [["ArrowUp", "ArrowUp"], `\n${block}`, 0],
+        [["ArrowUp", `${mod}+ArrowLeft`, "ArrowLeft"], `\n${block}`, 0],
+      ];
+      for (const [keys, text, caret] of exits) {
+        await handle(page, "replace", block);
+        await until(page, fieldOpen, "block", `${keys}: the block's field`);
+        await until(page, inField, true, `${keys}: with the keys`);
+        for (const key of keys) await page.keyboard.press(key);
+        await until(page, draft, text, `${keys} made a line`);
+        eq(await caretAt(page), caret, `${keys}: the caret on it`);
+        eq(await fieldOpen(page), null, `${keys}: the field closed`);
+        ok(await focused(page), `${keys}: the text has the keys`);
+        await page.keyboard.press(`${mod}+z`);
+        await until(page, draft, block, `${keys}: one undo takes the line`);
+      }
+      eq(await sent(page), [], "nothing sent");
+    },
+  },
+  {
+    name: "maths: a block that ends the box after text: ArrowDown, ArrowRight and Escape make the line after it; ArrowUp off its first row goes to the text, making none",
+    async run(page) {
+      const block = "see\n$$\nx\n$$";
+      for (const key of ["ArrowDown", "ArrowRight", "Escape"]) {
+        await handle(page, "replace", block);
+        await until(page, fieldOpen, "block", `${key}: the block's field`);
+        await until(page, inField, true, `${key}: with the keys`);
+        await page.keyboard.press(key);
+        await until(page, draft, `${block}\n`, `${key} made the line after`);
+        eq(await caretAt(page), block.length + 1, `${key}: the caret on it`);
+        ok(await focused(page), `${key}: the text has the keys`);
+      }
+      await handle(page, "replace", block);
+      await until(page, inField, true, "the field again");
+      await page.keyboard.press("ArrowUp");
+      await until(page, fieldOpen, null, "ArrowUp left it");
+      eq(await draft(page), block, "no line made");
+      eq(await caretAt(page), "see".length, "onto the text above");
+    },
+  },
+  {
+    name: "maths: + › Maths block in an empty box, written, then ArrowDown, text and Enter sends exactly the block then the text; a line made and left empty is not sent",
+    async run(page) {
+      let reached = false;
+      for (let i = 0; i < 6 && !reached; i++) {
+        await page.keyboard.press("Alt+Tab");
+        reached = await page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, INSERT);
+      }
+      ok(reached, "Tab reaches the +");
+      await page.keyboard.press("Enter");
+      await until(page, menuItems, ["Code block", "Maths block", "Attach file or picture"], "the menu");
+      await page.keyboard.press("ArrowDown");
+      await until(page, highlightedItem, "Maths block", "Maths block highlighted");
+      await page.keyboard.press("Enter");
+      await until(page, draft, "$$\n\n$$", "an empty block, the whole box");
+      await until(page, inField, true, "its field has the keys");
+      await page.keyboard.type("x^2");
+      await until(page, draft, "$$\nx^{2}\n$$", "written");
+      await page.keyboard.press("ArrowDown");
+      await until(page, draft, "$$\nx^{2}\n$$\n", "a line after it");
+      await page.keyboard.type("so");
+      await page.keyboard.press("Enter");
+      await until(page, (p) => sent(p).then((m) => m.map((x) => x.text)), ["$$\nx^{2}\n$$\nso"], "the block then the text");
+      await page.keyboard.type("$$");
+      await page.keyboard.type("y");
+      await page.keyboard.press("Escape");
+      await until(page, draft, "$$\ny\n$$\n", "Escape made a line after it");
+      await page.keyboard.press("Enter");
+      await until(page, (p) => sent(p).then((m) => m.map((x) => x.text)), ["$$\nx^{2}\n$$\nso", "$$\ny\n$$"], "sent with no blank line after");
+      await page.keyboard.type("$$");
+      await page.keyboard.type("z");
+      await page.keyboard.press("ArrowUp");
+      await until(page, draft, "\n$$\nz\n$$", "ArrowUp made a line before it");
+      await page.keyboard.press("Enter");
+      await until(page, (p) => sent(p).then((m) => m.at(-1)?.text), "$$\nz\n$$", "nor one before");
+    },
+  },
+  {
     name: "maths: ⌘↩ in the field sends exactly what it shows, a \\command still being typed included",
     async run(page) {
       await page.keyboard.type("try $");
@@ -1880,6 +2013,90 @@ export const cases = [
         return { tall: r.height > editor.height, onScreen: r.top >= 0 && r.bottom <= innerHeight, hit: !!hit && el.contains(hit) };
       }, list);
       eq(shown, { tall: true, onScreen: true, hit: true }, "taller than the box, on screen, under nothing");
+    },
+  },
+  {
+    name: "maths: at the window's bottom the picks, the toolbox and the \\command list open above a block's field, in the window, clear of it, whole",
+    setup: { bottom: 16 },
+    async run(page) {
+      await page.keyboard.type("$$");
+      await page.keyboard.type("x+1");
+      await until(page, fieldOpen, "block", "a block's field");
+      await fieldPopups(page, "above", "on a block");
+    },
+  },
+  {
+    name: "maths: at the window's bottom the picks, the toolbox and the \\command list open above an inline field, in the window, clear of it, whole",
+    setup: { bottom: 16 },
+    async run(page) {
+      await page.keyboard.type("so $");
+      await page.keyboard.type("y");
+      await until(page, fieldOpen, "inline", "an inline field");
+      await fieldPopups(page, "above", "on inline maths");
+    },
+  },
+  {
+    name: "maths: in a box at its 160px cap, scrolled to a block at its end, the field's popups open above it, whole",
+    setup: { bottom: 16, noPane: true, draft: `${Array.from({ length: 14 }, (_, i) => `line ${i}`).join("\n")}\n` },
+    async run(page) {
+      await page.keyboard.type("$$");
+      await page.keyboard.type("x+1");
+      await until(page, fieldOpen, "block", "a block's field");
+      await settle(page, 150);
+      eq(await boxHeight(page), 160, "capped");
+      ok(await caretInView(page), "scrolled to the field");
+      await fieldPopups(page, "above", "capped");
+    },
+  },
+  {
+    name: "maths: in the lecture dock at its narrowest, which clips, the toolbox hangs outside the box and shows whole; the lists too",
+    setup: { lecture: true, bottom: 8, width: 300, clip: true },
+    async run(page) {
+      await page.evaluate(() => window.__focusBox());
+      await page.keyboard.type("$$");
+      await page.keyboard.type("x+1");
+      await until(page, fieldOpen, "block", "a block's field");
+      await fieldPopups(page, "above", "in the dock");
+    },
+  },
+  {
+    name: "maths: in a dock 300px tall a list taller than the room above is cut to it, its rows scrolling, and stays in the window",
+    setup: { lecture: true, bottom: 8, width: 300, clip: true },
+    viewport: { width: 800, height: 300 },
+    async run(page) {
+      await page.evaluate(() => window.__focusBox());
+      await page.keyboard.type("$$");
+      await page.keyboard.type("x+1");
+      await until(page, fieldOpen, "block", "a block's field");
+      await page.keyboard.press(" ");
+      await placed(page, FIELD_LIST, "above", "the picks");
+      const list = await page.evaluate((sel) => {
+        const rows = document.querySelector(`${sel} .cm-math-view-popover-list`);
+        return { scrolls: rows.scrollHeight > rows.clientHeight, top: Math.round(document.querySelector(sel).getBoundingClientRect().top) };
+      }, FIELD_LIST);
+      eq(list, { scrolls: true, top: 0 }, "cut to the window's top, its rows scrolling");
+      for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowDown");
+      const shown = await page.evaluate((sel) => {
+        const rows = document.querySelector(`${sel} .cm-math-view-popover-list`).getBoundingClientRect();
+        const row = document.querySelector(`${sel} [aria-selected="true"]`).getBoundingClientRect();
+        return row.top >= rows.top - 0.5 && row.bottom <= rows.bottom + 0.5;
+      }, FIELD_LIST);
+      ok(shown, "the ninth row, highlighted, scrolled into the cut list");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press(" ");
+      await page.keyboard.press(" ");
+      await placed(page, TOOLBOX, "above", "the toolbox");
+    },
+  },
+  {
+    name: "maths: in a window 300px wide the field's popups stay inside it, the picks too on their first open, while their font loads",
+    setup: { bottom: 16, width: 300 },
+    viewport: { width: 300, height: 800 },
+    async run(page) {
+      await page.keyboard.type("$$");
+      await page.keyboard.type("x+1");
+      await until(page, fieldOpen, "block", "a block's field");
+      await fieldPopups(page, "above", "narrow");
     },
   },
   {

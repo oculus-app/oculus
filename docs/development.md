@@ -795,7 +795,11 @@ mounts once the maths engine has loaded, unless the case's setup holds it
 back (`lateMaths`) and loads it itself (`__loadMaths`); `__editMenu` is the
 Edit menu's Undo or Redo as the shell sends it. A case marked
 `known` is expected to fail for the reason it gives, and fails the run once it
-passes. Chips are found by their `data-path`, `data-skill` and
+passes. The page is a 720px pane in an 800 × 800 window unless the case
+sets its own window (`viewport`) or the setup asks for the app's layout:
+`bottom` puts the box that many px above the window's bottom edge, and
+`clip` makes the pane clip what overflows it, as the lecture dock does.
+Chips are found by their `data-path`, `data-skill` and
 `data-attachment` attributes. WebKit on macOS moves Tab only between fields;
 a case reaching a button by keyboard presses Option+Tab, as a student without
 Keyboard navigation turned on in System Settings would. Headless WebKit on

@@ -45,8 +45,10 @@ note it says so through facets a note leaves unset: `fieldOpensOn`
 chip, a link or code), `fieldHistory` (`registry.ts`) gives ⌘Z in the field
 the editor's own history in place of CodeMirror's, `floatingFieldLists`
 fixes the field's list over the page rather than in the editor's scroller,
-and `pairsAtLineStart` (`math/mathContext.ts`) reads a lone `$$` at a line's
-start as an empty inline pair rather than an unclosed block's opener.
+`fieldEdgeLines` makes an empty line when a block is left past the editor's
+first or last line, and `pairsAtLineStart` (`math/mathContext.ts`) reads a
+lone `$$` at a line's start as an empty inline pair rather than an unclosed
+block's opener.
 
 The field opens only once the maths engine (`app/src/lib/maths`) has loaded,
 and only on maths its edit model opens on (it parses, and the engine doesn't
@@ -246,7 +248,10 @@ toolbox; other rows use the field’s measured caret. Wherever it opens, it sits
 under the caret, flips above when it would pass the bottom of what is visible (the window, the
 note's scroller, any clipping ancestor; the window alone where it floats,
 `floatingFieldLists`) and there is more room above, and slides sideways to
-stay inside them (`placeList`). The first row is
+stay inside them (`placeList`). Where it floats it clears the whole field,
+not the caret's row alone, is cut to the room on its side (its rows
+scroll), and is placed again when its size changes, as when a preview's
+font loads after the first draw. The first row is
 highlighted; ↑/↓ move the highlight and Space, Tab or Enter accept it, as a
 click on a row does: the template goes in for the typed name (its first slot
 taking the selection), the caret in its first empty slot — the index for
@@ -312,7 +317,9 @@ end, and Backspace/Delete from a line with text (which would join it to a
 `math/field/mathField/keys.ts`). Leaving a field never edits the note
 (`leaveMaths`): the caret goes to the line before or after the block, into
 a touching block's field at its near end, and with nothing past the note's
-start or end the field stays; Enter in the field adds a line (above).
+start or end the field stays (where `fieldEdgeLines` is set, as in the chat
+composer, an empty line is made there for the caret); Enter in the field
+adds a line (above).
 
 Pasted into
 the field, maths goes in at the caret and markdown with prose around maths
