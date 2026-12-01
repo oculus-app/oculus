@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Hourglass, Pause, Warning } from "@phosphor-icons/react";
 import {
   forceStopLabel,
@@ -140,7 +140,7 @@ export function threadBannerItems(i: ThreadBannerInputs): BannerItem[] {
 
 /** The open thread's notices, in `BannerLane` above a composer. Reads the
  *  thread's rows itself, so the composer around it never re-renders for them. */
-export function ThreadBanners({
+export const ThreadBanners = memo(function ThreadBanners({
   threadId,
   provider,
   rateLimits,
@@ -222,4 +222,4 @@ export function ThreadBanners({
     [threadId, items, rateLimits, dismissed, dismiss, queued, running, lastRun, resumeCommand, liveRun, sharedProcess, forceCommand, tick],
   );
   return <BannerLane items={banners} />;
-}
+});

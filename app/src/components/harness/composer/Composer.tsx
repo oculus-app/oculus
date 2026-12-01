@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { useStudioStyle } from "./useStudioStyle";
 import { SkillPills } from "./SkillPills";
 import type { SendOptions } from "@/lib/harness";
@@ -83,9 +83,10 @@ export function answerPlaceholder(flow: { written: boolean; pick: number | null 
  * its frame (`ComposerFrame`); an empty box's Enter and Escape answer an
  * approval (`useRequestTray`). A tutor's open question docks above them
  * (`AnswerPanel`): with an option picked, Send answers it, with the box's words
- * if any; a written one is typed into the box's own answer editors. In a
- * tutoring chat the box also takes code and grows to half the pane
- * (`useTutorBox`). A running session can be paused from the bar above the box (`PauseBar`), and
+ * if any; a written one is typed into the box's own answer editors. On the
+ * Chat page the box grows to half the pane and expands, in every mode; in a
+ * tutoring chat it also takes code (`useTutorBox`). A running session can be
+ * paused from the bar above the box (`PauseBar`), and
  * an empty Send then asks at once (`useTutorPause`).
  * Scope is chosen above the box, only while the thread is new; a new Chat
  * thread chooses it in `NewThreadDialog` and, while it has none,
@@ -282,6 +283,14 @@ export function Composer({
   if (studio.leading) lastStyle.current = studio.leading;
   const renderedStyle = studio.leading || (styleBar.mounted ? lastStyle.current : null);
   const sending = useRef(false);
+  const skillNamesRef = useRef(tools.skillNames);
+  skillNamesRef.current = tools.skillNames;
+  /** Stable, so the memoised pills skip a keystroke's render. */
+  const toggleSkill = useCallback((name: string) => {
+    const current = ref.current?.pickedSkills() ?? [];
+    if (current.includes(name)) ref.current?.removeSkill(name);
+    else if (skillNamesRef.current?.has(name)) ref.current?.insertSkill(null, name);
+  }, []);
   useImperativeHandle(composerHandle, () => ({
     insertSkill(name) {
       if (tools.skillNames?.has(name)) ref.current?.insertSkill(null, name);
@@ -289,12 +298,8 @@ export function Composer({
     removeSkill(name) {
       ref.current?.removeSkill(name);
     },
-    toggleSkill(name) {
-      const current = ref.current?.pickedSkills() ?? [];
-      if (current.includes(name)) ref.current?.removeSkill(name);
-      else if (tools.skillNames?.has(name)) ref.current?.insertSkill(null, name);
-    },
-  }), [tools.skillNames]);
+    toggleSkill,
+  }), [tools.skillNames, toggleSkill]);
   /** The drop target for attachments: the whole box, not just the editor. */
   const wrapRef = useRef<HTMLDivElement>(null);
   /** Which editor is up, for the hooks made before the box's shape is known. */
@@ -658,14 +663,7 @@ export function Composer({
               data-state={pillsBar.animate ? pillsBar.state : undefined}
               className="bar-swap-motion col-span-full row-start-1 flex min-w-0 justify-center overflow-hidden"
             >
-              <SkillPills
-                active={picked}
-                onToggle={(name) => {
-                  const current = ref.current?.pickedSkills() ?? [];
-                  if (current.includes(name)) ref.current?.removeSkill(name);
-                  else if (tools.skillNames?.has(name)) ref.current?.insertSkill(null, name);
-                }}
-              />
+              <SkillPills active={picked} onToggle={toggleSkill} />
             </div>
           )}
           {(pause.shown || sessionBar) && (

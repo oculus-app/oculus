@@ -2,7 +2,10 @@
 import { readCode, type CodeDraft } from "@/lib/harness/codeDraft";
 
 export interface BoxShape {
-  /** The box grows to half the pane and may be expanded. */
+  /** The box grows to half the pane and may be expanded: the Chat page's, in
+   *  every mode. */
+  sized: boolean;
+  /** A tutoring box: it takes code and a written answer, under its row. */
   rich: boolean;
   /** It has its Text / Code row: not while asking about a written question,
    *  whose Ask box is the plain one. */
@@ -40,7 +43,7 @@ export function boxShape(i: {
   const writing = bar && written && flow!.answering;
   const code = bar && !writing ? readCode(i.draft) : null;
   const lines = writing ? flow!.question.parts.length > 0 || !!readCode(flow!.drafts[0] ?? "") : !!code;
-  return { rich, bar, writing, code, lines };
+  return { sized: i.docks, rich, bar, writing, code, lines };
 }
 
 /** The row above the box, with its gap. */

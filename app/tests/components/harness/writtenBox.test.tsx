@@ -374,11 +374,12 @@ describe("the box elsewhere in a tutoring chat", () => {
     expect(button("Collapse")).toBeDefined();
   });
 
-  test("Chat mode keeps today's box", async () => {
+  test("Chat mode keeps the mention box and its expand button, with no Text menu", async () => {
     await show(null, { mode: "chat" });
     expect(button("Text or code")).toBeUndefined();
-    expect(button("Expand")).toBeUndefined();
     expect(mentionBox()).not.toBeNull();
+    await click(button("Expand")!);
+    expect(button("Collapse")).toBeDefined();
   });
 });
 

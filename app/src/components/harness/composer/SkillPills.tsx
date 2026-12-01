@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { FilmSlate, SquaresFour } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -9,7 +10,7 @@ const PILLS = [
   { label: "Make a widget", icon: SquaresFour, skill: null },
 ];
 
-export function SkillPills({
+export const SkillPills = memo(function SkillPills({
   active = [],
   onToggle,
 }: {
@@ -55,4 +56,4 @@ export function SkillPills({
       </div>
     </div>
   );
-}
+});

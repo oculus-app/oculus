@@ -132,15 +132,16 @@ const flow = (change: object = {}) => ({
 describe("what the tutoring box shows", () => {
   const code = writeCode("py", "x");
 
-  test("Chat mode and other surfaces keep today's box", () => {
+  test("Chat mode is sized like a tutoring box but takes no code; other surfaces keep the plain box", () => {
     expect(boxShape({ docks: true, tutoring: false, flow: null, draft: code })).toEqual({
+      sized: true,
       rich: false,
       bar: false,
       writing: false,
       code: null,
       lines: false,
     });
-    expect(boxShape({ docks: false, tutoring: true, flow: flow(), draft: code }).rich).toBe(false);
+    expect(boxShape({ docks: false, tutoring: true, flow: flow(), draft: code })).toMatchObject({ sized: false, rich: false });
   });
 
   test("a tutoring chat takes code in the plain box", () => {

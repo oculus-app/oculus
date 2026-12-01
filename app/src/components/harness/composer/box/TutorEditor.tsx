@@ -2,15 +2,18 @@ import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import type { TutorAnswerFlow } from "@/components/harness/composer/useTutorAnswer";
 import type { MentionInputHandle } from "@/components/harness/mentions/types";
 import { AnswerEditor } from "./AnswerEditor";
-import { BoxBar, ExpandButton, FormatControls } from "./BoxBar";
+import { BoxBar, ExpandButton, FormatMenus } from "./BoxBar";
 import { BAR_HEIGHT } from "./boxShape";
 import { PlainEditor } from "./PlainEditor";
 import type { useTutorBox } from "./useTutorBox";
 
 /**
- * The editor in the composer's frame. Outside a tutoring chat it is the
- * mention box alone. In one it takes its Text / Code row and its height, and
- * is a written answer's boxes or a code box where `boxShape` says so.
+ * The editor in the composer's frame. Off the Chat page it is the mention box
+ * alone. On it, in every mode, the box takes its height (up to half the pane)
+ * and the expand button in its top-right corner; a tutoring chat adds the
+ * Text / Code row that button ends, and is a written answer's boxes or a code
+ * box where `boxShape` says so. Chat mode has no row: its text keeps clear of
+ * the button instead.
  */
 export function TutorEditor({
   box,
@@ -43,26 +46,31 @@ export function TutorEditor({
   children: (tall: { max: number; fill: boolean; min?: number } | undefined) => ReactNode;
 }) {
   const { limit, expanded } = box;
-  const under = limit == null ? undefined : limit - BAR_HEIGHT;
+  /** What the editor under the row may take. */
+  const under = limit == null ? undefined : box.rich ? limit - BAR_HEIGHT : limit;
   const expand = <ExpandButton expanded={expanded} onToggle={box.toggle} />;
   const parts = tutor?.question.parts ?? [];
   return (
     <div
       ref={box.attach}
-      className="flex min-w-0 flex-col gap-1"
+      className="relative flex min-w-0 flex-col gap-1"
       style={
-        box.rich && limit != null
+        box.sized && limit != null
           ? { maxHeight: limit, height: expanded ? limit : undefined, minHeight: box.hold ?? undefined }
           : undefined
       }
     >
-      {/* A written answer's rows are its boxes'; the Ask box has no menu. */}
+      {/* One corner in every mode: where a tutoring chat's row ends. A written
+          answer's is in its first box's row. */}
+      {box.sized && !box.writing && (
+        <ExpandButton expanded={expanded} onToggle={box.toggle} className="absolute top-0 right-0 z-10" />
+      )}
+      {/* The Ask box's row is empty, so the box keeps its height. */}
       {box.rich && !box.writing && (
         <BoxBar>
           {box.bar && (
-            <FormatControls draft={draft} onDraft={onDraft} language={box.language} onLanguage={box.setLanguage} onDone={box.focus} />
+            <FormatMenus tag={box.code ? box.code.language : null} onFormat={box.setFormat} onTag={box.setTag} onDone={box.focus} />
           )}
-          {expand}
         </BoxBar>
       )}
       {box.writing && tutor ? (
@@ -97,13 +105,17 @@ export function TutorEditor({
           />
         </div>
       ) : (
-        // The wrapper's `minHeight` holds the Ask tab at the Answer tab's height;
-        // the field takes that room too, so a click below the first line types.
-        children(
-          box.rich && under != null
-            ? { max: under, fill: expanded, min: box.hold == null ? undefined : Math.min(under, box.hold - BAR_HEIGHT) }
-            : undefined,
-        )
+        // Chat mode's text keeps clear of the button. Wrapped in every mode, so
+        // a mode change never remounts the editor.
+        <div className={box.sized && !box.rich ? "pr-7" : undefined}>
+          {/* The region's `minHeight` holds the Ask tab at the Answer tab's
+              height; the field takes it too, so a click below the first line types. */}
+          {children(
+            box.sized && under != null
+              ? { max: under, fill: expanded, min: box.hold == null ? undefined : Math.min(under, box.hold - BAR_HEIGHT) }
+              : undefined,
+          )}
+        </div>
       )}
     </div>
   );

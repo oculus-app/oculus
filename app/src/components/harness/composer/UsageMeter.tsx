@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -117,7 +118,7 @@ export function usageSummary(usage: ThreadUsage | null, rateLimits: RateWindow[]
  * (opencode) shows none. The popover lists every window. No spend shown:
  * subscription CLIs report a notional price nobody is billed.
  */
-export function UsageMeter({
+export const UsageMeter = memo(function UsageMeter({
   usage,
   rateLimits,
 }: {
@@ -150,7 +151,7 @@ export function UsageMeter({
       </PopoverContent>
     </Popover>
   );
-}
+});
 
 /** The meters inside a usage popover: each plan window with its reset. */
 export function UsageDetails({ rateLimits }: { rateLimits: RateWindow[] }) {

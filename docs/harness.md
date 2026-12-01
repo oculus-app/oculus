@@ -3876,16 +3876,23 @@ thinking alone, never a written answer.
 ### The message box in a tutoring chat
 
 On the Chat page, in Learn or Practice, or while a written question is open,
-the message box differs from Chat mode's and the lecture dock's, which stay as
-they are (`useTutorBox`, `app/src/components/harness/composer/box/`;
-`boxShape` says what it shows).
+the message box takes code and written answers; in Chat mode it is the mention
+box alone, and the lecture dock's stays as it is (`useTutorBox`,
+`app/src/components/harness/composer/box/`; `boxShape` says what it shows).
 
-- **Height.** It grows with its words to half the pane, and a button expands it
-  to that height at once, even empty.
+- **Height, in every mode.** On the Chat page the box grows with its words to
+  half the pane, and a button in its top-right corner expands it to that
+  height at once, even empty. The corner, the cap and the expanded height are
+  the same in Chat, Learn and Practice: in a tutoring chat the button ends the
+  Text / Code row, and in Chat mode, which has no row, the text keeps clear of
+  it. The cap is measured by one `ResizeObserver` and is state only when its
+  number changes, so a line added or deleted re-renders nothing for the size.
 - **Text or code.** A menu above the box switches either way and loses
-  nothing; code also has a language menu. Three backticks, with or without a
-  language, and Return open an empty code box, in a box holding nothing else.
-  Anywhere else they stay text.
+  nothing; code also has a language menu. A pick puts focus back in the box as
+  soon as the editor is swapped, not when the menu's close animation ends, so
+  keys typed straight after it land in the box. Three backticks, with or
+  without a language, and Return open an empty code box, in a box holding
+  nothing else. Anywhere else they stay text.
 - **Code is a fence in the draft** (`app/src/lib/harness/codeDraft.ts`). A
   draft that is exactly one backtick fence shows as a code box, so the format
   survives a relaunch, the stash and a hand-back, and the message sent is that
