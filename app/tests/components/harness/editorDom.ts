@@ -2,6 +2,8 @@
 // document lacks: a selection, focus, ranges and rects. Enough for it to mount
 // and take keys; layout reads as zero.
 
+import { EditorView } from "@codemirror/view";
+
 type Dom = { window: Record<string, unknown> & { Element: { prototype: object } }; document: Record<string, unknown> };
 
 const rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
@@ -46,4 +48,16 @@ export function keydown(dom: Dom, el: Element, key: string, held: object = {}) {
   const event = new Event("keydown", { bubbles: true, cancelable: true });
   Object.assign(event, { key, keyCode: key === "Enter" ? 13 : 0, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, isComposing: false, repeat: false, ...held });
   el.dispatchEvent(event);
+}
+
+/** Text typed at the caret of the editor holding `el`, a character at a time
+ *  through its input handlers, as a typed DOM edit reaches them. */
+export function typeText(el: Element, text: string) {
+  const view = EditorView.findFromDOM(el as HTMLElement);
+  if (!view) throw new Error("no editor");
+  for (const ch of text) {
+    const { from, to } = view.state.selection.main;
+    const insert = () => view.state.update({ changes: { from, to, insert: ch }, selection: { anchor: from + ch.length }, userEvent: "input.type" });
+    if (!view.state.facet(EditorView.inputHandler).some((handle) => handle(view, from, to, ch, insert))) view.dispatch(insert());
+  }
 }

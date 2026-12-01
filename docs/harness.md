@@ -3886,11 +3886,14 @@ Every composer (the Chat page in each mode, the lecture dock, a question's
 typed answer, a written answer's boxes) takes code inline: there is no Text /
 Code mode to pick first (`app/src/components/harness/composer/editor/`).
 
-- **Three backticks and Return open a block.** On a line of their own, with
-  or without a tag (```` ```py ````), Return turns the line into an empty
-  block, closed, the caret inside; text before and after stays text. Without
-  a tag the block takes the language last picked in that chat, or the
-  question's in a code question (`useTutorBox`), else none.
+- **The third backtick opens a block.** Typed at the end of a line holding
+  only two, it turns the line into an empty block, closed, the caret inside,
+  with no Return; text before and after stays text (`fenceTyped` in
+  `codeKeys.ts`). The block takes the language last picked in that chat, or
+  the question's in a code question (`useTutorBox`), else none, and the
+  header's picker changes it. A fence left open just above with nothing under
+  it becomes that block; a backtick that closes code typed above, or opens
+  code a later fence closes, stays as typed.
 - **The draft is the fenced markdown, byte for byte**
   (`app/src/lib/harness/codeDraft.ts`): `fencedBlocks` finds each closed fence
   by the rules `codeSegments` reads a sent message by, and the header, the

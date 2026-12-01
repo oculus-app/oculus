@@ -254,19 +254,18 @@ export const cases = [
     },
   },
   {
-    name: "enter (Learn, code): ``` and Enter open a code block; Enter adds a line, ⌘↩ sends the fence",
+    name: "enter (Learn, code): ``` opens a code block; Enter adds a line, ⌘↩ sends the fence",
     setup: { learn: true },
     async run(page) {
-      await page.keyboard.type("```python");
-      await page.keyboard.press("Enter");
-      await until(page, draft, "```python\n\n```", "the fence");
+      await page.keyboard.type("```");
+      await until(page, draft, "```\n\n```", "the fence");
       await page.keyboard.type("def f():");
       await page.keyboard.press("Enter");
       await page.keyboard.press("Tab");
       await page.keyboard.type("x = 1");
       await page.keyboard.press("Enter");
       await page.keyboard.type("return x");
-      const code = "```python\ndef f():\n    x = 1\n    return x\n```";
+      const code = "```\ndef f():\n    x = 1\n    return x\n```";
       await until(page, draft, code, "Tab indents and Return keeps the line's indent");
       eq(await sent(page), [], "Enter sent nothing");
       await page.keyboard.press(`${mod}+Enter`);
@@ -861,26 +860,53 @@ export const cases = [
 
   // Code blocks.
   {
-    name: "code: ```py and Enter mid-message open a Python block, closed, between text that stays text",
+    name: "code: the third backtick mid-message opens a block, closed, between text that stays text",
     setup: { draft: "before\nafter" },
     async run(page) {
       await page.keyboard.press("ArrowUp");
       await page.keyboard.press(`${mod}+ArrowRight`);
       await page.keyboard.press("Shift+Enter");
-      await page.keyboard.type("```py");
-      await page.keyboard.press("Enter");
-      await until(page, draft, "before\n```py\n\n```\nafter", "the block, closed");
+      await page.keyboard.type("``");
+      eq(await draft(page), "before\n``\nafter", "two are text");
+      await page.keyboard.type("`");
+      await until(page, draft, "before\n```\n\n```\nafter", "the block, closed");
       await page.keyboard.type("x = 1");
-      await until(page, draft, "before\n```py\nx = 1\n```\nafter", "typed into the code");
-      eq(await headers(page), ["Python"], "its header");
-      eq(await sent(page), [], "Enter sent nothing");
+      await until(page, draft, "before\n```\nx = 1\n```\nafter", "typed into the code");
+      eq((await headers(page)).length, 1, "its header");
+      eq(await sent(page), [], "nothing sent");
+    },
+  },
+  {
+    name: "code: backticks after text on a line, or typed in a block, stay text",
+    async run(page) {
+      await page.keyboard.type("use ```");
+      await settle(page);
+      eq(await draft(page), "use ```", "after text");
+      await handle(page, "replace", "```\nx\n```");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("```");
+      await settle(page);
+      eq((await headers(page)).length, 1, "no second block");
+    },
+  },
+  {
+    name: "code: the third backtick under a fence left open makes one block; under typed code it closes it",
+    setup: { draft: "```\n" },
+    async run(page) {
+      await page.keyboard.type("```");
+      await until(page, draft, "```\n\n```", "one empty block");
+      await page.keyboard.type("x");
+      await until(page, draft, "```\nx\n```", "the caret in it");
+      await handle(page, "replace", "```py\nx = 1\n");
+      await page.keyboard.type("```");
+      await until(page, draft, "```py\nx = 1\n```", "closed as typed");
+      eq((await headers(page)).length, 1, "one block");
     },
   },
   {
     name: "code: an untagged block says its guess; a tagged one does not",
     async run(page) {
       await page.keyboard.type("```");
-      await page.keyboard.press("Enter");
       for (const line of ["def greet(name):", "print(name)", "return True"]) {
         await page.keyboard.type(line);
         await page.keyboard.press("Enter");
@@ -913,7 +939,6 @@ export const cases = [
     name: "code: Enter keeps the indent, Tab indents, Shift+Tab outdents, Esc then Tab leaves",
     async run(page) {
       await page.keyboard.type("```");
-      await page.keyboard.press("Enter");
       await page.keyboard.type("if x:");
       await page.keyboard.press("Enter");
       await page.keyboard.press("Tab");
@@ -936,13 +961,11 @@ export const cases = [
     async run(page) {
       await page.keyboard.press("Shift+Enter");
       await page.keyboard.type("```");
-      await page.keyboard.press("Enter");
       await until(page, draft, "hi\n```\n\n```", "a block");
       await page.keyboard.press("Backspace");
       await until(page, draft, "hi", "removed");
       await page.keyboard.press("Shift+Enter");
       await page.keyboard.type("```");
-      await page.keyboard.press("Enter");
       await page.keyboard.type("x");
       await page.keyboard.press("ArrowLeft");
       await page.keyboard.press("Backspace");
@@ -955,14 +978,13 @@ export const cases = [
     async run(page) {
       await page.keyboard.type("Why does this fail?");
       await page.keyboard.press("Shift+Enter");
-      await page.keyboard.type("```js");
-      await page.keyboard.press("Enter");
+      await page.keyboard.type("```");
       await page.keyboard.type("let a = 1");
       await page.keyboard.press("Enter");
       await page.keyboard.type("a()");
       eq(await sent(page), [], "Enter sent nothing");
       await page.keyboard.press(`${mod}+Enter`);
-      await until(page, sent, [{ text: "Why does this fail?\n```js\nlet a = 1\na()\n```", mode: null, skills: [] }], "sent");
+      await until(page, sent, [{ text: "Why does this fail?\n```\nlet a = 1\na()\n```", mode: null, skills: [] }], "sent");
     },
   },
   {
@@ -1025,18 +1047,17 @@ export const cases = [
     },
   },
   {
-    name: "code: ```py Enter undoes to the typed backticks, then to nothing",
+    name: "code: a block the third backtick opened undoes to the two typed, then to nothing",
     async run(page) {
-      await page.keyboard.type("```py");
-      await page.keyboard.press("Enter");
-      await until(page, draft, "```py\n\n```", "the block");
+      await page.keyboard.type("```");
+      await until(page, draft, "```\n\n```", "the block");
       await page.keyboard.press(`${mod}+z`);
-      await until(page, draft, "```py", "back to the backticks");
+      await until(page, draft, "``", "back to the backticks");
       await page.keyboard.press(`${mod}+z`);
       await until(page, draft, "", "and to nothing");
       await page.keyboard.press(`${mod}+Shift+z`);
       await page.keyboard.press(`${mod}+Shift+z`);
-      await until(page, draft, "```py\n\n```", "redone");
+      await until(page, draft, "```\n\n```", "redone");
     },
   },
   {

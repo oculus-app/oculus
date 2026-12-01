@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, te
 import Database from "@tauri-apps/plugin-sql";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { parseHTML } from "linkedom";
-import { keydown, shimEditorDom } from "./editorDom";
+import { keydown, shimEditorDom, typeText } from "./editorDom";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import type { HarnessItem, HarnessRun, HarnessThread, TutorMode } from "@/lib/harness";
@@ -242,10 +242,10 @@ describe("the box under a written question", () => {
     expect(sent).toEqual([`Answer to q1: written\nHow sure: 50\n${writeCode("python", "x = 1")}`]);
   });
 
-  test("three backticks and Return open a block in the question's language", async () => {
+  test("the third backtick opens a block in the question's language", async () => {
     await show(question("code", "language: python"));
-    await pick({ sure: 50, written: ["```"] });
-    await press(fields()[0], "Enter");
+    await pick({ sure: 50, written: ["``"] });
+    await act(async () => typeText(fields()[0], "`"));
     expect(sent).toEqual([]);
     expect(useDraftStore.getState().tutorPicks[KEY]?.written).toEqual([writeCode("python", "")]);
   });

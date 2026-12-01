@@ -1,3 +1,6 @@
+// @refresh reset
+// A hot reload remounts the box. Without it React (StrictMode) keeps the
+// mount effect's view across a Fast Refresh, and its old extensions with it.
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type CSSProperties, type Ref } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, placeholder as placeholderText } from "@codemirror/view";
@@ -31,7 +34,7 @@ export interface ComposerEditorProps {
    *  if it is here. Null while the catalogue loads; once it lands, a box not
    *  yet edited draws its chips. */
   skills?: ReadonlySet<string> | null;
-  /** The tag three backticks and Return open a block with when none is typed. */
+  /** The tag a block opens with when three backticks are typed. */
   language?: string;
   autoFocus?: boolean;
   /** The hint stays on one line, cut with an ellipsis (a compact composer at rest). */

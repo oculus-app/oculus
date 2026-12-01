@@ -1,14 +1,14 @@
 import type { EditorView } from "@codemirror/view";
 
-import { codeIndent, codeNewLine, typedFence, type CodeEdit } from "@/lib/harness/codeDraft";
+import { codeIndent, codeNewLine, fencedBlocks, type CodeEdit } from "@/lib/harness/codeDraft";
 import { blockAt, blocksOf, selectionInCode } from "./blocks";
 
 /**
  * The keys a code block takes, ahead of the composer's: Return adds a line
  * keeping its indent, Tab indents and Shift+Tab outdents (Esc then Tab
  * leaves the box), Backspace at the start of an empty block removes it, and
- * nothing deletes or types into a fence line, so a block stays whole. Three
- * backticks and Return on a line of their own open a block.
+ * nothing deletes or types into a fence line, so a block stays whole. The
+ * third backtick typed on a line of its own opens a block.
  */
 
 /** A code key's edit, as `codeDraft` computes it over the doc. */
@@ -21,21 +21,25 @@ function apply(view: EditorView, edit: CodeEdit) {
   });
 }
 
-/** Three backticks (and a tag) and Return on a line of their own: the line
- *  becomes an empty block, closed, the caret inside. `fallback` is the tag
- *  when none is typed. */
-export function openFence(view: EditorView, fallback: string): boolean {
+/** The third backtick typed on a line of its own: the line becomes an empty
+ *  block tagged `fallback`, closed, the caret inside. A fence left open above
+ *  with nothing under it becomes that block. A backtick that closes code
+ *  above, or opens code a later fence closes, is typed as it is. */
+export function fenceTyped(view: EditorView, from: number, to: number, text: string, fallback: string): boolean {
   const { state } = view;
-  const { from, to } = state.selection.main;
   const line = state.doc.lineAt(from);
-  if (from !== to || from !== line.to || blockAt(state, from)) return false;
+  if (text !== "`" || from !== to || from !== line.to || line.text !== "``") return false;
   if (blocksOf(state).some((b) => line.from >= b.from && line.from <= b.to)) return false;
-  const tag = typedFence(line.text, fallback);
-  if (tag == null) return false;
-  const insert = `\`\`\`${tag}\n\n\`\`\``;
+  const typed = `${state.sliceDoc(0, from)}\`${state.sliceDoc(from)}`;
+  const made = fencedBlocks(typed);
+  if (made.some((b) => b.from === line.from)) return false;
+  const open = made.find((b) => b.closeFrom === line.from);
+  if (open && typed.slice(open.openTo, open.closeFrom).trim()) return false;
+  const start = open ? open.from : line.from;
+  const tag = open?.info.trim() || fallback;
   view.dispatch({
-    changes: { from: line.from, to: line.to, insert },
-    selection: { anchor: line.from + 4 + tag.length },
+    changes: { from: start, to: line.to, insert: `\`\`\`${tag}\n\n\`\`\`` },
+    selection: { anchor: start + 4 + tag.length },
     userEvent: "input",
     scrollIntoView: true,
   });

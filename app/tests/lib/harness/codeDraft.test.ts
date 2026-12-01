@@ -8,7 +8,6 @@ import {
   isBlankDraft,
   joinDrafts,
   readCode,
-  typedFence,
   writeCode,
   type CodeEdit,
 } from "@/lib/harness/codeDraft";
@@ -34,15 +33,6 @@ describe("a code draft", () => {
     expect(isBlankDraft(writeCode("", "  \n"))).toBe(true);
     expect(isBlankDraft(writeCode("", "x"))).toBe(false);
     expect(isBlankDraft(" \n")).toBe(true);
-  });
-
-  test("three backticks on a line of their own name the block they open", () => {
-    expect(typedFence("```", "r")).toBe("r");
-    expect(typedFence("``` py", "r")).toBe("py");
-    expect(typedFence("```c++", "")).toBe("c++");
-    expect(typedFence("use ```", "r")).toBeNull();
-    expect(typedFence("``", "r")).toBeNull();
-    expect(typedFence("```a b", "r")).toBeNull();
   });
 
   test("closed fences anywhere in a draft are blocks, by offset", () => {

@@ -39,15 +39,6 @@ export function readCode(draft: string): CodeDraft | null {
 /** Nothing of the student's: blank text, or a lone code block holding no code. */
 export const isBlankDraft = (draft: string) => !(readCode(draft)?.code ?? draft).trim();
 
-const BACKTICKS = /^```[ \t]*([\w+#.-]*)[ \t]*$/;
-
-/** The tag a line of three backticks opens a block with (`fallback` when it
- *  names none), or null for any other line. */
-export function typedFence(line: string, fallback: string): string | null {
-  const typed = BACKTICKS.exec(line);
-  return typed ? typed[1] || fallback : null;
-}
-
 /** A closed backtick fence in a draft, by offsets: its opening line, its
  *  closing line and the code between. */
 export interface FencedBlock {

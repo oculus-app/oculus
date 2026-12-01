@@ -11,7 +11,7 @@ import { hasControlChars } from "@/lib/harness/controlChars";
 import { isMac } from "@/lib/platform";
 import { selectionInCode } from "./blocks";
 import { chunksOf, skillBeside } from "./chips";
-import { codeKey, fenceTyping, openFence } from "./codeKeys";
+import { codeKey, fenceTyped, fenceTyping } from "./codeKeys";
 import type { EditorCtx } from "./ctx";
 import { commit } from "./handle";
 
@@ -59,8 +59,7 @@ export function composerKeys(ctx: EditorCtx): Extension {
     const props = ctx.props;
     const left = leaving;
     if (e.key !== "Shift") leaving = e.key === "Escape";
-    const bare = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
-    if (codeKey(view, e, left) || (bare && e.key === "Enter" && openFence(view, props.language ?? ""))) {
+    if (codeKey(view, e, left)) {
       e.preventDefault();
       return true;
     }
@@ -78,11 +77,13 @@ export function composerKeys(ctx: EditorCtx): Extension {
   }
 
   /** Text typed straight against a skill chip gets a space, so the draft
-   *  keeps its `/name` as a word, and text typed on a fence line goes beside
-   *  its block. Control characters are refused. */
+   *  keeps its `/name` as a word; the third backtick on a line opens a code
+   *  block, and text typed on a fence line goes beside its block. Control
+   *  characters are refused. */
   const typed = EditorView.inputHandler.of((view, from, to, text) => {
     if (hasControlChars(text)) return true;
     if (view.composing || from !== to) return false;
+    if (fenceTyped(view, from, to, text, ctx.props.language ?? "")) return true;
     if (fenceTyping(view, from, to, text)) return true;
     const lead = skillBeside(view.state, from, -1) && !/^\s/.test(text);
     const trail = skillBeside(view.state, to, 1) && !/\s$/.test(text);
