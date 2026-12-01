@@ -11,6 +11,7 @@
     "companion:build": "vite build -c vite.companion.config.ts",
     "widget-kit": "vite build -c vite.widget-kit.config.ts",
     "test": "node scripts/build-math.mjs && node scripts/build-whiteboard.mjs && node scripts/test.mjs",
+    "test:composer": "node tests/composer-webkit/run.mjs",
     "preview": "vite preview",
     "ffmpeg": "node scripts/fetch-ffmpeg.mjs",
     "speech": "node scripts/build-speech.mjs",

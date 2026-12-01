@@ -1,0 +1,148 @@
+// The spec's page: the real `Composer` on a fake Tauri, set up from the
+// URL's `#` JSON (`Setup`), with what it sends and asks recorded on `window`.
+import { SKILLS, SUBJECT } from "./stub";
+import { useRef } from "react";
+import { createRoot } from "react-dom/client";
+import "./spec.css";
+import { Composer } from "@/components/harness/composer/Composer";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { loadMaths } from "@/lib/maths";
+import type { Subject } from "@/lib/db";
+import type { HarnessItem, HarnessRun, HarnessThread } from "@/lib/harness";
+import { useDraftStore } from "@/stores/chat/draftStore";
+import { useHarnessStore } from "@/stores/chat/harnessStore";
+import { useSkillStore } from "@/stores/chat/skillStore";
+import { useStashStore } from "@/stores/chat/stashStore";
+
+export interface Setup {
+  /** The draft the box opens with. */
+  draft?: string;
+  /** Learn mode: the box takes code (a draft that is one fence is a code box). */
+  learn?: boolean;
+  /** A turn is running, which a message can steer. */
+  running?: boolean;
+  /** No subject chosen yet: Enter asks for one. */
+  unscoped?: boolean;
+  /** Earlier messages in the thread, oldest first, for ArrowUp. */
+  history?: string[];
+}
+
+const setup: Setup = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {};
+const THREAD = 7;
+const DRAFT_KEY = setup.unscoped ? "new:chat:spec" : `thread:${THREAD}`;
+const threadId = setup.unscoped ? null : THREAD;
+
+const w = window as unknown as Record<string, unknown>;
+const sent: unknown[] = [];
+const scopeAsks: number[] = [];
+w.__sent = sent;
+w.__scopeAsks = scopeAsks;
+w.__draft = () => useDraftStore.getState().drafts[DRAFT_KEY] ?? "";
+w.__pastes = () => (useDraftStore.getState().pastes[DRAFT_KEY] ?? []).map((p) => p.text);
+w.__skillStore = useSkillStore;
+w.__stash = () => useStashStore.getState().entries.map((e) => e.text);
+
+if (setup.draft != null) useDraftStore.getState().setDraft(DRAFT_KEY, setup.draft);
+if (setup.learn) useDraftStore.getState().setTutorMode(DRAFT_KEY, "learn");
+
+const stamp = "2026-12-01 10:00:00";
+const thread: HarnessThread = {
+  id: THREAD,
+  provider: "claude",
+  provider_session_id: null,
+  model: "claude-sonnet-5-5",
+  subject_id: SUBJECT.id,
+  lecture_id: null,
+  title: "Spec",
+  status: setup.running ? "running" : "idle",
+  usage: null,
+  created_at: stamp,
+  updated_at: stamp,
+  tutor_mode: setup.learn ? "learn" : null,
+} as HarnessThread;
+const items: HarnessItem[] = (setup.history ?? []).map((content, i) => ({
+  id: 100 + i,
+  thread_id: THREAD,
+  kind: "user",
+  ref_id: null,
+  content,
+  meta: null,
+  created_at: stamp,
+}));
+const run = { id: 500, status: "running", delivery: "delivered", answer_item_id: null, started_ms: Date.now(), ended_ms: null, provider: "claude" } as HarnessRun;
+useHarnessStore.setState((s) => ({
+  threads: [thread],
+  items: { ...s.items, [THREAD]: items },
+  runs: setup.running ? { ...s.runs, [THREAD]: { [run.id]: run } } : s.runs,
+  live: setup.running ? { ...s.live, [THREAD]: { ...(s.live[THREAD] ?? {}), running: true } as never } : s.live,
+}));
+
+const subjects = [
+  {
+    id: SUBJECT.id,
+    code: SUBJECT.code,
+    name: "Test subject",
+    term_name: null,
+    term_sort: null,
+    is_current: true,
+    workflow_state: "available",
+    selected: true,
+    last_synced_at: null,
+    created_at: stamp,
+  },
+] satisfies Subject[];
+
+function Page() {
+  const pane = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={pane} style={{ height: 720, width: 720, padding: 24, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
+      {/* A pill-like control: takes no focus, puts a skill chip at the caret. */}
+      <button
+        type="button"
+        data-spec="insert-skill"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => (w.__handle as { insertSkill(start: number | null, name: string): void } | null)?.insertSkill(null, SKILLS[0])}
+      >
+        Insert skill
+      </button>
+      <textarea data-spec="scratch" style={{ height: 40 }} />
+      <Composer
+        draftKey={DRAFT_KEY}
+        provider="claude"
+        model="claude-sonnet-5-5"
+        reasoning="medium"
+        subjects={subjects}
+        subjectId={SUBJECT.id}
+        unscoped={!!setup.unscoped}
+        onChooseScope={() => scopeAsks.push(Date.now())}
+        running={!!setup.running}
+        usage={null}
+        rateLimits={[]}
+        onProvider={() => {}}
+        onModel={() => {}}
+        onReasoning={() => {}}
+        onSend={(text, mode, extra) => {
+          sent.push({ text, mode: mode ?? null, skills: extra?.skills ?? [] });
+        }}
+        onStop={() => {}}
+        threadId={threadId}
+        tutorDock
+        tutorControl
+        paneRef={pane}
+        autoFocus
+      />
+    </div>
+  );
+}
+
+window.addEventListener("error", (e) => console.error("window error", e.message));
+void loadMaths()
+  .catch(() => {})
+  .finally(() => {
+    createRoot(document.getElementById("root") as HTMLElement).render(
+      <TooltipProvider delayDuration={500}>
+        <Page />
+      </TooltipProvider>,
+    );
+    w.__ready = true;
+  });

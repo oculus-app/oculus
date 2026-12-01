@@ -16,6 +16,7 @@ Rust 1.100's layout.
 | Cargo CLI build, target paths and host detection | `app/scripts/runtime.mjs`, `app/scripts/build-cli.mjs` |
 | Shared cached native download and installation | `app/scripts/native-binary.mjs` |
 | The dev wrapper, preflight and cross-shell test runner | `app/scripts/dev.mjs`, `app/scripts/predev.mjs`, `app/scripts/test.mjs` |
+| The chat composer's behaviour spec in headless WebKit ([below](#the-composers-behaviour-spec-runs-in-headless-webkit)) | `app/tests/composer-webkit/` |
 | Vendored browser engine bindings | `app/src-tauri/vendor/wry/`, `app/src-tauri/vendor/wry/VENDORED.md`, `app/src-tauri/Cargo.toml` |
 | The app and CLI dev profile | `[profile.dev]` in `app/src-tauri/Cargo.toml` |
 | The Rust crates: the workspace and its shared dependencies, the layers' manifests, their roots, and core's calls up ([below](#the-rust-crates)) | `app/src-tauri/Cargo.toml`, `app/src-tauri/crates/`, `app/src-tauri/src/core_root.rs`, `app/src-tauri/src/harness_root.rs`, `app/src-tauri/src/lib.rs`, `app/src-tauri/src/runtime/upper.rs` |
@@ -751,7 +752,8 @@ these dependencies; the widgets require no install script.
 - Frontend type-check and bundle: `cd app && bun run build`, which ends by
   building the device-sharing companion page into `app/dist/companion/`
   ([frontend.md](./frontend.md#the-companion-page-is-a-second-entry)); editor, shared
-  frontend logic and offline script regressions: `bun run test`.
+  frontend logic and offline script regressions: `bun run test`; the chat
+  composer's behaviour in WebKit: `bun run test:composer` ([below](#the-composers-behaviour-spec-runs-in-headless-webkit)).
 - Rust: `cargo fmt`, `cargo check` / `cargo test` in `app/src-tauri`, and
   the same in keyd's two crates
   ([above](#oculus-keyd-is-built-apart-so-its-signature-only-changes-with-its-source)). None of the tests
@@ -769,6 +771,27 @@ Embeddings) and their keys live in `oculus-keyd`'s vault, or the keychain
 without keyd — neither is an environment variable.
 
 The OpenUI skill signatures can be regenerated with `bun run docs:widgets` after changing the component library. Revision’s offline scheduler, parser and transaction tests run with the ordinary suites; provider calibration is an explicitly invoked ignored test, described in [revision.md](./revision.md).
+
+## The composer's behaviour spec runs in headless WebKit
+
+`bun run test:composer [filter…]` pins what the chat composer does with real
+keys, clipboard and focus, which a DOM stub cannot: typing and Enter by mode,
+chips, copy and paste, the `@` and `/` menus, history, the stash, undo, every
+`MentionInputHandle` method, IME composition and keystroke latency. It builds
+`app/tests/composer-webkit/entry.tsx` (the real `Composer` on a fake Tauri,
+`stub.ts`) with Vite into a temporary folder and runs `cases.mjs` in headless
+WebKit, a fresh page per case, with no window. Playwright is not an app
+dependency: `run.mjs` installs `playwright-core` 1.65.0 once into
+`~/Library/Caches/oculus-composer-webkit` and drives Playwright's cached
+WebKit (`bunx playwright-core@1.65.0 install webkit` if it is missing); it
+needs the two wasm packages built (`bun run math`, `bun run whiteboard`).
+
+The editor under test is the one line in `editor.ts`: the build routes every
+import of `mentions/MentionInput` through `probe.tsx`, which renders that
+editor and puts its handle and each `onEdit` on `window`. A case marked
+`known` is expected to fail for the reason it gives, and fails the run once it
+passes. Chips are found by their `data-path`, `data-skill` and
+`data-attachment` attributes.
 
 ## Gotchas
 

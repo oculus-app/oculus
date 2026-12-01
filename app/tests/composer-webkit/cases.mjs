@@ -1,0 +1,865 @@
+// What today's composer does, one case per behaviour. Each runs on a fresh
+// page set up by its `setup` (`Setup` in entry.tsx). A case marked `known`
+// is expected to fail, for the reason given; when it passes, the run fails
+// until the mark is dropped.
+
+const BOX = '[role="textbox"][aria-label="Message"]';
+/** A chip, of any kind, inside the box: the editor draws each with its path
+ *  or name on one of these attributes. */
+const CHIP = `${BOX} [data-path], ${BOX} [data-skill], ${BOX} [data-attachment]`;
+const ROW = "[data-menu-index]";
+
+const CODE = "TEST1001_2026_SM2";
+const WEEK1 = `courses/${CODE}/Course/Pages/Week_1_notes.md`;
+const WEEK2 = `courses/${CODE}/Course/Pages/Week_2_notes.md`;
+const PIC = "./attachments/pic.png";
+const DOC = "./attachments/brief.pdf";
+const tick = (p) => `\`${p}\``;
+const mod = "Meta";
+
+/** A wrong answer, as against a crash or a timeout. */
+class Mismatch extends Error {
+  name = "Mismatch";
+}
+
+function eq(actual, expected, what) {
+  const a = JSON.stringify(actual);
+  const b = JSON.stringify(expected);
+  if (a !== b) throw new Mismatch(`${what}: expected ${b}, got ${a}`);
+}
+
+function ok(value, what) {
+  if (!value) throw new Mismatch(what);
+}
+
+const draft = (page) => page.evaluate(() => window.__draft());
+const sent = (page) => page.evaluate(() => window.__sent);
+const chips = (page) => page.locator(CHIP).count();
+const pastes = (page) => page.evaluate(() => window.__pastes());
+const lastEdit = (page) => page.evaluate(() => window.__edits.at(-1) ?? null);
+const handle = (page, fn, ...args) => page.evaluate(([fn, args]) => window.__handle[fn](...args), [fn, args]);
+const focused = (page) => page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, BOX);
+const rows = (page) => page.locator(ROW).allTextContents();
+const rowCount = (page) => page.locator(ROW).count();
+const stash = (page) => page.evaluate(() => window.__stash());
+/** The highlighted row's text, or null with the menu shut. */
+const highlighted = (page) =>
+  page.evaluate((sel) => [...document.querySelectorAll(sel)].find((r) => r.className.includes("bg-accent"))?.textContent ?? null, ROW);
+const bodyText = (page) => page.evaluate(() => document.body.innerText);
+const settle = (page, ms = 80) => page.waitForTimeout(ms);
+
+/** Waits until `read` gives `expected`, then checks it once more for the message. */
+async function until(page, read, expected, what, ms = 1500) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    last = await read(page);
+    if (JSON.stringify(last) === JSON.stringify(expected)) return;
+    await page.waitForTimeout(25);
+  }
+  eq(last, expected, what);
+}
+
+/** Puts `text` on the clipboard as a plain-text copy from another field. */
+async function copyPlain(page, text) {
+  const scratch = page.locator('[data-spec="scratch"]');
+  await scratch.fill(text);
+  await scratch.focus();
+  await page.keyboard.press(`${mod}+a`);
+  await page.keyboard.press(`${mod}+c`);
+  await page.locator(BOX).focus();
+}
+
+/** What the clipboard's plain text reads, pasted into another field. */
+async function clipboardText(page) {
+  const scratch = page.locator('[data-spec="scratch"]');
+  await scratch.fill("");
+  await scratch.focus();
+  await page.keyboard.press(`${mod}+v`);
+  const text = await scratch.inputValue();
+  await page.locator(BOX).focus();
+  return text;
+}
+
+/** An IME composition over typed `text`, then Enter to accept it, in the event
+ *  order `order` gives: "chromium" (keydown inside the composition,
+ *  `isComposing`), or "webkit" (compositionend first, then keydown 229). */
+function composeAndEnter(page, text, order) {
+  return page.evaluate(
+    ([sel, text, order]) => {
+      const el = document.querySelector(sel);
+      const comp = (type, data) => el.dispatchEvent(new CompositionEvent(type, { data, bubbles: true, cancelable: true }));
+      const enter = (isComposing) =>
+        el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 229, which: 229, isComposing, bubbles: true, cancelable: true }));
+      comp("compositionstart", "");
+      comp("compositionupdate", text);
+      if (order === "chromium") {
+        enter(true);
+        comp("compositionend", text);
+      } else {
+        comp("compositionend", text);
+        enter(false);
+      }
+    },
+    [BOX, text, order],
+  );
+}
+
+/** Milliseconds from each keydown to the paint after it: a MessageChannel task
+ *  posted from the next animation frame runs once that frame is drawn. */
+async function keyLatency(page, key, times) {
+  await page.evaluate(() => {
+    window.__lat = [];
+    window.__probe = (e) => {
+      if (e.key === "Shift") return;
+      const at = e.timeStamp;
+      requestAnimationFrame(() => {
+        const ch = new MessageChannel();
+        ch.port1.onmessage = () => window.__lat.push(performance.now() - at);
+        ch.port2.postMessage(0);
+      });
+    };
+    addEventListener("keydown", window.__probe, true);
+  });
+  for (let i = 0; i < times; i++) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(60);
+  }
+  await page.waitForTimeout(150);
+  return page.evaluate(() => {
+    removeEventListener("keydown", window.__probe, true);
+    return window.__lat;
+  });
+}
+
+const pct = (xs, p) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor((p / 100) * xs.length))];
+
+/** Keydown to paint, in ms: every sample under MAX, the 95th percentile under P95. */
+const LATENCY = { p95: 50, max: 100 };
+
+export const cases = [
+  // Typing and line breaks.
+  {
+    name: "typing: letters land in the draft",
+    async run(page) {
+      await page.keyboard.type("hello world");
+      await until(page, draft, "hello world", "draft");
+      eq((await lastEdit(page))?.caret, 11, "caret after typing");
+    },
+  },
+  {
+    name: "typing: Shift+Enter breaks the line and sends nothing",
+    async run(page) {
+      await page.keyboard.type("one");
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("two");
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("three");
+      await until(page, draft, "one\ntwo\n\nthree", "draft");
+      eq(await sent(page), [], "sent");
+    },
+  },
+  {
+    name: "typing: Backspace takes one character, across a line break",
+    async run(page) {
+      await page.keyboard.type("ab");
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("c");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.press("Backspace");
+      await until(page, draft, "ab", "draft");
+    },
+  },
+
+  // Enter, Shift+Enter and ⌘↩ by mode (`enterKey`).
+  {
+    name: "enter (idle): Enter sends and empties the box",
+    async run(page) {
+      await page.keyboard.type("hi there");
+      await page.keyboard.press("Enter");
+      await until(page, sent, [{ text: "hi there", mode: null, skills: [] }], "sent");
+      await until(page, draft, "", "draft after send");
+      eq(await page.locator(BOX).textContent(), "", "box after send");
+      ok(await focused(page), "focus stays in the box");
+    },
+  },
+  {
+    name: "enter (idle): ⌘↩ sends the same way",
+    async run(page) {
+      await page.keyboard.type("hi");
+      await page.keyboard.press(`${mod}+Enter`);
+      await until(page, sent, [{ text: "hi", mode: null, skills: [] }], "sent");
+    },
+  },
+  {
+    name: "enter (idle): Enter on an empty box sends nothing and adds no line",
+    async run(page) {
+      await page.keyboard.press("Enter");
+      await settle(page, 150);
+      eq(await sent(page), [], "sent");
+      eq(await draft(page), "", "draft");
+    },
+  },
+  {
+    name: "enter (running): Enter steers, ⌘↩ queues, ⌘⇧↩ sends nothing",
+    setup: { running: true },
+    async run(page) {
+      await page.keyboard.type("first");
+      await page.keyboard.press("Enter");
+      await until(page, sent, [{ text: "first", mode: "steer", skills: [] }], "Enter");
+      await page.keyboard.type("second");
+      await page.keyboard.press(`${mod}+Enter`);
+      await until(page, (p) => sent(p).then((s) => s[1]), { text: "second", mode: "queue", skills: [] }, "⌘↩");
+      await page.keyboard.type("third");
+      await page.keyboard.press(`${mod}+Shift+Enter`);
+      await settle(page, 150);
+      eq((await sent(page)).length, 2, "⌘⇧↩ sends nothing from the box");
+      eq(await draft(page), "third", "⌘⇧↩ keeps the box and adds no line");
+    },
+  },
+  {
+    name: "enter (no subject yet): Enter asks for one, keeps the words, adds no line",
+    setup: { unscoped: true },
+    async run(page) {
+      await page.keyboard.type("waiting words");
+      await page.keyboard.press("Enter");
+      await settle(page, 150);
+      eq(await page.evaluate(() => window.__scopeAsks.length), 1, "scope asks");
+      eq(await sent(page), [], "sent");
+      eq(await draft(page), "waiting words", "draft");
+    },
+  },
+  {
+    name: "enter (Learn, text): Enter sends",
+    setup: { learn: true },
+    async run(page) {
+      await page.keyboard.type("an answer");
+      await page.keyboard.press("Enter");
+      await until(page, sent, [{ text: "an answer", mode: null, skills: [] }], "sent");
+    },
+  },
+  {
+    name: "enter (Learn, code): ``` and Enter open a code box; Enter adds a line, ⌘↩ sends the fence",
+    setup: { learn: true },
+    async run(page) {
+      await page.keyboard.type("```python");
+      await page.keyboard.press("Enter");
+      await until(page, draft, "```python\n\n```", "the fence");
+      await page.waitForFunction((sel) => document.activeElement?.matches(`textarea${sel}`), BOX);
+      await page.keyboard.type("def f():");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("x = 1");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("return x");
+      const code = "```python\ndef f():\n    x = 1\n    return x\n```";
+      await until(page, draft, code, "Tab indents and Return keeps the line's indent");
+      eq(await sent(page), [], "Enter sent nothing");
+      await page.keyboard.press(`${mod}+Enter`);
+      await until(page, sent, [{ text: code, mode: null, skills: [] }], "⌘↩");
+    },
+  },
+
+  // Chips: load, read back, delete as one unit.
+  {
+    name: "chips: a stored draft draws file, skill and attachment chips; an unknown /word stays text",
+    setup: { draft: `see ${tick(WEEK1)} with /review and ${tick(PIC)} but /nope stays` },
+    async run(page) {
+      await until(page, chips, 3, "chips");
+      eq(await page.locator(`${BOX} [data-path]`).getAttribute("data-path"), WEEK1, "file chip");
+      eq(await page.locator(`${BOX} [data-skill]`).getAttribute("data-skill"), "review", "skill chip");
+      eq(await page.locator(`${BOX} [data-attachment]`).getAttribute("data-attachment"), PIC, "attachment chip");
+      eq(await handle(page, "pickedSkills"), ["review"], "pickedSkills");
+    },
+  },
+  {
+    name: "chips: an edit reads the chips back as the draft spells them",
+    setup: { draft: `see ${tick(WEEK1)} with /review and ${tick(PIC)} ok` },
+    async run(page) {
+      await until(page, chips, 3, "chips");
+      await page.keyboard.type("!");
+      const edit = await lastEdit(page);
+      eq(edit.text, `see ${tick(WEEK1)} with /review and ${tick(PIC)} ok!`, "text");
+      eq(edit.caret, edit.text.length, "caret at the end");
+      eq(edit.skills, ["review"], "skills");
+      ok(!edit.masked.includes("/review"), `masked hides the picked skill: ${edit.masked}`);
+    },
+  },
+  {
+    name: "chips: Backspace deletes a file chip whole; ⌘Z brings it back, ⌘⇧Z takes it again",
+    setup: { draft: `see ${tick(WEEK1)}` },
+    async run(page) {
+      await until(page, chips, 1, "chips");
+      await page.keyboard.press("Backspace");
+      await until(page, draft, "see ", "after Backspace");
+      eq(await chips(page), 0, "chips after Backspace");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, `see ${tick(WEEK1)}`, "after undo");
+      eq(await chips(page), 1, "chips after undo");
+      await page.keyboard.press(`${mod}+Shift+z`);
+      await until(page, draft, "see ", "after redo");
+    },
+  },
+  {
+    name: "chips: Backspace deletes a skill chip whole",
+    setup: { draft: "ask /review" },
+    async run(page) {
+      await until(page, chips, 1, "chips");
+      await page.keyboard.press("Backspace");
+      await until(page, draft, "ask ", "draft");
+      eq(await handle(page, "pickedSkills"), [], "pickedSkills");
+    },
+  },
+  {
+    name: "chips: Delete before an attachment chip deletes it whole",
+    setup: { draft: `${tick(PIC)} after` },
+    async run(page) {
+      await until(page, chips, 1, "chips");
+      await page.keyboard.press(`${mod}+ArrowLeft`);
+      await page.keyboard.press("Delete");
+      await until(page, draft, " after", "draft");
+      eq(await chips(page), 0, "chips");
+    },
+  },
+  {
+    name: "chips: ArrowLeft and ArrowRight step over a chip in one press",
+    setup: { draft: `a ${tick(WEEK1)} b` },
+    async run(page) {
+      const len = `a ${tick(WEEK1)} b`.length;
+      const caret = (p) => lastEdit(p).then((e) => e?.caret);
+      await until(page, chips, 1, "chips");
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowLeft");
+      await until(page, caret, len - 2, "after the chip");
+      await page.keyboard.press("ArrowLeft");
+      await until(page, caret, 2, "one press crosses the chip");
+      await page.keyboard.press("ArrowRight");
+      await until(page, caret, len - 2, "and back");
+      await page.keyboard.type("x");
+      await until(page, draft, `a ${tick(WEEK1)}x b`, "typing lands after the chip");
+    },
+  },
+  {
+    name: "chips: typing straight after a skill chip adds a separating space",
+    setup: { draft: "/review" },
+    async run(page) {
+      await until(page, chips, 1, "chips");
+      await page.keyboard.type("x");
+      await until(page, draft, "/review x", "draft");
+      eq(await handle(page, "pickedSkills"), ["review"], "still a skill");
+    },
+  },
+
+  // Copy, cut and paste.
+  {
+    name: "clipboard: copy writes the message's text; a paste back puts the chips back",
+    setup: { draft: `see ${tick(WEEK1)} and /review` },
+    async run(page) {
+      const text = `see ${tick(WEEK1)} and /review`;
+      await until(page, chips, 2, "chips");
+      await page.keyboard.press(`${mod}+a`);
+      await page.keyboard.press(`${mod}+c`);
+      eq(await clipboardText(page), text, "plain text on the clipboard");
+      await page.keyboard.press(`${mod}+a`);
+      await page.keyboard.press("Backspace");
+      await until(page, draft, "", "emptied");
+      await page.keyboard.press(`${mod}+v`);
+      await until(page, draft, text, "pasted");
+      eq(await chips(page), 2, "chips pasted back");
+      eq(await handle(page, "pickedSkills"), ["review"], "skill pasted back");
+    },
+  },
+  {
+    name: "clipboard: cut takes chips out whole; a paste puts them back",
+    setup: { draft: `x ${tick(PIC)} y` },
+    async run(page) {
+      await until(page, chips, 1, "chips");
+      await page.keyboard.press(`${mod}+a`);
+      await page.keyboard.press(`${mod}+x`);
+      await until(page, draft, "", "after cut");
+      eq(await chips(page), 0, "chips after cut");
+      await page.keyboard.press(`${mod}+v`);
+      await until(page, draft, `x ${tick(PIC)} y`, "pasted");
+      eq(await chips(page), 1, "chips pasted back");
+    },
+  },
+  {
+    name: "clipboard: a plain-text paste stays text, a /skill word and a path too",
+    async run(page) {
+      await copyPlain(page, `try /review on ${tick(WEEK1)}`);
+      await page.keyboard.press(`${mod}+v`);
+      await until(page, draft, `try /review on ${tick(WEEK1)}`, "draft");
+      eq(await chips(page), 0, "chips");
+    },
+  },
+  {
+    name: "clipboard: a paste of 15 lines, or of 1000 characters, becomes a card",
+    async run(page) {
+      const cards = (p) => pastes(p).then((x) => x.length);
+      await copyPlain(page, Array.from({ length: 15 }, (_, i) => `line ${i + 1}`).join("\n"));
+      await page.keyboard.press(`${mod}+v`);
+      await until(page, cards, 1, "cards after 15 lines");
+      await copyPlain(page, "x".repeat(1000));
+      await page.keyboard.press(`${mod}+v`);
+      await until(page, cards, 2, "cards after 1000 characters");
+      eq(await draft(page), "", "the box holds none of it");
+    },
+  },
+  {
+    name: "clipboard: a paste of 14 short lines is text",
+    async run(page) {
+      const text = Array.from({ length: 14 }, (_, i) => `line ${i + 1}`).join("\n");
+      await copyPlain(page, text);
+      await page.keyboard.press(`${mod}+v`);
+      await until(page, draft, text, "draft");
+      eq(await pastes(page), [], "cards");
+    },
+  },
+
+  // The `@` menu.
+  {
+    name: "@ menu: opens on @ with folders, then files",
+    async run(page) {
+      await page.keyboard.type("@");
+      await until(page, rowCount, 6, "rows");
+      const all = await rows(page);
+      ok(all[0].includes("Pages") && all[1].includes("Files") && all[2].includes("Exam prep"), `folders first: ${all}`);
+      ok(all.slice(3).every((r) => /Notes|Summary/.test(r)), `then files: ${all}`);
+    },
+  },
+  {
+    name: "@ menu: typing filters, arrows move and wrap, Enter picks a chip and sends nothing",
+    async run(page) {
+      await page.keyboard.type("see @week");
+      await until(page, rowCount, 2, "rows for @week");
+      ok((await highlighted(page))?.includes("Week 1"), "first row highlighted");
+      await page.keyboard.press("ArrowDown");
+      ok((await highlighted(page))?.includes("Week 2"), "ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      ok((await highlighted(page))?.includes("Week 1"), "ArrowDown wraps");
+      await page.keyboard.press("ArrowUp");
+      ok((await highlighted(page))?.includes("Week 2"), "ArrowUp wraps");
+      await page.keyboard.press("Enter");
+      await until(page, draft, `see ${tick(WEEK2)} `, "draft");
+      eq(await chips(page), 1, "chips");
+      await until(page, rowCount, 0, "menu closed");
+      eq(await sent(page), [], "sent");
+    },
+  },
+  {
+    name: "@ menu: Tab picks the highlighted row",
+    async run(page) {
+      await page.keyboard.type("@summ");
+      await until(page, rowCount, 1, "rows");
+      await page.keyboard.press("Tab");
+      await until(page, draft, `${tick(`courses/${CODE}/Exam prep/summary.md`)} `, "draft");
+      ok(await focused(page), "focus stays in the box");
+    },
+  },
+  {
+    name: "@ menu: Escape closes it and it stays shut on that token; typing on reopens it",
+    async run(page) {
+      await page.keyboard.type("@we");
+      await until(page, rowCount, 2, "open");
+      await page.keyboard.press("Escape");
+      await settle(page, 150);
+      eq(await rowCount(page), 0, "closed after Escape and its keyup");
+      await page.keyboard.type("e");
+      await until(page, rowCount, 2, "reopened");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Enter");
+      await until(page, sent, [{ text: "@wee", mode: null, skills: [] }], "Enter after Escape sends the words");
+    },
+  },
+  {
+    name: "@ menu: a query matching nothing says so, and Enter sends it as typed",
+    async run(page) {
+      await page.keyboard.type("@zzzz");
+      await until(page, (p) => bodyText(p).then((t) => t.includes("No matching files or folders.")), true, "note");
+      await page.keyboard.press("Enter");
+      await until(page, sent, [{ text: "@zzzz", mode: null, skills: [] }], "sent");
+    },
+  },
+  {
+    name: "@ menu: ArrowRight opens a folder in place, ArrowLeft closes it, Enter picks the folder",
+    async run(page) {
+      await page.keyboard.type("@");
+      await until(page, rowCount, 6, "rows");
+      await page.keyboard.press("ArrowRight");
+      await until(page, rowCount, 8, "folder opened");
+      ok((await rows(page))[1].includes("Week 1"), "its files under it");
+      await page.keyboard.press("ArrowLeft");
+      await until(page, rowCount, 6, "folder closed");
+      await page.keyboard.press("Enter");
+      await until(page, draft, `${tick(`courses/${CODE}/Course/Pages/`)} `, "folder chip");
+    },
+  },
+
+  // The `/` menu.
+  {
+    name: "/ menu: Commands then Skills; filter, pick a skill chip, Enter sends it as a skill",
+    async run(page) {
+      await page.keyboard.type("/");
+      await until(page, rowCount, 4, "/model and three skills");
+      await page.keyboard.type("rev");
+      await until(page, rowCount, 1, "filtered");
+      ok((await highlighted(page))?.includes("review"), "review highlighted");
+      await page.keyboard.press("Enter");
+      await until(page, draft, "/review ", "chip and a space");
+      eq(await handle(page, "pickedSkills"), ["review"], "pickedSkills");
+      eq(await sent(page), [], "the pick sent nothing");
+      await page.keyboard.type("this");
+      await page.keyboard.press("Enter");
+      await until(page, sent, [{ text: "/review this", mode: null, skills: ["review"] }], "sent");
+    },
+  },
+  {
+    name: "/ menu: Escape closes it; a /word matching nothing sends as typed",
+    async run(page) {
+      await page.keyboard.type("/");
+      await until(page, rowCount, 4, "open");
+      await page.keyboard.press("Escape");
+      await settle(page, 150);
+      eq(await rowCount(page), 0, "closed");
+      await page.keyboard.type("zzz");
+      await until(page, (p) => bodyText(p).then((t) => t.includes("No matching command.")), true, "no-match note");
+      await page.keyboard.press("Enter");
+      await until(page, sent, [{ text: "/zzz", mode: null, skills: [] }], "sent as typed");
+    },
+  },
+  {
+    name: "/ menu: never opens on a fraction, a/b or a path",
+    async run(page) {
+      for (const word of ["1/2", " and/or", " /usr/bin"]) {
+        await page.keyboard.type(word);
+        await settle(page);
+        eq(await rowCount(page), 0, `after ${JSON.stringify(word)}`);
+      }
+    },
+  },
+  {
+    name: "/ menu: picking /model takes its word out and sends nothing",
+    async run(page) {
+      await page.keyboard.type("hi /mod");
+      await until(page, rowCount, 1, "rows");
+      await page.keyboard.press("Enter");
+      await until(page, draft, "hi ", "draft");
+      eq(await sent(page), [], "sent");
+    },
+  },
+
+  // Prompt history, the stash.
+  {
+    name: "history: ArrowUp from an empty box walks back, ArrowDown forward and out to empty",
+    setup: { history: ["first question", `about ${tick(WEEK1)}`] },
+    async run(page) {
+      await page.keyboard.press("ArrowUp");
+      await until(page, draft, `about ${tick(WEEK1)}`, "newest");
+      eq(await chips(page), 1, "its mention is a chip");
+      await page.keyboard.press("ArrowUp");
+      await until(page, draft, "first question", "older");
+      await page.keyboard.press("ArrowUp");
+      await settle(page);
+      eq(await draft(page), "first question", "stops at the oldest");
+      await page.keyboard.press("ArrowDown");
+      await until(page, draft, `about ${tick(WEEK1)}`, "forward");
+      await page.keyboard.press("ArrowDown");
+      await until(page, draft, "", "past the newest");
+    },
+  },
+  {
+    name: "history: ArrowUp in a box holding words moves nothing",
+    setup: { history: ["earlier"] },
+    async run(page) {
+      await page.keyboard.type("typed");
+      await page.keyboard.press("ArrowUp");
+      await settle(page);
+      eq(await draft(page), "typed", "draft");
+    },
+  },
+  {
+    name: "stash: ⌘S sets the box aside, chips and all; ⌘S on the empty box brings it back",
+    setup: { draft: `keep ${tick(WEEK1)} and /review` },
+    async run(page) {
+      const text = `keep ${tick(WEEK1)} and /review`;
+      await until(page, chips, 2, "chips");
+      await page.keyboard.press(`${mod}+s`);
+      await until(page, draft, "", "set aside");
+      eq(await stash(page), [text], "stash");
+      await page.keyboard.press(`${mod}+s`);
+      await until(page, draft, text, "back");
+      eq(await chips(page), 2, "chips back");
+      eq(await stash(page), [], "stash emptied");
+    },
+  },
+  {
+    name: "stash: with two set aside, ⌘S on the empty box leaves it empty (it opens the menu)",
+    async run(page) {
+      for (const words of ["one", "two"]) {
+        await page.keyboard.type(words);
+        await page.keyboard.press(`${mod}+s`);
+        await until(page, draft, "", `set aside ${words}`);
+      }
+      await page.keyboard.press(`${mod}+s`);
+      await settle(page, 150);
+      eq(await draft(page), "", "draft");
+      eq(await stash(page), ["two", "one"], "stash, newest first");
+    },
+  },
+
+  // Undo and redo.
+  {
+    name: "undo: typing within 600 ms is one step; ⌘Z and ⌘⇧Z walk the steps",
+    async run(page) {
+      await page.keyboard.type("abc");
+      await page.waitForTimeout(700);
+      await page.keyboard.type("def");
+      await until(page, draft, "abcdef", "typed");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, "abc", "undo once");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, "", "undo twice");
+      await page.keyboard.press(`${mod}+Shift+z`);
+      await until(page, draft, "abc", "redo once");
+      await page.keyboard.press(`${mod}+Shift+z`);
+      await until(page, draft, "abcdef", "redo twice");
+    },
+  },
+  {
+    name: "undo: a space starts a new step",
+    async run(page) {
+      await page.keyboard.type("one two");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, "one", "undo");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, "", "undo again");
+    },
+  },
+  {
+    name: "undo: a menu pick is its own step",
+    async run(page) {
+      await page.keyboard.type("@week");
+      await until(page, rowCount, 2, "rows");
+      await page.keyboard.press("Enter");
+      await until(page, chips, 1, "picked");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, "@week", "undo the pick");
+      eq(await chips(page), 0, "chips");
+    },
+  },
+  {
+    name: "undo: history keeps 100 steps",
+    async run(page) {
+      await page.keyboard.type("a ".repeat(105));
+      const seen = [await draft(page)];
+      for (let i = 0; i < 110; i++) {
+        await page.keyboard.press(`${mod}+z`);
+        const now = await draft(page);
+        if (now !== seen[seen.length - 1]) seen.push(now);
+      }
+      eq(seen.length - 1, 100, "undo steps");
+    },
+  },
+  {
+    // The send's clear is an undo step like any other.
+    name: "undo: ⌘Z after a send puts the sent words back",
+    async run(page) {
+      await page.keyboard.type("hello");
+      await page.keyboard.press("Enter");
+      await until(page, sent, [{ text: "hello", mode: null, skills: [] }], "sent");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, "hello", "after undo");
+    },
+  },
+  {
+    name: "undo: select-all and typing over chips is one step back",
+    setup: { draft: `a ${tick(WEEK1)} /review` },
+    async run(page) {
+      await until(page, chips, 2, "chips");
+      await page.keyboard.press(`${mod}+a`);
+      await page.keyboard.type("x");
+      await until(page, draft, "x", "typed over");
+      eq(await handle(page, "pickedSkills"), [], "no skill left");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, `a ${tick(WEEK1)} /review`, "undo");
+      eq(await chips(page), 2, "chips back");
+    },
+  },
+
+  // Every handle method.
+  {
+    name: "handle: insertMention swaps the @token for a chip and a space",
+    async run(page) {
+      await page.keyboard.type("see @wee");
+      await handle(page, "insertMention", 4, WEEK1);
+      await until(page, draft, `see ${tick(WEEK1)} `, "draft");
+      eq((await lastEdit(page)).caret, `see ${tick(WEEK1)} `.length, "caret after the space");
+      ok(await focused(page), "focus in the box");
+    },
+  },
+  {
+    name: "handle: insertSkill(start) swaps the /token; insertSkill(null) puts one at the caret, once",
+    async run(page) {
+      const button = page.locator('[data-spec="insert-skill"]');
+      await page.keyboard.type("do /rev");
+      await handle(page, "insertSkill", 3, "review");
+      await until(page, draft, "do /review ", "from a token");
+      await page.keyboard.type("then ");
+      await button.click();
+      await settle(page);
+      eq(await draft(page), "do /review then ", "a skill already in the box is not added again");
+      await handle(page, "clear");
+      await page.keyboard.type("please");
+      await button.click();
+      await until(page, draft, "please /review ", "at the caret, spaced");
+      ok(await focused(page), "the button took no focus");
+    },
+  },
+  {
+    name: "handle: removeSkill takes every chip of that skill out",
+    setup: { draft: "a /review b /explain c /review" },
+    async run(page) {
+      await until(page, chips, 3, "chips");
+      await handle(page, "removeSkill", "review");
+      await until(page, draft, "a b /explain c", "draft");
+      eq(await handle(page, "pickedSkills"), ["explain"], "pickedSkills");
+    },
+  },
+  {
+    name: "handle: insertAttachments puts chips at the caret, or at the end with no caret",
+    setup: { draft: "start" },
+    async run(page) {
+      const late = "./attachments/late.txt";
+      await page.keyboard.type(" files:");
+      await handle(page, "insertAttachments", [PIC, DOC]);
+      await until(page, draft, `start files: ${tick(PIC)} ${tick(DOC)} `, "at the caret");
+      eq(await chips(page), 2, "chips");
+      await page.locator('[data-spec="scratch"]').focus();
+      await handle(page, "insertAttachments", [late]);
+      await until(page, draft, `start files: ${tick(PIC)} ${tick(DOC)} ${tick(late)} `, "at the end");
+    },
+  },
+  {
+    name: "handle: removeAttachment takes that attachment's chips out",
+    setup: { draft: `a ${tick(PIC)} b ${tick(DOC)} c` },
+    async run(page) {
+      await until(page, chips, 2, "chips");
+      await handle(page, "removeAttachment", PIC);
+      await until(page, draft, `a b ${tick(DOC)} c`, "draft");
+    },
+  },
+  {
+    name: "handle: removeToken drops the token up to the caret",
+    async run(page) {
+      await page.keyboard.type("hi /mod");
+      await handle(page, "removeToken", 3);
+      await until(page, draft, "hi ", "draft");
+    },
+  },
+  {
+    name: "handle: pickedSkills lists the skill chips in order",
+    setup: { draft: "/explain then /review and /nope" },
+    async run(page) {
+      await until(page, chips, 2, "chips");
+      eq(await handle(page, "pickedSkills"), ["explain", "review"], "pickedSkills");
+    },
+  },
+  {
+    name: "handle: clear empties the box; clear(true) also takes focus",
+    setup: { draft: "words" },
+    async run(page) {
+      await page.locator('[data-spec="scratch"]').focus();
+      await handle(page, "clear");
+      await until(page, draft, "", "cleared");
+      ok(!(await focused(page)), "clear() leaves focus where it was");
+      await handle(page, "clear", true);
+      ok(await focused(page), "clear(true) focuses the box");
+    },
+  },
+  {
+    name: "handle: replace swaps everything, draws chips, caret at the end",
+    setup: { draft: "old" },
+    async run(page) {
+      await handle(page, "replace", `new ${tick(WEEK1)} /review`);
+      await until(page, chips, 2, "chips");
+      await page.keyboard.type("!");
+      await until(page, draft, `new ${tick(WEEK1)} /review !`, "typed at the end");
+    },
+  },
+  {
+    name: "handle: prepend puts text first with a blank line, chips drawn, caret after it",
+    setup: { draft: "typed" },
+    async run(page) {
+      await handle(page, "prepend", `back ${tick(WEEK1)}`);
+      await until(page, draft, `back ${tick(WEEK1)}\n\ntyped`, "draft");
+      eq(await chips(page), 1, "chips");
+      await page.keyboard.type("Z");
+      await until(page, draft, `back ${tick(WEEK1)}Z\n\ntyped`, "caret after the prepended text");
+    },
+  },
+  {
+    name: "handle: append adds plain text after a blank line",
+    setup: { draft: "typed  " },
+    async run(page) {
+      await handle(page, "append", "more");
+      await until(page, draft, "typed\n\nmore", "after words");
+      await handle(page, "clear");
+      await handle(page, "append", tick(WEEK1));
+      await until(page, draft, tick(WEEK1), "into an empty box");
+      eq(await chips(page), 0, "appended text is never a chip");
+    },
+  },
+
+  // IME composition: the Enter that accepts a composition is the IME's.
+  {
+    name: "ime: Enter inside a composition (keydown with isComposing) does not send",
+    known: "boxKey runs before MentionInput's composition guard and enterKey ignores isComposing",
+    async run(page) {
+      await page.keyboard.type("nihon ");
+      await composeAndEnter(page, "日本", "chromium");
+      await settle(page, 150);
+      eq(await sent(page), [], "sent");
+    },
+  },
+  {
+    name: "ime: Enter accepting a composition in WebKit's order (compositionend, then keydown 229) does not send",
+    known: "nothing checks keyCode 229, the only mark WebKit's accepting keydown carries",
+    async run(page) {
+      await page.keyboard.type("nihon ");
+      await composeAndEnter(page, "日本", "webkit");
+      await settle(page, 150);
+      eq(await sent(page), [], "sent");
+    },
+  },
+
+  // Keystroke latency.
+  ...[
+    { where: "chat", setup: {}, breakKey: "Shift+Enter", open: [] },
+    // The code box, where Return is the line break.
+    { where: "code box", setup: { learn: true }, breakKey: "Enter", open: ["```", "Enter"] },
+  ].map(({ where, setup, breakKey, open }) => ({
+    name: `latency (${where}): ${breakKey} and Backspace ×10, keydown to paint, p95 ≤ ${LATENCY.p95} ms, max ≤ ${LATENCY.max} ms`,
+    setup,
+    async run(page, log) {
+      if (open.length) {
+        await page.keyboard.type(open[0]);
+        await page.keyboard.press(open[1]);
+        await page.waitForFunction((sel) => document.activeElement?.matches(`textarea${sel}`), BOX);
+      }
+      await page.keyboard.type("The first line of what I want to ask");
+      await page.keyboard.press(breakKey);
+      await page.keyboard.type("and a second line under it");
+      await page.waitForTimeout(300);
+      for (const key of [breakKey, "Backspace"]) {
+        const xs = await keyLatency(page, key, 10);
+        eq(xs.length, 10, `${key} samples`);
+        const p95 = pct(xs, 95);
+        const max = Math.max(...xs);
+        log(`${key}: p50 ${pct(xs, 50).toFixed(1)}, p95 ${p95.toFixed(1)}, max ${max.toFixed(1)} ms`);
+        ok(p95 <= LATENCY.p95 && max <= LATENCY.max, `${key} over budget: p95 ${p95.toFixed(1)}, max ${max.toFixed(1)}`);
+      }
+      eq(await sent(page), [], "nothing sent");
+    },
+  })),
+];
