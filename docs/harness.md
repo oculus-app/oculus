@@ -56,7 +56,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The JSON in a model's reply (whole reply, fences, balanced brackets), for the jobs that want JSON back | `app/src-tauri/src/harness/reply_json.rs` |
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/mentions/MentionInput.tsx`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
-| Tutor mode: the saved mode, the lines it puts before a prompt, and its page in the chat settings | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeChoices.tsx`, `app/src/components/harness/composer/settings/ChatSettings.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
+| Tutor mode: the saved mode, the lines it puts before a prompt, its page in the chat settings and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeChoices.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/settings/ChatSettings.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
 | A chat's question types: the saved list, their page in the chat settings and the tutor's types card | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src/lib/harness/tutorTypes.ts`, `app/src/lib/harness/tutorCards.ts`, `app/src/components/harness/composer/TutorTypesChoices.tsx`, `app/src/components/harness/composer/useTutorTypes.ts`, `app/src/components/harness/tutor/TypesCard.tsx`, `app/src/stores/chat/draftStore.ts` |
 | Tutor question cards: the blocks a reply carries, the fold that reads them over a thread's rows, and the card | `app/src/lib/harness/tutorCards.ts`, `app/src/lib/harness/tutorBlocks.ts`, `app/src/components/harness/tutor/`, `app/src/lib/markdown/fences.ts`, `app/src-tauri/templates/skills/oculus-tutor/` |
 | The tutor's session: its blocks, the session the fold keeps, and the lesson map a reply draws | `app/src/lib/harness/tutorSession.ts`, `app/src/lib/harness/lessonLayout.ts`, `app/src/components/harness/tutor/LessonMap.tsx` |
@@ -1258,8 +1258,9 @@ the page writes it into the draft once and drops it from the route.
   same pencil before its subject (by its title in the Subject view) and the
   same tint.
 - A new chat's page: the composer docked at the bottom as in a
-  thread, and above it the headline that names the subject (`DraftHero`) over
-  the three latest threads (`RecentThreads`) — provider mark, title, a chip naming its subject
+  thread, and above it the headline that names the subject (`DraftHero`) and
+  the [mode cards](#a-chat-can-stay-in-tutor-mode) over the three latest
+  threads (`RecentThreads`) — provider mark, title, a chip naming its subject
   or General, the lecture or film glyph, age, and the newest message flattened
   to one dimmer line, in the column rows' text levels (`getThreadPreviews`, one
   read for the list). The list stays because it is the empty chat's only way
@@ -3537,7 +3538,10 @@ what the line means.
 The Chat page's composer holds a mode, **Chat, Learn or Practice**, on the
 Mode page of its settings menu
 ([below](#the-chat-settings-hold-what-the-chat-runs-under)), in a new chat as
-in an open one. The Overview's ask bar, the lecture dock and Studio's box have
+in an open one. A new chat also offers the three as cards under its headline
+(`TutorModeCards`). The cards and the menu read and set the one draft mode
+(`useTutorMode`), so a pick in either shows in the other; an open chat has no
+cards, and switches in the menu. The Overview's ask bar, the lecture dock and Studio's box have
 none, and a chat making a Studio video has no Mode row. A lecture's thread set from the Chat page keeps its mode in the dock.
 In the dock the student asks in words ("tutor me in practice mode"), and the
 agent loads `oculus-tutor` from the skill's description, which names those

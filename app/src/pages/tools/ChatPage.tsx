@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Composer } from "@/components/harness/composer/Composer";
 import { placeCaretAtEnd } from "@/components/harness/mentions/dom";
 import { DraftHero } from "@/components/harness/composer/DraftHero";
+import { TutorModeCards } from "@/components/harness/composer/TutorModeCards";
 import { NewThreadDialog } from "@/components/harness/threads/NewThreadDialog";
 import { ThreadTrail } from "@/components/harness/threads/ParentCrumb";
 import { RecentThreads } from "@/components/harness/threads/RecentThreads";
@@ -62,9 +63,10 @@ import { WARP_NAME } from "@/lib/ui/warp";
  * (`docs/harness.md`): the conversations column (`ThreadList`) beside a thread.
  * `?t=<id>` is that thread's timeline; `?d=<id>` is a new chat not yet sent
  * (bare `/chat` opens an empty one), a row above the list until it is: its
- * headline names the subject (`DraftHero`), with the recent threads
- * (`RecentThreads`) below it. New thread and the headline's pill ask for the
- * subject in `NewThreadDialog`. The composer is docked at the bottom of both,
+ * headline names the subject (`DraftHero`), with its mode cards
+ * (`TutorModeCards`) and the recent threads (`RecentThreads`) below it. New
+ * thread and the headline's pill ask for the subject in `NewThreadDialog`.
+ * The composer is docked at the bottom of both,
  * with the skill pills above it on a new chat, and a new thread's will not
  * send until a subject or General is chosen. A thread making a Studio video
  * has its card in the timeline, under the run that worked on it (`VideoCard`).
@@ -426,6 +428,7 @@ export default function ChatPage() {
     <Composer
       studioStyle
       skillPills={fresh}
+      // A new chat's mode is also on the cards under its headline.
       tutorControl={!makesVideo}
       sessionBar={tutor.header}
       sourcesControl
@@ -501,6 +504,7 @@ export default function ChatPage() {
             {fresh ? (
               <div key="recent" className="mx-auto w-full max-w-[760px]">
                 {subjectsLoaded && <DraftHero subjects={subjects} scope={scope} onChoose={onChoose} className="pt-10 pb-6" />}
+                {subjectsLoaded && <TutorModeCards draftKey={newKey} className="pb-8" />}
                 <RecentThreads threads={threads} subjects={subjects} runningIds={runningIds} onOpen={onOpen} />
               </div>
             ) : (

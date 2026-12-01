@@ -370,6 +370,14 @@ composer's (`PageFrame`, `SettingsRow`): 32px rows of icon, setting, muted
 value and chevron, each opening its page in place
 ([harness.md](./harness.md#the-chat-settings-hold-what-the-chat-runs-under)).
 
+A new chat shows the same three modes as cards under its headline
+(`TutorModeCards`): a radio group of `rounded-xl` hairline `card`s, 640px at
+most inside the 760px column, each the mode's icon and name in `font-display`
+13px semibold over its line in 12px muted text. The chosen card takes a
+`brand` border, a faint `brand` tint and `brand` for its name. They are three
+across from a 30rem container and stack below it, by a container query, so a
+split pane and page zoom are judged by the cards' own box.
+
 The `compact` composer keeps its text and controls on one 32px row while the
 text fits on one line, and stacks them, text over controls, from a second
 line (`useStackedBar`). While it dictates, the bar is `DictationRow`: a ghost

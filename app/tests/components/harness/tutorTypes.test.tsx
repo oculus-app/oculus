@@ -40,6 +40,7 @@ const previous = Object.getOwnPropertyDescriptors(globalThis);
 let createRoot: typeof import("react-dom/client").createRoot;
 let Timeline: typeof import("@/components/harness/timeline/Timeline").Timeline;
 let ChatSettings: typeof import("@/components/harness/composer/settings/ChatSettings").ChatSettings;
+let TutorModeCards: typeof import("@/components/harness/composer/TutorModeCards").TutorModeCards;
 let useTutorTypes: typeof import("@/components/harness/composer/useTutorTypes").useTutorTypes;
 let TooltipProvider: typeof import("@/components/ui/tooltip").TooltipProvider;
 let useHarnessStore: typeof import("@/stores/chat/harnessStore").useHarnessStore;
@@ -78,6 +79,7 @@ beforeAll(async () => {
   ({ createRoot } = await import("react-dom/client"));
   ({ Timeline } = await import("@/components/harness/timeline/Timeline"));
   ({ ChatSettings } = await import("@/components/harness/composer/settings/ChatSettings"));
+  ({ TutorModeCards } = await import("@/components/harness/composer/TutorModeCards"));
   ({ useTutorTypes } = await import("@/components/harness/composer/useTutorTypes"));
   ({ TooltipProvider } = await import("@/components/ui/tooltip"));
   ({ useHarnessStore } = await import("@/stores/chat/harnessStore"));
@@ -339,5 +341,61 @@ describe("question types in the chat settings", () => {
     await act(async () => hook.pick(["code"]));
     expect(hook.refused).toBe("no");
     expect(useDraftStore.getState().lastTutorTypes).toEqual([]);
+  });
+});
+
+describe("a new chat's mode", () => {
+  const KEY = "new:chat:a";
+  async function fresh() {
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <TutorModeCards draftKey={KEY} />
+          <ChatSettings
+            threadId={null}
+            draftKey={KEY}
+            provider="claude"
+            subjectId={null}
+            subjects={[]}
+            unscoped
+            tutor
+            sources
+            chip={false}
+          />
+        </TooltipProvider>,
+      ),
+    );
+  }
+  const card = (mode: TutorMode) => host.querySelector<HTMLElement>(`[role="radio"][data-tutor-mode="${mode}"]`)!;
+  const onCard = () => host.querySelector('[role="radio"][aria-checked="true"]')?.getAttribute("data-tutor-mode");
+  const trigger = () => host.querySelector<HTMLElement>("[data-chat-settings]")!;
+  const row = () => document.querySelector<HTMLElement>('[data-settings-row="mode"]')!;
+  const choice = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>("button[aria-pressed]")].find((b) => b.textContent?.startsWith(name))!;
+
+  test("offers the three modes as cards, Chat chosen", async () => {
+    await fresh();
+    const cards = [...host.querySelectorAll('[role="radio"]')];
+    expect(cards.map((c) => c.getAttribute("data-tutor-mode"))).toEqual(["chat", "learn", "practice"]);
+    expect(onCard()).toBe("chat");
+    expect(trigger().textContent).toBe("");
+  });
+
+  test("a card pick and the settings menu agree", async () => {
+    await fresh();
+    await click(card("learn"));
+    expect(onCard()).toBe("learn");
+    expect(useDraftStore.getState().tutorModes[KEY]).toBe("learn");
+    expect(trigger().getAttribute("aria-label")).toBe("Chat settings, Learn");
+    expect(trigger().textContent).toBe("Learn");
+    await click(trigger());
+    expect(row().textContent).toBe("ModeLearn");
+    await click(row());
+    expect(choice("Learn").getAttribute("aria-pressed")).toBe("true");
+
+    await click(choice("Practice"));
+    expect(onCard()).toBe("practice");
+    expect(useDraftStore.getState().tutorModes[KEY]).toBe("practice");
+    expect(trigger().textContent).toBe("Practice");
   });
 });
