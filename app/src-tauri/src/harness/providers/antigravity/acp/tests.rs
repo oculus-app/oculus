@@ -598,17 +598,20 @@ fn only_an_unguarded_launch_uses_agys_terminal_sandbox() {
 }
 
 #[test]
-fn a_one_off_turns_workspace_leaves_out_the_library() {
+fn a_one_off_turn_runs_on_its_agent_and_leaves_out_the_library() {
     let base = base(None, None, None);
-    assert_eq!(super::session::launch_args(&base, true, true), ["acp"]);
+    assert_eq!(
+        super::session::launch_args(&base, true, true),
+        ["acp", "--agent", "oculus-one-off"]
+    );
     assert_eq!(
         super::session::launch_args(&base, false, true),
-        ["acp", "--sandbox"]
+        ["acp", "--sandbox", "--agent", "oculus-one-off"]
     );
 }
 
 #[test]
-fn a_one_off_turn_sets_its_model_and_level_and_still_adds_no_folder() {
+fn a_one_off_turn_sets_its_model_and_level_and_still_runs_on_its_agent() {
     let spawn = base(None, Some("gemini-3.8-flash"), Some("high"));
     let (session, heard, _) = scripted_as(&spawn, true, true, |m| match m {
         "session/new" => json!({ "sessionId": "n", "modes": offers_auto() }),
@@ -627,7 +630,38 @@ fn a_one_off_turn_sets_its_model_and_level_and_still_adds_no_folder() {
         !frames.iter().any(|f| f["params"]["modeId"] == "auto"),
         "a one-off turn never runs in auto"
     );
-    assert_eq!(super::session::launch_args(&spawn, true, true), ["acp"]);
+    assert_eq!(
+        super::session::launch_args(&spawn, true, true),
+        ["acp", "--agent", "oculus-one-off"]
+    );
+}
+
+#[test]
+fn the_one_off_agent_is_written_into_the_turns_folder_with_no_tools() {
+    let cwd = crate::test_support::Scratch::new("agy-one-off-agent");
+    let file = super::session::write_one_off_agent(&cwd).unwrap();
+    assert_eq!(file, cwd.join(".agents/agents/oculus-one-off.md"));
+    let text = std::fs::read_to_string(&file).unwrap();
+    let front = text
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map(|(front, _)| front.lines().collect::<Vec<_>>())
+        .expect("YAML frontmatter");
+    for line in [
+        "name: oculus-one-off",
+        "tools: []",
+        "excludeDefaultComponents: true",
+        "inheritCustomizations: false",
+        "inheritMcp: false",
+    ] {
+        assert!(front.contains(&line), "{line} missing from {front:?}");
+    }
+    assert!(
+        !front.iter().any(|l| l.starts_with("mainAgent")),
+        "`mainAgent: false` would hide it from --agent"
+    );
+    // A second turn's write replaces the file rather than failing.
+    super::session::write_one_off_agent(&cwd).unwrap();
 }
 
 /// A plain `oculus …` line the policy allows unseen in a chat, and a read
