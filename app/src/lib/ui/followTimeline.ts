@@ -199,6 +199,12 @@ export function followTimeline(
   };
   const ro = new ResizeObserver(() => {
     if (!el.clientHeight) return;
+    // A scroller that grew (the composer's box shrinking) can keep a scrollTop
+    // past its new bottom, drawing blank space until the next scroll. A rubber
+    // band never resizes the scroller, so this one is layout: clamp it.
+    if (el.scrollTop > bottom() && (el.clientWidth !== size[0] || el.clientHeight !== size[1])) {
+      el.scrollTop = bottom();
+    }
     // WebKit exposes rubber-band overscroll in scrollTop and rects. Its
     // rebound is native motion, so don't correct it or flash the arrow.
     if (overscrolled()) {

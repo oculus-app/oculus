@@ -1,7 +1,10 @@
 import { getDb, getSetting } from "@/lib/db";
 import { splitLibraryPaths } from "@/lib/files/libraryPaths";
 import type { Provider } from "./providers";
-import type { HarnessThread, RateWindow } from "./types";
+import type { HarnessThread, RateWindow, TutorMode } from "./types";
+import { plainMathIn } from "./plainMath";
+import { parseWithdraw } from "./tutorSide";
+import { newestQuestionStem, stripTutorBlocks } from "./tutorCards";
 
 /** A thread's `settled_at`: when its latest run ended. Only a run that ran
  *  settles a thread: one that waits in the queue, or left it without
@@ -116,12 +119,12 @@ export function questionsSql(count: number): string {
                     GROUP BY q.thread_id)`;
 }
 
-/** Markdown off and whitespace folded, so a message reads as one line. A
- *  fence that is wholly a library path or an attachment keeps its backticks,
- *  as the message spells it, for `PreviewLine` to draw as a chip. */
-export function flattenPreview(content: string | null): string {
+/** Markdown off and whitespace folded. A fence that is wholly a library path or
+ *  an attachment keeps its backticks, as the message spells it, for
+ *  `PreviewLine` to draw as a chip. */
+function plain(text: string): string {
   const kept: string[] = [];
-  return (content ?? "")
+  return plainMathIn(text)
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`[^`\n]+`/g, (fence) => {
       if (splitLibraryPaths(fence)[0]?.kind === "text") return fence;
@@ -137,6 +140,16 @@ export function flattenPreview(content: string | null): string {
     .trim();
 }
 
+/** Markdown off and whitespace folded, so a message reads as one line; a
+ *  tutor's card blocks are left out, a reply that is only a question
+ *  reads as its stem, and a withdraw message as what it does. */
+export function flattenPreview(content: string | null): string {
+  const text = content ?? "";
+  // The message names the question by its id, which a line of text cannot map back.
+  if (parseWithdraw(text)) return "Withdrew a faulty question";
+  return plain(stripTutorBlocks(text)) || plain(newestQuestionStem(text));
+}
+
 async function readLines(sql: string, ids: number[]): Promise<Map<number, string>> {
   const out = new Map<number, string>();
   if (!ids.length) return out;
@@ -147,6 +160,22 @@ async function readLines(sql: string, ids: number[]): Promise<Map<number, string
     if (text) out.set(r.thread_id, text);
   }
   return out;
+}
+
+/** The tutor mode a run's prompt carried; null for a run that recorded none,
+ *  or one that cannot be read. */
+export async function getRunTutorMode(runId: number): Promise<TutorMode | null> {
+  try {
+    const db = await getDb();
+    const rows = await db.select<{ tutor_mode: TutorMode | null }[]>(
+      "SELECT tutor_mode FROM harness_runs WHERE id = $1",
+      [runId],
+    );
+    return rows[0]?.tutor_mode ?? null;
+  } catch (e) {
+    console.error("could not read a run's tutor mode", e);
+    return null;
+  }
 }
 
 /** Each thread's newest message, either side's, as one line (`flattenPreview`);

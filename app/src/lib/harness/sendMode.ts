@@ -99,13 +99,22 @@ export const WAITING_PLACEHOLDER = "Waiting for your approval… a message waits
  * named where ⌘↩ does something else. `compact` (the lecture dock) says
  * only that it works.
  */
-export function busyPlaceholder(i: { approval: Provider | null; plain: SendAction; steer: SteerKind; compact?: boolean; mac?: boolean }): string {
+export function busyPlaceholder(i: {
+  approval: Provider | null;
+  plain: SendAction;
+  steer: SteerKind;
+  compact?: boolean;
+  /** Return adds a line, so ⌘↩ is the one send. */
+  lines?: boolean;
+  mac?: boolean;
+}): string {
   if (i.approval) return i.plain.kind === "steer" ? declinePlaceholder(i.approval) : WAITING_PLACEHOLDER;
   if (i.compact) return "Working…";
   if (!i.steer) return "Working… your next message waits its turn";
   const enter = shortcut("enter", i.mac);
   const flip = shortcut("mod+enter", i.mac);
   const into = i.steer === "restart" ? "restart with it" : "steer";
+  if (i.lines) return `Working… ${flip} to ${i.plain.kind === "steer" ? into : "queue"}`;
   return i.plain.kind === "steer" ? `Working… ${enter} to ${into}, ${flip} to queue` : `Working… ${enter} to queue, ${flip} to ${into}`;
 }
 
@@ -118,19 +127,21 @@ export const modClick = (e: { metaKey: boolean; ctrlKey: boolean } | undefined, 
  * `flip` (its opposite), `steer-oldest` (the oldest waiting message into the
  * turn), `hold` (no scope yet: nothing, not even a line break) or the
  * editor's own (null: Shift+Enter, every other key). `mod` is ⌘ on macOS and
- * Ctrl elsewhere.
+ * Ctrl elsewhere. In a box where Return adds a line (`lines`: code, or a
+ * multi-part answer) ⌘↩ is the send, so nothing flips.
  */
 export function enterKey(
   e: { key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean },
   unscoped: boolean,
   mac: boolean,
+  lines = false,
 ): "send" | "flip" | "steer-oldest" | "hold" | null {
   if (e.key !== "Enter") return null;
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (mod && e.shiftKey) return "steer-oldest";
-  if (e.shiftKey) return null;
+  if (e.shiftKey || (lines && !mod)) return null;
   if (unscoped) return "hold";
-  return mod ? "flip" : "send";
+  return mod && !lines ? "flip" : "send";
 }
 
 /**

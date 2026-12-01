@@ -57,14 +57,16 @@ describe("runControls: the main button", () => {
     expect(runControls({ ...idle, hasDraft: true, ready: true, writing: true }).send?.disabled).toBe(true);
   });
 
-  test("running with a draft queues it; with none there is only Stop", () => {
+  test("running with a draft queues it; with none the main button stays, disabled, beside Stop", () => {
     const busy = { ...idle, running: true, liveRun: { id: 7, stopping: false } };
     expect(runControls({ ...busy, hasDraft: true, ready: true }).send).toEqual({
       kind: "queue",
       label: "Queue message",
       disabled: false,
     });
-    expect(runControls(busy).send).toBeNull();
+    // Its slot stays, so a second click on Send never lands on Stop.
+    expect(runControls(busy).send).toEqual({ kind: "queue", label: "Queue message", disabled: true });
+    expect(runControls({ ...busy, action: { kind: "steer", restart: false } }).send?.disabled).toBe(true);
   });
 
   test("a held queue and an empty box: Resume thread", () => {
@@ -86,7 +88,7 @@ describe("runControls: the main button", () => {
   test("a held queue while a turn is still open shows Stop, not Resume", () => {
     const c = runControls({ ...idle, held: true, running: true, liveRun: { id: 7, stopping: true } });
     expect(c.stop?.label).toBe("Stopping");
-    expect(c.send).toBeNull();
+    expect(c.send).toEqual({ kind: "queue", label: "Queue message", disabled: true });
   });
 });
 

@@ -258,11 +258,15 @@ impl CodexServer {
         let mut config = json!({
             "features.default_mode_request_user_input": !opts.ephemeral,
             "shell_environment_policy.set": {"OCULUS_AGENT":"1"},
+        });
+        if opts.ephemeral {
+            one_off_config(&mut config);
+        } else {
             // `thread/start` takes a mode, not a policy, so the writable files
             // go in as config here and as `sandboxPolicy` on `turn/start`.
-            "sandbox_workspace_write.writable_roots": opts.roots(),
-            "sandbox_workspace_write.network_access": true,
-        });
+            config["sandbox_workspace_write.writable_roots"] = json!(opts.roots());
+            config["sandbox_workspace_write.network_access"] = json!(true);
+        }
         if let Some(e) = &opts.reasoning_effort {
             config["model_reasoning_effort"] = json!(e);
         }
@@ -272,7 +276,7 @@ impl CodexServer {
         }
         let mut p = json!({
             "cwd": opts.cwd,
-            "sandbox": "workspace-write",
+            "sandbox": if opts.ephemeral { "read-only" } else { "workspace-write" },
             "config": config,
         });
         approvals(&mut p, opts.mode);
@@ -304,6 +308,12 @@ impl CodexServer {
     pub fn start_thread(&self, opts: &CodexThreadOpts, sink: Sink) -> Result<String, String> {
         let mut p = Self::thread_params(opts);
         p["ephemeral"] = json!(opts.ephemeral);
+        if opts.ephemeral {
+            // A config override merges into a table rather than replacing
+            // it, so each of the student's MCP servers is turned off by name.
+            let read = self.request("config/read", json!({ "cwd": opts.cwd }))?;
+            without_mcp_servers(&mut p["config"], &read["config"]);
+        }
         let r = self.request("thread/start", p)?;
         let id = thread_id_of(&r).ok_or("thread/start: no thread id")?;
         self.route(&id, sink.clone(), false, opts.ephemeral);
@@ -349,13 +359,17 @@ impl CodexServer {
             "input": [{ "type": "text", "text": text, "text_elements": [] }],
         });
         approvals(&mut p, opts.mode);
-        p["sandboxPolicy"] = json!({
+        p["sandboxPolicy"] = if opts.ephemeral {
+            json!({ "type": "readOnly", "networkAccess": false })
+        } else {
+            json!({
                 "type": "workspaceWrite",
                 "writableRoots": opts.roots(),
                 "networkAccess": true,
                 "excludeTmpdirEnvVar": false,
                 "excludeSlashTmp": false,
-        });
+            })
+        };
         if let Some(m) = &opts.model {
             p["model"] = json!(m);
         }
@@ -485,6 +499,52 @@ fn approvals(params: &mut Value, mode: PermissionMode) {
                 _ => "user",
             });
         }
+    }
+}
+
+/// The features a one-off turn's thread turns off, so it has no tool that
+/// runs a command (`shell_tool`, `unified_exec`), reaches a plugin's or an
+/// app's MCP tools, drives a browser or the desktop, or makes an image.
+/// What is left on 0.170.0 (`codex debug prompt-input`, a live turn):
+/// `apply_patch`, which the read-only sandbox refuses, `view_image`, MCP
+/// resource reads with no server, the clock, goals and subagents.
+const ONE_OFF_FEATURES_OFF: [&str; 7] = [
+    "shell_tool",
+    "unified_exec",
+    "plugins",
+    "apps",
+    "browser_use",
+    "computer_use",
+    "image_generation",
+];
+
+/// A one-off turn's thread config: no shell, plugins, apps or web search.
+/// The sandbox is read-only with no network (`sandbox`, `sandboxPolicy`) and
+/// the approval policy `never`, so nothing escalates and nobody is asked.
+pub(super) fn one_off_config(config: &mut Value) {
+    for feature in ONE_OFF_FEATURES_OFF {
+        config[format!("features.{feature}")] = json!(false);
+    }
+    config["web_search"] = json!("disabled");
+}
+
+/// Every MCP server `config` (a `config/read` result) names, turned off in
+/// the thread's `overrides`. A name with a dot cannot be addressed by a
+/// dotted key, so it stays on and is logged.
+pub(super) fn without_mcp_servers(overrides: &mut Value, config: &Value) {
+    for name in config["mcp_servers"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(k, _)| k)
+    {
+        if name.contains('.') {
+            elog!(
+                "[oculus] codex: the MCP server {name:?} cannot be turned off for a one-off turn"
+            );
+            continue;
+        }
+        overrides[format!("mcp_servers.{name}.enabled")] = json!(false);
     }
 }
 

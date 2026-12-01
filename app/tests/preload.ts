@@ -20,3 +20,11 @@ if (!existsSync(wasm)) {
   throw new Error(`${wasm} is missing: run \`bun run math\` in app/ (\`bun run test\` does it first)`);
 }
 await loadMaths();
+
+// Radix decides once, as it loads, whether its layout effects run: with no
+// document they never do, and no portal (a popover, a tooltip) ever mounts.
+// Test files make their own document after this, so it loads under a stand-in.
+const bare = !("document" in globalThis);
+if (bare) Object.assign(globalThis, { document: {} });
+await import("@radix-ui/react-use-layout-effect");
+if (bare) Reflect.deleteProperty(globalThis, "document");

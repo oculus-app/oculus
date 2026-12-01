@@ -154,6 +154,26 @@ pub(crate) fn name_of(rel: &str) -> &str {
     rel.rsplit('/').next().unwrap_or(rel)
 }
 
+/// Chats' saved study sources (`harness_thread_sources`): a file is found by
+/// its id, but a folder only by its path, so saved paths at or below a moved
+/// folder follow. A file's saved path follows too, for the name it is listed
+/// under once it is gone.
+async fn follow_sources(conn: &mut SqliteConnection, m: &RowMove) -> DriveResult<()> {
+    let sql = if m.dir {
+        "UPDATE harness_thread_sources SET path = ?2 || substr(path, length(?1) + 1)
+          WHERE substr(path, 1, length(?1) + 1) = ?1 || '/'"
+    } else {
+        "UPDATE harness_thread_sources SET path = ?2 WHERE path = ?1"
+    };
+    sqlx::query(sql)
+        .bind(&m.from)
+        .bind(&m.to)
+        .execute(&mut *conn)
+        .await
+        .map(|_| ())
+        .map_err(db)
+}
+
 /// Follow `moves` in the rows: path, name, kind (`category_of`, so `.md`
 /// to `.txt` stops being a note) and, with `subject`, the subject. Returns
 /// every row that moved.
@@ -213,6 +233,7 @@ pub async fn apply_moves(
             }
             moved.push(MovedRow { id, rel: to });
         }
+        follow_sources(&mut tx, m).await?;
     }
     tx.commit().await.map_err(db)?;
     Ok(moved)

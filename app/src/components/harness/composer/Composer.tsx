@@ -1,14 +1,21 @@
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { useStudioStyle } from "./useStudioStyle";
 import { SkillPills } from "./SkillPills";
 import type { SendOptions } from "@/lib/harness";
 import { SendControls } from "@/components/harness/composer/SendControls";
+import { useTutorPause } from "@/components/harness/composer/useTutorPause";
+import { PauseBar } from "@/components/harness/tutor/PauseBar";
 import { MentionInput, type MentionInputHandle } from "@/components/harness/mentions/MentionInput";
-import { placeCaretAtEnd, toChunks } from "@/components/harness/mentions/dom";
+import { focusTextBox, toChunks } from "@/components/harness/mentions/dom";
+import { TutorEditor } from "@/components/harness/composer/box/TutorEditor";
+import { useTutorBox } from "@/components/harness/composer/box/useTutorBox";
+import { backtickSwitch, isBlankDraft, joinDrafts } from "@/lib/harness/codeDraft";
+import { headedParts, tabForTyping, writtenDrafts } from "@/lib/harness/tutorAnswers";
+import { isPauseMessage, PAUSE_MESSAGE } from "@/lib/harness/tutorPause";
 import { usePresence } from "@/hooks/ui/usePresence";
 import { ComposerMenu } from "@/components/harness/mentions/ComposerMenu";
 import { useComposerTools } from "@/components/harness/composer/useComposerTools";
-import { useComposerStash } from "@/components/harness/composer/useComposerStash";
+import { isStashKey, useComposerStash } from "@/components/harness/composer/useComposerStash";
 import { StashMenu } from "@/components/harness/composer/StashMenu";
 import { usePromptHistory } from "@/hooks/agents/usePromptHistory";
 import { notePickedSkills } from "@/lib/harness/skills";
@@ -21,9 +28,13 @@ import { useRequestTray } from "@/components/harness/composer/requestTray/useReq
 import { QuestionPanel } from "@/components/harness/composer/QuestionPanel";
 import { QuestionEditor } from "@/components/harness/composer/QuestionEditor";
 import { useQuestionComposer } from "@/components/harness/composer/useQuestionComposer";
-import { PermissionModeControl } from "@/components/harness/composer/PermissionModeControl";
+import { useTutorAnswer } from "@/components/harness/composer/useTutorAnswer";
+import { AnswerPanel } from "@/components/harness/tutor/AnswerPanel";
+import { cn } from "@/lib/utils";
+import { ChatSettings } from "@/components/harness/composer/settings/ChatSettings";
+import { useStackedBar } from "@/components/harness/composer/useStackedBar";
 import { canSend, UNSCOPED_PLACEHOLDER } from "@/components/harness/composer/sendGate";
-import { CompactSettings } from "@/components/harness/composer/settings/CompactSettings";
+import { CompactSettings, type AnswersFrom } from "@/components/harness/composer/settings/CompactSettings";
 import { useRunControls } from "@/components/harness/composer/useRunControls";
 import { useSendMode } from "@/components/harness/composer/useSendMode";
 import { type Subject } from "@/lib/db";
@@ -33,6 +44,7 @@ import {
   defaultSelection,
   enterKey,
   modClick,
+  parseAnswer,
   type DeliveryMode,
   providerLabel,
   type Provider,
@@ -48,10 +60,17 @@ import { signInState, useSignInStatus } from "@/hooks/agents/useSignInStatus";
 import { SignInDialog, useSignIn } from "@/components/harness/SignInDialog";
 import { useDictation } from "@/components/harness/dictation/useDictation";
 import { DictationBar, DictationMic, DictationFeedback } from "@/components/harness/dictation/DictationControls";
+import { DictationRow } from "@/components/harness/dictation/DictationRow";
 import { isMac } from "@/lib/platform";
 
 /** The empty box's hint, naming its two menus. */
 export const COMPOSER_PLACEHOLDER = "Ask anything. @ files, / skills";
+/** The hint while a tutor's question is open: what Send would do with the
+ *  box's words, so an answer is never typed where it goes out as a message. */
+export function answerPlaceholder(flow: { written: boolean; pick: number | null }): string {
+  if (flow.written) return "Write your answer";
+  return flow.pick == null ? "Ask about the question, or pick an option above to answer" : "Add your reasoning if you like, then send";
+}
 
 /**
  * The chat box: text, then model picker / usage / send+stop. Enter sends,
@@ -62,17 +81,24 @@ export const COMPOSER_PLACEHOLDER = "Ask anything. @ files, / skills";
  * empty the main button resumes it. A rewind hands its question back as
  * `restore`. A waiting question or approval is a tray on top of the box in
  * its frame (`ComposerFrame`); an empty box's Enter and Escape answer an
- * approval (`useRequestTray`).
+ * approval (`useRequestTray`). A tutor's open question docks above them
+ * (`AnswerPanel`): with an option picked, Send answers it, with the box's words
+ * if any; a written one is typed into the box's own answer editors. In a
+ * tutoring chat the box also takes code and grows to half the pane
+ * (`useTutorBox`). A running session can be paused from the bar above the box (`PauseBar`), and
+ * an empty Send then asks at once (`useTutorPause`).
  * Scope is chosen above the box, only while the thread is new; a new Chat
  * thread chooses it in `NewThreadDialog` and, while it has none,
  * the box is `unscoped`: it keeps collecting but will not send. `@` mentions
  * insert library paths (drawn as chips by `MentionInput`), never file content.
  * Unsent text lives in `draftStore` under `draftKey`, so it outlives the box;
  * so do long pastes, held as cards in the attachment strip.
- * `compact` is one bar that never changes shape: the text, then a settings
- * button (`CompactSettings`: model, level, mode, usage), the mic and send,
- * on a 32px row. It grows taller as the text wraps, with the controls held
- * at its bottom right; attachments sit above it.
+ * `compact` is one bar: the text, then a settings button (`CompactSettings`:
+ * model, level, mode, usage), the mic and send, on a 32px row. From a second
+ * line the text takes the bar's width and the controls drop to a row under it
+ * (`useStackedBar`); attachments sit above it. While it dictates the whole bar
+ * is the recording (`DictationRow`), whose Send sends the text as it lands.
+ * A box whose turns have no tools (`answersFrom`) offers no `@` or `/` menu.
  */
 /** Exit duration of `bar-swap-motion` (`styles/utilities.css`). */
 const BAR_SWAP_EXIT_MS = 130;
@@ -135,6 +161,12 @@ export function Composer({
   compact = false,
   studioStyle = false,
   skillPills = false,
+  tutorControl = false,
+  sourcesControl = false,
+  tutorDock = false,
+  sessionBar,
+  answersFrom,
+  paneRef,
 }: {
   ref?: Ref<ComposerHandle>;
   /** Whose draft this box shows (`draftKey` in `stores/chat/draftStore.ts`). */
@@ -167,8 +199,9 @@ export function Composer({
   onProvider: (p: Provider) => void;
   onModel: (m: string | null) => void;
   onReasoning: (level: string | null) => void;
-  /** `mode`: how the message enters a running turn; none on an idle chat. */
-  onSend: (text: string, mode?: DeliveryMode, extra?: SendOptions) => void;
+  /** `mode`: how the message enters a running turn; none on an idle chat. A
+   *  returned string is why the send was refused. */
+  onSend: (text: string, mode?: DeliveryMode, extra?: SendOptions) => unknown;
   /** Stop the run the box showed (null: a turn the CLI started itself). */
   onStop: (runId: number | null) => Promise<void> | void;
   /** Lift the hold on the open thread's queue; without it the box never
@@ -194,6 +227,22 @@ export function Composer({
   /** Show the quick skill pills in the fixed-height slot above the box while
    *  no skill chip is active; they swap out smoothly when a skill is picked. */
   skillPills?: boolean;
+  /** Offer Chat, Learn and Practice, and a session's question types, in the
+   *  control row (Chat page only). */
+  tutorControl?: boolean;
+  /** Offer the chat's study sources there too (Chat page only). */
+  sourcesControl?: boolean;
+  /** Dock the tutor's open question on the box (Chat page only). */
+  tutorDock?: boolean;
+  /** What this box's turns answer from, where that is fixed and they have no
+   *  tools (a side window): its compact settings show it in place of the
+   *  permission mode, and the box has no `@` files or `/` skills. */
+  answersFrom?: AnswersFrom;
+  /** The tutoring session's chip, first in the bar above the box, where its
+   *  pause sits (Chat page only). */
+  sessionBar?: ReactNode;
+  /** The pane a tutoring box may take half the height of. */
+  paneRef?: RefObject<HTMLElement | null>;
 }) {
   /** The serialized message (chips as paths); emptiness checks read this. */
   const text = useDraftStore((s) => s.drafts[draftKey] ?? "");
@@ -202,17 +251,32 @@ export function Composer({
   /** A waiting question's typed answer: its own editor, so attachments and
    *  the stash keep to the message while dictation reaches the answer. */
   const answerRef = useRef<MentionInputHandle>(null);
-  const dictation = useDictation(draftKey, (transcript) => (answerRef.current ?? ref.current)?.append(transcript));
+  /** A tutor's written answer, in editors of its own for the same reason. */
+  const writtenRef = useRef<MentionInputHandle>(null);
+  /** Send was pressed on the recording (`DictationRow`): the dictated text
+   *  goes out once it is in the box. `dictated` counts those landings. */
+  const [sendsDictated, setSendsDictated] = useState(false);
+  const [dictated, setDictated] = useState(0);
+  const dictation = useDictation(draftKey, (transcript) => {
+    (answerRef.current ?? writtenRef.current ?? ref.current)?.append(transcript);
+    if (sendsDictated) setDictated((n) => n + 1);
+  });
+  // A dictation that ends any other way sends nothing.
+  useEffect(() => {
+    if (!dictation.busy) setSendsDictated(false);
+  }, [dictation.busy]);
+  /** The box's turns have no tools, so it offers no files, skills or commands. */
+  const toolless = !!answersFrom;
   const tools = useComposerTools({ subjectId, input: ref });
   const mentions = tools.menu;
-  const [picked, setPicked] = useState<string[]>(() => skillsInText(text, tools.skillNames));
+  /** The skills a `/name` in the box may be drawn as. */
+  const skillNames = toolless ? null : tools.skillNames;
+  const [picked, setPicked] = useState<string[]>(() => skillsInText(text, skillNames));
   const reportPicked = (next: string[]) =>
     setPicked((prev) => (prev.length === next.length && prev.every((s, i) => s === next[i]) ? prev : next));
-  useEffect(() => { reportPicked(ref.current?.pickedSkills() ?? []); }, [draftKey, tools.skillNames]);
+  useEffect(() => { reportPicked(ref.current?.pickedSkills() ?? []); }, [draftKey, skillNames]);
   useEffect(() => { onPickedSkills?.(picked); }, [picked, onPickedSkills]);
   const studio = useStudioStyle(studioStyle, threadId, subjects.find((s) => s.id === subjectId)?.code ?? null, picked);
-  const showPills = skillPills && picked.length === 0;
-  const pillsBar = useBarPresence(showPills, draftKey);
   const styleBar = useBarPresence(Boolean(studio.leading), draftKey);
   const lastStyle = useRef<ReactNode>(null);
   if (studio.leading) lastStyle.current = studio.leading;
@@ -233,9 +297,17 @@ export function Composer({
   }), [tools.skillNames]);
   /** The drop target for attachments: the whole box, not just the editor. */
   const wrapRef = useRef<HTMLDivElement>(null);
+  /** Which editor is up, for the hooks made before the box's shape is known. */
+  const writingRef = useRef(false);
+  /** The box on screen, read when a file lands. */
+  const shown = useRef({
+    get current(): MentionInputHandle | null {
+      return writingRef.current ? writtenRef.current : ref.current;
+    },
+  }).current;
   /** Pasted/dropped files, written to the library as they arrive and put in
    *  the sentence as chips; pictures also on the shelf; long pastes as cards. */
-  const att = useAttachments(dropRef ?? wrapRef, draftKey, { input: ref });
+  const att = useAttachments(dropRef ?? wrapRef, draftKey, { input: shown });
   useEffect(() => onDropping?.(att.dropping), [att.dropping, onDropping]);
   const history = usePromptHistory({ threadId, input: ref, text });
   const stash = useComposerStash({ input: ref, text, att });
@@ -246,8 +318,40 @@ export function Composer({
   takeBackRef.current = att.takeBack;
   useEffect(() => {
     if (!restore) return;
-    const rest = takeBackRef.current(restore.text);
-    if (rest) ref.current?.prepend(rest);
+    if (tutorDock && isPauseMessage(restore.text)) return onRestored?.();
+    // An answer goes back into the panel; only its thinking into the box, and
+    // a written one into its own boxes.
+    const answer = tutorDock ? parseAnswer(restore.text) : null;
+    const rest = takeBackRef.current(answer ? answer.thinking : restore.text);
+    const store = useDraftStore.getState();
+    if (answer?.said.kind === "option") {
+      store.setTutorPick(draftKey, {
+        id: answer.id,
+        question: null,
+        pick: answer.said.pick,
+        sure: answer.sure,
+        open: true,
+      });
+    }
+    if (answer?.said.kind === "written") {
+      const held = store.tutorPicks[draftKey];
+      const typed = (held?.id === answer.id && held.written) || [];
+      const back = writtenDrafts(rest, headedParts(rest));
+      store.setTutorPick(draftKey, {
+        id: answer.id,
+        question: null,
+        pick: null,
+        sure: answer.sure,
+        open: true,
+        tab: "answer",
+        written: Array.from({ length: Math.max(back.length, typed.length) }, (_, i) =>
+          joinDrafts(back[i] ?? "", typed[i] ?? ""),
+        ),
+      });
+    } else if (rest) {
+      if (ref.current) ref.current.prepend(rest);
+      else store.setDraft(draftKey, joinDrafts(rest, store.drafts[draftKey] ?? ""));
+    }
     onRestored?.();
   }, [restore, onRestored]);
 
@@ -281,14 +385,71 @@ export function Composer({
   const asked = useQuestionComposer(threadId, draftKey);
   const question = tray ? null : asked;
   const frameRef = useRef<HTMLDivElement>(null);
+  const [barText, setBarText] = useState<HTMLDivElement | null>(null);
+  const [barControls, setBarControls] = useState<HTMLDivElement | null>(null);
+  const stacked = useStackedBar(compact ? barText : null, barControls, text);
+  const pause = useTutorPause({
+    enabled: tutorDock,
+    threadId,
+    draftKey,
+    running,
+    asked: !!tray || !!question,
+    onSend: (message, extra) => onSend(message, undefined, extra),
+  });
+  /** What every send of this box carries: once a session has ended, the lift
+   *  of a pause it left saved. */
+  const lifting: SendOptions = pause.lifts ? { liftPause: true } : {};
+  const tutor = useTutorAnswer({
+    enabled: tutorDock,
+    threadId,
+    draftKey,
+    running,
+    held: tray ? "approval" : question ? "question" : null,
+    pasted: att.texts.length > 0,
+    onSend: (message, extra) => onSend(message, undefined, { ...extra, ...lifting }),
+    onTakeBack: (words) => {
+      // As a restored message's thinking is: pasted blocks back to cards.
+      const rest = takeBackRef.current(words);
+      if (!rest) return;
+      if (ref.current) ref.current.prepend(rest);
+      else useDraftStore.getState().setDraft(draftKey, joinDrafts(rest, useDraftStore.getState().drafts[draftKey] ?? ""));
+    },
+  });
+  const box = useTutorBox({
+    docks: tutorDock,
+    asked: !!question,
+    threadId,
+    draftKey,
+    text,
+    tutor,
+    paneRef,
+    wrapRef,
+  });
+  writingRef.current = box.writing;
+  /** An editor other than the mention box: no chips, skills or history. */
+  const plain = box.writing || !!box.code;
+  useEffect(() => {
+    if (plain) mentions.close();
+    reportPicked(plain ? [] : (ref.current?.pickedSkills() ?? []));
+  }, [plain]);
+  // A pill puts a chip in the box, which only the mention box holds.
+  const showPills = skillPills && picked.length === 0 && !plain;
+  const pillsBar = useBarPresence(showPills, draftKey);
+  const [fileRefused, setFileRefused] = useState(false);
+  useEffect(() => setFileRefused(false), [box.codeNow, draftKey]);
 
-  const ready = text.trim().length > 0 || att.items.length > 0 || att.texts.length > 0;
-  const mode = useSendMode({ threadId, running, text });
+  /** What the box on screen would send as words. */
+  const typed = box.writing ? (tutor?.body ?? "") : isBlankDraft(text) ? "" : text;
+  const ready = typed.trim().length > 0 || att.items.length > 0 || att.texts.length > 0;
+  const asks = pause.sendsEmpty({ empty: !ready, picked: tutor?.pick != null });
+  /** The press is a whole answer, so an empty box still sends: a picked option. */
+  const answers = !!tutor?.answering && !tutor.needs;
+  const mode = useSendMode({ threadId, running, text: typed, noFlip: box.lines });
   const controls = useRunControls({
     threadId,
     running,
     hasDraft: ready,
-    ready: canSend({ ready, unscoped, choose: onChooseScope != null }),
+    ready: canSend({ ready: ready || asks || answers, unscoped, choose: onChooseScope != null }),
     writing: att.writing,
     action: mode.shown,
     onStop,
@@ -301,21 +462,38 @@ export function Composer({
   const send = async (flip: boolean) => {
     if (unscoped) return onChooseScope?.();
     if (dictation.busy || sending.current) return;
+    if (asks) return pause.ask();
+    // Enter passes the button's state by: a half-made answer is never sent.
+    if (tutor?.needs) return;
     sending.current = true;
     try {
     const skills = ref.current?.pickedSkills() ?? [];
     const extra = await studio.prepare(skills);
     if (extra == null) return;
-    const message = await att.prepare(text);
+    const message = await att.prepare(typed, { allowEmpty: answers });
     if (message == null) return;
 
     notePickedSkills(message, skills);
-    ref.current?.clear();
+    // A written answer is the flow's to clear; the plain box keeps its words.
+    if (!box.writing) ref.current?.clear();
     mentions.close();
+    if (tutor?.answering) return tutor.answer(message, { ...extra, skills });
     // Rust re-checks the mode against the turn as it is when the send lands.
-    onSend(message, mode.modeFor(flip), { ...extra, skills });
+    onSend(message, mode.modeFor(flip), { ...extra, ...lifting, skills });
     } finally { sending.current = false; }
   };
+
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => {
+    if (dictated) void sendRef.current(false);
+  }, [dictated]);
+  // The recording stood where the text is: the caret goes back to it.
+  const wasDictating = useRef(false);
+  useEffect(() => {
+    if (compact && wasDictating.current && !dictation.busy) focusTextBox(frameRef.current);
+    wasDictating.current = dictation.busy;
+  }, [compact, dictation.busy]);
 
   const strip = (
     <AttachmentStrip
@@ -331,67 +509,127 @@ export function Composer({
       subjectId={subjectId}
     />
   );
+  /** Every editor's keys, the mention box's and the plain ones'. */
+  const boxKey = (e: KeyboardEvent<HTMLElement>) => {
+    // The menu's claimed keys come back prevented, so a pick never sends.
+    if (!plain) mentions.keyDown(e);
+    if (e.defaultPrevented) return;
+    // An empty box's Enter and Escape answer the waiting approval.
+    if (tray?.press(e, e.nativeEvent.isComposing, { focus: "editor", draftEmpty: !ready, menuOpen: !plain && mentions.shown })) {
+      e.preventDefault();
+      return;
+    }
+    // The stash and the history are the plain box's: an answer is neither.
+    if (!box.writing) stash.keyDown(e);
+    else if (isStashKey(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (!plain) history.keyDown(e);
+    if (e.defaultPrevented) return;
+    // Three backticks and Return open a code box.
+    const bare = e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing;
+    const fenced = box.bar && !plain && bare ? backtickSwitch(text, box.language) : null;
+    if (fenced) {
+      e.preventDefault();
+      setDraft(draftKey, fenced);
+      return;
+    }
+    const action = enterKey(e, unscoped, isMac, box.lines);
+    if (action) e.preventDefault();
+    if (action === "send" || action === "flip") void send(action === "flip");
+    if (action === "steer-oldest") mode.steerOldest();
+    if (action === "hold") onChooseScope?.();
+  };
+  const hint =
+    asking || running
+      ? busyPlaceholder({
+          approval: asking ? (tray?.request.provider ?? provider) : null,
+          plain: mode.plain,
+          steer: mode.steer,
+          lines: box.lines,
+        })
+      : unscoped
+        ? UNSCOPED_PLACEHOLDER
+        : // The Ask box is the plain one, hint and all.
+          tutor && !(box.rich && !box.bar)
+          ? answerPlaceholder(tutor)
+          : (placeholder ?? COMPOSER_PLACEHOLDER);
   const editor = question ? (
     <QuestionEditor flow={question} inputRef={answerRef} />
   ) : (
-    // Keyed: the editor reads its text once, at mount.
-    <MentionInput
-      key={draftKey}
-      ref={ref}
-      initialText={text}
-      skills={tools.skillNames}
+    <TutorEditor
+      box={box}
+      tutor={tutor}
+      inputRef={ref}
+      answerRef={writtenRef}
+      draft={text}
+      onDraft={(next) => setDraft(draftKey, next)}
+      placeholder={hint}
       autoFocus={autoFocus}
-      onEdit={(next, caret, masked, skills) => {
-        reportPicked(skills);
-        setDraft(draftKey, next);
-        mentions.track(next, caret, masked);
-      }}
+      onKeyDown={boxKey}
       onFiles={att.attach}
-      onPasteText={att.attachText}
-      onBlur={mentions.close}
-      oneLinePlaceholder={compact}
-      onKeyDown={(e) => {
-        // The menu's claimed keys come back prevented, so a pick never sends.
-        mentions.keyDown(e);
-        if (e.defaultPrevented) return;
-        // An empty box's Enter and Escape answer the waiting approval.
-        if (tray?.press(e, e.nativeEvent.isComposing, { focus: "editor", draftEmpty: !ready, menuOpen: mentions.shown })) {
-          e.preventDefault();
-          return;
-        }
-        stash.keyDown(e);
-        history.keyDown(e);
-        if (e.defaultPrevented) return;
-        const action = enterKey(e, unscoped, isMac);
-        if (action) e.preventDefault();
-        if (action === "send" || action === "flip") void send(action === "flip");
-        if (action === "steer-oldest") mode.steerOldest();
-        if (action === "hold") onChooseScope?.();
-      }}
-      placeholder={
-        asking || running
-          ? busyPlaceholder({ approval: asking ? (tray?.request.provider ?? provider) : null, plain: mode.plain, steer: mode.steer })
-          : unscoped
-            ? UNSCOPED_PLACEHOLDER
-            : (placeholder ?? COMPOSER_PLACEHOLDER)
-      }
-    />
+      onRefused={() => setFileRefused(true)}
+    >
+      {(tall) => (
+        // Keyed: the editor reads its text once, at mount.
+        <MentionInput
+          key={draftKey}
+          ref={ref}
+          initialText={text}
+          skills={skillNames}
+          autoFocus={autoFocus && !box.swapped}
+          tall={tall}
+          onEdit={(next, caret, masked, skills) => {
+            reportPicked(skills);
+            setDraft(draftKey, next);
+            if (!toolless) mentions.track(next, caret, masked);
+            const tab = tutor?.written ? tabForTyping(tutor, next) : null;
+            if (tab) tutor!.setTab(tab);
+          }}
+          onFiles={att.attach}
+          onPasteText={att.attachText}
+          onBlur={mentions.close}
+          oneLinePlaceholder={compact}
+          onKeyDown={boxKey}
+          placeholder={hint}
+        />
+      )}
+    </TutorEditor>
   );
   const sendControls = (
     <SendControls
       large={compact}
       stop={controls.stop}
-      send={question ? { kind: "send", label: question.primaryLabel, disabled: !question.ready || question.busy } : controls.send}
+      send={
+        question
+          ? { kind: "send", label: question.primaryLabel, disabled: !question.ready || question.busy }
+          : asks
+            ? { kind: "send", label: PAUSE_MESSAGE, disabled: false }
+            : tutor?.answering
+              ? { kind: "send", label: "Send answer", disabled: !!tutor.needs || (controls.send?.disabled ?? true) }
+              : controls.send
+      }
       onStop={controls.stopNow}
-      onSend={question ? question.primary : (e) => void send(modClick(e, isMac))}
+      onSend={question ? question.primary : (e) => void send(!box.lines && modClick(e, isMac))}
       onResume={controls.resumeNow}
     />
   );
-  const trayNode = question ? (
+  const requestNode = question ? (
     <QuestionPanel flow={question} onOther={() => focusTextBox(frameRef.current)} />
   ) : tray ? (
     <RequestTray tray={tray} />
   ) : null;
+  // The tutor's question stays above a request's tray, read-only meanwhile.
+  const trayNode = tutor ? (
+    <>
+      {/* An empty Send that asks needs nothing of the answer. */}
+      <AnswerPanel flow={asks ? { ...tutor, needs: null } : tutor} />
+      {requestNode && <div className="border-t border-border">{requestNode}</div>}
+    </>
+  ) : (
+    requestNode
+  );
   const frame = {
     ref: frameRef,
     dropping: att.dropping && !dropRef,
@@ -399,7 +637,9 @@ export function Composer({
     stacked: !question && (tray?.count ?? 0) > 1,
   };
 
-  const hasTopBar = skillPills || styleBar.mounted || stash.menu.entries.length > 0;
+  // A restored stash goes into the plain box, so not while an answer has it.
+  const stashed = !box.writing && stash.menu.entries.length > 0;
+  const hasTopBar = skillPills || styleBar.mounted || stashed || pause.shown || !!sessionBar;
 
   return (
     <div ref={wrapRef} className="flex flex-col gap-1.5">
@@ -428,7 +668,13 @@ export function Composer({
               />
             </div>
           )}
-          {stash.menu.entries.length > 0 && (
+          {(pause.shown || sessionBar) && (
+            <div className="col-span-2 col-start-1 row-start-1 flex min-w-0 items-center gap-1.5">
+              {sessionBar}
+              {pause.shown && <PauseBar pause={pause} />}
+            </div>
+          )}
+          {stashed && (
             <div className="relative z-10 col-start-3 row-start-1 flex justify-end">
               <StashMenu {...stash.menu} />
             </div>
@@ -441,8 +687,17 @@ export function Composer({
 
       <DictationFeedback dictation={dictation} />
 
+      {pause.shown && pause.refused && (
+        <div className="px-0.5 text-[11px] text-destructive">Couldn't pause: {pause.refused}</div>
+      )}
+
       {att.error && (
         <div className="px-0.5 text-[11px] text-destructive">{att.error}</div>
+      )}
+      {fileRefused && (
+        <div className="px-0.5 text-[11px] text-destructive">
+          Switch to Text to attach files.
+        </div>
       )}
       {(controls.error ?? mode.error) && (
         <div className="px-0.5 text-[11px] text-destructive">{controls.error ?? mode.error}</div>
@@ -492,15 +747,37 @@ export function Composer({
         <ComposerFrame
           {...frame}
           radius="rounded-2xl"
-          className="flex cursor-text items-end gap-2 p-1.5 pl-3.5"
-          onClick={(e) => focusAtEnd(e.target, e.currentTarget)}
+          className={cn(
+            "flex items-end gap-x-2 p-1.5",
+            dictation.busy ? "cursor-default" : "cursor-text pl-3.5",
+            stacked && !dictation.busy && "flex-wrap",
+          )}
+          onClick={(e) => !dictation.busy && focusAtEnd(e.target, e.currentTarget)}
         >
-          {/* As tall as the controls on one line, so the first line sits level with them. */}
-          <div className="min-w-0 flex-1 py-2">{editor}</div>
+          {/* As tall as the controls on one line, so the first line sits level
+              with them; from a second line it takes the row (`useStackedBar`).
+              Kept mounted under a recording, which appends to it. */}
+          <div
+            ref={setBarText}
+            className={cn("min-w-0 py-2", stacked ? "basis-full pr-2" : "flex-1", dictation.busy && "hidden")}
+          >
+            {editor}
+          </div>
           {dictation.busy ? (
-            <DictationBar dictation={dictation} className="w-56 max-w-[60%] shrink-0" />
+            <DictationRow
+              dictation={dictation}
+              sendsAfter={sendsDictated}
+              onSend={
+                question
+                  ? undefined
+                  : () => {
+                      setSendsDictated(true);
+                      void dictation.finish();
+                    }
+              }
+            />
           ) : (
-            <div className="flex shrink-0 items-center gap-0.5">
+            <div ref={setBarControls} className={cn("flex shrink-0 items-center gap-0.5", stacked && "ml-auto")}>
               <CompactSettings
                 providers={pickerProviders}
                 provider={provider}
@@ -517,6 +794,7 @@ export function Composer({
                 threadId={threadId}
                 usage={usage}
                 rateLimits={rateLimits}
+                answersFrom={answersFrom}
               />
               <DictationMic dictation={dictation} large />
               {sendControls}
@@ -532,7 +810,7 @@ export function Composer({
           {dictation.busy ? (
             <DictationBar dictation={dictation} />
           ) : (
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
               <ModelPicker
                 className="-ml-1.5"
                 providers={pickerProviders}
@@ -548,11 +826,23 @@ export function Composer({
                 open={tools.modelOpen}
                 onOpenChange={tools.setModelOpen}
               />
-              <PermissionModeControl threadId={threadId} provider={provider} />
-              <div className="flex-1" />
-              <UsageMeter usage={usage} rateLimits={rateLimits} />
-              <DictationMic dictation={dictation} />
-              {sendControls}
+              <ChatSettings
+                threadId={threadId}
+                draftKey={draftKey}
+                provider={provider}
+                subjectId={subjectId}
+                subjects={subjects}
+                unscoped={unscoped}
+                tutor={tutorControl}
+                sources={sourcesControl}
+                chip={!!sessionBar}
+              />
+              {/* One group, so a narrow pane wraps it whole and Send is never cut off. */}
+              <div className="ml-auto flex items-center gap-1">
+                <UsageMeter usage={usage} rateLimits={rateLimits} />
+                <DictationMic dictation={dictation} />
+                {sendControls}
+              </div>
             </div>
           )}
         </ComposerFrame>
@@ -570,11 +860,4 @@ function focusAtEnd(target: EventTarget, bar: HTMLElement) {
   if (!(target instanceof Element) || !bar.contains(target)) return;
   if (target.closest("button, [role=\"textbox\"]")) return;
   focusTextBox(bar);
-}
-
-/** The text box under `root` focused, its caret at the end ("Something
- *  else" in the question tray lands here too). */
-function focusTextBox(root: HTMLElement | null) {
-  const box = root?.querySelector<HTMLElement>('[role="textbox"]');
-  if (box) placeCaretAtEnd(box);
 }

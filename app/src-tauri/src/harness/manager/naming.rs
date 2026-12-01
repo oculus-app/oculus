@@ -23,8 +23,9 @@ pub(super) fn naming_prompt(first_message: &str, reply: &str) -> String {
     };
     format!(
         "Name this conversation between a university student and their study assistant.\n\n\
-         Reply with the name and nothing else: three to six words, sentence case, no quotes and \
-         no full stop. Name what the conversation is *about* — the topic, the subject, the \
+         Reply with the name and nothing else: three to six words, sentence case, no quotes, \
+         no full stop and no maths markup (no backslashes or dollar signs; say \"limits\", not a \
+         formula). Name what the conversation is *about* — the topic, the subject, the \
          artefact — not what happened in it. Do not write \"the student asks\" or \"discussion \
          of\".\n\n\
          <student>\n{}\n</student>\n\n<assistant>\n{}\n</assistant>",
@@ -34,8 +35,8 @@ pub(super) fn naming_prompt(first_message: &str, reply: &str) -> String {
 }
 
 /// What survives from a naming reply: the first non-empty line, stripped of
-/// labels and quoting. Anything long enough to be prose is refused, so the
-/// first-line title stays instead.
+/// labels and quoting. Anything long enough to be prose, or holding TeX that
+/// no title can draw, is refused, so the first-line title stays instead.
 pub(super) fn clean_title(raw: &str) -> Option<String> {
     let line = raw.lines().find(|l| !l.trim().is_empty())?.trim();
     let line = line
@@ -47,7 +48,7 @@ pub(super) fn clean_title(raw: &str) -> Option<String> {
         .trim_matches(|c| matches!(c, '"' | '\'' | '`' | '*' | '#'))
         .trim();
     let line = line.trim_end_matches(['.', '!']).trim();
-    if line.is_empty() || line.chars().count() > 60 {
+    if line.is_empty() || line.chars().count() > 60 || line.contains(['\\', '$']) {
         return None;
     }
     Some(line.to_string())
@@ -74,6 +75,11 @@ mod tests {
         assert_eq!(
             clean_title("Assignment 2 marking scheme.").as_deref(),
             Some("Assignment 2 marking scheme")
+        );
+        assert_eq!(
+            clean_title("Limit of \\frac{\\sin x}{x}"),
+            None,
+            "TeX source is refused rather than becoming the name"
         );
         assert_eq!(clean_title(""), None);
         assert_eq!(clean_title("   \n\n "), None);

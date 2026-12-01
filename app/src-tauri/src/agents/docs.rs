@@ -92,6 +92,23 @@ pub(super) const SKILLS: &[Skill] = &[
         ],
     },
     Skill {
+        name: "oculus-tutor",
+        files: &[
+            (
+                SKILL_DOC_NAME,
+                include_str!("../../templates/skills/oculus-tutor/SKILL.md"),
+            ),
+            (
+                "learn.md",
+                include_str!("../../templates/skills/oculus-tutor/learn.md"),
+            ),
+            (
+                "practice.md",
+                include_str!("../../templates/skills/oculus-tutor/practice.md"),
+            ),
+        ],
+    },
+    Skill {
         name: "oculus-studio",
         files: &[
             (

@@ -66,6 +66,7 @@ pub(super) fn decide(
             item_id,
             context,
             rewind,
+            edit: resend.is_some(),
         }],
         text: None,
     };
@@ -149,6 +150,8 @@ mod tests {
             questions: 0,
             approvals: Vec::new(),
             queued: None,
+            queued_lifts: false,
+            paused: None,
         }
     }
 
@@ -216,6 +219,7 @@ mod tests {
                 [Change::Truncate {
                     item_id: 12,
                     context: false,
+                    edit: false,
                     ..
                 }]
             ));
@@ -273,6 +277,10 @@ mod tests {
             ] if receipt == "c9" && text == "again"
         ));
         assert_eq!(plan.text, None, "an edit hands nothing back");
+        assert!(matches!(
+            plan.changes[0],
+            Change::Truncate { edit: true, .. }
+        ));
     }
 
     #[test]

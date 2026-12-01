@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Composer } from "@/components/harness/composer/Composer";
 import { placeCaretAtEnd } from "@/components/harness/mentions/dom";
 import { DraftHero } from "@/components/harness/composer/DraftHero";
+import { TutorModeCards } from "@/components/harness/composer/TutorModeCards";
 import { NewThreadDialog } from "@/components/harness/threads/NewThreadDialog";
 import { ThreadTrail } from "@/components/harness/threads/ParentCrumb";
 import { RecentThreads } from "@/components/harness/threads/RecentThreads";
@@ -14,10 +15,13 @@ import { ThreadInfoButton } from "@/components/harness/threadInfo/ThreadInfoButt
 import "@/components/harness/video/workKind";
 import { ThreadInfoCard, type ThreadInfoProps } from "@/components/harness/threadInfo/ThreadInfoCard";
 import { CARD_TOP, GAP, PAD, RAIL, RESERVE } from "@/components/harness/threadInfo/layout";
-import { useThreadInfo } from "@/components/harness/threadInfo/useThreadInfo";
+import { TutorActionsContext, TutorDockContext, TutorSideContext } from "@/components/harness/tutor/context";
+import { useSideWindows } from "@/components/harness/tutor/side/useSideWindows";
+import { useSessionPanel } from "@/components/harness/tutor/useSessionPanel";
 import { useThreadActions } from "@/components/harness/threads/useThreadActions";
 import { useComposerSelection } from "@/components/harness/threads/useComposerSelection";
 import { useRouteThread } from "@/components/harness/threads/useRouteThread";
+import { useThreadVideoSlug } from "@/hooks/studio/useThreadVideo";
 import { useTabId } from "@/components/tabs/TabContext";
 import { PageHeader, PaneCornerAction } from "@/components/tabs/PaneHeader";
 import { DropOverlay } from "@/components/ui/layout/DropOverlay";
@@ -32,6 +36,8 @@ import { usePresence } from "@/hooks/ui/usePresence";
 import {
   harnessDeleteAttachments,
   harnessDeleteThread,
+  harnessSend,
+  commandError,
   chatHref,
   chatChoose,
   chatDraftId,
@@ -40,12 +46,13 @@ import {
   liveScope,
   parseUsage,
   scopeSubject,
+  sentTypes,
   type ChatScope,
   type DeliveryMode,
   type SendOptions,
 } from "@/lib/harness";
 import { itemsFor, useHarnessStore } from "@/stores/chat/harnessStore";
-import { draftKey, newChatKey, newestEmptyChat, useDraftStore } from "@/stores/chat/draftStore";
+import { draftKey, newChatKey, newestEmptyChat, startingTypes, useDraftStore } from "@/stores/chat/draftStore";
 import { cn } from "@/lib/utils";
 import { noteNewChatSent } from "@/stores/studio/seriesMakeStore";
 import { useVideosStore } from "@/stores/studio/videosStore";
@@ -56,9 +63,10 @@ import { WARP_NAME } from "@/lib/ui/warp";
  * (`docs/harness.md`): the conversations column (`ThreadList`) beside a thread.
  * `?t=<id>` is that thread's timeline; `?d=<id>` is a new chat not yet sent
  * (bare `/chat` opens an empty one), a row above the list until it is: its
- * headline names the subject (`DraftHero`), the recent threads
- * (`RecentThreads`) below it. New thread and the headline's pill ask for the
- * subject in `NewThreadDialog`. The composer is docked at the bottom of both,
+ * headline names the subject (`DraftHero`), with its mode cards
+ * (`TutorModeCards`) and the recent threads (`RecentThreads`) below it. New
+ * thread and the headline's pill ask for the subject in `NewThreadDialog`.
+ * The composer is docked at the bottom of both,
  * with the skill pills above it on a new chat, and a new thread's will not
  * send until a subject or General is chosen. A thread making a Studio video
  * has its card in the timeline, under the run that worked on it (`VideoCard`).
@@ -93,6 +101,8 @@ export default function ChatPage() {
   // draws; read that one's scope meanwhile, so its subject is there from the start.
   const pendingDraft = useDraftStore((s) => (activeId == null && draftId == null ? newestEmptyChat(s) : null));
   const newKey = newChatKey(draftId ?? pendingDraft ?? "");
+  const newKeyRef = useRef(newKey);
+  newKeyRef.current = newKey;
   const storedScope = useDraftStore((s) => s.scopes[newKey]);
   // An entry point's `?s=` (a Subject group's "+") seeds the new thread's scope
   // once; read straight off the route until then, so the headline never draws
@@ -128,6 +138,8 @@ export default function ChatPage() {
   const activeSubject = thread ? thread.subject_id : scope == null ? null : scopeSubject(scope);
   const usage = useMemo(() => parseUsage(thread), [thread]);
   const rateLimits = useRateLimits(activeProvider);
+  // A chat that makes a video never tutors (Rust skips its mode too).
+  const makesVideo = useThreadVideoSlug(activeId) !== undefined;
 
   useEffect(() => {
     void useVideosStore.getState().reload();
@@ -216,6 +228,7 @@ export default function ChatPage() {
   }, [activeId]);
   const { send: sendTurn, onStop, onResume, onForceStop, onProvider, onModel, onReasoning, questions, pending } = useThreadActions({
     threadId: () => activeRef.current,
+    draftKey: () => newKeyRef.current,
     selection,
     onRestore: handBack,
     // The empty composer became this conversation; replace, it isn't a page
@@ -233,14 +246,24 @@ export default function ChatPage() {
         text,
         () => {
           if (activeRef.current != null) return extra;
-          const chosen = useDraftStore.getState().scopeFor(newKey, store.getState().subjects);
+          const drafts = useDraftStore.getState();
+          const chosen = drafts.scopeFor(newKey, store.getState().subjects);
+          const first = {
+            ...extra,
+            startTutorMode: drafts.tutorModes[newKey],
+            startTutorTypes: sentTypes(startingTypes(drafts, newKey)),
+            startSources: drafts.sources[newKey],
+          };
           // None chosen: the composer holds the send, and Rust refuses one anyway.
-          return chosen == null ? extra : { ...extra, chatScope: chosen };
+          return chosen == null ? first : { ...first, chatScope: chosen };
         },
         mode,
       ),
     [sendTurn, store, newKey],
   );
+
+  /** The session buttons' send, which has no delivery mode of its own. */
+  const sendFromSession = useCallback((text: string, extra?: SendOptions) => send(text, undefined, extra), [send]);
 
   // Opening a thread pushes, so back walks this tab's conversations.
   const onOpen = useCallback(
@@ -305,6 +328,23 @@ export default function ChatPage() {
     },
     [choosing, newKey, navigate],
   );
+  /** A second chat made from the open one ("Practice this"), under the
+   *  composer's model, then opened. */
+  const startChat = useCallback(
+    async (text: string, options: SendOptions) => {
+      const { provider, model, effort } = selection;
+      try {
+        const id = await harnessSend(null, provider, text, { model, reasoningEffort: effort, ...options });
+        await store.getState().loadThreads();
+        onOpen(id);
+        return null;
+      } catch (e) {
+        await store.getState().loadThreads();
+        return commandError(e);
+      }
+    },
+    [selection, store, onOpen],
+  );
   const composerRef = useRef<HTMLDivElement>(null);
   // The Overview's ask bar, sent from this pane, morphs into this composer.
   const warping = useWarpLanding(paneId, activeId);
@@ -330,8 +370,23 @@ export default function ChatPage() {
   );
   const onRestored = useCallback(() => setRestore(null), []);
   // Thread info: floating in the chat area beside the column, or the corner
-  // button's popover when the area has no room (`threadInfo/layout.ts`).
-  const info = useThreadInfo(scroll.outer);
+  // button's popover when the area has no room (`threadInfo/layout.ts`). A
+  // tutoring session shares that card (`useSessionPanel`).
+  // A card's withdrawal waits behind a running turn.
+  const sendQueued = useCallback((text: string) => send(text, "queue"), [send]);
+  const tutor = useSessionPanel({
+    thread,
+    items,
+    subjects,
+    draftKey: activeId != null ? draftKey(activeId, "chat") : newKey,
+    running,
+    scroller: scroll.outer,
+    send: sendFromSession,
+    sendQueued,
+    focusBox: focusComposer,
+    startChat,
+  });
+  const { info } = tutor;
   const infoCard: ThreadInfoProps | null = thread && {
     thread,
     items,
@@ -356,10 +411,29 @@ export default function ChatPage() {
   const columnRef = useRef<HTMLDivElement>(null);
   const [dropping, setDropping] = useState(false);
 
+  // The tutor cards' side windows, floating over this pane.
+  const side = useSideWindows({
+    thread,
+    ...tutor.cards,
+    paneRef: columnRef,
+    dockRef: composerRef,
+    aside: floating ? RESERVE : 0,
+  });
+
+  const chatDraftKey = activeId != null ? draftKey(activeId, "chat") : newKey;
+  // The open question is answered on its card, and the composer sends.
+  const dock = useMemo(() => ({ draftKey: chatDraftKey, focusBox: focusComposer }), [chatDraftKey, focusComposer]);
+
   const composer = (
     <Composer
       studioStyle
       skillPills={fresh}
+      // A new chat's mode is also on the cards under its headline.
+      tutorControl={!makesVideo}
+      sessionBar={tutor.header}
+      sourcesControl
+      tutorDock
+      paneRef={columnRef}
       draftKey={activeId != null ? draftKey(activeId, "chat") : newKey}
       provider={activeProvider}
       model={selection.model}
@@ -429,19 +503,26 @@ export default function ChatPage() {
           >
             {fresh ? (
               <div key="recent" className="mx-auto w-full max-w-[760px]">
-                {subjectsLoaded && <DraftHero subjects={subjects} scope={scope} onChoose={onChoose} className="pt-10 pb-8" />}
+                {subjectsLoaded && <DraftHero subjects={subjects} scope={scope} onChoose={onChoose} className="pt-10 pb-6" />}
+                {subjectsLoaded && <TutorModeCards draftKey={newKey} className="pb-8" />}
                 <RecentThreads threads={threads} subjects={subjects} runningIds={runningIds} onOpen={onOpen} />
               </div>
             ) : (
               <div key="thread" ref={scroll.inner} className="mx-auto w-full max-w-[760px]">
-                <Timeline
-                  items={items}
-                  threadId={activeId}
-                  running={running}
-                  questions={questions}
-                  pending={pending}
-                  videoCard
-                />
+                <TutorActionsContext.Provider value={tutor.actions}>
+                  <TutorSideContext.Provider value={side.sides}>
+                    <TutorDockContext.Provider value={dock}>
+                    <Timeline
+                      items={items}
+                      threadId={activeId}
+                      running={running}
+                      questions={questions}
+                      pending={pending}
+                      videoCard
+                    />
+                    </TutorDockContext.Provider>
+                  </TutorSideContext.Provider>
+                </TutorActionsContext.Provider>
               </div>
             )}
           </div>
@@ -481,6 +562,8 @@ export default function ChatPage() {
           </div>
         </div>
 
+        {side.layer}
+        {tutor.viewer}
         <DropOverlay show={dropping} label="Drop to attach a picture" />
         <NewThreadDialog
           open={choosing != null}

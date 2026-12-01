@@ -224,7 +224,7 @@ pub fn fallback_sentence(name: &str, path: &Path) -> String {
 }
 
 /// One provider's line for a picked skill.
-fn invoke_skill(provider: Provider, name: &str, path: &Path) -> String {
+pub(super) fn invoke_skill(provider: Provider, name: &str, path: &Path) -> String {
     match provider {
         Provider::Claude => claude::invoke_skill(name, path),
         Provider::Codex => codex::invoke_skill(name, path),
@@ -273,7 +273,7 @@ pub(in crate::harness) fn name_picked_skills(
 }
 
 /// Whether `word` stands in `text` with whitespace or an edge on both sides.
-fn has_word(text: &str, word: &str) -> bool {
+pub(super) fn has_word(text: &str, word: &str) -> bool {
     text.match_indices(word).any(|(i, _)| {
         let before = text[..i].chars().next_back();
         let after = text[i + word.len()..].chars().next();

@@ -4,7 +4,9 @@
 //! starts (`manager/transition.rs`, `handoff/`).
 
 use crate::harness::manager::transition::{background_alive, no_handoff, request_pending};
+use crate::harness::sources::ChatSources;
 use crate::harness::store::ThreadRow;
+use crate::harness::tutor::{TutorMode, TutorType};
 use crate::harness::Provider;
 
 use super::super::commit::Change;
@@ -70,6 +72,49 @@ pub(super) fn decide(
     }))
 }
 
+/// A tutor mode is stored at once, like a pick, and the next run to start
+/// carries it.
+pub(super) fn tutor_mode(state: &State, mode: TutorMode) -> Result<Decision, String> {
+    state.thread.as_ref().ok_or("a tutor mode names a thread")?;
+    Ok(Decision::Commit(Plan {
+        changes: vec![Change::SetTutorMode { mode }],
+        text: None,
+    }))
+}
+
+/// So are the question types a tutoring chat may ask.
+pub(super) fn tutor_types(
+    state: &State,
+    types: Option<Vec<TutorType>>,
+) -> Result<Decision, String> {
+    state
+        .thread
+        .as_ref()
+        .ok_or("question types name a thread")?;
+    Ok(Decision::Commit(Plan {
+        changes: vec![Change::SetTutorTypes { types }],
+        text: None,
+    }))
+}
+
+/// And a pause, which the next run to start reads.
+pub(super) fn tutor_paused(state: &State, paused: bool) -> Result<Decision, String> {
+    state.thread.as_ref().ok_or("a pause names a thread")?;
+    Ok(Decision::Commit(Plan {
+        changes: vec![Change::SetTutorPaused { paused }],
+        text: None,
+    }))
+}
+
+/// Study sources are stored at once too, and read when a run starts.
+pub(super) fn sources(state: &State, sources: ChatSources) -> Result<Decision, String> {
+    state.thread.as_ref().ok_or("study sources name a thread")?;
+    Ok(Decision::Commit(Plan {
+        changes: vec![Change::SetSources { sources }],
+        text: None,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::super::state::{Live, OpenRun, Takeover};
@@ -101,6 +146,8 @@ mod tests {
             questions: 0,
             approvals: Vec::new(),
             queued: None,
+            queued_lifts: false,
+            paused: None,
         }
     }
 

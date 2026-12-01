@@ -11,6 +11,7 @@ globals.window ??= inert;
 globals.document ??= { ...inert, documentElement: { style: {} } };
 const { SettingsList } = await import("@/components/harness/composer/settings/CompactSettings");
 const { UsageMeter, usageSummary } = await import("@/components/harness/composer/UsageMeter");
+const { TooltipProvider } = await import("@/components/ui/tooltip");
 Object.assign(globals, before);
 
 const noop = () => {};
@@ -92,7 +93,12 @@ describe("pages", () => {
 });
 
 describe("the full composer's ring", () => {
-  const ring = (rateLimits: RateWindow[]) => renderToStaticMarkup(<UsageMeter usage={usage} rateLimits={rateLimits} />);
+  const ring = (rateLimits: RateWindow[]) =>
+    renderToStaticMarkup(
+      <TooltipProvider>
+        <UsageMeter usage={usage} rateLimits={rateLimits} />
+      </TooltipProvider>,
+    );
 
   test("is the plan window closest to running out, and says which; context is not usage", () => {
     const html = ring(windows);

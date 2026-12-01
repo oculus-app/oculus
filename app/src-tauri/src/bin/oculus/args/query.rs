@@ -24,6 +24,9 @@ pub(crate) struct SearchArgs {
     /// Restrict to one subject; prefix codes are fine (MULT20015)
     #[arg(short = 's', long, value_name = "SUBJECT_CODE")]
     pub(crate) subject: Option<String>,
+    /// Rank only this library file, or this folder when it ends in `/`. Repeatable
+    #[arg(long = "in", value_name = "PATH")]
+    pub(crate) within: Vec<String>,
     /// How many pages to return (1-50)
     #[arg(short = 'n', long, default_value_t = 8)]
     pub(crate) limit: i64,
@@ -52,6 +55,9 @@ pub(crate) struct GrepArgs {
     pub(crate) subject: Vec<String>,
     #[arg(short = 'c', long, value_name = "CATEGORY", help = category_help())]
     pub(crate) category: Vec<String>,
+    /// Search only this library file, or this folder when it ends in `/`. Repeatable
+    #[arg(long = "in", value_name = "PATH")]
+    pub(crate) within: Vec<String>,
     /// Treat the pattern as literal text, not a regular expression
     #[arg(short = 'F', long)]
     pub(crate) fixed: bool,

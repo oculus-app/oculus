@@ -7,6 +7,7 @@ use crate::harness::manager::policy::{Active, Chat};
 use crate::harness::requests::{self, RequestView};
 use crate::harness::store::bindings::Holder;
 use crate::harness::store::{self, Question, ThreadRow};
+use crate::harness::tutor::pause::{self, TutorPause};
 use crate::harness::Provider;
 
 use super::command::{Command, Kind};
@@ -121,8 +122,11 @@ pub(in crate::harness) struct State {
     /// declines it: a steer declines them on its way in.
     pub approvals: Vec<(i64, String)>,
     /// The text of the waiting message a `SteerQueued` names, while it
-    /// still waits.
+    /// still waits, and whether it ends the chat's pause.
     pub queued: Option<String>,
+    pub queued_lifts: bool,
+    /// The chat's pause, which a send and a `SteerQueued` ask about.
+    pub paused: Option<TutorPause>,
 }
 
 /// What a decider needs of the chat's open run.
@@ -145,6 +149,17 @@ impl State {
     /// rewrite the chat's rows.
     pub fn busy(&self) -> bool {
         self.open.is_some() || self.live.held
+    }
+
+    /// Whether the pause keeps a message out of the running turn: a steer
+    /// carries no prompt lines, so the turn would hear of neither a pause no
+    /// message has taken to it, nor the end of one (`lifts`).
+    pub fn pause_waits(&self, lifts: bool) -> bool {
+        match self.paused {
+            None => false,
+            Some(TutorPause::New) => true,
+            Some(TutorPause::Told) => lifts,
+        }
     }
 
     /// The chat as the delivery policy reads it (`manager/policy.rs`).
@@ -196,17 +211,16 @@ pub(in crate::harness) async fn read(
         }
         _ => (0, Vec::new()),
     };
-    let queued = match (command.thread_id, &command.kind) {
-        (Some(id), Kind::SteerQueued { run_id }) => sqlx::query_scalar(
-            "SELECT queued_text FROM harness_runs
-              WHERE id = ?1 AND thread_id = ?2 AND execution_status = 'queued' AND origin = 'student'",
-        )
-        .bind(run_id)
-        .bind(id)
-        .fetch_optional(pool)
-        .await
-        .map_err(|e| e.to_string())?
-        .flatten(),
+    let (queued, queued_lifts) = match (command.thread_id, &command.kind) {
+        (Some(id), Kind::SteerQueued { run_id }) => store::queue::steerable(pool, id, *run_id)
+            .await?
+            .map_or((None, false), |(text, options)| {
+                (Some(text), options.lift_pause)
+            }),
+        _ => (None, false),
+    };
+    let paused = match (command.thread_id, &command.kind) {
+        (Some(id), Kind::Send { .. } | Kind::SteerQueued { .. }) => pause::read(pool, id).await?,
         _ => None,
     };
     let request = match (command.thread_id, &command.kind) {
@@ -232,6 +246,8 @@ pub(in crate::harness) async fn read(
         questions,
         approvals,
         queued,
+        queued_lifts,
+        paused,
     };
     if let (Some(thread_id), Kind::Rewind { item_id } | Kind::EditResend { item_id, .. }) =
         (command.thread_id, &command.kind)

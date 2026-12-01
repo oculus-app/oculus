@@ -33,10 +33,13 @@ function rescope(svg: string, id: string): string {
 
 export function Mermaid({
   code,
+  md,
   className,
   children,
 }: {
   code: string;
+  /** What a copied selection takes, where it is not a mermaid fence of `code`. */
+  md?: string;
   className?: string;
   /** The fence as a code block, shown until (or instead of) the diagram. */
   children: React.ReactNode;
@@ -71,7 +74,7 @@ export function Mermaid({
   return (
     <figure
       // `selectionMarkdown` copies the fence from here, not the SVG's labels.
-      data-md={`\`\`\`mermaid\n${code}\n\`\`\``}
+      data-md={md ?? `\`\`\`mermaid\n${code}\n\`\`\``}
       className={cn("diagram-figure group relative", className)}
     >
       <Scroller svg={svg} natural={size} />

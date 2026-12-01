@@ -2,6 +2,9 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import { ArrowCounterClockwise, CaretDown, PencilSimple, X } from "@phosphor-icons/react";
 import { useClipMotion } from "@/hooks/ui/useClipMotion";
 import { attachmentSrc, distinctPaths, splitPastedText } from "@/lib/harness/attachments";
+import { codeSegments } from "@/lib/harness/codeDraft";
+import type { AnswerMessage } from "@/lib/harness/tutorAnswers";
+import { AnswerTags } from "../tutor/AnswerTags";
 import { ImageLightbox } from "@/components/ui/lightbox/Lightbox";
 import { useDataDir } from "@/hooks/backend/useDataDir";
 import { useReferenceCheck } from "@/stores/chat/referenceStore";
@@ -20,12 +23,18 @@ import { QUESTION_MAX_H, useOverflows } from "./useOverflows";
 const EDIT_MAX_H = 240;
 
 /** A question, on the right. Editing (a sent or a queued one) happens in the
- *  bubble itself, grown to the column's width. A subagent's brief (`from`)
+ *  bubble itself, grown to the column's width. An answer to a tutor's question
+ *  draws as tags over its thinking; Copy and Edit keep the whole message.
+ *  In the editor of a written answer, or of a message that opens with a code
+ *  block, Return adds a line and ⌘↩ saves.
+ *  A subagent's brief (`from`)
  *  is the parent chat's, not the student's: full width on the left, on the
  *  page's ground under its "From ⟨chat⟩" line. */
 export function QuestionBubble({
   msgId,
   text,
+  answer,
+  display,
   pending,
   when,
   at,
@@ -38,6 +47,10 @@ export function QuestionBubble({
   /** The row id, for the rail to measure. Absent on a queued message. */
   msgId?: number;
   text: string;
+  /** `text` read as an answer to a tutor's question (`parseAnswer`). */
+  answer?: AnswerMessage | null;
+  /** What the bubble draws in place of `text`; Copy and Edit keep `text`. */
+  display?: string;
   pending?: boolean;
   when?: string;
   /** The playhead second, for a dock message. */
@@ -59,8 +72,9 @@ export function QuestionBubble({
   /** The pasted text open in its viewer, by index. */
   const [viewing, setViewing] = useState<number | null>(null);
   const dataDir = useDataDir();
+  const typed = answer ? answer.thinking : (display ?? text);
   // Pasted text draws as cards beside the pictures, not in the words.
-  const { text: words, pasted } = useMemo(() => splitPastedText(text), [text]);
+  const { text: words, pasted } = useMemo(() => splitPastedText(typed), [typed]);
   const [body, long] = useOverflows(words, editing === null);
   const animateNext = useClipMotion(body, open);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -76,6 +90,8 @@ export function QuestionBubble({
   );
   // One batched check: a chip whose file is gone is drawn unresolved.
   useReferenceCheck(words);
+  const segments = useMemo(() => codeSegments(words), [words]);
+  const coded = answer?.said.kind === "written" || segments[0]?.kind === "code";
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -102,7 +118,7 @@ export function QuestionBubble({
               e.preventDefault();
               setEditing(null);
             }
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (e.key === "Enter" && !e.shiftKey && (!coded || e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               save();
             }
@@ -139,6 +155,7 @@ export function QuestionBubble({
       <div data-msg-id={msgId} className={cn("flex w-full flex-col gap-1.5", from ? "items-start" : "items-end")}>
         {/* Above pasted cards and words alike: a brief may be only a pasted block. */}
         {from}
+        {answer && <AnswerTags answer={answer} />}
         {(pasted.length > 0 || pictures.length > 0) && (
           // Pasted text cards first, in the order sent. One picture at its own
           // size; several in a three-across grid, letterboxed rather than
@@ -174,7 +191,7 @@ export function QuestionBubble({
             ))}
           </div>
         )}
-        {(prose.length > 0 || (pictures.length === 0 && pasted.length === 0)) && (
+        {(prose.length > 0 || (!answer && pictures.length === 0 && pasted.length === 0)) && (
           <div
             className={cn(
               "min-w-0 rounded-xl border px-3.5 py-2 text-[13px] leading-relaxed",

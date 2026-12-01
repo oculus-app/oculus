@@ -316,3 +316,101 @@ mod notebook_read {
         assert_eq!(age(200_000), "2d ago");
     }
 }
+
+fn library() -> Vec<LibFile> {
+    [
+        "courses/M/Course/Files/Week 1.pdf",
+        "courses/M/Course/Files/Week 10.pdf",
+        "courses/M/Course/Files/deck.pptx",
+        "courses/M/Course/Files/marks.xlsx",
+        "courses/M/Course/Pages/Week 1/intro.md",
+        "courses/M/Notes/summary.md",
+        "courses/M/Notes/summary.pdf",
+    ]
+    .iter()
+    .map(|rel| file("M", rel))
+    .collect()
+}
+
+fn within(targets: &[&str]) -> Result<Vec<String>, String> {
+    let targets: Vec<String> = targets.iter().map(|t| t.to_string()).collect();
+    files_within(library(), std::path::Path::new("/data/oculus"), &targets)
+        .map(|files| files.into_iter().map(|f| f.relative_path).collect())
+}
+
+#[test]
+fn in_names_a_file_however_an_agent_spells_its_path() {
+    let week = ["courses/M/Course/Files/Week 1.pdf"];
+    for target in [
+        "courses/M/Course/Files/Week 1.pdf",
+        "../courses/M/Course/Files/Week 1.pdf",
+        "./courses/M/Course/Files/Week 1.pdf",
+        "/data/oculus/courses/M/Course/Files/Week 1.pdf",
+        "courses/m/course/files/week 1.PDF",
+    ] {
+        assert_eq!(within(&[target]).unwrap(), week, "{target}");
+    }
+}
+
+#[test]
+fn a_documents_text_and_converted_pdf_name_it() {
+    for (target, found) in [
+        ("courses/M/Course/Files/Week 1.md", "Week 1.pdf"),
+        ("courses/M/Course/Files/deck.pptx.pdf", "deck.pptx"),
+        ("courses/M/Course/Files/deck.pptx.md", "deck.pptx"),
+        ("courses/M/Course/Files/marks.xlsx.md", "marks.xlsx"),
+        // A note of its own beside a PDF stays itself.
+        ("courses/M/Notes/summary.md", "summary.md"),
+    ] {
+        let hits = within(&[target]).unwrap();
+        assert_eq!(hits.len(), 1, "{target}");
+        assert!(hits[0].ends_with(found), "{target} gave {hits:?}");
+    }
+}
+
+#[test]
+fn a_folder_takes_everything_under_it_once() {
+    assert_eq!(
+        within(&["courses/M/Course/Pages/"]).unwrap(),
+        ["courses/M/Course/Pages/Week 1/intro.md"]
+    );
+    let files = within(&[
+        "courses/M/Course/Files/",
+        "courses/M/Course/Files/Week 1.pdf",
+    ])
+    .unwrap();
+    assert_eq!(files.len(), 4);
+    assert_eq!(within(&[]).unwrap().len(), library().len());
+}
+
+#[test]
+fn a_path_that_names_nothing_is_an_error() {
+    for target in [
+        "courses/M/Course/Files/Week 2.pdf",
+        "Week 1.pdf",
+        "courses/N/",
+    ] {
+        let error = within(&["courses/M/Notes/", target]).unwrap_err();
+        assert!(error.contains(target), "{error}");
+        assert!(error.contains("names no library file"), "{error}");
+    }
+    let error = within(&["courses/M/Course/Pages"]).unwrap_err();
+    assert!(error.contains("end it with /"), "{error}");
+}
+
+#[test]
+fn unparsed_documents_are_named_and_notes_are_not() {
+    let note = unparsed_note(&library()).unwrap();
+    assert!(note.contains("Week 1.pdf"), "{note}");
+    assert!(!note.contains("intro.md"), "{note}");
+    assert!(!note.contains("marks.xlsx"), "{note}");
+    let mut parsed = file("M", "courses/M/Course/Files/Week 1.pdf");
+    parsed.indexed_pages = 3;
+    assert!(unparsed_note(&[parsed]).is_none());
+    assert!(unranked_note(&library()).unwrap().starts_with("3 of"));
+    assert!(unranked_note(&[file("M", "courses/M/Course/Files/Week 1.pdf")]).is_none());
+    let many: Vec<LibFile> = (0..8)
+        .map(|n| file("M", &format!("courses/M/Course/Files/{n}.pdf")))
+        .collect();
+    assert!(unparsed_note(&many).unwrap().ends_with("and 3 more"));
+}

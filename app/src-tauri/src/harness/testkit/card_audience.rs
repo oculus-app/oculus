@@ -13,7 +13,7 @@ use super::scenario::Scenario;
 const REPORT: &str = "Week 3 covers DFAs";
 
 /// Every send names the model, so the live session takes each as it is.
-fn sonnet() -> SendOptions {
+pub(super) fn sonnet() -> SendOptions {
     SendOptions {
         model: Some("sonnet".into()),
         ..SendOptions::default()
@@ -58,7 +58,12 @@ fn seed(rig: &Rig, report: &str, told_by: Option<i64>) -> String {
 
 /// One more student message on the chat's live session, answered by
 /// `recording` in full.
-fn turn(rig: &mut Rig, recording: &Recording, receipt: &str, text: &str) -> store::RunStart {
+pub(super) fn turn(
+    rig: &mut Rig,
+    recording: &Recording,
+    receipt: &str,
+    text: &str,
+) -> store::RunStart {
     rig.expect_turn(recording);
     let run = rig
         .say(receipt, Provider::Claude, text, &sonnet())
@@ -73,7 +78,7 @@ fn turn(rig: &mut Rig, recording: &Recording, receipt: &str, text: &str) -> stor
 }
 
 /// Claude's first turn, answered: the chat's one session has seen it.
-fn first_turn() -> (Rig, store::RunStart) {
+pub(super) fn first_turn() -> (Rig, store::RunStart) {
     let mut rig = Rig::start(Scenario::recorded("claude-ls"));
     let first = rig.send_with("replay-send", &sonnet()).unwrap();
     rig.resume();
@@ -88,7 +93,7 @@ fn count(rig: &Rig, sql: &str) -> i64 {
         .unwrap()
 }
 
-fn execution(rig: &Rig, run_id: i64) -> String {
+pub(super) fn execution(rig: &Rig, run_id: i64) -> String {
     let status = sqlx::query_scalar("SELECT execution_status FROM harness_runs WHERE id = ?1")
         .bind(run_id)
         .fetch_one(&rig.pool);

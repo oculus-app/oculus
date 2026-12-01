@@ -41,10 +41,21 @@ function useModHeld(on: boolean): boolean {
  * mode a send carries (`modeFor`, with or without the flip), and ⌘⇧↩'s
  * steer of the oldest waiting message, whose refusal is `error`.
  */
-export function useSendMode({ threadId, running, text }: { threadId: number | null; running: boolean; text: string }) {
+export function useSendMode({
+  threadId,
+  running,
+  text,
+  noFlip = false,
+}: {
+  threadId: number | null;
+  running: boolean;
+  text: string;
+  /** ⌘↩ is the box's send, so ⌘ held flips nothing. */
+  noFlip?: boolean;
+}) {
   const steer = useSteerKind(threadId);
   const followUp = useFollowUp();
-  const flipped = useModHeld(running && steer != null);
+  const flipped = useModHeld(running && steer != null && !noFlip);
   const command = isSlashCommand(text);
   const actionFor = (flip: boolean): SendAction => sendAction({ running, steer, followUp, flip, command });
   const oldest = useHarnessStore((s) => (threadId == null ? null : (s.queued[threadId]?.[0]?.id ?? null)));

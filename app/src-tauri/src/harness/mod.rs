@@ -25,8 +25,10 @@ mod protected;
 mod providers;
 pub mod reply_json;
 mod requests;
+mod sources;
 pub mod store;
 mod transport;
+mod tutor;
 
 pub use cli::{discover, install, signin, update};
 pub use event::{HarnessEvent, Provider, ToolKind};

@@ -1,4 +1,4 @@
-import { FilmSlate, GraduationCap, SquaresFour } from "@phosphor-icons/react";
+import { FilmSlate, SquaresFour } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -7,7 +7,6 @@ import { useSkillStore } from "@/stores/chat/skillStore";
 const PILLS = [
   { label: "Make a video", icon: FilmSlate, skill: "oculus-studio" },
   { label: "Make a widget", icon: SquaresFour, skill: null },
-  { label: "Learn", icon: GraduationCap, skill: null },
 ];
 
 export function SkillPills({

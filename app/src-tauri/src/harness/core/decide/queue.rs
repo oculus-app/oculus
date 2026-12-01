@@ -130,6 +130,8 @@ mod tests {
             questions: 0,
             approvals: Vec::new(),
             queued: None,
+            queued_lifts: false,
+            paused: None,
         }
     }
 

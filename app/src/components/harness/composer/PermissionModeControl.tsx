@@ -28,18 +28,22 @@ export function PermissionModeControl({ threadId, provider }: { threadId: number
         if (!next) permission.clear();
       }}
     >
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label={`Permission mode: ${MODE_LABEL[mode]}`}
-          title={`Permission mode: ${MODE_LABEL[mode]}`}
-          className="size-6 shrink-0 p-0 text-muted-foreground hover:text-foreground"
-        >
-          <ModeIcon mode={mode} />
-        </Button>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={`Permission mode: ${MODE_LABEL[mode]}`}
+              className="size-6 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+            >
+              <ModeIcon mode={mode} />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{`Permission mode: ${MODE_LABEL[mode]}`}</TooltipContent>
+      </Tooltip>
       <PopoverContent
         align="start"
         sideOffset={6}

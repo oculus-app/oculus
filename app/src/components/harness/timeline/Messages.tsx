@@ -8,7 +8,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { fmtClock, sqliteUtcToMs } from "@/lib/format/format";
-import { answerModel, briefFrom, messageAt, questionProvider, unpromptedAfter, type HarnessItem, type Provider } from "@/lib/harness";
+import { answerModel, briefFrom, mayHoldTutorBlock, messageAt, parseAnswer, questionProvider, unpromptedAfter, type HarnessItem, type Provider } from "@/lib/harness";
 import { useCapabilities } from "@/hooks/agents/useCapabilities";
 import { ProviderMark } from "@/components/icons/ProviderMark";
 import { useModelName } from "./ModelNames";
@@ -22,6 +22,8 @@ import type { ReplyRole } from "./rows";
 import { mayHoldWidget } from "@/components/markdown/openui/remarkWidgets";
 import { WidgetRow } from "@/components/markdown/openui/state";
 import { WidgetStream } from "@/components/markdown/widget/stream/context";
+import { TutorRow } from "@/components/harness/tutor/context";
+import { useWithdrawText } from "@/components/harness/tutor/useWithdrawText";
 
 /** Whether a question can be taken back (Edit, Rewind, Retry): Rust rewinds
  *  its own run's provider, so that bridge's `rewind` decides, not the chat's
@@ -49,6 +51,7 @@ export const User = memo(function User({
   const busy = useHarnessStore((s) => s.live[item.thread_id]?.running ?? false);
   const rewinds = useRewinds(item);
   const text = item.content ?? "";
+  const withdrawn = useWithdrawText(text);
   const edit = busy || !rewinds ? undefined : actions?.edit;
   const rewind = busy || !rewinds ? undefined : actions?.rewind;
   // A subagent's brief reads as its parent chat's, not the student's.
@@ -57,6 +60,8 @@ export const User = memo(function User({
     <QuestionBubble
       msgId={item.id}
       text={text}
+      answer={parseAnswer(text)}
+      display={withdrawn}
       when={fmtClock(sqliteUtcToMs(item.created_at))}
       at={messageAt(item)}
       onSubmit={edit ? (next) => edit(item.id, next) : undefined}
@@ -99,12 +104,15 @@ export const Reply = memo(function Reply({
     () => (stream && item.run_id != null ? { thread: item.thread_id, run: item.run_id } : null),
     [stream, item.thread_id, item.run_id],
   );
+  const tutorRow = useMemo(() => ({ row: item.id, streaming: stream }), [item.id, stream]);
   return (
     <div data-revision-row={stream ? undefined : item.id} className="group/msg flex w-full min-w-0 flex-col">
       {role === "partial" && <div className="px-2 pb-1 text-[11px] text-muted-foreground">Partial response</div>}
       <WidgetRow.Provider value={widgetRow}>
         <WidgetStream.Provider value={widgetStream}>
-          <Assistant text={text} />
+          <TutorRow.Provider value={tutorRow}>
+            <Assistant text={text} />
+          </TutorRow.Provider>
         </WidgetStream.Provider>
       </WidgetRow.Provider>
       {!stream && (
@@ -145,16 +153,24 @@ const AnswerModel = memo(function AnswerModel({ thread, run }: { thread: number;
 export const FoldedReply = memo(function FoldedReply({ item }: { item: HarnessItem }) {
   const text = item.content ?? "";
   if (!text.trim()) return null;
-  return <Assistant text={text} split={mayHoldWidget(text) ? "prose" : undefined} />;
+  const split = mayHoldWidget(text) || mayHoldTutorBlock(text) ? "prose" : undefined;
+  return (
+    <TutorRow.Provider value={{ row: item.id }}>
+      <Assistant text={text} split={split} />
+    </TutorRow.Provider>
+  );
 });
 
-/** The widget fences of a folded reply, outside the fold so a card, a proposal
- *  and its Undo, or a widget, mounts once whether the fold is open or not.
+/** The widget fences and question cards of a folded reply, outside the fold so
+ *  a card, a proposal and its Undo, or a widget, mounts once whether the fold
+ *  is open or not.
  *  Keyed as the whole reply would be: its row id and original fence index. */
 export const ArtifactRow = memo(function ArtifactRow({ item }: { item: HarnessItem }) {
   return (
     <WidgetRow.Provider value={{ thread: item.thread_id, row: item.id }}>
-      <Assistant text={item.content ?? ""} split="artifacts" />
+      <TutorRow.Provider value={{ row: item.id }}>
+        <Assistant text={item.content ?? ""} split="artifacts" />
+      </TutorRow.Provider>
     </WidgetRow.Provider>
   );
 });

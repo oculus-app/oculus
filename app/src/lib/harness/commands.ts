@@ -2,7 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Provider } from "./providers";
 import type { ChatScope } from "./scope";
 import type { RunRow } from "./runs";
-import type { BridgeHealth, HarnessItem, HarnessRequest, QuestionAnswer, PermissionMode, QueuedMessage } from "./types";
+import type { BridgeHealth, HarnessItem, HarnessRequest, QuestionAnswer, PermissionMode, QueuedMessage, TutorMode, ChatSources } from "./types";
+import { sentTypes, type TutorType } from "./tutorTypes";
+import type { SideChat, SideContext, SideSelection } from "./tutorSide";
 import { openNotebookContext } from "@/lib/whiteboard/openNotebooks";
 import { takePickedSkills } from "./skills";
 import { useProposalStore } from "@/stores/chat/proposalStore";
@@ -30,6 +32,18 @@ export interface SendOptions {
   /** Only read on creation: the permission mode the new chat starts with,
    *  picked before it had a thread (`useNewChatMode`). */
   startMode?: PermissionMode;
+  /** Only read on creation: the tutor mode the new chat starts in, picked
+   *  before it had a thread (`draftStore`). */
+  startTutorMode?: TutorMode;
+  /** Only read on creation: the question types the new chat starts with;
+   *  left out for Suggested. */
+  startTutorTypes?: TutorType[];
+  /** This send ends the chat's pause: Continue, End session, or the first
+   *  message after a session ended. */
+  liftPause?: boolean;
+  /** Only read on creation: the study sources the new chat starts with,
+   *  picked the same way. */
+  startSources?: ChatSources;
 }
 
 /** How a message should reach a chat that is mid-turn (`Mode` in
@@ -111,6 +125,52 @@ export function harnessRespond(threadId: number, requestId: number, optionId: st
 /** How the chat asks from its next run on. Rejects while a request waits. */
 export function harnessSetPermissionMode(threadId: number, mode: PermissionMode): Promise<void> {
   return invoke("harness_set_permission_mode", { commandId: commandId(), threadId, mode });
+}
+
+/** What the chat's next run is: chat, a lesson or practice. */
+export function harnessSetTutorMode(threadId: number, mode: TutorMode): Promise<void> {
+  return invoke("harness_set_tutor_mode", { commandId: commandId(), threadId, mode });
+}
+
+/** The question types a tutoring chat may ask from its next run on; none is
+ *  Suggested. */
+export function harnessSetTutorTypes(threadId: number, types: TutorType[]): Promise<void> {
+  return invoke("harness_set_tutor_types", { commandId: commandId(), threadId, types: sentTypes(types) ?? null });
+}
+
+/** Pause the chat's tutoring session from its next run on, or take back a
+ *  pause no message has gone out under. */
+export function harnessSetTutorPaused(threadId: number, paused: boolean): Promise<void> {
+  return invoke("harness_set_tutor_paused", { commandId: commandId(), threadId, paused });
+}
+
+/** What the chat's next run is told to draw on, the whole list at once. */
+export function harnessSetSources(threadId: number, sources: ChatSources): Promise<void> {
+  return invoke("harness_set_sources", { commandId: commandId(), threadId, sources });
+}
+
+/** Send `text` in a side window's chat, or with null ask its unanswered
+ *  message again, on the window's own agent, model and level (`selection`;
+ *  null is the chat's). Resolves once the reply is saved, or false where the
+ *  turn was stopped; rejects with why it failed. */
+export function harnessSideAsk(
+  chat: SideChat,
+  context: SideContext,
+  text: string | null,
+  selection: SideSelection | null,
+): Promise<boolean> {
+  return invoke<boolean>("tutor_side_ask", {
+    chat,
+    context,
+    text,
+    // An unchosen model is sent empty: the agent's own default.
+    selection: selection && { provider: selection.provider, model: selection.model ?? "", reasoningEffort: selection.effort },
+  });
+}
+
+/** Stop the reply a side window is waiting for. */
+export function harnessSideStop(chat: SideChat): Promise<void> {
+  return invoke("tutor_side_stop", { chat });
 }
 
 /** `harnessEditResend` without the send: resolves to the question's text. */

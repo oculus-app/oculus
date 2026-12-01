@@ -410,10 +410,12 @@ the folder's subject or none):
 - **Rows follow by id.** A move or rename updates the `files` row in place:
   path, name, `file_type` on a rename, `category` (`layout::category_of`, so
   `.md` to `.txt` stops being a note) and, across subjects or between a
-  subject and the top level, `subject_id`; a folder's rows all follow. The disk moves first and goes back if the rows
-  fail (`ops/journal.rs`): folders it made or emptied, and a stale record a
-  merge replaced, which is set aside under a dot-name until the rows commit
-  rather than deleted. A parsed file takes its artifacts with it and
+  subject and the top level, `subject_id`; a folder's rows all follow, and in
+  the same transaction so do the paths chats saved as study sources
+  ([harness.md](./harness.md#a-chat-can-name-its-sources)). The disk moves
+  first and goes back if the rows fail (`ops/journal.rs`): folders it made or
+  emptied, and a stale record a merge replaced, which is set aside under a
+  dot-name until the rows commit rather than deleted. A parsed file takes its artifacts with it and
   stays parsed and embedded ([architecture.md](./architecture.md#one-module-owns-every-path-shape-in-the-library)),
   a note its pictures ([editor.md](./editor.md#pictures-mentions-and-citations-resolve-to-library-files)).
   A delete sends the entries to the system Trash (below). A copy is a new

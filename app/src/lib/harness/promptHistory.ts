@@ -1,4 +1,7 @@
 import { splitAttachments, splitPastedText, stripAttachmentRefs } from "./attachments";
+import { readCode } from "./codeDraft";
+import { parseAnswer } from "./tutorAnswers";
+import { isPauseMessage } from "./tutorPause";
 
 /**
  * Recalling earlier messages into an empty composer with ArrowUp and
@@ -22,9 +25,10 @@ export interface PromptHistoryPosition {
 /** A sent message as the box would take it back: its pasted blocks, its
  *  line of picture paths and every attachment chip in its sentence are
  *  dropped (they were cards, thumbnails and files, not words, as T3 strips
- *  its references), library mentions and skills stay. */
+ *  its references), library mentions and skills stay. An answer to a tutor's
+ *  question gives its thinking alone. */
 export function recallablePrompt(message: string): string {
-  const { text: unpictured } = splitAttachments(message);
+  const { text: unpictured } = splitAttachments(parseAnswer(message)?.thinking ?? message);
   return stripAttachmentRefs(splitPastedText(unpictured).text).trim();
 }
 
@@ -35,6 +39,9 @@ export function promptHistoryEntries(rows: readonly { id: number; kind: string; 
   const entries: PromptHistoryEntry[] = [];
   for (const row of rows) {
     if (row.kind !== "user" || !row.content) continue;
+    // A written answer or a code message belongs to the box that wrote it, and
+    // a pause's message to its button.
+    if (parseAnswer(row.content)?.said.kind === "written" || readCode(row.content) || isPauseMessage(row.content)) continue;
     const prompt = recallablePrompt(row.content);
     if (!prompt) continue;
     const previous = entries[entries.length - 1];

@@ -58,7 +58,7 @@ bun run cli           # release `oculus`
 bun run cli:dev       # debug `oculus` — the one the dev app's agents run
 bun run cli:install   # release build, symlink into ~/.local/bin, then `oculus docs`
 bun run docs:cli      # rebuild the release CLI, regenerate docs/cli-reference.md from its help (--staged: run the staged sidecar)
-bun run ffmpeg        # fetch ffmpeg into app/src-tauri/binaries/
+bun run ffmpeg        # fetch ffmpeg into app/src-tauri/binaries/ (a debug build reads that folder only where no copy sits beside the executable)
 bun run speech        # compile the on-device speech helper there (macOS)
 bun run whisper       # build whisper.cpp's whisper-cli there (macOS, needs cmake)
 bun run llama         # build llama.cpp's llama-server there (macOS, needs cmake)

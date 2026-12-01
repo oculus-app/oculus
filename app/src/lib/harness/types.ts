@@ -1,6 +1,8 @@
 import type { Provider } from "./providers";
 import type { ToolKind } from "./meta";
 import type { Proposal } from "./proposals";
+import type { TutorType } from "./tutorTypes";
+import type { TutorPause } from "./tutorPause";
 
 /** Whether a provider's CLI is available to model pickers. */
 export type ProviderHealth = "unknown" | "installed" | "missing";
@@ -84,6 +86,12 @@ type HarnessEvent =
   | { type: "request_updated"; request: HarnessRequest; waiting: number; waiting_questions?: number }
   /** How the chat asks from its next run on (`harnessSetPermissionMode`). */
   | { type: "permission_mode"; mode: PermissionMode }
+  /** What the chat's next run is (`harnessSetTutorMode`). */
+  | { type: "tutor_mode"; mode: TutorMode }
+  | { type: "tutor_types"; types: TutorType[] | null }
+  | { type: "tutor_paused"; paused: TutorPause | null }
+  /** What the chat's next run is told to draw on (`harnessSetSources`). */
+  | { type: "sources"; sources: ChatSources }
   /** The student wrote into the running run (`env.runId`): its `steer` row
    *  (`env.itemId`), whose `meta` is `SteerMeta`. `message` is the message's
    *  own identity, which a missed steer keeps in the queue. */
@@ -161,6 +169,13 @@ export interface HarnessThread {
   settled_at?: string | null;
   /** How the chat asks for what its sandbox blocks; `ask` when absent. */
   permission_mode?: PermissionMode;
+  /** Learn or Practice; null or absent is Chat. */
+  tutor_mode?: TutorMode | null;
+  /** The chosen question types as saved, comma separated; null is Suggested
+   *  (`readTutorTypes`). */
+  tutor_types?: string | null;
+  /** Set while the student has the tutoring session paused. */
+  tutor_paused?: TutorPause | null;
   /** Its requests waiting on the student: read with the list (`reads.ts`),
    *  then the `waiting` of each request event. Approval and Input use the
    *  question subset below. */
@@ -178,6 +193,28 @@ export interface HarnessThread {
    *  (`harness_threads.parent_thread_id`); null for a chat the student
    *  started, or once its parent is deleted. */
   parent_id: number | null;
+}
+
+/** A chat's tutor mode (`TutorMode` in `harness/tutor.rs`). */
+export type TutorMode = "chat" | "learn" | "practice";
+
+/** How a chat treats the sources it names (`SourceSetting` in
+ *  `harness/sources.rs`); `subject` is the whole subject, or in General the
+ *  whole library. */
+export type SourceSetting = "subject" | "focus" | "only";
+
+/** A file or folder a chat names. */
+export interface SourceRef {
+  /** A file's row id; absent for a folder. */
+  fileId?: number;
+  /** The library path; a folder's ends in `/`. */
+  path: string;
+}
+
+/** A chat's study sources. The list is kept on the whole subject too. */
+export interface ChatSources {
+  setting: SourceSetting;
+  items: SourceRef[];
 }
 
 /** Ask shows approvals, Quiet declines them unseen, and Auto uses the

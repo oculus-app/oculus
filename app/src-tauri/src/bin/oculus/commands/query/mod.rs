@@ -14,9 +14,11 @@ mod search;
 mod subjects;
 #[cfg(test)]
 mod tests;
+mod within;
 
 pub(crate) use library::*;
 pub(crate) use subjects::*;
+pub(crate) use within::*;
 
 /// One row of `files` with its subject code and how much of it is searchable.
 #[derive(Serialize)]

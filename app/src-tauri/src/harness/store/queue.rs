@@ -151,6 +151,28 @@ pub async fn list(
         .collect())
 }
 
+/// The student's waiting message `run_id`, which "Send now" may write into
+/// the running turn: its text and what it was sent with.
+pub async fn steerable(
+    db: impl SqliteExecutor<'_>,
+    thread_id: i64,
+    run_id: i64,
+) -> Result<Option<(String, SendOptions)>, String> {
+    let row = sqlx::query(
+        "SELECT queued_text, queued_options FROM harness_runs
+          WHERE id = ?1 AND thread_id = ?2 AND execution_status = 'queued' AND origin = 'student'",
+    )
+    .bind(run_id)
+    .bind(thread_id)
+    .fetch_optional(db)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(row.and_then(|r| {
+        let text: Option<String> = r.get("queued_text");
+        Some((text?, restored(r.get("queued_options"))))
+    }))
+}
+
 /// The run that goes out next: the first in the queue that is not held.
 pub async fn next(db: impl SqliteExecutor<'_>, thread_id: i64) -> Result<Option<Waiting>, String> {
     let row = sqlx::query(

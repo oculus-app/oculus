@@ -53,7 +53,8 @@ pub struct CodexThreadOpts {
     pub reasoning_effort: Option<String>,
     /// Appended to Codex's own instructions (`developerInstructions`).
     pub instructions: String,
-    /// Kept out of the student's `codex resume` list: a one-off turn's thread.
+    /// A one-off turn's thread: kept out of the student's `codex resume`
+    /// list, and tool-less (`server::one_off_config`).
     pub ephemeral: bool,
     /// How the thread asks: `quiet` for a one-off turn, which never prompts.
     pub mode: PermissionMode,

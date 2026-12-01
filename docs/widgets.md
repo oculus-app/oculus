@@ -545,11 +545,10 @@ that doesn't match is asked once more, with the reason and "Reply again with
 only the JSON value."; a second miss fails with the reason. Only a mismatch
 is retried; a provider error goes to the next model.
 
-One path serves every agent. Claude's one-off has no tools and opencode's
-agent denies them all, but Codex and `agy` one-offs can't drop theirs: Codex
-runs under its `workspaceWrite` sandbox in the agents folder
-(`providers/codex/server.rs`), and the brief only forbids tools. That is the
-same exposure as revision marking, which also sends a student's text.
+One path serves every agent: a [one-off turn](./harness.md#one-off-turns)
+in an empty folder, with no tools to reach the student's files on any agent
+(what Codex and `agy` keep is listed there). Revision marking, which also
+sends a student's text, runs the same way.
 
 ### The schema is a subset of JSON Schema
 

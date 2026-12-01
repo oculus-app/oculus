@@ -2,8 +2,13 @@ import { create } from "zustand";
 
 import type { Subject } from "@/lib/db";
 import type { PastedText } from "@/lib/harness/attachments";
+import { isBlankDraft } from "@/lib/harness/codeDraft";
 import { stripControlChars } from "@/lib/harness/controlChars";
 import { isChatScope, liveScope, type ChatScope } from "@/lib/harness/scope";
+import { isChatSources, NO_SOURCES } from "@/lib/harness/sources";
+import type { TutorPick } from "@/lib/harness/tutorAnswers";
+import { orderTypes, type TutorType } from "@/lib/harness/tutorTypes";
+import type { ChatSources, TutorMode } from "@/lib/harness/types";
 
 /** One string per composer: an empty box is no entry. */
 type Drafts = Record<string, string>;
@@ -13,6 +18,22 @@ type Pastes = Record<string, PastedText[]>;
 
 /** A new thread's chosen scope, per composer: unchosen is no entry. */
 type Scopes = Record<string, ChatScope>;
+
+/** A new thread's chosen tutor mode, per composer: Chat is no entry. */
+type TutorModes = Record<string, TutorMode>;
+
+/** A new thread's question types, per composer, empty for Suggested; a
+ *  composer where none was picked is no entry, and starts with the last pick. */
+type ChosenTypes = Record<string, TutorType[]>;
+
+/** A new thread's study sources, per composer: nothing picked is no entry. */
+type Sources = Record<string, ChatSources>;
+
+/** The unsent answer to a tutor's open question, per composer. */
+type TutorPicks = Record<string, TutorPick>;
+
+/** The language last chosen for a composer's code, empty for plain. */
+type CodeLanguages = Record<string, string>;
 
 /** Pictures attached to a draft, as `./attachments/…` paths: the shelf of
  *  thumbnails. A PDF or text file is only its chip, so it is never here. */
@@ -26,6 +47,12 @@ const PASTES_KEY = "oculus.chatPastes";
 const SCOPES_KEY = "oculus.chatScopes";
 const SHELVES_KEY = "oculus.chatShelves";
 const NEW_CHATS_KEY = "oculus.chatNewChats";
+const TUTOR_MODES_KEY = "oculus.chatTutorModes";
+const TUTOR_TYPES_KEY = "oculus.chatTutorTypes";
+const LAST_TUTOR_TYPES_KEY = "oculus.chatLastTutorTypes";
+const SOURCES_KEY = "oculus.chatSources";
+const CODE_LANGUAGE_KEY = "oculus.chatCodeLanguages";
+const TUTOR_PICKS_KEY = "oculus.chatTutorPicks";
 /** The single new-chat draft key from before each new chat had an id. */
 const LEGACY_NEW = "new:chat";
 
@@ -42,9 +69,10 @@ export function newChatKey(id: string): string {
 
 /** Whether a composer holds anything of the student's: words, a pasted
  *  card or a picture. Blank text is nothing (an emptied box keeps a lone
- *  line break), and neither is a chosen scope alone. */
+ *  line break), as is a code box with no code, and so is a chosen scope
+ *  alone. */
 export function hasDraft(s: Held, key: string): boolean {
-  return !!s.drafts[key]?.trim() || !!s.pastes[key]?.length || !!s.shelves[key]?.length;
+  return !isBlankDraft(s.drafts[key] ?? "") || !!s.pastes[key]?.length || !!s.shelves[key]?.length;
 }
 
 /** The newest new chat holding nothing: the one bare `/chat` takes (`emptyNewChat`). */
@@ -67,9 +95,9 @@ function read<T>(key: string, valid: (v: unknown) => v is T): Record<string, T> 
   }
 }
 
-function write(key: string, map: Record<string, unknown>): void {
+function write(key: string, value: Record<string, unknown> | unknown[]): void {
   try {
-    localStorage.setItem(key, JSON.stringify(map));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     /* quota or private mode — the in-memory copy still covers a thread switch */
   }
@@ -92,6 +120,49 @@ const isPastes = (v: unknown): v is PastedText[] =>
 
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(isString);
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isTutoring = (v: unknown): v is TutorMode => v === "learn" || v === "practice";
+
+/** The tutor modes as storage holds them: what a launch reads. */
+export const storedTutorModes = (): TutorModes => read(TUTOR_MODES_KEY, isTutoring);
+
+/** The new chats' question types as storage holds them: what a launch reads. */
+export const storedTutorTypes = (): ChosenTypes =>
+  Object.fromEntries(Object.entries(read(TUTOR_TYPES_KEY, isStrings)).map(([key, types]) => [key, orderTypes(types)]));
+
+/** The last types picked in the control, empty for Suggested, which it is
+ *  until one is picked. */
+export function storedLastTutorTypes(): TutorType[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LAST_TUTOR_TYPES_KEY) ?? "[]") as unknown;
+    return isStrings(parsed) ? orderTypes(parsed) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The types a new chat from the composer `key` starts with. */
+export const startingTypes = (s: Pick<DraftState, "tutorTypes" | "lastTutorTypes">, key: string | null): TutorType[] =>
+  (key == null ? undefined : s.tutorTypes[key]) ?? s.lastTutorTypes;
+
+/** The study sources as storage holds them: what a launch reads. */
+export const storedSources = (): Sources => read(SOURCES_KEY, isChatSources);
+
+const isTutorPick = (v: unknown): v is TutorPick => {
+  if (v == null || typeof v !== "object") return false;
+  const p = v as TutorPick;
+  return (
+    typeof p.id === "string" &&
+    (p.question === null || typeof p.question === "string") &&
+    (p.pick === null || isNumber(p.pick)) &&
+    (p.sure === null || isNumber(p.sure)) &&
+    (p.open === null || typeof p.open === "boolean") &&
+    (p.tab == null || p.tab === "answer" || p.tab === "ask") &&
+    (p.written === undefined || isStrings(p.written))
+  );
+};
+
+/** The unsent answers as storage holds them: what a launch reads. */
+export const storedTutorPicks = (): TutorPicks => read(TUTOR_PICKS_KEY, isTutorPick);
 
 /** A new chat's id: short, sortable enough, and safe in a query string. */
 function newId(): string {
@@ -126,7 +197,19 @@ function initial() {
     write(SHELVES_KEY, shelves);
     write(NEW_CHATS_KEY, newChats);
   }
-  return { drafts, pastes, scopes, shelves, newChats };
+  return {
+    drafts,
+    pastes,
+    scopes,
+    shelves,
+    newChats,
+    tutorModes: storedTutorModes(),
+    tutorTypes: storedTutorTypes(),
+    lastTutorTypes: storedLastTutorTypes(),
+    sources: storedSources(),
+    tutorPicks: storedTutorPicks(),
+    codeLanguages: read(CODE_LANGUAGE_KEY, isString),
+  };
 }
 
 interface DraftState {
@@ -135,10 +218,18 @@ interface DraftState {
   scopes: Scopes;
   shelves: Shelves;
   newChats: NewChats;
+  tutorModes: TutorModes;
+  tutorTypes: ChosenTypes;
+  lastTutorTypes: TutorType[];
+  sources: Sources;
+  tutorPicks: TutorPicks;
+  codeLanguages: CodeLanguages;
   /** A fresh new chat, returning its id. New chats holding nothing are
    *  dropped first, so leaving an empty one behind leaves no row. */
   openNewChat: () => string;
-  /** The newest new chat holding nothing, else a fresh one (bare `/chat`). */
+  /** The newest new chat holding nothing, else a fresh one (bare `/chat`);
+   *  either way it starts in Chat, on the whole subject, with the last
+   *  question types picked. */
   emptyNewChat: () => string;
   /** Forgets a new chat and everything its composer held (sent or discarded). */
   dropNewChat: (id: string) => void;
@@ -148,10 +239,20 @@ interface DraftState {
   setDraft: (key: string, text: string) => void;
   setPastes: (key: string, list: PastedText[]) => void;
   setShelf: (key: string, paths: string[]) => void;
-  /** The scope chosen for a new thread's composer; null forgets the choice. */
+  /** The scope chosen for a new thread's composer; null forgets the choice.
+   *  Another scope empties the sources listed under the old one. */
   setScope: (key: string, scope: ChatScope | null) => void;
   /** That choice, if it still names General or a subject in `subjects`. */
   scopeFor: (key: string, subjects: readonly Pick<Subject, "id">[]) => ChatScope | null;
+  /** The tutor mode a new thread's composer will start its chat in. */
+  setTutorMode: (key: string, mode: TutorMode) => void;
+  /** A pick in the question types control: the last one, which new chats
+   *  start with, and for a new thread's composer `key` that chat's own. */
+  setTutorTypes: (key: string | null, types: TutorType[]) => void;
+  /** The study sources a new thread's composer will start its chat with. */
+  setSources: (key: string, sources: ChatSources) => void;
+  setTutorPick: (key: string, pick: TutorPick) => void;
+  setCodeLanguage: (key: string, language: string) => void;
 }
 
 /**
@@ -176,7 +277,14 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     set({ newChats: next });
     return id;
   },
-  emptyNewChat: () => newestEmptyChat(get()) ?? get().openNewChat(),
+  emptyNewChat: () => {
+    const empty = newestEmptyChat(get());
+    if (empty == null) return get().openNewChat();
+    get().setTutorMode(newChatKey(empty), "chat");
+    forgetTypes(newChatKey(empty));
+    get().setSources(newChatKey(empty), NO_SOURCES);
+    return empty;
+  },
   keepNewChat: (id) => {
     const s = get();
     if (id in s.newChats) return;
@@ -196,6 +304,9 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     s.setPastes(key, []);
     s.setShelf(key, []);
     s.setScope(key, null);
+    s.setTutorMode(key, "chat");
+    forgetTypes(key);
+    s.setSources(key, NO_SOURCES);
   },
   setDraft: (key, text) => {
     const prev = get().drafts;
@@ -232,9 +343,57 @@ export const useDraftStore = create<DraftState>((set, get) => ({
     else delete next[key];
     write(SCOPES_KEY, next);
     set({ scopes: next });
+    const listed = get().sources[key];
+    if (prev[key] !== undefined && listed?.items.length) get().setSources(key, { ...listed, items: [] });
   },
   scopeFor: (key, subjects) => liveScope(get().scopes[key], subjects),
+  setTutorMode: (key, mode) => {
+    const prev = get().tutorModes;
+    if ((prev[key] ?? "chat") === mode) return;
+    const next = { ...prev };
+    if (mode === "chat") delete next[key];
+    else next[key] = mode;
+    write(TUTOR_MODES_KEY, next);
+    set({ tutorModes: next });
+  },
+  setTutorTypes: (key, types) => {
+    write(LAST_TUTOR_TYPES_KEY, types);
+    if (key == null) return set({ lastTutorTypes: types });
+    const next = { ...get().tutorTypes, [key]: types };
+    write(TUTOR_TYPES_KEY, next);
+    set({ lastTutorTypes: types, tutorTypes: next });
+  },
+  setSources: (key, sources) => {
+    const prev = get().sources;
+    const none = sources.setting === "subject" && !sources.items.length;
+    if (none && !prev[key]) return;
+    const next = { ...prev };
+    if (none) delete next[key];
+    else next[key] = sources;
+    write(SOURCES_KEY, next);
+    set({ sources: next });
+  },
+  setTutorPick: (key, pick) => {
+    const next = { ...get().tutorPicks, [key]: pick };
+    write(TUTOR_PICKS_KEY, next);
+    set({ tutorPicks: next });
+  },
+  setCodeLanguage: (key, language) => {
+    const next = { ...get().codeLanguages, [key]: language };
+    write(CODE_LANGUAGE_KEY, next);
+    set({ codeLanguages: next });
+  },
 }));
+
+/** The composer `key` follows the last pick again. */
+function forgetTypes(key: string): void {
+  const prev = useDraftStore.getState().tutorTypes;
+  if (!prev[key]) return;
+  const next = { ...prev };
+  delete next[key];
+  write(TUTOR_TYPES_KEY, next);
+  useDraftStore.setState({ tutorTypes: next });
+}
 
 type Held = Pick<DraftState, "drafts" | "pastes" | "shelves">;
 

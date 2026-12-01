@@ -29,6 +29,7 @@ import { useWidgetStore } from "./widgetStore";
 import { useProposalVersionStore } from "./proposalVersionStore";
 import { useProposalStore } from "./proposalStore";
 import { forgetFolds } from "./runFolds";
+import { useSourcesStore } from "./sourcesStore";
 
 /** A thread's mid-turn streams, which are not yet rows in the database. */
 export interface LiveTurn {
@@ -620,6 +621,18 @@ export const useHarnessStore = create<HarnessState>((set, get) => ({
           break;
         case "permission_mode":
           touchThread({ permission_mode: event.mode });
+          break;
+        case "tutor_mode":
+          touchThread({ tutor_mode: event.mode });
+          break;
+        case "tutor_types":
+          touchThread({ tutor_types: event.types?.join(",") ?? null });
+          break;
+        case "tutor_paused":
+          touchThread({ tutor_paused: event.paused });
+          break;
+        case "sources":
+          useSourcesStore.getState().set(threadId, event.sources);
           break;
         case "request_opened":
           // The row holds the id only; the request is in `requests`.

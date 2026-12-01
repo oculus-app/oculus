@@ -12,6 +12,7 @@ const inert = { addEventListener: () => {}, removeEventListener: () => {} };
 globals.window ??= inert;
 globals.document ??= { ...inert, documentElement: { style: {} } };
 const { Composer } = await import("@/components/harness/composer/Composer");
+const { TooltipProvider } = await import("@/components/ui/tooltip");
 Object.assign(globals, before);
 
 const noop = () => {};
@@ -21,24 +22,26 @@ const noop = () => {};
 // modes in tests/lib/harness/sendMode.test.ts).
 function render(unscoped: boolean, placeholder?: string) {
   return renderToStaticMarkup(
-    <Composer
-      draftKey="new:chat"
-      provider="claude"
-      model="opus"
-      reasoning="high"
-      subjects={[]}
-      subjectId={null}
-      unscoped={unscoped}
-      running={false}
-      usage={null}
-      rateLimits={[]}
-      onProvider={noop}
-      onModel={noop}
-      onReasoning={noop}
-      onSend={noop}
-      onStop={noop}
-      placeholder={placeholder}
-    />,
+    <TooltipProvider>
+      <Composer
+        draftKey="new:chat"
+        provider="claude"
+        model="opus"
+        reasoning="high"
+        subjects={[]}
+        subjectId={null}
+        unscoped={unscoped}
+        running={false}
+        usage={null}
+        rateLimits={[]}
+        onProvider={noop}
+        onModel={noop}
+        onReasoning={noop}
+        onSend={noop}
+        onStop={noop}
+        placeholder={placeholder}
+      />
+    </TooltipProvider>,
   );
 }
 

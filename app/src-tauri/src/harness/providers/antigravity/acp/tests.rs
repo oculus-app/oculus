@@ -530,6 +530,16 @@ fn scripted(
     guarded: bool,
     reply: impl Fn(&str) -> Value + Send + Sync + 'static,
 ) -> (Arc<super::AcpSession>, Heard, Arc<Mutex<Vec<HarnessEvent>>>) {
+    scripted_as(base, guarded, false, reply)
+}
+
+/// [`scripted`], for a chat or a one-off turn.
+fn scripted_as(
+    base: &crate::harness::child::ThreadSpawn,
+    guarded: bool,
+    one_off: bool,
+    reply: impl Fn(&str) -> Value + Send + Sync + 'static,
+) -> (Arc<super::AcpSession>, Heard, Arc<Mutex<Vec<HarnessEvent>>>) {
     let heard: Heard = Arc::default();
     let events: Arc<Mutex<Vec<HarnessEvent>>> = Arc::default();
     let me: Arc<Mutex<std::sync::Weak<super::AcpSession>>> = Arc::default();
@@ -552,7 +562,7 @@ fn scripted(
     }));
     let sink_events = events.clone();
     let sink: crate::harness::Sink = Arc::new(move |e| sink_events.lock().unwrap().push(e));
-    let session = super::AcpSession::new(proc, 1, sink, base, false, guarded);
+    let session = super::AcpSession::new(proc, 1, sink, base, one_off, guarded);
     *me.lock().unwrap() = Arc::downgrade(&session);
     (session, heard, events)
 }
@@ -578,13 +588,143 @@ fn base(
 fn only_an_unguarded_launch_uses_agys_terminal_sandbox() {
     let base = base(None, None, None);
     assert_eq!(
-        super::session::launch_args(&base, true),
+        super::session::launch_args(&base, true, false),
         ["acp", "--add-dir", LIBRARY]
     );
     assert_eq!(
-        super::session::launch_args(&base, false),
+        super::session::launch_args(&base, false, false),
         ["acp", "--sandbox", "--add-dir", LIBRARY]
     );
+}
+
+#[test]
+fn a_one_off_turn_runs_on_its_agent_and_leaves_out_the_library() {
+    let base = base(None, None, None);
+    assert_eq!(
+        super::session::launch_args(&base, true, true),
+        ["acp", "--agent", "oculus-one-off"]
+    );
+    assert_eq!(
+        super::session::launch_args(&base, false, true),
+        ["acp", "--sandbox", "--agent", "oculus-one-off"]
+    );
+}
+
+#[test]
+fn a_one_off_turn_sets_its_model_and_level_and_still_runs_on_its_agent() {
+    let spawn = base(None, Some("gemini-3.8-flash"), Some("high"));
+    let (session, heard, _) = scripted_as(&spawn, true, true, |m| match m {
+        "session/new" => json!({ "sessionId": "n", "modes": offers_auto() }),
+        _ => json!({}),
+    });
+    session
+        .open(&spawn, "brief", PermissionMode::Quiet)
+        .unwrap();
+    let frames = heard.lock().unwrap().clone();
+    let set = frames
+        .iter()
+        .find(|f| f["method"] == "session/set_model")
+        .expect("the model is set");
+    assert_eq!(set["params"]["modelId"], "gemini-3.8-flash-high");
+    assert!(
+        !frames.iter().any(|f| f["params"]["modeId"] == "auto"),
+        "a one-off turn never runs in auto"
+    );
+    assert_eq!(
+        super::session::launch_args(&spawn, true, true),
+        ["acp", "--agent", "oculus-one-off"]
+    );
+}
+
+#[test]
+fn the_one_off_agent_is_written_into_the_turns_folder_with_no_tools() {
+    let cwd = crate::test_support::Scratch::new("agy-one-off-agent");
+    let file = super::session::write_one_off_agent(&cwd).unwrap();
+    assert_eq!(file, cwd.join(".agents/agents/oculus-one-off.md"));
+    let text = std::fs::read_to_string(&file).unwrap();
+    let front = text
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map(|(front, _)| front.lines().collect::<Vec<_>>())
+        .expect("YAML frontmatter");
+    for line in [
+        "name: oculus-one-off",
+        "tools: []",
+        "excludeDefaultComponents: true",
+        "inheritCustomizations: false",
+        "inheritMcp: false",
+    ] {
+        assert!(front.contains(&line), "{line} missing from {front:?}");
+    }
+    assert!(
+        !front.iter().any(|l| l.starts_with("mainAgent")),
+        "`mainAgent: false` would hide it from --agent"
+    );
+    // A second turn's write replaces the file rather than failing.
+    super::session::write_one_off_agent(&cwd).unwrap();
+}
+
+/// A plain `oculus …` line the policy allows unseen in a chat, and a read
+/// it asks the student about.
+fn allowed_and_asked() -> [Value; 2] {
+    let options = json!([
+        { "optionId": "allow", "name": "Allow", "kind": "allow_once" },
+        { "optionId": "deny", "name": "Deny", "kind": "reject_once" },
+    ]);
+    let mut run = command("oculus courses");
+    run["options"] = options.clone();
+    let read = json!({ "sessionId": "s", "options": options, "toolCall": {
+        "toolCallId": "c", "name": "read_file", "kind": "read",
+        "rawInput": { "Path": "/lib/oculus/notes.md" },
+        "locations": [{ "path": "/lib/oculus/notes.md" }],
+    }});
+    [run, read]
+}
+
+#[test]
+fn a_one_off_turn_refuses_every_request_unseen_even_one_the_policy_allows() {
+    for one_off in [false, true] {
+        let spawn = base(Some("s"), None, None);
+        let (session, heard, events) = scripted_as(&spawn, true, one_off, |_| json!({}));
+        session.open(&spawn, "", PermissionMode::Ask).unwrap();
+        session
+            .send("hi", &crate::harness::event::unbound())
+            .unwrap();
+        let [run, read] = allowed_and_asked();
+        assert_eq!(verdict(&run), Verdict::Allow);
+        assert!(matches!(verdict(&read), Verdict::Ask(_)));
+        heard.lock().unwrap().clear();
+        for (id, params) in [(7, run), (8, read)] {
+            session.inbound(&json!({ "jsonrpc": "2.0", "id": id,
+                "method": "session/request_permission", "params": params }));
+        }
+        let answers: Vec<Value> = heard
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|f| f["result"]["outcome"]["optionId"].clone())
+            .collect();
+        let asked = events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| matches!(e, HarnessEvent::RequestAsked { .. }))
+            .count();
+        let declined = events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| matches!(e, HarnessEvent::RequestDeclined { .. }));
+        if one_off {
+            assert_eq!(answers, [json!("deny"), json!("deny")]);
+            assert_eq!(asked, 0);
+        } else {
+            assert_eq!(answers, [json!("allow")], "the read waits on the student");
+            assert_eq!(asked, 1);
+        }
+        assert!(!declined, "an unseen refusal is not announced");
+        session.kill();
+    }
 }
 
 fn offers_auto() -> Value {

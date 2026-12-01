@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::harness::event::{Bound, HarnessEvent, TurnId, Turns};
 use crate::harness::Sink;
@@ -80,6 +80,42 @@ pub enum AttachError {
     Failed(String),
 }
 
+/// What `POST /session` is sent: the agent the session runs as, which is
+/// what gives a one-off turn no tools, and its model and level if chosen.
+pub(super) fn session_body(opts: &OpencodeSessionOpts) -> Value {
+    let mut body = json!({ "agent": opts.agent });
+    if let Some((provider, id)) = opts.model.as_deref().and_then(split_model) {
+        let mut m = json!({ "providerID": provider, "id": id });
+        // Only a chosen level: a made-up one fails the session.
+        if let Some(v) = &opts.variant {
+            m["variant"] = json!(v);
+        }
+        body["model"] = m;
+    }
+    body
+}
+
+/// What a prompt is sent: its text, and the agent, model and level again,
+/// since opencode runs a prompt that omits them as its stock agent.
+pub(super) fn prompt_body(
+    agent: &str,
+    model: Option<&str>,
+    variant: Option<&str>,
+    text: &str,
+) -> Value {
+    let mut body = json!({
+        "agent": agent,
+        "parts": [{ "type": "text", "text": text }],
+    });
+    if let Some((provider, id)) = model.and_then(split_model) {
+        body["model"] = json!({ "providerID": provider, "modelID": id });
+    }
+    if let Some(v) = variant {
+        body["variant"] = json!(v);
+    }
+    body
+}
+
 impl OpencodeServer {
     pub(super) fn route(&self, session: &str, route: SessionRoute) {
         self.routes
@@ -91,15 +127,7 @@ impl OpencodeServer {
     /// `POST /session`. The model is `{providerID, id}` here but
     /// `{providerID, modelID}` on a prompt — each a 400 the other way round.
     pub fn start_session(&self, opts: &OpencodeSessionOpts, sink: Sink) -> Result<String, String> {
-        let mut body = json!({ "agent": opts.agent });
-        if let Some((provider, id)) = opts.model.as_deref().and_then(split_model) {
-            let mut m = json!({ "providerID": provider, "id": id });
-            // Only a chosen level: a made-up one fails the session.
-            if let Some(v) = &opts.variant {
-                m["variant"] = json!(v);
-            }
-            body["model"] = m;
-        }
+        let body = session_body(opts);
         let r = self.post(&format!("/session?{}", self.directory_query()), body)?;
         let id = r["id"]
             .as_str()
@@ -203,17 +231,13 @@ impl OpencodeServer {
             Some(b) => format!("{}\n\n---\n\n{text}", b.trim()),
             None => text.to_string(),
         };
-        let mut body = json!({
-            "agent": route.agent,
-            "parts": [{ "type": "text", "text": text }],
-        });
         let model = route.model.lock().unwrap().clone();
-        if let Some((provider, id)) = model.as_deref().and_then(split_model) {
-            body["model"] = json!({ "providerID": provider, "modelID": id });
-        }
-        if let Some(v) = &route.variant {
-            body["variant"] = json!(v);
-        }
+        let body = prompt_body(
+            route.agent,
+            model.as_deref(),
+            route.variant.as_deref(),
+            &text,
+        );
         self.post(
             &format!("/session/{session}/prompt_async?{}", self.directory_query()),
             body,

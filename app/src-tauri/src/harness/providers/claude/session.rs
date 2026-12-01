@@ -60,6 +60,56 @@ pub(super) fn permission_args(one_off: bool, mode: PermissionMode) -> Vec<&'stat
 /// (`dangerouslyDisableSandbox`). Only in Ask, where the student answers:
 /// in Auto the classifier would be all that stands between a command and a
 /// protected folder, and in Don't ask nobody would approve it.
+/// The launch's flags ahead of its folders and settings: the stream format,
+/// the mode, the model and level, the session to resume and the brief. A
+/// one-off turn's take its tools, skills, MCP servers and saved session away,
+/// whatever model it names.
+pub(super) fn launch_args(
+    base: &child::ThreadSpawn,
+    system_append: &str,
+    one_off: bool,
+    mode: PermissionMode,
+) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "-p",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+    ]
+    .into_iter()
+    .chain(permission_args(one_off, mode))
+    .map(String::from)
+    .collect();
+    let mut flag = |name: &str, value: &str| args.extend([name.to_string(), value.to_string()]);
+    if let Some(m) = &base.model {
+        flag("--model", m);
+    }
+    if let Some(e) = &base.effort {
+        flag("--effort", e);
+    }
+    if let Some(id) = &base.resume {
+        flag("--resume", id);
+    }
+    if !system_append.trim().is_empty() {
+        flag("--append-system-prompt", system_append);
+    }
+    if one_off {
+        flag("--tools", "");
+        args.extend(
+            [
+                "--disable-slash-commands",
+                "--strict-mcp-config",
+                "--no-session-persistence",
+            ]
+            .map(String::from),
+        );
+    }
+    args
+}
+
 pub(super) fn unsandboxed_commands(one_off: bool, mode: PermissionMode) -> bool {
     !one_off && mode == PermissionMode::Ask
 }
@@ -111,30 +161,12 @@ impl ClaudeSession {
         }
         let base = cfg.base;
         let mut cmd = crate::runtime::platform::cli_command(&base.bin)?;
-        cmd.arg("-p")
-            .args(["--input-format", "stream-json"])
-            .args(["--output-format", "stream-json"])
-            .arg("--verbose")
-            .arg("--include-partial-messages")
-            .args(permission_args(cfg.one_off, cfg.mode));
-        if let Some(m) = &base.model {
-            cmd.args(["--model", m]);
-        }
-        if let Some(e) = &base.effort {
-            cmd.args(["--effort", e]);
-        }
-        if let Some(id) = &base.resume {
-            cmd.args(["--resume", id]);
-        }
-        if !cfg.system_append.trim().is_empty() {
-            cmd.args(["--append-system-prompt", &cfg.system_append]);
-        }
-        if cfg.one_off {
-            cmd.args(["--tools", ""])
-                .arg("--disable-slash-commands")
-                .arg("--strict-mcp-config")
-                .arg("--no-session-persistence");
-        }
+        cmd.args(launch_args(
+            &base,
+            &cfg.system_append,
+            cfg.one_off,
+            cfg.mode,
+        ));
         // The top level is read once, so `--add-dir`, the settings and the
         // live grants agree on what the launch granted.
         let top = grants::top_level(&base.library);

@@ -1,7 +1,8 @@
 import { memo, useState } from "react";
-import { SlidersHorizontal } from "@phosphor-icons/react";
+import { Crosshair, SlidersHorizontal } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProviderMark } from "@/components/icons/ProviderMark";
 import { MODE_LABEL, modeChoices, type PickerProvider, type Provider, type RateWindow, type ThreadUsage } from "@/lib/harness";
 import { cn } from "@/lib/utils";
@@ -14,6 +15,13 @@ import { ContextStrip } from "./ContextStrip";
 import { PageFrame } from "./PageFrame";
 import type { SettingsPage } from "./pages";
 import { PageHeader, SettingsRow } from "./SettingsRow";
+
+/** What a box's turns answer from where the student cannot change it: the
+ *  choice as the row's value, and a line saying what that means. */
+export interface AnswersFrom {
+  value: string;
+  note: string;
+}
 
 /**
  * The compact composer's settings button and its menu, in place of the full
@@ -43,6 +51,7 @@ export const CompactSettings = memo(function CompactSettings({
   threadId,
   usage,
   rateLimits,
+  answersFrom,
 }: {
   providers: PickerProvider[];
   provider: Provider;
@@ -60,6 +69,8 @@ export const CompactSettings = memo(function CompactSettings({
   threadId: number | null;
   usage: ThreadUsage | null;
   rateLimits: RateWindow[];
+  /** A fixed "Answers from" row, in place of the permission mode. */
+  answersFrom?: AnswersFrom;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   /** The page showing other than the model's, which `modelOpen` owns. */
@@ -95,18 +106,22 @@ export const CompactSettings = memo(function CompactSettings({
 
   return (
     <Popover open={menuOpen || modelOpen} onOpenChange={(open) => (open ? setMenuOpen(true) : close())}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Settings — ${summary.title}`}
-          title={summary.title}
-          className="shrink-0 text-muted-foreground hover:text-foreground"
-        >
-          <SlidersHorizontal />
-        </Button>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Settings — ${summary.title}`}
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              <SlidersHorizontal />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{summary.title}</TooltipContent>
+      </Tooltip>
       <PopoverContent
         side="top"
         align="end"
@@ -128,6 +143,7 @@ export const CompactSettings = memo(function CompactSettings({
               provider={provider}
               mode={mode}
               usage={meter}
+              answersFrom={answersFrom}
               onOpen={go}
             />
           ) : page === "model" ? (
@@ -177,7 +193,8 @@ export const CompactSettings = memo(function CompactSettings({
 
 /**
  * The settings list, the menu's first page: model and level, the permission
- * mode, usage when the agent reports plan limits (its value the window
+ * mode (or, where the box's turns have no tools, the fixed "Answers from"
+ * row and its line), usage when the agent reports plan limits (its value the window
  * nearest its limit, `usageSummary`'s `headline`), and the context window at
  * the foot (`ContextStrip`). A new setting is one more row.
  */
@@ -186,6 +203,7 @@ export function SettingsList({
   provider,
   mode,
   usage,
+  answersFrom,
   onOpen,
   className,
 }: {
@@ -193,6 +211,7 @@ export function SettingsList({
   provider: Provider;
   mode: ReturnType<typeof usePermissionMode>["mode"];
   usage: ReturnType<typeof usageSummary>;
+  answersFrom?: AnswersFrom;
   onOpen: (page: Exclude<SettingsPage, "root">) => void;
   className?: string;
 }) {
@@ -206,14 +225,27 @@ export function SettingsList({
         title={model.title}
         onOpen={onOpen}
       />
-      <SettingsRow
-        page="permission"
-        icon={<ModeIcon mode={mode} />}
-        label="Permission mode"
-        value={MODE_LABEL[mode]}
-        title={`Permission mode: ${MODE_LABEL[mode]}`}
-        onOpen={onOpen}
-      />
+      {answersFrom ? (
+        <div data-answers-from className="flex flex-col gap-1 px-2 pt-1.5 pb-2 text-xs">
+          <div className="flex h-5 items-center gap-2">
+            <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
+              <Crosshair className="size-3.5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1 truncate text-foreground">Answers from</span>
+            <span className="shrink-0 text-muted-foreground">{answersFrom.value}</span>
+          </div>
+          <p className="pl-6 text-[11px] leading-4 text-muted-foreground">{answersFrom.note}</p>
+        </div>
+      ) : (
+        <SettingsRow
+          page="permission"
+          icon={<ModeIcon mode={mode} />}
+          label="Permission mode"
+          value={MODE_LABEL[mode]}
+          title={`Permission mode: ${MODE_LABEL[mode]}`}
+          onOpen={onOpen}
+        />
+      )}
       {usage.nearest && (
         <SettingsRow
           page="usage"

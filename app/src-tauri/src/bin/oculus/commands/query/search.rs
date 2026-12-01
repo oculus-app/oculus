@@ -52,12 +52,38 @@ impl Ctx {
             );
         }
 
+        // Resolved before the query is embedded, so a mistyped path costs nothing.
+        let file_ids = if args.within.is_empty() {
+            Vec::new()
+        } else {
+            let files = files_within(
+                self.library_files(&pool, &ids)?,
+                &self.data_dir,
+                &args.within,
+            )?;
+            for note in [unparsed_note(&files), unranked_note(&files)]
+                .into_iter()
+                .flatten()
+            {
+                eprintln!("{note}");
+            }
+            files.iter().map(|f| f.id).collect()
+        };
+
         let hits = self.rt.block_on(app_lib::pages::retrieval::search_in(
             &db_file,
             args.query.clone(),
             args.limit,
             &ids,
+            &file_ids,
         ))?;
+        if hits.is_empty() && !file_ids.is_empty() {
+            return Err(
+                "none of the files --in names has pages to rank. `search` covers parsed and\n       \
+                 embedded PDF and Office pages; use `oculus grep --in` for other files."
+                    .to_string(),
+            );
+        }
 
         #[derive(Serialize)]
         struct Hit {

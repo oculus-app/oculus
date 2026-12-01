@@ -7,29 +7,33 @@ import type { SettingsPage } from "./pages";
  * muted at the right and a chevron. A click turns the popover into the
  * row's page (`page`), in place.
  */
-export function SettingsRow({
+export function SettingsRow<P extends Exclude<SettingsPage, "root">>({
   page,
   icon,
   label,
   value,
   title,
+  disabled,
   onOpen,
 }: {
-  page: Exclude<SettingsPage, "root">;
+  page: P;
   icon: ReactNode;
   label: string;
   /** The muted value at the right (a reasoning level, a mode, a usage figure). */
   value?: string | null;
   title?: string;
-  onOpen: (page: Exclude<SettingsPage, "root">) => void;
+  /** Nothing to open yet; the value says why. */
+  disabled?: boolean;
+  onOpen: (page: P) => void;
 }) {
   return (
     <button
       type="button"
       data-settings-row={page}
       title={title}
+      disabled={disabled}
       onClick={() => onOpen(page)}
-      className="flex h-8 w-full cursor-default items-center gap-2 rounded-md px-2 text-left text-xs text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+      className="flex h-8 w-full cursor-default items-center gap-2 rounded-md px-2 text-left text-xs text-foreground outline-none transition-colors hover:bg-accent focus-visible:bg-accent disabled:text-muted-foreground disabled:hover:bg-transparent"
     >
       <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>

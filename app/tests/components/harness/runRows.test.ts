@@ -488,3 +488,54 @@ test.each([
   expect(rows[0].kind).toBe("item");
   expect(item.content).toBe(text);
 });
+
+describe("a failed run's error", () => {
+  const LIMIT = "You've hit your limit · resets 3pm";
+  const row = (id: number, kind: HarnessItem["kind"], content: string | null, extra: Partial<HarnessItem> = {}): HarnessItem => ({
+    id, thread_id: THREAD, kind, ref_id: null, content, meta: kind === "tool" ? JSON.stringify({ kind: "bash", ok: true }) : null,
+    created_at: "2026-11-29 00:00:00", run_id: 1, ...extra,
+  });
+  const failed = (answer: number | null): Record<number, HarnessRun> => ({
+    1: { id: 1, status: "failed", delivery: "delivered", answer_item_id: answer, started_ms: 0, ended_ms: 1 } as HarnessRun,
+  });
+  const shape = (rows: ViewRow[]) =>
+    rows.map((r) => (r.kind === "work" ? `work:${r.items.map((i) => i.id).join(",")}` : `${r.kind}:${rowItems(r)[0].kind}`));
+
+  test("shows once when the agent's reply is the same words", () => {
+    const items = [
+      row(1, "user", "what is on screen?"),
+      row(2, "assistant", LIMIT, { display_role: "answer" }),
+      row(3, "error", `${LIMIT}\n`),
+    ];
+    const rows = buildRows(items, false, { runs: failed(2) });
+    expect(shape(rows)).toEqual(["item:user", "item:error"]);
+    expect(replies(rows)).toEqual([]);
+  });
+
+  test("keeps the work the run did before it hit the limit", () => {
+    const items = [
+      row(1, "user", "q"),
+      row(2, "tool", null),
+      row(3, "assistant", LIMIT, { display_role: "answer" }),
+      row(4, "error", LIMIT),
+    ];
+    expect(shape(buildRows(items, false, { runs: failed(3) }))).toEqual(["item:user", "work:2", "item:error"]);
+  });
+
+  test("still shows a real partial reply, and the error under it", () => {
+    const items = [
+      row(1, "user", "q"),
+      row(2, "assistant", "The screen shows a building and", { display_role: "answer" }),
+      row(3, "error", LIMIT),
+    ];
+    const rows = buildRows(items, false, { runs: failed(2) });
+    expect(shape(rows)).toEqual(["item:user", "item:assistant", "item:error"]);
+    expect(replies(rows)[0].role).toBe("partial");
+  });
+
+  test("a completed run's reply is never taken for its error", () => {
+    const items = [row(1, "user", "q"), row(2, "assistant", LIMIT, { display_role: "answer" }), row(3, "error", LIMIT)];
+    const runs = { 1: { ...failed(2)[1], status: "completed" } as HarnessRun };
+    expect(shape(buildRows(items, false, { runs }))).toEqual(["item:user", "item:assistant", "item:error"]);
+  });
+});

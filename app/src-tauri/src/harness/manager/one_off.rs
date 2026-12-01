@@ -2,6 +2,7 @@
 //! One session, one prompt, the reply collected, the session closed after.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 
 use crate::harness::antigravity::{AcpSession, AcpSpawn};
@@ -15,7 +16,6 @@ use crate::harness::opencode::{self, OpencodeSessionOpts};
 use crate::harness::{HarnessEvent, Provider, Sink};
 
 use super::handle::Handle;
-use super::instructions::thread_cwd;
 use super::naming::{clean_title, naming_prompt, NAMING_INSTRUCTIONS, NAMING_TIMEOUT_SECS};
 use super::options::SendOptions;
 use super::sinks::{OneSink, Sinks};
@@ -66,9 +66,10 @@ impl Harness {
 
     /// A tool-less session outside any thread, on `sel`'s agent, model and
     /// level, not yet prompted. `instructions` is its brief — appended to
-    /// Claude's system prompt, Codex's developer instructions, ahead of agy's
-    /// first message — except on opencode, whose `agent` carries it as its
-    /// prompt. Nothing is persisted or raw-logged.
+    /// Claude's and agy's system prompts and Codex's developer instructions —
+    /// except on opencode, whose `agent` carries it as its prompt. Its cwd is
+    /// an [`EmptyCwd`], which also holds agy's tool-less agent. Nothing is
+    /// persisted or raw-logged.
     pub(in crate::harness) fn one_off(
         &self,
         sel: &jobs::JobSelection,
@@ -76,20 +77,21 @@ impl Harness {
         agent: &'static str,
     ) -> Result<OneOff, String> {
         let provider = sel.provider;
+        // Empty is the provider's own default, as an unchosen chat's is.
+        let model = Some(sel.model.clone()).filter(|m| !m.is_empty());
         let (tx, rx) = mpsc::channel::<HarnessEvent>();
         let sink: Sink = Arc::new(move |ev| {
             let _ = tx.send(ev);
         });
-        let cwd = thread_cwd(&self.data_dir);
-        std::fs::create_dir_all(&cwd)
-            .map_err(|e| format!("cannot create {}: {e}", cwd.display()))?;
+        let empty = EmptyCwd::new()?;
+        let cwd = empty.0.clone();
         let base = |cwd: PathBuf| -> Result<ThreadSpawn, String> {
             Ok(ThreadSpawn {
                 bin: discover::binary(provider)?,
                 cwd,
                 library: self.data_dir.clone(),
                 resume: None,
-                model: Some(sel.model.clone()),
+                model: model.clone(),
                 effort: sel.reasoning_effort.clone(),
                 env: discover::child_env(),
                 raw_log: None,
@@ -115,7 +117,7 @@ impl Harness {
                 let opts = CodexThreadOpts {
                     cwd,
                     writes_library: false,
-                    model: Some(sel.model.clone()),
+                    model,
                     reasoning_effort: sel.reasoning_effort.clone(),
                     instructions: instructions.to_string(),
                     ephemeral: true,
@@ -131,7 +133,7 @@ impl Harness {
                 // opencode has no per-session instructions, so the brief is
                 // the hidden agent's prompt (`opencode::write_config`).
                 let sopts = OpencodeSessionOpts {
-                    model: Some(sel.model.clone()),
+                    model,
                     variant: sel.reasoning_effort.clone(),
                     brief: String::new(),
                     agent,
@@ -154,7 +156,38 @@ impl Harness {
                 .map_err(|e| e.to_string())?,
             ),
         };
-        Ok(OneOff { handle, rx })
+        Ok(OneOff {
+            handle,
+            rx,
+            _cwd: empty,
+        })
+    }
+}
+
+/// A one-off session's cwd: a new empty folder outside the library, removed
+/// with the turn. agy reads its cwd unasked and Codex its `AGENTS.md`, so the
+/// chats' folder would hand them the library's notes and every chat's log.
+struct EmptyCwd(PathBuf);
+
+impl EmptyCwd {
+    fn new() -> Result<Self, String> {
+        static N: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "oculus-one-off-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        // One left by an earlier process with this pid is not empty.
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        Ok(Self(dir))
+    }
+}
+
+impl Drop for EmptyCwd {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -162,6 +195,7 @@ impl Harness {
 pub(in crate::harness) struct OneOff {
     pub(in crate::harness) handle: Handle,
     rx: mpsc::Receiver<HarnessEvent>,
+    _cwd: EmptyCwd,
 }
 
 /// What a one-off turn said. `message` is its selected answer, never its

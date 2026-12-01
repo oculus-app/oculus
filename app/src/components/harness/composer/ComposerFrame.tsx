@@ -33,7 +33,7 @@ export function ComposerFrame({
   children: React.ReactNode;
 }) {
   return (
-    <div ref={ref} className={cn(FRAME, radius, dropping && DROP)}>
+    <div ref={ref} data-composer-frame className={cn(FRAME, radius, dropping && DROP)}>
       {tray && stacked && (
         <>
           <span aria-hidden className="pointer-events-none absolute inset-x-4 bottom-full h-[3px] rounded-t-md border border-b-0 border-border bg-surface" />

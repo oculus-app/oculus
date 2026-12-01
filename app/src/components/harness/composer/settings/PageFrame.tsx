@@ -91,7 +91,7 @@ export function PageFrame({
 
 /** Focus inside a page that just showed: on the list, the row for the page
  *  left, else the first row; a model page's search box, else its chosen
- *  model, else its first control; a mode page's chosen mode; the usage
+ *  model, else its first control; a page of choices' chosen one; the usage
  *  page's back control, its only one. */
 function focusPage(el: HTMLElement, page: SettingsPage, from: SettingsPage | null) {
   const pick = (selector: string) => el.querySelector<HTMLElement>(selector);
@@ -100,8 +100,8 @@ function focusPage(el: HTMLElement, page: SettingsPage, from: SettingsPage | nul
       ? ((from && pick(`[data-settings-row="${from}"]`)) ?? pick("[data-settings-row]"))
       : page === "model"
         ? (pick("[data-model-search]") ?? pick('[aria-current="true"]') ?? pick("button:not([data-page-back])"))
-        : page === "permission"
-          ? pick('[aria-pressed="true"]')
-          : pick("[data-page-back]");
+        : page === "usage"
+          ? pick("[data-page-back]")
+          : (pick('[aria-pressed="true"]') ?? pick("[data-page-back]"));
   target?.focus({ preventScroll: true });
 }

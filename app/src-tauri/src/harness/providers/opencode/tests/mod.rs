@@ -78,3 +78,42 @@ pub(super) fn messages(events: &[HarnessEvent]) -> Vec<&str> {
 pub(super) fn count(events: &[HarnessEvent], f: impl Fn(&HarnessEvent) -> bool) -> usize {
     events.iter().filter(|e| f(e)).count()
 }
+
+#[test]
+fn a_one_off_session_and_its_prompt_name_the_model_level_and_tool_less_agent() {
+    use super::session::{prompt_body, session_body};
+    use super::types::OpencodeSessionOpts;
+    use super::SIDE_AGENT;
+
+    let opts = OpencodeSessionOpts {
+        model: Some("openrouter/qwen/qwen3.6-35b".into()),
+        variant: Some("high".into()),
+        brief: String::new(),
+        agent: SIDE_AGENT,
+    };
+    let session = session_body(&opts);
+    assert_eq!(session["agent"], SIDE_AGENT);
+    assert_eq!(
+        session["model"],
+        serde_json::json!({ "providerID": "openrouter", "id": "qwen/qwen3.6-35b", "variant": "high" })
+    );
+    // The prompt carries them again, or opencode answers as its stock agent.
+    let prompt = prompt_body(
+        SIDE_AGENT,
+        opts.model.as_deref(),
+        opts.variant.as_deref(),
+        "hi",
+    );
+    assert_eq!(prompt["agent"], SIDE_AGENT);
+    assert_eq!(
+        prompt["model"],
+        serde_json::json!({ "providerID": "openrouter", "modelID": "qwen/qwen3.6-35b" })
+    );
+    assert_eq!(prompt["variant"], "high");
+    // No model chosen: the agent's own, and still the tool-less agent.
+    let unset = session_body(&OpencodeSessionOpts {
+        agent: SIDE_AGENT,
+        ..Default::default()
+    });
+    assert_eq!(unset, serde_json::json!({ "agent": SIDE_AGENT }));
+}

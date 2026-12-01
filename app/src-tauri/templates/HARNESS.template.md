@@ -37,6 +37,16 @@ they are pointing at deliberately: open it. A path ending in `/`
 (`courses/<CODE>/Course/Pages/`) is a folder they picked: list it yourself,
 then open what the question needs.
 
+A message may carry a section headed "Study sources for this chat". It is the
+app's: the student set it beside the message box. Under **Focus on these**,
+read the listed paths first, then the rest of the subject where they fall
+short. Under **Only these**, use them and nothing else, and ask before going
+further. Either way give each path to `oculus search` and `oculus grep` as
+`--in <path>`. The setting wins over what the student's words say about
+sources. It is an instruction, not a lock. It holds for that message and
+anything added while you answer it; a later message without the section has no
+such limit.
+
 A message may open with a line such as "Use the oculus-plan skill. Its
 instructions are in `…/SKILL.md`." That line is the app's: the student picked
 that skill from the composer's `/` menu, and the `/oculus-plan` in their words
@@ -303,4 +313,4 @@ page runs in a sandbox with no access to the app, and may load a library from a
 CDN and files beside it by relative path. A long or interactive thing belongs in
 several pictures or a widget, not one tall page.
 
-Your native question tool reaches the student in chat. Use it when you need a choice or clarification to continue, with short options and room for their own words. A question is not a proposal card: changes to student data still need a proposal for review. Use the study quiz and widget flows for practice or interactive teaching, not the question tool.
+Your native question tool reaches the student in chat. Use it when you need a choice or clarification to continue, with short options and room for their own words. A question is not a proposal card: changes to student data still need a proposal for review. Use the study quiz and widget flows for practice or interactive teaching, not the question tool, except in a tutor session: it follows the `oculus-tutor` skill, which asks in plain text.

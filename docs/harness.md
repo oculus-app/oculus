@@ -34,13 +34,13 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Recorded provider output the bridge tests replay | `app/src-tauri/fixtures/harness/` |
 | Provider table (`PROVIDERS`), platform capabilities, types, commands | `app/src/lib/harness/registry.ts`, `app/src/lib/harness/availability.ts`, `app/src/lib/harness/` |
 | What an agent asks mid-turn: the request table, its live routes, the protected-path check, the `Respond` and permission-mode commands | `app/src-tauri/src/harness/requests/`, `app/src-tauri/src/harness/core/decide/respond.rs`, `app/src-tauri/src/harness/app/consumer/requests.rs`, `app/src-tauri/src/harness/app/requests.rs` |
-| …their frontend: the row, the composer's frame and its approval and question trays, the risk chips and keys, the mode control, what each shows | `app/src/components/harness/timeline/request/`, `app/src/components/harness/composer/ComposerFrame.tsx`, `app/src/components/harness/composer/requestTray/`, `app/src/components/harness/composer/QuestionPanel.tsx`, `app/src/components/harness/composer/question/`, `app/src/components/harness/composer/useQuestionComposer.ts`, `app/src/stores/chat/requestReveal.ts`, `app/src/lib/harness/requestRisk.ts`, `app/src/lib/harness/requestKeys.ts`, `app/src/components/harness/composer/PermissionModeControl.tsx`, `app/src/components/harness/composer/usePermissionMode.ts`, `app/src/stores/chat/newChatMode.ts`, `app/src/lib/harness/requests.ts`, `app/src/lib/harness/questions.ts`, `app/src/lib/harness/permissionModes.ts` |
+| …their frontend: the row, the composer's frame and its approval and question trays, the risk chips and keys, the permission mode's choices, what each shows | `app/src/components/harness/timeline/request/`, `app/src/components/harness/composer/ComposerFrame.tsx`, `app/src/components/harness/composer/requestTray/`, `app/src/components/harness/composer/QuestionPanel.tsx`, `app/src/components/harness/composer/question/`, `app/src/components/harness/composer/useQuestionComposer.ts`, `app/src/stores/chat/requestReveal.ts`, `app/src/lib/harness/requestRisk.ts`, `app/src/lib/harness/requestKeys.ts`, `app/src/components/harness/composer/PermissionModeControl.tsx`, `app/src/components/harness/composer/usePermissionMode.ts`, `app/src/stores/chat/newChatMode.ts`, `app/src/lib/harness/requests.ts`, `app/src/lib/harness/questions.ts`, `app/src/lib/harness/permissionModes.ts` |
 | A thread's selection, what a send does to its session (`decide_transition`), and the context handoff | `app/src-tauri/src/harness/core/decide/select.rs`, `app/src-tauri/src/harness/manager/transition.rs`, `app/src-tauri/src/harness/handoff/`, `app/src-tauri/src/harness/store/bindings.rs`, `app/src-tauri/src/harness/store/switching.sql` |
 | What each bridge can do (Stop, rewind, steering, switching), declared in Rust and read by the webview | `app/src-tauri/src/harness/providers/capabilities.rs`, `app/src/lib/harness/capabilities.ts`, `app/src/hooks/agents/useCapabilities.ts` |
 | Live state and event folding | `app/src/stores/chat/harnessStore.ts`, `app/src/hooks/backend/useBackendEvents.ts` |
 | Row titles: a reasoning block's "Thought for 12s" and latest line, an `oculus …` command's "Checked widget" | `app/src/lib/harness/thought.ts`, `app/src/lib/harness/oculusCli.ts`, `app/src-tauri/src/harness/app/thought_clock.rs` |
 | Page, thread list, recent list, timeline, rows, composer | `app/src/pages/tools/ChatPage.tsx`, `app/src/components/harness/` (`threads/`, `timeline/`, `composer/`; recent list: `threads/RecentThreads.tsx`) |
-| Unsent text per thread (and per new chat), each new chat's chosen scope, and the new chats waiting as rows, kept across switches and relaunches | `app/src/stores/chat/draftStore.ts`, `app/src/components/harness/threads/list/DraftRows.tsx`, `app/src/components/harness/threads/list/useLeftDraft.ts` |
+| Unsent text per thread (and per new chat), each new chat's chosen scope, tutor mode, question types and study sources, and the new chats waiting as rows, kept across switches and relaunches | `app/src/stores/chat/draftStore.ts`, `app/src/components/harness/threads/list/DraftRows.tsx`, `app/src/components/harness/threads/list/useLeftDraft.ts` |
 | Thread info: the card beside the chat, its corner button and popover, the Work registry; Read and Made derived from the rows | `app/src/components/harness/threadInfo/`, `app/src/lib/harness/threadInfo/` |
 | The video a thread makes: its card in the timeline, render tiles, inline player, Thread info's Work row; where the video is | `app/src/components/harness/video/`, `app/src/hooks/studio/useThreadVideo.ts`, `app/src/hooks/studio/useVideoProgress.ts`, `app/src/lib/studio/progress.ts`, `app/src/lib/studio/seriesView.ts`, `app/src/lib/studio/activity.ts` |
 | Proposal dispatch context and confirmed jobs | `app/src-tauri/src/harness/app/proposal_context.rs`, `app/src-tauri/src/harness/app/proposal_jobs/` |
@@ -52,10 +52,19 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Model picker and its catalogue hook | `app/src/components/harness/composer/ModelPicker.tsx`, `app/src/components/harness/composer/model/` (the menu, its rows, `modelSummary`), `app/src/hooks/agents/useProviderModels.ts` |
 | Settings → opencode: the provider and model tables, the connect flow, the offered-model gate | `app/src/pages/settings/integrations/OpencodePage.tsx`, `app/src/components/settings/agents/opencode/`, `app/src/components/settings/agents/OpencodeConnectDialog.tsx`, `app/src/lib/harness/opencodeCatalogue.ts` |
 | Per-job models | `app/src-tauri/src/harness/jobs.rs`, `JOBS` in `app/src/lib/db/jobModels.ts`, `app/src/components/settings/jobs/`, `app/src/hooks/agents/useJobAudit.ts` |
-| One-off turns (`Harness::one_off`, `Harness::one_turn`): thread names, where a lecture ends, a widget's `ask` (stoppable by id) | `app/src-tauri/src/harness/manager/one_off.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src-tauri/src/lectures/lecture_end/`, `app/src-tauri/src/widgets/ask/` |
+| One-off turns (`Harness::one_off`, `Harness::one_turn`): thread names, where a lecture ends, a widget's `ask` and a side window's reply (both stoppable) | `app/src-tauri/src/harness/manager/one_off.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src-tauri/src/lectures/lecture_end/`, `app/src-tauri/src/widgets/ask/` |
 | The JSON in a model's reply (whole reply, fences, balanced brackets), for the jobs that want JSON back | `app/src-tauri/src/harness/reply_json.rs` |
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/mentions/MentionInput.tsx`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
+| Tutor mode: the saved mode, the lines it puts before a prompt, its page in the chat settings and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeChoices.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/settings/ChatSettings.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
+| A chat's question types: the saved list, their page in the chat settings and the tutor's types card | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src/lib/harness/tutorTypes.ts`, `app/src/lib/harness/tutorCards.ts`, `app/src/components/harness/composer/TutorTypesChoices.tsx`, `app/src/components/harness/composer/useTutorTypes.ts`, `app/src/components/harness/tutor/TypesCard.tsx`, `app/src/stores/chat/draftStore.ts` |
+| Tutor question cards: the blocks a reply carries, the fold that reads them over a thread's rows, and the card | `app/src/lib/harness/tutorCards.ts`, `app/src/lib/harness/tutorBlocks.ts`, `app/src/components/harness/tutor/`, `app/src/lib/markdown/fences.ts`, `app/src-tauri/templates/skills/oculus-tutor/` |
+| The tutor's session: its blocks, the session the fold keeps, and the lesson map a reply draws | `app/src/lib/harness/tutorSession.ts`, `app/src/lib/harness/lessonLayout.ts`, `app/src/components/harness/tutor/LessonMap.tsx` |
+| Answering the open question: the answer message, the pick on its card, the composer's answer row, its flow and the unsent pick | `app/src/lib/harness/tutorAnswers.ts`, `app/src/components/harness/tutor/AnswerPanel.tsx`, `app/src/components/harness/tutor/useCardPick.ts`, `app/src/components/harness/tutor/useThreadTutor.ts`, `app/src/components/harness/composer/useTutorAnswer.ts`, `app/src/stores/chat/draftStore.ts` |
+| The session: its chip above the message box, the details it opens and their sources, the summary card and the buttons | `app/src/lib/harness/tutorPanel.ts`, `app/src/components/harness/tutor/useSessionPanel.tsx`, `app/src/components/harness/tutor/SessionPanel.tsx`, `app/src/components/harness/tutor/SummaryCard.tsx`, `app/src/components/harness/tutor/SessionHeader.tsx`, `app/src/components/harness/tutor/PanelSources.tsx`, `app/src/components/harness/tutor/PracticeMenu.tsx`, `app/src/lib/harness/tutorHandoff.ts`, `app/src/components/harness/composer/useSendGuard.ts` |
+| Pause to ask: the saved pause, its command and prompt line, the bar above the box and the empty send | `app/src-tauri/src/harness/tutor/pause.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/src/harness/app/send.rs`, `app/src/lib/harness/tutorPause.ts`, `app/src/components/harness/composer/useTutorPause.ts`, `app/src/components/harness/tutor/PauseBar.tsx` |
+| A finished question's side window: its saved chat, the model its turns run on, turn and prompts, the section the main chat is told, and the window; withdrawing a question from its card | `app/src-tauri/src/harness/tutor/side/`, `app/src-tauri/src/harness/app/side.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src/lib/harness/tutorSide.ts`, `app/src/lib/db/tutorSide.ts`, `app/src/stores/chat/sideStore.ts`, `app/src/components/harness/tutor/side/`, `app/src/components/harness/tutor/CardMore.tsx`, `app/src/components/harness/tutor/WithdrawnCard.tsx`, `app/src/components/harness/tutor/useWithdrawText.ts` |
+| Study sources: the saved setting and list, the prompt section, and their page and picker in the chat settings | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
 | Voice dictation and microphone capture (cleanup: [viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)) | `app/src/components/harness/dictation/`, `app/src/lib/dictation/recording.ts`, `app/src/lib/dictation/cleanup.ts`, `app/src/lib/dictation/groqUsage.ts` |
@@ -239,6 +248,8 @@ it.
 - **Codex**: `workspace-write` rooted at the cwd (plus the own zone's roots
   and the two holes below), its approval policy is the chat's permission
   mode ([Requests](#requests)): `never` in "Don't ask" and every one-off turn.
+  A one-off turn's thread is `read-only` with no network instead
+  ([One-off turns](#one-off-turns)).
 - **opencode has no sandbox** — a rule list its runner checks. File tools are
   real (`edit` covers `write`/`edit`/`apply_patch`); `bash` is a glob over the
   command string, allow-listing `oculus …` and `ls …` — it stops `rm -rf`, not
@@ -384,7 +395,9 @@ moved (`state::moved_here`: its journal lists moves), with how a path an
 older turn wrote reads now; a new install's brief has none of it. Skills
 hold domain workflows and syntax: `oculus-ui` owns OpenUI
 signatures, `oculus-plan` owns planning and amendments, `oculus-revision` owns
-study content and filing, and `oculus-widgets` owns TSX widgets and validation.
+study content and filing, `oculus-tutor` owns tutoring sessions (what they
+ask, how they grade and hint), and `oculus-widgets` owns TSX widgets and
+validation.
 `TASTE.template.md` owns standing preference promotion. A skill references
 these owners rather than restating their rules. The generated subject section
 in `manager/instructions.rs` supplies only the subject and its guidance path.
@@ -396,7 +409,8 @@ in `manager/instructions.rs` supplies only the subject and its guidance path.
 CLI puts the skill index in every turn, headless jobs included.
 
 **A skill is a folder of files.** `agents::docs::SKILLS` lists each skill's
-name and its files, `SKILL.md` first; `oculus-studio` also ships
+name and its files, `SKILL.md` first; `oculus-tutor` also ships `learn.md`
+and `practice.md`, one per mode, `oculus-studio` ships
 `reference.md` and `studio.d.ts` (`app/studio-core/studio.d.ts`),
 and `oculus-widgets` ships `widget.d.ts` (`app/widget-kit/widget.d.ts`) and
 four gallery widgets ([widgets.md](./widgets.md#the-agent-learns-widgets-from-oculus-widgets)),
@@ -516,7 +530,8 @@ thread, so each Chat tab and the lecture dock hold their own. Retry links retain
 their original question row object, and work bundles compare their constituent
 row identities; appending a row leaves earlier rows memoised. `LiveTail` reads
 only running, thinking and assistant text, so tool output updates its tool row.
-A reply streaming a ` ```widget ` or ` ```ui ` fence is the one exception: `Timeline` draws
+A reply streaming a ` ```widget `, ` ```ui ` or [tutor card](#tutor-questions-are-cards)
+fence is the one exception: `Timeline` draws
 its text as the row it will become, a `Reply` with `stream` under the key the
 committed answer takes (`replyKey`, `streamingReply` in `rows.ts`) and with
 the committed item row's two-child shape (`[null, Item]` to match
@@ -527,8 +542,8 @@ and "Working for 8s". The commit swaps the row's item in the same render, so the
 widget's frame or the `ui` block's DOM nodes survive it
 ([widgets.md](./widgets.md#a-widget-draws-while-it-streams),
 [generative-ui.md](./generative-ui.md#a-ui-fence-draws-while-it-streams-and-survives-commit)). `Timeline`
-subscribes only to whether the text holds a `widget` or `ui` fence, which flips once a
-reply.
+subscribes only to whether the text holds such a fence, which flips once a
+reply, and to the tutor blocks that have closed, which change as each one does.
 When the turn is running with neither text nor reasoning, `LiveTail` in
 `app/src/components/harness/timeline/Pending.tsx` shows a steady muted
 "Working for 8s" (`Working.tsx`, timed from the running run's start, or
@@ -710,7 +725,9 @@ still update the picker.
 **Names cost a turn outside the thread.** No CLI emits a title, so
 `Harness::name_thread` runs one on the `threadNaming` job's model;
 `harness::store::claim_naming` flips `title_generated` atomically so only one turn pays
-and a failure never retries; `clean_title` rejects prose.
+and a failure never retries; `clean_title` rejects prose and maths markup. Until
+the name arrives, the title is the first message's first line (`title_from`),
+with each maths span shown as "…", or "New thread" if a command is left.
 
 ## OpenUI fences draw interactive study widgets
 
@@ -904,7 +921,10 @@ maths-heavy replies mounts a page at a time.
   stays at a fixed position, and fades out at the bottom over 150ms (instantly
   with reduced motion). Native rubber-band overscroll does not reveal it,
   trigger anchor corrections or record an anchor, and input during it only
-  releases following.
+  releases following. A scroller that itself grew (the answer box shrinking
+  back) with `scrollTop` left past its new bottom is layout, not a rubber
+  band: it is clamped to the bottom, or the timeline draws blank space under
+  its last row until the next scroll.
   Resize handling samples pending native movement before correcting layout,
   so it cannot undo a scroll whose event has not arrived yet.
 - **The view is anchored by hand**, because WebKit has no `overflow-anchor`.
@@ -970,18 +990,46 @@ maths-heavy replies mounts a page at a time.
 
 ## One-off turns
 
-Naming, the lecture-end job and a widget's `ask`
-share `Harness::one_off`: a session outside any thread, no rows, no raw log,
-closed (an opencode session deleted) after its turn. Its brief is Claude's
+Naming, the lecture-end job, a widget's `ask` and a
+[side window](#a-finished-question-has-a-side-window) share
+`Harness::one_off`: a session outside any thread, no rows, no raw log,
+closed (an opencode session deleted) after its turn. Its cwd is a new empty
+folder in the system temp dir, removed with the turn (`EmptyCwd`), never
+`agents/`: agy reads its cwd unasked and Codex loads its `AGENTS.md`. Its
+brief is Claude's
 `--append-system-prompt`, Codex's `developerInstructions` or `agy`'s
 `systemPrompt.append`; opencode takes it as a hidden agent's prompt
 (`oculus-namer`, `oculus-lecture-end`, `oculus-widget` and
-the others in `agents/opencode.json`). Claude runs with `--tools ""`, no skills, no MCP and
-no persisted session, and Codex's thread is `ephemeral`; the opencode agents
-end on a `"*": "deny"`. Codex and `agy` cannot drop their tools, so the brief
-forbids them, and each of `agy`'s permission requests is answered by Rust's
-policy alone: what it does not allow is refused, never asked
-([Antigravity asks over ACP](#antigravity-asks-over-acp)).
+the others in `agents/opencode.json`). It has no tools on any agent:
+
+| Agent | How |
+| --- | --- |
+| Claude | `--tools ""`, no skills, no MCP, no persisted session |
+| opencode | the hidden agent ends on a `"*": "deny"` |
+| `agy` | `--agent oculus-one-off`, a custom agent written into the empty cwd's `.agents/agents/`, and no `--add-dir`, so its workspace is that cwd alone; a permission request that comes anyway is refused unseen before Rust's policy runs ([Antigravity asks over ACP](#antigravity-asks-over-acp)) |
+| Codex | an `ephemeral` thread with a `read-only` sandbox and no network, approval policy `never`, and `features.shell_tool`, `unified_exec`, `plugins`, `apps`, `browser_use`, `computer_use` and `image_generation` off, `web_search` disabled, and every MCP server `config/read` names turned off (`server::one_off_config`) |
+
+Codex cannot drop every tool. What is left (measured on 0.170.0 with
+`codex debug prompt-input` and a live turn): `apply_patch`, which the
+read-only sandbox refuses; `view_image`, which shows an image at a path the
+model already knows, and it has no way to list a folder; MCP resource reads
+with no server to read; the clock, goals and subagents, which inherit the
+thread's config. A Codex config override merges into a table rather than
+replacing it, which is why the MCP servers are turned off by name.
+
+agy ends a turn silently after a refusal, so its one-off turn must not offer
+the model a tool to try. agy finds a workspace's agents in
+`.agents/agents/<name>.md` under its cwd, and `--agent` picks one under ACP
+too (`write_one_off_agent` in `acp/session.rs`). The agent's frontmatter is
+`tools: []`, which is an empty list, not agy's read-only default;
+`excludeDefaultComponents: true`, which drops agy's default prompt sections;
+and `inheritCustomizations: false` and `inheritMcp: false`, which keep the
+student's global skills, rules and MCP servers out. Its body says there are no
+tools; the brief still arrives through `systemPrompt.append`. What is left
+(measured on agy 1.5.20 with live turns) is `manage_task`, which only lists or
+kills the session's own background tasks, and nothing starts one. The agent
+leaves out `mainAgent`, since `mainAgent: false` hides an agent from
+`--agent`.
 
 `Harness::one_turn` is the plain shape — prompt in, answer text out, no
 timeout — for a job whose prompt carries everything inline. A one-off turn's
@@ -992,14 +1040,16 @@ one per command and shuts it down after. Naming keeps its own 90-second
 timeout.
 
 A turn the student can stop runs inside a `StopScope`
-(`Harness::stop_scope(id)`, `manager/stoppable.rs`).
+(`Harness::stop_scope(id)`, or `side_scope(chat)` for a side window,
+`manager/stoppable.rs`).
 `Harness::stop_one_off(id)` cancels its turn — Claude and `agy` are killed,
 Codex and opencode interrupted — repeats the cancel after the prompt is
 written, since a server ignores an interrupt for a turn it has not started, keeps any
 later turn under that id from starting (so no fallback model runs), and the
 stopped turn answers None. Dropping the scope frees the id; quitting stops
-every open one. A widget's `ask` is its one user
-([widgets.md](./widgets.md#oculusask-asks-a-model-or-the-chat-once-the-student-allows-it)).
+every open one. A widget's `ask` uses it
+([widgets.md](./widgets.md#oculusask-asks-a-model-or-the-chat-once-the-student-allows-it)),
+and so does a side window, whose turns are also found by their chat.
 
 ## Thread info sits beside the chat
 
@@ -1009,9 +1059,11 @@ split-screen stack beside a page ([shell.md](./shell.md#the-side-panel-is-a-stac
 Its button floats in the top right corner of the thread area
 (`PaneCornerAction`, [ui.md](./ui.md#one-colour-two-fonts-and-a-floating-card)),
 since the chat has no row under its header; an open thread's scroller starts
-below it, so the first message is never under it. The button shows or hides
-the card; the choice is kept in `oculus-thread-info-shown` (`useStoredState`),
-hidden until the student shows it.
+below the button, so the first message is never under it. The button shows or
+hides the card; the choice is kept in `oculus-thread-info-shown`
+(`useStoredState`), hidden until the student shows it. A
+[tutoring session](#the-session-chip) is not in this card: its details open
+from the chip above the message box.
 
 - **It floats only inside the chat pane.** While the timeline's scroller is
   wide enough (`threadInfoFloats` in `threadInfo/layout.ts`: the rail's 44px
@@ -1022,7 +1074,9 @@ hidden until the student shows it.
   scroller, so when the first send brings the card in, the column and
   composer ease over (200 ms) as the card fades in; a thread opened cold is
   measured before paint and draws in place. The card sits under the
-  button (`CARD_TOP`), so it fits only while the pane has room for both. With
+  button (`CARD_TOP`), so it fits only while the pane has room for both,
+  measured down to the pane's foot and not to the composer's top: a composer
+  that grows never folds the card away or moves the column. With
   less room (a narrow window, the side panel open), or when the card is
   taller than that, the button opens the same card as its popover, where the
   floating card would be. Nothing floats
@@ -1216,12 +1270,14 @@ the page writes it into the draft once and drops it from the route.
   same pencil before its subject (by its title in the Subject view) and the
   same tint.
 - A new chat's page: the composer docked at the bottom as in a
-  thread, and above it the headline that names the subject (`DraftHero`) over
-  the three latest threads (`RecentThreads`) — provider mark, title, a chip
-  naming its subject or General, the lecture or film glyph, age, and the newest message flattened to one
-  dimmer line, in the column rows' text levels (`getThreadPreviews`, one read for the list). The list stays
-  because it is the empty chat's only way back to a recent thread. The page
-  has its own scroller, since a thread's follows its bottom.
+  thread, and above it the headline that names the subject (`DraftHero`) and
+  the [mode cards](#a-chat-can-stay-in-tutor-mode) over the three latest
+  threads (`RecentThreads`) — provider mark, title, a chip naming its subject
+  or General, the lecture or film glyph, age, and the newest message flattened
+  to one dimmer line, in the column rows' text levels (`getThreadPreviews`, one
+  read for the list). The list stays because it is the empty chat's only way
+  back to a recent thread. The page has its own scroller, since a thread's
+  follows its bottom.
 - **A subagent is listed under its parent**, in a fold that remembers being
   open, and a folded parent shows what its children most need
   ([Subagents are child chats](#subagents-are-child-chats)).
@@ -1434,7 +1490,9 @@ drawn by `SendControls` in every composer):
   until the turn ends.
 - **Steer or queue.** While a turn is open the main button is what a send
   will do ([Steering from the composer](#steering-from-the-composer)): "Steer message" (the
-  arrow) or "Queue message" (a list-plus), its tooltip naming it.
+  arrow) or "Queue message" (a list-plus), its tooltip naming it. With the
+  box empty it stays in its slot, disabled, and Stop sits to its left, so
+  a second click on Send, once the box has cleared, never lands on Stop.
 - **Resume.** With the chat idle, a held queue and an empty box, the main
   button is a "Resume thread" pill sending `harness_resume`. With words in
   the box it stays the send arrow, labelled "Send after the waiting
@@ -1676,7 +1734,7 @@ text kept.
 Everything the student does to a chat is a `Command` (`core/command.rs`):
 `Send`, `Rewind`, `EditResend`, `DeleteThread`, `EditQueued`, `RemoveQueued`,
 `ReorderQueued`, `SteerQueued`, `Stop`, `Resume`, `ForceStop`, `SelectModel`,
-`Respond`, `SetPermissionMode`. A Tauri command in
+`Respond`, `SetPermissionMode`, `SetTutorMode`, `SetTutorTypes`, `SetSources`. A Tauri command in
 `app/src-tauri/src/harness/app/turns.rs` only builds one, with the id the webview minted for it
 (`commandId` in `lib/harness/commands.ts`), puts it on the consumer's bus
 (`BusMsg::Command`) and awaits the result. The consumer takes it through
@@ -1738,11 +1796,13 @@ nothing; the chat gets the error row and a failed turn's end with no run.
 **A run's id can be taken again.** Once a delete or a rewind removes the
 newest runs, SQLite gives their ids to the next ones written, while a
 question's item id is never reused. A start step can outlive its run, so its
-claim, its handoff read, its Antigravity restart, its sent mark and its
-marking of the cards it listed name both ids, and a report whose pair no row
-holds changes nothing, its handoff included (`store::is_current`). What the consumer keeps by run id (handed over,
-accepted, asked to stop, a restart steer, unstored streamed text) goes when
-the run settles or its chat is deleted (`Consumer::forget_run`).
+claim, its handoff read, its Antigravity restart, its sent mark, its tutor
+mode record and its marking of the cards and side window messages it listed
+name both ids, and a report whose pair no row holds changes nothing, its
+handoff included (`store::is_current`). What the consumer keeps by run id
+(handed over, accepted, asked to stop, a restart steer, unstored streamed
+text) goes when the run settles or its chat is deleted
+(`Consumer::forget_run`).
 
 **A command that needs the provider's answer first is decided twice.**
 A native rewind or edit-and-resend asks the provider to forget the question
@@ -1974,7 +2034,7 @@ carries its run's question (`asked`), which Retry sends again.
 | Working (the thread's last run, live) | "Working for 8s", steady, open; a running step stays unbundled; the tail's "Working for" defers to it | the latest committed reply while it is the newest thing the run did, without Copy or Retry; none once a tool, reasoning or streaming text follows it, when it folds as narration |
 | Completed | "Worked for 23s", closed | Copy and Retry |
 | Stopped | "You stopped after 23s", open | headed "Partial response", then the divider "Run interrupted · Stopped by you" |
-| Failed | "Failed after 23s", open | "Partial response", then the error or sign-in card |
+| Failed | "Failed after 23s", open | "Partial response", then the error or sign-in card; a reply that only repeats the error's words (a spent usage limit arrives as both) is not drawn, so the error shows once |
 | Ended with no stored interval | "Work details" | as its status says |
 
 An answer's row of time, model, Copy and Retry is always shown; a
@@ -2006,7 +2066,9 @@ rule under it; the fold's rows sit flush beneath it as one list. Inside an open 
 rows in a row fold into one bundle, drawn at full strength (a bundle outside
 a fold fades until hovered).
 
-**Widget and `ui` fences never fold.** A folded reply that may hold an `openui`,
+**Widget and `ui` fences never fold.** Nor do [question
+cards](#tutor-questions-are-cards): a reply with a card to show gets the same
+`ArtifactRow`, and its tutor blocks leave nothing behind in the fold. A folded reply that may hold an `openui`,
 `widget` or `ui` fence (`mayHoldWidget`, a superset test, so uncertainty shows rather
 than hides) gets an `ArtifactRow` after the fold: the same reply through the
 same markdown pipeline with `remarkFenceSplit("artifacts")` after
@@ -2424,19 +2486,20 @@ What the student sees is decided in `app/src/lib/harness/requests.ts`,
   ([Steering from the composer](#steering-from-the-composer)); elsewhere it
   queues behind the request. `harnessRespond` carries no feedback: Rust
   refuses it.
-- **The mode control** (`PermissionModeControl`, after the model picker;
-  its state is `usePermissionMode`, which the compact composer's settings
-  menu shares) is an icon-only button showing the chat's mode
-  (its name in the tooltip) and opens a "Permission mode" menu of Ask, Auto
-  and Don't ask, each with a one-line description. Auto reads “The agent's
+- **The permission mode** is a row of the composer's settings menu
+  ([The chat settings](#the-chat-settings-hold-what-the-chat-runs-under); the
+  compact composer's menu has the same row; the lecture dock's composer has
+  it as a button of its own, `PermissionModeControl`), its state
+  `usePermissionMode`. The row shows the chat's mode and opens a page of Ask, Auto
+  and Don't ask (`PermissionModeChoices`), each with a one-line description. Auto reads “The agent's
   reviewer decides” for Codex, “Classifier decides” for Claude, “Antigravity's
   own Auto decides” for Antigravity and “opencode has no reviewer” for
-  opencode. In every mode the header's warning tooltip for Antigravity says
+  opencode. In every mode the page header's warning tooltip for Antigravity says
   “In Auto, Antigravity approves its own edits and commands. Oculus cannot
   keep it out of Course folders or the database there.” For opencode the
   tooltip explains that blocked actions are declined in every mode. A pick is saved with
-  `harnessSetPermissionMode`; Rust's refusal (a request waiting) shows at
-  the top of the open menu. In a composer with no thread yet it shows, and
+  `harnessSetPermissionMode` and closes the menu; Rust's refusal (a request waiting) shows at
+  the top of the page. In a composer with no thread yet it shows, and
   a pick sets, the mode the new chat starts with (`useNewChatMode`, above).
 - **Auto's evidence**: a tool row whose meta has a `review` says "Reviewer
   approved" or "Reviewer denied" (Codex), "Approved by Claude's classifier"
@@ -2708,7 +2771,8 @@ are in `data/plans/chat/chat-experience/assets/probes-2026-11-22-agy-auto/`.
 #### The folder guard
 
 `acp/guard.rs` starts every agy ACP process, one-off turns included, as
-`/usr/bin/sandbox-exec -p <profile> agy acp --add-dir <library>`. The
+`/usr/bin/sandbox-exec -p <profile> agy acp --add-dir <library>` (a one-off
+turn with `--agent oculus-one-off` in place of `--add-dir`). The
 profile allows everything and denies `file-write*` on the paths
 `protected.rs` lists, as anchored regexes over the library's real path:
 the `library_dirs`, each subject's `Course/` and `.oculus/` (any subject,
@@ -2743,7 +2807,8 @@ permitted" (measured 2026-11-25 on agy 1.5.16, macOS 26.3).
   turn silently after a decline, so the run's notice says why
   ([settlement](#one-answer-per-run)).
 
-In every mode, `acp/policy.rs` applies `judge` to each request agy sends.
+In every mode, `acp/policy.rs` applies `judge` to each request a chat's agy
+sends. A one-off turn's are all refused unseen before it.
 
 | Request | Answer |
 | --- | --- |
@@ -2757,8 +2822,7 @@ A request then goes where every bridge's does: the consumer declines it
 unseen in Don't ask, with no turn open, or for a protected path. In Ask and
 Auto, the student sees the remaining requests: in native Auto, whatever agy
 still forwards (1.5.14 forwarded a write outside the workspace, 1.5.16 does
-not). A one-off turn asks
-nobody: what the policy does not allow is refused. Options are Approve
+not). Options are Approve
 once (`allow_once`) and Decline (`reject_once`), the only two agy offers;
 there are no session grants. The answer is `{outcome: selected, optionId}`
 on the request's own id (agy's ids are strings), and a line the pipe took
@@ -3144,9 +3208,18 @@ provider-verified model (Meta's Muse Spark) fails once in the timeline.
 
 ## Dictation adds an editable message to the draft
 
-Chat, Studio and the lecture dock have a microphone beside Send. Recording
-replaces its toolbar with a live amplitude trace, elapsed time, Cancel and
-Finish. Starting a recording calls `dictation_warm`, which loads the local
+Chat, Studio and the lecture dock have a microphone beside Send. In the full
+composer and the dock, recording replaces the toolbar with a live amplitude
+trace, elapsed time, Cancel and Finish (`DictationBar`), and the text stays
+above it. A `compact` composer (the Overview's ask bar, Studio's Ask for a
+change, a tutor side window) turns its whole bar into the recording
+(`DictationRow`): Cancel at the left, the trace where the text was, the
+elapsed time, then Stop and Send. Stop is Finish. Send finishes too and sends
+the message once the text is in the box; a dictation that fails or is
+cancelled sends nothing. From Stop until the text lands the trace is a spinner
+reading "Finishing dictation", and the caret then returns to the box. The
+draft the bar held stays under the recording and the dictated text joins it.
+Starting a recording calls `dictation_warm`, which loads the local
 cleanup model while the student speaks when it is the one that will answer.
 Finish stops the microphone, transcribes the clip through the same engine
 order and language as videos
@@ -3158,7 +3231,8 @@ fallback is on and the chosen one is not set up or fails; Off leaves the
 transcript as heard
 ([viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)).
 It is not a chat job and has no row in Settings → Jobs. The cleaned text
-appends to the existing draft; it never sends automatically.
+appends to the existing draft, and goes out only where the student pressed
+the recording's Send.
 
 When Groq transcribed or cleaned the dictation, a toast at the top centre of
 the window (`GroqUsageToast`, from `DictationFeedback`; built on `Toast`,
@@ -3186,7 +3260,8 @@ release capture and invalidate pending results. Hiding a tab also cancels
 active capture, so a parked pane never keeps the microphone open. An already submitted engine
 or model call may finish, but a cancelled transcription never starts cleanup
 and no cancelled result enters another draft. Sending is blocked while a
-recording or conversion is pending; typing and attachments stay available.
+recording or conversion is pending; typing and attachments stay available in
+the full composer.
 
 Failures keep the clip in memory for Retry transcription, or the successful
 transcript for Retry cleanup and Use original transcript. Dismiss releases
@@ -3470,6 +3545,759 @@ every bridge as text (Claude one-offs also run with
 starts with one of its own commands, such as `/compact`, runs it). The brief (`HARNESS.template.md`) tells the agent
 what the line means.
 
+## A chat can stay in tutor mode
+
+The Chat page's composer holds a mode, **Chat, Learn or Practice**, on the
+Mode page of its settings menu
+([below](#the-chat-settings-hold-what-the-chat-runs-under)), in a new chat as
+in an open one. A new chat also offers the three as cards under its headline
+(`TutorModeCards`). The cards and the menu read and set the one draft mode
+(`useTutorMode`), so a pick in either shows in the other; an open chat has no
+cards, and switches in the menu. The Overview's ask bar, the lecture dock and Studio's box have
+none, and a chat making a Studio video has no Mode row. A lecture's thread set from the Chat page keeps its mode in the dock.
+In the dock the student asks in words ("tutor me in practice mode"), and the
+agent loads `oculus-tutor` from the skill's description, which names those
+phrasings, or from a chip. Every new chat starts in Chat.
+
+- **The thread keeps the mode** (`harness_threads.tutor_mode`, NULL for Chat)
+  until the student changes it. `harness_set_tutor_mode` saves a pick at
+  once, mid-turn or not; before the thread exists it is the draft's
+  (`draftStore.tutorModes`), sent as `startTutorMode` with the first message.
+- **A run takes the mode in force when it starts**, so a queued message and a
+  card's continuation carry it. A message steered into a running turn does not.
+- **Learn and Practice put three lines before the prompt**
+  (`app/src-tauri/src/harness/app/tutor.rs`): the bridge's `invoke_skill` line
+  for `oculus-tutor` (left out when the student's chip already named it),
+  `Tutor mode: …` and `Question types: …`
+  ([below](#a-chat-chooses-its-question-types)), and a fourth while the chat is
+  [paused](#a-lesson-can-be-paused). The stored row keeps what the student
+  typed. A chat making a video gets none of them.
+- **Chat says the session ended once.** Each run the provider hears records
+  the mode its prompt carried (`harness_runs.tutor_mode`; NULL is a run it
+  never heard). A Chat run says "Tutor mode is off" when the chat's newest
+  heard run, or the newest heard by the session it goes to, was tutoring, so
+  a session left on another provider hears it on the way back. A rewind
+  deletes the records with its runs.
+- **The method is the skill's.** Hiding answers, hints and verdicts are
+  instructions to the agent. The app enforces one of them: a Practice card
+  shows no key and no explanation until the problem is solved or shown
+  ([below](#tutor-questions-are-cards)).
+
+## The chat settings hold what the chat runs under
+
+The Chat page's composer has one settings button, after the model picker
+(`ChatSettings`, `app/src/components/harness/composer/settings/`). Its row is
+then the model picker, the settings button, and at the right the context
+ring, the microphone and Send, so it never wraps. The button opens the
+compact composer's kind of menu (`PageFrame`, `SettingsRow`): a list whose
+rows each show their value and open their page in place.
+
+| Row | Shows | Its page |
+| --- | --- | --- |
+| Mode | Chat, Learn or Practice | The three, each with a line; a pick closes the menu |
+| Sources | The setting and what it names ([below](#a-chat-can-name-its-sources)) | The list and its picker; stays open |
+| Question types (Learn and Practice only) | Suggested, a type, or "3 types" | The types; stays open |
+| Permission mode | Ask, Auto or Don't ask | The modes; a pick closes the menu |
+
+A chat making a video has no Mode row, and a new chat with no subject yet has
+a greyed Sources row.
+
+- **The button wears the mode.** In Chat it is plain sliders. In Learn or
+  Practice it is `brand`, and carries the mode's name whenever no
+  [session chip](#the-session-chip) is above the box to say it: a new chat,
+  before the first lesson message, and after a session has ended. Its
+  tooltip is "Chat settings".
+- **Refusals stay on their page**, above the choices.
+
+## A chat chooses its question types
+
+In Learn or Practice the Chat page's settings menu also holds the types of
+question the session may ask, on its Question types page
+(`TutorTypesChoices`): **Suggested**, or any
+of **Multiple choice, Short answer, Numeric, Multi-part and Code**. Ticking a
+type ends Suggested, and unticking the last one returns to it; the page stays
+open while types are ticked. Chat mode and the lecture dock have no such row.
+
+- **The thread keeps the list** (`harness_threads.tutor_types`, a comma list of
+  `choice`, `short`, `numeric`, `multipart`, `code`; NULL is Suggested).
+  `harness_set_tutor_types` saves it at once, mid-turn or not, and refuses an
+  empty list. A rewind leaves it as it is.
+- **A new chat starts with the last types picked on that page**
+  (`draftStore.lastTutorTypes`), Suggested until one is, or with its own pick
+  (`draftStore.tutorTypes`). They are sent as `startTutorTypes` with its first
+  message, in any mode. Accepting a proposal does not change the last pick.
+- **A tutoring run carries the list in force when it starts**, as
+  `Question types: choice, numeric` or `Question types: Suggested` under the
+  mode line. A steered message carries none. A session the skill starts in Chat
+  mode gets no line and may ask any type.
+- **Asking only listed types, and nothing under Suggested, are instructions to
+  the agent** (`oculus-tutor`, "Question types"). So is how a saved Revision
+  question's kind maps to a type. Nothing in the app checks a question's type
+  against the list. Every type is asked as a
+  [card](#tutor-questions-are-cards).
+
+**The tutor proposes types in a `tutor-types` block**: `types:` and a comma list
+of the ids, `---`, then a line saying why. It writes one in a Suggested chat
+before it asks anything, and in a chat with a list when no listed type can ask
+what comes next or the student asks to change them in words. The app draws it as
+a card (`TypesCard`) with a tick box for each of the five types, the proposal
+ticked.
+
+- **Use these** saves the ticked types, then sends
+  `Use these question types: Multiple choice, Numeric`. A failed save sends
+  nothing and the card says why. The control changes with the save.
+- **Keep current**, shown while the chat has a list, saves nothing and sends
+  `Keep my current question types: ` and those types. The card then ticks the
+  types it kept, not the proposal and not what is in force later (`cardTicks`).
+- **A card waits** until one of those two messages answers it, a later run's
+  types block replaces it, or a later run asks a question. Any other message
+  leaves it waiting. An answered or passed card is read-only. A block written
+  again within its run moves to the latest one. Its state is read from the
+  rows (`foldTutor`), so it survives a relaunch, and a rewind past the answer
+  makes it wait again.
+- **Its buttons** show in a Learn or Practice chat, the lecture dock included,
+  and are inert during a run, while a message waits in the queue, and between a
+  press and its row (`useSendGuard`).
+- **While one waits, Hint and Show solution are off** in the
+  [answer row](#answering-the-open-question) (`useTypesWaiting`). The open
+  question can still be answered.
+
+## Tutor questions are cards
+
+The tutor asks a question by writing it in its reply, and the app draws it as
+a card (`QuestionCard`). The student answers by typing in the message box, or
+on the Chat page by picking on the card and sending from the composer
+([Answering the open question](#answering-the-open-question)); no answer is
+sent from a card. A finished card's ? opens its
+[side window](#a-finished-question-has-a-side-window), and its overflow
+[withdraws the question](#a-wrong-question-is-withdrawn-from-its-card).
+
+A card is built from three fenced blocks, opened and closed with tildes so a
+code sample inside can use backticks. The skill (`oculus-tutor`, "Cards") is
+where the agent learns them. Each has `key: value` lines, then `---`, then a
+markdown body. They are not JSON, since a LaTeX backslash breaks a JSON string.
+
+| Block | Header | Body |
+| --- | --- | --- |
+| `tutor-question` | `id`, `kind` (`probe`, `prediction`, `check`, `practice`), `type` (`choice`, `short`, `numeric`, `multipart`, `code`), `parts`, `language` | The question; a `choice` one then lists its options, as the list the body ends with |
+| `tutor-result` | `id`, `verdict` (`correct`, `incorrect`, `partly`, `unknown`, `shown`, `withdrawn`), `pick`, `sure`, `correct`, `solved`, `marks` | The student's thinking, a written question's answer, or nothing |
+| `tutor-why` | `id` | One line for every option, or what each mark is for |
+
+`pick` and `correct` are option numbers from 1, and `pick`, `sure` and
+`correct` may be `none` or left out. The app letters the options A to D. The
+question block holds no answer key. Fields the app does not know are ignored,
+as is a second `---` closing a multiple choice result's thinking.
+
+The other four types are written questions, with no options: the whole body is
+the question, and a result's `pick` and `correct` are ignored.
+
+- `parts` names a multi-part question's parts as rising letters (`a, b, c`),
+  and `language` a code question's. Unreadable ones are dropped, leaving one
+  answer box or plain code; neither makes a block unreadable.
+- `marks` is `2/3`, or a score a part (`a 1/1, b 0/2`), whose total the app
+  adds up. Marks it cannot read, or more than the whole, are not shown.
+- Marking point by point, and reading code without ever running it, are
+  instructions to the agent (`oculus-tutor`, "Marking a written answer"). The
+  agent has a shell; nothing in the app stops it.
+
+Two more blocks tell [the session](#the-session-and-its-lesson-map), and one
+proposes [question types](#a-chat-chooses-its-question-types).
+
+**The cards are read from the rows**, not stored: `foldTutor`
+(`app/src/lib/harness/tutorCards.ts`) reads the thread's replies and the
+student's [answer messages](#answering-the-open-question) in order, so a rewind or a
+deleted chat takes its cards with it, and no table or migration holds them. It
+is pure, for anything else that holds the rows.
+
+- **A result or why block belongs to the nearest question above it with its
+  id**, in any case (`Q1` is `q1`, as is an answer message's or a withdraw's;
+  `sameId`). An id used again for a different question starts a new card and
+  leaves the old one as it was.
+- **A question written again moves to its latest block**: twice in one run, as
+  when an agent repeats its reply around a tool call, or shown again while it
+  is still open. A rewritten result moves the same way. The earlier block then
+  draws nothing.
+- **A graded card draws at its result block.** The question block draws the
+  open card until the question is finished, then nothing. Practice has one card
+  for each reply that grades it; other kinds have one result.
+- **A question is finished** by its first result, except in Practice, where it
+  takes a `correct`, `shown` or `withdrawn` verdict, or a `partly` one with
+  `solved: yes`. One the student
+  [withdrew](#a-finished-question-has-a-side-window) is finished too. The newest question, while unfinished, is the open one
+  (`TutorFold.open`); an older unfinished one keeps its card.
+- **Outside Practice an answer also closes it**: once the run for an answer
+  message with an option, a written answer or "I don't know" completes, the question is no longer
+  open, so a result the tutor forgot never asks it twice. Its card stays. A
+  stopped or failed run leaves it open, and so does a question written again
+  after the answer.
+- **Why** is the tutor's explanation, closed until opened. A probe's is locked
+  until the tutor sends it, and a Practice problem's until it is solved or
+  shown, even if a why block arrived early. `solved` counts on a `partly`
+  verdict alone, so a wrong answer cannot open one. A check or prediction with no why
+  block has no Why.
+- **The tick** is the result's `correct`, or the pick of a `correct` verdict. A
+  Practice attempt shows none while the problem is open, whatever `correct`
+  said; once it is solved or shown, every attempt's card does. A withdrawn
+  question marks nothing.
+- **A withdrawn question leaves the score**, whatever it was graded before
+  (`countResults`). So when a session ends, the skill has the tutor withdraw only
+  a card still unanswered, never a graded question or an open retry of one.
+- **A superseded attempt's replies are not read** (a restart steer replaced
+  them). Of the student's messages only answer messages, the two that answer
+  a [types card](#a-chat-chooses-its-question-types) and a
+  [withdrawal](#a-finished-question-has-a-side-window) are.
+- **A graded card shows what the student sent.** A result in the run of an
+  answer message takes its pick, How sure and thinking from the message, over
+  the tutor's copy, and a written answer is drawn as typed (`WrittenAnswer`):
+  line breaks kept, code as code, each part under its name. For a typed answer
+  the card shows the result's, as markdown.
+- **A block the app cannot read stays as its source**: unclosed in a saved
+  reply, missing a field, an unreadable number, an option out of range, or a
+  result or why with no question. So a question is never lost.
+
+**In the timeline** a tutor fence is caught at `pre` (`TutorBlock`), numbered
+by `remarkWidgets` in the order `tutorFences` counts them, and looked up by row
+and number. Outside a chat reply, as in a library file, it is only code. A
+folded reply with a card or a lesson map to show draws it after the fold
+([Widget and `ui` fences never fold](#a-runs-work-folds-above-its-answer)).
+While a reply streams, a block not yet closed never shows its source: a
+question says "Writing question…", a result "Checking answer…", a types
+block "Suggesting types…", a map "Drawing lesson map…" and any
+other block nothing. A fence whose opening line is still arriving with a start
+of `tutor-` for its name (`~~~`, `~~~tutor`) draws nothing either, so no empty
+code bar flashes before the name is whole; `remarkWidgets` marks it. A card keeps its DOM when the reply commits. The thread list's preview leaves the blocks out
+(`flattenPreview`), and reads a reply that is only a question as its stem; maths in a preview is
+plain text (`plainMathIn`), and a generated thread name holding TeX is refused
+(`clean_title`). Copy under an answer, and search over messages, keep the
+reply's source.
+
+### Answering the open question
+
+While a question is open on the Chat page, it stays on its card in the reply
+and is answered there and in the composer. The card's options are buttons
+(`useCardPick`): a press picks one, shows it with a brand border, and puts the
+caret in the message box. The composer's tray holds one **answer row**
+(`AnswerPanel`, flow `useTutorAnswer`): the pick as a chip ("Answer B", its ×
+clearing it) or, with none, "Pick an option above A to D"; a How sure slider;
+and, by kind, "I don't know" (probe, prediction, check) or Hint and Show
+solution (practice). The student sends from the box, with their reasoning in
+it if they like. A written question has no options; the row has its Answer /
+Ask switch, and the answer itself is typed in the box. The lecture dock has
+no row: there an open card's options are a plain lettered list, with a line
+saying to type the letter.
+
+**The row never wraps** (`@container/answer`). As the composer narrows the
+hint shortens to "Pick A to D" and then goes, and the slider gives way to
+48px; beside Hint and Show solution, at the narrowest, Show solution reads
+"Solution", the chip is its letter and the How sure label gives its room to
+the slider. The percent and the row's own answers always show. It holds one
+row from a 340px composer up.
+
+**The box says what Send does**: "Ask about the question, or pick an option
+above to answer" until an option is picked, then "Add your reasoning if you
+like, then send"; a written answer's box says "Write your answer".
+
+**An answer is an ordinary message**, stored as shown and built and read by
+`app/src/lib/harness/tutorAnswers.ts`:
+
+```
+Answer to q3: option 1, "Nothing can be concluded"
+How sure: 70
+The two bounds are different.
+```
+
+A written answer's first line is `Answer to q4: written`, and everything after
+the `How sure` line is the answer (`writtenBody`). A multi-part one puts each
+part under a `Part (a):` line, a blank part leaving the line alone, and code
+is a backtick fence.
+
+A pick sent with no thinking ends before that line. The option's text is
+flattened to one line, a prediction has no `How sure` line, and the row's
+own answers send `Answer to q3: I don't know`, `Answer to q3: hint` or
+`Answer to q3: show the solution` alone, leaving the box as it is. A message in
+this shape typed by hand counts too. The thread draws one as tags over the thinking or the written answer, or as tags alone where a pick
+has no thinking; Copy and Edit keep the whole message, and ArrowUp recalls a
+thinking alone, never a written answer.
+
+- **With an option picked, Send is an answer**; otherwise it
+  is an ordinary message, so the student can ask about the question. Picking
+  the option again clears it.
+- **A written question has an Answer / Ask switch** instead, Answer unless
+  changed. In Answer, Send is the answer; in Ask the box is the plain one and
+  Send an ordinary message. Each keeps its own draft. Enter in a part box sends
+  only a whole answer. Typing in the plain box while the row is locked, or
+  before the switch was ever set, sets Ask, so words on screen are never hidden
+  by it.
+- **A code question's box opens as code**, in the question's language, where
+  Return starts a line and ⌘Return sends.
+- **A pick is an answer by itself**, so Send and Enter work on an empty box.
+  Whatever the box holds goes with it as the reasoning, pictures and files too.
+- **A written answer needs words or a pasted card** in at least one of its
+  boxes, blank parts going blank; a picture or file alone is neither. Until
+  then nothing is sent, and the row says so (`answerNeeds`).
+- **How sure rests on 50** (`DEFAULT_SURE`), which an answer sends where the
+  slider was left alone; a prediction is not asked. Releasing the slider
+  hands the caret back to the box.
+- **Hint and Show solution are off while a
+  [types card](#a-chat-chooses-its-question-types) waits**, and the row says
+  to choose the types first.
+- **An answered question leaves the row at once**, and the next one arrives
+  when the reply asking it has ended, ready to answer (`waitsOnReply`): a pick,
+  a written answer, "I don't know" and Show solution all count, so one question
+  is not answered twice.
+- **A run that stops or fails after an answer gives the answer back**
+  (`lostAnswer`): the pick, How sure and the typed reasoning return to the
+  card, the row and the box (a written answer to its own boxes, a pasted
+  block to its card), under an amber line saying the answer was never marked.
+  One Return sends it again.
+- **The row and the card's options are read-only** while the agent works on
+  anything else, such as a hint or a message about the question, while an
+  approval or an agent's question waits (their tray sits below the row), and
+  while any message waits in the queue.
+- **A written question's Ask tab keeps the Answer tab's height**: the How sure
+  slider stays, hidden and inert, and the box below takes at least the height the
+  part boxes last had (`hold`, `useTutorBox`), so nothing under the pointer
+  moves between Answer and Ask.
+- **Which question it is**: the open one. A question asked in Learn or
+  Practice loses its row when the student switches the chat to Chat, read
+  from its run's `tutor_mode`, and gets it back with the mode; one from a
+  session the skill started in Chat has it.
+- **The unsent pick, written answer, slider and switch** are kept
+  per composer (`draftStore.tutorPicks`) across chat switches and relaunches,
+  for one question at a time, so the card and the row always agree. Sending
+  clears the pick and the answer, and a refused send gives them back.
+- **Rewind to an answer** puts its option and How sure back on the card and
+  the row, and only its reasoning in the box; a written answer goes back into
+  its own boxes.
+- **A letter or a digit picks** (A–D as the card shows them, or 1–9) in the
+  focused pane while focus is on nothing, in the row or on a question card,
+  and never while it is where text is typed.
+
+### The message box in a tutoring chat
+
+On the Chat page, in Learn or Practice, or while a written question is open,
+the message box differs from Chat mode's and the lecture dock's, which stay as
+they are (`useTutorBox`, `app/src/components/harness/composer/box/`;
+`boxShape` says what it shows).
+
+- **Height.** It grows with its words to half the pane, and a button expands it
+  to that height at once, even empty.
+- **Text or code.** A menu above the box switches either way and loses
+  nothing; code also has a language menu. Three backticks, with or without a
+  language, and Return open an empty code box, in a box holding nothing else.
+  Anywhere else they stay text.
+- **Code is a fence in the draft** (`app/src/lib/harness/codeDraft.ts`). A
+  draft that is exactly one backtick fence shows as a code box, so the format
+  survives a relaunch, the stash and a hand-back, and the message sent is that
+  fence. A code box with no code is an empty draft.
+- **A code box is a plain text field** (`PlainEditor`): monospace, wrapping,
+  uncoloured, with no `@` or `/` menu, chips or history. Pasted text stays in
+  the box whatever its length. Return keeps the line's indent, Tab indents and
+  Esc then Tab leaves. A picture goes to the shelf; another file is refused.
+- **A written answer's boxes** are the same fields (`AnswerEditor`): one, or
+  one for each part under **Part (a)** and so on, each text or code by its own
+  menu. Each starts as text, with "Write your answer" for a single box or
+  "Answer part (a)" for each part. Code opens in the question's language, else the one last
+  chosen in that chat, else plain.
+- **Sending.** In code, and in a multi-part answer, Return adds a line and ⌘↩
+  sends, by the chat's follow-up behaviour: it flips nothing. ⌘⇧↩ still steers
+  the oldest waiting message. Short and numeric text answers send on Return.
+- **While an answer has the box**, ⌘S and the stash menu are off.
+- **A sent message** that is a written answer, or opens with a code block,
+  draws its code as code; editing it, Return adds a line and ⌘↩ saves.
+
+## The session and its lesson map
+
+In a Learn or Practice session the tutor also writes where the session is, in
+two blocks fenced like [the cards'](#tutor-questions-are-cards). The skill
+(`oculus-tutor`, "Session blocks") is where the agent learns them. It writes no
+status line.
+
+| Block | Written | Holds |
+| --- | --- | --- |
+| `tutor-session` | First in every reply of a session | `stage` (`probe`, `plan`, `teach`, `practice`, `close`, `ended`), `mode` (`learn`, `practice`), `goal`, `step`, `problem`, `hints` (0 to 5), `target`; the body of an `ended` one is the weak spots, a line each |
+| `tutor-map` | At the plan, when a step, a link or a status changes, and in the reply that reaches `close` or `ended` | The whole map: `id [status] label` lines (`todo`, `current`, `passed`, `told`, `skipped`) in teaching order, then `a --> b` lines, `a` needed before `b` |
+
+`close` is the wrap-up (unchecked steps, retests) and `ended` the reply that
+closes the session. `step` is a node's id. `target` is what a practice problem
+tested, written once it has ended.
+
+**`foldTutor` keeps one session**, the chat's latest (`TutorFold.session`, built
+by `app/src/lib/harness/tutorSession.ts`), read from the same rows as the cards,
+so a rewind or a relaunch lands on what the thread shows. It is null until a
+block tells one.
+
+- **The newest session block is the whole state.** A field it leaves out,
+  writes as `none` or gets wrong is unknown; nothing carries over from an older
+  block. Fields the app does not know are ignored; the skill has the agent note
+  sources the student typed in one.
+- **The map is the newest map block**, with the node `step` names as its current
+  one when that node is marked `todo` or another node is marked current.
+- **A new session starts** at a block of the other mode, or, after an `ended`
+  one, at the next reply's first block that is not `ended`. It starts with no
+  map, no weak spots and no results. A switch to Chat writes no block, so the
+  session is still there on the way back.
+- **`counts`** are the session's check and practice questions, each by its
+  latest verdict. Probes, predictions and withdrawn questions are left out, and
+  a question with no card gives none.
+- **A target is not told while a practice card is open**, whatever the block
+  said.
+
+**In a reply** a session block draws nothing, except the one that ends a
+session, which draws its summary card
+([The session chip](#the-session-chip)). A map block draws `LessonMap` when
+it is the session's first, when its steps, their order or its arrows differ
+from the map before it, or when it is in the reply that reaches `close` or
+`ended`, so the final statuses show. Elsewhere a change of status alone draws
+nothing. A map written again within a run moves to the latest block. A drawn map
+keeps its own block's statuses. A block the app cannot read stays as its source:
+no valid `stage`; or, in a map, a line that is neither a node nor an arrow, an
+unknown status, an id used twice or an arrow to no node.
+
+**The app draws the map itself**, with no mermaid. `lessonLayout.ts` places it:
+
+- A step's number is its place in teaching order, which the chip's "Step n of
+  N" counts too. Where one step alone is needed by no other, it is the goal.
+- Ranks run top to bottom by prerequisite, a step that needs nothing sitting
+  just above the first that needs it, and each rank left to right in teaching
+  order.
+- Arrows are right-angled, each with its own point on a box edge. One that
+  skips a rank takes a lane of its own, so none passes behind a box, and level
+  runs that would meet turn at different heights. Where two trade columns, one
+  meets its box a little to the side. Arrows may cross.
+- An arrow that would close a loop is not drawn, one pointing back up the
+  teaching order first.
+
+`LessonMap` draws the widest of two box widths that fits the reply's column, and
+where neither does, lists every step in teaching order, each saying which steps
+it needs ("Needs 3, 5"). A drawing taller than the reply shows whole (`replyCut`) is cut to a part
+holding the current step, the top where there is none, over "Show all N steps";
+a find for a step's words shows all of it. Either way the drawing opens large to
+pan and zoom, as `LessonMapViewer` does from outside a reply. A label is plain
+text, and a copied selection takes the block. The lecture dock draws maps too.
+
+## The session chip
+
+While the open chat has a session that has not ended, the Chat page shows it
+as one chip in the bar above the message box (`SessionHeader`, from
+`useSessionPanel`, `app/src/components/harness/tutor/`), first in that bar,
+before [Pause to ask](#a-lesson-can-be-paused). The lecture dock has no chip,
+and none of the buttons below.
+
+**Which session shows** (`sessionShows`, `app/src/lib/harness/tutorPanel.ts`):
+in Learn or Practice, the latest one of that mode. In Chat, only
+one the skill is running there (`dockable`, as for the
+[answer row](#answering-the-open-question)), so switching to Chat removes the
+chip.
+
+**The chip** names the mode and the place ("Learn · Step 2 of 4",
+"Practice · Problem 2", "Learn · Plan"). It never says Paused: the pause bar
+beside it does. Pressing it opens the session's details in a popover, with
+**End session** at their foot, so ending takes two presses. An ended session
+has no chip: its summary is the card in the reply, and the settings button
+then names the mode.
+
+**Ending.** "Stop" and "End the session" end it in that reply. "Finish", "wrap up"
+or "I'm done" ask for the wrap-up instead: in Practice the tutor retests what
+was missed first, and ends when they then say "stop" or skip the retest.
+
+**The details** (`SessionPanel`) only read:
+
+| Session | Shows |
+| --- | --- |
+| Learn at `probe` or `plan` | Goal, stage bar, sources |
+| Learn at `teach` | The same, with the current step and **View map** |
+| Learn at `close` | Goal, stage bar, **View map**, steps by how each went, result counts |
+| Practice, no problem yet | Goal, sources |
+| Practice, problem open | Its number and hint level |
+| Practice, problem ended | Its number, hint level and target |
+| Practice at `close`, no problem | Result counts |
+
+An open practice card makes the problem open whatever the block says, and an
+open problem shows no goal, target or sources. Hint and Show solution are the
+answer row's alone. Sources are the chat's saved
+ones (`useChatSources`), or the whole subject where none is named or usable.
+View map closes the details and opens the map large.
+
+**The summary card** (`SummaryCard`) draws at the first reply that ends a
+session, once: **View map** where the session has a map, that session's steps
+by how each went, weak spots and counts, kept when a later session begins. It
+is the only place an ended session's summary shows. Only the latest
+session's card has buttons: **Back to Chat**, which reads "In Chat" once the
+chat is in Chat, and on a lesson's card **Practice this**
+([below](#practising-an-ended-lesson)).
+
+| Button | Does |
+| --- | --- |
+| End session (in the chip's details) | Sends "End the session", lifting a [pause](#a-lesson-can-be-paused), and closes them |
+| Start lesson (under the plan's map) | Sends "Start lesson"; off while paused |
+| Edit plan (beside it) | Focuses the message box |
+| Hint, Show solution (in the answer row) | Sends `Answer to qN: hint` or `: show the solution` |
+| View map | Opens the latest map large, the current step marked |
+| Back to Chat | Sets the chat to Chat. Sends nothing |
+| Practice this | Opens **In this chat** and **In a new chat** |
+
+The plan's buttons sit under the newest map drawn while the stage is `plan`. A
+button that sends is inert during a run, while a message waits in the queue,
+and between its press and the message's row (`useSendGuard`, shared with the
+answer row). Hint and Show solution are also off while a
+[types card](#a-chat-chooses-its-question-types) waits.
+
+## Practising an ended lesson
+
+**Practice this** (`PracticeMenu`) is on the summary card of the chat's latest
+session when that was a lesson. It is off during a run, while a message waits in
+the queue and while a new chat is being made.
+
+- **In this chat** sets the chat to Practice, then sends "Give me practice on
+  what this lesson covered." The lesson stays above. The Practice session's
+  first block starts a session of its own, so the chip moves to it.
+- **In a new chat** leaves this chat as it is, and makes and opens one in
+  Practice under the composer's model, with the lesson chat's subject, question
+  types, permission mode and study sources (`practiceChatStart`). A refusal
+  shows on the card.
+- **The new chat's first message** asks for practice and carries the lesson's
+  notes as [pasted text](#pasted-text-is-a-card-sent-inline) (`lessonNotes`,
+  `app/src/lib/harness/tutorHandoff.ts`): the goal, the steps by how each went,
+  the result counts, the weak spots, each probe or check question missed (their
+  answer, the right one and why) and the prose of the teaching replies, newest
+  kept past 12,000 characters. Predictions and faulty questions are left out.
+  The notes are read from the chat's rows, so nothing extra is stored.
+- **What to practise is the agent's** (`oculus-tutor`, `practice.md`): targets
+  from that lesson first, on new cases.
+
+## A lesson can be paused
+
+**Pause to ask** stops a session's teaching while the student asks about it. The
+Chat page draws it in a bar above the message box (`PauseBar`, flow
+`useTutorPause`) in Learn or Practice, once the mode's session block names a
+stage and until it says `ended`. A saved pause keeps the bar up even with no
+block to read. Chat mode, a chat making a video and the lecture dock have none.
+
+| State | The bar | An empty Send |
+| --- | --- | --- |
+| Not paused | **Pause to ask** | Sends nothing |
+| Paused, not yet heard (`new`) | **Paused**, which presses off, and **Continue lesson** or **Continue practice** | Sends "Pause to ask" |
+| Paused and heard (`told`) | "Paused" and Continue | Sends nothing |
+
+- **The thread keeps it** (`harness_threads.tutor_paused`: NULL, `new` or
+  `told`). `harness_set_tutor_paused` saves a press at once, mid-run or not: on
+  takes only in a Learn or Practice chat, off only while `new`.
+- **A tutoring run carries the pause in force when it starts**, as a line
+  starting `The student paused:` under the other tutor lines. No line means not
+  paused.
+- **The pause moves when the provider takes a run**
+  (`app/src-tauri/src/harness/tutor/pause.rs`), not when the message is saved.
+  `new` becomes `told` when it takes a student's message that carried the line;
+  a card's continuation carries it and changes nothing.
+- **Continue is a send that lifts the pause** (`liftPause`, kept with a waiting
+  message). Its prompt leaves the line out and the pause goes when the provider
+  takes it, so a send that is refused, fails or is removed leaves the chat
+  paused. It leaves the box's draft alone, and is off during a run, while a
+  request or a queued message waits, and between a press and its row. Retrying
+  a Continue message lifts the pause too.
+- **The empty send** is off during a run, while a request or a queued message
+  waits (a held queue keeps Resume), and while an option is picked on the
+  [open card](#answering-the-open-question), which makes the press an answer. An empty
+  written answer, in either tab, asks. A box holding only an attachment sends
+  as any message does.
+- **A steer carries no prompt lines**, so a message waits for a run of its own
+  while the pause is `new`, or when it lifts the pause, and **Send now** refuses
+  it with that reason.
+- **Other ways out.** Switching to Chat, or between Learn and Practice, clears
+  the pause in the same commit. **End session** lifts it. Where the session ends
+  in the tutor's own words, the bar goes and the next message sent from the box
+  lifts it.
+- **Rewind clears it.** Edit and resend keeps it while a tutoring run is left
+  before the edited message.
+- **Pause to ask and Continue messages** are ordinary rows. They answer no
+  question, and neither ArrowUp nor a rewind puts one back in the box.
+- **What a paused tutor does is the skill's** (`oculus-tutor`, "Paused"): it
+  marks an answer, takes questions, and teaches and asks nothing new. Hint, Show
+  solution, "I don't know" and **Use these** stay on.
+
+## A finished question has a side window
+
+On the Chat page every finished question card ends in a **?**. It opens a small
+floating chat about that one question (`app/src/components/harness/tutor/side/`),
+which the student can use while the main chat works. The lecture dock has none.
+
+**Which cards have one** (`TutorFold.sides`): a finished question's, on each of
+its cards. A probe's waits until the probe has ended (its why has arrived, or a
+session block past `probe` has followed it), so a window cannot get round the
+locked Why. A Practice problem is finished only once it is solved, shown or
+withdrawn. The open question has none. The ? turns brand-coloured and counts the
+student's messages once the window has any, and pressing it again closes the
+window. Opening one puts the caret in its box.
+
+**The window** floats over the chat pane and stays inside it.
+
+| Action | Does |
+| --- | --- |
+| Open | Where this question's window was last left (`oculus.chatSidePlaces`, kept after it closes and across relaunches). The first time, the default place: the bottom right of the chat column, above the message box and clear of floating Thread info, 360 × 400; in a pane under 720px, 300 × 320. No window goes over the chat header |
+| A second ? | Replaces an unpinned window. A pinned one stays; a new one opening for the first time goes to its left, narrower where the room is under 360 (to no less than 260), or a step up and left where there is less |
+| Drag the header, or an edge or corner | Moves or resizes it, to no less than 260 × 220, and never up over the chat header or down over the message box |
+| **Pin** | Keeps it open beside another. A pinned window is still there after a relaunch, where it was left (`oculus.chatSideWindows`) |
+| Press anywhere in it | Brings it to the front |
+| Close, or Esc inside it | Closes it. The chat stays, and its ? reopens it where it was. Esc in its settings menu closes the menu only |
+
+Windows may overlap, in whatever order the student leaves them, but never
+stack: two whose top-left corners are within 28px on both axes would leave the
+one behind no edge to grab. Each is drawn at its saved box held inside the
+pane, then stepped clear of the windows opened before it (`cascade` in
+`app/src/lib/harness/tutorSide.ts`): 28px up and left, or down and right, or
+along one side, wherever the pane has room. So page zoom up, which shrinks the
+pane in layout pixels, moves one saved lower up off the message box, and two
+that it pushes into one corner fan out. That is not saved: when the pane grows
+again each window is back where the student left it. A drag is saved at its
+end, stepped clear of the others where it was dropped onto one, and a new
+window is placed clear of the pinned ones.
+
+The cards carry no numbers, so the app names a question to the student by its
+words (`questionLabel`, a stem cut at a word), never by its id: the header says
+"Side question" over the stem, and the ?'s name and the withdrawn line use the
+clip. The student's own withdraw message is drawn the same way
+(`useWithdrawText`); what is sent keeps the id.
+
+**The foot is the ask bar alone** (`SideAskBar`): the Overview's `compact`
+composer, so its text grows as that bar's does, it dictates the same way
+([Dictation](#dictation-adds-an-editable-message-to-the-draft)) and Enter
+sends while Shift+Enter starts a line. Its turns have no tools, so it has no
+`@` files, `/` skills or `/model`. Its settings menu has two rows:
+
+- **The model**, with its level: the chat's until the window picks its own,
+  on any agent (`sideStore.selections`, kept per window while the app is
+  open). A window's turns run on its pick, and a failure names that agent.
+- **Answers from · The question only**, a fixed row in place of a permission
+  mode, over the line "The tutor sees this question and how it was marked. It
+  opens no files and runs nothing."
+
+While a reply is on its way the window shows "Thinking…" and its send button
+stops that reply alone. A stopped or failed send keeps the student's message,
+with **Retry**, which runs another one-off turn on the window's model. Words
+a send refused before saving them return to the box.
+
+**Each question keeps its own chat** (`tutor_side_messages`), named by the
+thread, the question's id and the row of its first block, so a reused id starts
+a new chat. A window reads no other.
+
+**A send is one [one-off turn](#one-off-turns)** (`tutor_side_ask`,
+`app/src-tauri/src/harness/app/side.rs`) on the agent, model and level the
+window sends with it, or the chat's where it sends none (`chosen`), outside
+the chat's own turns, so two windows and a main run can all answer at once.
+The selection goes into the one-off session the same way on all four agents
+(Claude's `--model` and `--effort`, Codex's thread and turn parameters,
+opencode's session and prompt bodies, Antigravity's `session/set_model`), and
+changes nothing of what makes the turn tool-less. An empty model is the
+agent's default. One window runs one turn at a time. It has no tools, so it opens and cites
+no course files, and the reply arrives whole. The webview reads what the turn
+needs off the cards (`sideContext`): the question, its result and Why, and the
+open question. The turn's message carries those and the window's earlier
+messages; the student's message is saved before it and the reply after it.
+
+**What a window may say is its brief**
+(`app/src-tauri/src/harness/tutor/side/prompt.rs`), and only an instruction to
+the agent:
+
+- Answers are a sentence or two, longer only when a follow-up asks. A request
+  for a full explanation of the finished question gets a full one, even in the
+  first message, still leaving out anything that would answer an open one.
+- The finished question is open to discuss.
+- While a question is open, the window does not solve it, rule out options, say
+  whether a proposed answer is right, give its last step or work a near-copy of
+  it. It may clarify the wording, define a term, explain a related idea or nudge,
+  leaving the reasoning the question tests to the student.
+- It names a question by what it asks, never by its id.
+- It uses no tools. A one-off turn has none to use on any agent
+  ([One-off turns](#one-off-turns)), so this keeps a model from trying one;
+  opencode's hidden agent (`oculus-side-window`) denies all.
+
+**The main chat is told what was asked.** A run's prompt carries an "Asked in
+side windows" section, after the study sources and ahead of "Cards in this
+thread", with every message it has not been told, grouped by question. It says to
+take the questions as evidence of the student's thinking and the window's
+explanations as no evidence of understanding. A message is cut to 500 characters
+for the student and 300 for the window, and the section keeps the newest 4000
+characters, counting what it leaves out. Each message is marked told by the run
+whose prompt the provider took (`told_run_id`), so it goes once; a send that
+fails leaves it for the next. A steered message carries no section.
+
+**Rewind, Edit and deleting the chat** remove the chats of the questions that
+leave and stop their turns. A message told by a run that is rewound away is told
+again. A window whose question is no longer finished closes.
+
+## A wrong question is withdrawn from its card
+
+On the Chat page, in a tutoring chat, a finished question's cards end in an
+overflow after the ? (`CardMore`, `app/src/components/harness/tutor/`), while
+no newer question has its id and it is not withdrawn already
+(`SideQuestion.withdrawable`). It needs no side window, and the window has no
+such control. Its one item is "This question is wrong…", over "Have the tutor
+replace it. Its result won't count." Pressing it asks in place, "Replace this
+question? Its result won't count, and the tutor asks another in the chat."
+("after this reply" while one is arriving), with **Keep it** and **Replace
+it**. Nothing judges whether the question is wrong.
+
+- **Replace it sends an ordinary message** to the main chat
+  (`TutorActions.withdraw`), "Q2 is faulty. Withdraw it and ask a
+  replacement.", which waits in the queue while a run is going. A refusal
+  stays in the menu.
+- **The fold reads that message, waiting or sent**: the question stops being
+  open, its cards collapse to one line that keeps the ? (`WithdrawnCard`), and
+  its result counts for nothing. Its side window says it is withdrawn and
+  keeps its chat.
+- **A sidebar preview of the message** reads "Withdrew a faulty question",
+  since a line of text cannot map the id back to its question.
+- **Removing the waiting message, or a rewind that takes it,** brings the card
+  back. Asking the replacement is the skill's (`oculus-tutor`, "Side
+  windows").
+
+## A chat can name its sources
+
+The Chat page's settings menu holds the chat's **study sources** on its
+Sources page ([above](#the-chat-settings-hold-what-the-chat-runs-under);
+`SourcesList`, `SourcePicker`), in every chat there and nowhere else:
+**Whole subject**,
+**Focus on these** (read them first, then the subject) or **Only these** (use
+them, and ask before going further). A General chat says library where a
+subject chat says subject. "Add file or folder" turns the page into a
+picker over the folders and files `@` offers, inside the chat's subject; a
+row's tooltip is its full path, since two files can cut to one name. An
+`@` mention stays a pointer in one message and never changes the list. A new
+chat with no subject yet greys the row, and choosing another subject there
+empties its list. A lecture's thread given sources on the Chat page keeps them
+in the dock, and a subagent's chat starts on the whole subject.
+
+- **The thread keeps the setting and the list** (`harness_threads.source_setting`,
+  NULL for the whole subject; `harness_thread_sources`).
+  `harness_set_sources` saves both at once, mid-turn or not; before the thread
+  exists they are the draft's (`draftStore.sources`), sent as `startSources`.
+  The list is kept on the whole subject too.
+- **A file is saved by id and a folder by path.** A file follows any rename or
+  move; a folder follows Drive's (`apply_moves`), not one made outside Oculus.
+  `harness_set_sources` takes any path in the student's library, the top level
+  beside `courses/` included, so a source Drive moves out of its subject still
+  saves; a hidden path such as `.oculus/` is refused (`Source::valid`).
+- **A source is usable while it is a file, or a folder holding one, in the
+  chat's subject** (anywhere in General). One that is not stays listed, struck
+  through as Missing, and is left out of prompts. Rust
+  (`harness/sources.rs`) and the menu (`lib/db/sources.ts`) each apply this
+  rule.
+- **Every run carries a "Study sources for this chat" section**, added in
+  `prompt` after the student's words, a lecture's moment or a card's
+  continuation alike, and ahead of what
+  [side windows](#a-finished-question-has-a-side-window) were asked and "Cards
+  in this thread". It is read when the
+  run starts and is never part of the stored row; a steered message carries
+  none. The whole subject, an empty list and a list with nothing usable add
+  nothing, so the section says it holds only for its own message.
+- **The section wins over typed words**, and says so; without one, the words
+  decide. The brief (`HARNESS.template.md`) and the tutor skill say how to
+  follow it, `--in` included
+  ([retrieval.md](./retrieval.md)).
+- **Only is not a lock.** The agents' file tools still open other files, and
+  the menu says the agent is *told* to use only these.
+
 ## The empty box, earlier messages and the stash
 
 **The placeholder names both menus**: "Ask anything. @ files, / skills"
@@ -3480,7 +4308,8 @@ subject Overview's ask bar passes its own.
 **ArrowUp in an empty box recalls earlier messages** of the open thread
 (`usePromptHistory`, `lib/harness/promptHistory.ts`, after T3's
 `composerPromptHistory`): its user rows only, oldest to newest, a repeat of
-the one before collapsed, each with its pasted blocks (`splitPastedText`),
+the one before collapsed, each with an answer message's header
+(`parseAnswer`), its pasted blocks (`splitPastedText`),
 picture line (`splitAttachments`) and attachment chips (`stripAttachmentRefs`,
 as T3 strips its references; the files went with that message) dropped and
 its mentions and skills kept as chips. ArrowUp walks back, ArrowDown forward and past the newest to an empty
@@ -3752,7 +4581,11 @@ frames are grabbed at the file time it maps to
   player unmounts on tab switch. The playhead reaches the chip as a stable ref,
   so nothing re-renders the memoised transcript. Lecture docks and Chat tabs
   use counted `hold`/`unhold` ownership of cached rows; closing one view does
-  not release a thread still displayed by another.
+  not release a thread still displayed by another. The box is keyed by its
+  draft, so a send that starts a thread replaces it; a send from the box (or its
+  Send button) puts the caret in the new one (`useKeepFocus`), unless the student
+  pressed or focused something else first. Otherwise focus falls to the page and
+  the next keys are the player's shortcuts.
 
 ## A notebook the student has open rides the prompt
 
@@ -3913,26 +4746,32 @@ agent, model and level (`useComposerSelection(null)`), filled from the
 catalogue like any composer, so no send goes without an explicit model and
 level, on any of the four agents.
 
-- **`compact` is one bar that never changes shape.** The text with the
-  hint cut to one line, then a settings button, the mic and send. Focus and
-  typing change nothing but its height: a 44px bar on one line (16px
-  corners, its controls a 32px row: `SendControls` and `DictationMic` take
-  `large`), it grows as the text wraps, and the controls hold the
-  bottom-right corner. Studio's Ask for a change is the same bar
+- **`compact` is one bar.** The text with the
+  hint cut to one line, then a settings button, the mic and send, on a 44px
+  bar (16px corners, its controls a 32px row: `SendControls` and
+  `DictationMic` take `large`). While the text fits on one line it shares
+  the row with the controls. Once it needs a second line it takes the bar's
+  full width and the controls drop to a row of their own under it, at the
+  right; it returns to one row only when the text would fit beside them
+  again, with 12px of slack so a width on the edge does not flip
+  (`useStackedBar`). Studio's Ask for a change is the same bar
   ([studio-page.md](./studio-page.md#the-components-playground)). A
   click on the bar outside its buttons puts the caret at the end.
   Attachments, the stash, notices and the sign-in line sit above the bar,
   and a waiting request's tray sits on top of it inside its border; a
-  question's typed answer takes the text's place in it, and dictation's
-  strip takes the controls' place at
-  the same 32px height. Without `compact`, the box is the full composer.
+  question's typed answer takes the text's place in it, and a dictation
+  takes the whole bar at the same 32px height (`DictationRow`,
+  [above](#dictation-adds-an-editable-message-to-the-draft)). Without
+  `compact`, the box is the full composer.
 - **The settings button stands in for the control row**
   (`settings/CompactSettings.tsx`). Its title names agent, model and level
   (`modelSummary`), and it opens one popover whose pages change in place
   (`settings/PageFrame.tsx`). The first is a list of rows (`SettingsRow`),
   each an icon, the setting, its value muted at the right and a chevron:
   the model with its level; the permission mode, a new chat's included
-  (the mode it starts with); usage, when the agent reports plan limits,
+  (the mode it starts with), or in a box whose turns have no tools
+  (`answersFrom`, a tutor side window) a fixed "Answers from" row with its
+  line and no `@` or `/` menu in the box; usage, when the agent reports plan limits,
   valued by the window nearest its limit ("Weekly 62%"). Under the rows,
   the context window is always in view as a bar and its tokens
   (`settings/ContextStrip.tsx`, "273k / 1M"). A row turns
@@ -4308,9 +5147,8 @@ animates the pills out (`bar-swap-motion`) and swaps `StyleChip` into the same
 bar without shifting the composer; removing the last skill chip animates the
 pills back in. Studio's New video arrives with the chip already in the box
 ([studio-page.md](./studio-page.md#new-video-starts-a-chat)), so the bar opens
-straight on the style chip. Make a widget and Learn are disabled with Coming
-soon tooltips. Removing the chip from the box removes the skill from the next
-send.
+straight on the style chip. Make a widget is disabled with a Coming soon
+tooltip. Removing the chip from the box removes the skill from the next send.
 
 While that chip is present and the thread has no linked video, the style
 chip carries theme, Video/Reels and length. The local narration setup check

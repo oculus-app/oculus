@@ -14,18 +14,45 @@ const idle: RunControlInputs = {
   ready: false,
   writing: false,
 };
-const render = (i: RunControlInputs) =>
+const render = (i: RunControlInputs, large = false) =>
   renderToStaticMarkup(
     <TooltipProvider>
-      <SendControls {...runControls(i)} onStop={noop} onSend={noop} onResume={noop} />
+      <SendControls {...runControls(i)} onStop={noop} onSend={noop} onResume={noop} large={large} />
     </TooltipProvider>,
   );
+/** The labels of the buttons drawn, left to right. */
+const labels = (html: string) => Array.from(html.matchAll(/<button[^>]*aria-label="([^"]*)"/g), (m) => m[1]);
 
 describe("SendControls", () => {
   test("running: an icon Stop labelled Stop generation", () => {
     const html = render({ ...idle, running: true, liveRun: { id: 3, stopping: false } });
     expect(html).toContain('aria-label="Stop generation"');
     expect(html).not.toContain("Stopping");
+  });
+
+  test("running with an empty box: Stop to the left of the main button, which stays, disabled", () => {
+    const html = render({ ...idle, running: true, liveRun: { id: 3, stopping: false } });
+    expect(labels(html)).toEqual(["Stop generation", "Queue message"]);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Queue message"/);
+  });
+
+  test("the main button is the last control before and after a send, so a second click never reaches Stop", () => {
+    const sent = { ...idle, running: true, liveRun: { id: 3, stopping: false } };
+    for (const large of [false, true]) {
+      const before = labels(render({ ...idle, hasDraft: true, ready: true }, large));
+      const after = labels(render(sent, large));
+      expect(before).toEqual(["Send message"]);
+      expect(after.at(-1)).toBe("Queue message");
+      expect(after).not.toEqual(["Stop generation"]);
+      // Same size as the Send it replaces: the compact bar's 32px row too.
+      const size = large ? "icon-sm" : "icon-xs";
+      expect(render(sent, large).match(new RegExp(`data-size="${size}"`, "g"))).toHaveLength(2);
+    }
+  });
+
+  test("stopping with an empty box: the Stopping pill, then the disabled main button", () => {
+    const html = render({ ...idle, running: true, liveRun: { id: 3, stopping: true } });
+    expect(html).toMatch(/Stopping<\/button><button[^>]*disabled=""[^>]*aria-label="Queue message"/);
   });
 
   test("stopping: the words Stopping, disabled, with a brand spinner", () => {

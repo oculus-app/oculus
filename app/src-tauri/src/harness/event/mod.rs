@@ -446,6 +446,22 @@ pub enum HarnessEvent {
     PermissionMode {
         mode: crate::harness::requests::PermissionMode,
     },
+    /// What the chat's next run is: chat, a lesson or practice.
+    TutorMode {
+        mode: crate::harness::tutor::TutorMode,
+    },
+    /// The question types a tutoring chat may ask; none is Suggested.
+    TutorTypes {
+        types: Option<Vec<crate::harness::tutor::TutorType>>,
+    },
+    /// Whether the student paused the chat's tutoring session.
+    TutorPaused {
+        paused: Option<crate::harness::tutor::pause::TutorPause>,
+    },
+    /// What the chat's next run is told to draw on.
+    Sources {
+        sources: crate::harness::sources::ChatSources,
+    },
     /// A session setting needs the student's attention.
     SessionNotice {
         text: String,

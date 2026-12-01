@@ -121,6 +121,10 @@ pub fn writes(ev: &HarnessEvent) -> bool {
             | HarnessEvent::RequestUpdated { .. }
             | HarnessEvent::RequestRetired { .. }
             | HarnessEvent::PermissionMode { .. }
+            | HarnessEvent::TutorMode { .. }
+            | HarnessEvent::TutorTypes { .. }
+            | HarnessEvent::TutorPaused { .. }
+            | HarnessEvent::Sources { .. }
             | HarnessEvent::SteerUpdated { .. }
             | HarnessEvent::SteerEchoed { .. }
             | HarnessEvent::AttemptRestarted { .. }
@@ -495,6 +499,10 @@ async fn apply_rows(
         | HarnessEvent::RequestUpdated { .. }
         | HarnessEvent::RequestRetired { .. }
         | HarnessEvent::PermissionMode { .. }
+        | HarnessEvent::TutorMode { .. }
+        | HarnessEvent::TutorTypes { .. }
+        | HarnessEvent::TutorPaused { .. }
+        | HarnessEvent::Sources { .. }
         | HarnessEvent::SteerUpdated { .. }
         | HarnessEvent::SteerEchoed { .. }
         | HarnessEvent::AttemptRestarted { .. } => Ok(Stored::default()),

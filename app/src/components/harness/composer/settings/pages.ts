@@ -1,6 +1,8 @@
-/** The compact settings menu's pages: the list of settings, and one page
- *  each that the list's rows open in its place. */
-export type SettingsPage = "root" | "model" | "permission" | "usage";
+/** A settings menu's pages: the list of settings, and one page each that the
+ *  list's rows open in its place. The compact composer's menu has the model,
+ *  the permission mode and usage; the full composer's (`ChatSettings`) the
+ *  mode, sources, question types and the permission mode. */
+export type SettingsPage = "root" | "model" | "permission" | "usage" | "mode" | "sources" | "types";
 
 /**
  * What a key does on a page: `back` to the list, or nothing (the key is the

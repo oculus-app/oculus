@@ -229,6 +229,163 @@ the bar, "The subagent hasn’t stopped. Open the chat to force stop it.", whose
 link opens the child, where Force stop is. Approvals are answered in the
 child's chat, never on the card.
 
+## A question card shows one answer to a tutor's question
+
+`QuestionCard` (`app/src/components/harness/tutor/`) is a hairline-bordered
+rounded card in the reply: the kind's name, the verdict's chip and, at the
+right, a written answer's marks; the question as compact markdown; the options
+as inert lettered rows (`OptionContent`), or a
+chip for each part's marks; then How sure, "Your thinking" ("Your answer" on a
+written question, and absent where the result holds no words) and Why, the
+last two closed until pressed. Typed code is a
+hairline-bordered `font-mono` block (`TypedCode`). What the blocks mean is in
+[harness.md](./harness.md#tutor-questions-are-cards).
+
+| Verdict | Chip |
+| --- | --- |
+| Correct | `success` |
+| Incorrect | `destructive`; `warning` on a prediction, which never counts |
+| Partly correct | `warning` |
+| Didn't know, Shown, Withdrawn | neutral |
+
+The right option has a tick on a `success` tint and a wrong pick a cross on the
+verdict's tint; the other options of a graded card are muted. The How sure bar
+is coloured by its number, whatever the verdict: `destructive` to 25,
+`chart-3` (yellow) below 75, half-strength `success` below 100 and `success` at
+100. A prediction has no bar. A locked Why has a lock and opens a popover saying
+when it unlocks, not a tooltip, so a click reaches it. A finished card's
+footer ends, level with its last line, in the round 28px **?** and, while the
+question can still be withdrawn, a borderless 28px **⋯** after it (`CardMore`):
+a `w-64` popover of one two-line item, which turns in place into the question
+it asks with `xs` Keep it (outline) and Replace it
+([harness.md](./harness.md#a-wrong-question-is-withdrawn-from-its-card)).
+
+The open question's card, on the Chat page, has its options as buttons: the
+same rows with a hairline border, `ring` on hover, and the picked one with a
+`brand` border and tint (`useCardPick`). Where nothing answers from the card
+(the lecture dock) they are a plain lettered list with no borders, over one
+muted line saying how to answer. The composer frame's tray, above any request
+tray, holds one 24px **answer row** (`AnswerPanel`): the pick as a
+`brand-muted` chip with a `ChipRemove`, or a muted hint with two `KeyCap`s; How
+sure as a `Slider` in steps of 5, resting on 50 and coloured by its number as
+a graded card's bar is (`sure.ts`), with its percent in `tabular-nums`; and at
+the right "I don't know" (dashed) or Hint and Show solution as `xs` outline
+buttons. Under it, one muted line says why nothing can be sent, in `warning`
+when an answer came back unmarked. A written question's row starts with an
+Answer / Ask `PillTabs`.
+
+The row is a container (`@container/answer`) and never wraps; nothing in it
+may. What gives way, by the row's own width:
+
+| Row width | Change |
+| --- | --- |
+| under 34rem | The hint reads "Pick A to D" |
+| under 26rem | Show solution reads "Solution"; beside Hint and Show solution the hint goes |
+| under 23rem | Beside Hint and Show solution, the chip is its letter and the How sure label is for screen readers only |
+| under 21rem | The hint goes |
+
+The slider shrinks to 48px before anything is cut; the percent and the
+buttons never shrink. An answer message in the thread is its bubble under small
+bordered tags (`AnswerTags`): "Answer B" or "Answer", "70% sure"; a pick with
+no thinking is the tags alone.
+
+A tutoring chat's message box has a 24px row over it: Text / Code and, in code,
+the language, as borderless `sm` selects at 11px, and at the right an
+`icon-xs` expand toggle. A written answer has such a row over each box, headed
+**Part (a)** in a multi-part one. What the box does is in
+[harness.md](./harness.md#the-message-box-in-a-tutoring-chat).
+
+A running session adds an `xs` outline **Pause to ask** in the bar
+above the composer, after the session chip. Paused, it is a `brand-muted` "Paused" pill (a ghost button
+with `aria-pressed` while it can still be pressed off) beside an `xs` filled
+Continue ([harness.md](./harness.md#a-lesson-can-be-paused)).
+
+## A side window floats inside the chat pane
+
+A finished question card ends in a round 28px **?**: a hairline pill, `brand`
+once its chat has messages (with their count) and `brand-muted` while its window
+is open. `SideWindow` (`app/src/components/harness/tutor/side/`) is a `popover`
+panel with a hairline border and `shadow-lg`, over the chat pane at `z-30` and
+under dialogs and popovers. Its header is the drag handle, holding the question,
+Pin (filled and `brand` while pinned) and Close; eight invisible edge and corner
+handles resize it. Its foot is the `compact` composer and nothing else
+(`SideAskBar`). The student's messages are `surface-raised` bubbles and the
+replies compact markdown, both selectable, and a drag-select stays inside the
+window. Drags use `useFrameDrag` on layout pixels, which page zoom does not
+scale, and the box is saved only when a drag ends. A pane that shrinks draws the
+window inside it, above the message box, and keeps the saved box. It opens and closes with
+`popup-motion`, and takes focus only when the student opened it. Sizes and
+places are in
+[harness.md](./harness.md#a-finished-question-has-a-side-window).
+
+## A lesson map marks every step
+
+`LessonMap` (`app/src/components/harness/tutor/`) sits in a hairline-bordered
+rounded card that never scrolls inside the reply. A drawing over 480px tall
+shows 400px of it, each edge with more past it fading over 32px, with an `xs`
+outline "Show all N steps" centred under it. Boxes are one size across a map
+(200px wide, or 160px in a narrower column; 68px high, or more for a long
+label), `rounded-md` with a `muted-foreground/40` border, and hold the status
+mark, the label at 12px semibold and a 10.5px line with the step's number,
+"Goal" and its status in words. Arrows are 1.25px `muted-foreground/80`. Only
+the current step takes a colour of its own; the marks (`stepIcons.tsx`, shared
+with the session summary) carry the rest, so shade is never the only mark:
+
+| Status | Mark | Word | Box |
+| --- | --- | --- | --- |
+| todo | open circle | none (read to screen readers) | `card` |
+| current | ringed dot, `brand` | Current | `brand-muted`, 2px `brand` border |
+| passed | filled check, `success` | Passed | `card` |
+| told | filled half circle, `warning` | Not checked | `card` |
+| skipped | minus circle, muted | Skipped | `surface`, dashed border, muted label |
+
+The list a narrow column takes is never cut. It has the same marks, numbers and
+words, each step's "Needs" line, and the current step on `brand-muted`. A
+hover button at the card's top right opens the drawing in the lightbox. Where
+it goes and what draws when is in
+[harness.md](./harness.md#the-session-and-its-lesson-map).
+
+## A tutoring session is one chip above the message box
+
+`SessionHeader` (`app/src/components/harness/tutor/`) is a 24px
+`brand-muted` pill with `brand` text, the mode's icon, "Learn · Step 2 of 4"
+in `tabular-nums` and a caret, first in the bar above the composer. It opens
+a 280px popover above it holding `SessionPanel`: Thread info's headings and
+rows, the goal and a practice problem's target rendering maths and wrapping,
+and a stage bar of four segments with the stage's name under each. Its foot,
+under a hairline, is one muted line ("Finished for now?", and what ending does
+while the button is hovered or focused) beside an `xs` outline End session.
+The summary card in the reply is a hairline-bordered rounded card
+(`SummaryBody`), where a long list folds and weak spots fold after three.
+What each state shows is in [harness.md](./harness.md#the-session-chip).
+
+## The composer has one settings button
+
+The full composer's control row is the model picker, one settings button
+(`ChatSettings`), and at the right the context ring, the mic and Send. The
+settings button is a ghost `sm` at 24px: grey sliders in Chat, `brand`
+sliders in Learn or Practice, with the mode's name beside them unless the
+session chip above the box already says it. Its menu is the compact
+composer's (`PageFrame`, `SettingsRow`): 32px rows of icon, setting, muted
+value and chevron, each opening its page in place
+([harness.md](./harness.md#the-chat-settings-hold-what-the-chat-runs-under)).
+
+A new chat shows the same three modes as cards under its headline
+(`TutorModeCards`): a radio group of `rounded-xl` hairline `card`s, 640px at
+most inside the 760px column, each the mode's icon and name in `font-display`
+13px semibold over its line in 12px muted text. The chosen card takes a
+`brand` border, a faint `brand` tint and `brand` for its name. They are three
+across from a 30rem container and stack below it, by a container query, so a
+split pane and page zoom are judged by the cards' own box.
+
+The `compact` composer keeps its text and controls on one 32px row while the
+text fits on one line, and stacks them, text over controls, from a second
+line (`useStackedBar`). While it dictates, the bar is `DictationRow`: a ghost
+× at the left, the amplitude trace across the bar (a dotted line while the
+microphone opens, a spinner and "Finishing dictation" once stopped), the
+elapsed time, a `secondary` Stop and the filled Send
+([harness.md](./harness.md#dictation-adds-an-editable-message-to-the-draft)).
+
 ## One colour, two fonts, and a floating card
 
 Quiet and neutral by default: dead-grey whites (no warm or blue cast —
@@ -407,7 +564,9 @@ themes are opt-in and keep the same structure.
   arrow into a filled "Resume thread" pill. While a turn runs the main button
   is the action a send takes, said before the press: the arrow for "Steer
   message", a list-plus for "Queue message", named in its tooltip, and
-  flipped live while ⌘ is held. Waiting messages say "Held" or
+  flipped live while ⌘ is held. With the box empty it stays in its slot,
+  disabled, with Stop to its left, so Stop never moves under a pointer that
+  has just pressed Send. Waiting messages say "Held" or
   "Waiting" on an always-visible line above the bubble, with Move earlier,
   Move later and a "Send now" pill, so nothing there fades in on hover. A
   steer is the student's bubble inside the run, and a line right under it
@@ -738,6 +897,15 @@ glyph; subject and project crumbs retain their custom identity icons.
   `justify-content: center`, which makes the start-edge overflow unreachable.
 - **Never nest a `<button>` in a row that is a button** — WebKit drops the inner
   clicks; use `RowAction` (`app/src/components/ui/RowAction.tsx`).
+- **An icon-only control is named by the app `Tooltip`** (`app/src/components/ui/tooltip.tsx`),
+  never a native `title`, which waits a second and draws the system's bubble;
+  it keeps an `aria-label`. A popover's trigger nests in the `TooltipTrigger`
+  (`TooltipTrigger asChild` › `PopoverTrigger asChild` › the button).
+- **A tooltip opens on hover and on keyboard focus only.** `TooltipTrigger`
+  holds Radix back from opening on a focus that did not follow Tab or an
+  arrow key, so the focus a closing menu, popover or dialog hands back to its
+  trigger shows nothing. Without that the tooltip stays up over the trigger
+  until it blurs.
 - **A chip's × is `ChipRemove`** (`app/src/components/ui/ChipRemove.tsx`), the
   tab strip's close button as a component: muted to foreground over a subtle
   fill, a colour change only. `TagChip` and the task page's `FileChip` use it, as

@@ -1131,6 +1131,76 @@ ALTER TABLE lectures ADD COLUMN capture_secs REAL;
                         "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 72,
+            description: "chats: a chat's tutor mode, and the mode each run carried",
+            // A thread's NULL is Chat. A run's is written once the provider
+            // has its prompt (`harness/tutor.rs`).
+            sql: r#"
+ALTER TABLE harness_threads ADD COLUMN tutor_mode TEXT;
+ALTER TABLE harness_runs ADD COLUMN tutor_mode TEXT;
+                        "#,
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 73,
+            description: "chats: a chat's study sources",
+            // A thread's NULL setting is the whole subject. A file is kept by
+            // id with its last known path; a folder by path, with no id
+            // (`harness/sources.rs`).
+            sql: r#"
+ALTER TABLE harness_threads ADD COLUMN source_setting TEXT;
+CREATE TABLE harness_thread_sources (
+    thread_id INTEGER NOT NULL REFERENCES harness_threads(id) ON DELETE CASCADE,
+    ordinal   INTEGER NOT NULL,
+    file_id   INTEGER,
+    path      TEXT    NOT NULL,
+    PRIMARY KEY (thread_id, ordinal)
+);
+                        "#,
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 74,
+            description: "chats: the question types a tutoring chat may ask",
+            // NULL is Suggested; else a comma list (`harness/tutor.rs`).
+            sql: r#"
+ALTER TABLE harness_threads ADD COLUMN tutor_types TEXT;
+                        "#,
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 75,
+            description: "chats: a paused tutoring session",
+            // NULL is not paused; else 'new' or 'told' (`harness/tutor/pause.rs`).
+            sql: r#"
+ALTER TABLE harness_threads ADD COLUMN tutor_paused TEXT;
+                        "#,
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 76,
+            description: "chats: the side chats about a tutor's finished questions",
+            // `anchor_item` is the question's first row, which tells a reused
+            // `question` id apart. `told_run_id` is the main chat's run that
+            // was told the message (`harness/tutor/side/`).
+            sql: r#"
+CREATE TABLE tutor_side_messages (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    thread_id   INTEGER NOT NULL REFERENCES harness_threads(id) ON DELETE CASCADE,
+    anchor_item INTEGER NOT NULL,
+    question    TEXT    NOT NULL,
+    stem        TEXT    NOT NULL,
+    role        TEXT    NOT NULL,
+    text        TEXT    NOT NULL,
+    told_run_id INTEGER REFERENCES harness_runs(id) ON DELETE SET NULL,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_tutor_side_messages_chat
+    ON tutor_side_messages(thread_id, anchor_item, question);
+                        "#,
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
