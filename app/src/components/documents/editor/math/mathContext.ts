@@ -1,6 +1,11 @@
-import type { EditorState } from "@codemirror/state";
+import { Facet, type EditorState } from "@codemirror/state";
 import type { SyntaxNode, SyntaxNodeRef } from "@lezer/common";
 import { ancestorAt } from "../syntax/syntax";
+
+/** A lone `$$` at a line's start, the caret between, is an empty inline
+ *  pair rather than an unclosed block's opener: set by an editor that writes
+ *  its empty pair as `$$` there too (the chat composer); a note writes `\(\)`. */
+export const pairsAtLineStart = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
 
 /** The maths around a position: its span, its LaTeX between the delimiters,
  *  and whether it is a display block. */
@@ -26,7 +31,8 @@ export function mathAt(state: EditorState, pos: number): MathContext | null {
   const node = ancestorAt(state, pos, (n) => n.name === "InlineMath" || n.name === "BlockMath", [-1, 1]);
   if (!node) return emptyPair(state, pos);
   const ctx = mathContextOf(node);
-  if (!ctx || pos < ctx.from || pos > ctx.to) return null;
+  if (!ctx) return state.facet(pairsAtLineStart) ? emptyPair(state, pos) : null;
+  if (pos < ctx.from || pos > ctx.to) return null;
   return ctx;
 }
 

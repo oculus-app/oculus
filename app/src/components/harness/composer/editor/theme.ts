@@ -65,4 +65,8 @@ export const composerTheme = EditorView.theme({
   // Hidden, the closing fence is the box's bottom edge alone.
   ".cm-line.cm-cb-foot-hidden": { fontSize: "0", lineHeight: "0", height: "8px", paddingBottom: "0" },
   ".cm-cb-header": { display: "inline-flex", verticalAlign: "top" },
+  // An inline maths field keeps the text's 16px line box, as the rendering
+  // it stands in for does: the note's 1.2 would make the line 0.75px taller
+  // each time the field opens.
+  ".cm-math-view:not(.cm-math-view-block)": { lineHeight: "inherit" },
 });

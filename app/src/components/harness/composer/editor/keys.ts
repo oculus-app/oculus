@@ -24,7 +24,8 @@ import { mathArrow, mathKey, mathTyping } from "./mathKeys";
  * code block's keys come before the chain (`codeKeys.ts`), then a `$$`
  * block's (`mathKeys.ts`), so Return in either adds a line in every box.
  * What the chain leaves, the box does: its own undo, arrows into a rendered
- * `$$` block, and a line break for Return.
+ * `$$` block, and a line break for Return. Keys in an open maths field never
+ * come here: they are the field's (`field.ts`).
  */
 
 /** `e` as `onKeyDown` takes it. */

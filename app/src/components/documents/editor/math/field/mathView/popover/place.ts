@@ -22,11 +22,17 @@ export function placeList(
   return { left, top, above };
 }
 
+/** The window's box in viewport px. */
+export function windowBounds(el: HTMLElement): Box {
+  const root = el.ownerDocument.documentElement;
+  return { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight };
+}
+
 /** The viewport box `el` shows inside: the window's, cut by each clipping
  *  or scrolling ancestor's (the editor's scroller among them). */
 export function visibleBounds(el: HTMLElement): Box {
   const root = el.ownerDocument.documentElement;
-  const out: Box = { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight };
+  const out = windowBounds(el);
   for (let n = el.parentElement; n && n !== root; n = n.parentElement) {
     const style = getComputedStyle(n);
     const clipsX = style.overflowX !== "visible";

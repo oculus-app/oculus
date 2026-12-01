@@ -1,11 +1,11 @@
-import { frameOrigin } from "@/lib/maths/geometry";
+import { frameOrigin, type Box } from "@/lib/maths/geometry";
 import { syncScrollFade } from "@/lib/ui/scrollFade";
 import { fieldTemplate } from "../../../tools/mathPalette";
 import type { MathView } from "../index";
 import { pendingBox } from "../pending";
 import { listKey, moved, type ListKind } from "./keys";
 import { commandOptions, entryOptions, type CommandOption } from "./options";
-import { placeList, visibleBounds } from "./place";
+import { placeList, visibleBounds, windowBounds } from "./place";
 
 export { listKey, moved, type ListKey, type ListKind } from "./keys";
 export { commandOptions, entryOptions, type CommandOption } from "./options";
@@ -191,8 +191,8 @@ export function popoverKey(view: MathView, e: KeyboardEvent): boolean {
 /**
  * The open list hung from the caret, or from the start of the `\name`
  * typed there: under it, or above near the bottom of what is visible (the
- * window, the note's scroller), slid sideways to stay on screen. Hidden
- * when nothing matches.
+ * window, the note's scroller; the window alone when it floats), slid
+ * sideways to stay on screen. Hidden when nothing matches.
  */
 export function drawPopover(view: MathView) {
   const { field, popover, measured, frame, dom } = view;
@@ -212,9 +212,26 @@ export function drawPopover(view: MathView) {
   const o = frameOrigin(frame);
   const caret = (field.mode !== "command" ? view.host.caretAnchor?.() : null) ??
     { left: o.x + at.left, right: o.x + at.left, top: o.y + at.top, bottom: o.y + at.bottom };
+  if (view.host.floatingList) {
+    floatList(popover, caret);
+    return;
+  }
   const size = { width: popover.offsetWidth, height: popover.offsetHeight };
   const { left, top } = placeList(caret, size, visibleBounds(dom));
   const box = dom.getBoundingClientRect();
   popover.style.left = `${left - box.left - dom.clientLeft}px`;
   popover.style.top = `${top - box.top - dom.clientTop}px`;
+}
+
+/** The list fixed over the page, inside the window only. Its offset is
+ *  measured from where it lands at 0,0, which a transformed ancestor moves. */
+function floatList(popover: HTMLElement, caret: Box) {
+  popover.style.position = "fixed";
+  popover.style.left = "0px";
+  popover.style.top = "0px";
+  const origin = popover.getBoundingClientRect();
+  const size = { width: popover.offsetWidth, height: popover.offsetHeight };
+  const { left, top } = placeList(caret, size, windowBounds(popover));
+  popover.style.left = `${left - origin.left}px`;
+  popover.style.top = `${top - origin.top}px`;
 }

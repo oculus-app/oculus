@@ -44,6 +44,8 @@ function showing(view: EditorView): boolean {
 /** The note an undo aimed at `target` belongs to, or null to leave it alone. */
 function viewFor(target: EventTarget | null): EditorView | null {
   const el = target instanceof Element ? target : null;
+  // The chat composer is CodeMirror too, with a history of its own.
+  if (el?.closest("[data-composer-editor]")) return null;
   const dom = el?.closest(".cm-editor");
   if (dom instanceof HTMLElement) return EditorView.findFromDOM(dom);
   // A whiteboard owns its history, including the native Edit menu.

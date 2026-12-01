@@ -32,9 +32,21 @@ The widget, the toolbox (`fieldKeys`, `fieldTools`, palette inserts) and the
 note's undo routing know it only as a `VisualField`
 (`mathField/registry.ts`): mode (`math`, `text`, or `command` while a
 `\command` is typed), a selection-change subscription, `isEmpty`,
-`spaceFree`, `caretRect`, `insertTemplate`, `flush`, `leave`, `sync`, and the
-field's DOM, view and maths. Leaving, removing the maths, pasting prose
-beside it and a block's blank lines on opening are shared (`fieldNote.ts`).
+`spaceFree`, `caretRect`, `insertTemplate`, `flush`, `commitPending` (a
+`\command` being typed goes in as typed), `leave`, `sync`, and the field's
+DOM, view and maths. Leaving, removing the maths, pasting prose beside it and
+a block's blank lines on opening are shared (`fieldNote.ts`).
+
+The chat composer's message box runs this same field, toolbox and all
+([harness.md](./harness.md#maths-in-the-message-box)), drawing it with the
+note's `fieldDecoration` (`mathField/widget.ts`). Where it differs from a
+note it says so through facets a note leaves unset: `fieldOpensOn`
+(`visual-state.ts`) keeps some maths from the field (the box's maths over a
+chip, a link or code), `fieldHistory` (`registry.ts`) gives ⌘Z in the field
+the editor's own history in place of CodeMirror's, `floatingFieldLists`
+fixes the field's list over the page rather than in the editor's scroller,
+and `pairsAtLineStart` (`math/mathContext.ts`) reads a lone `$$` at a line's
+start as an empty inline pair rather than an unclosed block's opener.
 
 The field opens only once the maths engine (`app/src/lib/maths`) has loaded,
 and only on maths its edit model opens on (it parses, and the engine doesn't
@@ -96,7 +108,7 @@ it happens: `flush` does nothing. A shortcut's expansion comes as a second
 transaction with `isolateHistory`, so ⌘Z after `sin` → `\sin` gives back
 `sin`; a matrix edit is isolated the same way. Entering writes nothing.
 
-Undo is the note's: the field's writes are typing transactions
+Undo is the note's (another editor's through `fieldHistory`): the field's writes are typing transactions
 (`math/field/mathFieldEdits.ts`), so a run of keystrokes is one undo step,
 and ⌘Z / ⌘⇧Z in the field step the note's history and reload the field from
 the note (`sync`), the caret at the end of what changed, compared from both
@@ -232,8 +244,9 @@ prompt
 (`hintCaret` in `math/field/rustField/hint.ts`), which also anchors the full
 toolbox; other rows use the field’s measured caret. Wherever it opens, it sits
 under the caret, flips above when it would pass the bottom of what is visible (the window, the
-note's scroller, any clipping ancestor) and there is more room above, and
-slides sideways to stay inside them (`placeList`). The first row is
+note's scroller, any clipping ancestor; the window alone where it floats,
+`floatingFieldLists`) and there is more room above, and slides sideways to
+stay inside them (`placeList`). The first row is
 highlighted; ↑/↓ move the highlight and Space, Tab or Enter accept it, as a
 click on a row does: the template goes in for the typed name (its first slot
 taking the selection), the caret in its first empty slot — the index for

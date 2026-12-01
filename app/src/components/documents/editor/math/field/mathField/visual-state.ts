@@ -1,4 +1,4 @@
-import { StateEffect, StateField, type EditorState, type Transaction } from "@codemirror/state";
+import { Facet, StateEffect, StateField, type EditorState, type Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
 import { liveFocused } from "@/components/documents/editor/core/liveFocus";
@@ -35,6 +35,11 @@ interface VisualState {
 
 const setTex = StateEffect.define<number | null>();
 
+/** Whether the field may open on this maths, for an editor that keeps some
+ *  maths as text (the chat composer's maths over a chip, a link or code);
+ *  every one given must agree. A note gives none. */
+export const fieldOpensOn = Facet.define<(state: EditorState, math: VisualMath) => boolean>();
+
 export function visualOf(state: EditorState, ctx: MathContext): VisualMath | null {
   const block = ctx.display && ctx.node != null && ownsLines(state, ctx.node);
   // The inline layer can't replace a line break, so a multi-line block
@@ -56,7 +61,8 @@ function targetAt(state: EditorState): VisualMath | null {
   }
   if (!ctx || main.from < ctx.start || main.to > ctx.end) return null;
   const v = visualOf(state, ctx);
-  return v && takesBlock(state, v) ? null : v;
+  if (!v || takesBlock(state, v)) return null;
+  return state.facet(fieldOpensOn).every((opens) => opens(state, v)) ? v : null;
 }
 
 /** Typing passes through text the parser may briefly read differently; an

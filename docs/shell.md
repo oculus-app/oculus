@@ -293,7 +293,8 @@ while Ctrl+Shift+Z is Redo.
   it the stock `undo:` / `redo:`; otherwise `menu-undo` / `menu-redo` go to
   `routeEdit` (`app/src/lib/menu/editRouting.ts`): a note editor's history
   (`app/src/components/documents/editor/core/undoRouting.ts`, which also remembers the last focused note and acts only
-  while it is visible), else `execCommand` on the focused input. `routeEdit`
+  while it is visible; never in the chat composer, whose own handler steps
+  its history), else `execCommand` on the focused input. `routeEdit`
   does nothing while `document.hasFocus()` is false: the app's DOM keeps its
   active element (the note) when native focus moves to a browser page.
 - **Back and Forward (⌘[ / ⌘]) can be claimed.** `menu-back` / `menu-forward`

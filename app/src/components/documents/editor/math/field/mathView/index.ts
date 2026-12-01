@@ -48,6 +48,9 @@ export interface MathViewHost {
   /** Space with no row highlighted in the picks, or their "All maths
    *  tools" row: the full toolbox. */
   onMoreTools?(view: MathView): void;
+  /** The list floats over the page, bounded by the window alone, rather
+   *  than inside whatever scroller holds the view. */
+  floatingList?: boolean;
 }
 
 const EMPTY: Measured = { x: new Float64Array(), top: new Float64Array(), bottom: new Float64Array() };

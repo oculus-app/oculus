@@ -8,7 +8,7 @@ import { fieldPicks, recordCommand, recordUse } from "../../tools/mathUsage";
 import type { Box } from "@/lib/maths/geometry";
 import { dropBlankLines, leaveMaths, removeMaths, type Direction } from "../fieldNote";
 import { focusNote, keepVisible } from "../noteScroll";
-import { fields, fieldTools, type VisualField } from "../mathField/registry";
+import { fields, fieldTools, floatingFieldLists, type VisualField } from "../mathField/registry";
 import { markFieldTrap } from "../mathField/trapped";
 import { setMathMode, type ActiveMath } from "../mathField/visual-state";
 import { MathView } from "../mathView";
@@ -67,6 +67,7 @@ export class RustFieldController implements VisualField {
       onMoreTools: () => {
         for (const open of this.view.state.facet(fieldTools)) open(this.view);
       },
+      floatingList: view.state.facet(floatingFieldLists),
     });
     this.dom = this.mv.dom;
     this.hint = document.createElement("span");
@@ -161,6 +162,12 @@ export class RustFieldController implements VisualField {
 
   /** Steps are written as they happen: nothing waits. */
   flush() {}
+
+  commitPending(): boolean {
+    if (this.dead || this.mv.mode !== "command") return false;
+    this.mv.run("tab");
+    return true;
+  }
 
   leave(dir: Direction) {
     leaveMaths(this.view, this.target(), dir);

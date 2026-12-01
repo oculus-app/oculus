@@ -3,15 +3,19 @@ import type { EditorState, Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
 import { dollarPairing } from "@/components/documents/editor/math/dollarPairing";
+import { readsCleanly } from "@/components/documents/editor/math/field/mathField";
 import { emptyPair, mathAt } from "@/components/documents/editor/math/mathContext";
 import { codeNewLine } from "@/lib/harness/codeDraft";
 import { blocksOf } from "./blocks";
 import { chipsOf } from "./chips";
+import { fieldAvailable } from "./fieldLoad";
 import { linkField } from "./links";
 import { mathBlockAt, mathsOf, selectionInMathBlock } from "./maths";
 
 /**
- * Typing maths. A `$` opens a pair with the caret inside (`dollarPairing`, as
+ * Typing maths as TeX source, where no visual field is open (before it can,
+ * or on maths it cannot read; `field.ts` keeps the pair and price rules in
+ * the field). A `$` opens a pair with the caret inside (`dollarPairing`, as
  * in a note, `$$` at a line's start too); a `$` typed in an empty pair makes
  * it a `$$` block on lines of its own, the caret inside; a `$` typed just
  * before inline maths' closing `$` steps over it, and one that would close a
@@ -19,11 +23,12 @@ import { mathBlockAt, mathsOf, selectionInMathBlock } from "./maths";
  * pair drops its closing `$`, so a price stays text. Between a block's
  * delimiter lines Return adds a line keeping its indent, as in code, and
  * Backspace at the start of an empty block, or in an empty pair, removes it.
- * ArrowUp and ArrowDown go into a rendered block's TeX, not over it.
+ * ArrowUp and ArrowDown go into a rendered block's TeX, not over it, unless
+ * the field takes the block.
  */
 
 /** Whether `pos` is between an empty pair's `$`s, outside code. */
-function inPair(state: EditorState, pos: number): boolean {
+export function inPair(state: EditorState, pos: number): boolean {
   return emptyPair(state, pos) != null && !blocksOf(state).some((b) => pos > b.from && pos < b.to);
 }
 
@@ -105,15 +110,21 @@ const closerTyped = EditorView.inputHandler.of((view, from, to, text) => {
   return true;
 });
 
-/** A digit typed in an empty pair takes the closing `$`'s place: a `$`
- *  followed at once by a digit is a price (`$5`), never maths. */
-const priceTyped = EditorView.inputHandler.of((view, from, to, text) => {
-  if (!/^[0-9]/.test(text) || from !== to || view.composing) return false;
+/** A digit typed in the empty pair at the caret takes the closing `$`'s
+ *  place: a `$` followed at once by a digit is a price (`$5`), never maths.
+ *  False when the caret is in no empty pair. */
+export function priceInPair(view: EditorView, digits: string): boolean {
   const { state } = view;
   const { main } = state.selection;
-  if (state.selection.ranges.length !== 1 || !main.empty || main.head !== from || !inPair(state, from)) return false;
-  view.dispatch({ changes: { from, to: from + 1, insert: text }, selection: { anchor: from + text.length }, userEvent: "input.type", scrollIntoView: true });
+  const from = main.head;
+  if (!/^[0-9]/.test(digits) || state.selection.ranges.length !== 1 || !main.empty || !inPair(state, from)) return false;
+  view.dispatch({ changes: { from, to: from + 1, insert: digits }, selection: { anchor: from + digits.length }, userEvent: "input.type", scrollIntoView: true });
   return true;
+}
+
+const priceTyped = EditorView.inputHandler.of((view, from, to, text) => {
+  if (from !== to || view.composing || view.state.selection.main.head !== from) return false;
+  return priceInPair(view, text);
 });
 
 /** The composer's typing handlers for maths, in the order they are tried. */
@@ -121,7 +132,9 @@ export const mathTyping: Extension = [typeOver, closerTyped, priceTyped, dollarP
 
 /** Where ArrowDown (`down`) or ArrowUp from the caret lands when it leaves
  *  its line for a drawn `$$` block's: on the block's first or last line of
- *  TeX, which opens it. CodeMirror would step over the block as one line. */
+ *  TeX, which opens it. CodeMirror would step over the block as one line.
+ *  Null for a block the visual field takes, whose own keys
+ *  (`enterBlock` in the note's `mathField/keys.ts`) open it at its near end. */
 function intoBlock(view: EditorView, down: boolean): number | null {
   const { state } = view;
   const { main } = state.selection;
@@ -132,6 +145,7 @@ function intoBlock(view: EditorView, down: boolean): number | null {
   const at = state.doc.line(next);
   const block = mathsOf(state).find((s) => s.block && (down ? s.from === at.from : state.doc.lineAt(s.to).from === at.from));
   if (!block) return null;
+  if (fieldAvailable(state) && readsCleanly(state.sliceDoc(block.texFrom, block.texTo).trim(), true)) return null;
   const first = state.doc.lineAt(block.from).number;
   const last = state.doc.lineAt(block.to).number;
   // A bare `$$` line has no TeX: the line past it, when there is one.

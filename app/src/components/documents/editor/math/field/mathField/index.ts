@@ -22,9 +22,10 @@ import { visualMath, visualMathField } from "./visual-state";
 
 export { MATH_ARRAYSTRETCH, MATH_LINE_GAP } from "./layout";
 export { noteMathPress } from "./keys";
-export { activeMathField, fieldKeys, fieldTools, type VisualField } from "./registry";
+export { activeMathField, fieldHistory, fieldKeys, fieldTools, floatingFieldLists, type VisualField } from "./registry";
 export { layoutBlock } from "./serialize";
 export {
+  fieldOpensOn,
   fieldReady,
   readsCleanly,
   setMathMode,
@@ -35,7 +36,7 @@ export {
   type ActiveMath,
   type VisualMath,
 } from "./visual-state";
-export { MathFieldWidget } from "./widget";
+export { MathFieldWidget, fieldDecoration } from "./widget";
 
 /** A selection extended from inside the open field to past its maths starts
  *  at the maths' edge (`selectionPastField`). */

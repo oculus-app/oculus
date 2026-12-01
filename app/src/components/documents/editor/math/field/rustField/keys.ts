@@ -2,14 +2,15 @@ import type { MathField } from "@/lib/maths";
 import { redo, undo } from "@codemirror/commands";
 
 import { newlineBeside } from "../fieldNote";
-import { fieldKeys } from "../mathField/registry";
+import { fieldHistory, fieldKeys } from "../mathField/registry";
 import { setMathMode } from "../mathField/visual-state";
 import type { RustFieldController } from "./controller";
 
 /**
  * The keys the note takes in the Rust field before its edit model does
  * (after the open list's, `popoverKey`): the toolbox's first (`fieldKeys`),
- * then Enter in a block, ⌘⇧M to TeX and the note's undo and redo.
+ * then Enter in a block, ⌘⇧M to TeX and the editor's undo and redo (its
+ * `fieldHistory`, else CodeMirror's).
  * Everything else, Esc, Shift+Enter, Tab and Backspace included, is the
  * model's. A `\command` being typed keeps undo off, as it isn't in the note
  * yet.
@@ -54,11 +55,13 @@ export function enterSide(
   return field.anchor === first && field.head === first ? "before" : "after";
 }
 
-/** The note's history steps; the widget then reloads the field from the
+/** The editor's history steps; the widget then reloads the field from the
  *  note (`sync`), or it closes when the step moved the caret out. */
 function history(ctl: RustFieldController, redoing: boolean) {
   if (ctl.mode() === "command") return;
-  (redoing ? redo : undo)(ctl.view);
+  const own = ctl.view.state.facet(fieldHistory);
+  if (own) own(ctl.view, redoing);
+  else (redoing ? redo : undo)(ctl.view);
 }
 
 /** Undo and redo from the Edit menu, as `beforeinput`. */

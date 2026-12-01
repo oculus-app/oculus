@@ -777,8 +777,8 @@ The OpenUI skill signatures can be regenerated with `bun run docs:widgets` after
 `bun run test:composer [filter…]` pins what the chat composer does with real
 keys, clipboard and focus, which a DOM stub cannot: typing and Enter by mode,
 chips, copy and paste, the `@` and `/` menus, history, the stash, undo, every
-`MentionInputHandle` method, IME composition, code blocks, maths, the + menu
-and keystroke latency. It builds
+`MentionInputHandle` method, IME composition, code blocks, maths and its
+visual field, the + menu and keystroke latency. It builds
 `app/tests/composer-webkit/entry.tsx` (the real `Composer` on a fake Tauri,
 `stub.ts`, or with `lecture` in the setup the lecture dock's
 `LectureChatComposer`) with Vite into a temporary folder and runs `cases.mjs` in headless
@@ -792,12 +792,15 @@ The editor under test is the one line in `editor.ts`: the build routes every
 import of `composer/editor/ComposerEditor` through `probe.tsx`, which renders
 that editor and puts its handle and each `onEdit` on `window`. The page
 mounts once the maths engine has loaded, unless the case's setup holds it
-back (`lateMaths`) and loads it itself (`__loadMaths`). A case marked
+back (`lateMaths`) and loads it itself (`__loadMaths`); `__editMenu` is the
+Edit menu's Undo or Redo as the shell sends it. A case marked
 `known` is expected to fail for the reason it gives, and fails the run once it
 passes. Chips are found by their `data-path`, `data-skill` and
 `data-attachment` attributes. WebKit on macOS moves Tab only between fields;
 a case reaching a button by keyboard presses Option+Tab, as a student without
-Keyboard navigation turned on in System Settings would.
+Keyboard navigation turned on in System Settings would. Headless WebKit on
+macOS takes no clicks while the Mac's display sleeps (keys still work): every
+case that presses times out until the display is on again.
 
 ## Gotchas
 

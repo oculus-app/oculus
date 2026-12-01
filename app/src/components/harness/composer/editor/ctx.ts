@@ -1,6 +1,7 @@
 import { Annotation, type EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
+import { visualMath } from "@/components/documents/editor/math/field/mathField";
 import { maskedText } from "@/components/harness/mentions/chunks";
 import type { AnchorAt } from "@/components/harness/mentions/types";
 import { fencedBlocks } from "@/lib/harness/codeDraft";
@@ -37,9 +38,11 @@ export function endOffset(text: string): number {
   return last && last.to === text.length && last.closeFrom > last.openTo + 1 ? last.codeTo : text.length;
 }
 
-/** Whether the selection is in a code block's code or between a `$$`
- *  block's delimiter lines, where Return adds a line and ⌘↩ sends. */
-export const selectionInBlock = (state: EditorState) => selectionInCode(state) || selectionInMathBlock(state);
+/** Whether the selection is in a code block's code, between a `$$`
+ *  block's delimiter lines or in a block's visual field, where Return adds
+ *  a line and ⌘↩ sends. */
+export const selectionInBlock = (state: EditorState) =>
+  selectionInCode(state) || selectionInMathBlock(state) || !!visualMath(state)?.block;
 
 /** Tells the caller what the box holds now. */
 export function report(ctx: EditorCtx, view: EditorView) {
@@ -52,8 +55,11 @@ export function report(ctx: EditorCtx, view: EditorView) {
     return r ? { left: r.left, top: r.top, bottom: r.bottom } : null;
   };
   const skills = chipsOf(state).flatMap((c) => (c.chunk.kind === "skill" ? [c.chunk.name] : []));
-  // Code and maths open no menu: their `@` and `/` are code and TeX.
+  // Code and maths open no menu: their `@` and `/` are code and TeX, and
+  // the field's maths too while what it has typed is not yet maths (`$@ $`).
   let masked = maskedText(chunksOf(state));
-  for (const r of [...blocksOf(state), ...mathsOf(state)]) masked = masked.slice(0, r.from) + MASK.repeat(r.to - r.from) + masked.slice(r.to);
+  const field = visualMath(state);
+  const ranges = [...blocksOf(state), ...mathsOf(state), ...(field ? [{ from: field.start, to: field.end }] : [])];
+  for (const r of ranges) masked = masked.slice(0, r.from) + MASK.repeat(r.to - r.from) + masked.slice(r.to);
   ctx.props.onEdit(text, caret, masked, skills, anchor, selectionInBlock(state));
 }

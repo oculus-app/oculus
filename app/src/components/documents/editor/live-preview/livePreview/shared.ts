@@ -1,4 +1,4 @@
-import type { EditorState, Range } from "@codemirror/state";
+import type { EditorState } from "@codemirror/state";
 import { Decoration } from "@codemirror/view";
 import type { SyntaxNode, SyntaxNodeRef } from "@lezer/common";
 
@@ -6,7 +6,9 @@ import { findRevealed } from "../../chrome/find";
 import { fenceCode } from "../../syntax/codeLanguages";
 import { focusedField } from "../../core/liveFocus";
 import { ownsLines } from "../../math/mathContext";
-import { MathFieldWidget, touchedMath, type ActiveMath } from "../../math/field/mathField";
+import { touchedMath } from "../../math/field/mathField";
+
+export { fieldDecoration } from "../../math/field/mathField";
 
 /** Whether a selection range touches `from..to`, edges included. A match
  *  the find bar selected counts while the bar has focus (`find.ts`). */
@@ -64,14 +66,6 @@ export function mathParts(state: EditorState, node: SyntaxNode) {
 export function showsSource(state: EditorState, node: SyntaxNodeRef, parts: { from: number; to: number }, display: boolean) {
   if (!touches(state, node.from, node.to)) return false;
   return !state.field(focusedField) || touchedMath(state, node.from, parts.from, parts.to, display) === "source";
-}
-
-/** The visual field over the maths it is editing. */
-export function fieldDecoration(state: EditorState, v: ActiveMath): Range<Decoration> {
-  const widget = new MathFieldWidget(state.sliceDoc(v.from, v.to).trim(), v.display, v.block, v.id);
-  return v.block
-    ? Decoration.replace({ widget, block: true }).range(v.start, state.doc.lineAt(v.end).to)
-    : Decoration.replace({ widget }).range(v.start, v.end);
 }
 
 /** A ```mermaid fence's source, or null for any other fence. */

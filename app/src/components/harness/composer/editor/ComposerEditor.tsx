@@ -1,22 +1,25 @@
 // @refresh reset
 // A hot reload remounts the box. Without it React (StrictMode) keeps the
 // mount effect's view across a Fast Refresh, and its old extensions with it.
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type CSSProperties, type Ref } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type CSSProperties, type FocusEvent, type Ref } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, placeholder as placeholderText } from "@codemirror/view";
 
 import type { AnchorAt, BoxKey, MentionInputHandle } from "@/components/harness/mentions/types";
 import { toChunks } from "@/components/harness/mentions/chunks";
+import { activeMathField } from "@/components/documents/editor/math/field/mathField";
+import { attachableFiles } from "@/lib/harness/attachments";
 import { onEdit as registerEditHandler } from "@/lib/menu/editRouting";
 import { cn } from "@/lib/utils";
 import { blockField, blocksOf, newBlockLanguage } from "./blocks";
 import { chipField, chipsOf, layout, sameChips, setChips } from "./chips";
 import { endOffset, quiet, report, type EditorCtx } from "./ctx";
+import { composerField, settleField } from "./field";
 import { composerHandle } from "./handle";
 import { ComposerHistory, unrecorded } from "./history";
 import { composerKeys } from "./keys";
 import { links } from "./links";
-import { composerMaths } from "./maths";
+import { composerMaths, fieldFocusedIn } from "./maths";
 import { composerSyntax } from "./syntax";
 import { composerTheme } from "./theme";
 
@@ -46,7 +49,8 @@ export interface ComposerEditorProps {
   /** Every edit and caret move. `masked` is `text` with each picked skill's
    *  characters and all code and maths masked, for finding a trigger;
    *  `anchor` measures where the menu hangs; `inCode`: the caret is in a
-   *  code block or between a `$$` block's delimiter lines. */
+   *  code block, between a `$$` block's delimiter lines or in a block's
+   *  maths field. */
   onEdit: (text: string, caret: number, masked: string, skills: string[], anchor: AnchorAt, inCode: boolean) => void;
   /** A code block's language picked in its header. */
   onLanguage?: (tag: string) => void;
@@ -80,9 +84,11 @@ function contentAttrs(props: ComposerEditorProps) {
  * skills are atomic chips (`chips.ts`), its links are drawn as links
  * (`links.ts`) and each closed backtick fence is a code block with a language
  * header, coloured by its grammar (`blocks.ts`, `syntax.ts`); its `$…$` and
- * `$$…$$` maths renders (`maths.ts`). A code block's keys come first
+ * `$$…$$` maths renders (`maths.ts`) and the maths the caret is in is edited
+ * in the note's visual field (`field.ts`). A code block's keys come first
  * (`codeKeys.ts`), then a maths block's (`mathKeys.ts`), then `onKeyDown`
- * (the composer's key chain), never during an IME composition.
+ * (the composer's key chain), never during an IME composition; in the
+ * field, its own keys and ⌘↩.
  */
 export function ComposerEditor(props: ComposerEditorProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -103,6 +109,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
         chipField,
         links,
         composerMaths,
+        composerField(ctx),
         composerSyntax,
         EditorView.lineWrapping,
         composerTheme,
@@ -133,14 +140,35 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const view = new EditorView({ state, parent });
     ctx.view = view;
     ctx.history = new ComposerHistory(view.state);
-    // The Edit menu's Undo and Redo step this box's history while it has focus.
+    // The Edit menu's Undo and Redo step this box's history while it, or
+    // its maths field, has focus; not while a `\command` is being typed, as
+    // the field's own ⌘Z waits then.
     const offEdit = registerEditHandler((redo) => {
-      if (!view.hasFocus) return false;
-      ctx.history?.step(view, redo);
+      if (!view.hasFocus && !fieldFocusedIn(view)) return false;
+      if (activeMathField(view)?.mode() !== "command") ctx.history?.step(view, redo);
       return true;
     });
+    // A press anywhere but the field (Send, the + menu, another chat) finds
+    // its `\command` in the text, never lost with the field.
+    const pressed = (e: PointerEvent) => {
+      const field = activeMathField(view);
+      if (field && !(e.target instanceof Node && field.dom.contains(e.target))) field.commitPending();
+    };
+    document.addEventListener("pointerdown", pressed, true);
+    // Files pasted in the field are attachments, as pasted in the text.
+    const pastedFiles = (e: ClipboardEvent) => {
+      const files = ctx.props.onFiles && e.clipboardData ? attachableFiles(e.clipboardData.files) : [];
+      if (!files.length || !fieldFocusedIn(view)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      ctx.props.onFiles?.(files);
+    };
+    parent.addEventListener("paste", pastedFiles, true);
     return () => {
+      settleField(view);
       offEdit();
+      document.removeEventListener("pointerdown", pressed, true);
+      parent.removeEventListener("paste", pastedFiles, true);
       view.destroy();
       ctx.view = null;
     };
@@ -197,6 +225,20 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
   useImperativeHandle(props.ref, () => composerHandle(ctx), [ctx]);
 
+  /** `onFocus` and `onBlur` for the box as a whole: focus moving between its
+   *  text and its maths field is neither, nor is a field closing under
+   *  focus, which goes back to the text. */
+  const focusMoved = (e: FocusEvent<HTMLDivElement>, into: boolean) => {
+    const field = (el: EventTarget | null) => el instanceof HTMLElement && el.classList.contains("cm-math-view-input");
+    if (!field(e.target) && !field(e.relatedTarget)) return (into ? ctx.props.onFocus : ctx.props.onBlur)?.();
+    const parent = host.current;
+    if (e.relatedTarget instanceof Node && parent?.contains(e.relatedTarget)) return;
+    if (into) return ctx.props.onFocus?.();
+    window.setTimeout(() => {
+      if (!parent?.contains(document.activeElement)) ctx.props.onBlur?.();
+    }, 0);
+  };
+
   const tall = props.tall;
   const style = {
     "--composer-max": tall ? `${tall.max}px` : undefined,
@@ -210,8 +252,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
       data-one-line={props.oneLinePlaceholder || undefined}
       className={cn("min-w-0", props.className)}
       style={style}
-      onBlur={props.onBlur}
-      onFocus={props.onFocus}
+      onBlur={(e) => focusMoved(e, false)}
+      onFocus={(e) => focusMoved(e, true)}
     />
   );
 }

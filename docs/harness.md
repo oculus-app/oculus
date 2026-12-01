@@ -57,7 +57,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/composer/editor/`, `app/src/components/harness/mentions/chunks.ts`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Code blocks in the message box: fences, header, picker, keys; language marks shared with message and note code headers | `app/src/components/harness/composer/editor/blocks.ts`, `app/src/components/harness/composer/editor/codeKeys.ts`, `app/src/components/harness/composer/editor/syntax.ts`, `app/src/components/code/languages/`, `app/src/components/markdown/CodeBlock.tsx`, `app/src/lib/harness/codeDraft.ts` |
 | The composer's + menu: a code block in a chosen language, a `$$` block, a file chooser into the attach flow | `app/src/components/harness/composer/insert/`, `app/src/components/harness/composer/editor/insertBlock.ts` |
-| Maths in the message box: rendering, `$` pairing, its keys | `app/src/components/harness/composer/editor/maths.ts`, `app/src/components/harness/composer/editor/mathKeys.ts`, `app/src/components/harness/composer/editor/syntax.ts`, `app/src/components/documents/editor/math/dollarPairing.ts`, `app/src/components/documents/editor/live-preview/widgets/math.ts` |
+| Maths in the message box: rendering, the note's visual field and toolbox in it, `$` pairing, its keys | `app/src/components/harness/composer/editor/maths.ts`, `app/src/components/harness/composer/editor/field.ts`, `app/src/components/harness/composer/editor/fieldLoad.ts`, `app/src/components/harness/composer/editor/fieldParts.ts`, `app/src/components/harness/composer/editor/mathKeys.ts`, `app/src/components/harness/composer/editor/syntax.ts`, `app/src/components/documents/editor/math/dollarPairing.ts`, `app/src/components/documents/editor/live-preview/widgets/math.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
 | Tutor mode: the saved mode, the lines it puts before a prompt, its page in the chat settings and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeChoices.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/settings/ChatSettings.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
 | A chat's question types: the saved list, their page in the chat settings and the tutor's types card | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src/lib/harness/tutorTypes.ts`, `app/src/lib/harness/tutorCards.ts`, `app/src/components/harness/composer/TutorTypesChoices.tsx`, `app/src/components/harness/composer/useTutorTypes.ts`, `app/src/components/harness/tutor/TypesCard.tsx`, `app/src/stores/chat/draftStore.ts` |
@@ -3951,49 +3951,98 @@ Code mode to pick first (`app/src/components/harness/composer/editor/`).
 
 ### Maths in the message box
 
-Every composer renders `$…$` and `$$…$$` as it is typed
-(`app/src/components/harness/composer/editor/maths.ts`), through the maths
-engine and the note's `MathWidget`
-([editor-maths.md](./editor-maths.md)). The message is the TeX as typed:
-what is drawn is only decorations.
+Every composer (the Chat page in each mode, the lecture dock, an agent's
+question's typed answer, a written answer's boxes) renders `$…$` and
+`$$…$$` as it is typed (`app/src/components/harness/composer/editor/maths.ts`,
+through the maths engine and the note's `MathWidget`), and edits the maths
+the caret is in with the note's own visual field
+([editor-maths.md](./editor-maths.md#live-mode-edits-maths-visually)): slots
+for a fraction's parts, `\` commands that become one symbol, a shaded centred
+field for a `$$` block, its list of commands and Space's picks, its toolbox
+(`field.ts`). The message is exactly the TeX the field writes between the
+same `$` delimiters (`x^2` typed is `x^{2}`, the edit model's own); what is
+drawn is only decorations.
 
 - **Only `$` delimiters.** The grammar is `DollarMathSyntax` (`syntax.ts`):
   `\(…\)` and `\[…\]` stay text, since a sent message's renderer loses
-  their backslashes. Pandoc's rule applies, so "$5 and $10", `$ x$` and
-  `$x $` are text. Nothing in a code block or inline code is maths, and
-  maths that would take in a chip or a link stays text.
-- **Inline maths renders where the caret isn't.** While the box has focus
-  (its own, not the window's) and the selection touches maths, edges
-  included, its TeX shows as typed; elsewhere it is drawn. A `$$` block on
-  lines of its own is drawn as a block, centred, scrolling sideways if
-  wide; one inside a quote or list item renders inline on one line and stays
-  TeX over several. A press on a rendering puts the caret in its TeX, and
-  ArrowUp or ArrowDown from the line beside a block goes onto its TeX
-  rather than over it.
-- **Before the engine loads**, maths shows its TeX, muted, and renders once
-  it does; TeX that does not render shows its source in the error colour,
-  an empty block "Empty equation".
+  their backslashes, and the field never writes them: an empty pair is `$$`
+  at a line's start too (`pairsAtLineStart`). Pandoc's rule applies, so
+  "$5 and $10", `$ x$` and `$x $` are text. Nothing in a code block or
+  inline code is maths, and maths that would take in a chip or a link stays
+  text, with no field (`fieldOpensOn`, `mathFree`).
+- **The maths the caret is in opens in the field**, as in a note: ←/→ at
+  inline maths' edge and ↑/↓ (← at a line's start, → at its end) from the
+  line beside a block enter it at the near end; a press on a rendering opens
+  it where it landed; a caret anywhere on a block's lines, its edges
+  included, is in it; leaving (an arrow past its edge, Esc, Enter in inline
+  maths) puts the caret beside it and draws it again. Elsewhere maths is
+  drawn, the caret at its edge included. A `$$` block on lines of its own is
+  a block, centred, scrolling sideways if wide; one inside a quote or list
+  item renders inline on one line and stays TeX over several. The field
+  takes the rendering's box, an inline one keeping the text's 16px line
+  (`theme.ts`), so the box neither grows nor jumps as it opens.
+- **The field's code loads on first use** (`fieldLoad.ts`, `fieldParts.ts`):
+  once the engine is up, the first box loads the field and its toolbox and
+  redraws. Until both are here, and for maths the field cannot read (the
+  note's `readsCleanly`), the box shows the TeX the selection touches, as
+  typed, with the source keys below; once that TeX reads, the field takes
+  it. Before the engine loads a rendering is its TeX, muted; TeX that does
+  not render is its source in the error colour, an empty block "Empty
+  equation".
+- **In the field, keys are the field's**, as in a note: its Enter (inline
+  maths: leave; a block: a line after it, or before it from its very start,
+  the caret on it), Tab, arrows, Esc, `\commands`, Space's picks, typed
+  shorthands and matrix typing. The composer's own keys (the `@` and `/`
+  menu, prompt history, the stash, Return to send) never see them, but ⌘↩
+  sends, by the chat's follow-up behaviour as from a code block, a
+  `\command` still being typed going in first; ⌘S is stopped in the box and
+  sets nothing aside. Back in the text, Return keeps the box's rule. A block
+  with nothing before or after it in the box stays in its field on an arrow
+  or Esc past that edge; Enter makes the line out.
+- **⌘Z and ⌘⇧Z in the field**, and the Edit menu's Undo and Redo while it
+  has focus, step the box's own history (`fieldHistory`, `history.ts`): a run
+  of keys is one step, a shortcut's expansion or a matrix edit one of its
+  own, and the field reloads from the text with its caret at the end of the
+  change, or closes when the step takes the caret out.
 - **Typing `$`** writes a pair with the caret inside (`dollarPairing`, as in
-  a note, but `$$` at a line's start too); a `$` before a word, after `\`
-  or `$`, in code or with a selection is a character. A `$` typed just
-  before inline maths' closing `$` steps over it, a `$` in an empty pair
-  turns it into an empty `$$` block on lines of its own with the caret
-  inside, and Backspace in an empty pair takes both (`mathKeys.ts`).
-- **A typed price stays text.** A digit typed in an empty pair takes the
-  closing `$`'s place, so `$5` is a `$` and a digit, and "$5 and $10" typed
-  key by key is exactly that. A `$` that would close a `$` opened earlier on
-  its line, by the grammar's rule (outside code and maths, taking in no chip
-  or link), is typed as it is, with no pair: `$2x+1$` typed key by key is
-  that maths. A price then maths on one line (`costs $5 so $x=5$`) is typed
-  as it is, but the grammar reads it as one span from the price's `$`, which
-  does not render.
-- **Keys in a `$$` block** are a code block's: between its delimiter lines
-  Return adds a line keeping its indent and ⌘↩ sends, by the chat's
-  follow-up behaviour (`onEdit` and `BoxKey` say `inCode`); Backspace at the
-  start of an empty block removes it. In inline maths and a one-line
-  `$$x$$` Return keeps the box's own rule.
+  a note, but `$$` at a line's start too), which opens as an empty inline
+  field; a `$` before a word, after `\` or `$`, in code or with a selection
+  is a character. A second `$` in the empty field turns the pair into an
+  empty `$$` block on lines of its own, its field open (`pairToBlock`), and
+  Backspace in an empty field takes the maths. In TeX source a `$` typed
+  just before inline maths' closing `$` steps over it (`mathKeys.ts`).
+- **A typed price stays text.** A digit typed in an empty pair, in its field
+  or its source, takes the closing `$`'s place (`priceInPair`), the caret
+  back in the text, so `$5` is a `$` and a digit, and "$5 and $10" typed key
+  by key is exactly that. A `$` that would close a `$` opened earlier on its
+  line, by the grammar's rule (outside code and maths, taking in no chip or
+  link), is typed as it is, with no pair: `$2x+1$` typed key by key is that
+  maths. A price then maths on one line (`costs $5 so $x=5$`) is typed as it
+  is, but the grammar reads it as one span from the price's `$`, which does
+  not render.
+- **Keys in a `$$` block's TeX** (no field) are a code block's: between its
+  delimiter lines Return adds a line keeping its indent and ⌘↩ sends, by the
+  chat's follow-up behaviour (`onEdit` and `BoxKey` say `inCode`, as they do
+  with a block's field open); Backspace at the start of an empty block
+  removes it. In inline maths' TeX and a one-line `$$x$$` Return keeps the
+  box's own rule.
 - **Maths opens no menu**: it is masked like code in the text the `@` and
-  `/` menus read.
+  `/` menus read, and so is the field's maths while what it holds is not yet
+  maths.
+- **Focus in the field is the box's.** Its input counts wherever the box
+  asks: the maths the caret is in stays open, `onFocus` and `onBlur` fire for
+  the box as a whole, not as focus moves between its text and its field, the
+  Edit menu's Undo, `useKeepFocus` and the + menu's return; and when the text
+  takes focus (`focusTextBox`) with the caret still in an open field, the
+  field gets the keys. A window losing focus keeps the field open.
+- **Nothing the field holds is lost.** It writes each step into the text as
+  it happens; a `\command` still being typed goes in as typed (`settleField`)
+  before any of the handle's reads or writes (send, `clear`, `replace`,
+  `prepend`, `append`, inserts, dictation), on a press anywhere outside the
+  field (the Send button, the stash menu) and when the box unmounts. A chip,
+  attachment or skill put in while the caret is in maths goes just past it,
+  a block's on a line of its own (`atCaret` in `handle.ts`), and a file
+  pasted in the field is an attachment, as in the text.
 
 ### The + menu
 
@@ -4011,7 +4060,8 @@ stay `/` chips and are not in it. Its menu:
   language ("This question"), else the one last picked in the chat ("Last
   used"), else Plain text ("Default"), the same language three typed
   backticks open with. A pick here is the chat's last pick too.
-- **Maths block**: an empty `$$` block.
+- **Maths block**: an empty `$$` block, its visual field open with the
+  caret in it (see "Maths in the message box").
 - **Attach file or picture**: a file chooser for pictures, PDFs and text
   files, whose files go to `useAttachments`' attach, as a paste's do (Rust
   sniffs them and says what it refused). While an agent's question has the

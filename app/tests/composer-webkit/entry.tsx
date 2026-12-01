@@ -12,6 +12,7 @@ import { MD_COMPONENTS } from "@/components/markdown/MdComponents";
 import { focusTextBox } from "@/components/harness/composer/editor/focus";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { loadMaths } from "@/lib/maths";
+import { routeEdit } from "@/lib/menu/editRouting";
 import type { Subject } from "@/lib/db";
 import type { HarnessItem, HarnessRun, HarnessThread } from "@/lib/harness";
 import { useDraftStore } from "@/stores/chat/draftStore";
@@ -67,6 +68,8 @@ w.__skillStore = useSkillStore;
 w.__stash = () => useStashStore.getState().entries.map((e) => e.text);
 w.__focusBox = () => focusTextBox(document.querySelector("[data-composer-frame]"));
 w.__written = () => useDraftStore.getState().tutorPicks[DRAFT_KEY]?.written ?? [];
+/** The Edit menu's Undo (`false`) or Redo, as the shell sends it. */
+w.__editMenu = (redo: boolean) => routeEdit(redo);
 
 if (setup.draft != null) useDraftStore.getState().setDraft(DRAFT_KEY, setup.draft);
 const TUTOR_MODE = setup.practice ? "practice" : setup.learn || setup.question ? "learn" : null;

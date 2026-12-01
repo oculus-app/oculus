@@ -1,6 +1,8 @@
-import { Annotation, type EditorState, type Transaction } from "@codemirror/state";
+import { isolateHistory } from "@codemirror/commands";
+import { Annotation, Transaction, type EditorState } from "@codemirror/state";
 import type { EditorView, ViewUpdate } from "@codemirror/view";
 
+import { minimalChange } from "@/components/documents/editor/math/field/mathFieldEdits";
 import { chipsOf, sameChips, setChips, type ChipAt } from "./chips";
 import { linkScan } from "./links";
 
@@ -9,9 +11,12 @@ import { linkScan } from "./links";
  * chips, so an undo puts a deleted chip back as a chip. Typing coalesces into
  * one step while keys come within `COALESCE_MS` of each other and next to
  * each other, until a space or line break or a chip's change starts the next;
- * any other edit is a step of its own. At most `LIMIT` steps are kept.
- * CodeMirror's history is not used: it trims lazily (100 to 120 steps) and
- * would undo text without its chips.
+ * any other edit is a step of its own. The maths field's writes are typing;
+ * a write it isolates (a shortcut's expansion, a matrix edit) is a step of
+ * its own, and its tidying (`addToHistory` false) is no step. A step back
+ * writes only what differs, so an open field keeps its maths and caret. At
+ * most `LIMIT` steps are kept. CodeMirror's history is not used: it trims
+ * lazily (100 to 120 steps) and would undo text without its chips.
  */
 
 const LIMIT = 100;
@@ -51,9 +56,9 @@ export class ComposerHistory {
   /** Records what an update changed. */
   observe(update: ViewUpdate) {
     const next = snap(update.state);
-    const recorded = update.transactions.filter((tr) => tr.docChanged && !tr.annotation(unrecorded));
+    const recorded = update.transactions.filter((tr) => tr.docChanged && !skipped(tr));
     if (!recorded.length) {
-      if (update.transactions.some((tr) => tr.annotation(unrecorded))) this.present = next;
+      if (update.transactions.some(skipped)) this.present = next;
       else if (next.text === this.present.text) this.present.caret = next.caret;
       return;
     }
@@ -62,7 +67,8 @@ export class ComposerHistory {
       return;
     }
     const last = recorded[recorded.length - 1];
-    const kind = last.isUserEvent("input.type") ? "type" : "other";
+    const isolated = recorded.some((tr) => tr.annotation(isolateHistory) != null);
+    const kind = last.isUserEvent("input.type") && !isolated ? "type" : "other";
     const now = Date.now();
     const coalesce =
       kind === "type" &&
@@ -93,7 +99,7 @@ export class ComposerHistory {
     this.lastKind = "other";
     this.lastAt = 0;
     view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: target.text },
+      changes: minimalChange(view.state.doc.toString(), target.text, 0) ?? [],
       effects: setChips.of(target.chips),
       selection: { anchor: target.caret },
       annotations: [unrecorded.of(true), linkScan.of("all")],
@@ -102,6 +108,9 @@ export class ComposerHistory {
     return true;
   }
 }
+
+/** A change no step records: the history's own, or one kept out of it. */
+const skipped = (tr: Transaction) => !!tr.annotation(unrecorded) || tr.annotation(Transaction.addToHistory) === false;
 
 function inserted(tr: Transaction): string {
   let text = "";

@@ -8,15 +8,19 @@ import {
   insertAt,
   normalize,
   oneBreak,
+  pasteAt,
   toChunks,
   type Chunk,
   type LinkScan,
 } from "@/components/harness/mentions/chunks";
+import { emptyPair } from "@/components/documents/editor/math/mathContext";
 import { chunksOf, layout, setChips } from "./chips";
 import { endOffset, type EditorCtx } from "./ctx";
+import { settleField } from "./field";
 import { unrecorded } from "./history";
 import { insertBlock } from "./insertBlock";
 import { linkScan } from "./links";
+import { mathsOf } from "./maths";
 
 /** The one change that turns `from` into `to`: what they share at each end
  *  is left alone, so drawn links and the scroll keep their place. */
@@ -53,6 +57,21 @@ export function commit(
  *  file dialog, a drop from Finder). */
 const caretOf = (view: EditorView) => view.state.selection.main.head;
 
+/** `chunks` with `atoms` put in at the caret, or just past the maths the
+ *  caret is in (its field open or not), a block's on a line of their own:
+ *  a chip in TeX would break the maths. */
+function atCaret(view: EditorView, chunks: Chunk[], atoms: Chunk[]): { chunks: Chunk[]; caret: number } {
+  const { state } = view;
+  const pos = caretOf(view);
+  // A block's edges are in it, as its field opens there.
+  const maths = mathsOf(state).find((s) => (s.block ? pos >= s.from && pos <= state.doc.lineAt(s.to).to : pos >= s.texFrom && pos <= s.texTo));
+  if (maths?.block) {
+    const line = pasteAt(chunks, state.doc.lineAt(maths.to).to, [{ kind: "text", text: "\n" }]);
+    return insertAt(line.chunks, line.caret, atoms);
+  }
+  return insertAt(chunks, maths ? maths.to : emptyPair(state, pos) ? pos + 1 : pos, atoms);
+}
+
 /** The box's handle. */
 export function composerHandle(ctx: EditorCtx): MentionInputHandle {
   const skills = () => ctx.props.skills ?? undefined;
@@ -63,6 +82,7 @@ export function composerHandle(ctx: EditorCtx): MentionInputHandle {
   function splice(start: number, insert: Chunk[]) {
     const view = ctx.view;
     if (!view) return;
+    settleField(view);
     const chunks = chunksOf(view.state);
     const caret = caretOf(view);
     let at = 0;
@@ -91,14 +111,16 @@ export function composerHandle(ctx: EditorCtx): MentionInputHandle {
       if (start != null) return splice(start, [{ kind: "skill", name }]);
       const view = ctx.view;
       if (!view) return;
+      settleField(view);
       const chunks = chunksOf(view.state);
       if (chunks.some((c) => c.kind === "skill" && c.name === name)) return;
-      const next = insertAt(chunks, caretOf(view), [{ kind: "skill", name }]);
+      const next = atCaret(view, chunks, [{ kind: "skill", name }]);
       commit(view, next.chunks, next.caret, { focus: true });
     },
     removeSkill(name) {
       const view = ctx.view;
       if (!view) return;
+      settleField(view);
       const chunks = chunksOf(view.state);
       const next = dropSkill(chunks, name, caretOf(view));
       if (next.chunks !== chunks) commit(view, next.chunks, next.caret, { focus: true });
@@ -106,15 +128,19 @@ export function composerHandle(ctx: EditorCtx): MentionInputHandle {
     insertAttachments(paths) {
       const view = ctx.view;
       if (!view || !paths.length) return;
-      const next = insertAt(chunksOf(view.state), caretOf(view), paths.map((path) => ({ kind: "attachment" as const, path })));
+      settleField(view);
+      const next = atCaret(view, chunksOf(view.state), paths.map((path) => ({ kind: "attachment" as const, path })));
       commit(view, next.chunks, next.caret, { focus: true });
     },
     insertBlock(kind, language) {
-      if (ctx.view) insertBlock(ctx.view, kind, language);
+      if (!ctx.view) return;
+      settleField(ctx.view);
+      insertBlock(ctx.view, kind, language);
     },
     removeAttachment(path) {
       const view = ctx.view;
       if (!view) return;
+      settleField(view);
       const chunks = chunksOf(view.state);
       const next = dropAttachment(chunks, path, caretOf(view));
       if (next.chunks !== chunks) commit(view, next.chunks, next.caret);
@@ -130,18 +156,21 @@ export function composerHandle(ctx: EditorCtx): MentionInputHandle {
     clear(focus) {
       const view = ctx.view;
       if (!view) return;
+      settleField(view);
       commit(view, [], 0, { focus, record: false });
       ctx.history?.reset(view.state);
     },
     replace(text) {
       const view = ctx.view;
       if (!view) return;
+      settleField(view);
       const next = toChunks(text, skills());
       commit(view, next, endOffset(oneBreak(text)), { focus: true, scan: "all" });
     },
     prepend(text) {
       const view = ctx.view;
       if (!view) return;
+      settleField(view);
       const kept = chunksOf(view.state);
       const back = toChunks(text);
       const hasKept = kept.some((c) => chunkText(c));
@@ -153,6 +182,7 @@ export function composerHandle(ctx: EditorCtx): MentionInputHandle {
     append(text) {
       const view = ctx.view;
       if (!view) return;
+      settleField(view);
       const kept = chunksOf(view.state);
       const last = kept[kept.length - 1];
       if (last?.kind === "text") kept[kept.length - 1] = { kind: "text", text: last.text.trimEnd() };

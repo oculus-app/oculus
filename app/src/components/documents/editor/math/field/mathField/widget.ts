@@ -1,7 +1,18 @@
-import { WidgetType, type EditorView } from "@codemirror/view";
+import type { EditorState, Range } from "@codemirror/state";
+import { Decoration, WidgetType, type EditorView } from "@codemirror/view";
 
 import { openRustField } from "../rustField/controller";
 import type { VisualField } from "./registry";
+import type { ActiveMath } from "./visual-state";
+
+/** The visual field over the maths it is editing: in its line, or over a
+ *  block's whole lines. */
+export function fieldDecoration(state: EditorState, v: ActiveMath): Range<Decoration> {
+  const widget = new MathFieldWidget(state.sliceDoc(v.from, v.to).trim(), v.display, v.block, v.id);
+  return v.block
+    ? Decoration.replace({ widget, block: true }).range(v.start, state.doc.lineAt(v.end).to)
+    : Decoration.replace({ widget }).range(v.start, v.end);
+}
 
 const controllers = new WeakMap<HTMLElement, VisualField>();
 

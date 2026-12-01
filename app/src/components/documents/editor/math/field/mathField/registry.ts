@@ -37,6 +37,9 @@ export interface VisualField {
   /** Keystrokes not yet in the note go in (`isolate`: as an undo step of
    *  their own). A no-op for a field that writes as it goes. */
   flush(isolate?: boolean): void;
+  /** A `\command` being typed goes in as typed, as Tab commits it, so the
+   *  maths holds all the field shows; true when there was one. */
+  commitPending(): boolean;
   leave(dir: Direction): void;
   /** The note's LaTeX changed under the field (an undo): show it. */
   sync(source: string): void;
@@ -53,6 +56,18 @@ export const fieldKeys = Facet.define<(view: EditorView, e: KeyboardEvent, field
 
 /** Opens the full toolbox from the field (its picks' Space or "All maths tools" row). */
 export const fieldTools = Facet.define<(view: EditorView) => void>();
+
+/** The editor's own undo and redo for ⌘Z in the field, where it keeps no
+ *  CodeMirror history (the chat composer's `ComposerHistory`); else
+ *  CodeMirror's `undo` and `redo`. */
+export const fieldHistory = Facet.define<(view: EditorView, redo: boolean) => void, ((view: EditorView, redo: boolean) => void) | null>({
+  combine: (values) => values[0] ?? null,
+});
+
+/** The field's lists float over the page (`position: fixed`) rather than
+ *  in the editor's scroller, for an editor too short to hold them (the chat
+ *  composer, a line or a few tall). */
+export const floatingFieldLists = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
 
 export function activeMathField(view: EditorView): VisualField | null {
   return fields.get(view) ?? null;
