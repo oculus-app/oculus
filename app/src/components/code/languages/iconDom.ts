@@ -9,12 +9,15 @@ const FILE_CODE =
 /** `LanguageIcon` as a DOM node, for a CodeMirror widget built without React. */
 export function languageIconElement(mark: LanguageMark | null, className: string): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", mark ? "0 0 24 24" : "0 0 256 256");
+  const size = mark?.size ?? 256;
+  svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("class", className);
-  svg.setAttribute("fill", mark?.hex ?? "currentColor");
-  const path = document.createElementNS(SVG, "path");
-  path.setAttribute("d", mark?.path ?? FILE_CODE);
-  svg.append(path);
+  for (const { d, fill } of mark?.paths ?? [{ d: FILE_CODE, fill: null }]) {
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", fill ?? "currentColor");
+    svg.append(path);
+  }
   return svg;
 }

@@ -6,7 +6,7 @@ import { LANGUAGE_MARKS, type LanguageMark, type MarkKey } from "./marks";
  * header and its picker, a sent message's code block and a note's fence
  * header. The grammar and the guess for untagged code are
  * `syntax/codeLanguages.ts`'s; this adds the picker's list and each
- * language's mark (`marks.ts`).
+ * language's mark (`marks/`).
  */
 
 /** A language the picker offers: the fence tag a pick writes and its name. */
@@ -57,14 +57,21 @@ export const PICKER_LANGUAGES: readonly PickerLanguage[] = [
 const MARK_BY_NAME: Record<string, MarkKey> = {
   python: "python",
   r: "r",
+  matlab: "matlab",
   java: "java",
   c: "c",
   "c++": "cpp",
   cpp: "cpp",
+  "c#": "csharp",
   javascript: "javascript",
   jsx: "javascript",
   typescript: "typescript",
   tsx: "typescript",
+  sql: "sql",
+  mysql: "sql",
+  postgresql: "sql",
+  sqlite: "sql",
+  plsql: "sql",
   haskell: "haskell",
   rust: "rust",
   go: "go",
@@ -83,6 +90,7 @@ const MARK_BY_NAME: Record<string, MarkKey> = {
   markdown: "markdown",
   dart: "dart",
   "f#": "fsharp",
+  latex: "latex",
   octave: "octave",
   dockerfile: "docker",
   toml: "toml",

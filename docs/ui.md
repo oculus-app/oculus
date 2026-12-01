@@ -301,10 +301,13 @@ surface (`bg-surface` with a `border-subtle` hairline in the composer,
 at 14px, its name in the foreground colour, a muted "· guessed" for untagged
 code the guess names, and in a message a pill **Copy** at the right (`CodeBlock`,
 `components/markdown/`). Language marks are the one exception to Phosphor:
-coloured brand marks vendored from Simple Icons (CC0,
-`components/code/languages/marks.ts`), a near-black one drawn in the text
-colour so it reads in dark themes; a language without a mark takes Phosphor's
-`FileCode`. A note's fence header draws the same mark. The composer header's
+coloured brand marks vendored in `components/code/languages/marks/`, one file
+per source. Most are Simple Icons'; Java's cup, MATLAB and C#, which Simple
+Icons does not carry, are Devicon's (MIT, its licence beside them), flat
+colours only, since a gradient's id would repeat in every row. A near-black
+mark is drawn in the text colour so it reads in dark themes. SQL has no logo
+and takes Phosphor's `Database` in the text colour; a language with no mark
+takes Phosphor's `FileCode`. A note's fence header draws the same mark. The composer header's
 name is a button opening the language picker: a 224px `popover` with a
 search field on `bg-surface` at the top and rows of mark and name under it,
 the highlight on `accent`, a check on the current language, arrows to move
