@@ -1006,7 +1006,7 @@ the others in `agents/opencode.json`). It has no tools on any agent:
 | --- | --- |
 | Claude | `--tools ""`, no skills, no MCP, no persisted session |
 | opencode | the hidden agent ends on a `"*": "deny"` |
-| `agy` | no `--add-dir`, so its workspace is the empty cwd, and every permission request is refused unseen before Rust's policy runs ([Antigravity asks over ACP](#antigravity-asks-over-acp)) |
+| `agy` | `--agent oculus-one-off`, a custom agent written into the empty cwd's `.agents/agents/`, and no `--add-dir`, so its workspace is that cwd alone; a permission request that comes anyway is refused unseen before Rust's policy runs ([Antigravity asks over ACP](#antigravity-asks-over-acp)) |
 | Codex | an `ephemeral` thread with a `read-only` sandbox and no network, approval policy `never`, and `features.shell_tool`, `unified_exec`, `plugins`, `apps`, `browser_use`, `computer_use` and `image_generation` off, `web_search` disabled, and every MCP server `config/read` names turned off (`server::one_off_config`) |
 
 Codex cannot drop every tool. What is left (measured on 0.170.0 with
@@ -1015,9 +1015,21 @@ read-only sandbox refuses; `view_image`, which shows an image at a path the
 model already knows, and it has no way to list a folder; MCP resource reads
 with no server to read; the clock, goals and subagents, which inherit the
 thread's config. A Codex config override merges into a table rather than
-replacing it, which is why the MCP servers are turned off by name. agy
-ends a turn silently after a refusal, so a one-off turn that tries a tool
-there answers nothing and fails.
+replacing it, which is why the MCP servers are turned off by name.
+
+agy ends a turn silently after a refusal, so its one-off turn must not offer
+the model a tool to try. agy finds a workspace's agents in
+`.agents/agents/<name>.md` under its cwd, and `--agent` picks one under ACP
+too (`write_one_off_agent` in `acp/session.rs`). The agent's frontmatter is
+`tools: []`, which is an empty list, not agy's read-only default;
+`excludeDefaultComponents: true`, which drops agy's default prompt sections;
+and `inheritCustomizations: false` and `inheritMcp: false`, which keep the
+student's global skills, rules and MCP servers out. Its body says there are no
+tools; the brief still arrives through `systemPrompt.append`. What is left
+(measured on agy 1.5.20 with live turns) is `manage_task`, which only lists or
+kills the session's own background tasks, and nothing starts one. The agent
+leaves out `mainAgent`, since `mainAgent: false` hides an agent from
+`--agent`.
 
 `Harness::one_turn` is the plain shape — prompt in, answer text out, no
 timeout — for a job whose prompt carries everything inline. A one-off turn's
@@ -2759,7 +2771,7 @@ are in `data/plans/chat/chat-experience/assets/probes-2026-11-22-agy-auto/`.
 
 `acp/guard.rs` starts every agy ACP process, one-off turns included, as
 `/usr/bin/sandbox-exec -p <profile> agy acp --add-dir <library>` (a one-off
-turn without `--add-dir`). The
+turn with `--agent oculus-one-off` in place of `--add-dir`). The
 profile allows everything and denies `file-write*` on the paths
 `protected.rs` lists, as anchored regexes over the library's real path:
 the `library_dirs`, each subject's `Course/` and `.oculus/` (any subject,

@@ -66,9 +66,10 @@ impl Harness {
 
     /// A tool-less session outside any thread, on `sel`'s agent, model and
     /// level, not yet prompted. `instructions` is its brief — appended to
-    /// Claude's system prompt, Codex's developer instructions, ahead of agy's
-    /// first message — except on opencode, whose `agent` carries it as its
-    /// prompt. Its cwd is an [`EmptyCwd`]. Nothing is persisted or raw-logged.
+    /// Claude's and agy's system prompts and Codex's developer instructions —
+    /// except on opencode, whose `agent` carries it as its prompt. Its cwd is
+    /// an [`EmptyCwd`], which also holds agy's tool-less agent. Nothing is
+    /// persisted or raw-logged.
     pub(in crate::harness) fn one_off(
         &self,
         sel: &jobs::JobSelection,

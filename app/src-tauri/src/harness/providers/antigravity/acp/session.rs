@@ -2,7 +2,7 @@
 //! stop, and its permission requests.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
@@ -57,7 +57,8 @@ pub struct AcpSpawn {
     /// load.
     pub brief: String,
     pub mode: PermissionMode,
-    /// A turn outside any chat: it has no tools, so every request is refused
+    /// A turn outside any chat, whose `base.cwd` is its own empty folder: it
+    /// runs on [`ONE_OFF_AGENT`], and a request that comes anyway is refused
     /// unseen, even one Rust's policy would allow.
     pub one_off: bool,
 }
@@ -133,16 +134,49 @@ pub(super) fn too_old(version: &str) -> bool {
 
 /// With Oculus's folder guard, agy's terminal sandbox cannot nest inside it.
 /// Other sessions use agy's own command sandbox. A one-off turn's workspace
-/// is its empty folder alone: agy reads inside an `--add-dir` without asking.
+/// is its empty folder alone (agy reads inside an `--add-dir` without
+/// asking), and it runs on [`ONE_OFF_AGENT`].
 pub(super) fn launch_args(base: &ThreadSpawn, guarded: bool, one_off: bool) -> Vec<String> {
     let mut args = vec!["acp".into()];
     if !guarded {
         args.push("--sandbox".into());
     }
-    if !one_off {
+    if one_off {
+        args.extend(["--agent".into(), ONE_OFF_AGENT.into()]);
+    } else {
         args.extend(["--add-dir".into(), base.library.display().to_string()]);
     }
     args
+}
+
+/// The custom agent a one-off turn runs on. `tools: []` offers the model no
+/// tool (agy still adds `manage_task`, which reaches only the session's own
+/// background tasks), and nothing of the student's skills, rules or MCP.
+pub(super) const ONE_OFF_AGENT: &str = "oculus-one-off";
+
+const ONE_OFF_AGENT_MD: &str = "---
+name: oculus-one-off
+description: Answers one message in prose, with no tools.
+tools: []
+excludeDefaultComponents: true
+inheritCustomizations: false
+inheritMcp: false
+---
+
+# oculus-one-off
+
+You have no tools in this turn. Answer from the message alone.
+";
+
+/// Writes [`ONE_OFF_AGENT`] where agy finds a workspace's agents: `cwd`,
+/// the turn's own empty folder, so it never lands in the library.
+pub(super) fn write_one_off_agent(cwd: &Path) -> Result<PathBuf, String> {
+    let dir = cwd.join(".agents").join("agents");
+    let file = dir.join(format!("{ONE_OFF_AGENT}.md"));
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::write(&file, ONE_OFF_AGENT_MD))
+        .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+    Ok(file)
 }
 
 impl AcpSession {
@@ -182,6 +216,9 @@ impl AcpSession {
 
     pub fn spawn(cfg: AcpSpawn, sink: Sink) -> Result<Arc<Self>, OpenError> {
         let base = cfg.base;
+        if cfg.one_off {
+            write_one_off_agent(&base.cwd)?;
+        }
         let profile = super::guard::for_library(&base.library)?;
         let guarded = profile.is_some();
         let mut cmd = match profile {
