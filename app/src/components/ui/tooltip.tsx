@@ -3,10 +3,30 @@ import { Tooltip as TooltipPrimitive } from "radix-ui";
 
 import { cn } from "@/lib/utils";
 
+const FOCUS_KEYS = new Set(["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]);
+
+/** The last thing the student did was move focus with the keyboard: Tab, or
+ *  an arrow in a group that roves. Anything else since (a click, Escape,
+ *  Enter) means a focus that follows was handed over, not travelled to. */
+let focusByKey = false;
+
+/** Watches the document for as long as a provider is mounted. */
+function watchFocusKeys() {
+  const onKey = (e: KeyboardEvent) => void (focusByKey = FOCUS_KEYS.has(e.key));
+  const onPointer = () => void (focusByKey = false);
+  document.addEventListener("keydown", onKey, true);
+  document.addEventListener("pointerdown", onPointer, true);
+  return () => {
+    document.removeEventListener("keydown", onKey, true);
+    document.removeEventListener("pointerdown", onPointer, true);
+  };
+}
+
 function TooltipProvider({
   delayDuration = 0,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
+  React.useEffect(watchFocusKeys, []);
   return (
     <TooltipPrimitive.Provider
       data-slot="tooltip-provider"
@@ -22,10 +42,26 @@ function Tooltip({
   return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
 }
 
+/**
+ * Opens on hover and on keyboard focus. Focus that a closing menu, popover
+ * or dialog hands back to its trigger opens nothing: Radix would open on any
+ * focus, and the tooltip then stays up until the trigger blurs.
+ */
 function TooltipTrigger({
+  onFocus,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      {...props}
+      onFocus={(event) => {
+        onFocus?.(event);
+        // Radix skips its own handler for a prevented event.
+        if (!focusByKey) event.preventDefault();
+      }}
+    />
+  );
 }
 
 /**
