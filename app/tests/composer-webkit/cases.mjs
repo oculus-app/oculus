@@ -89,6 +89,19 @@ const caretInView = (page) =>
     const box = document.querySelector(sel)?.closest("[data-composer-editor]")?.getBoundingClientRect();
     return !!caret && !!box && caret.bottom <= box.bottom + 1 && caret.top >= box.top - 1;
   }, BOX);
+const PICKER_LIST = '[role="listbox"][aria-label="Languages"]';
+/** The language picker's highlighted row. */
+const pickerRow = (page) => page.locator(`${PICKER_LIST} [aria-selected="true"]`).textContent();
+/** How far the picker's list is scrolled, in whole px. */
+const pickerTop = (page) => page.evaluate((sel) => Math.round(document.querySelector(sel).scrollTop), PICKER_LIST);
+/** Whether the picker's highlighted row lies wholly inside its list. */
+const pickerRowShown = (page) =>
+  page.evaluate((sel) => {
+    const list = document.querySelector(sel);
+    const r = list.getBoundingClientRect();
+    const b = list.querySelector('[aria-selected="true"]').getBoundingClientRect();
+    return b.top >= r.top - 0.5 && b.bottom <= r.bottom + 0.5;
+  }, PICKER_LIST);
 
 /** Waits until `read` gives `expected`, then checks it once more for the message. */
 async function until(page, read, expected, what, ms = 1500) {
@@ -962,6 +975,58 @@ export const cases = [
       ok(await focused(page), "focus back in the box");
       await page.keyboard.type("!");
       await until(page, draft, "look\n```ruby\nx = 1!\n```", "the caret at the end of the code");
+    },
+  },
+  {
+    name: "code: the picker's pointer highlights a row and never scrolls the list; a wheel under a still pointer keeps the highlight",
+    setup: { draft: "look\n```py\nx = 1\n```" },
+    async run(page) {
+      await page.locator(`${BOX} [data-code-language]`).click();
+      await page.waitForSelector('[aria-label="Search languages"]');
+      // Half a row scrolled, so the bottom row is cut by the list's edge.
+      const edge = await page.evaluate((sel) => {
+        const list = document.querySelector(sel);
+        list.scrollTop = list.querySelector('[role="option"]').offsetHeight / 2;
+        const r = list.getBoundingClientRect();
+        const cut = [...list.querySelectorAll('[role="option"]')].find((o) => {
+          const b = o.getBoundingClientRect();
+          return b.top < r.bottom - 2 && b.bottom > r.bottom + 2;
+        });
+        return { x: r.left + 40, y: (cut.getBoundingClientRect().top + r.bottom) / 2, mid: r.top + r.height / 2, cut: cut.textContent, top: list.scrollTop };
+      }, PICKER_LIST);
+      await page.mouse.move(edge.x, edge.mid);
+      await page.mouse.move(edge.x, edge.y, { steps: 4 });
+      await settle(page, 150);
+      eq(await pickerRow(page), edge.cut, "the row the pointer moved onto is highlighted");
+      eq(await pickerTop(page), edge.top, "and the list did not scroll to it");
+      await page.mouse.move(edge.x, edge.mid, { steps: 4 });
+      await settle(page);
+      const held = await pickerRow(page);
+      for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, 25);
+      await settle(page, 300);
+      eq(await pickerTop(page), edge.top + 100, "the wheel alone scrolled the list");
+      eq(await pickerRow(page), held, "rows sliding under the still pointer left the highlight");
+    },
+  },
+  {
+    name: "code: the picker's arrow keys bring the highlighted row into view, and a still pointer does not take it back",
+    setup: { draft: "look\n```py\nx = 1\n```" },
+    async run(page) {
+      await page.locator(`${BOX} [data-code-language]`).click();
+      await page.waitForSelector('[aria-label="Search languages"]');
+      const first = await page.locator('[role="option"]').first().boundingBox();
+      await page.mouse.move(first.x + 40, first.y + first.height / 2, { steps: 3 });
+      await until(page, pickerRow, "Plain text", "the pointer's row");
+      await page.keyboard.press("ArrowUp");
+      await settle(page, 150);
+      const last = await page.locator('[role="option"]').last().textContent();
+      eq(await pickerRow(page), last, "wrapped to the last row");
+      ok(await pickerRowShown(page), "the last row is in view");
+      ok((await pickerTop(page)) > 0, "the list scrolled to it");
+      await page.keyboard.press("ArrowDown");
+      await settle(page, 150);
+      eq(await pickerRow(page), "Plain text", "wrapped to the first row");
+      ok(await pickerRowShown(page), "the first row is in view");
     },
   },
   {

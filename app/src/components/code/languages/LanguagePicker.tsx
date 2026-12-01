@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Check, MagnifyingGlass } from "@phosphor-icons/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -62,22 +62,43 @@ function PickerBody({ current, onPick }: { current: ResolvedLanguage; onPick: (t
   const at = Math.max(0, shown.findIndex((l) => isCurrent(l, current)));
   const [index, setIndex] = useState(at);
   const list = useRef<HTMLDivElement>(null);
+  const pointer = useRef<{ x: number; y: number } | null>(null);
   const clamped = Math.min(index, Math.max(0, shown.length - 1));
 
+  // Opening, a new query and the arrow keys scroll the list; the pointer never
+  // does, or a row it touches at the edge would slide the list under it.
+  const reveal = (i: number) => {
+    list.current?.querySelector<HTMLElement>(`[data-index="${i}"]`)?.scrollIntoView({ block: "nearest" });
+  };
+
+  // Opening shows the current language's row, once.
+  useEffect(() => {
+    reveal(at);
+  }, []);
   // A new query starts at its first row.
   useEffect(() => {
-    if (query) setIndex(0);
+    if (!query) return;
+    setIndex(0);
+    reveal(0);
   }, [query]);
-  useEffect(() => {
-    list.current?.querySelector<HTMLElement>(`[data-index="${clamped}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [clamped]);
+
+  // The pointer picks a row by moving over it. WebKit also sends a mousemove
+  // when rows scroll under a still pointer; that one keeps the highlight.
+  const hover = (e: MouseEvent, i: number) => {
+    const last = pointer.current;
+    pointer.current = { x: e.clientX, y: e.clientY };
+    if (last?.x === e.clientX && last.y === e.clientY) return;
+    setIndex(i);
+  };
 
   const keys = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!shown.length) return;
       const step = e.key === "ArrowDown" ? 1 : -1;
-      setIndex((clamped + step + shown.length) % shown.length);
+      const next = (clamped + step + shown.length) % shown.length;
+      setIndex(next);
+      reveal(next);
     } else if (e.key === "Enter") {
       e.preventDefault();
       const row = shown[clamped];
@@ -109,7 +130,7 @@ function PickerBody({ current, onPick }: { current: ResolvedLanguage; onPick: (t
             role="option"
             aria-selected={i === clamped}
             data-index={i}
-            onMouseEnter={() => setIndex(i)}
+            onMouseMove={(e) => hover(e, i)}
             onClick={() => onPick(l.tag)}
             className={cn(
               "flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs",
