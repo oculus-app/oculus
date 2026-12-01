@@ -39,7 +39,6 @@ import {
   harnessSend,
   commandError,
   chatHref,
-  chatChoose,
   chatDraftId,
   chatScope,
   chatThreadId,
@@ -278,19 +277,6 @@ export default function ChatPage() {
   // a chat made only on a pick, so the thread on screen stays put meanwhile.
   const [choosing, setChoosing] = useState<null | "scope" | "new">(null);
   const onChoose = useCallback(() => setChoosing("scope"), []);
-  // An entry point's `?c=1` (Studio's New video) opens the picker once; the
-  // route effect drops it like `?s=`. It waits for the subjects, since the
-  // picker highlights the seeded choice only as it mounts.
-  const asked = activeId == null && chatChoose(here.search);
-  const [askPending, setAskPending] = useState(false);
-  useEffect(() => {
-    if (asked) setAskPending(true);
-  }, [asked]);
-  useEffect(() => {
-    if (!askPending || !subjectsLoaded) return;
-    setAskPending(false);
-    setChoosing("scope");
-  }, [askPending, subjectsLoaded]);
   // Every New makes a new chat, a row of its own above the list; leaving one
   // empty drops it (`openNewChat`). A Subject group's `+` names its scope;
   // plain New asks for one first and makes the chat on the pick.

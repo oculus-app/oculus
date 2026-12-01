@@ -15,7 +15,7 @@ video starts that chat. The renderer, the commands and the thread link are
 | Routes, the nav column's width and fold, the page header row | `app/src/routes.tsx`, `app/src/layouts/StudioLayout.tsx`, `app/src/components/studio/StudioHeader.tsx` |
 | The nav column: New video, Videos, Components, Themes, Pronunciation with its pending count | `app/src/components/studio/nav/`, `app/src/stores/studio/pronunciationCountStore.ts` |
 | Pages | `app/src/pages/studio/` (`VideosPage`, `VideoPage`, `VideoRedirect`, `ComponentsPage`, `ThemesPage`, `PronunciationPage`) |
-| New video: a new Chat thread with the skill chip in its box | `app/src/hooks/studio/useNewVideoChat.ts` |
+| New video: Chat's subject picker over Studio, then a new Chat thread with the skill chip in its box | `app/src/components/studio/nav/useNewVideoPicker.tsx`, `app/src/hooks/studio/useNewVideoChat.ts` |
 | Series grouping, outline navigation, and the chat each part is made in | `app/src/lib/studio/series.ts`, `app/src/lib/studio/seriesRequest.ts`, `app/src/lib/studio/threadRunning.ts`, `app/src/hooks/studio/useMakeSeriesPart.ts`, `app/src/stores/studio/seriesMakeStore.ts`, `app/src/stores/studio/seriesMakeState.ts` |
 | A series' part on the video page and in the chat card: the series bar, the Parts outline, the frame of a part not made, and what each decides (`seriesView.ts`) | `app/src/components/studio/series/` (`SeriesBar.tsx`, `PartsOutline.tsx`, `UnmadePart.tsx`), `app/src/lib/studio/seriesView.ts` |
 | The style chip in Chat's composer: theme, format, length, voice | `app/src/components/harness/composer/useStudioStyle.tsx`, `app/src/components/studio/style/`, `app/src/hooks/studio/useThemes.ts`, `app/src/hooks/studio/useThemeDefaults.ts`, `app/src/lib/studio/themes.ts`, `app/src/lib/studio/length.ts`, `app/src/lib/studio/voice.ts`, `app/src/lib/studio/setup.ts` |
@@ -60,13 +60,14 @@ again after a verdict or a wrong mark (`pronunciationCountStore.ts`).
 
 ## New video starts a chat
 
-**New video** (the nav column's first row and the empty grid's offer) opens a new chat of its own whose box already holds the `oculus-studio`
-skill chip (`useStartVideo` over `useNewVideoChat`): it opens a new chat (`openNewChat`), writes
-`/oculus-studio ` into its draft (`newChatKey`), which the box turns into the
-chip once the skill catalogue loads, and opens `/chat?d=<id>&s=<id>` in the
-subject the Videos grid shows (that course code's current subject, else its
-newest), with no `s` while the grid shows All, and `c=1`, so Chat lands with
-its subject picker (`NewThreadDialog`) open on that subject.
+**New video** (the nav column's first row and the empty grid's offer) works
+as Chat's New (`useNewVideoPicker`): Chat's subject picker (`NewThreadDialog`)
+opens over Studio, on the subject the Videos grid shows (that course code's
+current subject, else its newest) and unchosen while the grid shows All.
+Escape closes it and Studio stays as it was. A pick (`useOpenVideoChat`) opens
+a new chat (`openNewChat`), writes `/oculus-studio ` into its draft
+(`newChatKey`), which the box turns into the skill chip once the skill
+catalogue loads, and opens `/chat?d=<id>&s=<scope>`.
 The agent makes the folder with `oculus studio new` and the app links it to
 the thread ([studio.md](./studio.md#a-video-has-a-thread)).
 

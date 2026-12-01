@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { FilmSlate } from "@phosphor-icons/react";
 
 import { StudioHeader } from "@/components/studio/StudioHeader";
+import { useNewVideoPicker } from "@/components/studio/nav/useNewVideoPicker";
 import { StudioGrid } from "@/components/studio/videos/StudioGrid";
 import { ALL, readSubject, SUBJECT_KEY, SubjectPills } from "@/components/studio/videos/SubjectPills";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,6 @@ import { MediaGrid } from "@/components/ui/layout/MediaGrid";
 import { EmptyState } from "@/components/ui/layout/PageParts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useStoredState } from "@/hooks/ui/useStoredState";
-import { useStartVideo } from "@/hooks/studio/useNewVideoChat";
 import { useOpenSeries } from "@/hooks/studio/useOpenSeries";
 import { studioGridItems, studioSubjects } from "@/lib/studio/series";
 import { useVideosStore } from "@/stores/studio/videosStore";
@@ -27,7 +27,7 @@ export default function VideosPage() {
   const filter = subjects.includes(chosen) ? chosen : ALL;
   const items = useMemo(() => studioGridItems({ videos, series }, filter === ALL ? null : filter), [videos, series, filter]);
   const empty = videos.length === 0 && series.length === 0;
-  const startVideo = useStartVideo();
+  const newVideo = useNewVideoPicker();
   // An agent or the CLI may have changed the folders since the layout read them.
   useEffect(() => {
     void useVideosStore.getState().reload();
@@ -53,7 +53,7 @@ export default function VideosPage() {
               title="No videos yet"
               body="Describe one in a chat and the agent scripts, narrates and renders it."
             >
-              <Button size="sm" onClick={() => startVideo(filter === ALL ? null : filter)}>
+              <Button size="sm" onClick={() => newVideo.start(filter === ALL ? null : filter)}>
                 New video
               </Button>
             </EmptyState>
@@ -62,6 +62,7 @@ export default function VideosPage() {
           )}
         </div>
       </div>
+      {newVideo.dialog}
     </>
   );
 }

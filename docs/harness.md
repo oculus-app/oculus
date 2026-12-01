@@ -3398,9 +3398,9 @@ showing the same new chat share it. An entry point names the scope in the
 route instead, with no dialog: a group's "+" opens a new chat with
 `s=<id|general>`, a revision artifact's Ask about this a new chat holding
 its question, with `s=<id>` when the artifact has a subject, and Studio's
-New video a new chat holding the `oculus-studio` chip, with `s=<id>` in the
-subject its grid shows and `c=1`, which opens the dialog once on arrival
-(after the subjects load) with that subject highlighted. The lecture dock is always its lecture's subject and
+New video a new chat holding the `oculus-studio` chip, with `s=` set to
+what the student picked in this same dialog, shown over Studio first
+([studio-page.md](./studio-page.md#new-video-starts-a-chat)). The lecture dock is always its lecture's subject and
 does not show the headline.
 
 **Rust holds the same line.** A send that creates a plain Chat thread must
