@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Eye, Lightbulb, Pause, TreeStructure } from "@phosphor-icons/react";
+import { TreeStructure } from "@phosphor-icons/react";
 import { InlineMd } from "@/components/markdown/MdComponents";
 import { Button } from "@/components/ui/button";
 import {
@@ -51,15 +51,10 @@ function StageBar({ at }: { at: number | null }) {
   );
 }
 
-interface Say {
-  /** A run is going or a message is waiting, so nothing is sent. */
-  locked: boolean;
-  onSay: (word: "hint" | "solution") => void;
-}
-
-/** One practice problem: its number and hint level while it is open, with the
- *  two things to ask for; once ended, what it tested. */
-function Problem({ problem, locked, onSay }: { problem: PracticeProblem } & Say) {
+/** One practice problem: its number and how many hints it has had while it
+ *  is open; once ended, what it tested. Hint and Show solution are the answer
+ *  bar's, beside the problem. */
+function Problem({ problem }: { problem: PracticeProblem }) {
   const { number, hints, target } = problem;
   const level = !hints ? "No hints" : `Hint ${hints} of 5`;
   return (
@@ -68,22 +63,11 @@ function Problem({ problem, locked, onSay }: { problem: PracticeProblem } & Say)
         <div className="font-display text-[15px] font-semibold">{number == null ? "Problem" : `Problem ${number}`}</div>
         <div className="text-xs text-muted-foreground tabular-nums">{target == null ? level : `Done · ${level}`}</div>
       </section>
-      {target != null ? (
+      {target != null && (
         <section aria-label="Tested" className="border-t border-border-subtle py-1">
           <Heading>Tested</Heading>
           <InlineMd text={target} className="block px-2.5 pb-1 text-[12.5px] leading-5" />
         </section>
-      ) : (
-        <div className="grid grid-cols-2 gap-1.5 border-t border-border-subtle px-1.5 pt-2 pb-1">
-          <Button size="xs" variant="outline" disabled={locked || (hints ?? 0) >= 5} onClick={() => onSay("hint")}>
-            <Lightbulb />
-            Hint
-          </Button>
-          <Button size="xs" variant="outline" disabled={locked} onClick={() => onSay("solution")}>
-            <Eye />
-            Show solution
-          </Button>
-        </div>
       )}
     </>
   );
@@ -100,16 +84,7 @@ function ViewMap({ onViewMap, className }: { onViewMap: () => void; className: s
   );
 }
 
-function Paused() {
-  return (
-    <p className="mx-2.5 mt-1.5 flex items-center gap-1.5 text-[12.5px] font-medium text-brand">
-      <Pause size={14} weight="fill" aria-hidden />
-      Paused
-    </p>
-  );
-}
-
-interface Shown extends Say {
+interface Shown {
   session: TutorSession;
   mode: SessionMode;
   /** The question waiting for an answer. */
@@ -119,18 +94,13 @@ interface Shown extends Say {
 }
 
 /**
- * The Lesson or Practice tab of the session card, by the session's stage, under
- * a line saying so while it is paused. An open practice problem shows nothing
- * that could name its target or method. `sources` is drawn where the goal is,
- * and left out beside a problem.
+ * The session's details, by its stage: what the chip above the message box
+ * opens. An open practice problem shows nothing that could name its target or
+ * method. `sources` is drawn where the goal is, and left out beside a problem.
+ * It only reads: pausing, hints and ending live elsewhere, once each.
  */
-export function SessionPanel({ paused, ...shown }: Shown & { paused: boolean }) {
-  return (
-    <>
-      {paused && <Paused />}
-      <Stage {...shown} />
-    </>
-  );
+export function SessionPanel(shown: Shown) {
+  return <Stage {...shown} />;
 }
 
 function Stage({
@@ -138,8 +108,6 @@ function Stage({
   mode,
   open,
   sources,
-  locked,
-  onSay,
   onViewMap,
 }: Shown) {
   // Above a summary, whose list can run past the window; under a step, below.
@@ -153,7 +121,7 @@ function Stage({
     );
   }
   const problem = practiceProblem(session, mode, open);
-  if (problem) return <Problem problem={problem} locked={locked} onSay={onSay} />;
+  if (problem) return <Problem problem={problem} />;
   if (mode === "practice") {
     if (session.stage === "close") return <SummaryBody session={session} />;
     return (

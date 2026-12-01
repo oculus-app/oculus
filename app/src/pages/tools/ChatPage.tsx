@@ -15,7 +15,7 @@ import { ThreadInfoButton } from "@/components/harness/threadInfo/ThreadInfoButt
 import "@/components/harness/video/workKind";
 import { ThreadInfoCard, type ThreadInfoProps } from "@/components/harness/threadInfo/ThreadInfoCard";
 import { CARD_TOP, GAP, PAD, RAIL, RESERVE } from "@/components/harness/threadInfo/layout";
-import { TutorActionsContext, TutorSideContext } from "@/components/harness/tutor/context";
+import { TutorActionsContext, TutorDockContext, TutorSideContext } from "@/components/harness/tutor/context";
 import { useSideWindows } from "@/components/harness/tutor/side/useSideWindows";
 import { useSessionPanel } from "@/components/harness/tutor/useSessionPanel";
 import { useThreadActions } from "@/components/harness/threads/useThreadActions";
@@ -23,7 +23,7 @@ import { useComposerSelection } from "@/components/harness/threads/useComposerSe
 import { useRouteThread } from "@/components/harness/threads/useRouteThread";
 import { useThreadVideoSlug } from "@/hooks/studio/useThreadVideo";
 import { useTabId } from "@/components/tabs/TabContext";
-import { PageHeader, PaneCornerAction, PaneToolbar } from "@/components/tabs/PaneHeader";
+import { PageHeader, PaneCornerAction } from "@/components/tabs/PaneHeader";
 import { DropOverlay } from "@/components/ui/layout/DropOverlay";
 import { SideNavCollapseToggle } from "@/components/ui/layout/SideNav";
 import { useSideNavPanel } from "@/hooks/ui/useSideNavPanel";
@@ -391,7 +391,6 @@ export default function ChatPage() {
     model: selection.model,
     effort: selection.effort,
     usage,
-    session: tutor.tabs,
   };
   const floating = info.floating && infoCard != null;
   // Mounted through its exit, so hiding it springs out as the column eases back.
@@ -416,16 +415,22 @@ export default function ChatPage() {
     paneRef: columnRef,
     dockRef: composerRef,
     aside: floating ? RESERVE : 0,
-    session: !!tutor.header,
+    session: false,
     running,
     send: useCallback((text: string) => send(text, "queue"), [send]),
   });
+
+  const chatDraftKey = activeId != null ? draftKey(activeId, "chat") : newKey;
+  // The open question is answered on its card, and the composer sends.
+  const dock = useMemo(() => ({ draftKey: chatDraftKey, focusBox: focusComposer }), [chatDraftKey, focusComposer]);
 
   const composer = (
     <Composer
       studioStyle
       skillPills={fresh}
-      tutorControl={!makesVideo}
+      // A new chat chooses its mode on the cards under its headline.
+      tutorControl={!makesVideo && !fresh}
+      sessionBar={tutor.header}
       sourcesControl
       tutorDock
       paneRef={columnRef}
@@ -484,7 +489,6 @@ export default function ChatPage() {
             title={fresh ? "New thread" : thread ? thread.title?.trim() || "Untitled" : ""}
           />
         </PageHeader>
-        {tutor.header && <PaneToolbar end={tutor.header} />}
 
         <div ref={info.areaRef} className="relative min-h-0 flex-1">
           {/* `overflow-y: scroll` keeps the scrollbar's gutter while nothing
@@ -507,6 +511,7 @@ export default function ChatPage() {
               <div key="thread" ref={scroll.inner} className="mx-auto w-full max-w-[760px]">
                 <TutorActionsContext.Provider value={tutor.actions}>
                   <TutorSideContext.Provider value={side.sides}>
+                    <TutorDockContext.Provider value={dock}>
                     <Timeline
                       items={items}
                       threadId={activeId}
@@ -514,8 +519,8 @@ export default function ChatPage() {
                       questions={questions}
                       pending={pending}
                       videoCard
-                      docked
                     />
+                    </TutorDockContext.Provider>
                   </TutorSideContext.Provider>
                 </TutorActionsContext.Provider>
               </div>

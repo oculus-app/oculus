@@ -153,6 +153,8 @@ export interface TutorPick {
   tab?: AnswerTab | null;
   /** A written answer's boxes, a draft per part (`writtenBody`). */
   written?: string[];
+  /** The row of the unmarked answer this was last filled from (`lostAnswer`). */
+  restored?: number;
 }
 
 /** Which a written question's box holds: the answer, or an ordinary message. */

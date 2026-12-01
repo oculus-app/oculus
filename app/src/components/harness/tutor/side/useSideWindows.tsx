@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { useProviderModels } from "@/hooks/agents/useProviderModels";
 import { providerLabel, type HarnessThread } from "@/lib/harness";
 import type { SideQuestion, TutorFold } from "@/lib/harness/tutorCards";
 import { cascade, defaultBox, type Pane } from "@/lib/harness/tutorSide";
@@ -153,17 +152,13 @@ function SideLayer({
     return () => watch.disconnect();
   }, [paneRef, dockRef]);
 
-  const { provider, model } = thread;
-  const providers = useMemo(() => [provider], [provider]);
-  const { modelsFor } = useProviderModels(providers, { start: false });
-  const agent = providerLabel(provider);
+  const agent = providerLabel(thread.provider);
   const surface: SideSurface = {
     threadId: thread.id,
     open: fold.open,
     tutoring,
     running,
     agent,
-    model: modelsFor(provider).find((m) => m.id === model)?.label ?? model ?? agent,
     send,
   };
   const pane: Pane | null = size?.width ? { ...size, header: headerOf(session), aside: 0 } : null;

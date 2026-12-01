@@ -10,10 +10,15 @@ export const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 /** One option's insides: its letter, its text and its mark. The box around it
  *  is the caller's. */
-export function OptionContent({ index, text, mark }: { index: number; text: string; mark?: OptionMark }) {
+export function OptionContent({ index, text, mark, picked = false }: { index: number; text: string; mark?: OptionMark; picked?: boolean }) {
   return (
     <>
-      <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-surface-raised text-[11px] font-semibold leading-none text-muted-foreground">
+      <span
+        className={cn(
+          "flex size-5 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold leading-none",
+          picked ? "bg-brand text-brand-foreground" : "bg-surface-raised text-muted-foreground",
+        )}
+      >
         {LETTERS[index]}
       </span>
       <InlineMd text={text} className="min-w-0 flex-1 break-words leading-5" />

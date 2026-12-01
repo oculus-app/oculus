@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useSendGuard } from "@/components/harness/composer/useSendGuard";
 import { useTutorMode } from "@/components/harness/composer/useTutorMode";
-import type { SessionTabs } from "@/components/harness/threadInfo/ThreadInfoCard";
 import { useThreadInfo } from "@/components/harness/threadInfo/useThreadInfo";
 import type { Subject } from "@/lib/db";
 import {
@@ -9,7 +8,6 @@ import {
   pauseOffer,
   PRACTICE_HERE,
   practiceChatStart,
-  problemMessage,
   sessionMode,
   sessionPlace,
   sessionShows,
@@ -24,14 +22,15 @@ import { LessonMapViewer } from "./LessonMap";
 import { PanelSources } from "./PanelSources";
 import { SessionHeader } from "./SessionHeader";
 import { SessionPanel } from "./SessionPanel";
-import { useRunTutorMode, useThreadTutor, useTypesWaiting } from "./useThreadTutor";
+import { useRunTutorMode, useThreadTutor } from "./useThreadTutor";
 
 const NONE: HarnessItem[] = [];
 
 /**
- * The Chat page's tutoring session: Thread info's state with the session card
- * in it, the header chip, what a reply's session buttons do (`actions`) and the
- * map opened large (`viewer`, outside the card so a popover closing keeps it).
+ * The Chat page's tutoring session: Thread info's state, the session chip for
+ * the bar above the message box (`header`), what a reply's session buttons do
+ * (`actions`) and the map opened large (`viewer`, outside the chip's popover so
+ * its closing keeps it).
  */
 export function useSessionPanel({
   thread,
@@ -66,12 +65,14 @@ export function useSessionPanel({
   const run = fold.sessionRun;
   const asked = useRunTutorMode(chat ? run : null);
   const session = sessionShows(tutorMode.mode, fold.session, run == null ? null : asked) ? fold.session : null;
-  const info = useThreadInfo(scroller, session && id);
+  // Thread info is its own card, shown as the student left it; the session's
+  // details open from its chip (`SessionHeader`).
+  const info = useThreadInfo(scroller);
+  const [detailsOf, setDetailsOf] = useState<number | null>(null);
 
   const queued = useHarnessStore((s) => id != null && (s.queued[id]?.length ?? 0) > 0);
   const { out, deliver } = useSendGuard(draftKey, { running, queued, items: own });
   const locked = running || queued || out;
-  const proposing = useTypesWaiting(id, fold);
   const [mapOf, setMapOf] = useState<number | null>(null);
   /** The new practice chat asked for from this one. */
   const [newChat, setNewChat] = useState<{ from: number | null; busy: boolean; refused: string | null }>({
@@ -133,47 +134,33 @@ export function useSessionPanel({
 
   // The thread's cards, for the side windows over the pane.
   const cards = { fold, ready: own.length > 0, tutoring: !chat };
-  if (!thread || !session) return { info, actions, cards, header: null, tabs: undefined, viewer: null };
+  if (!thread || !session) return { info, actions, cards, header: null, viewer: null };
   const mode = sessionMode(session, tutorMode.mode);
   const code = subjects.find((s) => s.id === thread.subject_id)?.code ?? null;
-  const tabs: SessionTabs = {
-    label: mode === "practice" ? "Practice" : "Lesson",
-    tab: info.tab,
-    onTab: info.setTab,
-    body: (
-      <SessionPanel
-        session={session}
-        mode={mode}
-        open={fold.open}
-        paused={paused}
-        locked={locked || proposing}
-        onSay={(word) => say(problemMessage(word, fold.open))}
-        onViewMap={() => {
-          info.setPopoverOpen(false);
-          setMapOf(thread.id);
-        }}
-        sources={
-          <PanelSources
-            threadId={thread.id}
-            draftKey={draftKey}
-            subjectId={thread.subject_id}
-            code={code}
-            onOpened={() => info.setPopoverOpen(false)}
-          />
-        }
-      />
-    ),
-  };
-  const header = (
+  const closeDetails = () => setDetailsOf(null);
+  // An ended session's summary is its card in the reply, and nowhere else.
+  const header = session.stage !== "ended" && (
     <SessionHeader
       mode={mode}
       place={sessionPlace(session, mode, fold.open)}
-      narrow={!info.floats}
-      ended={session.stage === "ended"}
-      paused={paused}
       locked={locked}
-      onShow={info.showSession}
+      open={detailsOf === thread.id}
+      onOpenChange={(open) => setDetailsOf(open ? thread.id : null)}
       onEnd={() => say("End the session", { liftPause: true })}
+      body={
+        <SessionPanel
+          session={session}
+          mode={mode}
+          open={fold.open}
+          onViewMap={() => {
+            closeDetails();
+            setMapOf(thread.id);
+          }}
+          sources={
+            <PanelSources threadId={thread.id} draftKey={draftKey} subjectId={thread.subject_id} code={code} onOpened={closeDetails} />
+          }
+        />
+      }
     />
   );
   const viewer = session.map && (
@@ -184,5 +171,5 @@ export function useSessionPanel({
       onOpenChange={(open) => setMapOf(open ? thread.id : null)}
     />
   );
-  return { info, actions, cards, header, tabs, viewer };
+  return { info, actions, cards, header: header || null, viewer };
 }

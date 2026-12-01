@@ -1,6 +1,7 @@
 import { Pause, Play } from "@phosphor-icons/react";
 import type { TutorPauseFlow } from "@/components/harness/composer/useTutorPause";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { continueMessage } from "@/lib/harness";
 
 /**
@@ -22,10 +23,15 @@ export function PauseBar({ pause }: { pause: TutorPauseFlow }) {
   return (
     <>
       {paused === "new" ? (
-        <Button size="xs" variant="ghost" aria-pressed title="Cancel pause" disabled={busy} onClick={pause.toggle} className={chip}>
-          <Pause weight="fill" aria-hidden />
-          Paused
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button size="xs" variant="ghost" aria-pressed disabled={busy} onClick={pause.toggle} className={chip}>
+              <Pause weight="fill" aria-hidden />
+              Paused
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Cancel pause</TooltipContent>
+        </Tooltip>
       ) : (
         <span className={`flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs ${chip}`}>
           <Pause size={14} weight="fill" aria-hidden />

@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import { copyAsMarkdown, dragAsMarkdown } from "@/lib/markdown/selection";
-import { waitingQuestions, waitingRequests, withoutCard, type HarnessItem, type Provider } from "@/lib/harness";
+import { waitingQuestions, waitingRequests, type HarnessItem, type Provider } from "@/lib/harness";
 import { useSignInStatus } from "@/hooks/agents/useSignInStatus";
 import { ANCHOR_ROW } from "@/hooks/ui/useStickToBottom";
 import { EXPANDABLE } from "@/lib/ui/expandable";
@@ -24,7 +24,7 @@ import { useThreadViewed } from "@/hooks/agents/useThreadViewed";
 import { useThreadVideoSlug } from "@/hooks/studio/useThreadVideo";
 import { ChatSaveScope } from "../save/ChatSaveScope";
 import { TutorCards, TutorThreadContext } from "@/components/harness/tutor/context";
-import { useDockedQuestion, useThreadTutor } from "@/components/harness/tutor/useThreadTutor";
+import { useThreadTutor } from "@/components/harness/tutor/useThreadTutor";
 
 /** A committed row: an anchor for `useStickToBottom`, with off-screen layout
  *  skipped by `useRowVisibility`. Padding on all edges preserves focus rings. */
@@ -54,16 +54,12 @@ export const Timeline = memo(function Timeline({
   questions,
   pending,
   videoCard = false,
-  docked = false,
 }: {
   items: HarnessItem[];
   threadId: number | null;
   running: boolean;
   /** Draw the thread's Studio video as a card among its rows. */
   videoCard?: boolean;
-  /** The composer below docks the tutor's open question (`AnswerPanel`), so
-   *  the replies leave its card out. */
-  docked?: boolean;
   /** Stable for the life of the page — see `Item`. */
   questions?: QuestionActions;
   pending?: PendingActions;
@@ -100,11 +96,9 @@ export const Timeline = memo(function Timeline({
   const thinking = useHarnessStore((s) => threadId != null && !!s.live[threadId]?.thinking);
   const videoSlug = useThreadVideoSlug(videoCard ? threadId : null);
   const cards = useThreadTutor(threadId, items);
-  const dockedQuestion = useDockedQuestion(docked ? threadId : null, cards);
-  const tutor = useMemo(
-    () => (dockedQuestion ? withoutCard(cards, dockedQuestion.key) : cards),
-    [cards, dockedQuestion],
-  );
+  // The open question's card stays in its reply: on a surface that docks, its
+  // options are picked there and the composer's tray sends (`useCardPick`).
+  const tutor = cards;
   const send = questions?.followUp;
   const tutorThread = useMemo(
     () => (threadId != null && send ? { id: threadId, items, running, send } : null),

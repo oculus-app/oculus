@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   DEFAULT_SURE,
   answerLock,
   answerMessage,
   answerNeeds,
-  arrivesOpen,
   asksSure,
   isWritten,
+  lostAnswer,
   pickFor,
   waitsOnReply,
+  writeCode,
   writtenBody,
+  writtenDrafts,
   type AnswerSaid,
   type AnswerTab,
   type AnswerWord,
@@ -43,6 +45,9 @@ export interface TutorAnswerFlow {
   answering: boolean;
   /** What that answer still needs; while set, nothing is sent. */
   needs: string | null;
+  /** The last answer's run stopped before it was marked: it is back in the
+   *  panel to send again. */
+  unmarked: boolean;
   /** The question takes a written answer. */
   written: boolean;
   /** Its switch as last set; null is Answer. */
@@ -64,6 +69,21 @@ export interface TutorAnswerFlow {
   say: (word: AnswerWord) => void;
 }
 
+/** `own` with an unmarked answer handed back, once: the pick and How sure, or
+ *  a written answer's boxes. Unchanged where it already was, or none is lost. */
+function withLost(own: TutorPick, lost: ReturnType<typeof lostAnswer>, question: TutorQuestion): TutorPick {
+  if (!lost || own.restored === lost.item) return own;
+  const { said, sure, thinking } = lost.answer;
+  return {
+    ...own,
+    open: true,
+    pick: said.kind === "option" ? said.pick : null,
+    sure,
+    written: said.kind === "written" ? writtenDrafts(thinking, question.parts) : own.written,
+    restored: lost.item,
+  };
+}
+
 /**
  * The answer flow behind `AnswerPanel`, for the Chat page's composer. The
  * question comes from the thread's rows; the pick, the slider, a written
@@ -78,6 +98,7 @@ export function useTutorAnswer({
   held,
   pasted,
   onSend,
+  onTakeBack,
 }: {
   enabled: boolean;
   threadId: number | null;
@@ -89,6 +110,8 @@ export function useTutorAnswer({
   pasted: boolean;
   /** The composer's send; a returned string is why it was refused. */
   onSend: (message: string, extra?: SendOptions) => unknown;
+  /** Puts the words typed with an unmarked pick back in the message box. */
+  onTakeBack: (words: string) => void;
 }): TutorAnswerFlow | null {
   const id = enabled ? threadId : null;
   const items = useHarnessStore((s) => (id == null ? NONE : (s.items[id] ?? NONE)));
@@ -102,22 +125,42 @@ export function useTutorAnswer({
   /** The question the press still going out answered (`since`). */
   const [pressed, setPressed] = useState<string | null>(null);
 
+  const lost = question ? lostAnswer(question, items, runs) : null;
+  const lostItem = lost?.item;
+  const takeBack = useRef(onTakeBack);
+  takeBack.current = onTakeBack;
+  // Written to the store, so the card in the reply shows the pick too; the
+  // words sent with a pick go back to the box, once (`restored`).
+  useEffect(() => {
+    if (!question || !lost) return;
+    const drafts = useDraftStore.getState();
+    const own = pickFor(drafts.tutorPicks[draftKey], question);
+    if (own.restored === lost.item) return;
+    drafts.setTutorPick(draftKey, withLost(own, lost, question));
+    const { said, thinking } = lost.answer;
+    if (said.kind !== "written" && thinking) takeBack.current(thinking);
+  }, [lostItem, question?.since, draftKey]);
+
   if (!question || (out && pressed === question.since) || waitsOnReply(question, items, runs)) return null;
-  const current = pickFor(stored, question);
-  const open = current.open ?? arrivesOpen(question.kind);
+  const kept = (from: TutorPick | undefined) => withLost(pickFor(from, question), lost, question);
+  const current = kept(stored);
+  // Nothing of the question is hidden: it is on its card in the reply.
+  const open = true;
   const pick = current.pick != null && current.pick <= question.options.length ? current.pick : null;
   const sure = current.sure ?? DEFAULT_SURE;
   const locked = answerLock({ held, running, queued, sending: out });
   const written = isWritten(question);
   const tab = current.tab ?? null;
-  const drafts = current.written ?? NO_DRAFTS;
+  // A code question's box opens as code, in the question's language.
+  const blank = question.type === "code" ? [writeCode(question.language, "")] : NO_DRAFTS;
+  const drafts = current.written?.length ? current.written : blank;
   const body = written ? writtenBody(question.parts, drafts) : "";
   const answering = open && !locked && (written ? tab !== "ask" : pick != null);
   const needs = answering ? answerNeeds({ written, words: !!body || pasted }) : null;
 
   const save = (change: Partial<TutorPick>) => {
     // Read afresh: two edits can land in one tick.
-    const latest = pickFor(useDraftStore.getState().tutorPicks[draftKey], question);
+    const latest = kept(useDraftStore.getState().tutorPicks[draftKey]);
     useDraftStore.getState().setTutorPick(draftKey, {
       ...latest,
       // A streaming question's key changes as its reply commits.
@@ -135,6 +178,7 @@ export function useTutorAnswer({
     noHelp,
     answering,
     needs,
+    unmarked: !!lost,
     written,
     tab,
     drafts,
@@ -149,7 +193,8 @@ export function useTutorAnswer({
     },
     setTab: (next) => save({ tab: next }),
     setDraft: (part, draft) => {
-      const now = pickFor(useDraftStore.getState().tutorPicks[draftKey], question).written ?? NO_DRAFTS;
+      const typed = kept(useDraftStore.getState().tutorPicks[draftKey]).written;
+      const now = typed?.length ? typed : blank;
       const length = Math.max(question.parts.length, 1, now.length);
       save({ written: Array.from({ length }, (_, i) => (i === part ? draft : (now[i] ?? ""))) });
     },

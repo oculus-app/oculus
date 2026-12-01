@@ -1,7 +1,7 @@
 import { RadioGroup } from "radix-ui";
 import { TUTOR_MODES, type TutorMode } from "@/lib/harness";
 import { cn } from "@/lib/utils";
-import { TUTOR_ICON } from "./TutorModeControl";
+import { TUTOR_ICON } from "./TutorModeChoices";
 import { useTutorMode } from "./useTutorMode";
 
 /** A new chat's three modes as cards under its headline, the same choice as

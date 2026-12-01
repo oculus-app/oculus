@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { DotsSixVertical, PushPin, X } from "@phosphor-icons/react";
+import { DotsSixVertical, DotsThree, PushPin, X } from "@phosphor-icons/react";
 import { InlineMd } from "@/components/markdown/MdComponents";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { capturePress, useFrameDrag } from "@/hooks/gestures/useFrameDrag";
 import type { SideQuestion, TutorQuestion } from "@/lib/harness/tutorCards";
@@ -44,9 +45,8 @@ export interface SideSurface {
   /** The chat is tutoring, so a faulty question can be withdrawn. */
   tutoring: boolean;
   running: boolean;
-  /** Who answers, and the model a send calls. */
+  /** Who answers, named when a reply fails. */
   agent: string;
-  model: string;
   /** Send to the main chat; resolves to why it was refused. */
   send: (text: string) => Promise<string | null>;
 }
@@ -99,6 +99,11 @@ export function SideWindow({
     },
   });
 
+  // Replacing a faulty question is asked first, in the foot (`SideFooter`).
+  const [more, setMore] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const replaceable = surface.tutoring && of.withdrawable;
+
   const close = () => store().close(threadId, win.since);
   const ask = (text: string | null) => void store().ask(chat, sideContext(of, open), text);
 
@@ -113,7 +118,8 @@ export function SideWindow({
       className="popup-motion pointer-events-auto absolute flex flex-col rounded-xl border border-border bg-popover text-popover-foreground shadow-lg [--popup-origin:bottom_right] will-change-[opacity,scale]"
       onPointerDownCapture={() => store().front(threadId, win.since)}
       onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
+        // A menu of the window's is portalled out: its Escape is its own.
+        if (e.key !== "Escape" || !e.currentTarget.contains(e.target as Node)) return;
         e.preventDefault();
         e.stopPropagation();
         close();
@@ -132,6 +138,33 @@ export function SideWindow({
             <InlineMd text={of.question.stem} />
           </p>
         </div>
+        {replaceable && (
+          <Popover open={more} onOpenChange={setMore}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <PopoverTrigger asChild>
+                  <button type="button" aria-label="More" className={HEAD_BUTTON}>
+                    <DotsThree size={16} weight="bold" />
+                  </button>
+                </PopoverTrigger>
+              </TooltipTrigger>
+              <TooltipContent>More</TooltipContent>
+            </Tooltip>
+            <PopoverContent align="end" sideOffset={6} collisionPadding={8} className="w-60 p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMore(false);
+                  setReplacing(true);
+                }}
+                className="flex w-full cursor-default flex-col gap-0.5 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+              >
+                <span className="text-xs text-foreground">This question is wrong</span>
+                <span className="text-[11px] leading-relaxed text-muted-foreground">Have the tutor replace it. Its result won't count.</span>
+              </button>
+            </PopoverContent>
+          </Popover>
+        )}
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -164,13 +197,14 @@ export function SideWindow({
       />
       <SideFooter
         chat={state}
-        meta={surface.model}
-        withdrawable={surface.tutoring && of.withdrawable}
+        threadId={threadId}
+        chatKey={sideKey(chat)}
+        replacing={replacing && replaceable}
         running={surface.running}
-        onDraft={(draft) => store().setDraft(chat, draft)}
-        onSend={() => ask(state.draft)}
+        onSend={(text) => ask(text)}
         onStop={() => void store().stop(chat)}
-        onWithdraw={() => surface.send(withdrawMessage(of.question.id))}
+        onKeep={() => setReplacing(false)}
+        onReplace={() => surface.send(withdrawMessage(of.question.id))}
       />
       {HANDLES.map((handle) => (
         <div key={handle} aria-hidden className={cn("absolute", GRIP[handle])} onPointerDown={grab(handle)} />

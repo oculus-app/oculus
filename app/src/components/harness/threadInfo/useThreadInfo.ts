@@ -84,7 +84,12 @@ export function useThreadInfo(scroller: RefObject<HTMLElement | null>, session: 
     if (!area) return;
     const el = scroller.current;
     const measure = () => {
-      box.current = { width: el?.clientWidth ?? area.clientWidth, height: area.clientHeight };
+      // The height down to the pane's foot, not the area's own: the composer
+      // under it grows and shrinks, and the card may run beside it, since the
+      // composer keeps the same reserve on its right.
+      const column = area.parentElement;
+      const height = column ? column.clientHeight - area.offsetTop : area.clientHeight;
+      box.current = { width: el?.clientWidth ?? area.clientWidth, height };
       decide(el ? el.offsetWidth - el.clientWidth : 0);
     };
     measure();

@@ -50,6 +50,17 @@ export interface TutorActions {
 export const TutorActionsContext = createContext<TutorActions | null>(null);
 export const useTutorActions = () => useContext(TutorActionsContext);
 
+/** Where the open question is answered from its own card: the Chat page,
+ *  whose composer keeps the pick. Null elsewhere, where a card is read-only. */
+export interface TutorDock {
+  /** The composer's draft key, which the pick is kept under. */
+  draftKey: string;
+  /** Puts the caret in the message box, so Return sends the pick. */
+  focusBox: () => void;
+}
+export const TutorDockContext = createContext<TutorDock | null>(null);
+export const useTutorDock = () => useContext(TutorDockContext);
+
 /** What a card's ? does, from a surface that holds side windows (the Chat
  *  page). Null elsewhere, where it is not drawn. */
 export interface TutorSides {

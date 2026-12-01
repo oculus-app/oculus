@@ -731,6 +731,26 @@ export function waitsOnReply(question: TutorQuestion, items: HarnessItem[], runs
   });
 }
 
+/**
+ * The student's latest answer to the open `question` whose run stopped or
+ * failed before the tutor marked it, or null. The panel hands it back.
+ */
+export function lostAnswer(
+  question: TutorQuestion,
+  items: HarnessItem[],
+  runs: Record<number, HarnessRun> = {},
+): { item: number; answer: AnswerMessage } | null {
+  for (let i = items.length - 1; i >= 0 && items[i].id > question.row; i--) {
+    const item = items[i];
+    if (item.kind !== "user" && item.kind !== "steer") continue;
+    const answer = parseAnswer(item.content);
+    if (!answer || answer.id !== question.id || answer.said.kind === "hint") continue;
+    const status = item.run_id == null ? undefined : runs[item.run_id]?.status;
+    return status === "failed" || status === "interrupted" ? { item: item.id, answer } : null;
+  }
+  return null;
+}
+
 /** `fold` with the block at `key` drawing nothing: what a surface that shows
  *  that question elsewhere gives its replies. */
 export function withoutCard(fold: TutorFold, key: string): TutorFold {

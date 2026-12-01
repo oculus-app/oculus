@@ -9,6 +9,7 @@ import { TutorRow } from "./context";
 import { OptionContent, type OptionMark } from "./OptionContent";
 import { QUESTION_KIND } from "./kinds";
 import { AskButton, useHasSide } from "./side/AskButton";
+import { useCardPick } from "./useCardPick";
 import { sureFill } from "./sure";
 import { WrittenAnswer } from "./WrittenAnswer";
 
@@ -55,6 +56,9 @@ export function QuestionCard({ card }: { card: CardView }) {
   const side = useHasSide(question.since);
   // An open question's card has none, whatever its id's other cards have.
   const ask = !!result && side;
+  // The open question is answered here where the composer below sends.
+  const picker = useCardPick(question);
+  const open = !result;
   // A prediction never counts, so a miss is a caution, not an error.
   const tone: Tone = verdict ? (prediction && verdict.tone === "bad" ? "caution" : verdict.tone) : "plain";
 
@@ -72,6 +76,7 @@ export function QuestionCard({ card }: { card: CardView }) {
       <div
         role="group"
         aria-label={`${QUESTION_KIND[question.kind]} question`}
+        data-tutor-card={question.id}
         className="my-3 flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5"
       >
         <div className="flex items-center gap-2">
@@ -92,6 +97,35 @@ export function QuestionCard({ card }: { card: CardView }) {
           <ul className="flex flex-col gap-1.5">
             {question.options.map((text, i) => {
               const mark = markOf(i + 1);
+              if (picker) {
+                const picked = picker.pick === i + 1;
+                return (
+                  <li key={i} className="flex">
+                    <button
+                      type="button"
+                      aria-pressed={picked}
+                      disabled={picker.locked}
+                      onClick={() => picker.choose(i + 1)}
+                      className={cn(
+                        "flex w-full min-w-0 items-start gap-2.5 rounded-lg border bg-card px-3 py-2 text-left text-[13px] text-foreground outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/25",
+                        picked ? "border-brand bg-brand/[0.08]" : "border-border",
+                        picker.locked ? "cursor-default" : "cursor-pointer",
+                        !picker.locked && !picked && "hover:border-ring",
+                      )}
+                    >
+                      <OptionContent index={i} text={text} picked={picked} />
+                    </button>
+                  </li>
+                );
+              }
+              // An open question nothing here answers reads as a list, not as buttons.
+              if (open) {
+                return (
+                  <li key={i} className="flex items-start gap-2.5 px-0.5 py-1 text-[13px] text-foreground">
+                    <OptionContent index={i} text={text} />
+                  </li>
+                );
+              }
               return (
                 <li
                   key={i}
@@ -106,6 +140,11 @@ export function QuestionCard({ card }: { card: CardView }) {
               );
             })}
           </ul>
+        )}
+        {open && !picker && (
+          <p className="my-0! text-xs text-muted-foreground">
+            {written ? "Type your answer in the message box." : "To answer, type the letter in the message box, and your reasoning if you like."}
+          </p>
         )}
         {marks && marks.parts.length > 0 && <PartMarks parts={marks.parts} />}
         {result?.sure != null && !prediction && <Sure value={result.sure} />}

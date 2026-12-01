@@ -1,3 +1,4 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { AnswerMessage, AnswerWord } from "@/lib/harness/tutorAnswers";
 import { LETTERS } from "./OptionContent";
 
@@ -16,7 +17,12 @@ export function AnswerTags({ answer }: { answer: AnswerMessage }) {
   return (
     <div className="flex flex-wrap justify-end gap-1">
       {said.kind === "option" ? (
-        <span className={TAG} title={said.text}>{`Answer ${LETTERS[said.pick - 1] ?? said.pick}`}</span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className={TAG}>{`Answer ${LETTERS[said.pick - 1] ?? said.pick}`}</span>
+          </TooltipTrigger>
+          <TooltipContent>{said.text}</TooltipContent>
+        </Tooltip>
       ) : said.kind === "written" ? (
         <span className={TAG}>Answer</span>
       ) : (

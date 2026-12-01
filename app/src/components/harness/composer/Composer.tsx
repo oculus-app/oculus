@@ -30,12 +30,11 @@ import { QuestionEditor } from "@/components/harness/composer/QuestionEditor";
 import { useQuestionComposer } from "@/components/harness/composer/useQuestionComposer";
 import { useTutorAnswer } from "@/components/harness/composer/useTutorAnswer";
 import { AnswerPanel } from "@/components/harness/tutor/AnswerPanel";
-import { PermissionModeControl } from "@/components/harness/composer/PermissionModeControl";
-import { TutorModeControl } from "@/components/harness/composer/TutorModeControl";
-import { TutorTypesControl } from "@/components/harness/composer/TutorTypesControl";
-import { SourcesControl } from "@/components/harness/composer/sources/SourcesControl";
+import { cn } from "@/lib/utils";
+import { ChatSettings } from "@/components/harness/composer/settings/ChatSettings";
+import { useStackedBar } from "@/components/harness/composer/useStackedBar";
 import { canSend, UNSCOPED_PLACEHOLDER } from "@/components/harness/composer/sendGate";
-import { CompactSettings } from "@/components/harness/composer/settings/CompactSettings";
+import { CompactSettings, type AnswersFrom } from "@/components/harness/composer/settings/CompactSettings";
 import { useRunControls } from "@/components/harness/composer/useRunControls";
 import { useSendMode } from "@/components/harness/composer/useSendMode";
 import { type Subject } from "@/lib/db";
@@ -65,10 +64,12 @@ import { isMac } from "@/lib/platform";
 
 /** The empty box's hint, naming its two menus. */
 export const COMPOSER_PLACEHOLDER = "Ask anything. @ files, / skills";
-/** The hint while a choice question is docked: the box takes optional thinking. */
-export const ANSWER_PLACEHOLDER = "Add your thinking (optional)";
-/** The hint while a written question is docked: the box takes the answer. */
-export const WRITTEN_PLACEHOLDER = "Write your answer";
+/** The hint while a tutor's question is open: what Send would do with the
+ *  box's words, so an answer is never typed where it goes out as a message. */
+export function answerPlaceholder(flow: { written: boolean; pick: number | null }): string {
+  if (flow.written) return "Your answer";
+  return flow.pick == null ? "Ask about the question, or pick an option above to answer" : "Add your reasoning if you like, then send";
+}
 
 /**
  * The chat box: text, then model picker / usage / send+stop. Enter sends,
@@ -91,10 +92,10 @@ export const WRITTEN_PLACEHOLDER = "Write your answer";
  * insert library paths (drawn as chips by `MentionInput`), never file content.
  * Unsent text lives in `draftStore` under `draftKey`, so it outlives the box;
  * so do long pastes, held as cards in the attachment strip.
- * `compact` is one bar that never changes shape: the text, then a settings
- * button (`CompactSettings`: model, level, mode, usage), the mic and send,
- * on a 32px row. It grows taller as the text wraps, with the controls held
- * at its bottom right; attachments sit above it.
+ * `compact` is one bar: the text, then a settings button (`CompactSettings`:
+ * model, level, mode, usage), the mic and send, on a 32px row. From a second
+ * line the text takes the bar's width and the controls drop to a row under it
+ * (`useStackedBar`); attachments sit above it.
  */
 /** Exit duration of `bar-swap-motion` (`styles/utilities.css`). */
 const BAR_SWAP_EXIT_MS = 130;
@@ -160,6 +161,8 @@ export function Composer({
   tutorControl = false,
   sourcesControl = false,
   tutorDock = false,
+  sessionBar,
+  answersFrom,
   paneRef,
 }: {
   ref?: Ref<ComposerHandle>;
@@ -228,6 +231,12 @@ export function Composer({
   sourcesControl?: boolean;
   /** Dock the tutor's open question on the box (Chat page only). */
   tutorDock?: boolean;
+  /** What this box's turns answer from, where that is fixed: its compact
+   *  settings show it in place of the permission mode (a side window). */
+  answersFrom?: AnswersFrom;
+  /** The tutoring session's chip, first in the bar above the box, where its
+   *  pause sits (Chat page only). */
+  sessionBar?: ReactNode;
   /** The pane a tutoring box may take half the height of. */
   paneRef?: RefObject<HTMLElement | null>;
 }) {
@@ -359,6 +368,9 @@ export function Composer({
   const asked = useQuestionComposer(threadId, draftKey);
   const question = tray ? null : asked;
   const frameRef = useRef<HTMLDivElement>(null);
+  const [barText, setBarText] = useState<HTMLDivElement | null>(null);
+  const [barControls, setBarControls] = useState<HTMLDivElement | null>(null);
+  const stacked = useStackedBar(compact ? barText : null, barControls, text);
   const pause = useTutorPause({
     enabled: tutorDock,
     threadId,
@@ -378,6 +390,13 @@ export function Composer({
     held: tray ? "approval" : question ? "question" : null,
     pasted: att.texts.length > 0,
     onSend: (message, extra) => onSend(message, undefined, { ...extra, ...lifting }),
+    onTakeBack: (words) => {
+      // As a restored message's thinking is: pasted blocks back to cards.
+      const rest = takeBackRef.current(words);
+      if (!rest) return;
+      if (ref.current) ref.current.prepend(rest);
+      else useDraftStore.getState().setDraft(draftKey, joinDrafts(rest, useDraftStore.getState().drafts[draftKey] ?? ""));
+    },
   });
   const box = useTutorBox({
     docks: tutorDock,
@@ -505,9 +524,7 @@ export function Composer({
         ? UNSCOPED_PLACEHOLDER
         : // The Ask box is the plain one, hint and all.
           tutor && !(box.rich && !box.bar)
-          ? box.writing
-            ? WRITTEN_PLACEHOLDER
-            : ANSWER_PLACEHOLDER
+          ? answerPlaceholder(tutor)
           : (placeholder ?? COMPOSER_PLACEHOLDER);
   const editor = question ? (
     <QuestionEditor flow={question} inputRef={answerRef} />
@@ -593,7 +610,7 @@ export function Composer({
 
   // A restored stash goes into the plain box, so not while an answer has it.
   const stashed = !box.writing && stash.menu.entries.length > 0;
-  const hasTopBar = skillPills || styleBar.mounted || stashed || pause.shown;
+  const hasTopBar = skillPills || styleBar.mounted || stashed || pause.shown || !!sessionBar;
 
   return (
     <div ref={wrapRef} className="flex flex-col gap-1.5">
@@ -622,9 +639,10 @@ export function Composer({
               />
             </div>
           )}
-          {pause.shown && (
+          {(pause.shown || sessionBar) && (
             <div className="col-span-2 col-start-1 row-start-1 flex min-w-0 items-center gap-1.5">
-              <PauseBar pause={pause} />
+              {sessionBar}
+              {pause.shown && <PauseBar pause={pause} />}
             </div>
           )}
           {stashed && (
@@ -700,15 +718,18 @@ export function Composer({
         <ComposerFrame
           {...frame}
           radius="rounded-2xl"
-          className="flex cursor-text items-end gap-2 p-1.5 pl-3.5"
+          className={cn("flex cursor-text items-end gap-x-2 p-1.5 pl-3.5", stacked && "flex-wrap")}
           onClick={(e) => focusAtEnd(e.target, e.currentTarget)}
         >
-          {/* As tall as the controls on one line, so the first line sits level with them. */}
-          <div className="min-w-0 flex-1 py-2">{editor}</div>
+          {/* As tall as the controls on one line, so the first line sits level
+              with them; from a second line it takes the row (`useStackedBar`). */}
+          <div ref={setBarText} className={cn("min-w-0 py-2", stacked ? "basis-full pr-2" : "flex-1")}>
+            {editor}
+          </div>
           {dictation.busy ? (
             <DictationBar dictation={dictation} className="w-56 max-w-[60%] shrink-0" />
           ) : (
-            <div className="flex shrink-0 items-center gap-0.5">
+            <div ref={setBarControls} className={cn("flex shrink-0 items-center gap-0.5", stacked && "ml-auto")}>
               <CompactSettings
                 providers={pickerProviders}
                 provider={provider}
@@ -725,6 +746,7 @@ export function Composer({
                 threadId={threadId}
                 usage={usage}
                 rateLimits={rateLimits}
+                answersFrom={answersFrom}
               />
               <DictationMic dictation={dictation} large />
               {sendControls}
@@ -756,18 +778,17 @@ export function Composer({
                 open={tools.modelOpen}
                 onOpenChange={tools.setModelOpen}
               />
-              <PermissionModeControl threadId={threadId} provider={provider} />
-              {tutorControl && <TutorModeControl threadId={threadId} draftKey={draftKey} />}
-              {sourcesControl && (
-                <SourcesControl
-                  threadId={threadId}
-                  draftKey={draftKey}
-                  subjectId={subjectId}
-                  subjects={subjects}
-                  unscoped={unscoped}
-                />
-              )}
-              {tutorControl && <TutorTypesControl threadId={threadId} draftKey={draftKey} />}
+              <ChatSettings
+                threadId={threadId}
+                draftKey={draftKey}
+                provider={provider}
+                subjectId={subjectId}
+                subjects={subjects}
+                unscoped={unscoped}
+                tutor={tutorControl}
+                sources={sourcesControl}
+                chip={!!sessionBar}
+              />
               {/* One group, so a narrow pane wraps it whole and Send is never cut off. */}
               <div className="ml-auto flex items-center gap-1">
                 <UsageMeter usage={usage} rateLimits={rateLimits} />
