@@ -11,8 +11,8 @@ import type { DbTaskFile } from "@/lib/planning/projects";
  * and floats over the chip's end, so revealing it moves nothing.
  *
  * Opening is `openLibraryPath`, the path every citation takes: the library's
- * own opener, so a PDF or note lands in the side panel and a binary in the
- * system viewer. ⌘-click and middle click open a tab.
+ * own opener, so a PDF or note lands in the side panel and a binary in its
+ * preview. ⌘-click and middle click open a tab.
  */
 export function FileChip({ file, onRemove }: { file: DbTaskFile; onRemove: () => void }) {
   const { Icon, tone } = fileReferenceAppearance(file);

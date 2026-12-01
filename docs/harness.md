@@ -60,7 +60,8 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
 | Voice dictation and microphone capture (cleanup: [viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)) | `app/src/components/harness/dictation/`, `app/src/lib/dictation/recording.ts`, `app/src/lib/dictation/cleanup.ts`, `app/src/lib/dictation/groqUsage.ts` |
 | Send, queue, stop and resume controls shared by both composers, the rule that picks them, and the held-queue notice | `app/src/components/harness/composer/SendControls.tsx`, `app/src/lib/harness/runControls.ts`, `app/src/components/harness/composer/useRunControls.ts`, `app/src/components/harness/composer/ThreadBanners.tsx` |
-| Steer or queue into a running turn: the send mode, ⌘↩ and ⌘⇧↩, "Send now", the steer row, Settings → Chat | `app/src/pages/settings/integrations/ChatPage.tsx`, `app/src/lib/harness/sendMode.ts`, `app/src/components/harness/composer/useSendMode.ts`, `app/src/hooks/agents/useSteerKind.ts`, `app/src/components/harness/timeline/SteerRow.tsx`, `app/src/stores/chat/chatPrefsStore.ts`, `app/src/components/settings/chat/FollowUpSection.tsx` |
+| Steer or queue into a running turn: the send mode, ⌘⇧↩, "Send now", the steer row | `app/src/lib/harness/sendMode.ts`, `app/src/components/harness/composer/useSendMode.ts`, `app/src/hooks/agents/useSteerKind.ts`, `app/src/components/harness/timeline/SteerRow.tsx` |
+| Settings → Skills: every installed skill, read-only, and its files | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src-tauri/src/harness/app/skill_files.rs` |
 | Files pasted or dropped into a composer: writing them, their chips, the shelf, their names, deleting them with their chat | `app/src-tauri/src/harness/attach.rs`, `app/src-tauri/src/harness/app/thread_files.rs`, `app/src/components/harness/threads/DeleteThreadDialog.tsx`, `app/src/hooks/agents/useAttachments.ts`, `app/src/hooks/gestures/useFileDrop.ts`, `app/src/components/markdown/AttachmentChip.tsx`, `app/src/components/harness/attachments/AttachmentStrip.tsx`, `app/src/stores/chat/attachmentNames.ts` |
 | Saving a chat output to Drive: what may be saved, the copy, the control and the saved-state link ([below](#saving-a-chat-output-to-drive)) | `app/src-tauri/src/harness/protected/savable.rs`, `app/src-tauri/src/harness/app/save_to_drive.rs`, `app/src/components/harness/save/`, `app/src/stores/chat/chatSaveStore.ts`, `app/src/lib/db/chatSaves.ts` |
 | Long pastes held as text cards: format, card, editor and viewer | `app/src/lib/harness/attachments.ts`, `app/src/components/harness/attachments/PastedText.tsx`, `app/src/components/harness/attachments/PastedTextEditor.tsx` |
@@ -667,7 +668,7 @@ still update the picker.
   stops at 100,000 CSS px (about 178 screens at 560 px), a last stop for
   nonlinear runaway layout; an isolated long report below that gets its full
   height. Expand keeps the page's normal full-window layout and scrolling;
-  Open externally opens the original file. The brief asks for a short page,
+  Show in Finder selects the original file; it never opens in another app. The brief asks for a short page,
   no viewport sizing, and several pictures or a widget for long or interactive
   material.
 - **Codex web search** completes with no `status` — absent means it ran — and
@@ -1604,22 +1605,20 @@ both composers (Chat's and the lecture dock's).
   an idle chat, a turn the CLI started itself, a run being stopped or
   while a question waits. A run its provider has not taken yet looks
   running here; Rust queues a steer into it.
-- **Enter follows the chat's follow-up behaviour**, Settings → Chat
-  ("While the agent works": Steer the current turn, the default, or Queue
-  for after it; the `chat_follow_up` row of SQLite's `settings`, read by
-  `chatPrefsStore`). ⌘↩ (Ctrl+Enter off macOS) does the other, and a
-  ⌘-click on the send button too. Where nothing can be steered every send
-  queues, and a slash command always queues. An idle chat sends as ever.
-  The send carries the mode (`steer` or `queue`, none when idle) and Rust
-  decides again against the turn as it is when the send lands; a
-  restart-class bridge gets `steer`, which Rust turns into a restart.
+- **Enter steers.** A message sent while the agent works goes into the
+  running turn (`sendAction`); there is no setting and no key for the
+  other way. Where nothing can be steered the send queues, and a slash
+  command always queues. ⌘↩ is Enter. An idle chat sends as ever. The send
+  carries the mode (`steer` or `queue`, none when idle) and Rust decides
+  again against the turn as it is when the send lands; a restart-class
+  bridge gets `steer`, which Rust turns into a restart.
 - **The button shows the action before the press.** "Steer message" with
   the arrow and the tooltip "Send into the current turn" (on a
   restart-class bridge "Stops and restarts the turn"), or "Queue message"
-  with a list-plus. Holding ⌘ flips it live (`useModHeld`, listened for
-  only while a steer is possible; a window blur lifts it). The empty box
-  names the keys: "Working… ↵ to steer, ⌘↵ to queue"; the dock says only
-  "Working…".
+  with a list-plus where the turn can't take it. The empty box says what
+  Enter does: "Working… ↵ to steer" ("↵ to restart with your message" on a
+  restart-class bridge, "your next message waits its turn" where nothing
+  steers); the dock says only "Working…".
 - **⌘⇧↩** steers the oldest waiting message (`harnessSteerQueued` with the
   first queued id), leaving the draft alone; a refusal is a line above the
   box.
@@ -3469,6 +3468,24 @@ every bridge as text (Claude one-offs also run with
 `--disable-slash-commands`; `agy acp` has no such flag, so a message that
 starts with one of its own commands, such as `/compact`, runs it). The brief (`HARNESS.template.md`) tells the agent
 what the line means.
+
+**Settings → Skills lists the same catalogue, read-only**
+(`SkillsSection`, `app/src/components/settings/skills/`). It reads
+`harness_skills` itself, so skills hidden from `/` show too (marked "Hidden
+from /"), and a failed scan is an error with Try again rather than an empty
+list. Two sections, Oculus skills and Personal skills, a search over name and
+description (`searchSkills`), and Refresh for a skill added from a terminal.
+A row opens `SkillDialog`: the skill's files down the side, `SKILL.md` first
+(`harness_skill_files`), and the picked one in `FilePreview`, its frontmatter
+drawn as a header. Reads go through `harness_skill_read`
+(`app/src-tauri/src/harness/app/skill_files.rs`), which rescans and refuses
+any path that is not inside an installed skill's folder once links resolve,
+so a Personal skill in `~/.claude/skills` is readable without the rest of the
+home folder; dot-names and links out of the folder are not listed, and a file
+over 2 MB or not text says so. Nothing edits a skill: Oculus's are rewritten
+by every sync, and a student's are theirs to edit where they keep them.
+Show in Finder is the one way out. Like the composer's, it is a local scan:
+no network, no model.
 
 ## The empty box, earlier messages and the stash
 

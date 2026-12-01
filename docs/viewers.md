@@ -15,6 +15,7 @@ library video in the media player, a video's transcript, and a web page.
 | Whiteboard and notebook files | `app/src/components/whiteboard/`, `app/src/lib/whiteboard/`; [drawing-whiteboard.md](./drawing-whiteboard.md) |
 | A parsed PDF's faces: PDF, Markdown | `app/src/components/files/FileViewer.tsx`, `app/src/components/files/FileMarkdown.tsx`, `app/src/components/files/pdf/pdfMdLink.ts`, `app/src/lib/pdf/pdfBlocks.ts` |
 | An Ed lesson's view: the slide sidebar and pane, a challenge slide's Description \| Workspace strip and read-only workspace, the index reader, statuses Ed answered this session | `app/src/components/lessons/`, `app/src/hooks/data/useLessonIndex.ts`, `app/src/lib/ed/lessons.ts`, `app/src/lib/ed/slideStatus.ts`, `app/src/lib/ed/views.ts`, `app/src/lib/ed/workspace.ts` |
+| Files without a page: the preview route, its viewers, No preview, Show in Finder | `app/src/pages/tools/FilePreviewPage.tsx`, `app/src/components/files/preview/`, `app/src/lib/files/preview.ts`, `FILE_PREVIEW_ROUTE` in `app/src/lib/files/labels.ts`, `app/tests/repo/filesStayInApp.test.ts` |
 | The code editor and a library source file's read-only view | `app/src/components/code/`, `app/src/components/files/CodeFileViewer.tsx`, `fileLanguage` in `app/src/components/documents/editor/syntax/codeLanguages.ts`, `CODE_EXTS` in `app/src/lib/files/fileTypes.ts` |
 | Media player: clock, controls, keys, fullscreen, captions, dock frame, cue list | `app/src/components/media/`, `app/src/lib/lectures/media/`, `app/src/stores/lectures/playerPrefsStore.ts`, `app/src/hooks/lectures/useTranscriptDock.ts` |
 | Lecture player: two sources, playback owner, the intro, chapters, chat | `app/src/components/lectures/`, `app/src/lib/lectures/playback/`, `app/src/lib/lectures/playbackOwner.ts`, `app/src/components/lectures/player/SkipIntro.tsx` |
@@ -34,6 +35,44 @@ library video in the media player, a video's transcript, and a web page.
 | Local Whisper: the engine, its model files | `app/src-tauri/src/transcribe/engines/whisper.rs`, `app/src-tauri/src/transcribe/engines/whisper_models/`, `app/scripts/build-whisper.mjs` |
 | Native light/dark preference for browser pages | `app/src-tauri/src/shell/native_layer/page_theme.rs`, `app/src/lib/ui/themes/apply.ts` |
 | In-app browser, downloads and their Save dialog | `app/src/pages/tools/BrowserPage.tsx`, `app/src/hooks/shell/useBrowserTabs.ts`, `app/src/lib/browser/history/`, `app/src-tauri/src/shell/browser/`, `app/src-tauri/src/shell/browser/downloads/`, `app/src/lib/browser/downloads/`, `app/src/hooks/shell/useBrowserDownloads.ts`, `app/src/stores/shell/browserDownloadsStore.ts`, `app/src/stores/shell/browserPrefsStore.ts`, `app/src/pages/tools/browser/downloads/` |
+
+## Files without a page preview in the app
+
+No file opens in another app. A file the library has no page for opens on
+`/preview?path=<data-dir path>` (`FilePreviewPage`, `filePreviewPath`)
+beside the page, as a file's page would: a chat agent's file under
+`.oculus/agents/` (an `outputs/` picture or page, a `.tsx`, a `SKILL.md`), a
+path cited with no row, a binary the file page has no viewer for
+(`openFileSmart`, `filePageHref`), and a Drive entry with no row yet
+(`openItem`). ⌘-click opens it in a tab; the tab is titled by the file's name
+and each file is its own Recent row.
+
+- **The viewer follows the name** (`previewKind`): `.md` renders as a
+  library file does, with a `SKILL.md`'s frontmatter as a header
+  (`SkillHeader`); a picture (`isPictureFile`) is an `<img>`, so an SVG's
+  scripts never run; an `.html` page runs in the reply's sandboxed frame
+  (`sandbox="allow-scripts"`, never `allow-same-origin`, with `prepare`'s
+  base and colour scheme); `CODE_EXTS` and plain-text names (`TEXT_EXTS`:
+  `.txt`, `.log`, `.csv`, `.svg` and `.html` source…) open read-only in
+  `CodeEditor`. The header row is the trail (folder, then name); a picture
+  or page has Preview, Source and Show in Finder in the `PaneToolbar` under
+  it, and any other file has Show in Finder in the `PaneCornerAction`.
+- **Everything is read-only.** Reads go through `read_course_file`, so the
+  data dir's guard applies; pictures and pages load through the asset
+  protocol, whose scope reaches `.oculus/agents/**`.
+- **Anything else says "No preview"** (`NoPreview`), with Show in Finder
+  (Explorer on Windows) and Copy path; a text name that turns out not to be
+  text says the same. Show in Finder (`revealPreview`, `revealItemInDir`)
+  only selects the file; it is also what a reply's page and its
+  full-window view offer. The one command that opens a file in another app
+  is a browser download's Open, which the student asks for
+  (`open_download`); `app/tests/repo/filesStayInApp.test.ts` fails on any
+  other.
+- **Settings → Skills uses the same viewer** for a skill's files, read
+  through `harness_skill_read` instead
+  ([harness.md](./harness.md#-finds-commands-and-skills)); pictures and pages
+  there show as their source, since the asset protocol reaches only the data
+  dir.
 
 ## One markdown renderer serves every surface
 
@@ -198,7 +237,7 @@ classes work even when there are no dollar delimiters.
   instance takes over (`engine.ts`). KaTeX's CSS and fonts are vendored in
   `app/src/styles/katex/`, imported unlayered.
 - **A spreadsheet opens as its text** (`marks.xlsx.md`, a table per sheet),
-  in-app like a PDF rather than in the system viewer (`lib/files/openFile.ts`), with no
+  in-app like a PDF (`lib/files/openFile.ts`), with no
   PDF ↔ Markdown toggle.
 - **A source file opens read-only in `CodeEditor`** (`CodeFileViewer`), not
   as markdown: any extension in `CODE_EXTS`, each held by a test to a grammar
@@ -292,10 +331,9 @@ classes work even when there are no dollar delimiters.
 - **A picture opens on its file page as an `<img>`**: a synced image, and a
   picture of the student's own (`isPictureFile`: PNG, JPEG, GIF, WebP, AVIF,
   SVG), so a chat picture saved to Drive opens beside the page like a PDF
-  rather than in the system viewer (`openFileSmart`). An SVG is active
-  content: it is only ever an `<img>`, never inlined. An HTML page of the
-  student's still opens in the system browser, as a reply's page does from
-  its Open externally; in the app it runs only in a reply's sandboxed frame.
+  (`openFileSmart`). An SVG is active content: it is only ever an `<img>`,
+  never inlined. An HTML page of the student's opens in the preview below,
+  in the same sandboxed frame as a reply's page.
 - **`PDFViewer` is ours, over Rust's `pdf_*` commands**
   (`app/src/components/files/pdf/`, invoke wrappers and caches in
   `app/src/lib/pdf/pdfView.ts`). It opens a file by its library-relative path;
@@ -567,7 +605,7 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   progress.
 - **A video file in the library opens in the file page**
   (`openFileSmart` and `filePageHref` route `isVideoFile` there, not to the
-  system viewer), where `VideoFileViewer` renders its own `<video>`. Its
+  preview), where `VideoFileViewer` renders its own `<video>`. Its
   captions are the sibling `<video>.vtt`, and one that exists but won't read
   is an error, never a Transcribe offer. The element pauses when its tab goes
   to the back, since nothing parks it, and keeps no position. A

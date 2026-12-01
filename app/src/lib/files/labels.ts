@@ -35,6 +35,15 @@ export function folderTitle(path: string): string {
  *  folder Drive shows can take the route (`app/src/lib/drive/routes.ts`). */
 export const TOP_LEVEL_FILE_ROUTE = "/drive/.file";
 
+/** A data-dir file with no page of its own, previewed read-only
+ *  (`FilePreviewPage`, `lib/files/preview.ts`). */
+export const FILE_PREVIEW_ROUTE = "/preview";
+
+/** The preview page of a data-dir file, opened beside the chat like a file's page. */
+export function filePreviewPath(relativePath: string): string {
+  return `${FILE_PREVIEW_ROUTE}?path=${encodeURIComponent(relativePath)}`;
+}
+
 /** A file's page: in its subject, or for a top-level file (whose row hangs
  *  off `TOP_LEVEL`) in Drive. */
 export function filePagePath(subjectId: number, relativePath: string): string {

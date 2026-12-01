@@ -22,7 +22,7 @@ function filePath(href: string): string | null {
 
 /**
  * How Overview rows open, as the subject's other tabs open the same things:
- * library files through `openFileSmart` (side panel, or the system viewer for
+ * library files through `openFileSmart` (side panel, or the preview for
  * a binary the app can't show), lectures beside the page, Canvas links in the
  * in-app browser, and chats or tasks in this pane.
  */

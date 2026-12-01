@@ -35,7 +35,7 @@ async function present(d: Download, row: number | undefined): Promise<DbFile> {
   return file;
 }
 
-/** Its page beside the browser, or the system viewer for a type with none. */
+/** Its page beside the browser, or its preview for a type with none. */
 export async function openSaved(d: Download, row: number | undefined): Promise<void> {
   openFileSmart(await present(d, row));
 }

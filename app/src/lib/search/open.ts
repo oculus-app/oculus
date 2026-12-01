@@ -1,4 +1,4 @@
-import { openFileSmart } from "@/lib/files/openFile";
+import { filePageHref, openFileSmart } from "@/lib/files/openFile";
 import type { SearchItem } from "./types";
 
 /** Injected per surface: the palette navigates the shell from outside every
@@ -13,10 +13,13 @@ export interface OpenSearchOptions {
 
 export function openSearchItem(item: SearchItem, o: OpenSearchOptions): void {
   switch (item.target.kind) {
-    case "file":
-      // System viewer; ⌘ changes nothing.
-      openFileSmart(item.target.file);
+    case "file": {
+      // Its page or its preview, beside the page; ⌘ opens it in a tab.
+      const href = o.newTab ? filePageHref(item.target.file) : null;
+      if (href) o.addTab(href);
+      else openFileSmart(item.target.file);
       return;
+    }
     case "url":
       o.openUrl(item.target.url);
       return;

@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import { useTabStore } from "@/stores/shell/tabStore";
 import { openBeside, openLink } from "@/lib/shell/tabRouters";
 import { isLessonAsset, isPdfBacked, isPictureFile, isSheetFile, isVideoFile, parsedMdRelPath, parsedMdSource } from "@/lib/files/fileTypes";
@@ -10,7 +9,7 @@ import { lecturePagePath } from "@/lib/lectures";
 import { citedPage, fullCitation, quoteFromLines, type Citation } from "@/lib/citations";
 import { isLibraryPath, recordingOf } from "@/lib/files/libraryLayout";
 import { resolveMoved } from "@/lib/files/pathMoves";
-import { filePagePath } from "./labels";
+import { filePagePath, filePreviewPath } from "./labels";
 export { filePagePath, fileTitle, folderTitle } from "./labels";
 
 /** Fired after a file's last_accessed_at is stamped, so open lists refresh. */
@@ -63,23 +62,22 @@ export function routeParseDetails(state: unknown): number | undefined {
   return typeof v === "number" ? v : undefined;
 }
 
-/** A binary the app has no viewer for: it opens in the system viewer. PDFs,
+/** A binary the file page has no viewer for: it opens in the preview
+ *  (`lib/files/preview.ts`), which shows it as text or says it can't. PDFs,
  *  Office documents (via their converted PDF), spreadsheets (as their text),
- *  videos and pictures render in-app. */
-function systemOnly(file: DbFile): boolean {
+ *  videos and pictures render on the file page. */
+function previewOnly(file: DbFile): boolean {
   return !isPdfBacked(file.filename) && !isSheetFile(file.filename) && !isVideoFile(file.filename) && !isPictureFile(file.filename);
 }
 
-/** How any list row opens a file: anything renderable as its page in the
- *  side panel (`openBeside`), at `locate` if given, other binaries in the
- *  system viewer. */
+/** How any list row opens a file, always in the app: anything renderable as
+ *  its page in the side panel (`openBeside`), at `locate` if given, other
+ *  binaries in the preview. */
 export function openFileSmart(file: DbFile, locate?: FileLocate): void {
   recordFileAccess(file);
   const binary = file.category === "file" || file.category === "upload" || isLessonAsset(file);
-  if (binary && systemOnly(file)) {
-    invoke("open_course_file", { relativePath: file.relative_path }).catch(
-      console.error,
-    );
+  if (binary && previewOnly(file)) {
+    openBeside(filePreviewPath(file.relative_path));
     return;
   }
   openBeside(
@@ -88,10 +86,11 @@ export function openFileSmart(file: DbFile, locate?: FileLocate): void {
   );
 }
 
-/** A row's `data-tab-href` (`lib/shell/newTabClicks.ts`): its ⌘-click route, or
- *  null for a binary that only opens in the system viewer. */
+/** A row's `data-tab-href` (`lib/shell/newTabClicks.ts`): its ⌘-click route,
+ *  the preview for a binary the file page has no viewer for. */
 export function filePageHref(file: DbFile): string | null {
-  if ((file.category === "file" || isLessonAsset(file)) && systemOnly(file)) return null;
+  const binary = file.category === "file" || file.category === "upload" || isLessonAsset(file);
+  if (binary && previewOnly(file)) return filePreviewPath(file.relative_path);
   return filePagePath(file.subject_id, file.relative_path);
 }
 
@@ -132,8 +131,9 @@ let locateSeq = 0;
 /**
  * Opens a citation. A library file (in a subject or the student's own at the
  * top) opens in the side panel at the cited spot
- * (`citationLocate`); a path with no row, an `.oculus/agents/` file, or a binary goes
- * to the system viewer; a path in a lecture's recording folder opens the lecture. `newTab` is the
+ * (`citationLocate`); a path with no row, an `.oculus/agents/` file, or a binary
+ * opens in the preview (`lib/files/preview.ts`), never another app; a path in
+ * a lecture's recording folder opens the lecture. `newTab` is the
  * ⌘-click, answered here rather than through `data-tab-href` because the
  * route is a database lookup away. Pictures under `.oculus/agents/` are the caller's
  * to show (the lightbox in `components/markdown/Citation.tsx`). A path
@@ -145,18 +145,22 @@ export function openCitation(cite: Citation, newTab = false): void {
 
 async function openCitationAsync(cited: Citation, newTab: boolean): Promise<void> {
   const cite = { ...cited, path: await currentPath(cited.path) };
-  const system = () => invoke<void>("open_course_file", { relativePath: cite.path });
+  const preview = () => {
+    const href = filePreviewPath(cite.path);
+    if (newTab) useTabStore.getState().addTab(href);
+    else openBeside(href);
+  };
   const folder = recordingOf(cite.path);
   if (folder) {
     const lecture = await getLectureByFolder(folder);
-    if (!lecture) return system();
+    if (!lecture) return preview();
     if (newTab) useTabStore.getState().addTab(lecturePagePath(lecture, cite.at));
     else openBeside(lecturePagePath(lecture, cite.at));
     return;
   }
-  if (!isLibraryPath(cite.path)) return system();
+  if (!isLibraryPath(cite.path)) return preview();
   const file = await resolveLibraryFile(cite.path);
-  if (!file) return system();
+  if (!file) return preview();
   const locate = await citationLocate(cite, file);
   const href = newTab ? filePageHref(file) : null;
   if (href) {

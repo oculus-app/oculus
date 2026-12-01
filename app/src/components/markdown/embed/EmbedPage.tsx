@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowSquareOut, ArrowsOutSimple, CircleNotch, FileHtml } from "@phosphor-icons/react";
+import { FolderOpen, ArrowsOutSimple, CircleNotch, FileHtml } from "@phosphor-icons/react";
 import { useDataDir } from "@/hooks/backend/useDataDir";
 import { readCourseFile } from "@/lib/files/courseFiles";
 import { isDark, subscribeDark } from "@/lib/ui/themes";
@@ -13,7 +13,8 @@ import {
   baseHref,
   prepare,
 } from "@/components/markdown/embed/pagePrepare";
-import { basename, openExternally, sourceOf } from "@/components/markdown/embed/shared";
+import { REVEAL_LABEL } from "@/lib/files/preview";
+import { basename, revealEmbed, sourceOf } from "@/components/markdown/embed/shared";
 
 export function EmbedPage({ path, alt }: { path: string; alt?: string }) {
   const dataDir = useDataDir();
@@ -78,8 +79,8 @@ export function EmbedPage({ path, alt }: { path: string; alt?: string }) {
         <IconAction label="Expand" onClick={() => setOpen(true)} disabled={!doc}>
           <ArrowsOutSimple size={13} />
         </IconAction>
-        <IconAction label="Open externally" onClick={() => openExternally(path)}>
-          <ArrowSquareOut size={13} />
+        <IconAction label={REVEAL_LABEL} onClick={() => revealEmbed(path)}>
+          <FolderOpen size={13} />
         </IconAction>
       </span>
       {failed ? (

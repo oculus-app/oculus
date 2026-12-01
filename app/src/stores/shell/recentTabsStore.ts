@@ -1,4 +1,4 @@
-import { TOP_LEVEL_FILE_ROUTE } from "@/lib/files/labels";
+import { FILE_PREVIEW_ROUTE, TOP_LEVEL_FILE_ROUTE } from "@/lib/files/labels";
 import { TOP_LEVEL } from "@/lib/files/libraryLayout";
 import { create } from "zustand";
 import { browseId } from "@/lib/browser";
@@ -62,6 +62,8 @@ export function recentKey(path: string): string | null {
   if (pathname === TOP_LEVEL_FILE_ROUTE) {
     return `file:${TOP_LEVEL.id}:${new URLSearchParams(search).get("path") ?? ""}`;
   }
+  // Each previewed file is its own row.
+  if (pathname === FILE_PREVIEW_ROUTE) return `preview:${new URLSearchParams(search).get("path") ?? ""}`;
   // Drive's folders and Recent are one place, as a subject's tabs are.
   if (pathname === "/drive" || pathname.startsWith("/drive/")) return "drive";
   return pathname;

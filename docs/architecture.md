@@ -506,8 +506,8 @@ folder with its new place; [library-move.md](./library-move.md)).
   files and a note's `.assets/` are dot-names), no `:`. Drawings add a
   refusal of any symlink on the way (`checked` in
   `app/src-tauri/src/library/files/whiteboards.rs`).
-- **IPC commands that read or open what the frontend names go through
-  `resolve`** (`read_course_file`, `open_course_file`) or `resolve_absolute`
+- **IPC commands that read what the frontend names go through
+  `resolve`** (`read_course_file`) or `resolve_absolute`
   (`echo360_read_transcript`, which gets a stored absolute path): `Outside`
   is refused, and so is a path whose symlinks lead out of the data dir.
 - **`category_of` sets `files.category`** from the path inside the subject:

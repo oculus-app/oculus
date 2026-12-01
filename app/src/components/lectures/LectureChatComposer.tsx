@@ -31,7 +31,6 @@ import {
   awaitsApproval,
   busyPlaceholder,
   enterKey,
-  modClick,
   type DeliveryMode,
   type Provider,
   type RateWindow,
@@ -105,9 +104,9 @@ const LECTURE_PLACEHOLDER = "Ask about this lecture. @ files, / skills";
  * to the lecture's subject (`MentionInput`, `useComposerTools`). Attachments
  * are shared outright (`useAttachments`, `AttachmentStrip`).
  *
- * Enter sends, Shift+Enter breaks a line. While a turn runs, Enter steers or
- * queues as Settings → Chat says, ⌘↩ does the other and ⌘⇧↩ steers the
- * oldest waiting message (`useSendMode`, as Chat's), so stop and send sit
+ * Enter sends, Shift+Enter breaks a line. While a turn runs, Enter steers
+ * (queueing only where the turn cannot take it) and ⌘⇧↩ steers the oldest
+ * waiting message (`useSendMode`, as Chat's), so stop and send sit
  * side by side; Stop holds the queue and, with the box empty, the main
  * button resumes it (`SendControls`). Unsent text lives in `draftStore`,
  * and so do long pastes, held as cards in the attachment strip.
@@ -243,9 +242,8 @@ export function LectureChatComposer({
 
   const dictation = useDictation(draftKey, (transcript) => (answerRef.current ?? ref.current)?.append(transcript));
 
-  // While a file is still being written the box is kept as it was. `flip`:
-  // ⌘ was held, the opposite of the chat's follow-up behaviour.
-  const send = async (flip: boolean) => {
+  // While a file is still being written the box is kept as it was.
+  const send = async () => {
     if (dictation.busy) return;
     const message = await att.prepare(text);
     if (message == null) return;
@@ -254,7 +252,7 @@ export function LectureChatComposer({
     ref.current?.clear();
     mentions.close();
     // Rust re-checks the mode against the turn as it is when the send lands.
-    onSend(message, mode.modeFor(flip));
+    onSend(message, mode.mode);
   };
 
   return (
@@ -336,7 +334,7 @@ export function LectureChatComposer({
                 if (e.defaultPrevented) return;
                 const action = enterKey(e, false, isMac);
                 if (action) e.preventDefault();
-                if (action === "send" || action === "flip") void send(action === "flip");
+                if (action === "send") void send();
                 if (action === "steer-oldest") mode.steerOldest();
               }}
               placeholder={
@@ -370,7 +368,7 @@ export function LectureChatComposer({
             <DictationMic dictation={dictation} />
             <SendControls stop={controls.stop}
               send={question ? { kind: "send", label: question.primaryLabel, disabled: !question.ready || question.busy } : controls.send}
-              onStop={controls.stopNow} onSend={question ? question.primary : (e) => void send(modClick(e, isMac))} onResume={controls.resumeNow} />
+              onStop={controls.stopNow} onSend={question ? question.primary : () => void send()} onResume={controls.resumeNow} />
           </div>
         </div>}
       </ComposerFrame>

@@ -36,9 +36,9 @@ test("a picture opens on its file page, an SVG among them, the student's or sync
   }
 });
 
-test("a synced binary with no viewer, an HTML page among them, goes to the system viewer", () => {
+test("a synced binary with no viewer, an HTML page among them, opens in the in-app preview", () => {
   for (const path of ["courses/COMP30026/Course/Files/notes.zip", "courses/COMP30026/Course/Files/page.html"]) {
     expect(isPictureFile(path)).toBe(false);
-    expect(filePageHref(row(path, "file"))).toBeNull();
+    expect(filePageHref(row(path, "file"))).toBe(`/preview?path=${encodeURIComponent(path)}`);
   }
 });

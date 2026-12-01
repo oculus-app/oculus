@@ -42,14 +42,6 @@ pub async fn course_file_has_content(relative_path: String) -> Result<bool, Stri
     .await
 }
 
-/// Hand a data-dir file to the system viewer, under the same guard as reads.
-#[tauri::command]
-pub fn open_course_file(relative_path: String) -> Result<(), String> {
-    let path = layout::resolve(&crate::library::paths::data_dir(), &relative_path)?;
-    tauri_plugin_opener::open_path(path.to_str().unwrap_or(""), None::<&str>)
-        .map_err(|e| e.to_string())
-}
-
 /// Derive parse status from disk for a set of PDF-backed relative paths
 /// (PDFs, plus Office files parsed via their derived sibling PDF).
 /// Returns (relative_path, status); paths with no parse output are omitted.

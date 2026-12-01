@@ -32,7 +32,6 @@ import {
   busyPlaceholder,
   defaultSelection,
   enterKey,
-  modClick,
   type DeliveryMode,
   providerLabel,
   type Provider,
@@ -55,10 +54,9 @@ export const COMPOSER_PLACEHOLDER = "Ask anything. @ files, / skills";
 
 /**
  * The chat box: text, then model picker / usage / send+stop. Enter sends,
- * Shift+Enter breaks. While a turn runs, Enter steers it or queues behind
- * it as Settings → Chat says, ⌘↩ does the other and ⌘⇧↩ steers the oldest
- * waiting message (`useSendMode`); the send button shows which before the
- * press. Stop names the run on screen and holds the queue, and with the box
+ * Shift+Enter breaks. While a turn runs, Enter steers it (it queues only
+ * where the turn cannot take it) and ⌘⇧↩ steers the oldest waiting message
+ * (`useSendMode`); the send button shows which before the press. Stop names the run on screen and holds the queue, and with the box
  * empty the main button resumes it. A rewind hands its question back as
  * `restore`. A waiting question or approval is a tray on top of the box in
  * its frame (`ComposerFrame`); an empty box's Enter and Escape answer an
@@ -295,10 +293,9 @@ export function Composer({
     onResume,
   });
 
-  /** Send, queue or steer (`flip`: ⌘ held, the opposite of the chat's
-   *  follow-up behaviour); while a file is still being written the box is
-   *  kept as is. */
-  const send = async (flip: boolean) => {
+  /** Send, queue or steer (`useSendMode`); while a file is still being
+   *  written the box is kept as is. */
+  const send = async () => {
     if (unscoped) return onChooseScope?.();
     if (dictation.busy || sending.current) return;
     sending.current = true;
@@ -313,7 +310,7 @@ export function Composer({
     ref.current?.clear();
     mentions.close();
     // Rust re-checks the mode against the turn as it is when the send lands.
-    onSend(message, mode.modeFor(flip), { ...extra, skills });
+    onSend(message, mode.mode, { ...extra, skills });
     } finally { sending.current = false; }
   };
 
@@ -364,7 +361,7 @@ export function Composer({
         if (e.defaultPrevented) return;
         const action = enterKey(e, unscoped, isMac);
         if (action) e.preventDefault();
-        if (action === "send" || action === "flip") void send(action === "flip");
+        if (action === "send") void send();
         if (action === "steer-oldest") mode.steerOldest();
         if (action === "hold") onChooseScope?.();
       }}
@@ -383,7 +380,7 @@ export function Composer({
       stop={controls.stop}
       send={question ? { kind: "send", label: question.primaryLabel, disabled: !question.ready || question.busy } : controls.send}
       onStop={controls.stopNow}
-      onSend={question ? question.primary : (e) => void send(modClick(e, isMac))}
+      onSend={question ? question.primary : () => void send()}
       onResume={controls.resumeNow}
     />
   );

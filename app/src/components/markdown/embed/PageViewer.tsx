@@ -1,7 +1,8 @@
-import { ArrowSquareOut, X } from "@phosphor-icons/react";
+import { FolderOpen, X } from "@phosphor-icons/react";
 import { Dialog, DialogCanvas, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { IconAction } from "@/components/markdown/embed/IconAction";
-import { openExternally } from "@/components/markdown/embed/shared";
+import { REVEAL_LABEL } from "@/lib/files/preview";
+import { revealEmbed } from "@/components/markdown/embed/shared";
 
 /** The same page full-window, at full height — `DialogCanvas` with a
  *  toolbar in `ui/lightbox/Lightbox.tsx`'s grammar. No zoom: the page lays out to
@@ -39,8 +40,8 @@ export function PageViewer({
               {title}
             </span>
             <div className="mx-1 h-4 w-px shrink-0 bg-border" />
-            <IconAction label="Open externally" onClick={() => openExternally(path)} size="icon-sm">
-              <ArrowSquareOut size={14} />
+            <IconAction label={REVEAL_LABEL} onClick={() => revealEmbed(path)} size="icon-sm">
+              <FolderOpen size={14} />
             </IconAction>
             <IconAction label="Close" onClick={() => onOpenChange(false)} size="icon-sm">
               <X size={14} />

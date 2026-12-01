@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { revealPreview } from "@/lib/files/preview";
 
 export const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
@@ -8,6 +8,8 @@ export function sourceOf(path: string, alt?: string): string {
   return `![${(alt ?? "").replace(/[[\]]/g, "\\$&")}](${target})`;
 }
 
-export function openExternally(path: string) {
-  invoke("open_course_file", { relativePath: path }).catch(console.error);
+/** The page's file selected in Finder (Explorer on Windows): the one way an
+ *  embed leaves the app; it never opens the file in another app. */
+export function revealEmbed(path: string) {
+  revealPreview({ kind: "library", path }).catch(console.error);
 }

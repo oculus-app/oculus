@@ -27,6 +27,28 @@ export async function harnessSkills(): Promise<Skill[]> {
   return dedupeSkillsByName(found.filter((s) => s.userInvocable));
 }
 
+/** Every installed skill, one per name, those hidden from `/` included:
+ *  Settings → Skills. Unlike `harnessSkills`, a failed scan is the caller's
+ *  to show. */
+export async function installedSkills(): Promise<Skill[]> {
+  return dedupeSkillsByName(await invoke<Skill[]>("harness_skills"));
+}
+
+/** One file in a skill's folder (`harness_skill_files`). */
+export interface SkillFile {
+  /** Relative to the skill's folder, `SKILL.md` first. */
+  rel: string;
+  /** Absolute; what `harness_skill_read` takes. */
+  path: string;
+  size: number;
+}
+
+/** The files of the skill whose `SKILL.md` is `skillPath`. Rust refuses any
+ *  path that is not an installed skill's. */
+export function skillFiles(skillPath: string): Promise<SkillFile[]> {
+  return invoke<SkillFile[]>("harness_skill_files", { skill: skillPath });
+}
+
 /** The first skill of each name, in the order given (Rust lists Oculus's first). */
 export function dedupeSkillsByName(skills: readonly Skill[]): Skill[] {
   const seen = new Set<string>();
