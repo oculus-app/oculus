@@ -1,17 +1,22 @@
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { EditorState, Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
 import { dollarPairing } from "@/components/documents/editor/math/dollarPairing";
-import { emptyPair } from "@/components/documents/editor/math/mathContext";
+import { emptyPair, mathAt } from "@/components/documents/editor/math/mathContext";
 import { codeNewLine } from "@/lib/harness/codeDraft";
 import { blocksOf } from "./blocks";
+import { chipsOf } from "./chips";
+import { linkField } from "./links";
 import { mathBlockAt, mathsOf, selectionInMathBlock } from "./maths";
 
 /**
  * Typing maths. A `$` opens a pair with the caret inside (`dollarPairing`, as
  * in a note, `$$` at a line's start too); a `$` typed in an empty pair makes
  * it a `$$` block on lines of its own, the caret inside; a `$` typed just
- * before inline maths' closing `$` steps over it. Between a block's
+ * before inline maths' closing `$` steps over it, and one that would close a
+ * `$` opened earlier on its line is that closer. A digit typed in an empty
+ * pair drops its closing `$`, so a price stays text. Between a block's
  * delimiter lines Return adds a line keeping its indent, as in code, and
  * Backspace at the start of an empty block, or in an empty pair, removes it.
  * ArrowUp and ArrowDown go into a rendered block's TeX, not over it.
@@ -59,8 +64,51 @@ const typeOver = EditorView.inputHandler.of((view, from, to, text) => {
   return true;
 });
 
-/** The composer's `$` handlers, in the order they are tried. */
-export const mathTyping: Extension = [typeOver, dollarPairing({ lineStart: "$$", inEmptyPair: pairToBlock })];
+/** Whether a `$` typed at `pos` would close inline maths opened earlier on
+ *  its line, by the grammar's (pandoc's) rule: not in code or maths already,
+ *  and the maths it makes takes in no chip or link. */
+function closesMaths(state: EditorState, pos: number): boolean {
+  if (mathAt(state, pos) || blocksOf(state).some((b) => pos >= b.from && pos <= b.to)) return false;
+  const typed = state.update({ changes: { from: pos, insert: "$" } }).state;
+  const tree = ensureSyntaxTree(typed, pos + 1, 50) ?? syntaxTree(typed);
+  let open = -1;
+  tree.iterate({
+    from: pos,
+    to: pos + 1,
+    enter(node) {
+      if (node.name === "InlineMath" && node.to === pos + 1) open = node.from;
+    },
+  });
+  if (open < 0) return false;
+  const taken: { from: number; to: number }[] = chipsOf(state);
+  for (const it = state.field(linkField).iter(); it.value; it.next()) taken.push({ from: it.from, to: it.to });
+  return !taken.some((r) => r.from < pos && r.to > open);
+}
+
+/** A `$` that closes maths opened earlier on its line is typed as it is, with
+ *  no pair of its own: `$2x+1` then `$` is `$2x+1$`. */
+const closerTyped = EditorView.inputHandler.of((view, from, to, text) => {
+  if (text !== "$" || from !== to || view.composing) return false;
+  const { state } = view;
+  const { main } = state.selection;
+  if (state.selection.ranges.length !== 1 || !main.empty || main.head !== from || !closesMaths(state, from)) return false;
+  view.dispatch({ changes: { from, insert: "$" }, selection: { anchor: from + 1 }, userEvent: "input.type", scrollIntoView: true });
+  return true;
+});
+
+/** A digit typed in an empty pair takes the closing `$`'s place: a `$`
+ *  followed at once by a digit is a price (`$5`), never maths. */
+const priceTyped = EditorView.inputHandler.of((view, from, to, text) => {
+  if (!/^[0-9]/.test(text) || from !== to || view.composing) return false;
+  const { state } = view;
+  const { main } = state.selection;
+  if (state.selection.ranges.length !== 1 || !main.empty || main.head !== from || !inPair(state, from)) return false;
+  view.dispatch({ changes: { from, to: from + 1, insert: text }, selection: { anchor: from + text.length }, userEvent: "input.type", scrollIntoView: true });
+  return true;
+});
+
+/** The composer's typing handlers for maths, in the order they are tried. */
+export const mathTyping: Extension = [typeOver, closerTyped, priceTyped, dollarPairing({ lineStart: "$$", inEmptyPair: pairToBlock })];
 
 /** Where ArrowDown (`down`) or ArrowUp from the caret lands when it leaves
  *  its line for a drawn `$$` block's: on the block's first or last line of

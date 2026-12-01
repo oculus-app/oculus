@@ -1334,6 +1334,67 @@ export const cases = [
     },
   },
   {
+    name: "maths: prices typed key by key stay text: $5 and $10",
+    async run(page) {
+      await page.keyboard.type("$5 and $10");
+      await until(page, draft, "$5 and $10", "exactly as typed, no closing $ added");
+      eq(await caretAt(page), "$5 and $10".length, "the caret after the last digit");
+      eq(await maths(page), [], "nothing rendered with the caret there");
+      await page.locator('[data-spec="scratch"]').focus();
+      await settle(page, 150);
+      eq(await maths(page), [], "nor with the box out of focus");
+      await page.evaluate(() => window.__focusBox());
+      await page.keyboard.press("Enter");
+      await until(page, sent, [{ text: "$5 and $10", mode: null, skills: [] }], "sent as typed");
+    },
+  },
+  {
+    name: "maths: $5 typed alone is $5, the caret after the 5",
+    async run(page) {
+      await page.keyboard.type("$5");
+      await until(page, draft, "$5", "no closing $");
+      eq(await caretAt(page), 2, "the caret after the digit");
+      await page.keyboard.type("0");
+      await until(page, draft, "$50", "the next digit after it");
+    },
+  },
+  {
+    name: "maths: $2x+1$ typed key by key is exactly that and renders",
+    async run(page) {
+      await page.keyboard.type("$2x+1$");
+      await until(page, draft, "$2x+1$", "the digit dropped the pair's closer, the typed $ closes it");
+      await page.keyboard.type(" ok");
+      await until(page, draft, "$2x+1$ ok", "typed on");
+      await until(page, maths, ["inline"], "rendered once the caret leaves it");
+    },
+  },
+  {
+    name: "maths: $x^2$ typed key by key still pairs and steps over its closer",
+    async run(page) {
+      await page.keyboard.type("$x^2");
+      await until(page, draft, "$x^2$", "paired, the caret inside");
+      await page.keyboard.type("$");
+      await until(page, draft, "$x^2$", "the typed $ stepped over the closer");
+      eq(await caretAt(page), 5, "the caret past it");
+      await page.keyboard.type(" ok");
+      await until(page, maths, ["inline"], "rendered");
+    },
+  },
+  {
+    // A price then maths on one line. The text is exactly as typed; the
+    // composer's grammar (`DollarMathSyntax`) reads `$5 so $x=5$` as one span,
+    // since it skips a `$` after a space and closes on the last `$`, so the
+    // box draws "5 so $x=5" as one span of TeX that does not render.
+    name: "maths: a price then maths on one line (costs $5 so $x=5$) is typed exactly; the box draws it as one span that does not render",
+    async run(page) {
+      await page.keyboard.type("costs $5 so $x=5$");
+      await until(page, draft, "costs $5 so $x=5$", "exactly as typed");
+      await page.keyboard.type(" ok");
+      await until(page, maths, ["error"], "one span from the price's $, its TeX marked as not rendering");
+      eq(await page.locator(`${BOX} .cm-math-error`).textContent(), "5 so $x=5", "its source");
+    },
+  },
+  {
     name: "maths: Enter in a $$ block adds a line, ⌘↩ sends; in inline maths and a one-line $$x$$ Enter sends",
     async run(page) {
       await page.keyboard.type("$$");

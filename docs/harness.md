@@ -3954,8 +3954,15 @@ what is drawn is only decorations.
   or `$`, in code or with a selection is a character. A `$` typed just
   before inline maths' closing `$` steps over it, a `$` in an empty pair
   turns it into an empty `$$` block on lines of its own with the caret
-  inside, and Backspace in an empty pair takes both (`mathKeys.ts`). A
-  price typed this way pairs too: `\$5` keeps it a character.
+  inside, and Backspace in an empty pair takes both (`mathKeys.ts`).
+- **A typed price stays text.** A digit typed in an empty pair takes the
+  closing `$`'s place, so `$5` is a `$` and a digit, and "$5 and $10" typed
+  key by key is exactly that. A `$` that would close a `$` opened earlier on
+  its line, by the grammar's rule (outside code and maths, taking in no chip
+  or link), is typed as it is, with no pair: `$2x+1$` typed key by key is
+  that maths. A price then maths on one line (`costs $5 so $x=5$`) is typed
+  as it is, but the grammar reads it as one span from the price's `$`, which
+  does not render.
 - **Keys in a `$$` block** are a code block's: between its delimiter lines
   Return adds a line keeping its indent and ⌘↩ sends, by the chat's
   follow-up behaviour (`onEdit` and `BoxKey` say `inCode`); Backspace at the
