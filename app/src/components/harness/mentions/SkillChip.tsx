@@ -2,7 +2,7 @@ import { Lightning } from "@phosphor-icons/react";
 
 /**
  * A picked skill inside the composer's sentence: atomic to the caret, and
- * `data-skill` is read back into the message as `/name`. `display: inline`
+ * `data-skill` names it (the message holds `/name`). `display: inline`
  * and no vertical padding, so it never pushes the line apart.
  */
 export function SkillChip({ name }: { name: string }) {

@@ -1,20 +1,18 @@
 /** What a tutoring chat's message box shows, and how tall it may be. Pure. */
-import { readCode, type CodeDraft } from "@/lib/harness/codeDraft";
 
 export interface BoxShape {
   /** The box grows to half the pane and may be expanded: the Chat page's, in
    *  every mode. */
   sized: boolean;
-  /** A tutoring box: it takes code and a written answer, under its row. */
+  /** A tutoring box: it docks the tutor's question and takes a written
+   *  answer. */
   rich: boolean;
-  /** It has its Text / Code row: not while asking about a written question,
-   *  whose Ask box is the plain one. */
-  bar: boolean;
+  /** Asking about a written question: the box is the plain one. */
+  asking: boolean;
   /** It holds a written answer's boxes. */
   writing: boolean;
-  /** The plain box is a code box, over this code. */
-  code: CodeDraft | null;
-  /** Return adds a line and ⌘↩ sends: code, and a multi-part answer. */
+  /** Return adds a line and ⌘↩ sends: a multi-part answer. (In a code block
+   *  it does in any box; the editor says so per key.) */
   lines: boolean;
 }
 
@@ -29,25 +27,19 @@ export function boxShape(i: {
     locked: string | null;
     tab: "answer" | "ask" | null;
     answering: boolean;
-    drafts: readonly string[];
     question: { parts: readonly string[] };
   } | null;
-  draft: string;
 }): BoxShape {
   const { flow } = i;
   const written = !!flow?.written;
   // A question a session asked in Chat docks too.
   const rich = i.docks && (i.tutoring || written);
   const asking = written && flow!.open && !flow!.locked && flow!.tab === "ask";
-  const bar = rich && !asking;
-  const writing = bar && written && flow!.answering;
-  const code = bar && !writing ? readCode(i.draft) : null;
-  const lines = writing ? flow!.question.parts.length > 0 || !!readCode(flow!.drafts[0] ?? "") : !!code;
-  return { sized: i.docks, rich, bar, writing, code, lines };
+  const writing = rich && !asking && written && flow!.answering;
+  const lines = writing && flow!.question.parts.length > 0;
+  return { sized: i.docks, rich, asking: rich && asking, writing, lines };
 }
 
-/** The row above the box, with its gap. */
-export const BAR_HEIGHT = 28;
 /** The page header and the space under the composer. */
 const AROUND_COMPOSER = 64;
 const LEAST = 72;

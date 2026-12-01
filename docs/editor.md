@@ -51,7 +51,8 @@ last updated (`modified_at` or the session's last save) and a word count.
   is cached, and the fence left plain when no score is confident.
   Highlight classes stop at a nested grammar's edge, so block code's font is a
   `cm-code-text` mark in both modes. Live mode hides the fences behind a
-  header row (the label, which reveals the fence to retag it, and Copy) until
+  header row (the language's mark and label, which reveals the fence to
+  retag it, and Copy; marks are `components/code/languages/`'s) until
   the selection touches the block. Colours are the `--color-syntax-*` tokens.
   A ```mermaid fence that owns its lines draws as a diagram (`MermaidWidget`
   in `live-preview/widgets/media.ts`, through `mermaidRender.ts`, shared with `Mermaid.tsx`);

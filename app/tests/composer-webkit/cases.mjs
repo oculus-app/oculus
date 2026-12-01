@@ -40,6 +40,15 @@ const lastEdit = (page) => page.evaluate(() => window.__edits.at(-1) ?? null);
 const handle = (page, fn, ...args) => page.evaluate(([fn, args]) => window.__handle[fn](...args), [fn, args]);
 const focused = (page) => page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, BOX);
 const rows = (page) => page.locator(ROW).allTextContents();
+/** Each code block header's language, in order. */
+const headers = (page) =>
+  page.evaluate(() => [...document.querySelectorAll('[role="textbox"] [data-code-language]')].map((b) => b.getAttribute("aria-label").replace("Code language: ", "")));
+/** Each header's words, "· guessed" and all. */
+const headerText = (page) => page.locator(`${BOX} [data-code-language]`).allTextContents();
+/** Whether a closing fence shows as typed. */
+const fenceShown = (page) => page.evaluate((sel) => document.querySelector(sel).innerText.includes("```"), BOX);
+/** A written answer's drafts. */
+const written = (page) => page.evaluate(() => window.__written());
 /** The editor's height on screen, in layout px. */
 const boxHeight = (page) => page.evaluate(() => document.querySelector("[data-composer-editor]")?.getBoundingClientRect().height ?? 0);
 /** The words of each link drawn in the box. */
@@ -62,14 +71,6 @@ async function until(page, read, expected, what, ms = 1500) {
     await page.waitForTimeout(25);
   }
   eq(last, expected, what);
-}
-
-/** Runs `act`, then waits for focus to land in another text box: the code
- *  box that replaced the text box. */
-async function swapsBox(page, act) {
-  await page.evaluate(() => (window.__was = document.activeElement));
-  await act();
-  await page.waitForFunction((sel) => document.activeElement?.matches(sel) && document.activeElement !== window.__was, BOX);
 }
 
 /** Puts `text` on the clipboard as a plain-text copy from another field. */
@@ -253,11 +254,11 @@ export const cases = [
     },
   },
   {
-    name: "enter (Learn, code): ``` and Enter open a code box; Enter adds a line, ⌘↩ sends the fence",
+    name: "enter (Learn, code): ``` and Enter open a code block; Enter adds a line, ⌘↩ sends the fence",
     setup: { learn: true },
     async run(page) {
       await page.keyboard.type("```python");
-      await swapsBox(page, () => page.keyboard.press("Enter"));
+      await page.keyboard.press("Enter");
       await until(page, draft, "```python\n\n```", "the fence");
       await page.keyboard.type("def f():");
       await page.keyboard.press("Enter");
@@ -858,6 +859,261 @@ export const cases = [
     },
   },
 
+  // Code blocks.
+  {
+    name: "code: ```py and Enter mid-message open a Python block, closed, between text that stays text",
+    setup: { draft: "before\nafter" },
+    async run(page) {
+      await page.keyboard.press("ArrowUp");
+      await page.keyboard.press(`${mod}+ArrowRight`);
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("```py");
+      await page.keyboard.press("Enter");
+      await until(page, draft, "before\n```py\n\n```\nafter", "the block, closed");
+      await page.keyboard.type("x = 1");
+      await until(page, draft, "before\n```py\nx = 1\n```\nafter", "typed into the code");
+      eq(await headers(page), ["Python"], "its header");
+      eq(await sent(page), [], "Enter sent nothing");
+    },
+  },
+  {
+    name: "code: an untagged block says its guess; a tagged one does not",
+    async run(page) {
+      await page.keyboard.type("```");
+      await page.keyboard.press("Enter");
+      for (const line of ["def greet(name):", "print(name)", "return True"]) {
+        await page.keyboard.type(line);
+        await page.keyboard.press("Enter");
+      }
+      await until(page, headerText, ["Python· guessed"], "guessed");
+      await handle(page, "replace", "```rust\nfn main() {}\n```");
+      await until(page, headerText, ["Rust"], "tagged");
+    },
+  },
+  {
+    name: "code: the picker searches, picks with the keys, and rewrites the fence",
+    setup: { draft: "look\n```py\nx = 1\n```" },
+    async run(page) {
+      await page.locator(`${BOX} [data-code-language]`).click();
+      await page.waitForSelector('[aria-label="Search languages"]');
+      eq(await page.locator('[role="option"][aria-selected="true"]').textContent(), "Python", "opens on the current language");
+      ok((await page.locator('[role="option"]:has([aria-label="Current"])').textContent()).includes("Python"), "the current one is checked");
+      await page.keyboard.type("ru");
+      await until(page, (p) => p.locator('[role="option"]').allTextContents(), ["Rust", "Ruby"], "filtered");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await until(page, draft, "look\n```ruby\nx = 1\n```", "the fence's tag");
+      eq(await page.locator('[aria-label="Search languages"]').count(), 0, "closed");
+      ok(await focused(page), "focus back in the box");
+      await page.keyboard.type("!");
+      await until(page, draft, "look\n```ruby\nx = 1!\n```", "the caret at the end of the code");
+    },
+  },
+  {
+    name: "code: Enter keeps the indent, Tab indents, Shift+Tab outdents, Esc then Tab leaves",
+    async run(page) {
+      await page.keyboard.type("```");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("if x:");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      await page.keyboard.type("y");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("z");
+      await until(page, draft, "```\nif x:\n    y\n    z\n```", "indent kept");
+      await page.keyboard.press("Shift+Tab");
+      await until(page, draft, "```\nif x:\n    y\nz\n```", "outdented");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Tab");
+      await settle(page);
+      ok(!(await focused(page)), "Esc then Tab left the box");
+      eq(await draft(page), "```\nif x:\n    y\nz\n```", "and wrote nothing");
+    },
+  },
+  {
+    name: "code: Backspace at the start of an empty block removes it; of a full one does nothing",
+    setup: { draft: "hi" },
+    async run(page) {
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("```");
+      await page.keyboard.press("Enter");
+      await until(page, draft, "hi\n```\n\n```", "a block");
+      await page.keyboard.press("Backspace");
+      await until(page, draft, "hi", "removed");
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("```");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("x");
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("Backspace");
+      await settle(page);
+      eq(await draft(page), "hi\n```\nx\n```", "a full block stays");
+    },
+  },
+  {
+    name: "code: plain Enter in a block adds a line; ⌘↩ sends the exact fenced markdown",
+    async run(page) {
+      await page.keyboard.type("Why does this fail?");
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("```js");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("let a = 1");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("a()");
+      eq(await sent(page), [], "Enter sent nothing");
+      await page.keyboard.press(`${mod}+Enter`);
+      await until(page, sent, [{ text: "Why does this fail?\n```js\nlet a = 1\na()\n```", mode: null, skills: [] }], "sent");
+    },
+  },
+  {
+    name: "code: ⌘↩ in a block sends, never flips, while a turn runs",
+    setup: { running: true, draft: "```\nx\n```" },
+    async run(page) {
+      await page.keyboard.press(`${mod}+Enter`);
+      await until(page, sent, [{ text: "```\nx\n```", mode: "steer", skills: [] }], "sent as Enter outside would");
+    },
+  },
+  {
+    name: "code: a backticked path in a block stays text; outside it is a chip",
+    setup: { draft: `see ${tick(WEEK1)}\n\`\`\`\nopen(${tick(WEEK2)})\n\`\`\`` },
+    async run(page) {
+      await until(page, chips, 1, "one chip");
+      eq(await page.locator(`${BOX} [data-path]`).getAttribute("data-path"), WEEK1, "the one outside");
+      await page.keyboard.type("@we");
+      await settle(page, 200);
+      eq(await rowCount(page), 0, "no menu in code");
+    },
+  },
+  {
+    name: "code: arrows step over the header and through the closing fence",
+    setup: { draft: "top\n```py\nx\n```\nend" },
+    async run(page) {
+      const caret = (p) => lastEdit(p).then((e) => e?.caret);
+      const text = "top\n```py\nx\n```\nend";
+      await page.keyboard.press(`${mod}+ArrowUp`);
+      await page.keyboard.press(`${mod}+ArrowRight`);
+      await page.keyboard.press("ArrowRight");
+      await until(page, caret, text.indexOf("x"), "ArrowRight from the line above lands in the code");
+      await page.keyboard.press("ArrowLeft");
+      await until(page, caret, 3, "and ArrowLeft steps back over the header");
+      await page.keyboard.press("ArrowDown");
+      await until(page, caret, text.indexOf("x"), "ArrowDown goes into the code");
+      eq(await fenceShown(page), false, "the closing fence hidden");
+      await page.keyboard.press("ArrowDown");
+      // Onto the line below, at the column the eye goes to (the code sits inset).
+      await until(page, (p) => caret(p).then((c) => c >= text.indexOf("end")), true, "ArrowDown from the last line leaves the block");
+      await page.keyboard.press(`${mod}+ArrowUp`);
+      await page.keyboard.press(`${mod}+ArrowRight`);
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press(`${mod}+ArrowRight`);
+      await page.keyboard.press("ArrowRight");
+      await until(page, fenceShown, true, "ArrowRight from the code's end reaches the fence, shown");
+      await page.keyboard.press("ArrowDown");
+      await until(page, fenceShown, false, "hidden again past it");
+    },
+  },
+  {
+    name: "code: typing on a fence line goes beside the block, which stays whole",
+    setup: { draft: "```py\nx\n```" },
+    async run(page) {
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.type("after");
+      await until(page, draft, "```py\nx\n```\nafter", "below");
+      await page.keyboard.press(`${mod}+ArrowUp`);
+      await page.keyboard.type("above");
+      await until(page, draft, "above\n```py\nx\n```\nafter", "above");
+    },
+  },
+  {
+    name: "code: ```py Enter undoes to the typed backticks, then to nothing",
+    async run(page) {
+      await page.keyboard.type("```py");
+      await page.keyboard.press("Enter");
+      await until(page, draft, "```py\n\n```", "the block");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, "```py", "back to the backticks");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, "", "and to nothing");
+      await page.keyboard.press(`${mod}+Shift+z`);
+      await page.keyboard.press(`${mod}+Shift+z`);
+      await until(page, draft, "```py\n\n```", "redone");
+    },
+  },
+  {
+    name: "code: a tutor's code question opens the box on an empty block in its language, caret inside",
+    setup: { question: "type: code\nlanguage: python" },
+    async run(page) {
+      await until(page, headers, ["Python"], "a Python block");
+      // Focused as a pick or a drag hands the box back: the caret at its end.
+      await page.evaluate(() => window.__focusBox());
+      await page.keyboard.type("return 1");
+      await until(page, written, ["```python\nreturn 1\n```"], "typed into the block");
+    },
+  },
+  ...[
+    { mode: "Chat", setup: {} },
+    { mode: "Learn", setup: { learn: true } },
+    { mode: "a written answer", setup: { question: "type: short" } },
+    { mode: "a multi-part answer", setup: { question: "type: short\nparts: a, b" } },
+  ].map(({ mode, setup }) => ({
+    name: `code: no Text / Code menu in ${mode}`,
+    setup,
+    async run(page) {
+      await settle(page, 200);
+      eq(await page.locator('[aria-label="Text or code"], [aria-label="Code language"]').count(), 0, "no menus");
+      eq(await page.getByText("Text", { exact: true }).count(), 0, "no Text label");
+    },
+  })),
+
+  // Line breaks as \r.
+  {
+    name: "cr: a CRLF paste lands as line breaks, at the end of the box",
+    setup: { draft: "start" },
+    async run(page) {
+      await page.evaluate(() => {
+        const data = new DataTransfer();
+        data.setData("text/plain", "one\r\ntwo\rthree");
+        document.querySelector('[role="textbox"][aria-label="Message"]').dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      });
+      await until(page, draft, "startone\ntwo\nthree", "pasted");
+      await page.keyboard.type("!");
+      await until(page, draft, "startone\ntwo\nthree!", "the caret after it");
+    },
+  },
+  {
+    name: "cr: a stored draft with CRLF loads, its chip in place",
+    setup: { draft: `a\r\nb\r\nsee ${tick(WEEK1)} ok` },
+    async run(page) {
+      await until(page, chips, 1, "chips");
+      eq(await page.locator(`${BOX} [data-path]`).getAttribute("data-path"), WEEK1, "the chip's path");
+      await page.keyboard.type("!");
+      await until(page, draft, `a\nb\nsee ${tick(WEEK1)} ok!`, "read back with \\n");
+    },
+  },
+
+  // Reports at mount, empty copies.
+  {
+    name: "mount: a stored draft ending in an @word opens no menu until the student types",
+    setup: { draft: "notes from @lec" },
+    async run(page) {
+      await settle(page, 300);
+      eq(await rowCount(page), 0, "no menu at mount");
+      await page.keyboard.type("t");
+      await until(page, (p) => bodyText(p).then((t) => /No matching files|Week/.test(t)), true, "typing opens it");
+    },
+  },
+  {
+    name: "clipboard: copy and cut with nothing selected put nothing on the clipboard and take nothing",
+    setup: { draft: "keep me" },
+    async run(page) {
+      await copyPlain(page, "before");
+      await page.keyboard.press(`${mod}+c`);
+      await page.keyboard.press(`${mod}+x`);
+      eq(await draft(page), "keep me", "nothing cut");
+      eq(await clipboardText(page), "before", "the clipboard as it was");
+    },
+  },
+
   // Height.
   {
     name: "height: the box grows a line at a time up to half the pane, then scrolls with the caret",
@@ -929,15 +1185,22 @@ export const cases = [
   // Keystroke latency.
   ...[
     { where: "chat", setup: {}, breakKey: "Shift+Enter", open: [] },
-    // The code box, where Return is the line break.
-    { where: "code box", setup: { learn: true }, breakKey: "Enter", open: ["```", "Enter"] },
+    // A code block, where Return is the line break.
+    { where: "code block", setup: {}, breakKey: "Enter", open: ["```", "Enter"] },
+    // Text after a 40-line Python block, which is parsed and coloured.
+    {
+      where: "after a 40-line block",
+      setup: { draft: `${"```python\n" + Array.from({ length: 40 }, (_, i) => `x${i} = [n * ${i} for n in range(10)]  # line ${i}`).join("\n") + "\n```"}\nafter` },
+      breakKey: "Shift+Enter",
+      open: [],
+    },
   ].map(({ where, setup, breakKey, open }) => ({
     name: `latency (${where}): ${breakKey} and Backspace ×10, keydown to paint, p95 ≤ ${LATENCY.p95} ms, max ≤ ${LATENCY.max} ms`,
     setup,
     async run(page, log) {
       if (open.length) {
         await page.keyboard.type(open[0]);
-        await swapsBox(page, () => page.keyboard.press(open[1]));
+        await page.keyboard.press(open[1]);
       }
       await page.keyboard.type("The first line of what I want to ask");
       await page.keyboard.press(breakKey);

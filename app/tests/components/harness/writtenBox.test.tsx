@@ -181,8 +181,9 @@ async function show(asked: string | null, { mode = "learn" as TutorMode, restore
 }
 
 const box = () => host.querySelector("[data-box]")!;
-const fields = () => Array.from(box().querySelectorAll('[data-composer-editor="plain"] [role="textbox"]'));
-const mentionBox = () => box().querySelector('[data-composer-editor="mentions"] [role="textbox"]');
+/** A written answer's boxes. */
+const fields = () => Array.from(box().querySelectorAll('[role="textbox"]:not([aria-label="Message"])'));
+const mentionBox = () => box().querySelector('[role="textbox"][aria-label="Message"]');
 const button = (label: string) =>
   Array.from(box().querySelectorAll("button")).find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
 const click = (el: Element) =>
@@ -232,16 +233,16 @@ describe("the box under a written question", () => {
     expect(sent).toEqual(["Answer to q1: written\nHow sure: 70\nPart (a):\nYes.\n\nPart (b):"]);
   });
 
-  test("a code answer is a code box that sends with ⌘↩", async () => {
+  test("a code answer is a block, its header naming the language, that sends with ⌘↩", async () => {
     await show(question("code", "language: python"));
     await pick({ sure: 50, written: [writeCode("python", "x = 1")] });
-    expect(fields()[0].textContent).toBe("x = 1");
-    expect(button("Code language")).toBeDefined();
+    expect(fields()[0].textContent).toContain("x = 1");
+    expect(fields()[0].querySelector("[data-code-language]")?.getAttribute("aria-label")).toBe("Code language: Python");
     await press(fields()[0], "Enter", MOD);
     expect(sent).toEqual([`Answer to q1: written\nHow sure: 50\n${writeCode("python", "x = 1")}`]);
   });
 
-  test("three backticks and Return open a code box in the question's language", async () => {
+  test("three backticks and Return open a block in the question's language", async () => {
     await show(question("code", "language: python"));
     await pick({ sure: 50, written: ["```"] });
     await press(fields()[0], "Enter");
@@ -304,11 +305,11 @@ describe("the box under a picked option", () => {
     expect(sent).toEqual([alone]);
   });
 
-  test("an empty code box answers with ⌘↩", async () => {
+  test("an empty code block answers with ⌘↩", async () => {
     await act(async () => useDraftStore.getState().setDraft(KEY, writeCode("r", "")));
     await show(choice);
     await pick({ pick: 2 });
-    await press(fields()[0], "Enter", MOD);
+    await press(mentionBox()!, "Enter", MOD);
     expect(sent).toEqual([alone]);
   });
 
@@ -328,31 +329,29 @@ describe("the box under a picked option", () => {
 });
 
 describe("the box elsewhere in a tutoring chat", () => {
-  test("a code draft is a code box that sends with ⌘↩", async () => {
+  test("a code draft is a block in the message box: Return adds a line, ⌘↩ sends", async () => {
     await act(async () => useDraftStore.getState().setDraft(KEY, writeCode("r", "x <- 1")));
     await show(null);
-    expect(fields().map((f) => f.getAttribute("aria-label"))).toEqual(["Message"]);
-    await press(fields()[0], "Enter");
+    expect(fields()).toHaveLength(0);
+    await press(mentionBox()!, "Enter");
     expect(sent).toEqual([]);
     // Return added a line to the code instead.
-    expect(useDraftStore.getState().drafts[KEY]).toContain("x <- 1");
-    await act(async () => useDraftStore.getState().setDraft(KEY, writeCode("r", "x <- 1")));
-    await press(fields()[0], "Enter", MOD);
-    expect(sent).toEqual([writeCode("r", "x <- 1")]);
+    expect(useDraftStore.getState().drafts[KEY]).toBe(writeCode("r", "x <- 1\n"));
+    await press(mentionBox()!, "Enter", MOD);
+    expect(sent).toEqual([writeCode("r", "x <- 1\n")]);
     expect(useDraftStore.getState().drafts[KEY] ?? "").toBe("");
-    expect(mentionBox()).not.toBeNull();
   });
 
-  test("an empty code box sends nothing", async () => {
+  test("an empty code block sends nothing", async () => {
     await act(async () => useDraftStore.getState().setDraft(KEY, writeCode("r", "")));
     await show(null);
-    await press(fields()[0], "Enter", MOD);
+    await press(mentionBox()!, "Enter", MOD);
     expect(sent).toEqual([]);
   });
 
-  test("has the Text menu and an expand button", async () => {
+  test("has no Text menu, and an expand button in its corner", async () => {
     await show(null);
-    expect(button("Text or code")).toBeDefined();
+    expect(button("Text or code")).toBeUndefined();
     await click(button("Expand")!);
     expect(button("Collapse")).toBeDefined();
   });
@@ -391,11 +390,11 @@ describe("a written card and its answer", () => {
     await click(fold);
     expect(card.textContent).toContain("It is 3.");
     expect(card.textContent).not.toContain("Loose.");
-    expect(card.querySelector("pre")?.textContent).toBe("x = 1");
+    expect(card.querySelector("pre code")?.textContent?.trimEnd()).toBe("x = 1");
     const bubble = host.querySelector('[data-msg-id="3"]')!;
     expect(bubble.textContent).not.toContain("Answer to q1");
     // A sent message is markdown, whose fence ends its text with a newline.
-    expect(bubble.querySelector("pre")?.textContent?.trimEnd()).toBe("x = 1");
+    expect(bubble.querySelector("pre code")?.textContent?.trimEnd()).toBe("x = 1");
     expect(bubble.textContent).toContain("40% sure");
   });
 });

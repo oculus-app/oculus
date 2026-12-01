@@ -7,6 +7,7 @@ import { faviconFor } from "@/hooks/shell/useBrowserTabs";
 import { parseLink } from "@/lib/harness/links";
 import { cn } from "@/lib/utils";
 import { useBrowserStore } from "@/stores/shell/browserStore";
+import { blocksOf } from "./blocks";
 import { chipsOf } from "./chips";
 
 /**
@@ -15,6 +16,7 @@ import { chipsOf } from "./chips";
  * when pasted or loaded, or once the space or line break after it is typed;
  * every edit checks the drawn ones again (`linkChunks`), so a space typed into
  * one splits it and an edit that leaves no link turns it back into prose.
+ * Nothing in a code block is a link.
  */
 
 /** How far a transaction looks for new links; see `LinkScan`. Left out, a
@@ -39,28 +41,32 @@ function scanOf(tr: Transaction): LinkScan {
 /** The doc as text, chip and drawn-link chunks, then re-checked. */
 function relink(state: EditorState, drawn: DecorationSet, scan: LinkScan): DecorationSet {
   const chunks: Chunk[] = [];
-  const marks: { from: number; to: number; chip: boolean }[] = chipsOf(state).map((c) => ({ from: c.from, to: c.to, chip: true }));
+  // Chips and code blocks are opaque: nothing in them is a link.
+  const marks: { from: number; to: number; chip: boolean }[] = [
+    ...chipsOf(state).map((c) => ({ from: c.from, to: c.to, chip: true })),
+    ...blocksOf(state).map((b) => ({ from: b.from, to: b.to, chip: true })),
+  ];
   const cursor = drawn.iter();
   for (; cursor.value; cursor.next()) {
     if (cursor.to > cursor.from) marks.push({ from: cursor.from, to: cursor.to, chip: false });
   }
   marks.sort((a, b) => a.from - b.from);
+  const opaque: { to: number }[] = [];
   let at = 0;
   for (const m of marks) {
     if (m.from < at) continue;
     if (m.from > at) chunks.push({ kind: "text", text: state.sliceDoc(at, m.from) });
     chunks.push(m.chip ? { kind: "chip", path: "" } : { kind: "link", raw: state.sliceDoc(m.from, m.to) });
+    if (m.chip) opaque.push(m);
     at = m.to;
   }
   if (at < state.doc.length) chunks.push({ kind: "text", text: state.sliceDoc(at) });
   const out: Range<Decoration>[] = [];
   at = 0;
-  const chipAt = marks.filter((m) => m.chip);
   let chip = 0;
   for (const c of linkChunks(chunks, scan)) {
     if (c.kind === "chip") {
-      const m = chipAt[chip++];
-      at = m.to;
+      at = opaque[chip++].to;
       continue;
     }
     const len = c.kind === "link" ? c.raw.length : c.kind === "text" ? c.text.length : 0;

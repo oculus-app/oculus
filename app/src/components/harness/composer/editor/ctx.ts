@@ -1,8 +1,10 @@
+import { Annotation } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
 import { maskedText } from "@/components/harness/mentions/chunks";
 import type { AnchorAt } from "@/components/harness/mentions/types";
-import { writeCode, type CodeDraft } from "@/lib/harness/codeDraft";
+import { fencedBlocks } from "@/lib/harness/codeDraft";
+import { blocksOf, selectionInCode } from "./blocks";
 import { chipsOf, chunksOf } from "./chips";
 import type { ComposerEditorProps } from "./ComposerEditor";
 import type { ComposerHistory } from "./history";
@@ -12,36 +14,41 @@ export interface EditorCtx {
   view: EditorView | null;
   props: ComposerEditorProps;
   history: ComposerHistory | null;
-  /** A plain field's draft as last reported, and the code it holds, if any. */
-  plain: { draft: string; code: CodeDraft | null };
+  /** The draft as last reported, so a `draft` the box did not report is
+   *  known as one from outside. */
+  draft: string;
   /** Whether anything has changed the text since mount; a late catalogue
    *  only redraws a box that still holds what it loaded. */
   touched: boolean;
 }
 
-/** A plain field's draft for what it holds. */
-export function plainDraft(ctx: EditorCtx, doc: string): string {
-  const code = ctx.plain.code;
-  return code ? writeCode(code.language, doc) : doc;
+/** A change the box made on its own, which `onEdit` does not hear of. */
+export const quiet = Annotation.define<boolean>();
+
+/** Stands in for each character of code in `masked`. */
+const MASK = "\ufffc";
+
+/** Where the caret goes when the box is filled or focused: the end, or the
+ *  end of the code when `text` ends with a code block. */
+export function endOffset(text: string): number {
+  const blocks = fencedBlocks(text);
+  const last = blocks[blocks.length - 1];
+  return last && last.to === text.length && last.closeFrom > last.openTo + 1 ? last.codeTo : text.length;
 }
 
 /** Tells the caller what the box holds now. */
 export function report(ctx: EditorCtx, view: EditorView) {
   const state = view.state;
   const text = state.doc.toString();
+  ctx.draft = text;
   const caret = state.selection.main.head;
   const anchor: AnchorAt = (offset) => {
     const r = view.coordsAtPos(offset, 1) ?? view.coordsAtPos(offset, -1);
     return r ? { left: r.left, top: r.top, bottom: r.bottom } : null;
   };
-  if (ctx.props.plain) {
-    const draft = plainDraft(ctx, text);
-    ctx.plain.draft = draft;
-    ctx.props.onEdit(draft, caret, draft, [], anchor);
-    return;
-  }
-  const chunks = chunksOf(state);
   const skills = chipsOf(state).flatMap((c) => (c.chunk.kind === "skill" ? [c.chunk.name] : []));
-  ctx.props.onEdit(text, caret, maskedText(chunks), skills, anchor);
+  // Code opens no menu: its `@` and `/` are code.
+  let masked = maskedText(chunksOf(state));
+  for (const b of blocksOf(state)) masked = masked.slice(0, b.from) + MASK.repeat(b.to - b.from) + masked.slice(b.to);
+  ctx.props.onEdit(text, caret, masked, skills, anchor, selectionInCode(state));
 }
-

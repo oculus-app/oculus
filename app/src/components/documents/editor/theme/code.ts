@@ -35,6 +35,7 @@ export const code: ThemeSpec = {
     cursor: "pointer",
   },
   ".cm-code-label:hover": { color: "var(--color-foreground)" },
+  ".cm-code-icon": { width: "13px", height: "13px", marginRight: "6px", verticalAlign: "-2px", display: "inline" },
   ".cm-code-copy": {
     position: "absolute",
     top: "8px",

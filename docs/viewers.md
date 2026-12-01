@@ -73,6 +73,9 @@ classes work even when there are no dollar delimiters.
   grammars and palette (`codeLanguage`, `codeStyle`). The fence's tag picks the
   grammar and an untagged fence is guessed; a block stays plain until its
   grammar's import lands, when it has no grammar, and above 30 000 characters.
+  In a message it sits under a header (`CodeBlock`): the language's mark and
+  name, "· guessed" for untagged code, and Copy; a one-line preview draws it
+  bare.
 - **Inline references share a glyph and a hover card.** `FileChip` preserves
   citation paths for copying and the composer's atomic mentions; clickable
   references use an understated underline and content-specific Phosphor colours

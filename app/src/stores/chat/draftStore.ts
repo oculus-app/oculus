@@ -69,7 +69,7 @@ export function newChatKey(id: string): string {
 
 /** Whether a composer holds anything of the student's: words, a pasted
  *  card or a picture. Blank text is nothing (an emptied box keeps a lone
- *  line break), as is a code box with no code, and so is a chosen scope
+ *  line break), as is a lone code block with no code, and so is a chosen scope
  *  alone. */
 export function hasDraft(s: Held, key: string): boolean {
   return !isBlankDraft(s.drafts[key] ?? "") || !!s.pastes[key]?.length || !!s.shelves[key]?.length;

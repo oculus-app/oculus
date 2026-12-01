@@ -8,6 +8,7 @@ import { CanvasVideoCard } from "@/components/markdown/embed/CanvasVideoCard";
 import { EmbedVideoCard } from "@/components/markdown/embed/EmbedVideoCard";
 import { WebVideoCard } from "@/components/markdown/embed/WebVideoCard";
 import { FileChip } from "@/components/markdown/FileChip";
+import { CodeBlock } from "@/components/markdown/CodeBlock";
 import { HighlightedCode } from "@/components/markdown/HighlightedCode";
 import { ReferenceLink } from "@/components/markdown/ReferenceLink";
 import { Mermaid } from "@/components/markdown/Mermaid";
@@ -145,9 +146,10 @@ function MdImage({ src, alt, ...p }: any) {
 
 /**
  * The `code` renderer. `pictures` is off for [`InlineMd`]: `disallowedElements`
- * only filters the parsed tree, not an `<img>` a component draws.
+ * only filters the parsed tree, not an `<img>` a component draws; so is
+ * `header`, a block's language and Copy, which a one-line preview has no room for.
  */
-function codeRenderer(pictures: boolean) {
+function codeRenderer(pictures: boolean, header: boolean) {
   // An inline span that is nothing but a citation (`lib/citations/index.ts`) draws
   // as a FileChip, or as the picture for an attachment; anything else stays code.
   return ({ className, children, ...p }: any) => {
@@ -156,6 +158,8 @@ function codeRenderer(pictures: boolean) {
       const tag = /(?:^|\s)language-(\S+)/.exec(className ?? "")?.[1] ?? "";
       // A ```widget fence is TSX (`widget/WidgetFence.tsx`).
       const info = tag === "widget" ? "tsx" : tag;
+      // Under its header (`CodeBlock`): the language and Copy.
+      if (typeof children === "string" && header) return <CodeBlock info={info} code={children} />;
       return (
         <code className="block p-3 rounded-lg bg-surface-raised text-[13px] font-mono text-foreground overflow-x-auto" {...p}>
           {typeof children === "string" ? <HighlightedCode info={info} code={children} /> : children}
@@ -221,7 +225,7 @@ export const MD_COMPONENTS: Components = {
   blockquote: (p: any) => (
     <blockquote className="border-l-2 border-border pl-4 my-3 text-sm text-muted-foreground" {...p} />
   ),
-  code: codeRenderer(true),
+  code: codeRenderer(true, true),
   // Mermaid is caught at `pre`, not `code`: inside a `<pre>`, `white-space:
   // pre` renders the gaps in mermaid's SVG. `Mermaid` falls back to the `<pre>`.
   // A ```openui fence is a study widget (`openui/OpenUIFence.tsx`), caught
@@ -368,7 +372,7 @@ const BLOCKS = ["h1", "h2", "h3", "h4", "h5", "h6", "hr", "img", "table", "block
 
 const INLINE_COMPONENTS: Components = {
   ...MD_COMPONENTS,
-  code: codeRenderer(false),
+  code: codeRenderer(false, false),
   p: (p: any) => <span {...p} />,
   ul: (p: any) => <span {...p} />,
   ol: (p: any) => <span {...p} />,

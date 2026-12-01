@@ -341,7 +341,7 @@ export function LectureChatComposer({
                 stash.keyDown(e);
                 history.keyDown(e);
                 if (e.defaultPrevented) return;
-                const action = enterKey(e, false, isMac);
+                const action = enterKey(e, false, isMac, e.inCode);
                 if (action) e.preventDefault();
                 if (action === "send" || action === "flip") void send(action === "flip");
                 if (action === "steer-oldest") mode.steerOldest();

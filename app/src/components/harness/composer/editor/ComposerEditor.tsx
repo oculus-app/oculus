@@ -4,15 +4,16 @@ import { EditorView, placeholder as placeholderText } from "@codemirror/view";
 
 import type { AnchorAt, BoxKey, MentionInputHandle } from "@/components/harness/mentions/types";
 import { toChunks } from "@/components/harness/mentions/chunks";
-import { readCode } from "@/lib/harness/codeDraft";
 import { onEdit as registerEditHandler } from "@/lib/menu/editRouting";
 import { cn } from "@/lib/utils";
-import { chipField, layout, setChips } from "./chips";
-import { report, type EditorCtx } from "./ctx";
-import { mentionHandle, plainHandle } from "./handle";
+import { blockField, blocksOf } from "./blocks";
+import { chipField, chipsOf, layout, sameChips, setChips } from "./chips";
+import { endOffset, quiet, report, type EditorCtx } from "./ctx";
+import { composerHandle } from "./handle";
 import { ComposerHistory, unrecorded } from "./history";
 import { composerKeys } from "./keys";
 import { links } from "./links";
+import { composerSyntax } from "./syntax";
 import { composerTheme } from "./theme";
 
 export interface ComposerEditorProps {
@@ -20,110 +21,101 @@ export interface ComposerEditorProps {
   placeholder: string;
   /** The field's accessible name. */
   label?: string;
-  /** A plain field (a code box, a written answer's box): no chips, menus or
-   *  cards, and a draft that is exactly one fence is edited as its code. */
-  plain?: boolean;
-  /** The mention box's text, read once at mount (callers key the editor). */
+  /** The box's text, read once at mount (callers key the editor). */
   initialText?: string;
-  /** A plain field's draft. A value the field did not report replaces what
-   *  it holds, outside the undo history (the Text / Code switch). */
+  /** The box's text where the caller owns it (a written answer's part). A
+   *  value the box did not report replaces what it holds, outside the undo
+   *  history. */
   draft?: string;
   /** The installed skills' names: a `/name` in loaded text becomes a chip only
    *  if it is here. Null while the catalogue loads; once it lands, a box not
    *  yet edited draws its chips. */
   skills?: ReadonlySet<string> | null;
-  /** What three backticks and Return open a plain field's code in when none
-   *  is typed. */
+  /** The tag three backticks and Return open a block with when none is typed. */
   language?: string;
   autoFocus?: boolean;
   /** The hint stays on one line, cut with an ellipsis (a compact composer at rest). */
   oneLinePlaceholder?: boolean;
   /** A taller cap than the dock's 160px, in layout px; `fill` opens at it,
-   *  `min` (when not filling) holds the box at least that tall. A plain field
-   *  without it grows with no cap of its own. */
+   *  `min` (when not filling) holds the box at least that tall. */
   tall?: { max: number; fill: boolean; min?: number };
   /** Every edit and caret move. `masked` is `text` with each picked skill's
-   *  characters masked, for finding a `/` trigger without matching a chip;
-   *  `anchor` measures where the menu hangs. */
-  onEdit: (text: string, caret: number, masked: string, skills: string[], anchor: AnchorAt) => void;
+   *  characters and all code masked, for finding a trigger; `anchor`
+   *  measures where the menu hangs; `inCode`: the caret is in a code block. */
+  onEdit: (text: string, caret: number, masked: string, skills: string[], anchor: AnchorAt, inCode: boolean) => void;
+  /** A code block's language picked in its header. */
+  onLanguage?: (tag: string) => void;
   /** Pasted pictures, PDFs and text files; the caller writes them and puts
    *  their chips back through `insertAttachments`. */
   onFiles?: (files: File[]) => void;
   /** Offered a plain-text paste first; true means it was taken (as a card). */
   onPasteText?: (text: string) => boolean;
-  /** Runs first; anything not `preventDefault`ed falls through to the editing keys. */
+  /** Runs first, after a code block's own keys; anything not
+   *  `preventDefault`ed falls through to the editing keys. */
   onKeyDown?: (e: BoxKey) => void;
   onBlur?: () => void;
   onFocus?: () => void;
-  /** A plain field refused a file: a code box takes pictures only. */
-  onRefused?: () => void;
+  /** The host's own classes: its size in the caller's layout. */
+  className?: string;
 }
 
 const placeholders = new Compartment();
 const attrs = new Compartment();
 
-function contentAttrs(props: ComposerEditorProps, code: boolean) {
-  return EditorView.contentAttributes.of({
-    "aria-label": props.label ?? "Message",
-    "aria-placeholder": props.placeholder,
-    spellcheck: code ? "false" : "true",
-    autocorrect: code ? "off" : "on",
-    autocapitalize: code ? "off" : "sentences",
-  });
+function contentAttrs(props: ComposerEditorProps) {
+  return [
+    EditorView.contentAttributes.of({ "aria-label": props.label ?? "Message", "aria-placeholder": props.placeholder }),
+    EditorView.editorAttributes.of({ class: cn(props.oneLinePlaceholder && "cm-composer-one-line") }),
+  ];
 }
-
-function editorAttrs(props: ComposerEditorProps, code: boolean) {
-  return EditorView.editorAttributes.of({
-    class: cn(code && "cm-composer-code", props.oneLinePlaceholder && "cm-composer-one-line"),
-  });
-}
-
-/** The doc a plain field's draft shows: a code box's code, else the draft. */
-const plainDoc = (draft: string) => readCode(draft)?.code ?? draft;
 
 /**
- * The composer's editor: one CodeMirror view behind `MentionInputHandle`.
- * The mention box holds the message text itself, its mentions, attachments
- * and picked skills drawn as atomic chips (`chips.ts`) and its links as links
- * (`links.ts`); `onKeyDown` (the composer's key chain) runs before any key of
- * its own, never during an IME composition. A plain field is the tutor's code
- * box and a written answer's boxes: text, or code when its draft is one fence,
- * where Return keeps the indent and Tab indents (Esc then Tab leaves).
+ * The composer's editor: one CodeMirror view behind `MentionInputHandle`,
+ * holding the message text itself. Its mentions, attachments and picked
+ * skills are atomic chips (`chips.ts`), its links are drawn as links
+ * (`links.ts`) and each closed backtick fence is a code block with a language
+ * header, coloured by its grammar (`blocks.ts`, `syntax.ts`). A code block's
+ * keys come first (`codeKeys.ts`), then `onKeyDown` (the composer's key
+ * chain), never during an IME composition.
  */
 export function ComposerEditor(props: ComposerEditorProps) {
   const host = useRef<HTMLDivElement>(null);
-  const ctx = useRef<EditorCtx>({
-    view: null,
-    props,
-    history: null,
-    plain: { draft: props.draft ?? "", code: readCode(props.draft ?? "") },
-    touched: false,
-  }).current;
+  const ctx = useRef<EditorCtx>({ view: null, props, history: null, draft: props.draft ?? "", touched: false }).current;
   ctx.props = props;
-  const code = props.plain ? readCode(props.draft ?? "") != null : false;
 
   useLayoutEffect(() => {
     const parent = host.current;
     if (!parent) return;
     const p = ctx.props;
-    const chunks = p.plain ? [] : toChunks(p.initialText ?? "", p.skills ?? undefined);
-    const start = p.plain ? { text: plainDoc(ctx.plain.draft), chips: [] } : layout(chunks);
+    const start = layout(toChunks(p.draft ?? p.initialText ?? "", p.skills ?? undefined));
     const created = EditorState.create({
       doc: start.text,
-      selection: { anchor: start.text.length },
+      selection: { anchor: endOffset(start.text) },
       extensions: [
+        blockField,
         chipField,
         links,
+        composerSyntax,
         EditorView.lineWrapping,
         composerTheme,
         placeholders.of(placeholderText(p.placeholder)),
-        attrs.of([contentAttrs(p, ctx.plain.code != null), editorAttrs(p, ctx.plain.code != null)]),
+        attrs.of(contentAttrs(p)),
         composerKeys(ctx),
         EditorView.updateListener.of((update) => {
+          const picked = update.transactions.find((tr) => tr.isUserEvent("input.language"));
+          if (picked) {
+            const block = blocksOf(update.state).find((b) => b.from <= update.state.selection.main.head && update.state.selection.main.head <= b.to);
+            if (block) ctx.props.onLanguage?.(block.info.trim());
+          }
           const chipsMoved = update.startState.field(chipField) !== update.state.field(chipField);
           if (!update.docChanged && !update.selectionSet && !chipsMoved) return;
           if (update.docChanged && update.transactions.some((tr) => !tr.annotation(unrecorded))) ctx.touched = true;
           ctx.history?.observe(update);
+          // What the box did on its own (chips drawn late) is no edit to report,
+          // so it never opens a menu; and a caller who owns the draft hears
+          // only of changes to it.
+          if (update.transactions.every((tr) => tr.annotation(quiet))) return;
+          if (ctx.props.draft != null && !update.docChanged) return;
           report(ctx, update.view);
         }),
       ],
@@ -152,8 +144,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
   useLayoutEffect(() => {
     const view = ctx.view;
     if (!props.autoFocus || !view || view.dom.getClientRects().length === 0) return;
+    // The caret was put at the end at mount; only the scroll follows it.
     view.focus();
-    view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
+    view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head), annotations: quiet.of(true) });
   }, [props.autoFocus, ctx]);
 
   useEffect(() => {
@@ -161,10 +154,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
   }, [props.placeholder, ctx]);
 
   useEffect(() => {
-    ctx.view?.dispatch({ effects: attrs.reconfigure([contentAttrs(props, code), editorAttrs(props, code)]) });
+    ctx.view?.dispatch({ effects: attrs.reconfigure(contentAttrs(props)) });
     // Only what the attributes are made of.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.label, props.placeholder, props.oneLinePlaceholder, code, ctx]);
+  }, [props.label, props.placeholder, props.oneLinePlaceholder, ctx]);
 
   // The catalogue landed after mount: chip the loaded text's skills, unless
   // the student has already typed. The caret and focus stay as they are.
@@ -172,41 +165,42 @@ export function ComposerEditor(props: ComposerEditorProps) {
   useEffect(() => {
     const view = ctx.view;
     const initial = ctx.props.initialText;
-    if (!view || ctx.props.plain || !skills?.size || ctx.touched || !initial?.includes("/")) return;
+    if (!view || !skills?.size || ctx.touched || !initial?.includes("/")) return;
     const next = layout(toChunks(initial, skills));
-    if (next.text !== view.state.doc.toString()) return;
-    view.dispatch({ effects: setChips.of(next.chips), annotations: unrecorded.of(true) });
+    if (next.text !== view.state.doc.toString() || sameChips(chipsOf(view.state), next.chips)) return;
+    view.dispatch({ effects: setChips.of(next.chips), annotations: [unrecorded.of(true), quiet.of(true)] });
   }, [skills, ctx]);
 
-  // A plain field's draft changed from outside: show it.
+  // The caller's draft changed from outside: show it, chips drawn, the caret
+  // at its end (in its code, when it ends with a block).
   const draft = props.draft;
   useLayoutEffect(() => {
     const view = ctx.view;
-    if (!view || !ctx.props.plain || draft == null || draft === ctx.plain.draft) return;
-    ctx.plain = { draft, code: readCode(draft) };
-    const doc = plainDoc(draft);
+    if (!view || draft == null || draft === ctx.draft) return;
+    ctx.draft = draft;
+    const next = layout(toChunks(draft, ctx.props.skills ?? undefined));
     view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: doc },
-      selection: { anchor: doc.length },
+      changes: { from: 0, to: view.state.doc.length, insert: next.text },
+      effects: setChips.of(next.chips),
+      selection: { anchor: endOffset(next.text) },
       annotations: unrecorded.of(true),
     });
   }, [draft, ctx]);
 
-  useImperativeHandle(props.ref, () => (ctx.props.plain ? plainHandle(ctx) : mentionHandle(ctx)), [ctx]);
+  useImperativeHandle(props.ref, () => composerHandle(ctx), [ctx]);
 
   const tall = props.tall;
   const style = {
-    "--composer-max": tall ? `${tall.max}px` : props.plain ? "none" : undefined,
+    "--composer-max": tall ? `${tall.max}px` : undefined,
     "--composer-min": tall ? `${tall.fill ? tall.max : (tall.min ?? 16)}px` : undefined,
   } as CSSProperties;
   return (
     <div
       ref={host}
-      data-composer-editor={props.plain ? "plain" : "mentions"}
+      data-composer-editor=""
       data-placeholder={props.placeholder}
       data-one-line={props.oneLinePlaceholder || undefined}
-      // A plain field fills its row; as code it is a box of its own.
-      className={cn("min-w-0", props.plain && "flex-[1_0_auto]", code && "rounded-lg border border-border-subtle bg-surface px-2.5 py-2")}
+      className={cn("min-w-0", props.className)}
       style={style}
       onBlur={props.onBlur}
       onFocus={props.onFocus}

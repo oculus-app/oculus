@@ -1,7 +1,7 @@
 import { Annotation, type EditorState, type Transaction } from "@codemirror/state";
 import type { EditorView, ViewUpdate } from "@codemirror/view";
 
-import { chipsOf, setChips, type ChipAt } from "./chips";
+import { chipsOf, sameChips, setChips, type ChipAt } from "./chips";
 import { linkScan } from "./links";
 
 /**
@@ -27,9 +27,6 @@ interface Snapshot {
 export const unrecorded = Annotation.define<boolean>();
 
 const snap = (state: EditorState): Snapshot => ({ text: state.doc.toString(), chips: chipsOf(state), caret: state.selection.main.head });
-
-const sameChips = (a: ChipAt[], b: ChipAt[]) =>
-  a.length === b.length && a.every((c, i) => c.from === b[i].from && c.to === b[i].to && c.chunk.kind === b[i].chunk.kind);
 
 export class ComposerHistory {
   private past: Snapshot[] = [];

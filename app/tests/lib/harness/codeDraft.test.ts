@@ -1,15 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { boxLimit, boxShape } from "@/components/harness/composer/box/boxShape";
 import {
-  asCode,
-  asText,
-  backtickSwitch,
   codeIndent,
   codeNewLine,
   codeSegments,
+  fencedBlocks,
   isBlankDraft,
   joinDrafts,
   readCode,
+  typedFence,
   writeCode,
   type CodeEdit,
 } from "@/lib/harness/codeDraft";
@@ -37,19 +36,29 @@ describe("a code draft", () => {
     expect(isBlankDraft(" \n")).toBe(true);
   });
 
-  test("the switch loses nothing either way", () => {
-    const text = "  first\nsecond\n";
-    expect(asText(asCode(text, "r"))).toBe(text);
-    expect(asCode(writeCode("r", "x"), "python")).toBe(writeCode("r", "x"));
-    expect(asText("plain")).toBe("plain");
+  test("three backticks on a line of their own name the block they open", () => {
+    expect(typedFence("```", "r")).toBe("r");
+    expect(typedFence("``` py", "r")).toBe("py");
+    expect(typedFence("```c++", "")).toBe("c++");
+    expect(typedFence("use ```", "r")).toBeNull();
+    expect(typedFence("``", "r")).toBeNull();
+    expect(typedFence("```a b", "r")).toBeNull();
   });
 
-  test("three backticks and Return open a code box, only in a box holding nothing else", () => {
-    expect(backtickSwitch("```", "r")).toBe(writeCode("r", ""));
-    expect(backtickSwitch("``` py", "r")).toBe(writeCode("py", ""));
-    expect(backtickSwitch("use ```", "r")).toBeNull();
-    expect(backtickSwitch("``", "r")).toBeNull();
-    expect(backtickSwitch("```a b", "r")).toBeNull();
+  test("closed fences anywhere in a draft are blocks, by offset", () => {
+    const text = "see\n```py\nx = 1\n```\nthen\n```\n```";
+    const [one, two] = fencedBlocks(text);
+    expect(text.slice(one.from, one.openTo)).toBe("```py");
+    expect(one.info).toBe("py");
+    expect(text.slice(one.infoFrom, one.openTo)).toBe("py");
+    expect(text.slice(one.codeFrom, one.codeTo)).toBe("x = 1");
+    expect(text.slice(one.closeFrom, one.to)).toBe("```");
+    // No code line: the code is empty at the closing line.
+    expect(two.codeFrom).toBe(two.codeTo);
+    expect(text.slice(two.from, two.to)).toBe("```\n```");
+    // An unclosed fence is no block, and a longer fence holds a shorter one.
+    expect(fencedBlocks("```py\nx")).toEqual([]);
+    expect(fencedBlocks("````\n```\n````").map((b) => b.info)).toEqual([""]);
   });
 
   test("handed-back words join a code box inside its code", () => {
@@ -124,57 +133,45 @@ const flow = (change: object = {}) => ({
   locked: null,
   tab: null,
   answering: true,
-  drafts: [] as string[],
   question: { parts: [] as string[] },
   ...change,
 });
 
 describe("what the tutoring box shows", () => {
-  const code = writeCode("py", "x");
-
-  test("Chat mode is sized like a tutoring box but takes no code; other surfaces keep the plain box", () => {
-    expect(boxShape({ docks: true, tutoring: false, flow: null, draft: code })).toEqual({
+  test("Chat mode is sized like a tutoring box; other surfaces keep the plain box", () => {
+    expect(boxShape({ docks: true, tutoring: false, flow: null })).toEqual({
       sized: true,
       rich: false,
-      bar: false,
+      asking: false,
       writing: false,
-      code: null,
       lines: false,
     });
-    expect(boxShape({ docks: false, tutoring: true, flow: flow(), draft: code })).toMatchObject({ sized: false, rich: false });
-  });
-
-  test("a tutoring chat takes code in the plain box", () => {
-    const shape = boxShape({ docks: true, tutoring: true, flow: null, draft: code });
-    expect(shape).toMatchObject({ rich: true, bar: true, writing: false, lines: true, code: { language: "py", code: "x" } });
-    expect(boxShape({ docks: true, tutoring: true, flow: null, draft: "words" }).lines).toBe(false);
+    expect(boxShape({ docks: false, tutoring: true, flow: flow() })).toMatchObject({ sized: false, rich: false });
   });
 
   test("a written question's Answer tab holds its boxes, and Ask the plain one", () => {
-    expect(boxShape({ docks: true, tutoring: true, flow: flow(), draft: code })).toMatchObject({ writing: true, lines: false, code: null });
-    expect(boxShape({ docks: true, tutoring: true, flow: flow({ tab: "ask", answering: false }), draft: code })).toMatchObject({
+    expect(boxShape({ docks: true, tutoring: true, flow: flow() })).toMatchObject({ writing: true, asking: false, lines: false });
+    expect(boxShape({ docks: true, tutoring: true, flow: flow({ tab: "ask", answering: false }) })).toMatchObject({
       rich: true,
-      bar: false,
+      asking: true,
       writing: false,
-      code: null,
       lines: false,
     });
   });
 
   test("locked or closed, the plain box is back", () => {
     for (const change of [{ locked: "Waiting for the tutor", answering: false }, { open: false, answering: false }])
-      expect(boxShape({ docks: true, tutoring: true, flow: flow(change), draft: "" })).toMatchObject({ bar: true, writing: false });
+      expect(boxShape({ docks: true, tutoring: true, flow: flow(change) })).toMatchObject({ asking: false, writing: false });
   });
 
-  test("multi-part and code answers send with ⌘↩", () => {
-    const shape = (change: object) => boxShape({ docks: true, tutoring: true, flow: flow(change), draft: "" }).lines;
+  test("a multi-part answer sends with ⌘↩; code does wherever the caret is in it", () => {
+    const shape = (change: object) => boxShape({ docks: true, tutoring: true, flow: flow(change) }).lines;
     expect(shape({ question: { parts: ["a", "b"] } })).toBe(true);
-    expect(shape({ drafts: [code] })).toBe(true);
-    expect(shape({ drafts: ["3"] })).toBe(false);
+    expect(shape({})).toBe(false);
   });
 
   test("a question asked in Chat mode still gets the answer box", () => {
-    expect(boxShape({ docks: true, tutoring: false, flow: flow(), draft: "" }).writing).toBe(true);
+    expect(boxShape({ docks: true, tutoring: false, flow: flow() }).writing).toBe(true);
   });
 
   test("the box takes half the pane, and less where the pane is short", () => {

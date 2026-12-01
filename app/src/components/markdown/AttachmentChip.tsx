@@ -23,8 +23,8 @@ export function middleTruncate(name: string, max = ONE_LINE): string {
  * A file attached to a message, drawn where the sentence names it: a glyph and
  * the name it was attached by (`attachmentNames`), on the wire its
  * `./attachments/…` path. In the composer (`onOpen` absent) it is atomic to
- * the caret and `data-attachment` is read back into the message; in a sent
- * bubble `data-path` is what a copy writes. A picture's hover shows its
+ * the caret and carries `data-attachment`; in a sent bubble `data-path` is
+ * what a copy writes. A picture's hover shows its
  * thumbnail. A file gone from disk is unresolved (`referenceStore`).
  */
 export function AttachmentChip({

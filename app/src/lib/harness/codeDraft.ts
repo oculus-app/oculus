@@ -1,9 +1,9 @@
 /**
- * Code in a message box. A draft that is exactly one backtick fence is code:
- * the box shows what is inside, and the fence is what is stored and sent, so
- * the format survives a relaunch, the stash and a hand-back with no flag of
- * its own. Anything else is text. Also the code box's key edits. Pure.
- * docs/harness.md, "The message box in a tutoring chat".
+ * Code in a message box. Code is a backtick fence in the draft, anywhere in
+ * it, so the format survives a relaunch, the stash and a hand-back with no
+ * flag of its own; a draft that is exactly one fence is a code answer. Also
+ * the keys a code block takes. Pure. docs/harness.md, "Code in the message
+ * box".
  */
 
 import { fenceFor } from "@/lib/markdown/fences";
@@ -36,20 +36,69 @@ export function readCode(draft: string): CodeDraft | null {
   return { language: open[2].trim(), code: inside.join("\n") };
 }
 
-/** Nothing of the student's: blank text, or a code box holding no code. */
+/** Nothing of the student's: blank text, or a lone code block holding no code. */
 export const isBlankDraft = (draft: string) => !(readCode(draft)?.code ?? draft).trim();
-
-/** The Text / Code switch, which loses nothing either way. */
-export const asCode = (draft: string, language: string) => (readCode(draft) ? draft : writeCode(language, draft));
-export const asText = (draft: string) => readCode(draft)?.code ?? draft;
 
 const BACKTICKS = /^```[ \t]*([\w+#.-]*)[ \t]*$/;
 
-/** The empty code box that Return opens in a text box holding only three
- *  backticks, with a language after them or `fallback`; null otherwise. */
-export function backtickSwitch(draft: string, fallback: string): string | null {
-  const typed = BACKTICKS.exec(draft.replace(/\n+$/, ""));
-  return typed ? writeCode(typed[1] || fallback, "") : null;
+/** The tag a line of three backticks opens a block with (`fallback` when it
+ *  names none), or null for any other line. */
+export function typedFence(line: string, fallback: string): string | null {
+  const typed = BACKTICKS.exec(line);
+  return typed ? typed[1] || fallback : null;
+}
+
+/** A closed backtick fence in a draft, by offsets: its opening line, its
+ *  closing line and the code between. */
+export interface FencedBlock {
+  /** The opening line's start and end. */
+  from: number;
+  openTo: number;
+  /** The info string after the backticks. */
+  info: string;
+  infoFrom: number;
+  /** The closing line's start and end. */
+  closeFrom: number;
+  to: number;
+  /** The code's start and end; equal for a block with no code line. */
+  codeFrom: number;
+  codeTo: number;
+}
+
+/** Every closed fence in `text`, by `codeSegments`' rules: an opening line of
+ *  three or more backticks and a tag, closed by a line of at least as many. */
+export function fencedBlocks(text: string): FencedBlock[] {
+  const out: FencedBlock[] = [];
+  const lines = text.split("\n");
+  const starts: number[] = [];
+  let at = 0;
+  for (const line of lines) {
+    starts.push(at);
+    at += line.length + 1;
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const open = OPENING.exec(lines[i]);
+    if (!open) continue;
+    let end = -1;
+    for (let j = i + 1; j < lines.length && end < 0; j++) if (closes(lines[j], open[1])) end = j;
+    if (end < 0) continue;
+    const from = starts[i];
+    const openTo = from + lines[i].length;
+    const closeFrom = starts[end];
+    const codeFrom = Math.min(openTo + 1, closeFrom);
+    out.push({
+      from,
+      openTo,
+      info: open[2],
+      infoFrom: from + open[1].length,
+      closeFrom,
+      to: closeFrom + lines[end].length,
+      codeFrom,
+      codeTo: Math.max(codeFrom, closeFrom - 1),
+    });
+    i = end;
+  }
+  return out;
 }
 
 /** Two drafts as one, `above` first. Where either is code, so is the result,
@@ -93,7 +142,7 @@ export function codeSegments(message: string): Segment[] {
 
 const INDENT = "    ";
 
-/** A key's edit in the code box: the text to put over `start`–`end`, and the
+/** A key's edit in a code block: the text to put over `start`–`end`, and the
  *  selection after it. */
 export interface CodeEdit {
   start: number;

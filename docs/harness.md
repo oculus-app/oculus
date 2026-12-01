@@ -55,6 +55,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | One-off turns (`Harness::one_off`, `Harness::one_turn`): thread names, where a lecture ends, a widget's `ask` and a side window's reply (both stoppable) | `app/src-tauri/src/harness/manager/one_off.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src-tauri/src/lectures/lecture_end/`, `app/src-tauri/src/widgets/ask/` |
 | The JSON in a model's reply (whole reply, fences, balanced brackets), for the jobs that want JSON back | `app/src-tauri/src/harness/reply_json.rs` |
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/composer/editor/`, `app/src/components/harness/mentions/chunks.ts`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
+| Code blocks in the message box: fences, header, picker, keys; language marks shared with message and note code headers | `app/src/components/harness/composer/editor/blocks.ts`, `app/src/components/harness/composer/editor/codeKeys.ts`, `app/src/components/harness/composer/editor/syntax.ts`, `app/src/components/code/languages/`, `app/src/components/markdown/CodeBlock.tsx`, `app/src/lib/harness/codeDraft.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
 | Tutor mode: the saved mode, the lines it puts before a prompt, its page in the chat settings and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeChoices.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/settings/ChatSettings.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
 | A chat's question types: the saved list, their page in the chat settings and the tutor's types card | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src/lib/harness/tutorTypes.ts`, `app/src/lib/harness/tutorCards.ts`, `app/src/components/harness/composer/TutorTypesChoices.tsx`, `app/src/components/harness/composer/useTutorTypes.ts`, `app/src/components/harness/tutor/TypesCard.tsx`, `app/src/stores/chat/draftStore.ts` |
@@ -3443,7 +3444,9 @@ quietly, being more likely prose.
 (`FileChip`, built from the path alone, drawn as a note draws a reference:
 underlined, `referenceRestClass`, with no hover since a click there belongs to
 the caret). The box is `ComposerEditor` (`composer/editor/`), one CodeMirror
-view whose text is the message itself, byte for byte. Each chip (`FileChip`,
+view whose text is the message itself, byte for byte (a `\r` in a stored or
+pasted text becomes `\n`, as CodeMirror holds it); it draws code blocks too
+([below](#code-in-the-message-box)). Each chip (`FileChip`,
 `AttachmentChip`, `SkillChip`, each in a React root of its own) is a replace
 decoration over the text it stands for (`chips.ts`) and an atomic range, so
 the caret steps over it and Backspace takes it whole; the chips carry
@@ -3877,42 +3880,69 @@ thinking alone, never a written answer.
   focused pane while focus is on nothing, in the row or on a question card,
   and never while it is where text is typed.
 
+### Code in the message box
+
+Every composer (the Chat page in each mode, the lecture dock, a question's
+typed answer, a written answer's boxes) takes code inline: there is no Text /
+Code mode to pick first (`app/src/components/harness/composer/editor/`).
+
+- **Three backticks and Return open a block.** On a line of their own, with
+  or without a tag (```` ```py ````), Return turns the line into an empty
+  block, closed, the caret inside; text before and after stays text. Without
+  a tag the block takes the language last picked in that chat, or the
+  question's in a code question (`useTutorBox`), else none.
+- **The draft is the fenced markdown, byte for byte**
+  (`app/src/lib/harness/codeDraft.ts`): `fencedBlocks` finds each closed fence
+  by the rules `codeSegments` reads a sent message by, and the header, the
+  hidden closing fence and the colours are only decorations (`blocks.ts`). A
+  draft that is exactly one fence is still a code answer to `readCode`: a
+  tutor's code question's box opens on one, empty, in the question's
+  language (`useTutorAnswer`), and prompt history skips such messages.
+- **A block's header** stands in for its opening fence: the language's mark
+  and name, "· guessed" for untagged code the guess names
+  (`components/code/languages/`, over `syntax/codeLanguages.ts`), and a
+  button opening the language picker, a search field over the languages,
+  the current one checked. A pick rewrites the fence's tag and puts the caret
+  back in the code. The caret steps over the header; the closing fence shows
+  only while the caret is on its line, and typing on either fence line goes
+  onto a line beside the block, so a block stays whole.
+- **Its code** is coloured by its grammar (`syntax.ts`: CommonMark with
+  `CodeLanguages`' mixed parse, `lineSafeFragments` against Lezer's fragment
+  reuse, `codeStyle`), plain until the grammar's import lands, in the code
+  font on the code surface. A backticked path in it stays text, never a chip,
+  nothing in it is a link, and its `@` and `/` open no menu.
+- **Keys in a block come before the composer's** (`codeKeys.ts`): Return adds
+  a line keeping its indent, Tab indents and Shift+Tab outdents, Esc then Tab
+  leaves the box, Backspace at the start of an empty block removes it (of a
+  full one does nothing), and no key joins a fence line to its neighbour.
+  ⌘↩ sends from inside a block, by the chat's follow-up behaviour: it flips
+  nothing. Outside a block Return keeps the box's own rule.
+- **Pasted text in a block** stays in it whatever its length, chips spelled
+  out.
+
 ### The message box in a tutoring chat
 
 On the Chat page, in Learn or Practice, or while a written question is open,
-the message box takes code and written answers; in Chat mode it is the mention
-box alone, and the lecture dock's stays as it is (`useTutorBox`,
+the message box docks the tutor's question and takes written answers; the
+lecture dock's stays as it is (`useTutorBox`,
 `app/src/components/harness/composer/box/`; `boxShape` says what it shows).
 
 - **Height, in every mode.** On the Chat page the box grows with its words to
   half the pane, and a button in its top-right corner expands it to that
-  height at once, even empty. The corner, the cap and the expanded height are
-  the same in Chat, Learn and Practice: in a tutoring chat the button ends the
-  Text / Code row, and in Chat mode, which has no row, the text keeps clear of
-  it. The cap is measured by one `ResizeObserver` and is state only when its
-  number changes, so a line added or deleted re-renders nothing for the size.
-- **Text or code.** A menu above the box switches either way and loses
-  nothing; code also has a language menu. A pick puts focus back in the box as
-  soon as the editor is swapped, not when the menu's close animation ends, so
-  keys typed straight after it land in the box. Three backticks, with or
-  without a language, and Return open an empty code box, in a box holding
-  nothing else. Anywhere else they stay text.
-- **Code is a fence in the draft** (`app/src/lib/harness/codeDraft.ts`). A
-  draft that is exactly one backtick fence shows as a code box, so the format
-  survives a relaunch, the stash and a hand-back, and the message sent is that
-  fence. A code box with no code is an empty draft.
-- **A code box is a plain field** (`ComposerEditor` with `plain`): monospace, wrapping,
-  uncoloured, with no `@` or `/` menu, chips or history. Pasted text stays in
-  the box whatever its length. Return keeps the line's indent, Tab indents and
-  Esc then Tab leaves. A picture goes to the shelf; another file is refused.
-- **A written answer's boxes** are the same fields (`AnswerEditor`): one, or
-  one for each part under **Part (a)** and so on, each text or code by its own
-  menu. Each starts as text, with "Write your answer" for a single box or
-  "Answer part (a)" for each part. Code opens in the question's language, else the one last
-  chosen in that chat, else plain.
-- **Sending.** In code, and in a multi-part answer, Return adds a line and ⌘↩
-  sends, by the chat's follow-up behaviour: it flips nothing. ⌘⇧↩ still steers
-  the oldest waiting message. Short and numeric text answers send on Return.
+  height at once, even empty; the text keeps clear of it. The corner, the cap
+  and the expanded height are the same in Chat, Learn and Practice. The cap
+  is measured by one `ResizeObserver` and is state only when its number
+  changes, so a line added or deleted re-renders nothing for the size. While
+  Ask is open on a written question, the box holds the height its Answer tab
+  last had.
+- **A written answer's boxes** are the composer's editor (`AnswerEditor`),
+  code blocks and all: one, or one for each part under **Part (a)** and so
+  on, the first part's row holding the expand button. Each has "Write your
+  answer" for a single box or "Answer part (a)" for each part.
+- **Sending.** In a multi-part answer, as in a code block, Return adds a line
+  and ⌘↩ sends, by the chat's follow-up behaviour: it flips nothing. ⌘⇧↩
+  still steers the oldest waiting message. Short and numeric answers send on
+  Return.
 - **While an answer has the box**, ⌘S and the stash menu are off.
 - **A sent message** that is a written answer, or opens with a code block,
   draws its code as code; editing it, Return adds a line and ⌘↩ saves.

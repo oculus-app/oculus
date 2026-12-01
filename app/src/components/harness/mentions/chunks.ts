@@ -63,12 +63,16 @@ export function normalize(chunks: Chunk[]): Chunk[] {
   return out;
 }
 
+/** Every line break as `\n`, as CodeMirror holds them: a `\r` would put
+ *  every offset after it one off. */
+export const oneBreak = (text: string) => text.replace(/\r\n?/g, "\n");
+
 /** Text back into chunks via `splitLibraryPaths`, so a restored draft chips the
  *  same runs a sent message does, and its links draw as links. An attachment
  *  keeps the message's spelling of its path. A `/name` word becomes a skill
  *  chip only when `skills` (the installed catalogue) holds it. */
 export function toChunks(text: string, skills?: ReadonlySet<string>): Chunk[] {
-  const paths = splitLibraryPaths(text).flatMap((p): Chunk[] => {
+  const paths = splitLibraryPaths(oneBreak(text)).flatMap((p): Chunk[] => {
     if (p.kind === "path") return [{ kind: "chip", path: p.path }];
     if (p.kind === "image" || p.kind === "attachment") return [{ kind: "attachment", path: p.raw }];
     if (!skills?.size) return [{ kind: "text", text: p.text }];

@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { TutorAnswerFlow } from "@/components/harness/composer/useTutorAnswer";
 import { useTutorMode } from "@/components/harness/composer/useTutorMode";
 import { focusTextBox } from "@/components/harness/composer/editor/focus";
-import { asCode, asText, readCode } from "@/lib/harness/codeDraft";
-import { withLanguage } from "@/lib/harness/tutorAnswers";
 import { useDraftStore } from "@/stores/chat/draftStore";
 import { boxLimit, boxShape } from "./boxShape";
 
 /**
  * The message box on the Chat page: which editor it shows (`boxShape`), the
- * language code opens with, and its height, capped at half the pane and
+ * language a code block opens with, and its height, capped at half the pane and
  * expandable in every mode. A change of editor keeps focus in the box and
  * takes none. The cap is state only when its number changes, so a box
  * growing a line re-renders nothing (docs/harness.md, "The message box in a
@@ -20,7 +18,6 @@ export function useTutorBox({
   asked,
   threadId,
   draftKey,
-  text,
   tutor,
   paneRef,
   wrapRef,
@@ -31,18 +28,15 @@ export function useTutorBox({
   asked: boolean;
   threadId: number | null;
   draftKey: string;
-  text: string;
   tutor: TutorAnswerFlow | null;
   /** The pane the box may take half of. */
   paneRef?: RefObject<HTMLElement | null>;
   wrapRef: RefObject<HTMLElement | null>;
 }) {
   const { mode } = useTutorMode(threadId, draftKey);
-  const shape = boxShape({ docks: docks && !asked, tutoring: mode !== "chat", flow: tutor, draft: text });
+  const shape = boxShape({ docks: docks && !asked, tutoring: mode !== "chat", flow: tutor });
   const stored = useDraftStore((s) => s.codeLanguages[draftKey]);
   const language = tutor?.question.language || stored || "";
-  const languageRef = useRef(language);
-  languageRef.current = language;
   const [expanded, setExpanded] = useState(false);
 
   // Answer draws a box per part and Ask one plain box, so Ask holds the height
@@ -89,7 +83,7 @@ export function useTutorBox({
   }, [shape.sized, region, paneRef, wrapRef]);
 
   // Read before the commit swaps the editor out from under the focus.
-  const editor = shape.writing ? "answer" : shape.code ? "code" : "mentions";
+  const editor = shape.writing ? "answer" : "mentions";
   const last = useRef({ draftKey, editor, swapped: false });
   const refocus = useRef(false);
   if (last.current.draftKey !== draftKey) {
@@ -104,38 +98,6 @@ export function useTutorBox({
     focusTextBox(regionRef.current);
   }, [editor]);
 
-  // A pick in the row's menus focuses the box once the change is committed,
-  // not when the menu's close animation ends: keys typed meanwhile land in it.
-  // A passive effect, so the menu's focus trap is already gone.
-  const picked = useRef(false);
-  /** Puts focus back in the box, unless it is there already (the caret stays). */
-  const focus = useCallback(() => {
-    picked.current = false;
-    if (!regionRef.current?.contains(document.activeElement)) focusTextBox(regionRef.current);
-  }, []);
-  useEffect(() => {
-    if (!picked.current) return;
-    picked.current = false;
-    focus();
-  });
-  const setFormat = useCallback(
-    (next: "text" | "code") => {
-      const store = useDraftStore.getState();
-      const draft = store.drafts[draftKey] ?? "";
-      picked.current = true;
-      store.setDraft(draftKey, next === "code" ? asCode(draft, languageRef.current) : asText(draft));
-    },
-    [draftKey],
-  );
-  const setTag = useCallback(
-    (next: string) => {
-      const store = useDraftStore.getState();
-      picked.current = true;
-      store.setCodeLanguage(draftKey, next);
-      store.setDraft(draftKey, withLanguage(store.drafts[draftKey] ?? "", next));
-    },
-    [draftKey],
-  );
   const toggle = useCallback(() => setExpanded((e) => !e), []);
 
   return {
@@ -143,12 +105,8 @@ export function useTutorBox({
     /** The editor replaced another in this draft, so it must not autofocus. */
     swapped: last.current.swapped,
     language,
+    /** A block's picked language, which the next block opens with. */
     setLanguage: (next: string) => useDraftStore.getState().setCodeLanguage(draftKey, next),
-    /** The plain box's Text / Code pick and its code's language. */
-    setFormat,
-    setTag,
-    /** Code, whichever editor holds it. */
-    codeNow: shape.writing ? !!readCode(tutor?.drafts[0] ?? "") : !!shape.code,
     expanded,
     toggle,
     /** Null until measured: the box keeps its usual cap. */
@@ -156,6 +114,5 @@ export function useTutorBox({
     /** The least height the Ask box takes, null where nothing needs holding. */
     hold,
     attach,
-    focus,
   };
 }

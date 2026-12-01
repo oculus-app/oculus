@@ -289,11 +289,26 @@ buttons never shrink. An answer message in the thread is its bubble under small
 bordered tags (`AnswerTags`): "Answer B" or "Answer", "70% sure"; a pick with
 no thinking is the tags alone.
 
-A tutoring chat's message box has a 24px row over it: Text / Code and, in code,
-the language, as borderless `sm` selects at 11px, and at the right an
-`icon-xs` expand toggle. A written answer has such a row over each box, headed
-**Part (a)** in a multi-part one. What the box does is in
+A tutoring chat's message box is laid out as Chat's: no row over it, an
+`icon-xs` expand toggle in its top-right corner, the text clearing it. A
+multi-part written answer has a 24px row over each box headed **Part (a)**,
+the first ending in the toggle. What the box does is in
 [harness.md](./harness.md#the-message-box-in-a-tutoring-chat).
+
+A code block, in the composer or a message, is one rounded box on the code
+surface (`bg-surface` with a `border-subtle` hairline in the composer,
+`bg-surface-raised` in a message) under an 11px header: the language's mark
+at 14px, its name in the foreground colour, a muted "· guessed" for untagged
+code the guess names, and in a message a pill **Copy** at the right (`CodeBlock`,
+`components/markdown/`). Language marks are the one exception to Phosphor:
+coloured brand marks vendored from Simple Icons (CC0,
+`components/code/languages/marks.ts`), a near-black one drawn in the text
+colour so it reads in dark themes; a language without a mark takes Phosphor's
+`FileCode`. A note's fence header draws the same mark. The composer header's
+name is a button opening the language picker: a 224px `popover` with a
+search field on `bg-surface` at the top and rows of mark and name under it,
+the highlight on `accent`, a check on the current language, arrows to move
+and Return to pick (`LanguagePicker`).
 
 A running session adds an `xs` outline **Pause to ask** in the bar
 above the composer, after the session chip. Paused, it is a `brand-muted` "Paused" pill (a ghost button

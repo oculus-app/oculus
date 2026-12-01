@@ -7,8 +7,8 @@ export interface MentionInputHandle {
   insertSkill(start: number | null, name: string): void;
   /** Every chip of this skill taken out of the box. */
   removeSkill(name: string): void;
-  /** Attachment chips (each a `./attachments/…` path) at the caret, or at the
-   *  end when the box has no caret; the caret lands after them. */
+  /** Attachment chips (each a `./attachments/…` path) at the caret, which
+   *  the box keeps while focus is away; the caret lands after them. */
   insertAttachments(paths: string[]): void;
   /** Every chip of this attachment taken out of the box. */
   removeAttachment(path: string): void;
@@ -33,6 +33,8 @@ export interface MentionInputHandle {
  *  editor does nothing more with it. */
 export interface BoxKey {
   key: string;
+  /** The caret is in a code block, where ⌘↩ is the send. */
+  inCode: boolean;
   shiftKey: boolean;
   metaKey: boolean;
   ctrlKey: boolean;

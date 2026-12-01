@@ -11,7 +11,7 @@ import { ComposerEditor } from "@/components/harness/composer/editor/ComposerEdi
 import { focusTextBox } from "@/components/harness/composer/editor/focus";
 import { TutorEditor } from "@/components/harness/composer/box/TutorEditor";
 import { useTutorBox } from "@/components/harness/composer/box/useTutorBox";
-import { backtickSwitch, isBlankDraft, joinDrafts } from "@/lib/harness/codeDraft";
+import { isBlankDraft, joinDrafts } from "@/lib/harness/codeDraft";
 import { headedParts, tabForTyping, writtenDrafts } from "@/lib/harness/tutorAnswers";
 import { isPauseMessage, PAUSE_MESSAGE } from "@/lib/harness/tutorPause";
 import { usePresence } from "@/hooks/ui/usePresence";
@@ -427,14 +427,17 @@ export function Composer({
     asked: !!question,
     threadId,
     draftKey,
-    text,
     tutor,
     paneRef,
     wrapRef,
   });
   writingRef.current = box.writing;
-  /** An editor other than the mention box: no chips, skills or history. */
-  const plain = box.writing || !!box.code;
+  /** A written answer's boxes: no chips, skills or history. */
+  const plain = box.writing;
+  /** The caret is in a code block, where Return adds a line and ⌘↩ sends. */
+  const [inCode, setInCode] = useState(false);
+  /** Return adds a line: in code, and in a multi-part answer. */
+  const lines = box.lines || inCode;
   useEffect(() => {
     if (plain) mentions.close();
     reportPicked(plain ? [] : (ref.current?.pickedSkills() ?? []));
@@ -442,8 +445,6 @@ export function Composer({
   // A pill puts a chip in the box, which only the mention box holds.
   const showPills = skillPills && picked.length === 0 && !plain;
   const pillsBar = useBarPresence(showPills, draftKey);
-  const [fileRefused, setFileRefused] = useState(false);
-  useEffect(() => setFileRefused(false), [box.codeNow, draftKey]);
 
   /** What the box on screen would send as words. */
   const typed = box.writing ? (tutor?.body ?? "") : isBlankDraft(text) ? "" : text;
@@ -451,7 +452,7 @@ export function Composer({
   const asks = pause.sendsEmpty({ empty: !ready, picked: tutor?.pick != null });
   /** The press is a whole answer, so an empty box still sends: a picked option. */
   const answers = !!tutor?.answering && !tutor.needs;
-  const mode = useSendMode({ threadId, running, text: typed, noFlip: box.lines });
+  const mode = useSendMode({ threadId, running, text: typed, noFlip: lines });
   const controls = useRunControls({
     threadId,
     running,
@@ -534,15 +535,7 @@ export function Composer({
     }
     if (!plain) history.keyDown(e);
     if (e.defaultPrevented) return;
-    // Three backticks and Return open a code box.
-    const bare = e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing;
-    const fenced = box.bar && !plain && bare ? backtickSwitch(text, box.language) : null;
-    if (fenced) {
-      e.preventDefault();
-      setDraft(draftKey, fenced);
-      return;
-    }
-    const action = enterKey(e, unscoped, isMac, box.lines);
+    const action = enterKey(e, unscoped, isMac, box.lines || e.inCode);
     if (action) e.preventDefault();
     if (action === "send" || action === "flip") void send(action === "flip");
     if (action === "steer-oldest") mode.steerOldest();
@@ -554,12 +547,12 @@ export function Composer({
           approval: asking ? (tray?.request.provider ?? provider) : null,
           plain: mode.plain,
           steer: mode.steer,
-          lines: box.lines,
+          lines,
         })
       : unscoped
         ? UNSCOPED_PLACEHOLDER
         : // The Ask box is the plain one, hint and all.
-          tutor && !(box.rich && !box.bar)
+          tutor && !box.asking
           ? answerPlaceholder(tutor)
           : (placeholder ?? COMPOSER_PLACEHOLDER);
   const editor = question ? (
@@ -568,15 +561,10 @@ export function Composer({
     <TutorEditor
       box={box}
       tutor={tutor}
-      inputRef={ref}
       answerRef={writtenRef}
-      draft={text}
-      onDraft={(next) => setDraft(draftKey, next)}
       placeholder={hint}
-      autoFocus={autoFocus}
       onKeyDown={boxKey}
       onFiles={att.attach}
-      onRefused={() => setFileRefused(true)}
     >
       {(tall) => (
         // Keyed: the editor reads its text once, at mount.
@@ -585,15 +573,18 @@ export function Composer({
           ref={ref}
           initialText={text}
           skills={skillNames}
+          language={box.language}
           autoFocus={autoFocus && !box.swapped}
           tall={tall}
-          onEdit={(next, caret, masked, skills, anchor) => {
+          onEdit={(next, caret, masked, skills, anchor, code) => {
+            setInCode(code);
             reportPicked(skills);
             setDraft(draftKey, next);
             if (!toolless) mentions.track(next, caret, masked, anchor);
             const tab = tutor?.written ? tabForTyping(tutor, next) : null;
             if (tab) tutor!.setTab(tab);
           }}
+          onLanguage={box.setLanguage}
           onFiles={att.attach}
           onPasteText={att.attachText}
           onBlur={mentions.close}
@@ -618,7 +609,7 @@ export function Composer({
               : controls.send
       }
       onStop={controls.stopNow}
-      onSend={question ? question.primary : (e) => void send(!box.lines && modClick(e, isMac))}
+      onSend={question ? question.primary : (e) => void send(!lines && modClick(e, isMac))}
       onResume={controls.resumeNow}
     />
   );
@@ -693,11 +684,6 @@ export function Composer({
 
       {att.error && (
         <div className="px-0.5 text-[11px] text-destructive">{att.error}</div>
-      )}
-      {fileRefused && (
-        <div className="px-0.5 text-[11px] text-destructive">
-          Switch to Text to attach files.
-        </div>
       )}
       {(controls.error ?? mode.error) && (
         <div className="px-0.5 text-[11px] text-destructive">{controls.error ?? mode.error}</div>

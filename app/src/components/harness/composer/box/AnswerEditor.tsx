@@ -1,12 +1,14 @@
 import { useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
 import type { BoxKey, MentionInputHandle } from "@/components/harness/mentions/types";
 import { ComposerEditor } from "@/components/harness/composer/editor/ComposerEditor";
-import { focusTextBox } from "@/components/harness/composer/editor/focus";
-import { BoxBar, FormatControls } from "./BoxBar";
+import { cn } from "@/lib/utils";
+import { BoxBar } from "./BoxBar";
 
 /**
- * A written answer's boxes: one, or one under each part's heading, each text
- * or code by its own menu. Its handle writes into the box last focused.
+ * A written answer's boxes: one, or one under each part's heading, each the
+ * composer's editor, code blocks and all (a code question's box opens on an
+ * empty block in its language, `useTutorAnswer`). Its handle writes into the
+ * box last focused.
  */
 export function AnswerEditor({
   ref,
@@ -19,7 +21,6 @@ export function AnswerEditor({
   expand,
   onKeyDown,
   onFiles,
-  onRefused,
 }: {
   ref?: Ref<MentionInputHandle>;
   /** Empty for a question with no parts. */
@@ -27,17 +28,16 @@ export function AnswerEditor({
   drafts: readonly string[];
   onDraft: (part: number, draft: string) => void;
   placeholder: string;
+  /** The question's language, or the one last picked; empty for none. */
   language: string;
   onLanguage: (language: string) => void;
-  /** The expand button, at the end of the first box's row. */
+  /** The expand button, at the end of the first part's row. */
   expand: ReactNode;
   onKeyDown: (e: BoxKey) => void;
   onFiles: (files: File[]) => void;
-  onRefused: () => void;
 }) {
   const boxes = useRef<(MentionInputHandle | null)[]>([]);
   const focused = useRef(0);
-  const rows = useRef<(HTMLDivElement | null)[]>([]);
   useImperativeHandle(ref, (): MentionInputHandle => {
     const box = () => boxes.current[focused.current] ?? boxes.current[0];
     return {
@@ -58,26 +58,14 @@ export function AnswerEditor({
   return (
     <>
       {(parts.length ? parts : [""]).map((part, i) => (
-        <div
-          key={part || i}
-          ref={(row) => {
-            rows.current[i] = row;
-          }}
-          className="flex flex-[1_0_auto] flex-col gap-1"
-        >
-          <BoxBar>
-            {part && <span className="mr-1 shrink-0 text-[11px] font-semibold text-foreground">Part ({part})</span>}
-            <FormatControls
-              draft={drafts[i] ?? ""}
-              onDraft={(draft) => onDraft(i, draft)}
-              language={language}
-              onLanguage={onLanguage}
-              onDone={() => focusTextBox(rows.current[i] ?? null, false)}
-            />
-            {i === 0 && expand}
-          </BoxBar>
+        <div key={part || i} className="flex flex-[1_0_auto] flex-col gap-1">
+          {part && (
+            <BoxBar>
+              <span className="mr-1 shrink-0 text-[11px] font-semibold text-foreground">Part ({part})</span>
+              {i === 0 && expand}
+            </BoxBar>
+          )}
           <ComposerEditor
-            plain
             ref={(handle) => {
               boxes.current[i] = handle;
             }}
@@ -86,13 +74,14 @@ export function AnswerEditor({
             label={part ? `Part (${part})` : "Your answer"}
             placeholder={part ? `Answer part (${part})` : placeholder}
             language={language}
-            autoFocus={false}
+            onLanguage={onLanguage}
             onKeyDown={onKeyDown}
             onFocus={() => {
               focused.current = i;
             }}
             onFiles={onFiles}
-            onRefused={onRefused}
+            // A single box keeps clear of the corner's expand button.
+            className={cn("flex-[1_0_auto]", !part && "pr-7")}
           />
         </div>
       ))}

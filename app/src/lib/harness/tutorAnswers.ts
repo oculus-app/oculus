@@ -3,7 +3,7 @@
  * sends, stored in the thread as written, the layout of a written answer in
  * it, and the rules for the panel. Pure. docs/harness.md, "Answering the open question".
  */
-import { codeSegments, isBlankDraft, readCode, writeCode } from "./codeDraft";
+import { codeSegments, isBlankDraft, readCode } from "./codeDraft";
 import type { QuestionKind } from "./tutorCards";
 import type { TutorMode } from "./types";
 
@@ -128,12 +128,6 @@ export function writtenDrafts(body: string, parts: readonly string[]): string[] 
 /** The letters of the parts `body` is headed with, for an answer whose
  *  question is not at hand. */
 export const headedParts = (body: string) => partHeads(body).map((h) => h.part);
-
-/** A written answer's code box with `language` as its tag. */
-export const withLanguage = (draft: string, language: string) => {
-  const code = readCode(draft);
-  return code ? writeCode(language, code.code) : draft;
-};
 
 /** Whether any of a message's lines open a code block. */
 export const holdsCode = (message: string) => codeSegments(message).some((s) => s.kind === "code");

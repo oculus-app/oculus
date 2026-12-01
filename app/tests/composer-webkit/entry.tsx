@@ -4,7 +4,10 @@ import { SKILLS, SUBJECT } from "./stub";
 import { useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./spec.css";
+import ReactMarkdown from "react-markdown";
 import { Composer } from "@/components/harness/composer/Composer";
+import { MD_COMPONENTS } from "@/components/markdown/MdComponents";
+import { focusTextBox } from "@/components/harness/composer/editor/focus";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { loadMaths } from "@/lib/maths";
 import type { Subject } from "@/lib/db";
@@ -17,7 +20,7 @@ import { useStashStore } from "@/stores/chat/stashStore";
 export interface Setup {
   /** The draft the box opens with. */
   draft?: string;
-  /** Learn mode: the box takes code (a draft that is one fence is a code box). */
+  /** Learn mode: the box is a tutoring chat's. */
   learn?: boolean;
   /** A turn is running, which a message can steer. */
   running?: boolean;
@@ -27,6 +30,13 @@ export interface Setup {
   history?: string[];
   /** No pane to take half of: the box keeps the dock's own cap. */
   noPane?: boolean;
+  /** A tutor's open question in Learn mode: its card's header lines
+   *  (`type: code`, `language: python`, `parts: a, b`). */
+  question?: string;
+  /** A reply drawn above the box, as markdown (for its code blocks). */
+  message?: string;
+  /** Dark mode. */
+  dark?: boolean;
 }
 
 const setup: Setup = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {};
@@ -43,9 +53,12 @@ w.__draft = () => useDraftStore.getState().drafts[DRAFT_KEY] ?? "";
 w.__pastes = () => (useDraftStore.getState().pastes[DRAFT_KEY] ?? []).map((p) => p.text);
 w.__skillStore = useSkillStore;
 w.__stash = () => useStashStore.getState().entries.map((e) => e.text);
+w.__focusBox = () => focusTextBox(document.querySelector("[data-composer-frame]"));
+w.__written = () => useDraftStore.getState().tutorPicks[DRAFT_KEY]?.written ?? [];
 
 if (setup.draft != null) useDraftStore.getState().setDraft(DRAFT_KEY, setup.draft);
-if (setup.learn) useDraftStore.getState().setTutorMode(DRAFT_KEY, "learn");
+if (setup.learn || setup.question) useDraftStore.getState().setTutorMode(DRAFT_KEY, "learn");
+if (setup.dark) document.documentElement.classList.add("dark");
 
 const stamp = "2026-12-01 10:00:00";
 const thread: HarnessThread = {
@@ -60,7 +73,7 @@ const thread: HarnessThread = {
   usage: null,
   created_at: stamp,
   updated_at: stamp,
-  tutor_mode: setup.learn ? "learn" : null,
+  tutor_mode: setup.learn || setup.question ? "learn" : null,
 } as HarnessThread;
 const items: HarnessItem[] = (setup.history ?? []).map((content, i) => ({
   id: 100 + i,
@@ -71,11 +84,23 @@ const items: HarnessItem[] = (setup.history ?? []).map((content, i) => ({
   meta: null,
   created_at: stamp,
 }));
+if (setup.question)
+  items.push({
+    id: 300,
+    thread_id: THREAD,
+    kind: "assistant",
+    ref_id: null,
+    content: `A lesson.\n\n~~~tutor-question\nid: q1\nkind: probe\n${setup.question}\n---\nWrite the function.\n~~~`,
+    meta: null,
+    created_at: stamp,
+    run_id: 1,
+  });
+const done = { id: 1, status: "completed", delivery: "delivered", answer_item_id: null, started_ms: 0, ended_ms: null } as HarnessRun;
 const run = { id: 500, status: "running", delivery: "delivered", answer_item_id: null, started_ms: Date.now(), ended_ms: null, provider: "claude" } as HarnessRun;
 useHarnessStore.setState((s) => ({
   threads: [thread],
   items: { ...s.items, [THREAD]: items },
-  runs: setup.running ? { ...s.runs, [THREAD]: { [run.id]: run } } : s.runs,
+  runs: { ...s.runs, [THREAD]: setup.running ? { [done.id]: done, [run.id]: run } : { [done.id]: done } },
   live: setup.running ? { ...s.live, [THREAD]: { ...(s.live[THREAD] ?? {}), running: true } as never } : s.live,
 }));
 
@@ -97,7 +122,16 @@ const subjects = [
 function Page() {
   const pane = useRef<HTMLDivElement>(null);
   return (
-    <div ref={pane} style={{ height: 720, width: 720, padding: 24, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
+    <div
+      ref={pane}
+      className="bg-background text-foreground"
+      style={{ height: 720, width: 720, padding: 24, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}
+    >
+      {setup.message && (
+        <div data-spec="message">
+          <ReactMarkdown components={MD_COMPONENTS}>{setup.message}</ReactMarkdown>
+        </div>
+      )}
       {/* A pill-like control: takes no focus, puts a skill chip at the caret. */}
       <button
         type="button"

@@ -6,15 +6,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { AttachmentChip } from "@/components/markdown/AttachmentChip";
 import { CheckedFileChip } from "@/components/markdown/CheckedFileChip";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { chunkText, isAtomic, normalize, type AtomChunk, type Chunk } from "@/components/harness/mentions/chunks";
+import { chunkText, isAtomic, normalize, oneBreak, type AtomChunk, type Chunk } from "@/components/harness/mentions/chunks";
 import { SkillChip } from "@/components/harness/mentions/SkillChip";
+import { blocksOf, overlapsBlock } from "./blocks";
 
 /**
  * The composer's chips: replace decorations over the message text a chip
  * stands for (a backticked path, `/name`), drawn by the chat's own
  * `CheckedFileChip`, `AttachmentChip` and `SkillChip`, each in a React root.
  * Which runs are chips is the editor's to say, not the text's: a typed or
- * pasted `/review` stays words. A change that reaches into a chip unmakes it.
+ * pasted `/review` stays words, and so does any run inside a code block. A
+ * change that reaches into a chip unmakes it.
  */
 
 /** A chip and the message range it covers. */
@@ -74,13 +76,16 @@ export const setChips = StateEffect.define<ChipAt[]>();
 export const chipField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(chips, tr) {
-    for (const e of tr.effects) if (e.is(setChips)) return build(e.value);
+    const blocks = tr.docChanged || tr.effects.length ? blocksOf(tr.state) : [];
+    for (const e of tr.effects) if (e.is(setChips)) return build(e.value.filter((c) => !overlapsBlock(blocks, c.from, c.to)));
     if (!tr.docChanged) return chips;
     const kept: Range<Decoration>[] = [];
     const cursor = chips.map(tr.changes).iter();
     for (; cursor.value; cursor.next()) {
       const chunk = chunkOf(cursor.value);
-      if (tr.newDoc.sliceString(cursor.from, cursor.to) === chunkText(chunk)) kept.push(cursor.value.range(cursor.from, cursor.to));
+      // A chip a fence has taken into its code is its text again.
+      if (tr.newDoc.sliceString(cursor.from, cursor.to) !== chunkText(chunk) || overlapsBlock(blocks, cursor.from, cursor.to)) continue;
+      kept.push(cursor.value.range(cursor.from, cursor.to));
     }
     return Decoration.set(kept);
   },
@@ -124,11 +129,16 @@ export function layout(chunks: Chunk[]): { text: string; chips: ChipAt[] } {
   let text = "";
   const chips: ChipAt[] = [];
   for (const c of chunks) {
-    const s = chunkText(c);
+    const s = c.kind === "text" ? oneBreak(c.text) : chunkText(c);
     if (isAtomic(c)) chips.push({ from: text.length, to: text.length + s.length, chunk: c });
     text += s;
   }
   return { text, chips };
+}
+
+/** Whether two chip lists are the same chips in the same places. */
+export function sameChips(a: readonly ChipAt[], b: readonly ChipAt[]): boolean {
+  return a.length === b.length && a.every((c, i) => c.from === b[i].from && c.to === b[i].to && chunkText(c.chunk) === chunkText(b[i].chunk) && c.chunk.kind === b[i].chunk.kind);
 }
 
 /** The skill chip that ends at `pos` (`side` -1) or starts there (1). */

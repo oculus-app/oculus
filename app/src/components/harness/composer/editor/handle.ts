@@ -7,14 +7,13 @@ import {
   dropSkill,
   insertAt,
   normalize,
+  oneBreak,
   toChunks,
   type Chunk,
   type LinkScan,
 } from "@/components/harness/mentions/chunks";
-import { appendAttachmentRefs, isImagePath } from "@/lib/harness/attachments";
-import { joinDrafts, readCode, writeCode } from "@/lib/harness/codeDraft";
 import { chunksOf, layout, setChips } from "./chips";
-import { report, type EditorCtx } from "./ctx";
+import { endOffset, type EditorCtx } from "./ctx";
 import { unrecorded } from "./history";
 import { linkScan } from "./links";
 
@@ -49,11 +48,12 @@ export function commit(
   if (opts.focus) view.focus();
 }
 
-/** The caret as a message offset; the end when the box has no focus. */
-const caretOf = (view: EditorView) => (view.hasFocus ? view.state.selection.main.head : view.state.doc.length);
+/** The caret as a message offset. The box keeps it while focus is away (a
+ *  file dialog, a drop from Finder). */
+const caretOf = (view: EditorView) => view.state.selection.main.head;
 
-/** The mention box's handle. */
-export function mentionHandle(ctx: EditorCtx): MentionInputHandle {
+/** The box's handle. */
+export function composerHandle(ctx: EditorCtx): MentionInputHandle {
   const skills = () => ctx.props.skills ?? undefined;
 
   /** Swaps the token from message offset `start` to the caret for `insert`,
@@ -133,7 +133,7 @@ export function mentionHandle(ctx: EditorCtx): MentionInputHandle {
       const view = ctx.view;
       if (!view) return;
       const next = toChunks(text, skills());
-      commit(view, next, text.length, { focus: true, scan: "all" });
+      commit(view, next, endOffset(oneBreak(text)), { focus: true, scan: "all" });
     },
     prepend(text) {
       const view = ctx.view;
@@ -153,58 +153,8 @@ export function mentionHandle(ctx: EditorCtx): MentionInputHandle {
       const last = kept[kept.length - 1];
       if (last?.kind === "text") kept[kept.length - 1] = { kind: "text", text: last.text.trimEnd() };
       const head = kept.some((c) => chunkText(c).trim()) ? [...kept, { kind: "text" as const, text: "\n\n" }] : [];
-      const next = normalize([...head, { kind: "text", text }]);
+      const next = normalize([...head, { kind: "text", text: oneBreak(text) }]);
       commit(view, next, next.reduce((n, c) => n + chunkText(c).length, 0), { focus: true, scan: "all" });
-    },
-  };
-}
-
-/** A plain field holding `draft` (as code when it is one fence), the caret
- *  at its end. */
-export function plainSet(ctx: EditorCtx, draft: string, focus = false) {
-  const view = ctx.view;
-  if (!view) return;
-  ctx.plain.code = readCode(draft);
-  const doc = ctx.plain.code?.code ?? draft;
-  const change = minimalChange(view.state.doc.toString(), doc);
-  view.dispatch({ changes: change, selection: { anchor: doc.length }, userEvent: "input.chip", scrollIntoView: true });
-  // The same words as text or as code: only the draft changed.
-  if (change.from === change.to && !change.insert) report(ctx, view);
-  if (focus) view.focus();
-}
-
-/** A plain field's handle: `MentionInputHandle` less the chips. A file other
- *  than a picture is written into text as its path, and code takes none. */
-export function plainHandle(ctx: EditorCtx): MentionInputHandle {
-  const set = (draft: string, focus = false) => plainSet(ctx, draft, focus);
-  const latest = () => ctx.plain.draft;
-  return {
-    insertMention() {},
-    insertSkill() {},
-    removeSkill() {},
-    removeToken() {},
-    pickedSkills: () => [],
-    insertAttachments(paths) {
-      const files = paths.filter((p) => !isImagePath(p));
-      if (!files.length) return;
-      if (readCode(latest())) ctx.props.onRefused?.();
-      else set(appendAttachmentRefs(latest(), files));
-    },
-    removeAttachment(path) {
-      set(latest().split(`\`${path}\``).join(""));
-    },
-    clear(focus) {
-      set("", focus);
-      if (ctx.view) ctx.history?.reset(ctx.view.state);
-    },
-    replace(text) {
-      set(text, true);
-    },
-    prepend: (text) => set(joinDrafts(text, latest())),
-    append(text) {
-      const now = readCode(latest());
-      if (now) set(writeCode(now.language, now.code ? `${now.code}\n${text}` : text));
-      else set(latest().trim() ? `${latest().trimEnd()}\n\n${text}` : text);
     },
   };
 }

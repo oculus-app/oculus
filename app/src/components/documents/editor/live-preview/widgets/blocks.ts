@@ -1,5 +1,7 @@
 import { WidgetType, type EditorView } from "@codemirror/view";
 
+import { languageIconElement } from "@/components/code/languages/iconDom";
+import { markFor } from "@/components/code/languages/languages";
 import { copyText } from "@/lib/utils";
 
 import { SourceWidget } from "./source";
@@ -71,7 +73,8 @@ export class CodeHeaderWidget extends WidgetType {
 
     const label = document.createElement("span");
     label.className = "cm-code-label";
-    label.textContent = this.label;
+    // The language's mark, as the chat's code headers draw it.
+    label.append(languageIconElement(markFor(this.label), "cm-code-icon"), this.label);
     label.title = this.auto ? "Detected automatically — click to set the language" : "Click to set the language";
     label.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
