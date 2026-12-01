@@ -60,6 +60,7 @@ import { signInState, useSignInStatus } from "@/hooks/agents/useSignInStatus";
 import { SignInDialog, useSignIn } from "@/components/harness/SignInDialog";
 import { useDictation } from "@/components/harness/dictation/useDictation";
 import { DictationBar, DictationMic, DictationFeedback } from "@/components/harness/dictation/DictationControls";
+import { DictationRow } from "@/components/harness/dictation/DictationRow";
 import { isMac } from "@/lib/platform";
 
 /** The empty box's hint, naming its two menus. */
@@ -67,7 +68,7 @@ export const COMPOSER_PLACEHOLDER = "Ask anything. @ files, / skills";
 /** The hint while a tutor's question is open: what Send would do with the
  *  box's words, so an answer is never typed where it goes out as a message. */
 export function answerPlaceholder(flow: { written: boolean; pick: number | null }): string {
-  if (flow.written) return "Your answer";
+  if (flow.written) return "Write your answer";
   return flow.pick == null ? "Ask about the question, or pick an option above to answer" : "Add your reasoning if you like, then send";
 }
 
@@ -95,7 +96,9 @@ export function answerPlaceholder(flow: { written: boolean; pick: number | null 
  * `compact` is one bar: the text, then a settings button (`CompactSettings`:
  * model, level, mode, usage), the mic and send, on a 32px row. From a second
  * line the text takes the bar's width and the controls drop to a row under it
- * (`useStackedBar`); attachments sit above it.
+ * (`useStackedBar`); attachments sit above it. While it dictates the whole bar
+ * is the recording (`DictationRow`), whose Send sends the text as it lands.
+ * A box whose turns have no tools (`answersFrom`) offers no `@` or `/` menu.
  */
 /** Exit duration of `bar-swap-motion` (`styles/utilities.css`). */
 const BAR_SWAP_EXIT_MS = 130;
@@ -231,8 +234,9 @@ export function Composer({
   sourcesControl?: boolean;
   /** Dock the tutor's open question on the box (Chat page only). */
   tutorDock?: boolean;
-  /** What this box's turns answer from, where that is fixed: its compact
-   *  settings show it in place of the permission mode (a side window). */
+  /** What this box's turns answer from, where that is fixed and they have no
+   *  tools (a side window): its compact settings show it in place of the
+   *  permission mode, and the box has no `@` files or `/` skills. */
   answersFrom?: AnswersFrom;
   /** The tutoring session's chip, first in the bar above the box, where its
    *  pause sits (Chat page only). */
@@ -249,15 +253,28 @@ export function Composer({
   const answerRef = useRef<MentionInputHandle>(null);
   /** A tutor's written answer, in editors of its own for the same reason. */
   const writtenRef = useRef<MentionInputHandle>(null);
-  const dictation = useDictation(draftKey, (transcript) =>
-    (answerRef.current ?? writtenRef.current ?? ref.current)?.append(transcript),
-  );
+  /** Send was pressed on the recording (`DictationRow`): the dictated text
+   *  goes out once it is in the box. `dictated` counts those landings. */
+  const [sendsDictated, setSendsDictated] = useState(false);
+  const [dictated, setDictated] = useState(0);
+  const dictation = useDictation(draftKey, (transcript) => {
+    (answerRef.current ?? writtenRef.current ?? ref.current)?.append(transcript);
+    if (sendsDictated) setDictated((n) => n + 1);
+  });
+  // A dictation that ends any other way sends nothing.
+  useEffect(() => {
+    if (!dictation.busy) setSendsDictated(false);
+  }, [dictation.busy]);
+  /** The box's turns have no tools, so it offers no files, skills or commands. */
+  const toolless = !!answersFrom;
   const tools = useComposerTools({ subjectId, input: ref });
   const mentions = tools.menu;
-  const [picked, setPicked] = useState<string[]>(() => skillsInText(text, tools.skillNames));
+  /** The skills a `/name` in the box may be drawn as. */
+  const skillNames = toolless ? null : tools.skillNames;
+  const [picked, setPicked] = useState<string[]>(() => skillsInText(text, skillNames));
   const reportPicked = (next: string[]) =>
     setPicked((prev) => (prev.length === next.length && prev.every((s, i) => s === next[i]) ? prev : next));
-  useEffect(() => { reportPicked(ref.current?.pickedSkills() ?? []); }, [draftKey, tools.skillNames]);
+  useEffect(() => { reportPicked(ref.current?.pickedSkills() ?? []); }, [draftKey, skillNames]);
   useEffect(() => { onPickedSkills?.(picked); }, [picked, onPickedSkills]);
   const studio = useStudioStyle(studioStyle, threadId, subjects.find((s) => s.id === subjectId)?.code ?? null, picked);
   const styleBar = useBarPresence(Boolean(studio.leading), draftKey);
@@ -466,6 +483,18 @@ export function Composer({
     } finally { sending.current = false; }
   };
 
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => {
+    if (dictated) void sendRef.current(false);
+  }, [dictated]);
+  // The recording stood where the text is: the caret goes back to it.
+  const wasDictating = useRef(false);
+  useEffect(() => {
+    if (compact && wasDictating.current && !dictation.busy) focusTextBox(frameRef.current);
+    wasDictating.current = dictation.busy;
+  }, [compact, dictation.busy]);
+
   const strip = (
     <AttachmentStrip
       items={att.items}
@@ -548,13 +577,13 @@ export function Composer({
           key={draftKey}
           ref={ref}
           initialText={text}
-          skills={tools.skillNames}
+          skills={skillNames}
           autoFocus={autoFocus && !box.swapped}
           tall={tall}
           onEdit={(next, caret, masked, skills) => {
             reportPicked(skills);
             setDraft(draftKey, next);
-            mentions.track(next, caret, masked);
+            if (!toolless) mentions.track(next, caret, masked);
             const tab = tutor?.written ? tabForTyping(tutor, next) : null;
             if (tab) tutor!.setTab(tab);
           }}
@@ -718,16 +747,35 @@ export function Composer({
         <ComposerFrame
           {...frame}
           radius="rounded-2xl"
-          className={cn("flex cursor-text items-end gap-x-2 p-1.5 pl-3.5", stacked && "flex-wrap")}
-          onClick={(e) => focusAtEnd(e.target, e.currentTarget)}
+          className={cn(
+            "flex items-end gap-x-2 p-1.5",
+            dictation.busy ? "cursor-default" : "cursor-text pl-3.5",
+            stacked && !dictation.busy && "flex-wrap",
+          )}
+          onClick={(e) => !dictation.busy && focusAtEnd(e.target, e.currentTarget)}
         >
           {/* As tall as the controls on one line, so the first line sits level
-              with them; from a second line it takes the row (`useStackedBar`). */}
-          <div ref={setBarText} className={cn("min-w-0 py-2", stacked ? "basis-full pr-2" : "flex-1")}>
+              with them; from a second line it takes the row (`useStackedBar`).
+              Kept mounted under a recording, which appends to it. */}
+          <div
+            ref={setBarText}
+            className={cn("min-w-0 py-2", stacked ? "basis-full pr-2" : "flex-1", dictation.busy && "hidden")}
+          >
             {editor}
           </div>
           {dictation.busy ? (
-            <DictationBar dictation={dictation} className="w-56 max-w-[60%] shrink-0" />
+            <DictationRow
+              dictation={dictation}
+              sendsAfter={sendsDictated}
+              onSend={
+                question
+                  ? undefined
+                  : () => {
+                      setSendsDictated(true);
+                      void dictation.finish();
+                    }
+              }
+            />
           ) : (
             <div ref={setBarControls} className={cn("flex shrink-0 items-center gap-0.5", stacked && "ml-auto")}>
               <CompactSettings
