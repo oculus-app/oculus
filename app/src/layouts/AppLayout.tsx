@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { cn } from "@/lib/utils";
 import Sidebar from "@/components/sidebar/Sidebar";
 import TopTabBar from "@/components/tabs/TopTabBar";
 import TabPane from "@/components/tabs/TabPane";
@@ -173,12 +174,18 @@ export default function AppLayout() {
       {/* No fill: `#root` paints the frame, which may be see-through. */}
       <div className="flex flex-col h-full w-full overflow-hidden">
         <TopTabBar sidebarCollapsed={collapsed} onToggleSidebar={toggle} />
-        {/* `gap-2` keeps the card's left inset when the sidebar collapses. */}
-        <div className="flex flex-1 overflow-hidden gap-2 pb-2 pr-2">
+        {/* The rail owns its own 8px inset on both sides; when it collapses to
+            zero width, `ml-2` keeps the card's 8px left margin to match `pr-2`/`pb-2`. */}
+        <div className="flex flex-1 overflow-hidden pb-2 pr-2">
           <Sidebar collapsed={collapsed} />
           {/* The floating card (see docs/ui.md: UI system). `relative` is
               on the pane stack: every tab is mounted and fills it. */}
-          <main className="flex-1 overflow-hidden min-w-0 flex rounded-xl border border-border bg-card shadow-panel">
+          <main
+            className={cn(
+              "flex-1 overflow-hidden min-w-0 flex rounded-xl border border-border bg-card shadow-panel transition-[margin-left] duration-200 ease-out",
+              collapsed && "ml-2",
+            )}
+          >
             <div className="relative flex-1 min-w-0">
               {tabs.map((tab) => (
                 <TabPane key={tab.id} tab={tab} active={tab.id === activeId} />
