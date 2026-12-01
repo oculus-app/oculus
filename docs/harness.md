@@ -56,6 +56,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The JSON in a model's reply (whole reply, fences, balanced brackets), for the jobs that want JSON back | `app/src-tauri/src/harness/reply_json.rs` |
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/composer/editor/`, `app/src/components/harness/mentions/chunks.ts`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Code blocks in the message box: fences, header, picker, keys; language marks shared with message and note code headers | `app/src/components/harness/composer/editor/blocks.ts`, `app/src/components/harness/composer/editor/codeKeys.ts`, `app/src/components/harness/composer/editor/syntax.ts`, `app/src/components/code/languages/`, `app/src/components/markdown/CodeBlock.tsx`, `app/src/lib/harness/codeDraft.ts` |
+| Maths in the message box: rendering, `$` pairing, its keys | `app/src/components/harness/composer/editor/maths.ts`, `app/src/components/harness/composer/editor/mathKeys.ts`, `app/src/components/harness/composer/editor/syntax.ts`, `app/src/components/documents/editor/math/dollarPairing.ts`, `app/src/components/documents/editor/live-preview/widgets/math.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
 | Tutor mode: the saved mode, the lines it puts before a prompt, its page in the chat settings and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeChoices.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/settings/ChatSettings.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
 | A chat's question types: the saved list, their page in the chat settings and the tutor's types card | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src/lib/harness/tutorTypes.ts`, `app/src/lib/harness/tutorCards.ts`, `app/src/components/harness/composer/TutorTypesChoices.tsx`, `app/src/components/harness/composer/useTutorTypes.ts`, `app/src/components/harness/tutor/TypesCard.tsx`, `app/src/stores/chat/draftStore.ts` |
@@ -3445,8 +3446,9 @@ quietly, being more likely prose.
 underlined, `referenceRestClass`, with no hover since a click there belongs to
 the caret). The box is `ComposerEditor` (`composer/editor/`), one CodeMirror
 view whose text is the message itself, byte for byte (a `\r` in a stored or
-pasted text becomes `\n`, as CodeMirror holds it); it draws code blocks too
-([below](#code-in-the-message-box)). Each chip (`FileChip`,
+pasted text becomes `\n`, as CodeMirror holds it); it draws code blocks
+([below](#code-in-the-message-box)) and maths
+([below](#maths-in-the-message-box)) too. Each chip (`FileChip`,
 `AttachmentChip`, `SkillChip`, each in a React root of its own) is a replace
 decoration over the text it stands for (`chips.ts`) and an atomic range, so
 the caret steps over it and Backspace takes it whole; the chips carry
@@ -3922,6 +3924,45 @@ Code mode to pick first (`app/src/components/harness/composer/editor/`).
   nothing. Outside a block Return keeps the box's own rule.
 - **Pasted text in a block** stays in it whatever its length, chips spelled
   out.
+
+### Maths in the message box
+
+Every composer renders `$…$` and `$$…$$` as it is typed
+(`app/src/components/harness/composer/editor/maths.ts`), through the maths
+engine and the note's `MathWidget`
+([editor-maths.md](./editor-maths.md)). The message is the TeX as typed:
+what is drawn is only decorations.
+
+- **Only `$` delimiters.** The grammar is `DollarMathSyntax` (`syntax.ts`):
+  `\(…\)` and `\[…\]` stay text, since a sent message's renderer loses
+  their backslashes. Pandoc's rule applies, so "$5 and $10", `$ x$` and
+  `$x $` are text. Nothing in a code block or inline code is maths, and
+  maths that would take in a chip or a link stays text.
+- **Inline maths renders where the caret isn't.** While the box has focus
+  (its own, not the window's) and the selection touches maths, edges
+  included, its TeX shows as typed; elsewhere it is drawn. A `$$` block on
+  lines of its own is drawn as a block, centred, scrolling sideways if
+  wide; one inside a quote or list item renders inline on one line and stays
+  TeX over several. A press on a rendering puts the caret in its TeX, and
+  ArrowUp or ArrowDown from the line beside a block goes onto its TeX
+  rather than over it.
+- **Before the engine loads**, maths shows its TeX, muted, and renders once
+  it does; TeX that does not render shows its source in the error colour,
+  an empty block "Empty equation".
+- **Typing `$`** writes a pair with the caret inside (`dollarPairing`, as in
+  a note, but `$$` at a line's start too); a `$` before a word, after `\`
+  or `$`, in code or with a selection is a character. A `$` typed just
+  before inline maths' closing `$` steps over it, a `$` in an empty pair
+  turns it into an empty `$$` block on lines of its own with the caret
+  inside, and Backspace in an empty pair takes both (`mathKeys.ts`). A
+  price typed this way pairs too: `\$5` keeps it a character.
+- **Keys in a `$$` block** are a code block's: between its delimiter lines
+  Return adds a line keeping its indent and ⌘↩ sends, by the chat's
+  follow-up behaviour (`onEdit` and `BoxKey` say `inCode`); Backspace at the
+  start of an empty block removes it. In inline maths and a one-line
+  `$$x$$` Return keeps the box's own rule.
+- **Maths opens no menu**: it is masked like code in the text the `@` and
+  `/` menus read.
 
 ### The message box in a tutoring chat
 

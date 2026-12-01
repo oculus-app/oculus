@@ -434,7 +434,8 @@ export function Composer({
   writingRef.current = box.writing;
   /** A written answer's boxes: no chips, skills or history. */
   const plain = box.writing;
-  /** The caret is in a code block, where Return adds a line and ⌘↩ sends. */
+  /** The caret is in a code block or a `$$` block, where Return adds a
+   *  line and ⌘↩ sends. */
   const [inCode, setInCode] = useState(false);
   /** Return adds a line: in code, and in a multi-part answer. */
   const lines = box.lines || inCode;

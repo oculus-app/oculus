@@ -60,6 +60,35 @@ const highlighted = (page) =>
   page.evaluate((sel) => [...document.querySelectorAll(sel)].find((r) => r.className.includes("bg-accent"))?.textContent ?? null, ROW);
 const bodyText = (page) => page.evaluate(() => document.body.innerText);
 const settle = (page, ms = 80) => page.waitForTimeout(ms);
+/** Each piece of maths drawn in the box, in order: "inline" or "display"
+ *  when rendered, "pending" before the engine loads, "error" for TeX that
+ *  does not render. Maths showing its TeX is text, not listed. */
+const maths = (page) =>
+  page.evaluate(
+    (sel) =>
+      [...document.querySelectorAll(`${sel} .cm-math`)].map((m) =>
+        m.classList.contains("cm-math-error")
+          ? "error"
+          : m.classList.contains("cm-math-pending")
+            ? "pending"
+            : !m.querySelector(".katex")
+              ? "blank"
+              : m.classList.contains("cm-math-display")
+                ? "display"
+                : "inline",
+      ),
+    BOX,
+  );
+/** What the box shows as text. */
+const boxText = (page) => page.evaluate((sel) => document.querySelector(sel).innerText, BOX);
+const caretAt = (page) => lastEdit(page).then((e) => e?.caret);
+/** Whether the caret's line is inside the box's visible height. */
+const caretInView = (page) =>
+  page.evaluate((sel) => {
+    const caret = document.getSelection()?.getRangeAt(0).getBoundingClientRect();
+    const box = document.querySelector(sel)?.closest("[data-composer-editor]")?.getBoundingClientRect();
+    return !!caret && !!box && caret.bottom <= box.bottom + 1 && caret.top >= box.top - 1;
+  }, BOX);
 
 /** Waits until `read` gives `expected`, then checks it once more for the message. */
 async function until(page, read, expected, what, ms = 1500) {
@@ -1086,6 +1115,266 @@ export const cases = [
     },
   })),
 
+  // Maths.
+  {
+    name: "maths: $\\frac{a}{b}$ typed renders inline once the caret leaves it; the draft and the sent text are as typed",
+    async run(page) {
+      await page.keyboard.type("so $\\frac{a}{b}");
+      await until(page, draft, "so $\\frac{a}{b}$", "the pair closed itself");
+      eq(await maths(page), [], "its TeX shows while the caret is in it");
+      await page.keyboard.type("$ ok");
+      await until(page, draft, "so $\\frac{a}{b}$ ok", "the closing $ was typed over");
+      await until(page, maths, ["inline"], "rendered");
+      ok(!(await boxText(page)).includes("frac"), "no TeX on screen");
+      await page.keyboard.press("Enter");
+      await until(page, sent, [{ text: "so $\\frac{a}{b}$ ok", mode: null, skills: [] }], "sent as typed");
+    },
+  },
+  {
+    name: "maths: the caret entering inline maths shows its TeX, leaving draws it again, a press puts the caret in it",
+    setup: { draft: "a $x^2$ b" },
+    async run(page) {
+      await until(page, maths, ["inline"], "rendered with the caret at the end");
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowLeft");
+      await until(page, maths, [], "the caret at its edge shows the TeX");
+      ok((await boxText(page)).includes("$x^2$"), "as typed");
+      eq(await page.locator(`${BOX} .cm-line span`).count(), 0, "the TeX is plain text, not coloured");
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowLeft");
+      eq(await caretAt(page), 5, "the caret walks through the TeX");
+      await page.keyboard.press(`${mod}+ArrowRight`);
+      await until(page, maths, ["inline"], "drawn again past it");
+      await page.locator(`${BOX} .cm-math`).click();
+      await until(page, caretAt, 3, "a press puts the caret after the opening $");
+      eq(await maths(page), [], "and shows the TeX");
+      eq(await draft(page), "a $x^2$ b", "the draft untouched");
+    },
+  },
+  {
+    name: "maths: the box out of focus draws maths the caret is in",
+    setup: { draft: "a $x^2$" },
+    async run(page) {
+      await until(page, maths, [], "the caret at its end shows the TeX");
+      await page.locator('[data-spec="scratch"]').focus();
+      await until(page, maths, ["inline"], "drawn once focus leaves");
+      await page.evaluate(() => window.__focusBox());
+      await until(page, maths, [], "the TeX again with focus back");
+    },
+  },
+  {
+    name: "maths: $5 and $10 stays text, and so do $ x$ and $x $",
+    setup: { draft: "costs $5 and $10 total\nnot $ x$ or $x $ either" },
+    async run(page) {
+      await settle(page, 150);
+      eq(await maths(page), [], "nothing rendered");
+      await page.keyboard.press(`${mod}+ArrowLeft`);
+      await page.keyboard.press("Enter");
+      await until(page, sent, [{ text: "costs $5 and $10 total\nnot $ x$ or $x $ either", mode: null, skills: [] }], "sent as typed");
+    },
+  },
+  {
+    name: "maths: a $$ block renders as a block and opens to its TeX",
+    setup: { draft: "above\n$$\n\\sum_{i=1}^{n} i\n$$\nbelow" },
+    async run(page) {
+      await until(page, maths, ["display"], "a block");
+      ok(!(await boxText(page)).includes("\\sum"), "no TeX on screen");
+      await page.keyboard.press("ArrowUp");
+      await until(page, maths, [], "the caret on its lines shows the TeX");
+      ok((await boxText(page)).includes("$$\n\\sum_{i=1}^{n} i\n$$"), "as typed");
+      await page.keyboard.press(`${mod}+ArrowDown`);
+      await until(page, maths, ["display"], "drawn again below it");
+      await page.locator(`${BOX} .cm-math-display`).click();
+      await until(page, caretAt, "above\n$$\n".length, "a press puts the caret on its first line of TeX");
+      eq(await draft(page), "above\n$$\n\\sum_{i=1}^{n} i\n$$\nbelow", "the draft untouched");
+    },
+  },
+  {
+    name: "maths: nothing in a code block or inline code renders, nor maths around a chip",
+    setup: { draft: `\`\`\`\n$x$\n$$\ny\n$$\n\`\`\`\nsee \`$z$\` and $a ${tick(WEEK1)} b$ end` },
+    async run(page) {
+      await until(page, chips, 1, "the chip");
+      await settle(page, 150);
+      eq(await maths(page), [], "no maths");
+      eq((await headers(page)).length, 1, "the code block");
+    },
+  },
+  {
+    name: "maths: $ typed in a code block is a character",
+    setup: { draft: "```\nx\n```" },
+    async run(page) {
+      await page.keyboard.type("$");
+      await until(page, draft, "```\nx$\n```", "one $");
+      await page.keyboard.type("$");
+      await until(page, draft, "```\nx$$\n```", "and no block");
+    },
+  },
+  {
+    name: "maths: with the @ menu open above a $$ block, arrows move the menu",
+    setup: { draft: "\n$$\nx\n$$" },
+    async run(page) {
+      await page.keyboard.press(`${mod}+ArrowUp`);
+      await until(page, maths, ["display"], "the block drawn");
+      await page.keyboard.type("@");
+      await until(page, (p) => rowCount(p).then((n) => n > 1), true, "the menu");
+      const first = await highlighted(page);
+      await page.keyboard.press("ArrowDown");
+      await until(page, (p) => highlighted(p).then((h) => h !== first), true, "the highlight moved");
+      eq(await caretAt(page), 1, "the caret stayed");
+      eq(await maths(page), ["display"], "the block still drawn");
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("ArrowDown");
+      await until(page, caretAt, "@\n$$\n".length, "with the menu shut, ArrowDown goes onto the block's TeX");
+      eq(await maths(page), [], "which shows");
+    },
+  },
+  {
+    name: "maths: a chip right beside maths stays a chip, and the maths renders",
+    setup: { draft: `${tick(WEEK1)}$x$ and $y$${tick(WEEK2)}` },
+    async run(page) {
+      await until(page, chips, 2, "two chips");
+      await until(page, maths, ["inline", "inline"], "both maths rendered");
+      await page.keyboard.press("ArrowLeft");
+      await until(page, maths, ["inline"], "stepping over the chip reaches the maths, which shows its TeX");
+      eq(await chips(page), 2, "the chips stay");
+      await page.keyboard.type("2");
+      await until(page, draft, `${tick(WEEK1)}$x$ and $y$2${tick(WEEK2)}`, "typed between them");
+    },
+  },
+  {
+    name: "maths: $ before a word or after \\ is a character",
+    setup: { draft: "5" },
+    async run(page) {
+      await page.keyboard.press(`${mod}+ArrowLeft`);
+      await page.keyboard.type("$");
+      await until(page, draft, "$5", "before a word");
+      await handle(page, "clear", true);
+      await page.keyboard.type("\\$");
+      await until(page, draft, "\\$", "after \\");
+    },
+  },
+  {
+    name: "maths: $ pairs, Backspace takes an empty pair, a second $ makes a block on lines of its own",
+    async run(page) {
+      await page.keyboard.type("x $");
+      await until(page, draft, "x $$", "a pair");
+      eq(await caretAt(page), 3, "the caret inside it");
+      await page.keyboard.press("Backspace");
+      await until(page, draft, "x ", "Backspace takes the empty pair");
+      await page.keyboard.type("$$");
+      await until(page, draft, "x\n$$\n\n$$", "a block, the text before it on its own line");
+      eq(await caretAt(page), "x\n$$\n".length, "the caret on its middle line");
+      await page.keyboard.type("y");
+      await until(page, draft, "x\n$$\ny\n$$", "typed into it");
+    },
+  },
+  {
+    name: "maths: Enter in a $$ block adds a line, ⌘↩ sends; in inline maths and a one-line $$x$$ Enter sends",
+    async run(page) {
+      await page.keyboard.type("$$");
+      await page.keyboard.type("a = 1");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("b");
+      await until(page, draft, "$$\na = 1\nb\n$$", "Enter added a line");
+      eq(await sent(page), [], "nothing sent");
+      await page.keyboard.press(`${mod}+Enter`);
+      await until(page, sent, [{ text: "$$\na = 1\nb\n$$", mode: null, skills: [] }], "⌘↩ sent the block");
+      await until(page, draft, "", "emptied");
+      await page.keyboard.type("$x");
+      await until(page, draft, "$x$", "inline maths, the caret in it");
+      await page.keyboard.press("Enter");
+      await until(page, (p) => sent(p).then((s) => s.length), 2, "Enter sent it");
+      await handle(page, "replace", "$$x$$");
+      await page.keyboard.press("Enter");
+      await until(page, (p) => sent(p).then((s) => s.map((m) => m.text)), ["$$\na = 1\nb\n$$", "$x$", "$$x$$"], "and a one-line block");
+    },
+  },
+  {
+    name: "maths: Backspace at the start of an empty $$ block removes it",
+    setup: { draft: "hi" },
+    async run(page) {
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("$$");
+      await until(page, draft, "hi\n$$\n\n$$", "a block");
+      await page.keyboard.press("Backspace");
+      await until(page, draft, "hi", "removed");
+    },
+  },
+  {
+    name: "maths: @ and / typed in maths open no menu",
+    async run(page) {
+      await page.keyboard.type("$@we");
+      await settle(page, 200);
+      eq(await draft(page), "$@we$", "in inline maths");
+      eq(await rowCount(page), 0, "no @ menu");
+      ok(!(await lastEdit(page)).masked.includes("@"), "masked");
+      await handle(page, "clear", true);
+      await page.keyboard.type("$$");
+      await page.keyboard.type("a /re");
+      await settle(page, 200);
+      eq(await draft(page), "$$\na /re\n$$", "in a block");
+      eq(await rowCount(page), 0, "no / menu");
+      await handle(page, "clear", true);
+      await page.keyboard.type("@we");
+      await until(page, (p) => rowCount(p).then((n) => n > 0), true, "outside maths the menu opens");
+    },
+  },
+  {
+    name: "maths: TeX that does not render shows its source, marked",
+    setup: { draft: "bad $\\frac{a$ here" },
+    async run(page) {
+      await until(page, maths, ["error"], "an error");
+      eq(await page.locator(`${BOX} .cm-math-error`).textContent(), "\\frac{a", "its source");
+    },
+  },
+  {
+    name: "maths: before the engine loads maths shows its source, then renders",
+    setup: { draft: "a $x^2$ b\n$$\ny\n$$\nend", lateMaths: true },
+    async run(page) {
+      await until(page, maths, ["pending", "pending"], "pending");
+      eq(await page.locator(`${BOX} .cm-math-pending`).allTextContents(), ["x^2", "y"], "their source");
+      await page.evaluate(() => window.__loadMaths());
+      await until(page, maths, ["inline", "display"], "rendered once it loads");
+    },
+  },
+  {
+    name: "maths: undo and redo step across a maths edit, drawn each way",
+    setup: { draft: "a $x$ b" },
+    async run(page) {
+      await page.keyboard.type(" $y");
+      await until(page, draft, "a $x$ b $y$", "typed");
+      await page.keyboard.press(`${mod}+z`);
+      await until(page, draft, "a $x$ b", "undone");
+      await until(page, maths, ["inline"], "the maths left drawn");
+      await page.keyboard.press(`${mod}+Shift+z`);
+      await until(page, draft, "a $x$ b $y$", "redone");
+      await until(page, maths, ["inline"], "the redone maths shows its TeX, the caret in it");
+      await page.keyboard.type("+1$ c");
+      await until(page, draft, "a $x$ b $y+1$ c", "typed on");
+      await until(page, maths, ["inline", "inline"], "both drawn");
+    },
+  },
+  {
+    name: "maths: a box of $$ blocks stops at 160px and keeps the caret in view",
+    setup: {
+      noPane: true,
+      draft: `${Array.from({ length: 6 }, (_, i) => `step ${i}\n$$\n\\sum_{k=1}^{n} k^${i}\n$$`).join("\n")}\nlast`,
+    },
+    async run(page) {
+      await until(page, maths, Array(6).fill("display"), "six blocks");
+      await settle(page, 150);
+      eq(await boxHeight(page), 160, "capped");
+      ok(await caretInView(page), "the caret at the end in view");
+      await page.keyboard.press(`${mod}+ArrowUp`);
+      await settle(page, 150);
+      ok(await caretInView(page), "and at the top");
+      await page.keyboard.press("ArrowDown");
+      await until(page, (p) => maths(p).then((m) => m.length), 5, "ArrowDown opens the first block");
+      await settle(page, 150);
+      ok(await caretInView(page), "the caret in view on its TeX");
+    },
+  },
+
   // Line breaks as \r.
   {
     name: "cr: a CRLF paste lands as line breaks, at the end of the box",
@@ -1208,6 +1497,13 @@ export const cases = [
     { where: "chat", setup: {}, breakKey: "Shift+Enter", open: [] },
     // A code block, where Return is the line break.
     { where: "code block", setup: {}, breakKey: "Enter", open: ["```", "Enter"] },
+    // Text after inline maths and a $$ block, both rendered.
+    {
+      where: "beside maths",
+      setup: { draft: "Let $f(x) = x^2 + \\frac{1}{x}$ and\n$$\n\\int_0^1 f(x)\\,dx\n$$\nthen" },
+      breakKey: "Shift+Enter",
+      open: [],
+    },
     // Text after a 40-line Python block, which is parsed and coloured.
     {
       where: "after a 40-line block",

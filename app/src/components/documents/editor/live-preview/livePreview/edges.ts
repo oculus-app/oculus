@@ -1,7 +1,8 @@
 import { EditorSelection, EditorState, Prec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
-import { continuation, mathAt } from "../../math/mathContext";
+import { continuation } from "../../math/mathContext";
+import { dollarPairing } from "../../math/dollarPairing";
 import { BLOCK_MATH_TYPE } from "@/lib/markdown/math";
 import { emptyPairToBlock, offerShapeSwitch } from "../../math/tools/mathTools";
 import { ancestorAt } from "../../syntax/syntax";
@@ -44,46 +45,18 @@ export const edgeTyping = EditorView.inputHandler.of((view, typed, to, text) => 
   return true;
 });
 
-/** Characters a typed `$` may sit before and still open maths: the line's
- *  end, a space, or closing punctuation — not the middle of a word. */
-const BEFORE_PAIR = /^$|^[\s)\]}.,;:!?]/;
-
 /**
  * `$` opens inline maths at once: `$|$` (`\(|\)` at a line's start), which
- * Live mode draws as an empty field the caret is in. A `$` typed in that pair makes it a block. Not
- * after `\` or `$`, in code, or before the text of a word, so a price or an
- * escaped `\$` stays a character. Ahead of `mathShorthand`'s handler, which
- * would type the `$` into the pair.
+ * Live mode draws as an empty field the caret is in. A `$` typed in that pair
+ * makes it a block. At a line's start `$$` opens a display block in every
+ * Markdown reader, which would run to the next `$$`; `\(\)` there is the
+ * empty pair, and the field writes it as `$…$` once it holds something
+ * (`FieldController.flush`). Beside a table the pair gets a line of its own.
+ * Ahead of `mathShorthand`'s handler, which would type the `$` into the pair.
  */
-export const dollarTyping = Prec.high(EditorView.inputHandler.of((view, typed, to, text) => {
-  if (text !== "$" || typed !== to || view.composing || view.state.readOnly) return false;
-  const { state } = view;
-  const from = typedAt(state, typed);
-  if (state.selection.ranges.length !== 1 || caretOf(state) !== from) return false;
-  const ctx = mathAt(state, from);
-  if (ctx) return ctx.node == null && emptyPairToBlock(view);
-  // Beside a table the pair gets a line of its own, so the table and the
-  // text past it are no neighbours.
-  const pad = edgePadding(state, from) ?? ["", ""];
-  const before = pad[0] ? "" : state.sliceDoc(from - 1, from);
-  if (before === "\\" || before === "$") return false;
-  if (!pad[1] && !BEFORE_PAIR.test(state.sliceDoc(from, from + 1))) return false;
-  if (ancestorAt(state, from, (n) => n.name === "InlineCode" || n.name === "FencedCode" || n.name === "CodeBlock")) {
-    return false;
-  }
-  // At a line's start `$$` opens a display block in every Markdown reader,
-  // which would run to the next `$$`; `\(\)` there is the empty pair, and
-  // the field writes it as `$…$` once it holds something (`FieldController.flush`).
-  const lineBefore = pad[0] ? "" : state.sliceDoc(state.doc.lineAt(from).from, from);
-  const pair = continuation(lineBefore).length === lineBefore.length ? "\\(\\)" : "$$";
-  view.dispatch({
-    changes: { from, insert: pad[0] + pair + pad[1] },
-    selection: { anchor: from + pad[0].length + pair.length / 2 },
-    scrollIntoView: true,
-    userEvent: "input.type",
-  });
-  return true;
-}));
+export const dollarTyping = Prec.high(
+  dollarPairing({ lineStart: "\\(\\)", inEmptyPair: emptyPairToBlock, typedAt, padding: edgePadding }),
+);
 
 /** Pasting or dropping beside a table, which skips the input handler. Text
  *  ending in a table is padded too, so the line after it is no row. */

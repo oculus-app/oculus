@@ -57,8 +57,9 @@ export function continuation(lineText: string): string {
 
 /** The caret between a lone `$$` pair mid-line — what a typed `$` and Σ
  *  insert — counts as empty inline maths, so the helpers work before the
- *  first character. */
-function emptyPair(state: EditorState, pos: number): MathContext | null {
+ *  first character. It reads the characters around `pos`, so it also finds
+ *  a pair at a line's start, which parses as an unclosed block opener. */
+export function emptyPair(state: EditorState, pos: number): MathContext | null {
   const { doc } = state;
   const at = (i: number) => (i >= 0 && i < doc.length ? doc.sliceString(i, i + 1).charCodeAt(0) : -1);
   if (at(pos - 1) !== DOLLAR || at(pos) !== DOLLAR) return null;

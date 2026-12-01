@@ -777,7 +777,8 @@ The OpenUI skill signatures can be regenerated with `bun run docs:widgets` after
 `bun run test:composer [filter…]` pins what the chat composer does with real
 keys, clipboard and focus, which a DOM stub cannot: typing and Enter by mode,
 chips, copy and paste, the `@` and `/` menus, history, the stash, undo, every
-`MentionInputHandle` method, IME composition and keystroke latency. It builds
+`MentionInputHandle` method, IME composition, code blocks, maths and
+keystroke latency. It builds
 `app/tests/composer-webkit/entry.tsx` (the real `Composer` on a fake Tauri,
 `stub.ts`) with Vite into a temporary folder and runs `cases.mjs` in headless
 WebKit, a fresh page per case, with no window. Playwright is not an app
@@ -788,7 +789,9 @@ needs the two wasm packages built (`bun run math`, `bun run whiteboard`).
 
 The editor under test is the one line in `editor.ts`: the build routes every
 import of `composer/editor/ComposerEditor` through `probe.tsx`, which renders
-that editor and puts its handle and each `onEdit` on `window`. A case marked
+that editor and puts its handle and each `onEdit` on `window`. The page
+mounts once the maths engine has loaded, unless the case's setup holds it
+back (`lateMaths`) and loads it itself (`__loadMaths`). A case marked
 `known` is expected to fail for the reason it gives, and fails the run once it
 passes. Chips are found by their `data-path`, `data-skill` and
 `data-attachment` attributes.

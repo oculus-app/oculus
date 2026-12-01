@@ -16,6 +16,7 @@ import { composerHandle } from "./handle";
 import { ComposerHistory, unrecorded } from "./history";
 import { composerKeys } from "./keys";
 import { links } from "./links";
+import { composerMaths } from "./maths";
 import { composerSyntax } from "./syntax";
 import { composerTheme } from "./theme";
 
@@ -43,8 +44,9 @@ export interface ComposerEditorProps {
    *  `min` (when not filling) holds the box at least that tall. */
   tall?: { max: number; fill: boolean; min?: number };
   /** Every edit and caret move. `masked` is `text` with each picked skill's
-   *  characters and all code masked, for finding a trigger; `anchor`
-   *  measures where the menu hangs; `inCode`: the caret is in a code block. */
+   *  characters and all code and maths masked, for finding a trigger;
+   *  `anchor` measures where the menu hangs; `inCode`: the caret is in a
+   *  code block or between a `$$` block's delimiter lines. */
   onEdit: (text: string, caret: number, masked: string, skills: string[], anchor: AnchorAt, inCode: boolean) => void;
   /** A code block's language picked in its header. */
   onLanguage?: (tag: string) => void;
@@ -77,9 +79,10 @@ function contentAttrs(props: ComposerEditorProps) {
  * holding the message text itself. Its mentions, attachments and picked
  * skills are atomic chips (`chips.ts`), its links are drawn as links
  * (`links.ts`) and each closed backtick fence is a code block with a language
- * header, coloured by its grammar (`blocks.ts`, `syntax.ts`). A code block's
- * keys come first (`codeKeys.ts`), then `onKeyDown` (the composer's key
- * chain), never during an IME composition.
+ * header, coloured by its grammar (`blocks.ts`, `syntax.ts`); its `$…$` and
+ * `$$…$$` maths renders (`maths.ts`). A code block's keys come first
+ * (`codeKeys.ts`), then a maths block's (`mathKeys.ts`), then `onKeyDown`
+ * (the composer's key chain), never during an IME composition.
  */
 export function ComposerEditor(props: ComposerEditorProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -98,6 +101,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
         blockField,
         chipField,
         links,
+        composerMaths,
         composerSyntax,
         EditorView.lineWrapping,
         composerTheme,

@@ -12,17 +12,19 @@ import { isMac } from "@/lib/platform";
 import { selectionInCode } from "./blocks";
 import { chunksOf, skillBeside } from "./chips";
 import { codeKey, fenceTyped, fenceTyping } from "./codeKeys";
-import type { EditorCtx } from "./ctx";
+import { selectionInBlock, type EditorCtx } from "./ctx";
 import { commit } from "./handle";
+import { mathArrow, mathKey, mathTyping } from "./mathKeys";
 
 /**
  * The composer's keys and clipboard. The caller's `onKeyDown` (the
  * composer's chain: menu, tray, stash, history, Enter) sees each key first,
  * except one that belongs to an IME composition: WebKit sends the Enter that
  * accepts one after `compositionend`, with only keyCode 229 to say so. A
- * code block's keys come before the chain (`codeKeys.ts`), so Return in code
- * adds a line in every box. What the chain leaves, the box does: its own
- * undo and a line break for Return.
+ * code block's keys come before the chain (`codeKeys.ts`), then a `$$`
+ * block's (`mathKeys.ts`), so Return in either adds a line in every box.
+ * What the chain leaves, the box does: its own undo, arrows into a rendered
+ * `$$` block, and a line break for Return.
  */
 
 /** `e` as `onKeyDown` takes it. */
@@ -59,12 +61,16 @@ export function composerKeys(ctx: EditorCtx): Extension {
     const props = ctx.props;
     const left = leaving;
     if (e.key !== "Shift") leaving = e.key === "Escape";
-    if (codeKey(view, e, left)) {
+    if (codeKey(view, e, left) || mathKey(view, e)) {
       e.preventDefault();
       return true;
     }
-    props.onKeyDown?.(boxKey(e, selectionInCode(view.state)));
+    props.onKeyDown?.(boxKey(e, selectionInBlock(view.state)));
     if (e.defaultPrevented) return true;
+    if (mathArrow(view, e)) {
+      e.preventDefault();
+      return true;
+    }
 
     const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
     const lower = e.key.toLowerCase();
@@ -166,6 +172,7 @@ export function composerKeys(ctx: EditorCtx): Extension {
     Prec.highest(EditorView.domEventHandlers({ keydown })),
     Prec.highest(clipboard),
     typed,
+    mathTyping,
     noFunctionKeyText,
     keymap.of([
       { key: "Enter", run: lineBreak },

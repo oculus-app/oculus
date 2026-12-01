@@ -5,16 +5,18 @@ import type { MarkdownParser } from "@lezer/markdown";
 import { EditorView } from "@codemirror/view";
 
 import { lineSafeFragments } from "@/components/documents/editor/core/fragments";
+import { DollarMathSyntax } from "@/components/documents/editor/math/mathSyntax";
 import { CodeLanguages } from "@/components/documents/editor/syntax/codeLanguages";
 import { codeStyle } from "@/components/documents/editor/theme/codeStyle";
 
 /**
- * The composer's grammar: CommonMark with each fenced block's code parsed in
- * its own language (`CodeLanguages`, which loads a grammar the first time a
- * block names it; the block is plain until it lands). Only the code is
- * coloured: the message's own markdown stays as typed.
+ * The composer's grammar: CommonMark with `$…$` and `$$…$$` maths
+ * (`DollarMathSyntax`, which `maths.ts` draws) and each fenced block's code
+ * parsed in its own language (`CodeLanguages`, which loads a grammar the
+ * first time a block names it; the block is plain until it lands). Only the
+ * code is coloured: the message's own markdown, maths included, stays as typed.
  */
-const parser = (commonmarkLanguage.parser as MarkdownParser).configure([CodeLanguages]);
+const parser = (commonmarkLanguage.parser as MarkdownParser).configure([DollarMathSyntax, CodeLanguages]);
 
 // Lezer reuses fragments at the start of the doc that an edit within its
 // first lines should have dropped (`lineSafeFragments`).

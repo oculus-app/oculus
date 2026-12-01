@@ -33,7 +33,8 @@ export interface MentionInputHandle {
  *  editor does nothing more with it. */
 export interface BoxKey {
   key: string;
-  /** The caret is in a code block, where ⌘↩ is the send. */
+  /** The caret is in a code block, or between a `$$` block's delimiter
+   *  lines, where ⌘↩ is the send. */
   inCode: boolean;
   shiftKey: boolean;
   metaKey: boolean;

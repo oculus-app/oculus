@@ -11,7 +11,7 @@ compiled to WebAssembly) draws and edits it all; its layout is
 
 | Piece | Location |
 | --- | --- |
-| Delimiters, the maths under the caret | `app/src/components/documents/editor/math/mathSyntax.ts`, `app/src/components/documents/editor/math/mathContext.ts` |
+| Delimiters, the maths under the caret, `$` pairing | `app/src/components/documents/editor/math/mathSyntax.ts`, `app/src/components/documents/editor/math/mathContext.ts`, `app/src/components/documents/editor/math/dollarPairing.ts` |
 | The field's state in the note, its writes, its widget, how it scrolls the note | `app/src/components/documents/editor/math/field/mathField/`, `app/src/components/documents/editor/math/field/mathFieldEdits.ts`, `app/src/components/documents/editor/math/field/fieldNote.ts`, `app/src/components/documents/editor/math/field/noteScroll.ts` |
 | The field itself, its host in the note | `app/src/components/documents/editor/math/field/mathView/`, `app/src/components/documents/editor/math/field/rustField/` |
 | The engine's facade, the geometry the field measures with | `app/src/lib/maths/` |
@@ -370,7 +370,10 @@ block opener, which `mathAt` reads as no maths.
 
 In Live mode a typed `$` writes `$$` with the caret between, which is an
 empty inline field, ready to type in (`dollarTyping` in `livePreview/edges.ts`,
-`Prec.high` so the shorthand handler doesn't type into the pair first).
+`Prec.high` so the shorthand handler doesn't type into the pair first). It is
+`dollarPairing` (`math/dollarPairing.ts`) given the note's line-start pair,
+its empty-pair rule and the table edges; the chat composer builds its own
+from the same function ([harness.md](./harness.md#maths-in-the-message-box)).
 At a line's start (container markup aside, or on the line it opens beside a
 table) it writes `\(\)` instead: `$$` there opens a display block in every
 Markdown reader, which would run to the next `$$` and take the text between.

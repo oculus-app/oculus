@@ -37,6 +37,8 @@ export interface Setup {
   message?: string;
   /** Dark mode. */
   dark?: boolean;
+  /** The maths engine loads only when the case calls `__loadMaths()`. */
+  lateMaths?: boolean;
 }
 
 const setup: Setup = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {};
@@ -172,13 +174,14 @@ function Page() {
 }
 
 window.addEventListener("error", (e) => console.error("window error", e.message));
-void loadMaths()
-  .catch(() => {})
-  .finally(() => {
-    createRoot(document.getElementById("root") as HTMLElement).render(
-      <TooltipProvider delayDuration={500}>
-        <Page />
-      </TooltipProvider>,
-    );
-    w.__ready = true;
-  });
+function mount() {
+  createRoot(document.getElementById("root") as HTMLElement).render(
+    <TooltipProvider delayDuration={500}>
+      <Page />
+    </TooltipProvider>,
+  );
+  w.__ready = true;
+}
+w.__loadMaths = () => loadMaths();
+if (setup.lateMaths) mount();
+else void loadMaths().catch(() => {}).finally(mount);

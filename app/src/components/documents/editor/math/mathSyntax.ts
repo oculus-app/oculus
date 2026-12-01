@@ -13,6 +13,7 @@ import { tags } from "@lezer/highlight";
  * digit right after the closing one, so "$5 and $10" stays text) or `\(…\)`;
  * display `$$…$$` / `\[…\]` on lines of their own, one line or many. An
  * unclosed display block runs to the end of its container, as a fence does.
+ * `DollarMathSyntax` is the `$` forms alone, for the chat composer.
  *
  * Nodes: `InlineMath` and `BlockMath`, each holding two `MathMark` children;
  * the source is whatever lies between them.
@@ -74,21 +75,22 @@ function parenMath(cx: InlineContext, next: number, pos: number): number {
   return -1;
 }
 
-/** The opening delimiter at the line's content start, or null. */
-function openDelimiter(line: Line): { open: string; close: string } | null {
+/** The opening delimiter at the line's content start, or null; `\[` only
+ *  with `brackets`. */
+function openDelimiter(line: Line, brackets: boolean): { open: string; close: string } | null {
   const at = line.pos;
   if (line.indent - line.baseIndent >= 4) return null;
   if (line.next === DOLLAR && line.text.charCodeAt(at + 1) === DOLLAR) {
     return { open: "$$", close: "$$" };
   }
-  if (line.next === BACKSLASH && line.text.charCodeAt(at + 1) === OPEN_BRACKET) {
+  if (brackets && line.next === BACKSLASH && line.text.charCodeAt(at + 1) === OPEN_BRACKET) {
     return { open: "\\[", close: "\\]" };
   }
   return null;
 }
 
-function blockMath(cx: BlockContext, line: Line): boolean {
-  const delim = openDelimiter(line);
+function blockMath(cx: BlockContext, line: Line, brackets: boolean): boolean {
+  const delim = openDelimiter(line, brackets);
   if (!delim) return false;
   const from = cx.lineStart + line.pos;
   const marks: Element[] = [cx.elt("MathMark", from, from + 2)];
@@ -123,23 +125,32 @@ function blockMath(cx: BlockContext, line: Line): boolean {
   return true;
 }
 
-export const MathSyntax: MarkdownConfig = {
-  defineNodes: [
-    { name: "InlineMath", style: tags.special(tags.content) },
-    { name: "BlockMath", block: true, style: tags.special(tags.content) },
-    { name: "MathMark", style: tags.processingInstruction },
-  ],
-  parseInline: [
-    { name: "InlineMath", parse: dollarMath },
-    { name: "ParenMath", parse: parenMath, before: "Escape" },
-  ],
-  parseBlock: [
-    {
-      name: "BlockMath",
-      parse: blockMath,
-      // A display block may follow a paragraph line directly.
-      endLeaf: (_cx, line) => openDelimiter(line) !== null,
-      before: "FencedCode",
-    },
-  ],
-};
+/** The maths grammar; `brackets` adds `\(…\)` and `\[…\]` to the `$` forms. */
+function mathSyntax(brackets: boolean): MarkdownConfig {
+  return {
+    defineNodes: [
+      { name: "InlineMath", style: tags.special(tags.content) },
+      { name: "BlockMath", block: true, style: tags.special(tags.content) },
+      { name: "MathMark", style: tags.processingInstruction },
+    ],
+    parseInline: [
+      { name: "InlineMath", parse: dollarMath },
+      ...(brackets ? [{ name: "ParenMath", parse: parenMath, before: "Escape" }] : []),
+    ],
+    parseBlock: [
+      {
+        name: "BlockMath",
+        parse: (cx, line) => blockMath(cx, line, brackets),
+        // A display block may follow a paragraph line directly.
+        endLeaf: (_cx, line) => openDelimiter(line, brackets) !== null,
+        before: "FencedCode",
+      },
+    ],
+  };
+}
+
+export const MathSyntax = mathSyntax(true);
+
+/** Only `$…$` and `$$…$$`: what a chat message renders as maths, since its
+ *  `\(…\)` and `\[…\]` lose their backslashes before remark-math. */
+export const DollarMathSyntax = mathSyntax(false);
