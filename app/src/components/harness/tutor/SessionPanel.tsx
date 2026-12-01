@@ -95,7 +95,7 @@ interface Shown {
 
 /**
  * The session's details, by its stage: what the chip above the message box
- * opens. An open practice problem shows nothing that could name its target or
+ * opens, until the session ends (its summary is then the card in the reply). An open practice problem shows nothing that could name its target or
  * method. `sources` is drawn where the goal is, and left out beside a problem.
  * It only reads: pausing, hints and ending live elsewhere, once each.
  */
@@ -112,14 +112,6 @@ function Stage({
 }: Shown) {
   // Above a summary, whose list can run past the window; under a step, below.
   const viewMap = (className: string) => session.map && <ViewMap onViewMap={onViewMap} className={className} />;
-  if (session.stage === "ended") {
-    return (
-      <>
-        {viewMap("border-b pt-1 pb-2")}
-        <SummaryBody session={session} />
-      </>
-    );
-  }
   const problem = practiceProblem(session, mode, open);
   if (problem) return <Problem problem={problem} />;
   if (mode === "practice") {

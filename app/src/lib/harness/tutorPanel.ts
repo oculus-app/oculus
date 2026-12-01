@@ -1,5 +1,5 @@
 /**
- * What the session panel, the header chip and the summary card say of a
+ * What the session's details, its chip and the summary card say of a
  * tutoring session (`tutorSession.ts`). Pure. docs/harness.md, "The session
  * panel".
  */

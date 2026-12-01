@@ -5,18 +5,8 @@ import { threadInfoFloats } from "./layout";
 const SHOWN_KEY = "oculus-thread-info-shown";
 const readShown = (raw: string | null) => raw === "true";
 
-function withMember(set: ReadonlySet<number>, id: number, member: boolean): ReadonlySet<number> {
-  const next = new Set(set);
-  if (member) next.add(id);
-  else next.delete(id);
-  return next;
-}
-
-export type InfoTab = "session" | "info";
-
 export interface ThreadInfoState {
-  /** The student's choice, remembered; hidden until they show it. A session's
-   *  card is shown until they hide it, which is not remembered. */
+  /** The student's choice, remembered; hidden until they show it. */
   shown: boolean;
   /** The pane has room for the floating card (`threadInfoFloats`). */
   floats: boolean;
@@ -26,11 +16,6 @@ export interface ThreadInfoState {
   popoverOpen: boolean;
   setPopoverOpen: (open: boolean) => void;
   toggle: () => void;
-  /** The session card's tab. */
-  tab: InfoTab;
-  setTab: (tab: InfoTab) => void;
-  /** The header chip: shows the session's tab, or hides the card showing it. */
-  showSession: () => void;
   /** The chat area the card floats in: the timeline's box under the header. */
   areaRef: (el: HTMLDivElement | null) => void;
   /** The card reports its drawn height here, in either form. */
@@ -45,21 +30,9 @@ export interface ThreadInfoState {
 /** `scroller` is the timeline's scroller inside the area, the same element
  *  for a new thread and an open one: its width without its scrollbar is what
  *  the column is centred in. Measured before paint, so an open thread draws
- *  with the card in place. `session` is the thread's id while it has a session
- *  to show: its card then opens by itself, with the session's tab first. */
-export function useThreadInfo(scroller: RefObject<HTMLElement | null>, session: number | null = null): ThreadInfoState {
-  const [saved, setSaved] = useStoredState(SHOWN_KEY, readShown);
-  // The sessions whose card was hidden, and those turned to Thread info.
-  const [closed, setClosed] = useState<ReadonlySet<number>>(new Set());
-  const [onInfo, setOnInfo] = useState<ReadonlySet<number>>(new Set());
-  const shown = session == null ? saved : !closed.has(session);
-  const tab: InfoTab = session != null && !onInfo.has(session) ? "session" : "info";
-  const setTab = useCallback(
-    (next: InfoTab) => {
-      if (session != null) setOnInfo((s) => withMember(s, session, next === "info"));
-    },
-    [session],
-  );
+ *  with the card in place. */
+export function useThreadInfo(scroller: RefObject<HTMLElement | null>): ThreadInfoState {
+  const [shown, setShown] = useStoredState(SHOWN_KEY, readShown);
   const [area, areaRef] = useState<HTMLDivElement | null>(null);
   // The box lives in a ref and only what it decides is state: a fold eases
   // the pane's width every frame, and the page must not re-render with it.
@@ -112,22 +85,10 @@ export function useThreadInfo(scroller: RefObject<HTMLElement | null>, session: 
     if (floats) setPopoverOpen(false);
   }, [floats]);
 
-  const setShown = useCallback(
-    (next: boolean) => {
-      if (session == null) setSaved(next);
-      else setClosed((s) => withMember(s, session, !next));
-    },
-    [session, setSaved],
-  );
   const toggle = useCallback(() => {
-    if (floats) setShown(!shown);
+    if (floats) setShown((s) => !s);
     else setPopoverOpen((o) => !o);
-  }, [floats, shown, setShown]);
-  const showSession = useCallback(() => {
-    if (floats) setShown(!(shown && tab === "session"));
-    else setPopoverOpen((o) => !o);
-    setTab("session");
-  }, [floats, shown, tab, setShown, setTab]);
+  }, [floats, setShown]);
 
   return {
     shown,
@@ -136,9 +97,6 @@ export function useThreadInfo(scroller: RefObject<HTMLElement | null>, session: 
     popoverOpen,
     setPopoverOpen,
     toggle,
-    tab,
-    setTab,
-    showSession,
     areaRef,
     onCardHeight,
     scrollbar: fit.scrollbar,

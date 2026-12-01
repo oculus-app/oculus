@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Info } from "@phosphor-icons/react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -12,18 +13,17 @@ import type { ThreadInfoState } from "./useThreadInfo";
  * it opens the same card as its popover, where the floating card would be.
  */
 export function ThreadInfoButton({ info, ...card }: ThreadInfoProps & { info: ThreadInfoState }) {
+  const button = useRef<HTMLButtonElement>(null);
   const pressed = info.floats ? info.shown : info.popoverOpen;
-  const name = card.session ? "Session" : "Thread info";
-  const what = card.session ? "session" : "thread info";
   return (
     <Popover open={!info.floats && info.popoverOpen} onOpenChange={info.setPopoverOpen}>
       <Tooltip>
         <PopoverAnchor asChild>
           <TooltipTrigger asChild>
             <button
+              ref={button}
               type="button"
-              data-thread-info-toggle
-              aria-label={info.floats ? `${info.shown ? "Hide" : "Show"} ${what}` : name}
+              aria-label={info.floats ? (info.shown ? "Hide thread info" : "Show thread info") : "Thread info"}
               {...(info.floats ? { "aria-pressed": info.shown } : { "aria-expanded": info.popoverOpen, "aria-haspopup": "dialog" as const })}
               onClick={info.toggle}
               className={cn(
@@ -37,7 +37,7 @@ export function ThreadInfoButton({ info, ...card }: ThreadInfoProps & { info: Th
             </button>
           </TooltipTrigger>
         </PopoverAnchor>
-        <TooltipContent side="bottom">{name}</TooltipContent>
+        <TooltipContent side="bottom">Thread info</TooltipContent>
       </Tooltip>
       <PopoverContent
         align="end"
@@ -52,10 +52,9 @@ export function ThreadInfoButton({ info, ...card }: ThreadInfoProps & { info: Th
           e.preventDefault();
           (e.currentTarget as HTMLElement).querySelector<HTMLElement>('[role="region"]')?.focus();
         }}
-        // The button and the session chip toggle it; a press there is not a
-        // press outside.
+        // The button toggles it; a press there is not a press outside.
         onInteractOutside={(e) => {
-          if ((e.target as Element).closest?.("[data-thread-info-toggle]")) e.preventDefault();
+          if (button.current?.contains(e.target as Node)) e.preventDefault();
         }}
         className="w-auto rounded-2xl border-0 bg-transparent p-0 shadow-none"
       >

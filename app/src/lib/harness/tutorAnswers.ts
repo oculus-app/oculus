@@ -1,7 +1,7 @@
 /**
  * Answering a tutor's question from the app: the message the answer panel
  * sends, stored in the thread as written, the layout of a written answer in
- * it, and the rules for the panel. Pure. docs/harness.md, "The answer panel".
+ * it, and the rules for the panel. Pure. docs/harness.md, "Answering the open question".
  */
 import { codeSegments, isBlankDraft, readCode, writeCode } from "./codeDraft";
 import type { QuestionKind } from "./tutorCards";
