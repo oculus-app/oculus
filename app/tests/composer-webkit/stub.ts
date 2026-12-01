@@ -128,6 +128,9 @@ async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<
       return { provider: args.provider, signedIn: true, account: "test", error: null };
     case "harness_health":
       return [];
+    case "harness_attach_image":
+      // Rust names the file; the spec keeps the name it was attached by.
+      return `./attachments/${String(args.name).replace(/[^A-Za-z0-9._-]/g, "_")}`;
     case "dictation_status":
       return { available: false };
     case "harness_thread_attachments":

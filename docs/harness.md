@@ -56,6 +56,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The JSON in a model's reply (whole reply, fences, balanced brackets), for the jobs that want JSON back | `app/src-tauri/src/harness/reply_json.rs` |
 | `@` and `/` menu, mention input, skill chips | `app/src/components/harness/mentions/useComposerMenu.ts`, `app/src/components/harness/mentions/ComposerMenu.tsx`, `app/src/components/harness/mentions/trigger.ts`, `app/src/components/harness/composer/editor/`, `app/src/components/harness/mentions/chunks.ts`, `app/src/components/harness/mentions/clipboard.ts`, `app/src/components/harness/mentions/SkillChip.tsx`, `app/src/components/markdown/FileChip.tsx`, `app/src/components/harness/composer/useComposerTools.ts` |
 | Code blocks in the message box: fences, header, picker, keys; language marks shared with message and note code headers | `app/src/components/harness/composer/editor/blocks.ts`, `app/src/components/harness/composer/editor/codeKeys.ts`, `app/src/components/harness/composer/editor/syntax.ts`, `app/src/components/code/languages/`, `app/src/components/markdown/CodeBlock.tsx`, `app/src/lib/harness/codeDraft.ts` |
+| The composer's + menu: a code block in a chosen language, a `$$` block, a file chooser into the attach flow | `app/src/components/harness/composer/insert/`, `app/src/components/harness/composer/editor/insertBlock.ts` |
 | Maths in the message box: rendering, `$` pairing, its keys | `app/src/components/harness/composer/editor/maths.ts`, `app/src/components/harness/composer/editor/mathKeys.ts`, `app/src/components/harness/composer/editor/syntax.ts`, `app/src/components/documents/editor/math/dollarPairing.ts`, `app/src/components/documents/editor/live-preview/widgets/math.ts` |
 | Commands and skills: the catalogue, its search, the ranking, how a picked skill reaches each bridge | `app/src/lib/harness/skills.ts`, `app/src/lib/harness/composerCommands.ts`, `app/src/stores/chat/skillStore.ts`, `app/src/lib/search/ranking.ts`, `app/src-tauri/src/harness/app/skills.rs`, `app/src-tauri/src/harness/providers/*/skill.rs` |
 | Tutor mode: the saved mode, the lines it puts before a prompt, its page in the chat settings and a new chat's cards | `app/src-tauri/src/harness/tutor.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/templates/skills/oculus-tutor/`, `app/src/lib/harness/tutorModes.ts`, `app/src/components/harness/composer/TutorModeChoices.tsx`, `app/src/components/harness/composer/TutorModeCards.tsx`, `app/src/components/harness/composer/settings/ChatSettings.tsx`, `app/src/components/harness/composer/useTutorMode.ts` |
@@ -3891,8 +3892,9 @@ Code mode to pick first (`app/src/components/harness/composer/editor/`).
 - **The third backtick opens a block.** Typed at the end of a line holding
   only two, it turns the line into an empty block, closed, the caret inside,
   with no Return; text before and after stays text (`fenceTyped` in
-  `codeKeys.ts`). The block takes the language last picked in that chat, or
-  the question's in a code question (`useTutorBox`), else none, and the
+  `codeKeys.ts`). The block takes the language last picked in that chat (in
+  its header's picker or the + menu, kept per draft in `draftStore`), or the
+  question's in a code question (`useTutorBox`), else none, and the
   header's picker changes it. A fence left open just above with nothing under
   it becomes that block; a backtick that closes code typed above, or opens
   code a later fence closes, stays as typed.
@@ -3970,6 +3972,44 @@ what is drawn is only decorations.
   `$$x$$` Return keeps the box's own rule.
 - **Maths opens no menu**: it is masked like code in the text the `@` and
   `/` menus read.
+
+### The + menu
+
+Every composer with a model picker (the Chat page in each mode and layout,
+the lecture dock) has a **+** just left of it (`InsertMenu`,
+`app/src/components/harness/composer/insert/`), shown, hidden and enabled with
+the picker: gone while dictating, absent from the compact composer. Skills
+stay `/` chips and are not in it. Its menu:
+
+- **Code block**, with a submenu of every picker language, each its mark and
+  name. The default comes first with a muted word saying why: the open
+  question's language ("This question"), else the one last picked in the chat
+  ("Last used"), else Plain text ("Default"), the same language three typed
+  backticks open with. A pick here is the chat's last pick too.
+- **Maths block**: an empty `$$` block.
+- **Attach file or picture**: a file chooser for pictures, PDFs and text
+  files, whose files go to `useAttachments`' attach, as a paste's do (Rust
+  sniffs them and says what it refused). While an agent's question has the
+  box it is off, with a line saying to answer the question first.
+
+A block goes in through the box's handle (`insertBlock` on
+`MentionInputHandle`, `editor/insertBlock.ts`) at the caret the box kept
+while the menu had focus, in one transaction and so one undo step: on lines of
+its own (text before the caret on its line stays above it, text after goes
+below), after the code block or maths the caret is in or the chips it is
+against, never inside them, built as typing builds one (`emptyFence`,
+`onOwnLines`), so it then behaves as a typed one. The caret lands inside and
+the box takes focus. It goes into the editor on screen: a written answer's
+part last focused, or an agent's question's typed answer (a choice-only
+question has none, and the block items are off).
+
+The menu is Radix's, not modal, so a pick's focus in the box stays; Escape or
+the + itself closes it and puts focus back in the box last focused, the caret
+where it was; a press elsewhere keeps its own focus. A menu easing shut is
+still mounted for its exit: its rows ignore the pointer then (`closing.ts`),
+or Radix would focus the menu as the pointer left and take the box's focus,
+and a press on the + then reopens it rather than letting the shutting layer
+close it again.
 
 ### The message box in a tutoring chat
 
@@ -4427,8 +4467,8 @@ with no subject chosen still stashes and restores; it still will not send.
 
 ## Attachments are files in `agents/attachments/`
 
-A CLI reads files, so a picture, PDF or text file the student pastes or
-drops becomes one — in `agents/`, the one folder every CLI reads and writes —
+A CLI reads files, so a picture, PDF or text file the student pastes, drops
+or picks from the composer's + menu becomes one — in `agents/`, the one folder every CLI reads and writes —
 the moment it arrives (`useAttachments`), not on send, so its chip holds a real path from the start
 and survives a relaunch, a stash and a thread switch. `harness_attach_image`
 (clipboard bytes, with the name the clipboard gave) and `harness_attach_file`

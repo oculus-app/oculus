@@ -43,6 +43,10 @@ export function attachableFiles(list: FileList | null | undefined): File[] {
   );
 }
 
+/** The same kinds for a file chooser's `accept`; Rust still sniffs what is
+ *  picked and says what it refused. */
+export const ATTACHABLE_ACCEPT = "image/*,application/pdf,application/json,text/*";
+
 /** The same filter for a native drop, which hands over paths. */
 export function imagePaths(paths: string[]): string[] {
   return paths.filter(isImagePath);

@@ -21,6 +21,10 @@ function apply(view: EditorView, edit: CodeEdit) {
   });
 }
 
+/** An empty block tagged `tag` (empty for none), and where its caret goes
+ *  (on its empty line). */
+export const emptyFence = (tag: string) => ({ body: `\`\`\`${tag}\n\n\`\`\``, caret: 4 + tag.length });
+
 /** The third backtick typed on a line of its own: the line becomes an empty
  *  block tagged `fallback`, closed, the caret inside. A fence left open above
  *  with nothing under it becomes that block. A backtick that closes code
@@ -36,10 +40,10 @@ export function fenceTyped(view: EditorView, from: number, to: number, text: str
   const open = made.find((b) => b.closeFrom === line.from);
   if (open && typed.slice(open.openTo, open.closeFrom).trim()) return false;
   const start = open ? open.from : line.from;
-  const tag = open?.info.trim() || fallback;
+  const block = emptyFence(open?.info.trim() || fallback);
   view.dispatch({
-    changes: { from: start, to: line.to, insert: `\`\`\`${tag}\n\n\`\`\`` },
-    selection: { anchor: start + 4 + tag.length },
+    changes: { from: start, to: line.to, insert: block.body },
+    selection: { anchor: start + block.caret },
     userEvent: "input",
     scrollIntoView: true,
   });

@@ -777,10 +777,11 @@ The OpenUI skill signatures can be regenerated with `bun run docs:widgets` after
 `bun run test:composer [filter…]` pins what the chat composer does with real
 keys, clipboard and focus, which a DOM stub cannot: typing and Enter by mode,
 chips, copy and paste, the `@` and `/` menus, history, the stash, undo, every
-`MentionInputHandle` method, IME composition, code blocks, maths and
-keystroke latency. It builds
+`MentionInputHandle` method, IME composition, code blocks, maths, the + menu
+and keystroke latency. It builds
 `app/tests/composer-webkit/entry.tsx` (the real `Composer` on a fake Tauri,
-`stub.ts`) with Vite into a temporary folder and runs `cases.mjs` in headless
+`stub.ts`, or with `lecture` in the setup the lecture dock's
+`LectureChatComposer`) with Vite into a temporary folder and runs `cases.mjs` in headless
 WebKit, a fresh page per case, with no window. Playwright is not an app
 dependency: `run.mjs` installs `playwright-core` 1.65.0 once into
 `~/Library/Caches/oculus-composer-webkit` and drives Playwright's cached
@@ -794,7 +795,9 @@ mounts once the maths engine has loaded, unless the case's setup holds it
 back (`lateMaths`) and loads it itself (`__loadMaths`). A case marked
 `known` is expected to fail for the reason it gives, and fails the run once it
 passes. Chips are found by their `data-path`, `data-skill` and
-`data-attachment` attributes.
+`data-attachment` attributes. WebKit on macOS moves Tab only between fields;
+a case reaching a button by keyboard presses Option+Tab, as a student without
+Keyboard navigation turned on in System Settings would.
 
 ## Gotchas
 

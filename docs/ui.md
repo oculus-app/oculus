@@ -376,8 +376,14 @@ What each state shows is in [harness.md](./harness.md#the-session-chip).
 
 ## The composer has one settings button
 
-The full composer's control row is the model picker, one settings button
-(`ChatSettings`), and at the right the context ring, the mic and Send. The
+The full composer's control row is the **+** menu, the model picker, one
+settings button (`ChatSettings`), and at the right the context ring, the mic
+and Send. The + is the settings button's ghost 24px pill with a Phosphor
+plus, and its menu the app's dropdown (`rounded-xl` popover, 12.5px rows with
+a muted icon column): Code block, whose language submenu is one scroller of
+brand marks and names, the default first with a muted word saying why, then
+Maths block and Attach file or picture
+([harness.md](./harness.md#the--menu)). The
 settings button is a ghost `sm` at 24px: grey sliders in Chat, `brand`
 sliders in Learn or Practice, with the mode's name beside them unless the
 session chip above the box already says it. Its menu is the compact

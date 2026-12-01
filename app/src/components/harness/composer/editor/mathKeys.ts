@@ -27,6 +27,27 @@ function inPair(state: EditorState, pos: number): boolean {
   return emptyPair(state, pos) != null && !blocksOf(state).some((b) => pos > b.from && pos < b.to);
 }
 
+/** An empty `$$` block, and where its caret goes (on its middle line). */
+export const EMPTY_MATHS_BLOCK = { body: "$$\n\n$$", caret: 3 };
+
+/** The change that puts `block` on lines of its own in place of `from`–`to`
+ *  (on one line): text before it on the line ends that line, text after it
+ *  starts the next, the spaces between dropped. The caret goes
+ *  `block.caret` into its body. */
+export function onOwnLines(state: EditorState, from: number, to: number, block: { body: string; caret: number }) {
+  const line = state.doc.lineAt(from);
+  const before = state.sliceDoc(line.from, from);
+  const after = state.sliceDoc(to, line.to);
+  const head = before.trim() ? "\n" : "";
+  const tail = after.trim() ? "\n" : "";
+  const start = head ? line.from + before.trimEnd().length : from;
+  const end = tail ? line.to - after.trimStart().length : to;
+  return {
+    changes: { from: start, to: end, insert: `${head}${block.body}${tail}` },
+    selection: { anchor: start + head.length + block.caret },
+  };
+}
+
 /** The empty pair at the caret becomes an empty `$$` block, the caret on
  *  its middle line; text before or after it on the line goes onto lines of
  *  its own. False when the caret is in no empty pair. */
@@ -35,19 +56,7 @@ export function pairToBlock(view: EditorView): boolean {
   const { main } = state.selection;
   const pos = main.head;
   if (state.selection.ranges.length !== 1 || !main.empty || !inPair(state, pos)) return false;
-  const line = state.doc.lineAt(pos);
-  const before = state.sliceDoc(line.from, pos - 1);
-  const after = state.sliceDoc(pos + 1, line.to);
-  const head = before.trim() ? "\n" : "";
-  const tail = after.trim() ? "\n" : "";
-  const from = head ? line.from + before.trimEnd().length : pos - 1;
-  const to = tail ? line.to - after.trimStart().length : pos + 1;
-  view.dispatch({
-    changes: { from, to, insert: `${head}$$\n\n$$${tail}` },
-    selection: { anchor: from + head.length + 3 },
-    userEvent: "input",
-    scrollIntoView: true,
-  });
+  view.dispatch({ ...onOwnLines(state, pos - 1, pos + 1, EMPTY_MATHS_BLOCK), userEvent: "input", scrollIntoView: true });
   return true;
 }
 

@@ -6,6 +6,8 @@ import { createRoot } from "react-dom/client";
 import "./spec.css";
 import ReactMarkdown from "react-markdown";
 import { Composer } from "@/components/harness/composer/Composer";
+import { LectureChatComposer } from "@/components/lectures/LectureChatComposer";
+import { useProviderModels } from "@/hooks/agents/useProviderModels";
 import { MD_COMPONENTS } from "@/components/markdown/MdComponents";
 import { focusTextBox } from "@/components/harness/composer/editor/focus";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -39,6 +41,14 @@ export interface Setup {
   dark?: boolean;
   /** The maths engine loads only when the case calls `__loadMaths()`. */
   lateMaths?: boolean;
+  /** Practice mode: the box is a practising chat's (with `question`, its
+   *  open question is a practice one). */
+  practice?: boolean;
+  /** The lecture dock's composer (`LectureChatComposer`) in place of the
+   *  Chat page's. */
+  lecture?: boolean;
+  /** The pane's width in layout px; 720 when left out. */
+  width?: number;
 }
 
 const setup: Setup = location.hash.length > 1 ? JSON.parse(decodeURIComponent(location.hash.slice(1))) : {};
@@ -59,7 +69,8 @@ w.__focusBox = () => focusTextBox(document.querySelector("[data-composer-frame]"
 w.__written = () => useDraftStore.getState().tutorPicks[DRAFT_KEY]?.written ?? [];
 
 if (setup.draft != null) useDraftStore.getState().setDraft(DRAFT_KEY, setup.draft);
-if (setup.learn || setup.question) useDraftStore.getState().setTutorMode(DRAFT_KEY, "learn");
+const TUTOR_MODE = setup.practice ? "practice" : setup.learn || setup.question ? "learn" : null;
+if (TUTOR_MODE) useDraftStore.getState().setTutorMode(DRAFT_KEY, TUTOR_MODE);
 if (setup.dark) document.documentElement.classList.add("dark");
 
 const stamp = "2026-12-01 10:00:00";
@@ -75,7 +86,7 @@ const thread: HarnessThread = {
   usage: null,
   created_at: stamp,
   updated_at: stamp,
-  tutor_mode: setup.learn || setup.question ? "learn" : null,
+  tutor_mode: TUTOR_MODE,
 } as HarnessThread;
 const items: HarnessItem[] = (setup.history ?? []).map((content, i) => ({
   id: 100 + i,
@@ -127,7 +138,7 @@ function Page() {
     <div
       ref={pane}
       className="bg-background text-foreground"
-      style={{ height: 720, width: 720, padding: 24, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}
+      style={{ height: 720, width: setup.width ?? 720, padding: 24, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}
     >
       {setup.message && (
         <div data-spec="message">
@@ -144,7 +155,7 @@ function Page() {
         Insert skill
       </button>
       <textarea data-spec="scratch" style={{ height: 40 }} />
-      <Composer
+      {setup.lecture ? <LectureDock /> : <Composer
         draftKey={DRAFT_KEY}
         provider="claude"
         model="claude-sonnet-5-5"
@@ -168,8 +179,38 @@ function Page() {
         tutorControl
         paneRef={setup.noPane ? undefined : pane}
         autoFocus
-      />
+      />}
     </div>
+  );
+}
+
+/** The lecture dock's composer, on the same thread and draft. */
+function LectureDock() {
+  const { providers } = useProviderModels("claude");
+  const at = useRef(0);
+  return (
+    <LectureChatComposer
+      draftKey={DRAFT_KEY}
+      subjectId={SUBJECT.id}
+      providers={providers}
+      provider="claude"
+      model="claude-sonnet-5-5"
+      reasoning="medium"
+      running={!!setup.running}
+      usage={null}
+      rateLimits={[]}
+      atRef={at}
+      moment={false}
+      onMoment={() => {}}
+      onProvider={() => {}}
+      onModel={() => {}}
+      onReasoning={() => {}}
+      onSend={(text, mode) => {
+        sent.push({ text, mode: mode ?? null, skills: [] });
+      }}
+      onStop={() => {}}
+      threadId={threadId}
+    />
   );
 }
 

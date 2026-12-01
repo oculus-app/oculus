@@ -22,6 +22,7 @@ import { StashMenu } from "@/components/harness/composer/StashMenu";
 import { usePromptHistory } from "@/hooks/agents/usePromptHistory";
 import { notePickedSkills } from "@/lib/harness/skills";
 import { ModelPicker } from "@/components/harness/composer/ModelPicker";
+import { InsertMenu } from "@/components/harness/composer/insert/InsertMenu";
 import { UsageMeter } from "@/components/harness/composer/UsageMeter";
 import { ThreadBanners } from "@/components/harness/composer/ThreadBanners";
 import { ComposerFrame } from "@/components/harness/composer/ComposerFrame";
@@ -75,7 +76,8 @@ export function answerPlaceholder(flow: { written: boolean; pick: number | null 
 }
 
 /**
- * The chat box: text, then model picker / usage / send+stop. Enter sends,
+ * The chat box: text, then the + menu (`InsertMenu`), model picker / usage /
+ * send+stop. Enter sends,
  * Shift+Enter breaks. While a turn runs, Enter steers it or queues behind
  * it as Settings → Chat says, ⌘↩ does the other and ⌘⇧↩ steers the oldest
  * waiting message (`useSendMode`); the send button shows which before the
@@ -798,8 +800,16 @@ export function Composer({
             <DictationBar dictation={dictation} />
           ) : (
             <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
-              <ModelPicker
+              <InsertMenu
                 className="-ml-1.5"
+                editor={() => (question ? answerRef.current : shown.current)}
+                canType={!question || question.question.allowsTypedAnswer}
+                onFiles={question ? undefined : att.attach}
+                language={box.language}
+                why={tutor?.question.language ? "question" : box.language ? "last" : null}
+                onLanguage={box.setLanguage}
+              />
+              <ModelPicker
                 providers={pickerProviders}
                 provider={provider}
                 locked={locked}

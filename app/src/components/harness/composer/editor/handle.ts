@@ -15,6 +15,7 @@ import {
 import { chunksOf, layout, setChips } from "./chips";
 import { endOffset, type EditorCtx } from "./ctx";
 import { unrecorded } from "./history";
+import { insertBlock } from "./insertBlock";
 import { linkScan } from "./links";
 
 /** The one change that turns `from` into `to`: what they share at each end
@@ -107,6 +108,9 @@ export function composerHandle(ctx: EditorCtx): MentionInputHandle {
       if (!view || !paths.length) return;
       const next = insertAt(chunksOf(view.state), caretOf(view), paths.map((path) => ({ kind: "attachment" as const, path })));
       commit(view, next.chunks, next.caret, { focus: true });
+    },
+    insertBlock(kind, language) {
+      if (ctx.view) insertBlock(ctx.view, kind, language);
     },
     removeAttachment(path) {
       const view = ctx.view;

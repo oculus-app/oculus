@@ -10,6 +10,11 @@ export interface MentionInputHandle {
   /** Attachment chips (each a `./attachments/…` path) at the caret, which
    *  the box keeps while focus is away; the caret lands after them. */
   insertAttachments(paths: string[]): void;
+  /** An empty code block (`language` its fence tag, empty or left out for
+   *  none) or `$$` block at the caret the box keeps, on lines of its own and
+   *  after any code block or maths the caret is in or chip it is against, as
+   *  one undo step; the caret lands inside it and the box takes focus. */
+  insertBlock(kind: "code" | "maths", language?: string): void;
   /** Every chip of this attachment taken out of the box. */
   removeAttachment(path: string): void;
   /** Drop the token from `start` to the caret (a command that sends nothing). */

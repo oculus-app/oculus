@@ -16,6 +16,7 @@ import { usePromptHistory } from "@/hooks/agents/usePromptHistory";
 import { notePickedSkills } from "@/lib/harness/skills";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ModelPicker, type PickerProvider } from "@/components/harness/composer/ModelPicker";
+import { InsertMenu } from "@/components/harness/composer/insert/InsertMenu";
 import { UsageMeter } from "@/components/harness/composer/UsageMeter";
 import { ThreadBanners } from "@/components/harness/composer/ThreadBanners";
 import { ComposerFrame } from "@/components/harness/composer/ComposerFrame";
@@ -104,8 +105,9 @@ const LECTURE_PLACEHOLDER = "Ask about this lecture. @ files, / skills";
  * variant: the lecture fixes the subject and the agent already has the
  * recording folder (`docs/harness.md`), so there is no scope picker, and it adds
  * the moment instead. The `@` and `/` menu is the page composer's, `@` fixed
- * to the lecture's subject (`ComposerEditor`, `useComposerTools`). Attachments
- * are shared outright (`useAttachments`, `AttachmentStrip`).
+ * to the lecture's subject (`ComposerEditor`, `useComposerTools`), and so is
+ * the + menu (`InsertMenu`). Attachments are shared outright
+ * (`useAttachments`, `AttachmentStrip`).
  *
  * Enter sends, Shift+Enter breaks a line. While a turn runs, Enter steers or
  * queues as Settings → Chat says, ⌘↩ does the other and ⌘⇧↩ steers the
@@ -187,6 +189,9 @@ export function LectureChatComposer({
 }) {
   const text = useDraftStore((s) => s.drafts[draftKey] ?? "");
   const setDraft = useDraftStore((s) => s.setDraft);
+  /** The language a code block opens with: the one last picked in this chat. */
+  const language = useDraftStore((s) => s.codeLanguages[draftKey]) ?? "";
+  const setLanguage = (tag: string) => useDraftStore.getState().setCodeLanguage(draftKey, tag);
   const ref = useRef<MentionInputHandle>(null);
   /** A waiting question's typed answer: its own editor, so attachments and
    *  the stash keep to the message while dictation reaches the answer. */
@@ -326,6 +331,8 @@ export function LectureChatComposer({
                 setDraft(draftKey, next);
                 mentions.track(next, caret, masked, anchor);
               }}
+              language={language}
+              onLanguage={setLanguage}
               onFiles={att.attach}
               onPasteText={att.attachText}
               onBlur={mentions.close}
@@ -355,8 +362,17 @@ export function LectureChatComposer({
           </>
         )}
         {dictation.busy ? <DictationBar dictation={dictation} /> : <div className="flex items-center gap-1">
+          <InsertMenu
+            className="-ml-1"
+            editor={() => (question ? answerRef.current : ref.current)}
+            canType={!question || question.question.allowsTypedAnswer}
+            onFiles={question ? undefined : att.attach}
+            language={language}
+            why={language ? "last" : null}
+            onLanguage={setLanguage}
+          />
           <ModelPicker
-            className="-ml-1 min-w-0"
+            className="min-w-0"
             providers={providers}
             provider={provider}
             locked={locked}
