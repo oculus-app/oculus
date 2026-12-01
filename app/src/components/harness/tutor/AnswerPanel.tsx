@@ -36,8 +36,10 @@ function optionKey(key: string, count: number): number | null {
  * The answer bar on the Chat page's composer, for the tutor's open question.
  * The question and its options stay on its card in the reply, where an option
  * is picked; this one row names the pick, takes How sure and holds the
- * question's own answers. A written question has its Answer / Ask switch
- * here. The reasoning or the answer is typed in the box below, whose Send
+ * question's own answers. It never wraps: as the box narrows the hint
+ * shortens and then goes, and the slider gives way, while the answers and
+ * the percent stay (`@container/answer`). A written question has its
+ * Answer / Ask switch here. The reasoning or the answer is typed in the box below, whose Send
  * answers. A letter or a digit picks while focus is not where text is typed,
  * and a pick puts the caret in the box. The flow is `useTutorAnswer`'s.
  */
@@ -123,30 +125,38 @@ export function AnswerPanelView({
   const written = isWritten(question);
   const asking = written && tab === "ask";
   const held = noHelp && answerWords(question.kind).some((word) => word !== "unknown");
+  // Two answers of its own (Hint, Show solution) leave How sure less room.
+  const crowded = answerWords(question.kind).length > 1;
   const note =
     locked ??
     needs ??
     (unmarked ? "The reply stopped before your answer was marked. It is back here: send it again." : null) ??
-    (held ? "Answer the question types card first" : null);
+    (held ? "Choose question types first" : null);
   return (
     <div
       ref={rootRef}
       role="group"
       aria-label={`${QUESTION_KIND[question.kind]}: your answer`}
       data-tutor-panel={question.id}
-      className="flex min-w-0 flex-col gap-1.5 rounded-t-[inherit] px-3 py-2"
+      className="@container/answer flex min-w-0 flex-col gap-1.5 rounded-t-[inherit] px-3 py-2"
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+      {/* One row at any width: the hint shortens, then goes; the slider gives
+          way; the answers and the percent always show. */}
+      <div data-answer-row data-crowded={crowded || undefined} className="group/row flex min-w-0 items-center gap-x-3 @max-[26rem]/answer:gap-x-2">
         {written ? (
-          <PillTabs tabs={TABS} value={tab ?? "answer"} onChange={(next) => onTab?.(next)} />
+          <PillTabs tabs={TABS} value={tab ?? "answer"} onChange={(next) => onTab?.(next)} className="shrink-0" />
         ) : pick != null ? (
           <span className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-brand-muted pr-1 pl-2.5 text-xs font-medium text-brand">
-            Answer {LETTERS[pick - 1]}
+            <span>
+              <span className="@max-[23rem]/answer:group-data-[crowded]/row:sr-only">Answer </span>
+              {LETTERS[pick - 1]}
+            </span>
             <ChipRemove label="Clear your pick" onRemove={() => onChoose(pick)} />
           </span>
         ) : (
-          <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-            Pick an option above
+          <span data-answer-hint className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground @max-[21rem]/answer:hidden @max-[26rem]/answer:group-data-[crowded]/row:hidden">
+            <span className="@max-[34rem]/answer:hidden">Pick an option above</span>
+            <span className="@[34rem]/answer:hidden">Pick</span>
             <KeyCap>A</KeyCap>
             <span aria-hidden>to</span>
             <KeyCap>{LETTERS[Math.max(question.options.length - 1, 0)]}</KeyCap>
@@ -161,9 +171,17 @@ export function AnswerPanelView({
               variant="outline"
               disabled={!!locked || (noHelp && word !== "unknown")}
               onClick={() => onSay(word)}
-              className={cn("will-change-[opacity]", word === "unknown" && "border-dashed")}
+              aria-label={WORD[word]}
+              className={cn("whitespace-nowrap will-change-[opacity]", word === "unknown" && "border-dashed")}
             >
-              {WORD[word]}
+              {word === "solution" ? (
+                <>
+                  <span className="@max-[26rem]/answer:hidden">Show solution</span>
+                  <span className="@[26rem]/answer:hidden">Solution</span>
+                </>
+              ) : (
+                WORD[word]
+              )}
             </Button>
           ))}
         </div>
@@ -197,9 +215,10 @@ function HowSure({
       // A drag's release hands the caret back to the box, so the words typed
       // next are reasoning and never a letter that changes the pick.
       onPointerUp={(e) => focusTextBox(e.currentTarget.closest<HTMLElement>("[data-composer-frame]"))}
-      className={cn("flex min-w-44 flex-1 items-center gap-2.5 text-[11px] text-muted-foreground", hidden && "invisible")}
+      className={cn("flex min-w-0 flex-1 items-center gap-2.5 whitespace-nowrap text-[11px] text-muted-foreground @max-[26rem]/answer:gap-2", hidden && "invisible")}
     >
-      <span className="shrink-0">How sure</span>
+      {/* Beside two answers in a narrow box the label gives its room to the slider. */}
+      <span className="shrink-0 @max-[23rem]/answer:group-data-[crowded]/row:sr-only">How sure</span>
       <Slider
         aria-label="How sure"
         value={[value]}
@@ -208,7 +227,7 @@ function HowSure({
         step={5}
         disabled={locked}
         onValueChange={([next]) => onChange(next)}
-        className={cn("min-w-0 flex-1 [&_[data-slot=slider-track]]:bg-border", sureSlider(value))}
+        className={cn("min-w-12 flex-1 [&_[data-slot=slider-track]]:bg-border", sureSlider(value))}
       />
       <span className="w-9 shrink-0 text-right tabular-nums">{value}%</span>
     </div>
