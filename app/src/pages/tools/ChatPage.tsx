@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Composer } from "@/components/harness/composer/Composer";
 import { placeCaretAtEnd } from "@/components/harness/mentions/dom";
 import { DraftHero } from "@/components/harness/composer/DraftHero";
-import { TutorModeCards } from "@/components/harness/composer/TutorModeCards";
 import { NewThreadDialog } from "@/components/harness/threads/NewThreadDialog";
 import { ThreadTrail } from "@/components/harness/threads/ParentCrumb";
 import { RecentThreads } from "@/components/harness/threads/RecentThreads";
@@ -63,8 +62,8 @@ import { WARP_NAME } from "@/lib/ui/warp";
  * (`docs/harness.md`): the conversations column (`ThreadList`) beside a thread.
  * `?t=<id>` is that thread's timeline; `?d=<id>` is a new chat not yet sent
  * (bare `/chat` opens an empty one), a row above the list until it is: its
- * headline names the subject (`DraftHero`), with its mode cards
- * (`TutorModeCards`) and the recent threads (`RecentThreads`) below it. New thread and the headline's pill ask for the
+ * headline names the subject (`DraftHero`), with the recent threads
+ * (`RecentThreads`) below it. New thread and the headline's pill ask for the
  * subject in `NewThreadDialog`. The composer is docked at the bottom of both,
  * with the skill pills above it on a new chat, and a new thread's will not
  * send until a subject or General is chosen. A thread making a Studio video
@@ -371,6 +370,8 @@ export default function ChatPage() {
   // Thread info: floating in the chat area beside the column, or the corner
   // button's popover when the area has no room (`threadInfo/layout.ts`). A
   // tutoring session shares that card (`useSessionPanel`).
+  // A card's withdrawal waits behind a running turn.
+  const sendQueued = useCallback((text: string) => send(text, "queue"), [send]);
   const tutor = useSessionPanel({
     thread,
     items,
@@ -379,6 +380,7 @@ export default function ChatPage() {
     running,
     scroller: scroll.outer,
     send: sendFromSession,
+    sendQueued,
     focusBox: focusComposer,
     startChat,
   });
@@ -407,17 +409,13 @@ export default function ChatPage() {
   const columnRef = useRef<HTMLDivElement>(null);
   const [dropping, setDropping] = useState(false);
 
-  // The tutor cards' side windows, floating over this pane. A withdrawn
-  // question's message waits behind a running turn.
+  // The tutor cards' side windows, floating over this pane.
   const side = useSideWindows({
     thread,
     ...tutor.cards,
     paneRef: columnRef,
     dockRef: composerRef,
     aside: floating ? RESERVE : 0,
-    session: false,
-    running,
-    send: useCallback((text: string) => send(text, "queue"), [send]),
   });
 
   const chatDraftKey = activeId != null ? draftKey(activeId, "chat") : newKey;
@@ -428,8 +426,7 @@ export default function ChatPage() {
     <Composer
       studioStyle
       skillPills={fresh}
-      // A new chat chooses its mode on the cards under its headline.
-      tutorControl={!makesVideo && !fresh}
+      tutorControl={!makesVideo}
       sessionBar={tutor.header}
       sourcesControl
       tutorDock
@@ -504,7 +501,6 @@ export default function ChatPage() {
             {fresh ? (
               <div key="recent" className="mx-auto w-full max-w-[760px]">
                 {subjectsLoaded && <DraftHero subjects={subjects} scope={scope} onChoose={onChoose} className="pt-10 pb-6" />}
-                {subjectsLoaded && <TutorModeCards draftKey={newKey} className="pb-8" />}
                 <RecentThreads threads={threads} subjects={subjects} runningIds={runningIds} onOpen={onOpen} />
               </div>
             ) : (

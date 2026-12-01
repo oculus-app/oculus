@@ -1,16 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { providerLabel, type HarnessThread } from "@/lib/harness";
+import { focusTextBox } from "@/components/harness/mentions/dom";
+import type { HarnessThread } from "@/lib/harness";
 import type { SideQuestion, TutorFold } from "@/lib/harness/tutorCards";
 import { cascade, defaultBox, type Pane } from "@/lib/harness/tutorSide";
 import { useSideStore, type SideWin } from "@/stores/chat/sideStore";
 import type { TutorSides } from "../context";
 import { SideWindow, type SideSurface } from "./SideWindow";
 
-/** A tab's header row and a session's row under it (`PaneToolbar`), which
- *  windows keep under: End session is in the second. */
+/** A tab's header row, which windows keep under. */
 const HEADER = 48;
-const SESSION_ROW = 36;
-const headerOf = (session: boolean) => HEADER + (session ? SESSION_ROW : 0);
 const NONE: SideWin[] = [];
 
 /**
@@ -26,10 +24,6 @@ export function useSideWindows({
   paneRef,
   dockRef,
   aside,
-  session = false,
-  tutoring,
-  running,
-  send,
 }: {
   thread: HarnessThread | null | undefined;
   fold: TutorFold;
@@ -40,11 +34,6 @@ export function useSideWindows({
   dockRef: RefObject<HTMLElement | null>;
   /** What floating Thread info takes on the pane's right, or 0. */
   aside: number;
-  /** The session's row is under the header. */
-  session?: boolean;
-  tutoring: boolean;
-  running: boolean;
-  send: SideSurface["send"];
 }): { sides: TutorSides | null; layer: ReactNode } {
   const id = thread?.id ?? null;
   const windows = useSideStore((s) => (id == null ? NONE : (s.windows[id] ?? NONE)));
@@ -71,8 +60,8 @@ export function useSideWindows({
     }
   }, [id, ready, fold, windows]);
 
-  const latest = useRef({ windows, fold, aside, session });
-  latest.current = { windows, fold, aside, session };
+  const latest = useRef({ windows, fold, aside });
+  latest.current = { windows, fold, aside };
   const openKey = windows.filter((w) => !w.closing).map((w) => w.since).join(" ");
   const sides = useMemo((): TutorSides | null => {
     if (id == null) return null;
@@ -85,7 +74,7 @@ export function useSideWindows({
         if (open.has(of.since)) return store.close(id, of.since);
         const el = paneRef.current;
         if (!el) return;
-        const pane = measure(el, dockRef.current, latest.current.aside, latest.current.session);
+        const pane = measure(el, dockRef.current, latest.current.aside);
         const pinned = cascade(
           latest.current.windows.filter((w) => w.pinned && !w.closing && latest.current.fold.sides.has(w.since)),
           pane,
@@ -95,24 +84,22 @@ export function useSideWindows({
         store.open(id, { since: of.since, question: of.question.id }, place);
         void store.load(id);
         // Typing starts at once; a window that returns on its own takes no focus.
-        requestAnimationFrame(() =>
-          el.querySelector<HTMLElement>(`[data-side="${of.since}"] textarea`)?.focus(),
-        );
+        requestAnimationFrame(() => focusTextBox(el.querySelector<HTMLElement>(`[data-side="${of.since}"]`)));
       },
     };
   }, [id, openKey, paneRef, dockRef]);
 
   const layer =
     thread && windows.length > 0 ? (
-      <SideLayer thread={thread} windows={windows} fold={fold} paneRef={paneRef} dockRef={dockRef} session={session} tutoring={tutoring} running={running} send={send} />
+      <SideLayer thread={thread} windows={windows} fold={fold} paneRef={paneRef} dockRef={dockRef} />
     ) : null;
   return { sides, layer };
 }
 
-const measure = (pane: HTMLElement, dock: HTMLElement | null, aside: number, session: boolean): Pane => ({
+const measure = (pane: HTMLElement, dock: HTMLElement | null, aside: number): Pane => ({
   width: pane.clientWidth,
   height: pane.clientHeight,
-  header: headerOf(session),
+  header: HEADER,
   dock: dock?.offsetHeight ?? 0,
   aside,
 });
@@ -123,19 +110,14 @@ function SideLayer({
   windows,
   fold,
   paneRef,
-  session,
   dockRef,
-  tutoring,
-  running,
-  send,
 }: {
-  session: boolean;
   thread: HarnessThread;
   windows: SideWin[];
   fold: TutorFold;
   paneRef: RefObject<HTMLElement | null>;
   dockRef: RefObject<HTMLElement | null>;
-} & Pick<SideSurface, "tutoring" | "running" | "send">) {
+}) {
   const [size, setSize] = useState<{ width: number; height: number; dock: number } | null>(null);
   // After the commit: the pane's own ref is attached after a child's layout
   // effects, and this layer may mount along with the pane.
@@ -152,16 +134,8 @@ function SideLayer({
     return () => watch.disconnect();
   }, [paneRef, dockRef]);
 
-  const agent = providerLabel(thread.provider);
-  const surface: SideSurface = {
-    threadId: thread.id,
-    open: fold.open,
-    tutoring,
-    running,
-    agent,
-    send,
-  };
-  const pane: Pane | null = size?.width ? { ...size, header: headerOf(session), aside: 0 } : null;
+  const surface: SideSurface = { threadId: thread.id, open: fold.open, provider: thread.provider };
+  const pane: Pane | null = size?.width ? { ...size, header: HEADER, aside: 0 } : null;
   // A pane not yet measured (a hidden tab) draws none.
   if (!pane) return null;
   const shown = windows.filter((w) => fold.sides.has(w.since));

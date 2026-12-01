@@ -1,9 +1,9 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { DotsSixVertical, DotsThree, PushPin, X } from "@phosphor-icons/react";
+import { DotsSixVertical, PushPin, X } from "@phosphor-icons/react";
 import { InlineMd } from "@/components/markdown/MdComponents";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { capturePress, useFrameDrag } from "@/hooks/gestures/useFrameDrag";
+import { providerLabel, type Provider } from "@/lib/harness";
 import type { SideQuestion, TutorQuestion } from "@/lib/harness/tutorCards";
 import {
   clearOf,
@@ -13,14 +13,13 @@ import {
   sideChat,
   sideContext,
   sideKey,
-  withdrawMessage,
   type Box,
   type Handle,
   type Pane,
 } from "@/lib/harness/tutorSide";
 import { cn } from "@/lib/utils";
 import { NO_SIDE, useSideStore, type SideWin } from "@/stores/chat/sideStore";
-import { SideFooter } from "./SideFooter";
+import { SideAskBar } from "./SideAskBar";
 import { SideMessages } from "./SideMessages";
 
 const GRIP: Record<Handle, string> = {
@@ -42,17 +41,13 @@ export interface SideSurface {
   threadId: number;
   /** The question waiting for an answer in the main chat. */
   open: TutorQuestion | null;
-  /** The chat is tutoring, so a faulty question can be withdrawn. */
-  tutoring: boolean;
-  running: boolean;
-  /** Who answers, named when a reply fails. */
-  agent: string;
-  /** Send to the main chat; resolves to why it was refused. */
-  send: (text: string) => Promise<string | null>;
+  /** The chat's agent, which answers until a window picks its own. */
+  provider: Provider;
 }
 
 /** One question's side window: floats in the chat pane, dragged by its header
- *  and resized from any edge or corner. */
+ *  and resized from any edge or corner. Its foot is its message box
+ *  (`SideAskBar`), whose settings name the model that answers. */
 export function SideWindow({
   surface,
   win,
@@ -72,6 +67,8 @@ export function SideWindow({
   const { threadId, open } = surface;
   const chat = sideChat(threadId, of);
   const state = useSideStore((s) => s.chats[sideKey(chat)] ?? NO_SIDE);
+  // Who answers, named when a reply fails: the window's own pick, or the chat's.
+  const agent = useSideStore((s) => providerLabel(s.selections[sideKey(chat)]?.provider ?? surface.provider));
   const store = useSideStore.getState;
   const label = questionLabel(of.question);
 
@@ -98,11 +95,6 @@ export function SideWindow({
       if (d.to !== d.from) store().place(threadId, win.since, clearOf(d.to, others, pane));
     },
   });
-
-  // Replacing a faulty question is asked first, in the foot (`SideFooter`).
-  const [more, setMore] = useState(false);
-  const [replacing, setReplacing] = useState(false);
-  const replaceable = surface.tutoring && of.withdrawable;
 
   const close = () => store().close(threadId, win.since);
   const ask = (text: string | null) => void store().ask(chat, sideContext(of, open), text);
@@ -138,33 +130,6 @@ export function SideWindow({
             <InlineMd text={of.question.stem} />
           </p>
         </div>
-        {replaceable && (
-          <Popover open={more} onOpenChange={setMore}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <PopoverTrigger asChild>
-                  <button type="button" aria-label="More" className={HEAD_BUTTON}>
-                    <DotsThree size={16} weight="bold" />
-                  </button>
-                </PopoverTrigger>
-              </TooltipTrigger>
-              <TooltipContent>More</TooltipContent>
-            </Tooltip>
-            <PopoverContent align="end" sideOffset={6} collisionPadding={8} className="w-60 p-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setMore(false);
-                  setReplacing(true);
-                }}
-                className="flex w-full cursor-default flex-col gap-0.5 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
-              >
-                <span className="text-xs text-foreground">This question is wrong</span>
-                <span className="text-[11px] leading-relaxed text-muted-foreground">Have the tutor replace it. Its result won't count.</span>
-              </button>
-            </PopoverContent>
-          </Popover>
-        )}
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -192,20 +157,18 @@ export function SideWindow({
         chat={state}
         openName={open && questionLabel(open)}
         withdrawn={of.faulty}
-        agent={surface.agent}
+        agent={agent}
         onRetry={() => ask(null)}
       />
-      <SideFooter
-        chat={state}
-        threadId={threadId}
-        chatKey={sideKey(chat)}
-        replacing={replacing && replaceable}
-        running={surface.running}
-        onSend={(text) => ask(text)}
-        onStop={() => void store().stop(chat)}
-        onKeep={() => setReplacing(false)}
-        onReplace={() => surface.send(withdrawMessage(of.question.id))}
-      />
+      <div className="shrink-0 px-2 pb-2">
+        <SideAskBar
+          chat={chat}
+          busy={state.busy}
+          followUp={state.messages.length > 0}
+          onAsk={(text) => ask(text)}
+          onStop={() => void store().stop(chat)}
+        />
+      </div>
       {HANDLES.map((handle) => (
         <div key={handle} aria-hidden className={cn("absolute", GRIP[handle])} onPointerDown={grab(handle)} />
       ))}

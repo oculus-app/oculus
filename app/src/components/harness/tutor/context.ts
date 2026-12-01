@@ -24,7 +24,7 @@ export const useTutorThread = () => useContext(TutorThreadContext);
 export const TutorRow = createContext<{ row: number | null; streaming?: boolean } | null>(null);
 export const useTutorRow = () => useContext(TutorRow);
 
-/** What a reply's session buttons do, from a surface that has a session panel
+/** What a reply's session buttons do, from a surface that shows the session
  *  (the Chat page). Null elsewhere, where they are not drawn. */
 export interface TutorActions {
   /** The chat's session shows, so its plan map takes the buttons. */
@@ -46,6 +46,9 @@ export interface TutorActions {
   practiceHere: () => void;
   /** Start a Practice chat that carries the lesson's notes. */
   practiceNew: () => void;
+  /** Tell the tutor the question with this id is wrong, behind a running
+   *  turn if there is one; resolves to why the chat refused it. */
+  withdraw: (id: string) => Promise<string | null>;
 }
 export const TutorActionsContext = createContext<TutorActions | null>(null);
 export const useTutorActions = () => useContext(TutorActionsContext);

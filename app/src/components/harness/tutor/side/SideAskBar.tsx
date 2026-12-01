@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Composer } from "@/components/harness/composer/Composer";
-import type { Provider } from "@/lib/harness";
+import { sideKey, type SideChat, type SideSelection } from "@/lib/harness/tutorSide";
 import { draftKey } from "@/stores/chat/draftStore";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
+import { useSideStore } from "@/stores/chat/sideStore";
 
 const NO_LIMITS: never[] = [];
 
@@ -16,37 +17,55 @@ const SIDE_ANSWERS_FROM = {
 /**
  * A side window's message box: the subject Overview's ask bar (`Composer`,
  * `compact`), so it names its own model and level in the same settings menu.
- * It starts on the chat's selection and keeps its own from there. In place of
- * a permission mode the menu says what the answers come from.
+ * It starts on the chat's selection; a pick is the window's own from there
+ * (`sideStore.selections`), and its turns run on it. In place of a permission
+ * mode the menu says what the answers come from, and the box has no `@` files
+ * or `/` skills. Words a refused send hands back return to the box.
  */
 export function SideAskBar({
-  threadId,
-  chatKey,
+  chat,
   busy,
   followUp,
   onAsk,
   onStop,
 }: {
-  threadId: number;
-  /** The window's chat, which its draft is kept under. */
-  chatKey: string;
+  /** The window's chat, which its draft and its selection are kept under. */
+  chat: SideChat;
   busy: boolean;
   followUp: boolean;
   onAsk: (text: string) => void;
   onStop: () => void;
 }) {
-  const thread = useHarnessStore((s) => s.threads.find((t) => t.id === threadId));
+  const key = sideKey(chat);
+  const thread = useHarnessStore((s) => s.threads.find((t) => t.id === chat.threadId));
   const subjects = useHarnessStore((s) => s.subjects);
-  const [selection, setSelection] = useState<{ provider: Provider; model: string | null; effort: string | null }>({
+  const picked = useSideStore((s) => s.selections[key]);
+  const ofChat: SideSelection = {
     provider: thread?.provider ?? "claude",
     model: thread?.model ?? null,
     effort: thread?.effort ?? null,
-  });
+  };
+  const selection = picked ?? ofChat;
+  // Read as it is now: the composer may set the model and its level in one go.
+  const pick = (change: Partial<SideSelection>) => {
+    const store = useSideStore.getState();
+    store.select(chat, { ...(store.selections[key] ?? ofChat), ...change });
+  };
+
+  const handedBack = useSideStore((s) => s.chats[key]?.draft ?? "");
+  const [restore, setRestore] = useState<{ text: string; n: number } | null>(null);
+  useEffect(() => {
+    if (!handedBack) return;
+    setRestore((r) => ({ text: handedBack, n: (r?.n ?? 0) + 1 }));
+    useSideStore.getState().setDraft(chat, "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handedBack, key]);
+
   return (
     <Composer
       compact
       answersFrom={SIDE_ANSWERS_FROM}
-      draftKey={draftKey(null, `side:${chatKey}`)}
+      draftKey={draftKey(null, `side:${key}`)}
       provider={selection.provider}
       model={selection.model}
       reasoning={selection.effort}
@@ -55,9 +74,11 @@ export function SideAskBar({
       running={busy}
       usage={null}
       rateLimits={NO_LIMITS}
-      onProvider={(provider) => setSelection({ provider, model: null, effort: null })}
-      onModel={(model) => setSelection((s) => ({ ...s, model }))}
-      onReasoning={(effort) => setSelection((s) => ({ ...s, effort }))}
+      restore={restore}
+      onRestored={() => setRestore(null)}
+      onProvider={(provider) => pick({ provider, model: null, effort: null })}
+      onModel={(model) => pick({ model })}
+      onReasoning={(effort) => pick({ effort })}
       onSend={(text) => onAsk(text)}
       onStop={onStop}
       placeholder={followUp ? "Ask a follow-up" : "Ask about this question"}

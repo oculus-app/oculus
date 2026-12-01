@@ -15,6 +15,7 @@ import {
   type HarnessThread,
   type SendOptions,
 } from "@/lib/harness";
+import { withdrawMessage } from "@/lib/harness/tutorSide";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { useSourcesStore } from "@/stores/chat/sourcesStore";
 import type { TutorActions } from "./context";
@@ -29,8 +30,8 @@ const NONE: HarnessItem[] = [];
 /**
  * The Chat page's tutoring session: Thread info's state, the session chip for
  * the bar above the message box (`header`), what a reply's session buttons do
- * (`actions`) and the map opened large (`viewer`, outside the chip's popover so
- * its closing keeps it).
+ * (`actions`, a finished card's withdrawal among them) and the map opened large
+ * (`viewer`, outside the chip's popover so its closing keeps it).
  */
 export function useSessionPanel({
   thread,
@@ -40,6 +41,7 @@ export function useSessionPanel({
   running,
   scroller,
   send,
+  sendQueued,
   focusBox,
   startChat,
 }: {
@@ -52,6 +54,8 @@ export function useSessionPanel({
   scroller: RefObject<HTMLElement | null>;
   /** The page's send; resolves to why it was refused. */
   send: (text: string, extra?: SendOptions) => unknown;
+  /** A send that waits behind a running turn; resolves to why it was refused. */
+  sendQueued: (text: string) => Promise<string | null>;
   focusBox: () => void;
   /** Make a chat with its first message and open it; resolves to why not. */
   startChat: (text: string, options: SendOptions) => Promise<string | null>;
@@ -87,7 +91,7 @@ export function useSessionPanel({
 
   // The buttons' value changes only with what they show, so a streaming reply
   // doesn't redraw every card.
-  const now = { send, focusBox, deliver, locked, pick: tutorMode.pick, close: info.setPopoverOpen, thread, items: own, fold, startChat };
+  const now = { send, sendQueued, focusBox, deliver, locked, pick: tutorMode.pick, close: info.setPopoverOpen, thread, items: own, fold, startChat };
   const latest = useRef(now);
   latest.current = now;
   const say = useMemo(
@@ -128,12 +132,13 @@ export function useSessionPanel({
       backToChat: () => latest.current.pick("chat", () => latest.current.close(false)),
       practiceHere: () => latest.current.pick("practice", () => say(PRACTICE_HERE, { liftPause: true })),
       practiceNew: () => void practiceNew(),
+      withdraw: (id) => latest.current.sendQueued(withdrawMessage(id)),
     }),
     [live, chat, locked, paused, starting, refused, say, practiceNew],
   );
 
   // The thread's cards, for the side windows over the pane.
-  const cards = { fold, ready: own.length > 0, tutoring: !chat };
+  const cards = { fold, ready: own.length > 0 };
   if (!thread || !session) return { info, actions, cards, header: null, viewer: null };
   const mode = sessionMode(session, tutorMode.mode);
   const code = subjects.find((s) => s.id === thread.subject_id)?.code ?? null;

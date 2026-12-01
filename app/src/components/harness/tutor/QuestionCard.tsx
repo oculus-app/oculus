@@ -5,6 +5,7 @@ import { Fold } from "@/components/ui/Fold";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { isWritten, type CardView, type CardWhy, type Marks, type Verdict } from "@/lib/harness/tutorCards";
 import { cn } from "@/lib/utils";
+import { CardMore, useCanWithdraw } from "./CardMore";
 import { TutorRow } from "./context";
 import { OptionContent, type OptionMark } from "./OptionContent";
 import { QUESTION_KIND } from "./kinds";
@@ -45,8 +46,10 @@ const LOCKED: Record<"probe" | "practice", string> = {
 const FOOT =
   "flex w-fit cursor-pointer items-center gap-1 rounded-md text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/25";
 
-/** A tutor's question: open, or one graded answer to it.
- *  Nothing here sends: the message box and the answer panel do. */
+/** A tutor's question: open, or one graded answer to it. An answer is sent
+ *  by the message box and the answer panel, never here; a finished card ends
+ *  on its ? (`AskButton`) and, while the question can still be withdrawn, its
+ *  overflow (`CardMore`). */
 export function QuestionCard({ card }: { card: CardView }) {
   const { question, result, correct, why } = card;
   const verdict = result && VERDICT[result.verdict];
@@ -56,6 +59,7 @@ export function QuestionCard({ card }: { card: CardView }) {
   const side = useHasSide(question.since);
   // An open question's card has none, whatever its id's other cards have.
   const ask = !!result && side;
+  const more = useCanWithdraw(question.since) && !!result;
   // The open question is answered here where the composer below sends.
   const picker = useCardPick(question);
   const open = !result;
@@ -148,8 +152,8 @@ export function QuestionCard({ card }: { card: CardView }) {
         )}
         {marks && marks.parts.length > 0 && <PartMarks parts={marks.parts} />}
         {result?.sure != null && !prediction && <Sure value={result.sure} />}
-        {/* The ? ends the footer, level with its last line. */}
-        {(result?.thinking || why || ask) && (
+        {/* The ? and the overflow end the footer, level with its last line. */}
+        {(result?.thinking || why || ask || more) && (
           <div className="flex items-end gap-2">
             <div className="flex min-w-0 flex-1 flex-col gap-2.5">
               {result?.thinking && (
@@ -164,6 +168,7 @@ export function QuestionCard({ card }: { card: CardView }) {
               {why && <Why why={why} />}
             </div>
             {ask && <AskButton since={question.since} />}
+            {more && <CardMore question={question} />}
           </div>
         )}
       </div>

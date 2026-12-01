@@ -2,13 +2,13 @@ import { create } from "zustand";
 
 import { getSideMessages, type SideRow } from "@/lib/db/tutorSide";
 import { harnessSideAsk, harnessSideStop } from "@/lib/harness/commands";
-import { sideKey, type Box, type SideChat, type SideContext, type SideMessage } from "@/lib/harness/tutorSide";
+import { sideKey, type Box, type SideChat, type SideContext, type SideMessage, type SideSelection } from "@/lib/harness/tutorSide";
 import { POPUP_EXIT_MS } from "@/hooks/ui/usePresence";
 
 /** One question's saved chat, and what its window is doing. */
 export interface SideState {
   messages: SideMessage[];
-  /** The unsent words, kept while the window is closed. */
+  /** Words a refused send hands back, for the window's box to take. */
   draft: string;
   /** A reply is on its way. */
   busy: boolean;
@@ -34,7 +34,7 @@ export interface SideWin {
 
 export interface SideDeps {
   read: (threadId: number) => Promise<SideRow[]>;
-  ask: (chat: SideChat, context: SideContext, text: string | null) => Promise<boolean>;
+  ask: (chat: SideChat, context: SideContext, text: string | null, selection: SideSelection | null) => Promise<boolean>;
   stop: (chat: SideChat) => Promise<void>;
 }
 
@@ -46,6 +46,9 @@ interface Store {
   /** Where each question's window last was, which it reopens at. Outlasts
    *  the app, closed windows' included. */
   places: Places;
+  /** By `sideKey`: the agent, model and level a window picked in its
+   *  settings, which its turns run on. None is the chat's. */
+  selections: Record<string, SideSelection>;
   /** Read a thread's saved chats. */
   load: (threadId: number) => Promise<void>;
   /** Open a question's window at `box`, in place of any unpinned one. */
@@ -55,7 +58,9 @@ interface Store {
   place: (threadId: number, since: string, box: Box) => void;
   front: (threadId: number, since: string) => void;
   setDraft: (chat: SideChat, draft: string) => void;
-  /** Send `text`, or with null ask the unanswered message again. */
+  select: (chat: SideChat, selection: SideSelection) => void;
+  /** Send `text`, or with null ask the unanswered message again, on the
+   *  window's selection. */
   ask: (chat: SideChat, context: SideContext, text: string | null) => Promise<void>;
   stop: (chat: SideChat) => Promise<void>;
 }
@@ -174,6 +179,7 @@ export function createSideStore(deps: SideDeps) {
       chats: {},
       windows: saved(),
       places: savedPlaces(),
+      selections: {},
       load: async (threadId) => {
         const before = new Map(turns);
         const rows = await read(threadId);
@@ -204,6 +210,7 @@ export function createSideStore(deps: SideDeps) {
         if (w && w.z < top(list)) edit(threadId, since, (x) => ({ ...x, z: top(list) + 1 }));
       },
       setDraft: (chat, draft) => patch(sideKey(chat), () => ({ draft })),
+      select: (chat, selection) => set((s) => ({ selections: { ...s.selections, [sideKey(chat)]: selection } })),
       ask: async (chat, context, text) => {
         const key = sideKey(chat);
         const words = text?.trim() ?? null;
@@ -218,7 +225,7 @@ export function createSideStore(deps: SideDeps) {
         let answered = false;
         let error: string | null = null;
         try {
-          answered = await deps.ask(chat, context, words);
+          answered = await deps.ask(chat, context, words, get().selections[key] ?? null);
         } catch (e) {
           error = String(e);
         }

@@ -1,10 +1,11 @@
 /**
  * The `?` side windows: which saved chat a finished question has, what its
- * turns are told, the message that withdraws a faulty question, and where a
- * window sits in the chat pane. Pure. docs/harness.md, "A finished question
+ * turns are told and run on, the message that withdraws a question as wrong
+ * (sent from its card), and where a window sits in the chat pane. Pure. docs/harness.md, "A finished question
  * has a side window".
  */
 import { plainMathIn } from "./plainMath";
+import type { Provider } from "./providers";
 import { sameId } from "./tutorBlocks";
 import type { SideQuestion, TutorQuestion } from "./tutorCards";
 import { QUESTION_KIND } from "./tutorPanel";
@@ -24,6 +25,14 @@ export interface SideMessage {
 }
 
 export const sideKey = ({ threadId, anchor, question }: SideChat) => `${threadId}:${anchor}:${question}`;
+
+/** The agent, model and level a window's turns run on, once it has picked
+ *  its own; until then they are the chat's. */
+export interface SideSelection {
+  provider: Provider;
+  model: string | null;
+  effort: string | null;
+}
 
 export const sideChat = (threadId: number, of: SideQuestion): SideChat => ({
   threadId,
@@ -144,8 +153,8 @@ const within = (value: number, low: number, high: number) => Math.min(Math.max(v
 
 type Bounds = Pick<Pane, "width" | "height"> & Partial<Pick<Pane, "header" | "dock">>;
 
-/** The highest a window may sit: clear of the chat header, which holds End
- *  session, where the pane says how tall it is. */
+/** The highest a window may sit: clear of the chat header, where the pane
+ *  says how tall it is. */
 const topOf = ({ header }: Bounds) => (header ? header + EDGE : EDGE);
 
 /** The lowest a window may reach: above the message box where the pane says

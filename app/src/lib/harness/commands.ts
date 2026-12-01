@@ -4,7 +4,7 @@ import type { ChatScope } from "./scope";
 import type { RunRow } from "./runs";
 import type { BridgeHealth, HarnessItem, HarnessRequest, QuestionAnswer, PermissionMode, QueuedMessage, TutorMode, ChatSources } from "./types";
 import { sentTypes, type TutorType } from "./tutorTypes";
-import type { SideChat, SideContext } from "./tutorSide";
+import type { SideChat, SideContext, SideSelection } from "./tutorSide";
 import { openNotebookContext } from "@/lib/whiteboard/openNotebooks";
 import { takePickedSkills } from "./skills";
 import { useProposalStore } from "@/stores/chat/proposalStore";
@@ -150,10 +150,22 @@ export function harnessSetSources(threadId: number, sources: ChatSources): Promi
 }
 
 /** Send `text` in a side window's chat, or with null ask its unanswered
- *  message again. Resolves once the reply is saved, or false where the turn
- *  was stopped; rejects with why it failed. */
-export function harnessSideAsk(chat: SideChat, context: SideContext, text: string | null): Promise<boolean> {
-  return invoke<boolean>("tutor_side_ask", { chat, context, text });
+ *  message again, on the window's own agent, model and level (`selection`;
+ *  null is the chat's). Resolves once the reply is saved, or false where the
+ *  turn was stopped; rejects with why it failed. */
+export function harnessSideAsk(
+  chat: SideChat,
+  context: SideContext,
+  text: string | null,
+  selection: SideSelection | null,
+): Promise<boolean> {
+  return invoke<boolean>("tutor_side_ask", {
+    chat,
+    context,
+    text,
+    // An unchosen model is sent empty: the agent's own default.
+    selection: selection && { provider: selection.provider, model: selection.model ?? "", reasoningEffort: selection.effort },
+  });
 }
 
 /** Stop the reply a side window is waiting for. */
