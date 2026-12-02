@@ -49,6 +49,7 @@ fn rigged(one_off: bool) -> Rigged {
         pending: Mutex::new(HashMap::new()),
         background: Arc::default(),
         one_off,
+        report_servers: false,
         callbacks: Mutex::new(HashSet::new()),
         steering: Arc::default(),
         grants: None,

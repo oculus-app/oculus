@@ -1,0 +1,226 @@
+//! One row per skill, plugin and server across the agents: skills merge by
+//! resolved `SKILL.md` first, then by name; plugins by name; servers by
+//! group, plugin and name. Each row names every agent that loads it, in
+//! `PROVIDERS` order, and rows sort by name inside their group.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use super::mcp::Transport;
+use super::seen::{status_of, Seen};
+use super::{
+    AgentLists, ExtraPlugin, ExtraServer, ExtraSkill, Origin, PluginId, PluginSkill, ServerGroup,
+    ServerSource, SkillGroup,
+};
+use crate::harness::discover::PROVIDERS;
+use crate::harness::Provider;
+
+fn rank(p: Provider) -> usize {
+    PROVIDERS.iter().position(|q| *q == p).unwrap_or(usize::MAX)
+}
+
+fn add_agent(agents: &mut Vec<Provider>, p: Provider) {
+    if !agents.contains(&p) {
+        agents.push(p);
+        agents.sort_by_key(|a| rank(*a));
+    }
+}
+
+pub(super) fn merge(
+    lists: &[AgentLists],
+    installed: &[Provider],
+    seen: &Seen,
+) -> (Vec<ExtraSkill>, Vec<ExtraPlugin>, Vec<ExtraServer>) {
+    (
+        skills(lists, installed),
+        plugins(lists),
+        servers(lists, seen),
+    )
+}
+
+fn skills(lists: &[AgentLists], installed: &[Provider]) -> Vec<ExtraSkill> {
+    let mut rows: Vec<ExtraSkill> = Vec::new();
+    let mut by_path: HashMap<PathBuf, usize> = HashMap::new();
+    let mut by_name: HashMap<String, usize> = HashMap::new();
+    for list in lists {
+        for s in &list.skills {
+            let found = s
+                .path
+                .as_ref()
+                .and_then(|p| by_path.get(p))
+                .or_else(|| by_name.get(&s.name))
+                .copied();
+            let i = match found {
+                Some(i) => i,
+                None => {
+                    rows.push(ExtraSkill {
+                        name: s.name.clone(),
+                        description: s.description.clone(),
+                        group: SkillGroup::Personal,
+                        path: None,
+                        agents: Vec::new(),
+                        user_invocable: s.user_invocable,
+                        origin: Origin::Folder,
+                    });
+                    by_name.insert(s.name.clone(), rows.len() - 1);
+                    rows.len() - 1
+                }
+            };
+            let row = &mut rows[i];
+            add_agent(&mut row.agents, list.provider);
+            if s.oculus {
+                row.group = SkillGroup::Oculus;
+            }
+            if row.path.is_none() {
+                if let Some(path) = &s.path {
+                    row.path = Some(path.clone());
+                    row.description = s.description.clone();
+                    row.user_invocable = s.user_invocable;
+                    by_path.insert(path.clone(), i);
+                }
+            }
+            if row.description.is_empty() {
+                row.description = s.description.clone();
+            }
+        }
+    }
+    for row in &mut rows {
+        row.origin = match (&row.path, lists_say_account(lists, &row.name)) {
+            (None, true) => Origin::Account,
+            _ => Origin::Folder,
+        };
+        // Every agent loads the library's skills.
+        if row.group == SkillGroup::Oculus {
+            row.agents = installed.to_vec();
+        }
+    }
+    rows.sort_by(|a, b| a.group.cmp(&b.group).then_with(|| a.name.cmp(&b.name)));
+    rows
+}
+
+fn lists_say_account(lists: &[AgentLists], name: &str) -> bool {
+    lists
+        .iter()
+        .flat_map(|l| &l.skills)
+        .any(|s| s.account && s.name == name)
+}
+
+fn plugins(lists: &[AgentLists]) -> Vec<ExtraPlugin> {
+    let mut rows: Vec<ExtraPlugin> = Vec::new();
+    for list in lists {
+        for p in &list.plugins {
+            let i = match rows.iter().position(|r| r.name == p.name) {
+                Some(i) => i,
+                None => {
+                    rows.push(ExtraPlugin {
+                        name: p.name.clone(),
+                        label: String::new(),
+                        ids: Vec::new(),
+                        agents: Vec::new(),
+                        skills: Vec::new(),
+                        servers: Vec::new(),
+                        hooks: false,
+                    });
+                    rows.len() - 1
+                }
+            };
+            let row = &mut rows[i];
+            if row.label.is_empty() {
+                row.label = p.label.clone().unwrap_or_default();
+            }
+            if let Some(id) = &p.id {
+                row.ids.push(PluginId {
+                    provider: list.provider,
+                    id: id.clone(),
+                });
+            }
+            add_agent(&mut row.agents, list.provider);
+            for (name, description) in &p.skills {
+                if !row.skills.iter().any(|s| s.name == *name) {
+                    row.skills.push(PluginSkill {
+                        name: name.clone(),
+                        description: description.clone(),
+                    });
+                }
+            }
+            for server in &p.servers {
+                let id = server_id(ServerGroup::Plugin, Some(&p.name), server);
+                if !row.servers.contains(&id) {
+                    row.servers.push(id);
+                }
+            }
+            row.hooks |= p.hooks;
+        }
+    }
+    for row in &mut rows {
+        if row.label.is_empty() {
+            row.label = row.name.clone();
+        }
+        row.skills.sort_by(|a, b| a.name.cmp(&b.name));
+        row.servers.sort();
+    }
+    rows.sort_by(|a, b| a.name.cmp(&b.name));
+    rows
+}
+
+fn server_id(group: ServerGroup, plugin: Option<&str>, name: &str) -> String {
+    match (group, plugin) {
+        (ServerGroup::Plugin, Some(plugin)) => format!("plugin:{plugin}:{name}"),
+        (ServerGroup::Account, _) => format!("account:{name}"),
+        _ => format!("own:{name}"),
+    }
+}
+
+fn servers(lists: &[AgentLists], seen: &Seen) -> Vec<ExtraServer> {
+    let mut rows: Vec<ExtraServer> = Vec::new();
+    for list in lists {
+        for s in &list.servers {
+            let id = server_id(s.group, s.plugin.as_deref(), &s.name);
+            let i = match rows.iter().position(|r| r.id == id) {
+                Some(i) => i,
+                None => {
+                    rows.push(ExtraServer {
+                        id,
+                        label: s.name.clone(),
+                        group: s.group,
+                        sources: Vec::new(),
+                        agents: Vec::new(),
+                        plugin: s.plugin.clone(),
+                        transport: s.entry.as_ref().map_or(Transport::Remote, |e| e.transport),
+                        runs: None,
+                        last_chat: None,
+                    });
+                    rows.len() - 1
+                }
+            };
+            let row = &mut rows[i];
+            if !row
+                .sources
+                .iter()
+                .any(|x| x.provider == list.provider && x.name == s.agent_name)
+            {
+                row.sources.push(ServerSource {
+                    provider: list.provider,
+                    name: s.agent_name.clone(),
+                });
+            }
+            add_agent(&mut row.agents, list.provider);
+            if row.runs.is_none() {
+                if let Some(entry) = &s.entry {
+                    row.transport = entry.transport;
+                    row.runs = entry.runs.clone();
+                }
+            }
+            if row.last_chat.is_none() {
+                row.last_chat = status_of(seen, list.provider, &s.agent_name);
+            }
+        }
+    }
+    rows.sort_by(|a, b| {
+        a.group
+            .cmp(&b.group)
+            .then_with(|| a.label.to_lowercase().cmp(&b.label.to_lowercase()))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    rows
+}

@@ -365,6 +365,7 @@ pub fn run() {
             harness::app::setup::harness_health,
             harness::app::setup::harness_capabilities,
             harness::app::skills::harness_skills,
+            harness::app::extras::harness_extras,
             harness::app::skill_files::harness_skill_files,
             harness::app::skill_files::harness_skill_read,
             harness::app::setup::harness_install_offer,

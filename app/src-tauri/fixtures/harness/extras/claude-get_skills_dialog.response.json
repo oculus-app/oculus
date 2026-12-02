@@ -1,0 +1,84 @@
+{
+  "type": "control_response",
+  "response": {
+    "subtype": "success",
+    "request_id": "oculus-skills-dialog",
+    "response": {
+      "skills": [
+        {
+          "name": "my-project-skill",
+          "display_name": "my-project-skill",
+          "description": "A built-in skill linked into the agents folder.",
+          "source": "project",
+          "tokens": 27,
+          "state": "off",
+          "locked_by": "flag",
+          "advertised": false,
+          "handles": {}
+        },
+        {
+          "name": "my-skill",
+          "display_name": "my-skill",
+          "description": "Tracks reading notes in a local notebook.",
+          "source": "user",
+          "tokens": 49,
+          "state": "off",
+          "locked_by": "flag",
+          "advertised": false,
+          "handles": {}
+        },
+        {
+          "name": "study-plan",
+          "display_name": "study-plan",
+          "description": "Writes a study plan.",
+          "source": "user",
+          "tokens": 178,
+          "state": "name-only",
+          "locked_by": "flag",
+          "advertised": true,
+          "handles": {}
+        },
+        {
+          "name": "diagram",
+          "display_name": "diagram",
+          "description": "Draws a diagram of the topic.",
+          "source": "user",
+          "tokens": 44,
+          "state": "user-invocable-only",
+          "locked_by": "author",
+          "advertised": true,
+          "handles": {}
+        },
+        {
+          "name": "example-plugin:example-skill",
+          "display_name": "example-plugin:example-skill",
+          "description": "Shows example data for testing.",
+          "source": "plugin",
+          "tokens": 87,
+          "state": "on",
+          "locked_by": "plugin",
+          "advertised": true,
+          "handles": {
+            "aliases": [
+              "example-skill"
+            ]
+          }
+        },
+        {
+          "name": "synced-skills:research",
+          "display_name": "synced-skills:research",
+          "description": "Researches a question across several sources.",
+          "source": "claude.ai sync",
+          "tokens": 200,
+          "state": "off",
+          "locked_by": "flag",
+          "advertised": false,
+          "handles": {
+            "unqualified_name": "research",
+            "bare_name_reserved": true
+          }
+        }
+      ]
+    }
+  }
+}

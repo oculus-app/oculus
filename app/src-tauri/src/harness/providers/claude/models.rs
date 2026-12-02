@@ -1,13 +1,12 @@
 //! The CLI's model catalogue, asked of a throwaway process.
 
-use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::sync::mpsc;
 use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::harness::child::{str_of, ChildProc};
+use super::probe::control_probe;
+use crate::harness::child::str_of;
 
 /// One row of the CLI's `/model` catalogue, as `initialize` reports it. Raw
 /// on purpose: `claudeAsModels` in `app/src/lib/harness/models.ts` adapts it.
@@ -53,64 +52,27 @@ const MODELS_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Ask the installed CLI which models it offers, without starting a turn or
 /// making an API call: the catalogue rides the answer to the stream-json
-/// `initialize` control request. A throwaway, inert process (no hooks, no
-/// MCP, no session persisted), killed afterwards since it waits for input.
+/// `initialize` control request, asked of [`control_probe`]'s inert process.
 pub fn list_models(
     bin: &Path,
     cwd: &Path,
     env: &[(String, String)],
 ) -> Result<Vec<ModelInfo>, String> {
     const REQUEST_ID: &str = "oculus-models";
-    let mut cmd = crate::runtime::platform::cli_command(bin)?;
-    cmd.arg("-p")
-        .args(["--input-format", "stream-json"])
-        .args(["--output-format", "stream-json"])
-        .arg("--verbose")
-        .arg("--no-session-persistence")
-        .arg("--strict-mcp-config")
-        .args(["--settings", r#"{"disableAllHooks":true}"#])
-        .current_dir(cwd)
-        .env_clear()
-        .envs(env.iter().map(|(k, v)| (k, v)))
-        .env("CLAUDE_CODE_ENTRYPOINT", "cli");
-    // stdin stays open until the kill: an early EOF may make the CLI leave
-    // unanswered.
-    let (proc, stdout) = ChildProc::spawn("claude", &mut cmd, true)?;
-
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            let Ok(v) = serde_json::from_str::<Value>(&line) else {
-                continue;
-            };
-            if let Some(answer) = models_from_response(&v, REQUEST_ID) {
-                let _ = tx.send(Some(answer));
-                return;
-            }
-        }
-        let _ = tx.send(None);
-    });
-
-    let written = proc.write_line(&serde_json::json!({
-        "type": "control_request",
-        "request_id": REQUEST_ID,
-        "request": { "subtype": "initialize" },
-    }));
-    let answer = written.and_then(|()| {
-        rx.recv_timeout(MODELS_TIMEOUT).map_err(|_| {
-            format!(
-                "claude did not list its models within {}s",
-                MODELS_TIMEOUT.as_secs()
-            )
-        })
-    });
-
-    let code = proc.kill();
-    match answer? {
-        Some(result) => result,
-        None => Err(proc.with_tail(format!(
-            "claude exited (code {code:?}) before listing its models"
-        ))),
+    let mut probe = control_probe(
+        bin,
+        cwd,
+        env,
+        &[(REQUEST_ID, "initialize")],
+        MODELS_TIMEOUT,
+        "list its models",
+    );
+    match probe.answers.remove(REQUEST_ID) {
+        Some(line) => models_from_response(&line, REQUEST_ID)
+            .unwrap_or_else(|| Err("claude's initialize answer is not one".into())),
+        None => Err(probe
+            .short
+            .unwrap_or_else(|| "claude did not list its models".into())),
     }
 }
 

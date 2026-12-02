@@ -1,0 +1,103 @@
+{
+  "id": 4,
+  "result": {
+    "marketplaces": [
+      {
+        "name": "example-market",
+        "path": "/Users/student/.codex/.tmp/marketplaces/example-market/.claude-plugin/marketplace.json",
+        "interface": null,
+        "plugins": [
+          {
+            "id": "example-plugin@example-market",
+            "remotePluginId": null,
+            "version": null,
+            "localVersion": "1.2.0",
+            "name": "example-plugin",
+            "shareContext": null,
+            "source": {
+              "type": "local",
+              "path": "/Users/student/.codex/.tmp/marketplaces/example-market/plugins/example-plugin"
+            },
+            "installed": true,
+            "installedAt": null,
+            "enabled": true,
+            "installPolicy": "AVAILABLE",
+            "installPolicySource": null,
+            "mustShowInstallationInterstitial": null,
+            "authPolicy": "ON_INSTALL",
+            "availability": "AVAILABLE",
+            "disabledReason": null,
+            "eligiblePlanTypes": null,
+            "interface": {
+              "displayName": null,
+              "shortDescription": null,
+              "longDescription": null,
+              "developerName": null,
+              "category": "development",
+              "capabilities": [],
+              "websiteUrl": null,
+              "privacyPolicyUrl": null,
+              "termsOfServiceUrl": null,
+              "defaultPrompt": null,
+              "brandColor": null,
+              "composerIcon": null,
+              "composerIconUrl": null,
+              "logo": null,
+              "logoDark": null,
+              "logoUrl": null,
+              "logoUrlDark": null,
+              "screenshots": [],
+              "screenshotUrls": []
+            },
+            "keywords": []
+          },
+          {
+            "id": "other-plugin@example-market",
+            "remotePluginId": null,
+            "version": null,
+            "localVersion": "1.2.0",
+            "name": "other-plugin",
+            "shareContext": null,
+            "source": {
+              "type": "local",
+              "path": "/Users/student/.codex/.tmp/marketplaces/example-market/plugins/other-plugin"
+            },
+            "installed": true,
+            "installedAt": null,
+            "enabled": false,
+            "installPolicy": "AVAILABLE",
+            "installPolicySource": null,
+            "mustShowInstallationInterstitial": null,
+            "authPolicy": "ON_INSTALL",
+            "availability": "AVAILABLE",
+            "disabledReason": null,
+            "eligiblePlanTypes": null,
+            "interface": {
+              "displayName": null,
+              "shortDescription": null,
+              "longDescription": null,
+              "developerName": null,
+              "category": "development",
+              "capabilities": [],
+              "websiteUrl": null,
+              "privacyPolicyUrl": null,
+              "termsOfServiceUrl": null,
+              "defaultPrompt": null,
+              "brandColor": null,
+              "composerIcon": null,
+              "composerIconUrl": null,
+              "logo": null,
+              "logoDark": null,
+              "logoUrl": null,
+              "logoUrlDark": null,
+              "screenshots": [],
+              "screenshotUrls": []
+            },
+            "keywords": []
+          }
+        ]
+      }
+    ],
+    "marketplaceLoadErrors": []
+  }
+}

@@ -68,9 +68,9 @@ and each file is its own Recent row.
   is a browser download's Open, which the student asks for
   (`open_download`); `app/tests/repo/filesStayInApp.test.ts` fails on any
   other.
-- **Settings → Skills uses the same viewer** for a skill's files, read
-  through `harness_skill_read` instead
-  ([harness.md](./harness.md#-finds-commands-and-skills)); pictures and pages
+- **Settings → Skills and MCP uses the same viewer** for a skill's files,
+  read through `harness_skill_read` instead
+  ([harness.md](./harness.md#settings--skills-and-mcp-lists-what-each-agent-loads-read-only)); pictures and pages
   there show as their source, since the asset protocol reaches only the data
   dir.
 

@@ -6,17 +6,33 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { LoadingFill } from "@/components/ui/layout/PageParts";
 import { REVEAL_LABEL, revealPreview } from "@/lib/files/preview";
-import { SKILL_SOURCE_LABEL, skillFiles, type Skill, type SkillFile } from "@/lib/harness/skills";
+import { skillFiles, type SkillFile } from "@/lib/harness/skills";
 import { cn } from "@/lib/utils";
 
+/** What a row hands the dialog. */
+export interface SkillDialogSkill {
+  name: string;
+  /** The whole description. */
+  description: string;
+  /** Its `SKILL.md`, absolute. */
+  path: string;
+  /** The row's source badge ("Oculus", "Personal"). */
+  source: string;
+  userInvocable?: boolean;
+}
+
 /**
- * One skill, read-only: its files down the side (`SKILL.md` first) and the
- * picked one in `FilePreview`, read through `harness_skill_read`, which only
- * opens files inside an installed skill's folder. Nothing here edits a skill:
- * Oculus's are rewritten by every sync, and a student's are theirs to edit
- * where they keep them.
+ * One skill, read-only: its whole description over `SkillFiles`. Nothing here
+ * edits a skill: Oculus's are rewritten by every sync, and a student's are
+ * theirs to edit where they keep them.
  */
-export function SkillDialog({ skill, onOpenChange }: { skill: Skill | null; onOpenChange: (open: boolean) => void }) {
+export function SkillDialog({
+  skill,
+  onOpenChange,
+}: {
+  skill: SkillDialogSkill | null;
+  onOpenChange: (open: boolean) => void;
+}) {
   return (
     <Dialog open={skill != null} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[min(85vh,760px)] flex-col gap-0 p-0 sm:max-w-5xl">
@@ -26,24 +42,9 @@ export function SkillDialog({ skill, onOpenChange }: { skill: Skill | null; onOp
   );
 }
 
-function SkillBody({ skill }: { skill: Skill }) {
-  const [files, setFiles] = useState<SkillFile[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [picked, setPicked] = useState<string>(skill.path);
+function SkillBody({ skill }: { skill: SkillDialogSkill }) {
+  const [picked, setPicked] = useState(skill.path);
   const [problem, setProblem] = useState<string | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    skillFiles(skill.path).then(
-      (list) => live && setFiles(list),
-      (e) => live && setError(String(e)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [skill.path]);
-
-  const current = files?.find((f) => f.path === picked) ?? files?.[0] ?? null;
 
   return (
     <>
@@ -51,8 +52,8 @@ function SkillBody({ skill }: { skill: Skill }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <DialogTitle className="truncate">{skill.name}</DialogTitle>
-            <Badge variant="secondary">{SKILL_SOURCE_LABEL[skill.source]}</Badge>
-            {!skill.userInvocable && <Badge variant="secondary">Hidden from /</Badge>}
+            <Badge variant="secondary">{skill.source}</Badge>
+            {skill.userInvocable === false && <Badge variant="secondary">Hidden from /</Badge>}
           </div>
           <DialogDescription className="mt-1 line-clamp-3">{skill.description || "No description."}</DialogDescription>
           {problem && (
@@ -66,52 +67,91 @@ function SkillBody({ skill }: { skill: Skill }) {
           className="shrink-0"
           onClick={() => {
             setProblem(null);
-            revealPreview({ kind: "skill", path: current?.path ?? skill.path }).catch((e) => setProblem(String(e)));
+            revealPreview({ kind: "skill", path: picked }).catch((e) => setProblem(String(e)));
           }}
         >
           <FolderOpen size={14} /> {REVEAL_LABEL}
         </Button>
       </header>
-
-      {error ? (
-        <p role="alert" className="px-5 py-4 text-[13px] text-destructive">
-          Couldn't list this skill's files: {error}
-        </p>
-      ) : files == null ? (
-        <LoadingFill />
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-          {files.length > 1 && (
-            <nav
-              aria-label="Files in this skill"
-              className="flex shrink-0 gap-1 overflow-x-auto border-b border-border-subtle p-2 sm:w-56 sm:flex-col sm:overflow-y-auto sm:border-r sm:border-b-0"
-            >
-              {files.map((f) => (
-                <button
-                  key={f.path}
-                  type="button"
-                  onClick={() => setPicked(f.path)}
-                  aria-current={f.path === current?.path ? "true" : undefined}
-                  title={f.rel}
-                  className={cn(
-                    "shrink-0 truncate rounded-md px-2.5 py-1.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    f.path === current?.path ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                  )}
-                >
-                  {f.rel}
-                </button>
-              ))}
-            </nav>
-          )}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            {current ? (
-              <FilePreview key={current.path} source={{ kind: "skill", path: current.path }} name={current.rel.split("/").pop() ?? current.rel} />
-            ) : (
-              <p className="px-5 py-4 text-[13px] text-muted-foreground">This skill has no files.</p>
-            )}
-          </div>
-        </div>
-      )}
+      <SkillFiles skillPath={skill.path} picked={picked} onPick={setPicked} />
     </>
+  );
+}
+
+/**
+ * A skill's files down the side (`SKILL.md` first) and the picked one in
+ * `FilePreview`: markdown rendered, code highlighted, read through
+ * `harness_skill_read`, which only opens files inside a listed skill's folder.
+ * Fills its parent's height, so any dialog can mount it under its own header.
+ */
+export function SkillFiles({
+  skillPath,
+  picked,
+  onPick,
+}: {
+  /** The skill's `SKILL.md`. */
+  skillPath: string;
+  /** The file shown; the first one listed when it isn't in the skill. */
+  picked: string;
+  onPick: (path: string) => void;
+}) {
+  const [files, setFiles] = useState<SkillFile[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setFiles(null);
+    setError(null);
+    skillFiles(skillPath).then(
+      (list) => live && setFiles(list),
+      (e) => live && setError(String(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [skillPath]);
+
+  const current = files?.find((f) => f.path === picked) ?? files?.[0] ?? null;
+
+  if (error) {
+    return (
+      <p role="alert" className="px-5 py-4 text-[13px] text-destructive">
+        Couldn't list this skill's files: {error}
+      </p>
+    );
+  }
+  if (files == null) return <LoadingFill />;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+      {files.length > 1 && (
+        <nav
+          aria-label="Files in this skill"
+          className="flex shrink-0 gap-1 overflow-x-auto border-b border-border-subtle p-2 sm:w-56 sm:flex-col sm:overflow-y-auto sm:border-r sm:border-b-0"
+        >
+          {files.map((f) => (
+            <button
+              key={f.path}
+              type="button"
+              onClick={() => onPick(f.path)}
+              aria-current={f.path === current?.path ? "true" : undefined}
+              title={f.rel}
+              className={cn(
+                "shrink-0 truncate rounded-md px-2.5 py-1.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                f.path === current?.path ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              {f.rel}
+            </button>
+          ))}
+        </nav>
+      )}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        {current ? (
+          <FilePreview key={current.path} source={{ kind: "skill", path: current.path }} name={current.rel.split("/").pop() ?? current.rel} />
+        ) : (
+          <p className="px-5 py-4 text-[13px] text-muted-foreground">This skill has no files.</p>
+        )}
+      </div>
+    </div>
   );
 }

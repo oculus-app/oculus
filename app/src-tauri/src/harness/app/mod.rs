@@ -7,6 +7,7 @@ pub mod children;
 pub(in crate::harness) mod consumer;
 pub(in crate::harness) mod continuation;
 mod drafts;
+pub mod extras;
 pub mod lifecycle;
 pub mod models;
 pub(in crate::harness) mod proposal_context;

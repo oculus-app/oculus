@@ -1,0 +1,106 @@
+{
+  "type": "control_response",
+  "response": {
+    "subtype": "success",
+    "request_id": "oculus-skills",
+    "response": {
+      "commands": [
+        {
+          "name": "compact",
+          "description": "Free up context by summarizing the conversation so far",
+          "argumentHint": "<optional custom summarization instructions>",
+          "builtin": true
+        },
+        {
+          "name": "my-skill",
+          "description": "Tracks reading notes in a local notebook. (user)",
+          "argumentHint": ""
+        },
+        {
+          "name": "my-project-skill",
+          "description": "A built-in skill linked into the agents folder. (project)",
+          "argumentHint": ""
+        },
+        {
+          "name": "example-plugin:example-skill",
+          "description": "(example-plugin) Shows example data for testing.",
+          "argumentHint": "scenario"
+        },
+        {
+          "name": "synced-skills:research",
+          "description": "Researches a question across several sources. (claude.ai sync)",
+          "argumentHint": ""
+        }
+      ],
+      "agents": [
+        {
+          "name": "reviewer",
+          "description": "Reviews a change for mistakes.",
+          "model": "inherit"
+        }
+      ],
+      "output_style": "default",
+      "available_output_styles": [
+        "default"
+      ],
+      "user_output_styles_dir": "/Users/student/.claude/output-styles",
+      "models": [
+        {
+          "value": "default",
+          "resolvedModel": "claude-opus-5-5",
+          "displayName": "Default (recommended)",
+          "description": "Opus 5.5 · Best for everyday, complex tasks",
+          "supportsEffort": true,
+          "supportedEffortLevels": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "supportsAdaptiveThinking": true,
+          "supportsFastMode": true,
+          "supportsAutoMode": true,
+          "supportsThinkingOff": false
+        }
+      ],
+      "account": {
+        "email": "student@example.edu",
+        "organization": "Example University",
+        "subscriptionType": "pro",
+        "apiProvider": "firstParty"
+      },
+      "pid": 12345,
+      "claude_code_version": "2.1.332",
+      "current_permission_mode": "acceptEdits",
+      "hook_on_failure_supported": true,
+      "hooks_when_unanswered_kept": 0,
+      "other_hook_ask_outranks_host": true,
+      "feedback_mode": {
+        "kind": "post"
+      },
+      "analytics_disabled": false,
+      "sandbox_enabled": true,
+      "remote_control_auto_enable": false,
+      "remote_control_auto_connect_default": false,
+      "remote_control_available": true,
+      "remote_control_auto_on_by_default": false,
+      "ide_rc_auto_enable_gate": true,
+      "fast_mode_state": "off",
+      "fast_mode_disabled_reason": "sdk_opt_in_required",
+      "session_state": "idle",
+      "capabilities": [
+        "ui_surface_v1",
+        "mcp_call_result_not_for_model_v1",
+        "mcp_call_soft_error_result_v1",
+        "mcp_call_check_permissions_v1",
+        "voice_call_talk_line_v1",
+        "ui_pane_widget_v1",
+        "reload_plugins_refuse_if_busy_v1",
+        "get_usage_detached_v1"
+      ]
+    },
+    "pending_permission_requests": [],
+    "pending_user_dialog_requests": []
+  }
+}

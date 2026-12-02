@@ -61,7 +61,8 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Voice dictation and microphone capture (cleanup: [viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)) | `app/src/components/harness/dictation/`, `app/src/lib/dictation/recording.ts`, `app/src/lib/dictation/cleanup.ts`, `app/src/lib/dictation/groqUsage.ts` |
 | Send, queue, stop and resume controls shared by both composers, the rule that picks them, and the held-queue notice | `app/src/components/harness/composer/SendControls.tsx`, `app/src/lib/harness/runControls.ts`, `app/src/components/harness/composer/useRunControls.ts`, `app/src/components/harness/composer/ThreadBanners.tsx` |
 | Steer or queue into a running turn: the send mode, ⌘⇧↩, "Send now", the steer row | `app/src/lib/harness/sendMode.ts`, `app/src/components/harness/composer/useSendMode.ts`, `app/src/hooks/agents/useSteerKind.ts`, `app/src/components/harness/timeline/SteerRow.tsx` |
-| Settings → Skills: every installed skill, read-only, and its files | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src-tauri/src/harness/app/skill_files.rs` |
+| Settings → Skills and MCP: every skill, plugin and MCP server the agents load, read-only, and a skill's files ([below](#settings--skills-and-mcp-lists-what-each-agent-loads-read-only)) | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src/lib/harness/extras.ts`, `app/src-tauri/src/harness/app/skill_files.rs` |
+| What each agent loads, for that page (`harness_extras`): the skill folders every agent scans, one reader per agent, the MCP config reader, the merge, the servers a chat reported; Claude's inert control-request probe and Codex's list calls ([below](#what-harness_extras-reads)) | `app/src-tauri/src/harness/app/extras/`, `app/src-tauri/src/harness/providers/claude/probe.rs`, `app/src-tauri/src/harness/providers/codex/lists.rs` |
 | Files pasted or dropped into a composer: writing them, their chips, the shelf, their names, deleting them with their chat | `app/src-tauri/src/harness/attach.rs`, `app/src-tauri/src/harness/app/thread_files.rs`, `app/src/components/harness/threads/DeleteThreadDialog.tsx`, `app/src/hooks/agents/useAttachments.ts`, `app/src/hooks/gestures/useFileDrop.ts`, `app/src/components/markdown/AttachmentChip.tsx`, `app/src/components/harness/attachments/AttachmentStrip.tsx`, `app/src/stores/chat/attachmentNames.ts` |
 | Saving a chat output to Drive: what may be saved, the copy, the control and the saved-state link ([below](#saving-a-chat-output-to-drive)) | `app/src-tauri/src/harness/protected/savable.rs`, `app/src-tauri/src/harness/app/save_to_drive.rs`, `app/src/components/harness/save/`, `app/src/stores/chat/chatSaveStore.ts`, `app/src/lib/db/chatSaves.ts` |
 | Long pastes held as text cards: format, card, editor and viewer | `app/src/lib/harness/attachments.ts`, `app/src/components/harness/attachments/PastedText.tsx`, `app/src/components/harness/attachments/PastedTextEditor.tsx` |
@@ -391,10 +392,13 @@ these owners rather than restating their rules. The generated subject section
 in `manager/instructions.rs` supplies only the subject and its guidance path.
 
 **Skills are one directory, found three ways.** Claude scans
-`<cwd>/.claude/skills`, Codex `<cwd>/.agents/skills` — each a relative link to
-`agents/skills/` on Unix; Windows uses managed copies — and opencode's `skills.paths` names it. Nothing goes in
-`$CODEX_HOME/skills`, which every project shares. The set stays small: every
-CLI puts the skill index in every turn, headless jobs included.
+`<cwd>/.claude/skills`, Codex and Antigravity `<cwd>/.agents/skills` — each a
+relative link to `agents/skills/` on Unix; Windows uses managed copies — and
+opencode's `skills.paths` names it. Nothing goes in `$CODEX_HOME/skills`,
+which every project shares. Oculus's own set stays small: every CLI puts the
+skill index in every turn, headless jobs included. The student's own skills
+and plugins come on top of it ([Settings → Skills and MCP](#what-harness_extras-reads)
+lists them).
 
 **A skill is a folder of files.** `agents::docs::SKILLS` lists each skill's
 name and its files, `SKILL.md` first; `oculus-studio` also ships
@@ -3443,9 +3447,15 @@ composers share it through `useComposerTools`.
   chips, so its bubble and a list row's preview draw a chip by the draft's
   rule: any `/name` the catalogue holds.
 
-**`harness_skills` scans four folders** (`app/src-tauri/src/harness/app/skills.rs`):
+**`harness_skills` scans every agent's skill folders**
+(`app/src-tauri/src/harness/app/skills.rs`), the menu's share of
+`skill_folders` (`app/src-tauri/src/harness/app/extras/folders.rs`):
 `agents/.claude/skills` and `agents/.agents/skills` (Oculus), then
-`~/.claude/skills` and `~/.agents/skills` (Personal). A skill is a folder with
+`~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`), `~/.agents/skills`,
+`~/.codex/skills` (or `$CODEX_HOME/skills`), `~/.config/opencode/skills`,
+`~/.gemini/skills`, `~/.gemini/antigravity-cli/skills` and
+`~/.gemini/config/skills` (Personal). Codex's bundled skills
+(`~/.codex/skills/.system`) are listed in Settings but not offered here. A skill is a folder with
 a `SKILL.md`; its frontmatter gives `name` (else the folder's),
 `description` and `user-invocable` (`false` hides it from the menu). Entries
 are deduplicated by resolved path, so the two library links to
@@ -3469,23 +3479,115 @@ every bridge as text (Claude one-offs also run with
 starts with one of its own commands, such as `/compact`, runs it). The brief (`HARNESS.template.md`) tells the agent
 what the line means.
 
-**Settings → Skills lists the same catalogue, read-only**
-(`SkillsSection`, `app/src/components/settings/skills/`). It reads
-`harness_skills` itself, so skills hidden from `/` show too (marked "Hidden
-from /"), and a failed scan is an error with Try again rather than an empty
-list. Two sections, Oculus skills and Personal skills, a search over name and
-description (`searchSkills`), and Refresh for a skill added from a terminal.
-A row opens `SkillDialog`: the skill's files down the side, `SKILL.md` first
-(`harness_skill_files`), and the picked one in `FilePreview`, its frontmatter
-drawn as a header. Reads go through `harness_skill_read`
-(`app/src-tauri/src/harness/app/skill_files.rs`), which rescans and refuses
-any path that is not inside an installed skill's folder once links resolve,
-so a Personal skill in `~/.claude/skills` is readable without the rest of the
-home folder; dot-names and links out of the folder are not listed, and a file
-over 2 MB or not text says so. Nothing edits a skill: Oculus's are rewritten
-by every sync, and a student's are theirs to edit where they keep them.
-Show in Finder is the one way out. Like the composer's, it is a local scan:
-no network, no model.
+### Settings → Skills and MCP lists what each agent loads, read-only
+
+Settings → AI → **Skills and MCP** (`SkillsAndMcpSection`,
+`app/src/components/settings/skills/`) shows what an Oculus chat's agent
+brings in beyond Oculus's own setup, from one `harness_extras` call
+(`harnessExtras` and the page's pure helpers in
+`app/src/lib/harness/extras.ts`). The last answer is kept in a module-level
+cache (`useExtras`), so a return visit shows rows at once and reads again
+behind them; Refresh reads again on demand. The page is full-bleed: its
+header, tabs and toolbar stay put and `GridTable` scrolls the rows.
+
+- **Skills** groups rows as Oculus, Installed, Personal and Plugins; a pill
+  and a group appear only when that group has rows. Search matches a name or
+  a description, and a plugin also by its skills' names, opening on the ones
+  that matched. A plugin counts as its number of skills in the toolbar's
+  total and its group's count. A row shows the description's first sentence
+  (`firstSentence`: not ended by "e.g.", a dot in backticks or brackets, or a
+  dot with no space after it), clamped to two lines; a row with a `SKILL.md`
+  opens `SkillDialog`, and one without (a skill synced from a Claude account)
+  says why in a tooltip. A plugin row counts what it brings ("43 skills · 1
+  MCP server · hooks") and opens in place, in a `Fold`, on its skills.
+- **MCP servers** groups rows as Your servers (an agent's own config), From
+  plugins and From your Claude account. A row says how the server runs (a
+  command's file name or a host, never more), where it is set up, and what
+  the last chat that reported its servers said (Connected, Needs sign-in,
+  Failed, Off, or Not used yet).
+
+Each row marks the agents that load it. An agent's `note` (not asked, did not
+answer) is one muted line under the rows; a failed first read is an inline
+alert with Try again, and a failed refresh keeps the rows with a line above
+them. `SkillDialog` shows the whole description over `SkillFiles`: the
+skill's files down the side, `SKILL.md` first (`harness_skill_files`), and
+the picked one in `FilePreview`, its frontmatter drawn as a header.
+`SkillFiles` takes only a `SKILL.md` path, so another dialog can mount it.
+Reads go through `harness_skill_read`
+(`app/src-tauri/src/harness/app/skill_files.rs`), which refuses any path
+outside a listed skill's folder once links resolve; dot-names and links out
+of the folder are not listed, and a file over 2 MB or not text says so.
+Nothing on the page edits anything: Show in Finder is the one way out.
+
+### What `harness_extras` reads
+
+`harness_extras` (`app/src-tauri/src/harness/app/extras/`) gives each of the
+four agents, in `PROVIDERS` order, whether it is installed (`discover::binary`
+found it; no `--version` runs), how it was asked (`via`: `cli`, `files` or
+`none`) and a one-line `note` when it was not asked or did not answer; then one
+row per skill, plugin and MCP server. It starts no MCP server, no opencode and
+no `agy`, and sends no model request.
+
+- **Claude Code.** One inert `claude -p` (`claude::control_probe`, the spawn
+  the model catalogue uses: `--strict-mcp-config`, so no server starts;
+  `disableAllHooks`; `--no-session-persistence`; cwd `agents/`) answers
+  `initialize`, `get_skills_dialog` and `reload_plugins` in turn within one
+  30 s deadline, then is killed. The dialog gives each skill and its source;
+  a skill the student switched off is not listed. It is internal to the CLI,
+  so `initialize.commands` and their `(user)`, `(project)`,
+  `(claude.ai sync)` and `(<plugin>)` tags stand in when it fails. Plugins
+  come from `reload_plugins` (less `@builtin`), or, when it misses the
+  deadline, from `plugins/installed_plugins.json` with `enabledPlugins` and
+  the synced plugins under `plugins/synced/`. An answer is kept a minute per
+  binary path and mtime; `harness_extras` with `refresh: true` asks again.
+  Servers come from files only: `.claude.json`'s `mcpServers` and the
+  `agents/` project entry's, less its `disabledMcpServers`
+  (`CLAUDE_CONFIG_DIR` honoured).
+- **Codex.** Only the app-server a chat already started
+  (`Harness::codex_server_if_running`) is asked: `skills/list`,
+  `plugin/installed` and `config/read` for `agents/` (`codex::ListCall`).
+  Never `mcpServerStatus/list` without a thread: it starts every server.
+  With no server, or for a list it did not answer, `config.toml`
+  (`mcp_servers`, `plugins`, `skills.config`; `CODEX_HOME` honoured) and the
+  skill folders stand in. What the student switched off there is not listed.
+- **opencode.** Files only: `mcp` in `~/.config/opencode/opencode.json` (or
+  `.jsonc`) and in `agents/opencode.json`, in both forms (`mcp.<name>`,
+  `mcp.servers.<name>`), and the skill folders it scans.
+- **Antigravity.** Files only: `mcpServers` in
+  `~/.gemini/config/mcp_config.json` (an empty file is no error) and its
+  three skill folders.
+
+A plugin's display name, hooks and servers come from its own folder
+(`plugin_dir.rs`: the manifest in `.claude-plugin/` or `.codex-plugin/`,
+`hooks/hooks.json`, `.mcp.json`). A missing CLI, file or folder, or a
+malformed file, gives empty lists, never an error.
+
+**Skill paths come from the folder scan.** `skill_folders` names each folder
+an agent scans and the agents that scan it. A skill a CLI reports takes the
+path of the scanned skill of the same name (Claude) or resolved path
+(Codex); one in no scanned folder (a claude.ai-synced skill) has no path and
+opens no dialog. The library's skills are group `oculus` with every installed
+agent. `harness_skill_files` and `harness_skill_read` guard with the same scan
+(`skills::readable`), so the page never lists a skill whose files they
+refuse. Skills merge by resolved `SKILL.md`, then by name; plugins by name;
+servers by group, plugin and name. A plugin's skills live in its row, never
+as skill rows.
+
+**MCP config is cut down where it is parsed** (`mcp.rs`). Config holds
+tokens in `env`, `args`, `headers` and URLs, so each entry keeps only its
+transport and `runs`: a command's file name (its first word, none when that
+sets a variable) or a URL's host. Codex's `config/read`, which carries env
+values, goes through the same reader. Logs name a file, never its contents.
+
+**The servers a chat reported.** A chat's Claude session (not a one-off or a
+replay) saves the `mcp_servers` of its `system/init` line, names and statuses
+only, in the `settings` row `agent_extras_seen`
+(`{"claude": {"at": <unix ms>, "servers": [{"name", "status"}]}}`), on a
+thread of its own and only when they changed (`extras/seen.rs`); a failed
+save only logs. `harness_extras` makes each `claude.ai …` name an account row
+and gives every server row its `lastChat` from it (`needs-auth` reads as
+needs sign-in, `disabled` as off, `pending` as nothing). Codex rows have no
+`lastChat`: asking a thread's `mcpServerStatus/list` is unmeasured.
 
 ## The empty box, earlier messages and the stash
 

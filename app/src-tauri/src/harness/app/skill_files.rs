@@ -1,8 +1,9 @@
-//! The files of one installed skill, for Settings → Skills: what its folder
-//! holds and the text of one file. Both refuse any path that is not inside
-//! the folder of a skill [`skills::installed`] found, after links resolve, so
-//! the page can read a Personal skill in `~/.claude/skills` without opening
-//! the rest of the home folder. Read-only: nothing here writes.
+//! The files of one installed skill, for Settings → Skills and MCP: what its
+//! folder holds and the text of one file. Both refuse any path that is not
+//! inside the folder of a skill [`skills::readable`] found, after links
+//! resolve: the same folders `harness_extras` lists skills from, so the page
+//! can read a Personal skill in `~/.claude/skills` without opening the rest
+//! of the home folder. Read-only: nothing here writes.
 
 use std::path::{Path, PathBuf};
 
@@ -112,12 +113,12 @@ pub fn read(path: &Path, installed: &[Skill]) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn harness_skill_files(skill: PathBuf) -> Result<Vec<SkillFile>, String> {
-    crate::runtime::blocking::run(move || list(&skill, &skills::installed())).await
+    crate::runtime::blocking::run(move || list(&skill, &skills::readable())).await
 }
 
 #[tauri::command]
 pub async fn harness_skill_read(path: PathBuf) -> Result<String, String> {
-    crate::runtime::blocking::run(move || read(&path, &skills::installed())).await
+    crate::runtime::blocking::run(move || read(&path, &skills::readable())).await
 }
 
 #[cfg(test)]

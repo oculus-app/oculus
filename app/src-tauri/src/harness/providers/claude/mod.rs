@@ -17,6 +17,7 @@
 mod approvals;
 mod grants;
 mod models;
+mod probe;
 mod questions;
 mod session;
 mod settings;
@@ -30,6 +31,7 @@ use crate::harness::child::ThreadSpawn;
 use crate::harness::requests::PermissionMode;
 
 pub use models::{concrete_model, list_models, ModelInfo};
+pub use probe::{answer_of, control_probe, ProbeAnswers};
 pub use session::ClaudeSession;
 pub use skill::invoke_skill;
 

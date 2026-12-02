@@ -12,6 +12,7 @@
 
 mod approvals;
 mod inbound;
+mod lists;
 mod questions;
 mod server;
 mod skill;
@@ -29,6 +30,7 @@ use crate::harness::event::ToolKind;
 use crate::harness::requests::PermissionMode;
 use crate::harness::{RawLog, Sink};
 
+pub use lists::ListCall;
 pub use server::CodexServer;
 pub use skill::invoke_skill;
 

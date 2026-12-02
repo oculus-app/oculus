@@ -1,17 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
 import { composerCommands, searchSlashItems } from "@/lib/harness/composerCommands";
-import { dedupeSkillsByName, searchSkills, splitSkillTokens, type Skill } from "@/lib/harness/skills";
+import { dedupeSkillsByName, splitSkillTokens, type Skill } from "@/lib/harness/skills";
+
+/** The `/` menu's skill group for a query. */
+const slashSkills = (skills: readonly Skill[], query: string) => searchSlashItems([], skills, query).skills;
 
 function skill(name: string, more: Partial<Skill> = {}): Skill {
   return { name, description: "", path: `/tmp/${name}/SKILL.md`, source: "oculus", userInvocable: true, ...more };
 }
 
-describe("searchSkills", () => {
+describe("the / menu's skill ranking", () => {
   // T3's providerSkillSearch fixtures.
   test("uses fuzzy ranking for abbreviated queries", () => {
     const skills = [skill("gh-fix-ci"), skill("github"), skill("agent-browser")];
-    expect(searchSkills(skills, "gfc").map((s) => s.name)).toEqual(["gh-fix-ci"]);
+    expect(slashSkills(skills, "gfc").map((s) => s.name)).toEqual(["gh-fix-ci"]);
   });
 
   test("ranks a name match before a description match", () => {
@@ -19,17 +22,17 @@ describe("searchSkills", () => {
       skill("notes", { description: "Writes a plan for the week" }),
       skill("oculus-plan", { description: "Proposes tasks" }),
     ];
-    expect(searchSkills(skills, "plan").map((s) => s.name)).toEqual(["oculus-plan", "notes"]);
+    expect(slashSkills(skills, "plan").map((s) => s.name)).toEqual(["oculus-plan", "notes"]);
   });
 
   test("an empty query keeps the catalogue order", () => {
     const skills = [skill("b"), skill("a")];
-    expect(searchSkills(skills, "/").map((s) => s.name)).toEqual(["b", "a"]);
+    expect(slashSkills(skills, "/").map((s) => s.name)).toEqual(["b", "a"]);
   });
 
   test("matches the source badge last", () => {
     const skills = [skill("mine", { source: "personal" }), skill("ours")];
-    expect(searchSkills(skills, "personal").map((s) => s.name)).toEqual(["mine"]);
+    expect(slashSkills(skills, "personal").map((s) => s.name)).toEqual(["mine"]);
   });
 });
 
