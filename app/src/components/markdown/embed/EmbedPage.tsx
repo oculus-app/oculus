@@ -6,13 +6,8 @@ import { isDark, subscribeDark } from "@/lib/ui/themes";
 import { IconAction } from "@/components/markdown/embed/IconAction";
 import { SaveToDriveAction } from "@/components/harness/save/SaveToDriveAction";
 import { PageViewer } from "@/components/markdown/embed/PageViewer";
-import {
-  initialPageHeight,
-  nextPageHeight,
-  readPageHeight,
-  baseHref,
-  prepare,
-} from "@/components/markdown/embed/pagePrepare";
+import { baseHref, prepare } from "@/components/markdown/embed/pagePrepare";
+import { usePageHeight } from "@/components/markdown/embed/usePageHeight";
 import { REVEAL_LABEL } from "@/lib/files/preview";
 import { basename, revealEmbed, sourceOf } from "@/components/markdown/embed/shared";
 
@@ -21,8 +16,6 @@ export function EmbedPage({ path, alt }: { path: string; alt?: string }) {
   const dark = useSyncExternalStore(subscribeDark, isDark);
   const [source, setSource] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const [sizing, setSizing] = useState(initialPageHeight);
-  const { height } = sizing;
   const [open, setOpen] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const title = alt || basename(path);
@@ -54,16 +47,7 @@ export function EmbedPage({ path, alt }: { path: string; alt?: string }) {
     [source, dataDir, path, dark],
   );
 
-  // Only this frame's own reports; the expanded copy and other embeds post too.
-  useEffect(() => {
-    setSizing((current) => initialPageHeight(current.height));
-    const onMessage = (e: MessageEvent) => {
-      const report = readPageHeight(e, frame.current?.contentWindow ?? null);
-      if (report !== null) setSizing((current) => nextPageHeight(current, report));
-    };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, [doc]);
+  const height = usePageHeight(frame, doc);
 
   return (
     <span

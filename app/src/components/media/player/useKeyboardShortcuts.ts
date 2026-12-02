@@ -5,7 +5,7 @@ interface KeyboardShortcutsArgs {
   focused: boolean;
   toggleFullscreen: () => void;
   isFullscreenRef: RefObject<boolean>;
-  videoRef: RefObject<HTMLVideoElement | null>;
+  videoRef: RefObject<HTMLMediaElement | null>;
   /** The clock, which leads the element while a paused seek is landing. */
   atRef: RefObject<number>;
   /** The element is in the hidden lead: → skips it, ← waits. */

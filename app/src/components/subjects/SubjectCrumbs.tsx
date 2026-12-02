@@ -30,12 +30,14 @@ export const fileCrumbFolder = (file: { relative_path: string }): string =>
  * tab. One of the subject's own tabs (neither `tab` nor `folder`) is, in the
  * side panel, its title alone under the subject's icon.
  */
-export function SubjectTrail({ subjectId, tab, folder, title, lead }: {
+export function SubjectTrail({ subjectId, tab, folder, title, lead, meta }: {
   subjectId: number;
   tab?: CrumbTab | null;
   folder?: string;
   title: string;
   lead?: ReactNode;
+  /** Muted after the title (`PaneTrail`'s). */
+  meta?: ReactNode;
 }) {
   const { subjects } = useSubjects();
   const subject = subjects.find((s) => s.id === subjectId);
@@ -61,5 +63,5 @@ export function SubjectTrail({ subjectId, tab, folder, title, lead }: {
       }
     }
   }
-  return <PaneTrail lead={lead} parents={items} title={title} />;
+  return <PaneTrail lead={lead} meta={meta} parents={items} title={title} />;
 }

@@ -9,6 +9,7 @@ import type { DriveItem } from "@/lib/drive/items";
 import { previewFormat, type PreviewFormat } from "@/lib/drive/textPreview";
 import { cn } from "@/lib/utils";
 import { ItemIcon } from "../content/ItemIcon";
+import { AudioLength } from "./AudioLength";
 import { WhiteboardThumb } from "./WhiteboardThumb";
 import { cachedDrawnPicture } from "./drawings";
 import { cachedPdfPicture, PdfThumb } from "./PdfThumb";
@@ -22,7 +23,8 @@ import { useInView } from "./useInView";
  * Office file's converted PDF's) first page through the PDF viewer's
  * renderer, a drawing through the whiteboard renderer (`WhiteboardThumb`), the start
  * of a text file as a page (`TextThumb`), a recording's frame from
- * `lecture_thumbnail`, an image itself. Anything else, or a picture that
+ * `lecture_thumbnail`, an image itself, and a sound's length on its glyph
+ * (`AudioLength`). Anything else, or a picture that
  * can't be had, is the kind's glyph. Nothing loads until the card is near
  * the screen; a picture already made shows in the first frame, so the
  * details panel and a remounted card never flash the glyph.
@@ -46,6 +48,9 @@ export function Thumbnail({ item, className }: { item: DriveItem; className?: st
           <Picture key={version} source={source} onFail={() => setFailed(version)} />
         </div>
       ) : null}
+      {item.type === "file" && seen && fileKindOf(item.entry.name).card === "audio" && (
+        <AudioLength file={{ path: item.key, size: item.entry.size, modified: item.entry.modified }} />
+      )}
       {item.type === "file" && fileKindOf(item.entry.name).viewer === "video" && (
         <span className="absolute flex size-8 items-center justify-center rounded-full bg-black/45 text-white">
           <Play size={14} weight="fill" aria-hidden />

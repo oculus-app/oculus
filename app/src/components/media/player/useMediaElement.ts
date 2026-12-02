@@ -10,7 +10,7 @@ interface MediaElementHandlers {
 }
 
 interface MediaElementArgs {
-  videoRef: RefObject<HTMLVideoElement | null>;
+  videoRef: RefObject<HTMLMediaElement | null>;
   handlers: MediaElementHandlers;
   setIsPlaying: (playing: boolean) => void;
   setFileDuration: (seconds: number) => void;
@@ -32,7 +32,7 @@ export function useMediaElement({
 
   /** The element in state too, so the pref effects re-apply when a lecture's
    *  source switch hands the audio to another decoder. */
-  const [leaderEl, setLeaderEl] = useState<HTMLVideoElement | null>(null);
+  const [leaderEl, setLeaderEl] = useState<HTMLMediaElement | null>(null);
 
   // `playbackRate` resets when a new source loads, hence an effect.
   useEffect(() => {
@@ -56,7 +56,7 @@ export function useMediaElement({
    * for the caller's effect cleanup. `null` says the player has none — a
    * lecture's elements are with another pane, or not yet loaded.
    */
-  const attach = useCallback((v: HTMLVideoElement | null): (() => void) => {
+  const attach = useCallback((v: HTMLMediaElement | null): (() => void) => {
     videoRef.current = v;
     setLeaderEl(v);
     if (!v) return () => {};
@@ -84,7 +84,7 @@ export function useMediaElement({
     const onError = () => {
       const err = v.error;
       setError(
-        `Video failed to load (code ${err?.code ?? "?"}: ${
+        `${v.tagName === "AUDIO" ? "Audio" : "Video"} failed to load (code ${err?.code ?? "?"}: ${
           err?.message || "unknown"
         })`,
       );

@@ -19,7 +19,7 @@ export function LightboxToolbar({
   onClose,
   lead,
 }: {
-  readout: React.RefObject<HTMLSpanElement | null>;
+  readout: React.Ref<HTMLSpanElement>;
   limit: Limit;
   onIn: () => void;
   onOut: () => void;

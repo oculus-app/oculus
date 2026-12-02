@@ -8,6 +8,7 @@ import { kindOf } from "@/lib/drive/filters";
 import { workspaceView } from "@/lib/ed/lessons";
 import { hasFaces, previewViewer } from "@/lib/files/preview";
 import { IMAGE_EXTENSIONS, isImagePath } from "@/lib/harness/attachments";
+import { isMac } from "@/lib/platform";
 import { FileCsv, FileDoc, FilePng, FilePpt, FileSvg, File as FileGlyph, FileZip } from "@phosphor-icons/react";
 
 const kinds = fixture.kinds as Record<string, string[]>;
@@ -75,7 +76,8 @@ describe("what reads the table keeps its answers", () => {
     expect(isVideoFile("a.webm")).toBe(true);
     expect(isVideoFile("a.mkv")).toBe(false);
     expect(isPictureFile("a.svg")).toBe(true);
-    expect(isPictureFile("a.heic")).toBe(false);
+    // WebKit on macOS draws HEIC; WebView2 doesn't.
+    expect(isPictureFile("a.heic")).toBe(isMac);
   });
 
   test("an icon per kind, with the extensions that have their own", () => {
@@ -131,6 +133,7 @@ describe("a file with no row opens in the viewer its kind names", () => {
       ["essay.docx", "office"],
       ["marks.xlsx", "sheet"],
       ["demo.mp4", "video"],
+      ["talk.mp3", "audio"],
       ["run.txt", "text"],
       ["server.log", "text"],
       ["summary.html", "page"],

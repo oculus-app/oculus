@@ -8,23 +8,28 @@ import type { FileLocate } from "@/lib/files/openFile";
 import { previewViewer, type PreviewSource } from "@/lib/files/preview";
 import type { PreviewFace } from "./faces";
 import { NoViewer } from "./NoViewer";
-import { AskedFile, CodeView, Page, Picture, PreviewMarkdown, SheetText, WithText } from "./views";
+import { AudioFileViewer } from "@/components/files/AudioFileViewer";
+import { PictureViewer } from "./PictureViewer";
+import { AskedFile, CodeView, Page, PreviewMarkdown, SheetText, WithText } from "./views";
 
 export { FaceToggle, FacesToolbar, usePreviewFace, type PreviewFace } from "./faces";
 export { hasFaces } from "@/lib/files/preview";
+export { PreviewChromeProvider, usePreviewChromeHost } from "./chrome";
 
 /**
  * One file by its path, read-only, in the viewer its kind names
  * (`previewViewer`, from the table in `lib/files/kinds/`): a PDF in the PDF
  * viewer (at `locate`), an Office file as the PDF `file_view` makes, a
- * spreadsheet as its text tables, a video in the media player, markdown
- * rendered as a library file is, a picture as an `<img>` (an SVG's scripts
- * never run), an HTML page in the chat's sandboxed frame, code and text in
- * `CodeEditor`, a name no kind claims as text if `file_view` finds it is,
- * and the no-viewer page (`NoViewer`) for the rest. A skill's file shows as
- * its text: the asset protocol reaches only the data dir. The host owns the header and `face`;
- * `actions` (Show in Finder) go at the end of a PDF's toolbar row or in the
- * corner over the file, and the no-viewer page has its own.
+ * spreadsheet as its text tables, a video or a sound in the media player,
+ * markdown rendered as a library file is, a picture fitted and zoomable as
+ * an `<img>` (an SVG's scripts never run), an HTML page in the chat's
+ * sandboxed frame, code and text in `CodeEditor`, a name no kind claims as
+ * text if `file_view` finds it is, and the no-viewer page (`NoViewer`) for
+ * the rest. A skill's file shows as its text: the asset protocol reaches
+ * only the data dir. The host owns the header and `face`, and may lend the
+ * viewer its chrome (`PreviewChromeProvider`); `actions` (Show in Finder) go
+ * at the end of a PDF's or a picture's toolbar row or in the corner over the
+ * file, and the no-viewer page has its own.
  */
 export function FilePreview({
   source,
@@ -67,10 +72,12 @@ export function FilePreview({
       return corner(<SheetText path={path} name={name} />);
     case "video":
       return <VideoFileViewer path={path} />;
+    case "audio":
+      return corner(<AudioFileViewer path={path} name={name} />);
     case "markdown":
       return text((t) => <PreviewMarkdown text={t} />);
     case "picture":
-      if (face === "view") return corner(<Picture path={path} name={name} />);
+      if (face === "view") return <PictureViewer path={path} name={name} actions={actions} />;
       return text((t) => <CodeView text={t} name={name} grammar />);
     case "page":
       if (face === "view") return text((t) => <Page path={path} html={t} name={name} />);

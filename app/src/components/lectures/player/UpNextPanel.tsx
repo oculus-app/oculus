@@ -9,7 +9,7 @@ import { UpNextCard, useEnded, useNextLecture } from "@/components/lectures/UpNe
 interface UpNextPanelProps {
   lecture: Lecture;
   /** The element this player has, once it has one. */
-  element: HTMLVideoElement | null;
+  element: HTMLMediaElement | null;
   currentTime: number;
   duration: number;
   /** Another pane has the playback: nothing to move on from here. */

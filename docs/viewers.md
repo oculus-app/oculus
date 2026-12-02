@@ -1,8 +1,9 @@
 # Viewers: markdown, PDFs, code, lectures and web pages
 
 How a pane shows content: library markdown (with maths, diagrams and a
-lightbox), PDFs and source files, an Ed lesson's slides, a lecture or a
-library video in the media player, a video's transcript, and a web page.
+lightbox), PDFs and source files, pictures, an Ed lesson's slides, a
+lecture, a library video or a sound in the media player, a video's
+transcript, and a web page.
 
 ## Where
 
@@ -16,7 +17,10 @@ library video in the media player, a video's transcript, and a web page.
 | A parsed PDF's faces: PDF, Markdown | `app/src/components/files/FileViewer.tsx`, `app/src/components/files/FileMarkdown.tsx`, `app/src/components/files/pdf/pdfMdLink.ts`, `app/src/lib/pdf/pdfBlocks.ts` |
 | An Ed lesson's view: the slide sidebar and pane, a challenge slide's Description \| Workspace strip and read-only workspace, the index reader, statuses Ed answered this session | `app/src/components/lessons/`, `app/src/hooks/data/useLessonIndex.ts`, `app/src/lib/ed/lessons.ts`, `app/src/lib/ed/slideStatus.ts`, `app/src/lib/ed/views.ts`, `app/src/lib/ed/workspace.ts` |
 | File kinds table and opening any file in the app | `app/src/lib/files/kinds/`, `app/src/lib/files/fileTypes.ts`, `app/src/lib/files/openFile.ts`, `app/src/lib/files/fileView.ts`, `app/tests/fixtures/files/kinds.json`, `app/tests/repo/extensionLists.test.ts`, `app/tests/repo/filesStayInApp.test.ts` |
-| Path-based viewer and `/preview` route: viewers, faces, the no-viewer page, Show in Finder | `app/src/pages/tools/FilePreviewPage.tsx`, `app/src/components/files/preview/`, `app/src/lib/files/preview.ts`, `FILE_PREVIEW_ROUTE` in `app/src/lib/files/labels.ts` |
+| Path-based viewer and `/preview` route: viewers, faces, the no-viewer page, Show in Finder, what a viewer puts in its host's chrome | `app/src/pages/tools/FilePreviewPage.tsx`, `app/src/components/files/preview/` (`chrome.tsx`), `app/src/lib/files/preview.ts`, `FILE_PREVIEW_ROUTE` in `app/src/lib/files/labels.ts` |
+| The picture viewer and its zoom engine, shared with the lightbox | `app/src/components/files/preview/PictureViewer.tsx`, `app/src/components/ui/lightbox/useZoomPan.ts`, `app/src/components/ui/lightbox/zoomMath.ts`, `app/src/components/ui/lightbox/ZoomSteps.tsx` |
+| A sound file: its player and its Drive card's length | `app/src/components/files/AudioFileViewer.tsx`, `app/src/components/drive/thumbs/AudioLength.tsx` |
+| A web page's frame and its height | `app/src/components/files/preview/views.tsx` (`Page`), `app/src/components/markdown/embed/usePageHeight.ts`, `app/src/components/markdown/embed/pagePrepare.ts` |
 | A file with no viewer: its page's Open in *App* (`default_app`, `open_outside`) and the ↗ on its rows | `app/src/components/files/preview/NoViewer.tsx`, `app/src/components/files/preview/OpenOutside.tsx`, `app/src-tauri/src/library/open_outside/`, `app/src/components/files/LeavesOculus.tsx`, `leavesOculus` in `app/src/lib/files/kinds/index.ts` |
 | The code editor and Ed workspace source view | `app/src/components/code/`, `app/src/components/files/CodeFileViewer.tsx`, `fileLanguage` in `app/src/components/documents/editor/syntax/codeLanguages.ts` |
 | Media player: clock, controls, keys, fullscreen, captions, dock frame, cue list | `app/src/components/media/`, `app/src/lib/lectures/media/`, `app/src/stores/lectures/playerPrefsStore.ts`, `app/src/hooks/lectures/useTranscriptDock.ts` |
@@ -74,13 +78,15 @@ Only a file with a row records file access (`markFileAccessed`).
   - `sheet` — `SheetText` renders the markdown tables `file_view` builds.
   - `video` — `VideoFileViewer` plays over Rust's media server (with a
     Transcript dock for library paths only, never workspace files).
+  - `audio` — `AudioFileViewer` plays over the media server too
+    ([below](#pictures-sound-and-web-pages)).
   - `markdown` — `PreviewMarkdown` renders as a library file does, with a
     `SKILL.md`'s frontmatter in `SkillHeader`.
-  - `picture` — `Picture` renders an `<img>` through the asset protocol, so
-    an SVG's scripts never run.
+  - `picture` — `PictureViewer` fits and zooms an `<img>` through the asset
+    protocol, so an SVG's scripts never run.
   - `page` — `Page` renders `.html`/`.htm` in the reply's sandboxed frame
     (`sandbox="allow-scripts"`, never `allow-same-origin`, with `prepare`'s
-    base and colour scheme).
+    base and colour scheme), as tall as the page says it is.
   - `code` and `text` — `CodeView` renders read-only in `CodeEditor`, with
     its grammar for `code` and plain for `text`/`config`.
   - `ask` — for an extension no kind claims, `AskedFile` calls `file_view`
@@ -95,29 +101,104 @@ Only a file with a row records file access (`markFileAccessed`).
   PDF ↔ Markdown faces (`usePdfMd`, `PdfMdToggle`) and Draw on copy, and a
   spreadsheet's parsed `<name>.xlsx.md` (delegating to `FilePreview`'s
   `file_view` tables until a parse writes it). Every other kind (`video`,
-  `picture`, `page`, `code`, `text`, `ask`, `none`) delegates directly to
-  `FilePreview`.
+  `audio`, `picture`, `page`, `code`, `text`, `ask`, `none`) delegates
+  directly to `FilePreview`.
 - **Two faces and host chrome.** Files where `hasFaces` is true (`.html`/`.htm`
   pages and `.svg` pictures) show `FacesToolbar` (`Preview` | `Source`)
-  under the header on both `FilePage` and `FilePreviewPage`. On `/preview`,
-  Show in Finder (`revealPreview`, `revealItemInDir`, which only selects the
-  file) sits in `FacesToolbar` for two-face files, in `PdfToolbarEnd` for
-  PDFs and Office files, in `PaneCornerAction` for other viewers, and inside
-  `NoViewer` itself. Two commands open a file in another app: the no-viewer
+  under the header on both `FilePage` and `FilePreviewPage`. Both hosts lend
+  the viewer their chrome (`PreviewChromeProvider`, `usePreviewChromeHost` in
+  `preview/chrome.tsx`): a slot at the start of `FacesToolbar`'s end, where
+  an SVG's zoom goes, and the header trail's `meta`, where a picture's pixel
+  size goes. On `/preview`, Show in Finder (`revealPreview`,
+  `revealItemInDir`, which only selects the file) sits in `FacesToolbar` for
+  two-face files, in `PdfToolbarEnd` for PDFs and Office files, at the end
+  of a picture's own toolbar row, in `PaneCornerAction` for other viewers,
+  and inside `NoViewer` itself; on a file's page a synced picture's Open
+  original takes the same place in its row. Two commands open a file in another app: the no-viewer
   page's Open (`open_outside`) and a browser download's Open
   (`browser_download_open`); `app/tests/repo/filesStayInApp.test.ts` fails
   on any other in Rust, and on `open_outside` named anywhere in `app/src`
   but `app/src/components/files/preview/OpenOutside.tsx`.
 - **Reads stay inside the guard.** Text reads go through `read_course_file`,
-  derived faces and text sniffing through `file_view`, videos through the
-  media server, and pictures/pages through the asset protocol (whose scope
-  reaches `.oculus/agents/**`).
+  derived faces and text sniffing through `file_view`, videos and sounds
+  through the media server, and pictures/pages through the asset protocol
+  (whose scope reaches `.oculus/agents/**`).
 - **Settings → Skills uses `FilePreview` too**, reading through
   `harness_skill_read` (`source.kind === "skill"`,
   [harness.md](./harness.md#-finds-commands-and-skills)); files with
   `source: true` (`.svg`, `.html`) show as source code and binary kinds show
   the no-viewer page without its Open button, since the asset protocol and
   the two commands reach only the data dir.
+
+## Pictures, sound and web pages
+
+Three viewers on what the WebView already decodes, with no decoder of
+Oculus's own.
+
+- **A picture fits its pane, then zooms**
+  (`app/src/components/files/preview/PictureViewer.tsx`). It reads the
+  natural size from an unpainted probe `Image`, then mounts the zoom engine
+  the lightbox uses (`useZoomPan`, `app/src/components/ui/lightbox/`) with
+  `scaleBy: "size"`: the `<img>` (`decoding="async"`) is laid out at the
+  scale shown, so a 12k px scan is first drawn fitted and never at its
+  natural size until the zoom asks. Fit leaves 24px round it and never
+  enlarges a bitmap past 100% (an SVG, which stays sharp, fits up to the
+  lightbox's `MAX_FIT`); for a picture whose fit is under `MIN_ZOOM` the
+  floor drops to the fit (`floorAtFit`). − / % / + (`ZoomSteps`, the
+  PDF pill's grammar; a click on the % fits) sit in the toolbar row under
+  the header: the SVG's `FacesToolbar` slot, or a `PaneToolbar` the viewer
+  draws itself, Show in Finder at its end. ⌘-wheel and pinch zoom about the
+  pointer, double-click toggles fit and 100%, bare + − 0 work while it is
+  focused (⌘+ and ⌘− stay the app's zoom), and a drag pans once the picture
+  overflows. Panning is the viewer's own scroll with no scrollbar drawn, the
+  pane's only scroller; a pane resize re-fits while at fit
+  (`refitOnResize`). The pixel size ("4032 × 3024") is the header trail's
+  `meta`. The zoom's arithmetic is `zoomMath.ts`; anchor and drag convert
+  rect px to scroll px through `zoomScale` (`app/src/lib/ui/scrollAnchor.ts`),
+  which is 1 where page zoom leaves rects unscaled. Headless WebKit 2388
+  under a 1.3 page zoom (`Playwright.setPageZoomFactor`) kept the point
+  under a double-click within a natural pixel and panned 1:1.
+- **HEIC and TIFF draw on macOS only.** The `heic` and `tiff` kinds take the
+  picture viewer when `isMac` (`app/src/lib/platform.ts`), and the no-viewer
+  page elsewhere. Headless WebKit 2388 on macOS drew a `sips`-made `.heic`
+  and `.tif` (320 × 200, both `naturalWidth` and drawn); the app's
+  WKWebView is the system WebKit on the same ImageIO, not checked. Windows
+  WebView2 (Chromium) has no HEIC or TIFF decoder, so Windows keeps the
+  no-viewer page; not checked on a Windows machine.
+- **A sound plays in the lecture player's parts**
+  (`app/src/components/files/AudioFileViewer.tsx`): the kind's glyph and
+  the name where a video has its frame, then `SeekBar`, play, elapsed and
+  total time and `SpeedControl`, drawn on the pane's own ground
+  (`surface="pane"` on `SeekBar`, `ControlButton` and `SpeedControl`, whose
+  default is the video scrim's white). It runs on `useMediaPlayer`, whose
+  element is any `HTMLMediaElement`: speed is the shared pref applied as one
+  `playbackRate` write per change, space and ← → work as in the lecture
+  player, and `fullscreen: false` and a no-op `onToggleDock` leave F and T
+  with nothing to do. `<audio preload="metadata">` loads through `mediaSrc`
+  (WebKit plays no media over the asset protocol); `media.rs` serves
+  `aac`, `flac`, `ogg` and `opus` (as `audio/ogg`) beside `mp3`, `m4a` and
+  `wav`. One sound at a time: `useLibraryPlayback`, as a library video.
+  Every audio extension has the viewer: in headless WebKit 2388 on macOS,
+  2-second ffmpeg samples of mp3, m4a (AAC), wav, aac (ADTS), flac, ogg
+  (Vorbis), opus and Opus-in-`.ogg` each reached `loadedmetadata` with the
+  right duration, `canplay` and `playing`, with `canPlayType` "probably" for
+  `audio/ogg; codecs=vorbis` and `codecs=opus`. The headless clock never
+  advanced, for mp3 as for the rest, so sound out of the app's WKWebView and
+  WebView2 is not checked.
+- **A sound's Drive card shows its length** (`card: "audio"`,
+  `app/src/components/drive/thumbs/AudioLength.tsx`): once the card is near
+  the screen, a metadata-only `Audio` over the media server reads its
+  duration, two at a time, kept per path, size and modified time like other
+  thumbs; the length sits bottom right in `LengthBadge`, counted as the
+  player's clock counts it. No waveform.
+- **A web page's frame is as tall as the page.** `Page` builds the inline
+  copy of `prepare` (the page's own overflow hidden, `<base>` at the file's
+  folder, the app's colour scheme, the height reporter) and takes the
+  height `usePageHeight` reads from the frame's own reports, the hook
+  `EmbedPage` uses, at least the pane's height. The pane scrolls; nothing
+  scrolls inside the frame. `sandbox="allow-scripts"` only, never
+  `allow-same-origin`, so a script in the page has no app origin and no
+  Tauri IPC (`app/tests/components/files/everydayViewers.test.tsx`).
 
 ## A file with no viewer has its own page
 
@@ -411,15 +492,16 @@ classes work even when there are no dollar delimiters.
   - The lightbox copy gets rewritten ids (`rescope`), since mermaid scopes styles
     and arrowheads by id.
 - **`Lightbox.tsx` pans with its container's scroll and zooms with a
-  `transform`**; every input moves a target the painted scale eases toward, so
-  bursts compose. Its toolbar may lead with one action for what it shows
+  `transform`** (`useZoomPan`, the picture viewer's engine too); every input
+  moves a target the painted scale eases toward, so bursts compose. Its toolbar may lead with one action for what it shows
   (`actions`, `LightboxToolbar`'s `lead`, drawn with its divider only once it
   renders a button): a chat picture's Save to Drive…
   ([harness.md](./harness.md#saving-a-chat-output-to-drive)).
-- **A picture opens through `FilePreview` as an `<img>`**: on its file page
-  when it has a row, or `/preview` without one (`isPictureFile`: PNG, JPEG,
-  GIF, WebP, AVIF, BMP, SVG), so a chat picture saved to Drive opens beside
-  the page like a PDF (`openFileSmart`). An SVG is active content: it is
+- **A picture opens through `FilePreview` in the picture viewer**: on its
+  file page when it has a row, or `/preview` without one (`isPictureFile`:
+  PNG, JPEG, GIF, WebP, AVIF, BMP, SVG, and HEIC and TIFF on macOS), so a
+  chat picture saved to Drive opens beside the page like a PDF
+  (`openFileSmart`). An SVG is active content: it is
   only ever an `<img>`, never inlined, with Preview | Source to inspect its
   markup. An HTML page renders in the same sandboxed `allow-scripts` frame
   as a reply's page, also with Preview | Source.
@@ -713,8 +795,10 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   ([harness.md](./harness.md#a-studio-thread-carries-its-video)). `dock` and
   `dockLabel` are optional, and with no dock there is no dock button, no
   resize handle and T does nothing; `captions={false}` leaves out the captions
-  button. `useLibraryPlayback` is what `VideoFileViewer`, Studio's element
-  and a chat card's narration clip share: pause with the tab, and one sound
+  button. A sound file uses `useMediaPlayer` alone, with its own compact
+  bar ([above](#pictures-sound-and-web-pages)). `useLibraryPlayback` is what
+  `VideoFileViewer`, `AudioFileViewer`, Studio's element and a chat card's
+  narration clip share: pause with the tab, and one sound
   across lectures and library media.
 - **Course ▸ Media holds the downloaded videos** from module links and
   Canvas-page embeds. Drive lists them as files alongside any `.vtt`

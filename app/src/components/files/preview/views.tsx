@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { LazyCodeEditor } from "@/components/code/LazyCodeEditor";
 import { PaneCornerAction } from "@/components/tabs/PaneHeader";
 import { MarkdownText } from "@/components/files/FileMarkdown";
 import { MD_COMPONENTS } from "@/components/markdown/MdComponents";
 import { baseHref, prepare } from "@/components/markdown/embed/pagePrepare";
+import { usePageHeight } from "@/components/markdown/embed/usePageHeight";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LoadingFill } from "@/components/ui/layout/PageParts";
 import { useDataDir } from "@/hooks/backend/useDataDir";
@@ -99,36 +99,29 @@ export function AskedFile({ path, name, actions }: { path: string; name: string;
   );
 }
 
-export function Picture({ path, name }: { path: string; name: string }) {
-  const dataDir = useDataDir();
-  const [failed, setFailed] = useState(false);
-  if (!dataDir) return <LoadingFill />;
-  if (failed) return <ReadError message="The picture didn't load." name={name} source={{ kind: "library", path }} />;
-  return (
-    <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto px-6 py-5">
-      <img
-        src={convertFileSrc(`${dataDir}/${path}`)}
-        alt={name}
-        onError={() => setFailed(true)}
-        className="max-w-full rounded-lg border border-border bg-card"
-      />
-    </div>
-  );
-}
-
+/**
+ * An HTML page run live in the reply's sandboxed frame, its base the file's
+ * folder so relative links and pictures resolve. The frame takes the height
+ * the page reports (`usePageHeight`, as a reply's page does), at least the
+ * pane's, so the pane's scroll is the page's and nothing scrolls inside it.
+ */
 export function Page({ path, html, name }: { path: string; html: string; name: string }) {
   const dataDir = useDataDir();
   const dark = useSyncExternalStore(subscribeDark, isDark);
-  const doc = useMemo(() => (dataDir ? prepare(html, baseHref(dataDir, path), dark) : null), [dataDir, html, path, dark]);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const doc = useMemo(() => (dataDir ? prepare(html, baseHref(dataDir, path), dark, true) : null), [dataDir, html, path, dark]);
+  const height = usePageHeight(frame, doc);
   if (!doc) return <LoadingFill />;
   return (
-    <div className="flex min-h-0 flex-1 p-4">
+    <div className="min-h-0 flex-1 overflow-y-auto">
       <iframe
+        ref={frame}
         // Never `allow-same-origin`: the page would get the app's origin and the Tauri IPC.
         sandbox="allow-scripts"
         srcDoc={doc}
         title={name}
-        className="min-h-0 w-full flex-1 rounded-lg border border-border bg-card"
+        style={{ height }}
+        className="block min-h-full w-full border-0 bg-card"
       />
     </div>
   );

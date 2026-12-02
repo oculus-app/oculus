@@ -35,13 +35,20 @@ export function FaceToggle({ value, onChange }: { value: PreviewFace; onChange: 
 }
 
 /** The toolbar row under a page's header for a file with two faces
- *  (`hasFaces`): the switch, then the host's `end` controls. The file page
- *  and `/preview` share it. */
-export function FacesToolbar({ value, onChange, end }: { value: PreviewFace; onChange: (v: PreviewFace) => void; end?: ReactNode }) {
+ *  (`hasFaces`): the viewer's own controls (`tools`, the slot
+ *  `PreviewChrome` hands it), the switch, then the host's `end` controls.
+ *  The file page and `/preview` share it. */
+export function FacesToolbar({ value, onChange, end, tools }: {
+  value: PreviewFace;
+  onChange: (v: PreviewFace) => void;
+  end?: ReactNode;
+  tools?: (el: HTMLElement | null) => void;
+}) {
   return (
     <PaneToolbar
       end={
         <>
+          {tools && <div ref={tools} className="flex items-center gap-0.5 text-xs text-muted-foreground empty:hidden" />}
           <FaceToggle value={value} onChange={onChange} />
           {end}
         </>

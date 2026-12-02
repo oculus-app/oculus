@@ -18,6 +18,7 @@ Read this before any UI work.
 | Persisted view state and collapsed groups | `app/src/hooks/ui/useStoredState.ts` |
 | Subject page width, loading rows and empty views | `app/src/components/subjects/SubjectPage.tsx`, `app/src/components/ui/layout/PageParts.tsx` |
 | Page headers, titles and breadcrumb parent popovers; the slim toolbar row under a header and the floating corner button | `app/src/components/tabs/PaneHeader.tsx` (`PageHeader`, `PaneTrail`, `PaneBreadcrumb`, `PaneToolbar`, `PaneCornerAction`), `app/src/components/ui/Breadcrumb.tsx` |
+| Zoom and pan for a picture or a diagram: one engine (`useZoomPan`), its arithmetic (`zoomMath.ts`) and the − / % / + control (`ZoomSteps`) | `app/src/components/ui/lightbox/` |
 | A path on one line that glides when it doesn't fit | `app/src/components/ui/Trail.tsx`, `app/src/hooks/ui/useTrailGlide.ts`, `app/src/lib/ui/trailGlide.ts` |
 | Page navigation and its responsive shell | `app/src/components/ui/layout/SideNav.tsx`, `app/src/components/ui/layout/SideNavShell.tsx`, `app/src/hooks/ui/useSideNavPanel.ts` |
 | Settings pane layout and stacking rows | `app/src/styles/settings.css`, `app/src/layouts/SettingsLayout.tsx`, `app/src/components/settings/SettingsNav.tsx` |
@@ -551,7 +552,8 @@ themes are opt-in and keep the same structure.
   line and each child join and leave with `row-presence`.
 - **A page's header row is navigation only**: the nav toggle, a way back
   where there is one, the trail (`PaneTrail`, `PaneBreadcrumb`) and the
-  title's muted `meta` (a count such as "4 projects", in `tabular-nums`).
+  title's muted `meta` (a count such as "4 projects", a picture's
+  "4032 × 3024", in `tabular-nums`).
   Every control lives below it, at the right end of the page's row under the
   header (a tabs row, a search and filter row, the PDF's toolbar); a page with
   no such row gets `PaneToolbar` (`app/src/components/tabs/PaneHeader.tsx`),
@@ -663,6 +665,22 @@ glyph; subject and project crumbs retain their custom identity icons.
   `webkitUserSelect`. The `select-*` utilities already emit both.
 - **Page zoom, never CSS `zoom`** — in a CSS-zoomed subtree WebKit mixes visual
   pointer coords with layout rects, breaking popups and drags.
+- **Convert rect px to scroll px with `zoomScale`** (`app/src/lib/ui/scrollAnchor.ts`):
+  `scrollTop`/`scrollLeft` are layout px, so a distance measured in rects
+  or pointer coords is divided by the scroller's rect-to-layout ratio
+  before it scrolls. Where page zoom leaves rects unscaled the ratio is 1;
+  `useZoomPan` treats a gap under a pixel between a rect and the rounded
+  `offsetWidth` as 1 too, or a far anchor drifts by pixels.
+- **Zoom and pan go through `useZoomPan`** (`app/src/components/ui/lightbox/`),
+  the lightbox's and the picture viewer's one engine: inputs (⌘-wheel,
+  pinch as `gesture*` events, buttons, keys, double-click between fit and
+  100%) move a target the painted scale eases to, the point under the
+  pointer holds still, and the pan is the scroller's own scroll. It scales
+  by a `transform` for live DOM (a diagram) or by the content's own size
+  for an `<img>` (`scaleBy: "size"`), which then decodes and draws at the
+  size shown. The size readout is a span the engine writes, so a zoom frame
+  renders no React; `ZoomSteps` draws it with − and +, as the PDF's pill
+  does.
 - **`cqw` in a registered custom property is wrong under page zoom** —
   WKWebView resolves it to zoom times its size inside an `@property`
   `<length-percentage>`, so a `transform` built from it lands short: in a

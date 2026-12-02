@@ -118,6 +118,8 @@ interface FileViewerProps {
   pdfToolbarEnd?: ReactNode;
   /** A picture's or page's face (`hasFaces`), switched in the host's row. */
   face?: PreviewFace;
+  /** The host's controls for a file `FilePreview` draws (a picture's row). */
+  actions?: ReactNode;
 }
 
 /**
@@ -139,6 +141,7 @@ export function FileViewer({
   locate,
   pdfToolbarEnd,
   face,
+  actions,
 }: FileViewerProps) {
   const viewer = fileKindOf(file.filename).viewer;
   // Office documents render as their converted PDF.
@@ -186,7 +189,7 @@ export function FileViewer({
     );
   }
 
-  return <FilePreview source={{ kind: "library", path: file.relative_path }} name={file.filename} face={face} />;
+  return <FilePreview source={{ kind: "library", path: file.relative_path }} name={file.filename} face={face} actions={actions} />;
 }
 
 /** A spreadsheet as the text its parse wrote beside it, a table per sheet,

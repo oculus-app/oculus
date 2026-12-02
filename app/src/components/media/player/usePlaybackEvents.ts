@@ -7,7 +7,7 @@ import { elementTime, inLead, shownTime } from "@/components/media/player/lead";
  *  `seekTo` are in shown time, the element's less its hidden `lead` (`lead.ts`). */
 export function usePlaybackEvents(
   cues: Cue[],
-  videoRef: RefObject<HTMLVideoElement | null>,
+  videoRef: RefObject<HTMLMediaElement | null>,
   lead: number,
 ) {
   const cueStarts = useMemo(() => cues.map((cue) => cue.start), [cues]);
@@ -30,13 +30,13 @@ export function usePlaybackEvents(
    *  shows this, not the keyframe a `fastSeek` stops at on the way. */
   const targetRef = useRef<number | null>(null);
   /** The element with a seek in flight; another element starts afresh. */
-  const busyRef = useRef<HTMLVideoElement | null>(null);
+  const busyRef = useRef<HTMLMediaElement | null>(null);
   const queuedRef = useRef(false);
 
   /** One seek at a time, newest target wins: a keyframe `fastSeek` first, then
    *  the exact time. Paused, the app's video kept its old picture under exact
    *  seeks while the scrub preview, which seeks this way, repainted. */
-  const issue = (v: HTMLVideoElement, exact: boolean) => {
+  const issue = (v: HTMLMediaElement, exact: boolean) => {
     const t = targetRef.current;
     if (t === null) return;
     busyRef.current = v;
@@ -46,7 +46,7 @@ export function usePlaybackEvents(
     else v.currentTime = t;
   };
 
-  const landed = (v: HTMLVideoElement, exact: boolean) => {
+  const landed = (v: HTMLMediaElement, exact: boolean) => {
     if (busyRef.current !== v) return;
     const t = targetRef.current;
     if (queuedRef.current) return issue(v, false);

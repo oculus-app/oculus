@@ -20,6 +20,7 @@ import {
   Notebook,
   Scribble,
 } from "@phosphor-icons/react";
+import { isMac } from "@/lib/platform";
 import type { KindSpec } from "./types";
 
 type Spec = Pick<KindSpec, "label" | "extensions" | "viewer" | "icon" | "drive"> & Partial<KindSpec>;
@@ -104,18 +105,24 @@ export const KIND_TABLE = {
       svg: { icon: FileSvg, source: true, importable: false },
     },
   }),
+  /** WebKit on macOS draws HEIC and TIFF; WebView2 draws neither (docs/viewers.md). */
   heic: kind({
-    label: "HEIC picture", extensions: ["heic", "heif"], viewer: null, icon: FileImage, drive: "image",
+    label: "HEIC picture", extensions: ["heic", "heif"], viewer: isMac ? "picture" : null, icon: FileImage, drive: "image",
     card: "picture", importable: true,
   }),
-  tiff: kind({ label: "TIFF picture", extensions: ["tif", "tiff"], viewer: null, icon: FileImage, drive: "image", card: "picture" }),
+  tiff: kind({
+    label: "TIFF picture", extensions: ["tif", "tiff"], viewer: isMac ? "picture" : null, icon: FileImage, drive: "image",
+    card: "picture",
+  }),
   /** Runs live in a sandboxed frame, with its source a click away. */
   page: kind({
     label: "Web page", extensions: ["html", "htm"], viewer: "page", icon: FileHtml, drive: "code",
     source: true, card: "code",
   }),
+  /** Played over the media server, as a video is; every one decodes in WebKit (docs/viewers.md). */
   audio: kind({
-    label: "Audio", extensions: ["mp3", "wav", "m4a", "aac", "flac", "ogg", "opus"], viewer: null, icon: FileAudio, drive: "audio",
+    label: "Audio", extensions: ["mp3", "wav", "m4a", "aac", "flac", "ogg", "opus"], viewer: "audio", icon: FileAudio, drive: "audio",
+    card: "audio",
   }),
   archive: kind({
     label: "Archive", extensions: ["zip", "tar", "gz", "tgz", "jar"], viewer: null, icon: FileArchive, drive: "archive",

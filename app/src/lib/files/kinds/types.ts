@@ -4,12 +4,12 @@ import type { DriveKind } from "@/lib/drive/filters";
 /** Which viewer draws a kind (`FilePreview`, `FileViewer`). `drawing` is the
  *  whiteboard editor, which only a file's row can open. */
 export type ViewerId =
-  | "pdf" | "office" | "sheet" | "video" | "markdown" | "picture" | "page" | "code" | "text" | "drawing";
+  | "pdf" | "office" | "sheet" | "video" | "audio" | "markdown" | "picture" | "page" | "code" | "text" | "drawing";
 
 /** What a Drive card draws for a kind (`Thumbnail`): a PDF's first page (an
- *  Office file's converted PDF), the picture, a drawing, or the start of
- *  the text as markdown, plain text or code. */
-export type CardFace = "pdf" | "picture" | "drawing" | "markdown" | "plain" | "code";
+ *  Office file's converted PDF), the picture, a drawing, the start of the
+ *  text as markdown, plain text or code, or a sound's length on its glyph. */
+export type CardFace = "pdf" | "picture" | "drawing" | "markdown" | "plain" | "code" | "audio";
 
 /** What the pipeline makes of a kind: `pdf` parses its PDF and embeds the
  *  pages (the Search face), `text` converts it to text and stops there. */

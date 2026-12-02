@@ -246,6 +246,10 @@ fn content_type(path: &Path) -> &'static str {
         Some("m4a") => "audio/mp4",
         Some("mp3") => "audio/mpeg",
         Some("wav") => "audio/wav",
+        Some("aac") => "audio/aac",
+        Some("flac") => "audio/flac",
+        // An `.opus` file is Opus in an Ogg container.
+        Some("ogg") | Some("opus") => "audio/ogg",
         Some("vtt") => "text/vtt",
         Some("pdf") => "application/pdf",
         Some("png") => "image/png",
@@ -337,12 +341,18 @@ mod tests {
     }
 
     #[test]
-    fn studio_narration_clips_are_served_as_wav() {
+    fn sound_and_video_are_served_with_their_types() {
         assert_eq!(
             content_type(Path::new("/v/narration/intro.wav")),
             "audio/wav"
         );
         assert_eq!(content_type(Path::new("/v/renders/draft.mp4")), "video/mp4");
+        assert_eq!(content_type(Path::new("/a/talk.mp3")), "audio/mpeg");
+        assert_eq!(content_type(Path::new("/a/talk.M4A")), "audio/mp4");
+        assert_eq!(content_type(Path::new("/a/talk.aac")), "audio/aac");
+        assert_eq!(content_type(Path::new("/a/talk.flac")), "audio/flac");
+        assert_eq!(content_type(Path::new("/a/talk.ogg")), "audio/ogg");
+        assert_eq!(content_type(Path::new("/a/talk.opus")), "audio/ogg");
         assert_eq!(content_type(Path::new("/v/renders/DRAFT.MP4")), "video/mp4");
         assert_eq!(content_type(Path::new("/v/stills/COVER.PNG")), "image/png");
         assert_eq!(

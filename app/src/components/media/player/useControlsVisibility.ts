@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
  *  volume drag that has left it. */
 export function useControlsVisibility(
   isPlaying: boolean,
-  videoRef: RefObject<HTMLVideoElement | null>,
+  videoRef: RefObject<HTMLMediaElement | null>,
 ) {
   /** Controls are over the frame, so they fade out of the way while playing. */
   const [controlsVisible, setControlsVisible] = useState(true);
