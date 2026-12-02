@@ -6,6 +6,9 @@ import { LoadingFill } from "@/components/ui/layout/PageParts";
 import { PaneHeaderRow } from "@/components/tabs/PaneHeader";
 import { LECTURES_TAB, SubjectTrail } from "@/components/subjects/SubjectCrumbs";
 import { recordRecent } from "@/lib/activity/recents";
+import { useWindowEvent } from "@/hooks/backend/useEvents";
+import { LECTURES_CHANGED_EVENT } from "@/lib/lectures";
+import { LECTURE_DOWNLOADED_EVENT } from "@/stores/lectures/lectureDownloadStore";
 
 /**
  * A lecture as its own page, in a tab or in the side panel. Standalone, so
@@ -30,6 +33,14 @@ export default function SubjectLecturePage() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // A download started elsewhere (the lecture list, Up Next) or a sync
+  // changes this row; without a re-read the player keeps offering the
+  // download it already has.
+  useWindowEvent([LECTURE_DOWNLOADED_EVENT, LECTURES_CHANGED_EVENT], (e) => {
+    const detail = (e as CustomEvent<unknown>).detail;
+    if (typeof detail !== "string" || detail === lectureId) void refresh();
+  });
 
   useEffect(() => {
     if (lecture) {
