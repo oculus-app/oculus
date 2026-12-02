@@ -64,7 +64,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Settings → Skills and MCP: every skill, plugin and MCP server the agents load, a switch for each, and a skill's files ([below](#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it)) | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src/lib/harness/extras.ts`, `app/src-tauri/src/harness/app/skill_files.rs` |
 | What each agent loads, for that page (`harness_extras`): the skill folders every agent scans, one reader per agent, the MCP config reader, the merge, the servers a chat reported; Claude's inert control-request probe and Codex's list calls ([below](#what-harness_extras-reads)) | `app/src-tauri/src/harness/app/extras/`, `app/src-tauri/src/harness/providers/claude/probe.rs`, `app/src-tauri/src/harness/providers/codex/lists.rs` |
 | What is switched off and each bridge's payload for it (`harness_extras_set`, the `agent_extras` row and its stamp, [above](#every-thread-runs-from-agents-it-writes-there-and-in-the-students-own-files)); built-in skills' links | `app/src-tauri/src/harness/app/extras/off.rs`, `app/src-tauri/src/harness/app/extras/switches.rs`, `extras_settings` in `app/src-tauri/src/harness/providers/claude/settings.rs`, `app/src-tauri/src/harness/providers/codex/extras.rs`, `extras_rules` in `app/src-tauri/src/harness/providers/opencode/config.rs`, `app/src-tauri/src/harness/providers/antigravity/extras.rs`, `app/src-tauri/src/agents/switches.rs` |
-| Installing a skill from a link ([below](#installing-a-skill-from-a-link)): reading the link, the codeload download, unpacking with limits, finding skills, the review folder, the copy, its links and the lock; the four commands | `app/src-tauri/src/agents/installed/`, `app/src-tauri/src/harness/app/extras/install.rs` |
+| Installing a skill from a link and updating it ([below](#installing-a-skill-from-a-link)): reading the link, the codeload download, unpacking with limits, finding skills, the review folder, the copy, its links and the lock, the update check and swap; the commands | `app/src-tauri/src/agents/installed/`, `app/src-tauri/src/harness/app/extras/install.rs` |
 | Files pasted or dropped into a composer: writing them, their chips, the shelf, their names, deleting them with their chat | `app/src-tauri/src/harness/attach.rs`, `app/src-tauri/src/harness/app/thread_files.rs`, `app/src/components/harness/threads/DeleteThreadDialog.tsx`, `app/src/hooks/agents/useAttachments.ts`, `app/src/hooks/gestures/useFileDrop.ts`, `app/src/components/markdown/AttachmentChip.tsx`, `app/src/components/harness/attachments/AttachmentStrip.tsx`, `app/src/stores/chat/attachmentNames.ts` |
 | Saving a chat output to Drive: what may be saved, the copy, the control and the saved-state link ([below](#saving-a-chat-output-to-drive)) | `app/src-tauri/src/harness/protected/savable.rs`, `app/src-tauri/src/harness/app/save_to_drive.rs`, `app/src/components/harness/save/`, `app/src/stores/chat/chatSaveStore.ts`, `app/src/lib/db/chatSaves.ts` |
 | Long pastes held as text cards: format, card, editor and viewer | `app/src/lib/harness/attachments.ts`, `app/src/components/harness/attachments/PastedText.tsx`, `app/src/components/harness/attachments/PastedTextEditor.tsx` |
@@ -3563,7 +3563,8 @@ demand. The page is full-bleed: its header, tabs and toolbar stay put and
   lines; a row with a `SKILL.md` opens `SkillDialog`, and one without (a
   skill synced from a Claude account) says why in a tooltip. An installed
   skill's line is where it came from instead ("anthropics/skills · a3f9c21 ·
-  added 2 Dec"), and a trash before its switch turns the row's end into an
+  added 2 Dec", or "… · 9d0e4b1 · updated 3 Dec"), and a trash before its
+  switch turns the row's end into an
   inline "Remove" / "Keep" (`harness_skill_remove`; a failure is a line on
   the row). A plugin row counts what it brings ("43 skills · 1 MCP server ·
   hooks") and opens in place, in a `Fold`, on its skills; it is the one
@@ -3610,6 +3611,25 @@ answers with the page's new rows and closes the dialog; any failure stays in
 the dialog. Closing it or going back to the link discards the staged fetch
 (`harness_skill_discard`), and an answer that arrives after either is
 discarded too.
+
+**Updates** (`update/`) run only when the student presses "Check for
+updates" on the Installed group's header (`harness_skill_check_updates`,
+`useUpdates`), which says "Checking…" while it runs and "Up to date" for the
+rest of the visit once every installed skill is current. A skill with a newer
+version gets a muted "Update available" and an Update pill before its trash;
+one whose source is gone or could not be read says why in a muted line on
+the row; a failed check is a line under the toolbar with Try again. Update
+opens `UpdateDialog`, a new review, since a skill that changes is the same
+risk as a new install: "Update pdf?", "From a3f9c21 to 9d0e4b1.", the staged
+new version in `SkillFiles` with each file tagged Added, Changed or Removed
+(removed ones listed, struck through, not openable) and scripts still
+marked, a "SKILL.md, before and after" view of the installed and the new
+`SKILL.md` in two `FilePreview`s (side by side, stacked under 34rem), the
+scripts line, the audit link, and Cancel and Update
+(`harness_skill_update`, which answers with the page's rows). Every failure
+stays in the dialog. Closing it discards the staged version; the versions a
+check staged and nobody opened are discarded when a new check starts and
+when the page closes.
 
 Each row marks the agents that load it. An agent's `note` (not asked, did not
 answer) is one muted line under the rows; a failed first read is an inline
@@ -3765,6 +3785,31 @@ Measured with the `#[ignore]`d `each_link_form_fetches_the_same_skill` and
 4.5 MB download, under a second each); a strict Claude Code probe in the
 library lists an installed skill with source `project` and Codex's
 `skills/list` with scope `repo`, and neither once it is removed.
+
+**Updates are a new review** (`agents/installed/update.rs`).
+`harness_skill_check_updates` runs only when the student presses Check for
+updates, never on a timer or at launch. It fetches each repository in the
+lock once, at the ref the skill was installed from (`HEAD` without one),
+with the install's limits, finds the skill at its folder in the repository
+(else by its name), stages it as it would be installed (renamed as it was)
+and compares its hash with the lock's. Each skill comes back `current` (the
+same files, even at a newer commit), `available` (with a `reviewId`),
+`gone` (the repository answered without it) or `failed` (a download or a
+limit, with the sentence; a 404 is "This repository is private or does not
+exist."). A new check discards the last check's reviews.
+`harness_skill_update_review` lists what would change against the
+installed copy (added, removed or changed, a script marked) beside both
+`SKILL.md`s; the staged copy is readable through the file guard like a
+fetch's. `harness_skill_update` needs that live review id: it copies the
+staged folder beside the installed one, swaps the two by rename (a failure
+leaves the old folder and lock entry), and rewrites the lock's `commit`,
+`hash` and `updatedAt`; the skill's links and switch are kept (Windows
+refreshes its managed copies). `harness_skill_discard` drops an update's
+review as it does an install's. `ExtraSkill.installed.updatedAt` is null
+until the first update. Measured with the `#[ignore]`d
+`an_old_install_updates_from_github`: `anthropics/skills`'s `pdf` installed
+at `2c5958e` checked as available against `6e83444` (two files added, two
+removed) and as current after the update.
 
 ## The empty box, earlier messages and the stash
 

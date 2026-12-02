@@ -11,6 +11,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 mock.module("@/components/files/preview/FilePreview", () => ({ FilePreview: () => null }));
 const { SkillsAndMcpView } = await import("@/components/settings/skills/SkillsAndMcpSection");
 const { SkillsTab } = await import("@/components/settings/skills/SkillsTab");
+const { SkillRow } = await import("@/components/settings/skills/SkillRows");
 
 const LONG =
   "Finds and reads coursework across every subject in the library. It searches slides and readings. It lists what a subject has. It prints a page. It never edits a file.";
@@ -314,6 +315,7 @@ describe("installed skills", () => {
           source: "anthropics/skills",
           commit: "a3f9c21d0e4b5c6a7f8e9d0c1b2a3f4e5d6c7b8a",
           installedAt: `${new Date().getFullYear()}-12-02T09:30:00Z`,
+          updatedAt: null,
         },
       },
     ],
@@ -336,5 +338,39 @@ describe("installed skills", () => {
 
   test("the toolbar offers Add skill", () => {
     expect(html).toMatch(/<button[^>]*>.*?Add skill<\/button>/);
+  });
+});
+
+describe("updates on an installed row", () => {
+  const pptx = {
+    ...EXTRAS.skills[0],
+    name: "pptx",
+    group: "installed" as const,
+    installed: { source: "anthropics/skills", commit: "a3f9c21d0e4b", installedAt: "2026-12-02T09:30:00Z", updatedAt: null },
+  };
+  const row = (update: Parameters<typeof SkillRow>[0]["update"]) =>
+    renderToStaticMarkup(
+      <TooltipProvider>
+        <SkillRow skill={pptx} on onSwitch={() => {}} onOpen={() => {}} onRemove={async () => {}} update={update} onUpdate={() => {}} />
+      </TooltipProvider>,
+    );
+  const base = { name: "pptx", commit: "a3f9c21d0e4b", latestCommit: "9d0e4b1a2b3c", reason: null, reviewId: null };
+
+  test("an available update is a hint and an Update pill before the trash", () => {
+    const html = row({ ...base, status: "available", reviewId: "u1" });
+    expect(html).toContain("Update available");
+    expect(html.indexOf('aria-label="Update pptx"')).toBeLessThan(html.indexOf('aria-label="Remove pptx"'));
+  });
+
+  test("a gone or failed check says why on the row", () => {
+    const html = row({ ...base, status: "gone", reason: "The repository is private or no longer exists." });
+    expect(html).toContain("The repository is private or no longer exists.");
+    expect(html).not.toContain("Update available");
+    expect(html).not.toContain('aria-label="Update pptx"');
+  });
+
+  test("a current skill shows nothing new", () => {
+    const html = row({ ...base, status: "current" });
+    expect(html).not.toContain("Update available");
   });
 });

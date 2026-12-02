@@ -115,16 +115,7 @@ export function ReviewStep({
       />
 
       <footer className="space-y-3 border-t border-border-subtle px-5 py-3">
-        {scripts > 0 && (
-          <p className="flex items-start gap-2 text-xs text-foreground">
-            <Warning size={14} weight="fill" className="mt-px shrink-0 text-warning" aria-hidden />
-            <span>
-              This skill has <span className="tabular-nums">{scripts}</span> {scripts === 1 ? "script" : "scripts"}.
-              Your agent can run {scripts === 1 ? "it" : "them"} with the access a chat has.{" "}
-              <span className="text-muted-foreground">Install it only if you trust where it comes from.</span>
-            </span>
-          </p>
-        )}
+        <ScriptsNote count={scripts} verb="Install" />
         {error && (
           <p role="alert" data-selectable className="text-xs text-destructive">
             {error}
@@ -155,5 +146,20 @@ export function ReviewStep({
         </div>
       </footer>
     </>
+  );
+}
+
+/** The line counting a skill's scripts, before anything installs or updates. */
+export function ScriptsNote({ count, verb }: { count: number; verb: "Install" | "Update" }) {
+  if (count === 0) return null;
+  return (
+    <p className="flex items-start gap-2 text-xs text-foreground">
+      <Warning size={14} weight="fill" className="mt-px shrink-0 text-warning" aria-hidden />
+      <span>
+        This skill has <span className="tabular-nums">{count}</span> {count === 1 ? "script" : "scripts"}. Your agent
+        can run {count === 1 ? "it" : "them"} with the access a chat has.{" "}
+        <span className="text-muted-foreground">{verb} it only if you trust where it comes from.</span>
+      </span>
+    </p>
   );
 }

@@ -1,8 +1,9 @@
-//! Settings → Skills and MCP's Add skill: the four commands over
-//! `agents::installed`. A fetch unpacks the repository into a review folder
-//! and keeps it under an id for this app run; only the dialog's Install,
-//! with that id, installs anything. A review's skills are readable through
-//! the skill file guard while it is live (`skills::readable`).
+//! Settings → Skills and MCP's Add skill and updates: the commands over
+//! `agents::installed`. A fetch, or an update check, unpacks a repository
+//! into a review folder and keeps it under an id for this app run; only the
+//! dialog's Install or Update, with that id, changes the library. A
+//! review's skills are readable through the skill file guard while it is
+//! live (`skills::readable`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,7 +13,9 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use super::{Extras, SkillGroup};
-use crate::agents::installed::{self, fetch::CODELOAD, find::ReviewFile, stage, Found, SourceRef};
+use crate::agents::installed::{
+    self, fetch::CODELOAD, find::ReviewFile, stage, update, Found, SourceRef,
+};
 use crate::harness::app::skills::{Skill, SkillSource};
 use crate::harness::app::HarnessState;
 
@@ -64,27 +67,51 @@ struct Review {
     skills: Vec<Found>,
 }
 
+/// An update check's staged copies, by installed name, under one review id.
+struct UpdateHeld {
+    latest_commit: String,
+    candidates: HashMap<String, PathBuf>,
+}
+
+fn updates() -> &'static Mutex<HashMap<String, UpdateHeld>> {
+    static UPDATES: std::sync::OnceLock<Mutex<HashMap<String, UpdateHeld>>> =
+        std::sync::OnceLock::new();
+    UPDATES.get_or_init(Default::default)
+}
+
 fn reviews() -> &'static Mutex<HashMap<String, Review>> {
     static REVIEWS: std::sync::OnceLock<Mutex<HashMap<String, Review>>> =
         std::sync::OnceLock::new();
     REVIEWS.get_or_init(Default::default)
 }
 
-/// The skills of every live review, for the file guard.
+/// The skills of every live review and update review, for the file guard.
 pub fn staged_skills() -> Vec<Skill> {
-    let held = reviews().lock().unwrap();
-    held.values()
-        .flat_map(|r| &r.skills)
-        .filter_map(|f| {
-            Some(Skill {
-                name: f.name.clone(),
-                description: f.description.clone(),
-                path: std::fs::canonicalize(f.dir.join("SKILL.md")).ok()?,
-                source: SkillSource::Personal,
-                user_invocable: true,
-            })
+    let skill = |name: &str, dir: &Path| {
+        Some(Skill {
+            name: name.to_string(),
+            description: String::new(),
+            path: std::fs::canonicalize(dir.join("SKILL.md")).ok()?,
+            source: SkillSource::Personal,
+            user_invocable: true,
         })
-        .collect()
+    };
+    let mut out: Vec<Skill> = reviews()
+        .lock()
+        .unwrap()
+        .values()
+        .flat_map(|r| &r.skills)
+        .filter_map(|f| skill(&f.name, &f.dir))
+        .collect();
+    out.extend(
+        updates()
+            .lock()
+            .unwrap()
+            .values()
+            .flat_map(|u| &u.candidates)
+            .filter_map(|(name, dir)| skill(name, dir)),
+    );
+    out
 }
 
 /// Every name taken, and by which group: the rows Settings lists, and each
@@ -260,7 +287,137 @@ fn install_review(
 
 fn discard(data_dir: &Path, id: &str) {
     reviews().lock().unwrap().remove(id);
+    updates().lock().unwrap().remove(id);
     stage::discard(data_dir, id);
+}
+
+/// One installed skill, checked against its source.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillUpdate {
+    pub name: String,
+    pub commit: String,
+    pub latest_commit: Option<String>,
+    pub status: update::Status,
+    pub reason: Option<String>,
+    /// Set when an update is available: what `harness_skill_update_review`
+    /// and `harness_skill_update` take.
+    pub review_id: Option<String>,
+}
+
+/// What an update would change, for its review.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateReview {
+    pub name: String,
+    pub from_commit: String,
+    pub to_commit: String,
+    /// The staged new `SKILL.md`, as it would be installed.
+    pub skill_md: PathBuf,
+    /// The installed one.
+    pub installed_skill_md: PathBuf,
+    pub changes: Vec<update::Change>,
+    pub files: Vec<ReviewFile>,
+}
+
+/// Check every installed skill against `base`. Earlier update reviews give
+/// way to this check's.
+fn check_updates(data_dir: &Path, base: &str) -> Vec<SkillUpdate> {
+    let earlier: Vec<String> = updates()
+        .lock()
+        .unwrap()
+        .drain()
+        .map(|(id, _)| id)
+        .collect();
+    for id in earlier {
+        stage::discard(data_dir, &id);
+    }
+    let mut out = Vec::new();
+    for repo in update::check(data_dir, base) {
+        if let Some(id) = &repo.review {
+            let latest_commit = repo
+                .skills
+                .iter()
+                .find_map(|s| s.latest_commit.clone())
+                .unwrap_or_default();
+            let candidates = repo
+                .skills
+                .iter()
+                .filter_map(|s| Some((s.name.clone(), s.candidate.clone()?)))
+                .collect();
+            updates().lock().unwrap().insert(
+                id.clone(),
+                UpdateHeld {
+                    latest_commit,
+                    candidates,
+                },
+            );
+        }
+        for s in repo.skills {
+            out.push(SkillUpdate {
+                review_id: (s.status == update::Status::Available)
+                    .then(|| repo.review.clone())
+                    .flatten(),
+                name: s.name,
+                commit: s.commit,
+                latest_commit: s.latest_commit,
+                status: s.status,
+                reason: s.reason,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
+/// The staged copy of `name` under update review `id`.
+fn candidate(id: &str, name: &str) -> Result<(PathBuf, String), String> {
+    let held = updates().lock().unwrap();
+    let review = held
+        .get(id)
+        .ok_or("This update's review has expired. Check for updates again.")?;
+    let dir = review
+        .candidates
+        .get(name)
+        .ok_or_else(|| format!("{name} has no update in this review."))?;
+    Ok((dir.clone(), review.latest_commit.clone()))
+}
+
+fn update_review(data_dir: &Path, id: &str, name: &str) -> Result<UpdateReview, String> {
+    let (dir, to_commit) = candidate(id, name)?;
+    let installed = installed::installed_dir(data_dir).join(name);
+    let entry = installed::lock::read(&installed::installed_dir(data_dir))
+        .skills
+        .get(name)
+        .cloned()
+        .ok_or_else(|| format!("{name} is not an installed skill."))?;
+    Ok(UpdateReview {
+        name: name.to_string(),
+        from_commit: entry.commit,
+        to_commit,
+        skill_md: dir.join("SKILL.md"),
+        installed_skill_md: installed.join("SKILL.md"),
+        changes: update::changes(&installed, &dir),
+        files: installed::find::files(&dir),
+    })
+}
+
+/// Apply a reviewed update; its review id is needed, so nothing updates
+/// without the review step. The review goes once it has no skill left.
+fn apply_update(data_dir: &Path, id: &str, name: &str) -> Result<(), String> {
+    let (dir, commit) = candidate(id, name)?;
+    update::update(data_dir, name, &dir, &commit)?;
+    let mut held = updates().lock().unwrap();
+    let empty = held.get_mut(id).is_some_and(|u| {
+        u.candidates.remove(name);
+        u.candidates.is_empty()
+    });
+    if empty {
+        held.remove(id);
+        drop(held);
+        stage::discard(data_dir, id);
+    }
+    Ok(())
 }
 
 /// Sweep review folders left from earlier runs, at startup.
@@ -302,7 +459,45 @@ pub async fn harness_skill_install(
     .await
 }
 
-/// Drop a review and its folder.
+/// Check every installed skill against its source. Only when asked: never
+/// on a timer or at launch.
+#[tauri::command]
+pub async fn harness_skill_check_updates() -> Result<Vec<SkillUpdate>, String> {
+    crate::runtime::blocking::run(|| {
+        Ok(check_updates(&crate::library::paths::data_dir(), CODELOAD))
+    })
+    .await
+}
+
+/// What an available update would change.
+#[tauri::command]
+pub async fn harness_skill_update_review(
+    review_id: String,
+    name: String,
+) -> Result<UpdateReview, String> {
+    crate::runtime::blocking::run(move || {
+        update_review(&crate::library::paths::data_dir(), &review_id, &name)
+    })
+    .await
+}
+
+/// Apply a reviewed update.
+#[tauri::command]
+pub async fn harness_skill_update(
+    state: State<'_, HarnessState>,
+    review_id: String,
+    name: String,
+) -> Result<Extras, String> {
+    let seen = super::seen::load().await;
+    let h = state.harness.clone();
+    crate::runtime::blocking::run(move || {
+        apply_update(&crate::library::paths::data_dir(), &review_id, &name)?;
+        Ok(super::gather(&h, seen, false))
+    })
+    .await
+}
+
+/// Drop a review, an install's or an update's, and its folder.
 #[tauri::command]
 pub async fn harness_skill_discard(id: String) -> Result<(), String> {
     crate::runtime::blocking::run(move || {
@@ -565,6 +760,103 @@ mod tests {
         assert_eq!(row["group"], "installed");
         assert_eq!(row["installed"]["commit"], CODELOAD_COMMIT);
         assert!(row["installed"]["installedAt"].is_string());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_update_needs_its_review_and_shows_what_changes() {
+        use crate::harness::app::skill_files::read;
+        use crate::test_support::codeload_zip_with;
+        let root = Scratch::new("skill-update-review");
+        let data = root.join("data");
+        crate::agents::ensure_library_docs(&data).unwrap();
+        let served: std::sync::Arc<Mutex<Vec<u8>>> = Default::default();
+        let serve = |entries: &[(&str, &[u8])], commit: &str| {
+            *served.lock().unwrap() = codeload_zip_with(entries, &[], commit);
+        };
+        let held = served.clone();
+        let fake = FakeServer::start(move |hit| match hit.url.as_str() {
+            "/example-org/skills/zip/HEAD" => Reply::bytes(held.lock().unwrap().clone()),
+            _ => Reply::status(404, serde_json::json!({})),
+        });
+        serve(
+            &[("skills/pdf/SKILL.md", doc("pdf").as_bytes())],
+            CODELOAD_COMMIT,
+        );
+        let r = review(&data, &fake.origin(), "example-org/skills", &HashMap::new()).unwrap();
+        install(&data, &r.id, &[pick("pdf", None)], &HashMap::new(), &[]).unwrap();
+
+        let newer = "3333333333333333333333333333333333333333";
+        serve(
+            &[
+                (
+                    "skills/pdf/SKILL.md",
+                    doc("pdf").replace("Does", "Now does").as_bytes(),
+                ),
+                ("skills/pdf/run.sh", b"#!/bin/sh\n"),
+            ],
+            newer,
+        );
+        let checked = check_updates(&data, &fake.origin());
+        assert_eq!(checked.len(), 1);
+        assert_eq!(checked[0].status, update::Status::Available);
+        assert_eq!(checked[0].latest_commit.as_deref(), Some(newer));
+        let id = checked[0].review_id.clone().unwrap();
+
+        let rev = update_review(&data, &id, "pdf").unwrap();
+        assert_eq!(
+            (rev.from_commit.as_str(), rev.to_commit.as_str()),
+            (CODELOAD_COMMIT, newer)
+        );
+        let changes: Vec<_> = rev
+            .changes
+            .iter()
+            .map(|c| (c.rel.as_str(), c.change, c.script))
+            .collect();
+        assert_eq!(
+            changes,
+            vec![
+                ("SKILL.md", update::ChangeKind::Changed, false),
+                ("run.sh", update::ChangeKind::Added, true),
+            ]
+        );
+        assert!(
+            read(&rev.skill_md, &staged_skills()).is_ok(),
+            "the guard admits the staged copy"
+        );
+        let wire = serde_json::to_value(&checked[0]).unwrap();
+        assert_eq!(wire["status"], "available");
+        assert!(wire["reviewId"].is_string() && wire["latestCommit"].is_string());
+
+        assert!(apply_update(&data, "0".repeat(32).as_str(), "pdf")
+            .unwrap_err()
+            .contains("expired"));
+        apply_update(&data, &id, "pdf").unwrap();
+        let lock = installed::lock::read(&installed::installed_dir(&data));
+        assert_eq!(lock.skills["pdf"].commit, newer);
+        assert!(
+            !stage::review_dir(&data, &id).exists(),
+            "the review goes with its last skill"
+        );
+        assert!(
+            apply_update(&data, &id, "pdf").is_err(),
+            "a review is used once"
+        );
+        assert_eq!(
+            check_updates(&data, &fake.origin())[0].status,
+            update::Status::Current
+        );
+
+        // A new check's review is discarded like an install's.
+        serve(
+            &[("skills/pdf/SKILL.md", doc("pdf").as_bytes())],
+            CODELOAD_COMMIT,
+        );
+        let again = check_updates(&data, &fake.origin());
+        let id = again[0].review_id.clone().unwrap();
+        discard(&data, &id);
+        assert!(update_review(&data, &id, "pdf").is_err());
+        assert!(!stage::review_dir(&data, &id).exists());
     }
 
     /// A skill installed from GitHub into a scratch library, under a name

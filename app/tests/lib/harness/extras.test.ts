@@ -4,6 +4,12 @@ import { fmtDay } from "@/lib/format/format";
 import {
   NOTHING_OFF,
   agentNotes,
+  allCurrent,
+  auditUrlFor,
+  changeMarks,
+  changeSummary,
+  removedFiles,
+  updateSpan,
   fileSize,
   firstSentence,
   installedLine,
@@ -406,8 +412,60 @@ describe("review and row text", () => {
   test("an installed row says where it came from", () => {
     expect(shortCommit("a3f9c21d0e4b")).toBe("a3f9c21");
     const at = `${new Date().getFullYear()}-12-02T09:30:00Z`;
-    expect(installedLine({ source: "anthropics/skills", commit: "a3f9c21d0e4b", installedAt: at })).toBe(
+    expect(installedLine({ source: "anthropics/skills", commit: "a3f9c21d0e4b", installedAt: at, updatedAt: null })).toBe(
       `anthropics/skills · a3f9c21 · added ${fmtDay(new Date(at))}`,
     );
+  });
+});
+
+describe("updates", () => {
+  const update = (name: string, status: "current" | "available" | "gone" | "failed") => ({
+    name,
+    commit: "a3f9c21d0e4b",
+    latestCommit: status === "available" ? "9d0e4b1a2b3c" : "a3f9c21d0e4b",
+    status,
+    reason: null,
+    reviewId: status === "available" ? "u1" : null,
+  });
+
+  test("Up to date only when every skill is current", () => {
+    expect(allCurrent([update("pdf", "current"), update("xlsx", "current")])).toBe(true);
+    expect(allCurrent([update("pdf", "current"), update("xlsx", "gone")])).toBe(false);
+    expect(allCurrent([])).toBe(false);
+  });
+
+  const review = {
+    fromCommit: "a3f9c21d0e4b",
+    toCommit: "9d0e4b1a2b3c",
+    changes: [
+      { rel: "SKILL.md", change: "changed" as const, script: false },
+      { rel: "scripts/fill.py", change: "added" as const, script: true },
+      { rel: "forms.md", change: "removed" as const, script: false },
+      { rel: "reference.md", change: "changed" as const, script: false },
+    ],
+  };
+
+  test("changed files are tagged and removed ones listed", () => {
+    expect(changeMarks(review).get("scripts/fill.py")).toBe("added");
+    expect(removedFiles(review)).toEqual(["forms.md"]);
+    expect(changeSummary(review.changes)).toBe("2 changed · 1 added · 1 removed");
+    expect(changeSummary([])).toBe("No file changed");
+  });
+
+  test("the commits it moves between", () => {
+    expect(updateSpan(review)).toBe("From a3f9c21 to 9d0e4b1.");
+  });
+
+  test("an installed skill's audit page", () => {
+    expect(auditUrlFor("anthropics/skills", "pdf")).toBe("https://skills.sh/anthropics/skills/pdf");
+    expect(auditUrlFor("anthropics/skills/document-skills", "pdf")).toBe("https://skills.sh/anthropics/skills/pdf");
+    expect(auditUrlFor("nonsense", "pdf")).toBeNull();
+  });
+
+  test("an updated row says when it was updated", () => {
+    const at = `${new Date().getFullYear()}-12-03T10:00:00Z`;
+    expect(
+      installedLine({ source: "anthropics/skills", commit: "9d0e4b1a2b3c", installedAt: "2026-12-02T09:30:00Z", updatedAt: at }),
+    ).toBe(`anthropics/skills · 9d0e4b1 · updated ${fmtDay(new Date(at))}`);
   });
 });

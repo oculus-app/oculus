@@ -8,6 +8,7 @@ import {
   pluginSummary,
   skillSourceLabel,
   type ExtraSkill,
+  type SkillUpdate,
   type PluginMatch,
 } from "@/lib/harness/extras";
 import { cn } from "@/lib/utils";
@@ -74,19 +75,25 @@ function SourceBadge({ group }: { group: ExtraSkill["group"] | "plugins" }) {
  *  read, sits still and says why. Its switch is `onSwitch`'s; a locked
  *  built-in shows on, disabled, with the reason. An installed skill's line
  *  is where it came from, and `onRemove` puts a trash before its switch that
- *  asks "Remove" or "Keep" in the row's own end. */
+ *  asks "Remove" or "Keep" in the row's own end. After a check for updates,
+ *  `update` adds "Update available" and an Update pill (`onUpdate`), or the
+ *  reason a check could not compare it. */
 export function SkillRow({
   skill,
   on,
   onSwitch,
   onOpen,
   onRemove,
+  update,
+  onUpdate,
 }: {
   skill: ExtraSkill;
   on: boolean;
   onSwitch: (on: boolean) => void;
   onOpen?: () => void;
   onRemove?: (name: string) => Promise<void>;
+  update?: SkillUpdate | null;
+  onUpdate?: () => void;
 }) {
   const [removing, setRemoving] = useState<"ask" | "busy" | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
@@ -102,6 +109,8 @@ export function SkillRow({
   const ignores = on ? null : ignoresHint(skill.ignoresSwitch);
   const hints: ReactNode[] = [];
   if (skill.usedBy) hints.push(<RowHint key="used">{skill.usedBy}</RowHint>);
+  const available = update?.status === "available";
+  if (available) hints.push(<RowHint key="update">Update available</RowHint>);
   if (ignores) hints.push(<RowHint key="ignores">{ignores}</RowHint>);
   if (!onOpen) {
     const why =
@@ -136,6 +145,9 @@ export function SkillRow({
           <div className="truncate text-[11px] text-muted-foreground tabular-nums">{installedLine(skill.installed)}</div>
         ) : (
           <Summary text={skill.description} />
+        )}
+        {update && (update.status === "gone" || update.status === "failed") && update.reason && (
+          <div className="line-clamp-2 text-[11px] text-muted-foreground">{update.reason}</div>
         )}
         {removeError && (
           <div role="alert" data-selectable className={cn("text-[11px] text-destructive", CATCH)}>
@@ -172,6 +184,11 @@ export function SkillRow({
             </span>
           </div>
           <div className={cn("flex items-center gap-1.5 justify-self-end", onOpen && "relative")}>
+            {available && onUpdate && (
+              <Button variant="outline" size="xs" onClick={onUpdate} aria-label={`Update ${skill.name}`}>
+                Update
+              </Button>
+            )}
             {onRemove && (
               <IconAction label={`Remove ${skill.name}`} onClick={() => setRemoving("ask")}>
                 <Trash size={13} />

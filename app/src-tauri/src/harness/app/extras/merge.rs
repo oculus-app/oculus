@@ -130,6 +130,7 @@ fn skills(
                 },
                 commit: e.commit.clone(),
                 installed_at: e.installed_at.clone(),
+                updated_at: (e.updated_at != e.installed_at).then(|| e.updated_at.clone()),
             });
         } else if row.agents.contains(&Provider::Antigravity) && pinned.contains(&row.name.as_str())
         {

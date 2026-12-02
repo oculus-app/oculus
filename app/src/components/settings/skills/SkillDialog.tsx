@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { LoadingFill } from "@/components/ui/layout/PageParts";
 import { REVEAL_LABEL, revealPreview } from "@/lib/files/preview";
 import { skillFiles, type SkillFile } from "@/lib/harness/skills";
-import { fileSize } from "@/lib/harness/extras";
+import { fileSize, type FileChangeKind } from "@/lib/harness/extras";
 import { cn } from "@/lib/utils";
 
 /** What a row hands the dialog. */
@@ -84,7 +84,8 @@ function SkillBody({ skill }: { skill: SkillDialogSkill }) {
  * `FilePreview`: markdown rendered, code highlighted, read through
  * `harness_skill_read`, which only opens files inside a listed skill's folder.
  * Fills its parent's height, so any dialog can mount it under its own header.
- * Add skill's review marks each script and shows sizes.
+ * Add skill's review marks each script and shows sizes; an update's review
+ * also tags each changed file and lists removed ones, which cannot open.
  */
 export function SkillFiles({
   skillPath,
@@ -92,6 +93,8 @@ export function SkillFiles({
   onPick,
   scripts,
   sizes = false,
+  changes,
+  removed,
 }: {
   /** The skill's `SKILL.md`. */
   skillPath: string;
@@ -102,6 +105,10 @@ export function SkillFiles({
   scripts?: ReadonlySet<string>;
   /** Each file's size beside its name. */
   sizes?: boolean;
+  /** Added or changed files, by `rel`, tagged in the list. */
+  changes?: ReadonlyMap<string, FileChangeKind>;
+  /** Files the skill no longer has, listed after the rest. */
+  removed?: readonly string[];
 }) {
   const [files, setFiles] = useState<SkillFile[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -136,7 +143,7 @@ export function SkillFiles({
           aria-label="Files in this skill"
           className={cn(
             "flex shrink-0 gap-1 overflow-x-auto border-b border-border-subtle p-2 sm:flex-col sm:overflow-y-auto sm:border-r sm:border-b-0",
-            sizes ? "sm:w-72" : "sm:w-56",
+            changes ? "sm:w-80" : sizes ? "sm:w-72" : "sm:w-56",
           )}
         >
           {files.map((f) => (
@@ -152,6 +159,7 @@ export function SkillFiles({
               )}
             >
               <span className="min-w-0 flex-1 truncate">{f.rel}</span>
+              {changes?.get(f.rel) && <ChangeTag change={changes.get(f.rel)!} />}
               {scripts?.has(f.rel) && (
                 <Badge variant="warning" className="text-[10.5px]">
                   Script
@@ -161,6 +169,16 @@ export function SkillFiles({
                 <span className="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums">{fileSize(f.size)}</span>
               )}
             </button>
+          ))}
+          {removed?.map((rel) => (
+            <div
+              key={`removed:${rel}`}
+              title={`${rel} is removed in the new version`}
+              className="flex shrink-0 items-center gap-2 px-2.5 py-1.5 text-[13px] text-muted-foreground"
+            >
+              <span className="min-w-0 flex-1 truncate line-through">{rel}</span>
+              <ChangeTag change="removed" />
+            </div>
           ))}
         </nav>
       )}
@@ -172,5 +190,20 @@ export function SkillFiles({
         )}
       </div>
     </div>
+  );
+}
+
+const CHANGE_TAG: Record<FileChangeKind, { label: string; variant: "success" | "default" | "destructive" }> = {
+  added: { label: "Added", variant: "success" },
+  changed: { label: "Changed", variant: "default" },
+  removed: { label: "Removed", variant: "destructive" },
+};
+
+function ChangeTag({ change }: { change: FileChangeKind }) {
+  const tag = CHANGE_TAG[change];
+  return (
+    <Badge variant={tag.variant} className="text-[10.5px]">
+      {tag.label}
+    </Badge>
   );
 }

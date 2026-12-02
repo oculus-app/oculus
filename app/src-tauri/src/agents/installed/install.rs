@@ -165,7 +165,7 @@ pub fn link_all(data_dir: &Path, off: &[String]) -> Result<(), String> {
 
 /// Link one installed skill under both scanned folders, as the built-ins
 /// are: a relative link on Unix, a managed copy elsewhere.
-fn link(data_dir: &Path, name: &str) -> Result<(), String> {
+pub(super) fn link(data_dir: &Path, name: &str) -> Result<(), String> {
     let target = format!("../../{INSTALLED_DIR}/{name}");
     for scanned in SCANNED_SKILL_DIRS {
         let into = agents_dir(data_dir).join(scanned).join(SKILLS_DIR);
@@ -209,7 +209,7 @@ fn link(data_dir: &Path, name: &str) -> Result<(), String> {
 }
 
 /// Copy a folder's files and folders; links are not followed or copied.
-fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
+pub(super) fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
     std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
     for e in std::fs::read_dir(from)
         .map_err(|e| e.to_string())?
@@ -230,7 +230,7 @@ fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
 /// Set the frontmatter's `name` to `name` in a copied `SKILL.md`, the
 /// Agent Skills rule being that a folder's name is its skill's. Only that
 /// line changes; a file already naming it is left as it is.
-fn rename_in_frontmatter(doc: &Path, name: &str) -> Result<(), String> {
+pub(super) fn rename_in_frontmatter(doc: &Path, name: &str) -> Result<(), String> {
     let text = std::fs::read_to_string(doc).map_err(|e| e.to_string())?;
     let mut out = String::with_capacity(text.len());
     let mut in_front = false;

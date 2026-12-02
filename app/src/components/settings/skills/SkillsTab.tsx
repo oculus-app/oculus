@@ -14,6 +14,7 @@ import {
   skillTotal,
   skillsOn,
   takenSkillNames,
+  allCurrent,
   type ExtraRow,
   type Extras,
   type SkillSection,
@@ -37,6 +38,8 @@ import {
   type Switching,
 } from "./parts";
 import { AddSkillDialog } from "./add/AddSkillDialog";
+import { UpdateDialog, type UpdateTarget } from "./update/UpdateDialog";
+import { useUpdates } from "./update/useUpdates";
 import { PluginRow, SkillRow } from "./SkillRows";
 
 export type SkillScope = "all" | SkillSectionId;
@@ -75,6 +78,15 @@ export function SkillsTab({
   );
   const [dialogSkill, setDialogSkill] = useState<SkillDialogSkill | null>(null);
   const [adding, setAdding] = useState(false);
+  const updates = useUpdates();
+  const [updating, setUpdating] = useState<UpdateTarget | null>(null);
+
+  // An update's staged version is used once; a discarded one is checked for again.
+  const openUpdate = async (name: string, source: string) => {
+    let u = updates.updates?.get(name);
+    if (!u?.reviewId) u = (await updates.check())?.get(name);
+    if (u?.status === "available" && u.reviewId) setUpdating({ name, reviewId: u.reviewId, source });
+  };
 
   const total = skillTotal(extras);
   const present = useMemo(() => skillSectionsWithRows(extras), [extras]);
@@ -134,6 +146,9 @@ export function SkillsTab({
       </div>
 
       {switching.writeError && <InlineError message={`Couldn’t save that switch: ${switching.writeError}`} />}
+      {updates.error && (
+        <InlineError message={`Couldn’t check for updates: ${updates.error}`} onRetry={() => void updates.check()} />
+      )}
       {error && <InlineError message={`Couldn’t refresh: ${error}`} onRetry={onReload} />}
 
       <div className="min-h-0 flex-1">
@@ -153,13 +168,24 @@ export function SkillsTab({
                   action={(() => {
                     const rows = sectionRows(section);
                     const action = groupAction(off, rows);
-                    return action ? (
-                      <GroupToggle
-                        group={section.label}
-                        turn={action}
-                        onTurn={() => switching.setOff(setRows(off, rows, action === "on"))}
-                      />
-                    ) : null;
+                    return (
+                      <>
+                        {section.id === "installed" && (
+                          <UpdatesAction
+                            checking={updates.checking}
+                            current={updates.updates != null && allCurrent([...updates.updates.values()])}
+                            onCheck={() => void updates.check()}
+                          />
+                        )}
+                        {action && (
+                          <GroupToggle
+                            group={section.label}
+                            turn={action}
+                            onTurn={() => switching.setOff(setRows(off, rows, action === "on"))}
+                          />
+                        )}
+                      </>
+                    );
                   })()}
                 />
                 <div className="divide-y divide-border-subtle border-b border-border-subtle">
@@ -170,6 +196,12 @@ export function SkillsTab({
                       on={isOn(off, { kind: "skill", skill })}
                       onSwitch={(on) => turn({ kind: "skill", skill }, on)}
                       onRemove={skill.group === "installed" ? installs.remove : undefined}
+                      update={updates.updates?.get(skill.name) ?? null}
+                      onUpdate={
+                        skill.installed
+                          ? () => void openUpdate(skill.name, skill.installed!.source)
+                          : undefined
+                      }
                       onOpen={
                         skill.path == null
                           ? undefined
@@ -206,6 +238,14 @@ export function SkillsTab({
       </div>
 
       <SkillDialog skill={dialogSkill} onOpenChange={(open) => !open && setDialogSkill(null)} />
+      <UpdateDialog
+        target={updating}
+        onClose={(updated) => {
+          if (updating) updates.settle(updating.name, updated);
+          setUpdating(null);
+        }}
+        onUpdated={installs.take}
+      />
       <AddSkillDialog
         open={adding}
         onOpenChange={setAdding}
@@ -222,4 +262,20 @@ function sectionRows(section: SkillSection): ExtraRow[] {
     ...section.skills.map((skill): ExtraRow => ({ kind: "skill", skill })),
     ...section.plugins.map((m): ExtraRow => ({ kind: "plugin", plugin: m.plugin })),
   ];
+}
+
+/** The Installed header's check: a quiet text button, "Checking…" while it
+ *  runs, "Up to date" once every installed skill is current. */
+function UpdatesAction({ checking, current, onCheck }: { checking: boolean; current: boolean; onCheck: () => void }) {
+  if (checking) return <span className="shrink-0 text-[11px] text-muted-foreground">Checking…</span>;
+  if (current) return <span className="shrink-0 text-[11px] text-muted-foreground">Up to date</span>;
+  return (
+    <button
+      type="button"
+      onClick={onCheck}
+      className="shrink-0 cursor-pointer rounded-sm text-[11px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      Check for updates
+    </button>
+  );
 }

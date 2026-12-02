@@ -213,3 +213,247 @@ fn each_link_form_fetches_the_same_skill() {
     }
     assert!(hashes.windows(2).all(|w| w[0] == w[1]), "{hashes:?}");
 }
+
+/// A repository whose served version a test swaps, at its own commit.
+struct Repo(std::sync::Arc<std::sync::Mutex<Option<Vec<u8>>>>);
+
+impl Repo {
+    fn serve(&self, entries: &[(&str, &[u8])], commit: &str) {
+        *self.0.lock().unwrap() =
+            Some(crate::test_support::codeload_zip_with(entries, &[], commit));
+    }
+
+    fn gone(&self) {
+        *self.0.lock().unwrap() = None;
+    }
+}
+
+fn repo_server() -> (Repo, FakeServer) {
+    let held: std::sync::Arc<std::sync::Mutex<Option<Vec<u8>>>> = Default::default();
+    let served = held.clone();
+    let server =
+        FakeServer::start(
+            move |hit| match (hit.url.as_str(), served.lock().unwrap().clone()) {
+                ("/example-org/skills/zip/HEAD", Some(zip)) => Reply::bytes(zip),
+                _ => Reply::status(404, serde_json::json!({})),
+            },
+        );
+    (Repo(held), server)
+}
+
+const NEWER: &str = "1111111111111111111111111111111111111111";
+const NEWEST: &str = "2222222222222222222222222222222222222222";
+
+#[cfg(unix)]
+#[test]
+fn a_check_finds_updates_and_an_update_swaps_the_folder() {
+    let (_root, data, home) = library("skill-update");
+    let home_before = tree(&home);
+    let (repo, server) = repo_server();
+    let old_doc = doc("pdf");
+    repo.serve(
+        &[
+            ("skills/pdf/SKILL.md", old_doc.as_bytes()),
+            ("skills/pdf/notes.md", b"old notes"),
+            ("skills/pdf/gone.md", b"to be removed"),
+            ("skills/other/SKILL.md", doc("other").as_bytes()),
+        ],
+        COMMIT,
+    );
+    let src = parse("example-org/skills").unwrap();
+    let dir = stage::review_dir(&data, &stage::new_id().unwrap());
+    let fetched = fetch_into(&server.origin(), &src, &dir).unwrap();
+    for (skill, name) in [("pdf", "pdf-tools"), ("other", "other")] {
+        let found = fetched.skills.iter().find(|s| s.name == skill).unwrap();
+        let plan = Plan {
+            from: &found.dir,
+            name,
+            source: &src,
+            commit: COMMIT,
+            rel: &found.rel,
+        };
+        install::install(&data, &plan, &[]).unwrap();
+    }
+    stage::discard(&data, dir.file_name().unwrap().to_str().unwrap());
+    let check = |data: &Path| {
+        let mut all: Vec<update::Checked> = update::check(data, &server.origin())
+            .into_iter()
+            .flat_map(|r| r.skills)
+            .collect();
+        all.sort_by(|a, b| a.name.cmp(&b.name));
+        all
+    };
+    let statuses = |all: &[update::Checked]| {
+        all.iter()
+            .map(|c| (c.name.clone(), c.status))
+            .collect::<Vec<_>>()
+    };
+
+    // The same files at another commit: nothing to update.
+    repo.serve(
+        &[
+            ("skills/pdf/SKILL.md", old_doc.as_bytes()),
+            ("skills/pdf/notes.md", b"old notes"),
+            ("skills/pdf/gone.md", b"to be removed"),
+            ("skills/other/SKILL.md", doc("other").as_bytes()),
+        ],
+        NEWER,
+    );
+    let first = check(&data);
+    assert_eq!(
+        statuses(&first),
+        vec![
+            ("other".to_string(), update::Status::Current),
+            ("pdf-tools".to_string(), update::Status::Current),
+        ]
+    );
+    assert_eq!(first[1].latest_commit.as_deref(), Some(NEWER));
+    let staged = std::fs::read_dir(stage::reviews_dir(&data))
+        .unwrap()
+        .count();
+    assert_eq!(staged, 0, "a check with nothing to update keeps no review");
+
+    // A newer pdf: a changed file, a new script, one removed; other is gone.
+    let new_doc = "---\nname: pdf\ndescription: Does pdf better.\n---\n";
+    repo.serve(
+        &[
+            ("skills/pdf/SKILL.md", new_doc.as_bytes()),
+            ("skills/pdf/notes.md", b"old notes"),
+            ("skills/pdf/scripts/fill.py", b"print()"),
+        ],
+        NEWEST,
+    );
+    let second = check(&data);
+    assert_eq!(
+        statuses(&second),
+        vec![
+            ("other".to_string(), update::Status::Gone),
+            ("pdf-tools".to_string(), update::Status::Available),
+        ]
+    );
+    let candidate = second[1].candidate.clone().unwrap();
+    let installed = installed_dir(&data).join("pdf-tools");
+    let changes: Vec<_> = update::changes(&installed, &candidate)
+        .into_iter()
+        .map(|c| (c.rel, c.change, c.script))
+        .collect();
+    assert_eq!(
+        changes,
+        vec![
+            ("SKILL.md".to_string(), update::ChangeKind::Changed, false),
+            ("gone.md".to_string(), update::ChangeKind::Removed, false),
+            (
+                "scripts/fill.py".to_string(),
+                update::ChangeKind::Added,
+                true
+            ),
+        ]
+    );
+    assert!(
+        std::fs::read_to_string(candidate.join("SKILL.md"))
+            .unwrap()
+            .starts_with("---\nname: pdf-tools\n"),
+        "staged as it would be installed"
+    );
+
+    // A failed update leaves the old folder and lock.
+    let lock_before = lock::read(&installed_dir(&data));
+    assert!(update::update(&data, "pdf-tools", &candidate.join("missing"), NEWEST).is_err());
+    assert_eq!(lock::read(&installed_dir(&data)), lock_before);
+    assert!(installed.join("gone.md").is_file());
+
+    // Switched off, it stays off through the update.
+    crate::agents::relink_skills(&data, &["pdf-tools".to_string()]).unwrap();
+    update::update(&data, "pdf-tools", &candidate, NEWEST).unwrap();
+    assert!(installed.join("scripts/fill.py").is_file() && !installed.join("gone.md").exists());
+    let entry = lock::read(&installed_dir(&data)).skills["pdf-tools"].clone();
+    assert_eq!(entry.commit, NEWEST);
+    assert_eq!(entry.hash, lock::folder_hash(&installed).unwrap());
+    assert_eq!(
+        entry.installed_at,
+        lock_before.skills["pdf-tools"].installed_at
+    );
+    assert!(!crate::agents::agents_dir(&data)
+        .join(".claude/skills/pdf-tools")
+        .exists());
+    let leftovers: Vec<_> = std::fs::read_dir(installed_dir(&data))
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with('.'))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+    let third = check(&data);
+    assert_eq!(third[1].status, update::Status::Current);
+
+    // A repository that answers 404 fails with the sentence.
+    repo.gone();
+    let fourth = check(&data);
+    assert!(fourth.iter().all(|c| c.status == update::Status::Failed));
+    assert_eq!(
+        fourth[0].reason.as_deref(),
+        Some("This repository is private or does not exist.")
+    );
+    assert_eq!(tree(&home), home_before, "the home folder is untouched");
+}
+
+/// `anthropics/skills`'s `pdf` as it was at an older commit, installed as if
+/// from the default branch back then, then checked and updated against the
+/// real codeload, in a scratch library.
+/// `cargo test -p oculus-core --lib an_old_install_updates_from_github -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn an_old_install_updates_from_github() {
+    // The commit before the latest one that changed `skills/pdf`.
+    const OLD: &str = "2c5958ecac7cee2b583967a2c4981d0f4a75c579";
+    let (_root, data, home) = library("skill-live-update");
+    let home_before = tree(&home);
+    let at_old = parse(&format!("anthropics/skills@{OLD}")).unwrap();
+    let dir = stage::review_dir(&data, &stage::new_id().unwrap());
+    let fetched = fetch_into(fetch::CODELOAD, &at_old, &dir).unwrap();
+    assert_eq!(fetched.commit, OLD);
+    let pdf = fetched.skills.iter().find(|s| s.name == "pdf").unwrap();
+    let from_head = parse("anthropics/skills").unwrap();
+    let plan = Plan {
+        from: &pdf.dir,
+        name: "pdf",
+        source: &from_head,
+        commit: OLD,
+        rel: &pdf.rel,
+    };
+    install::install(&data, &plan, &[]).unwrap();
+    stage::discard(&data, dir.file_name().unwrap().to_str().unwrap());
+
+    let checked = update::check(&data, fetch::CODELOAD);
+    let first = &checked[0].skills[0];
+    let changes = update::changes(
+        &installed_dir(&data).join("pdf"),
+        first.candidate.as_ref().expect("an update"),
+    );
+    elog!(
+        "check: {:?} from {} to {:?}; {} files change ({} added, {} removed)",
+        first.status,
+        first.commit,
+        first.latest_commit,
+        changes.len(),
+        changes
+            .iter()
+            .filter(|c| c.change == update::ChangeKind::Added)
+            .count(),
+        changes
+            .iter()
+            .filter(|c| c.change == update::ChangeKind::Removed)
+            .count(),
+    );
+    assert_eq!(first.status, update::Status::Available);
+    let latest = first.latest_commit.clone().unwrap();
+    update::update(&data, "pdf", first.candidate.as_ref().unwrap(), &latest).unwrap();
+    let again = update::check(&data, fetch::CODELOAD);
+    elog!(
+        "after the update: {:?} at {}",
+        again[0].skills[0].status,
+        again[0].skills[0].commit
+    );
+    assert_eq!(again[0].skills[0].status, update::Status::Current);
+    assert_eq!(tree(&home), home_before);
+}

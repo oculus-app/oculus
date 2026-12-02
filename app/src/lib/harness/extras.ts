@@ -61,7 +61,7 @@ export interface ExtraSkill {
   ignoresSwitch: Provider[];
   /** Set on group "installed" rows: `owner/repo` (plus `/path` when not the
    *  root), the full commit and when it was installed. */
-  installed: { source: string; commit: string; installedAt: string } | null;
+  installed: { source: string; commit: string; installedAt: string; updatedAt: string | null } | null;
 }
 
 export interface ExtraPluginSkill {
@@ -591,14 +591,96 @@ export function shortCommit(commit: string): string {
 }
 
 /** An installed row's line: "anthropics/skills · a3f9c21 · added 2 Dec". */
+/** An installed row's line: "anthropics/skills · a3f9c21 · added 2 Dec",
+ *  or "… · updated 3 Dec" once it has been updated. */
 export function installedLine(installed: NonNullable<ExtraSkill["installed"]>): string {
-  const day = new Date(installed.installedAt);
-  const added = Number.isNaN(day.getTime()) ? "" : ` · added ${fmtDay(day)}`;
-  return `${installed.source} · ${shortCommit(installed.commit)}${added}`;
+  const [verb, at] = installed.updatedAt ? ["updated", installed.updatedAt] : ["added", installed.installedAt];
+  const day = new Date(at);
+  const when = Number.isNaN(day.getTime()) ? "" : ` · ${verb} ${fmtDay(day)}`;
+  return `${installed.source} · ${shortCommit(installed.commit)}${when}`;
 }
 
 /** Where a review's skills come from: "anthropics/skills", with the folder
  *  when the link named one. */
 export function sourceLabel(source: SkillSourceRef): string {
   return source.path ? `${source.owner}/${source.repo}/${source.path}` : `${source.owner}/${source.repo}`;
+}
+
+/** What a check found for one installed skill. */
+export interface SkillUpdate {
+  name: string;
+  /** The installed commit. */
+  commit: string;
+  /** The source's commit now; null when it could not be read. */
+  latestCommit: string | null;
+  status: "current" | "available" | "gone" | "failed";
+  /** Why it is gone or failed, said on the row. */
+  reason: string | null;
+  /** The staged new version, for `harnessSkillUpdateReview`. */
+  reviewId: string | null;
+}
+
+export type FileChangeKind = "added" | "removed" | "changed";
+
+export interface UpdateReview {
+  name: string;
+  fromCommit: string;
+  toCommit: string;
+  /** The staged new `SKILL.md`, for `SkillFiles`. */
+  skillMd: string;
+  /** The installed `SKILL.md`, shown beside the new one. */
+  installedSkillMd: string;
+  changes: { rel: string; change: FileChangeKind; script: boolean }[];
+  /** The new version's files. */
+  files: ReviewFile[];
+}
+
+/** Fetches every installed skill's source and compares it with what is
+ *  installed. Only ever run from the Check for updates button. */
+export function harnessSkillCheckUpdates(): Promise<SkillUpdate[]> {
+  return invoke<SkillUpdate[]>("harness_skill_check_updates");
+}
+
+export function harnessSkillUpdateReview(reviewId: string, name: string): Promise<UpdateReview> {
+  return invoke<UpdateReview>("harness_skill_update_review", { reviewId, name });
+}
+
+/** Replaces an installed skill with the reviewed new version. */
+export function harnessSkillUpdate(reviewId: string, name: string): Promise<Extras> {
+  return invoke<Extras>("harness_skill_update", { reviewId, name });
+}
+
+/** What a finished check says on the Installed header: "Up to date" when
+ *  every skill is current, else nothing (the rows say the rest). */
+export function allCurrent(updates: readonly SkillUpdate[]): boolean {
+  return updates.length > 0 && updates.every((u) => u.status === "current");
+}
+
+/** Each changed file by its path, for the review's file list. */
+export function changeMarks(review: Pick<UpdateReview, "changes">): Map<string, FileChangeKind> {
+  return new Map(review.changes.map((c) => [c.rel, c.change]));
+}
+
+/** Files the new version no longer has: listed in the review, not openable. */
+export function removedFiles(review: Pick<UpdateReview, "changes">): string[] {
+  return review.changes.filter((c) => c.change === "removed").map((c) => c.rel);
+}
+
+/** "From a3f9c21 to 9d0e4b1." */
+export function updateSpan(review: Pick<UpdateReview, "fromCommit" | "toCommit">): string {
+  return `From ${shortCommit(review.fromCommit)} to ${shortCommit(review.toCommit)}.`;
+}
+
+/** skills.sh's page for an installed skill, from its `owner/repo[/path]`
+ *  source; null for a source that is not one. */
+export function auditUrlFor(source: string, name: string): string | null {
+  const [owner, repo] = source.split("/");
+  return owner && repo ? `https://skills.sh/${owner}/${repo}/${name}` : null;
+}
+
+/** "2 changed · 1 added · 1 removed", in that order, leaving out none. */
+export function changeSummary(changes: readonly { change: FileChangeKind }[]): string {
+  const count = (k: FileChangeKind) => changes.filter((c) => c.change === k).length;
+  const parts = (["changed", "added", "removed"] as const).flatMap((k) => (count(k) ? [`${count(k)} ${k}`] : []));
+  return parts.length ? parts.join(" · ") : "No file changed";
 }

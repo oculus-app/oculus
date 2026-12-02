@@ -128,6 +128,8 @@ pub struct InstalledFrom {
     pub source: String,
     pub commit: String,
     pub installed_at: String,
+    /// When it was last updated, or null when never.
+    pub updated_at: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]

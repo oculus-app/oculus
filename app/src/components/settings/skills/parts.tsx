@@ -28,8 +28,8 @@ export interface Installs {
 
 /** Column templates shared by each table's header and rows; the first column
  *  takes the slack, the last holds a row's switch and, for an installed
- *  skill, its remove action. */
-export const SKILL_COLS = "grid grid-cols-[minmax(0,1fr)_88px_92px_88px] items-center gap-3 px-5";
+ *  skill, its Update and remove actions. */
+export const SKILL_COLS = "grid grid-cols-[minmax(0,1fr)_88px_92px_128px] items-center gap-3 px-5";
 export const SERVER_COLS = "grid grid-cols-[minmax(0,1fr)_190px_112px_92px_64px] items-center gap-3 px-5";
 
 /** A group's header row: its label, what it holds, its "Turn all" action

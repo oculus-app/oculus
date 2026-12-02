@@ -3,8 +3,9 @@
 //! with limits into a review folder (`archive.rs`, `stage.rs`), find its
 //! skills (`find.rs`), and, once the student has reviewed and confirmed,
 //! copy each into `agents/skills-installed/`, link it beside the built-ins
-//! and record it in the lock (`install.rs`, `lock.rs`). No `skills` CLI, no
-//! GitHub API call, nothing sent to skills.sh. See docs/harness.md,
+//! and record it in the lock (`install.rs`, `lock.rs`). An update is
+//! checked and, after its own review, swapped in (`update.rs`). No `skills`
+//! CLI, no GitHub API call, nothing sent to skills.sh. See docs/harness.md,
 //! "Installing a skill from a link".
 
 pub mod archive;
@@ -16,6 +17,7 @@ pub mod lock;
 pub mod stage;
 #[cfg(test)]
 mod tests;
+pub mod update;
 
 pub use find::{Found, ReviewFile};
 pub use install::{installed_dir, installed_names, link_all, remove, Plan, INSTALLED_DIR};
