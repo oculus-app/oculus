@@ -575,9 +575,10 @@ themes are opt-in and keep the same structure.
   and the zoomed view load the same asset. For notebook page paths and the
   missing-image fallback, see [the harness timeline](./harness.md).
 - **A compact composer is one bar** (the subject Overview's ask bar,
-  Studio's Ask for a change): 44px tall, the hint on one line, then a
-  sliders button, the mic and a round send button, all 32px. It never reshapes on
-  focus; it only grows taller as text wraps, controls pinned bottom-right.
+  Studio's Ask for a change): 44px tall, a **+** button (`InsertMenu`, `large`)
+  on the left, the hint on one line, then a sliders button, the mic and a round
+  send button, all 32px. It never reshapes on focus; it only grows taller as
+  text wraps, with **+** at bottom-left and the right controls at bottom-right.
   The sliders button opens a menu of setting rows (icon, setting, muted
   value, chevron); a row turns that same popover into its page, with a back
   control, and the popover eases to the page's size — nothing opens beside

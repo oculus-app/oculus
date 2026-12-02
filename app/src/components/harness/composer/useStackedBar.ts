@@ -12,7 +12,12 @@ const SLACK = 12;
  * layout pixels or ratios of rects, which page zoom leaves alone. `draft`
  * re-reads on an edit that changes no height.
  */
-export function useStackedBar(text: HTMLElement | null, controls: HTMLElement | null, draft: string): boolean {
+export function useStackedBar(
+  text: HTMLElement | null,
+  controls: HTMLElement | null,
+  draft: string,
+  leading: HTMLElement | null = null,
+): boolean {
   const [stacked, setStacked] = useState(false);
   useLayoutEffect(() => {
     if (!text || !controls) return;
@@ -23,18 +28,19 @@ export function useStackedBar(text: HTMLElement | null, controls: HTMLElement | 
       const lines = Math.round(box.scrollHeight / line);
       setStacked((was) => {
         if (lines > 1) return true;
-        if (!was) return false;
+        if (!was || !draft) return false;
+        // Measure the `.cm-line` contents, not `.cm-content`, whose block child spans the full box.
         const range = document.createRange();
-        range.selectNodeContents(box);
+        range.selectNodeContents(box.querySelector(".cm-line") ?? box);
         const drawn = box.getBoundingClientRect().width;
         const words = drawn ? (range.getBoundingClientRect().width / drawn) * box.offsetWidth : 0;
-        return words + SLACK > box.offsetWidth - controls.offsetWidth;
+        return words + SLACK > box.offsetWidth - controls.offsetWidth - (leading?.offsetWidth ?? 0);
       });
     };
     read();
     const observer = new ResizeObserver(read);
     observer.observe(text);
     return () => observer.disconnect();
-  }, [text, controls, draft]);
+  }, [text, controls, draft, leading]);
   return stacked;
 }

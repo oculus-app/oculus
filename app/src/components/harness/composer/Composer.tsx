@@ -99,11 +99,12 @@ export function answerPlaceholder(flow: { written: boolean; pick: number | null 
  * insert library paths (drawn as chips by `ComposerEditor`), never file content.
  * Unsent text lives in `draftStore` under `draftKey`, so it outlives the box;
  * so do long pastes, held as cards in the attachment strip.
- * `compact` is one bar: the text, then a settings button (`CompactSettings`:
- * model, level, mode, usage), the mic and send, on a 32px row. From a second
- * line the text takes the bar's width and the controls drop to a row under it
- * (`useStackedBar`); attachments sit above it. While it dictates the whole bar
- * is the recording (`DictationRow`), whose Send sends the text as it lands.
+ * `compact` is one bar: the + menu (`InsertMenu`, `large`), the text, then a
+ * settings button (`CompactSettings`: model, level, mode, usage), the mic and
+ * send, on a 32px row. From a second line the text takes the bar's width and
+ * the + and right controls drop to a row under it (`useStackedBar`);
+ * attachments sit above it. While it dictates the whole bar is the recording
+ * (`DictationRow`), whose Send sends the text as it lands.
  * A box whose turns have no tools (`answersFrom`) offers no `@` or `/` menu.
  */
 /** Exit duration of `bar-swap-motion` (`styles/utilities.css`). */
@@ -395,9 +396,10 @@ export function Composer({
   const asked = useQuestionComposer(threadId, draftKey);
   const question = tray ? null : asked;
   const frameRef = useRef<HTMLDivElement>(null);
+  const [barLeading, setBarLeading] = useState<HTMLDivElement | null>(null);
   const [barText, setBarText] = useState<HTMLDivElement | null>(null);
   const [barControls, setBarControls] = useState<HTMLDivElement | null>(null);
-  const stacked = useStackedBar(compact ? barText : null, barControls, text);
+  const stacked = useStackedBar(compact ? barText : null, barControls, text, barLeading);
   const pause = useTutorPause({
     enabled: tutorDock,
     threadId,
@@ -740,17 +742,33 @@ export function Composer({
           radius="rounded-2xl"
           className={cn(
             "flex items-end gap-x-2 p-1.5",
-            dictation.busy ? "cursor-default" : "cursor-text pl-3.5",
+            dictation.busy ? "cursor-default" : "cursor-text",
             stacked && !dictation.busy && "flex-wrap",
           )}
           onClick={(e) => !dictation.busy && focusAtEnd(e.target, e.currentTarget)}
         >
+          {!dictation.busy && (
+            <div ref={setBarLeading} className="flex shrink-0 items-center">
+              <InsertMenu
+                large
+                editor={() => (question ? answerRef.current : shown.current)}
+                canType={!question || question.question.allowsTypedAnswer}
+                onFiles={question || toolless ? undefined : att.attach}
+                noFilesNote={toolless ? "This chat opens no files." : undefined}
+                language={box.language}
+              />
+            </div>
+          )}
           {/* As tall as the controls on one line, so the first line sits level
               with them; from a second line it takes the row (`useStackedBar`).
               Kept mounted under a recording, which appends to it. */}
           <div
             ref={setBarText}
-            className={cn("min-w-0 py-2", stacked ? "basis-full pr-2" : "flex-1", dictation.busy && "hidden")}
+            className={cn(
+              "min-w-0 py-2",
+              stacked ? "order-first basis-full px-2" : "flex-1",
+              dictation.busy && "hidden",
+            )}
           >
             {editor}
           </div>
@@ -855,6 +873,6 @@ export function Composer({
  *  alone: taking focus from the menu would close it. */
 function focusAtEnd(target: EventTarget, bar: HTMLElement) {
   if (!(target instanceof Element) || !bar.contains(target)) return;
-  if (target.closest("button, [role=\"textbox\"]")) return;
+  if (target.closest('button, input, [role="textbox"]')) return;
   focusTextBox(bar);
 }

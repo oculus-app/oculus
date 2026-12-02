@@ -2862,6 +2862,63 @@ export const cases = [
     },
   },
 
+  {
+    name: "compact: an empty bar stays one 44px row with + on the left, even when its placeholder overflows a narrow pane",
+    setup: { compact: true, width: 280, placeholder: "Ask about MULT20015. @ files, / skills" },
+    async run(page) {
+      const bar = await page.evaluate(() => {
+        const frame = document.querySelector("[data-composer-frame]")?.getBoundingClientRect();
+        const plus = document.querySelector("[data-insert-menu]")?.getBoundingClientRect();
+        const editor = document.querySelector("[data-composer-editor]")?.getBoundingClientRect();
+        const send = document.querySelector('button[aria-label="Send message"]')?.getBoundingClientRect();
+        return {
+          frame: frame?.height ?? 0,
+          editor: editor?.height ?? 0,
+          plusLeft: !!plus && !!editor && plus.right <= editor.left + 1 && plus.top < editor.bottom,
+          inline: !!editor && !!send && send.top < editor.bottom,
+        };
+      });
+      ok(bar.editor <= 18, `empty one-line editor height ${bar.editor}`);
+      ok(bar.frame <= 48, `compact bar height ${bar.frame}`);
+      ok(bar.plusLeft, "+ sits to the left of the placeholder on the same row");
+      ok(bar.inline, "controls stay beside the placeholder");
+    },
+  },
+  {
+    name: "compact: wrapping or inserting from + stacks the controls below (+ at left, send at right), and shortening or clearing unstacks",
+    setup: { compact: true, width: 420, placeholder: "Ask about MULT20015. @ files, / skills" },
+    async run(page) {
+      const stacked = () =>
+        page.evaluate(() => {
+          const plus = document.querySelector("[data-insert-menu]")?.getBoundingClientRect();
+          const editor = document.querySelector("[data-composer-editor]")?.getBoundingClientRect();
+          const send = document.querySelector('button[aria-label="Send message"]')?.getBoundingClientRect();
+          return !!plus && !!editor && !!send && plus.top >= editor.bottom && send.top >= editor.bottom;
+        });
+      eq(await stacked(), false, "starts on one row");
+      await page.keyboard.type("first line");
+      await page.keyboard.press("Shift+Enter");
+      await page.keyboard.type("second line");
+      await until(page, stacked, true, "stacks on two lines");
+      await page.keyboard.press(`${mod}+a`);
+      await page.keyboard.type("short");
+      await until(page, stacked, false, "unstacks once shortened to one line");
+      await page.keyboard.type(" " + "word ".repeat(24));
+      await until(page, stacked, true, "stacks when a long line wraps");
+      await page.keyboard.press(`${mod}+a`);
+      await page.keyboard.press("Backspace");
+      await until(page, stacked, false, "unstacks when cleared to empty");
+      await page.locator(INSERT).click();
+      await page.getByRole("menuitem", { name: "Maths block" }).click();
+      await until(page, draft, "$$\n\n$$", "inserts maths block from +");
+      await until(page, stacked, true, "stacks when a block is inserted");
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => window.__handle?.clear());
+      await until(page, stacked, false, "unstacks when cleared after a block");
+      ok((await boxHeight(page)) <= 18, "empty editor returns to one line");
+    },
+  },
+
   // Keystroke latency.
   ...[
     { where: "chat", setup: {}, breakKey: "Shift+Enter", open: [] },

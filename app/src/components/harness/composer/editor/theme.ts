@@ -35,11 +35,15 @@ export const composerTheme = EditorView.theme({
   },
   ".cm-line": { padding: "0" },
   ".cm-placeholder": { color: muted },
+  // Inline-block so CodeMirror's leading widget buffer and trailing `<br>` stay
+  // on the same 16px line instead of splitting an empty box into three lines.
   "&.cm-composer-one-line .cm-placeholder": {
-    display: "block",
+    display: "inline-block",
+    maxWidth: "100%",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
+    verticalAlign: "top",
   },
   ".cm-line.cm-cb": {
     background: "var(--color-surface)",

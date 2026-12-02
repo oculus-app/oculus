@@ -12,18 +12,21 @@ import { CONTENT, ICON, ITEM } from "./styles";
 import { useBoxFocus } from "./useBoxFocus";
 
 /**
- * The composer's + button, left of the model picker: a menu that puts a code
- * block (in the default language, its header's picker opened on it) or a
- * `$$` block into the editor on screen (`insertBlock`), or opens a file
- * chooser whose files go into the attach flow, as a paste's do. Not modal,
- * so a pick's focus (in the box, or the picker's field) stays; Escape, or a
- * close by the + itself, hands focus back to the box, the caret where it was.
+ * The composer's + button, left of the model picker (or at the left of the
+ * compact bar, `large`): a menu that puts a code block (in the default
+ * language, its header's picker opened on it) or a `$$` block into the editor
+ * on screen (`insertBlock`), or opens a file chooser whose files go into the
+ * attach flow, as a paste's do. Not modal, so a pick's focus (in the box, or
+ * the picker's field) stays; Escape, or a close by the + itself, hands focus
+ * back to the box, the caret where it was.
  */
 export function InsertMenu({
   editor,
   canType,
   onFiles,
+  noFilesNote = "Answer the question to attach a file.",
   language,
+  large = false,
   className,
 }: {
   /** The editor on screen, read at the pick. */
@@ -32,8 +35,12 @@ export function InsertMenu({
   canType: boolean;
   /** The attach flow; left out while files cannot be attached here. */
   onFiles?: (files: File[]) => void;
+  /** Shown under the disabled attach row when `onFiles` is omitted. */
+  noFilesNote?: string;
   /** The default language's fence tag, the one three backticks open with. */
   language: string;
+  /** The compact bar's 32px round button. */
+  large?: boolean;
   className?: string;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
@@ -57,15 +64,16 @@ export function InsertMenu({
                 ref={trigger}
                 type="button"
                 variant="ghost"
-                size="sm"
+                size={large ? "icon-sm" : "sm"}
                 aria-label="Insert"
                 data-insert-menu=""
                 className={cn(
-                  "h-6 shrink-0 px-1.5 text-muted-foreground hover:text-foreground data-[state=open]:text-foreground",
+                  "shrink-0 text-muted-foreground hover:text-foreground data-[state=open]:text-foreground",
+                  !large && "h-6 px-1.5",
                   className,
                 )}
               >
-                <Plus className="size-3.5" aria-hidden />
+                <Plus className={large ? undefined : "size-3.5"} aria-hidden />
               </Button>
             </DropdownMenu.Trigger>
           </TooltipTrigger>
@@ -103,7 +111,7 @@ export function InsertMenu({
             </Item>
             {!onFiles && (
               <div className="px-2 pt-0.5 pb-1.5 pl-[34px] text-[11.5px] text-muted-foreground">
-                Answer the question to attach a file.
+                {noFilesNote}
               </div>
             )}
           </DropdownMenu.Content>

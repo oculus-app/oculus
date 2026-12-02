@@ -45,10 +45,11 @@ function render(compact: boolean, running = false) {
 
 const usageRing = 'viewBox="0 0 18 18"';
 
-test("a compact box is one bar: hint, the settings button, mic and send", () => {
+test("a compact box is one bar: +, hint, the settings button, mic and send", () => {
   const html = render(true);
   expect(html).toContain("rounded-2xl");
   // Its controls are a 32px row: the bar is 44px on one line.
+  expect(html).toMatch(/data-size="icon-sm"[^>]*aria-label="Insert"/);
   expect(html).toMatch(/data-size="icon-sm"[^>]*aria-label="Send message"/);
   expect(html).toContain(`data-placeholder="${HINT}"`);
   // The hint is cut to one line rather than wrapping the bar.
@@ -59,8 +60,9 @@ test("a compact box is one bar: hint, the settings button, mic and send", () => 
   expect(html).not.toContain(">opus<");
   expect(html).not.toContain(usageRing);
   expect(html).toContain('aria-label="Dictate message"');
-  // The controls come after the text, held at the bar's bottom edge.
+  // + sits before the text and the right controls come after it, held at the bar's bottom edge.
   expect(html).toContain("items-end");
+  expect(html.indexOf("data-insert-menu")).toBeLessThan(html.indexOf("data-composer-editor"));
   expect(html.indexOf("data-composer-editor")).toBeLessThan(html.indexOf("aria-label=\"Settings"));
 });
 

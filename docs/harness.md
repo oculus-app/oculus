@@ -4056,10 +4056,10 @@ drawn is only decorations.
 
 ### The + menu
 
-Every composer with a model picker (the Chat page in each mode and layout,
-the lecture dock) has a **+** just left of it (`InsertMenu`,
-`app/src/components/harness/composer/insert/`), shown, hidden and enabled with
-the picker: gone while dictating, absent from the compact composer. Skills
+Every composer has a **+** (`InsertMenu`,
+`app/src/components/harness/composer/insert/`): just left of the model picker in
+the full composer and the lecture dock, and as a 32px round button at the left
+of the compact bar (`large`), hidden while dictating. Skills
 stay `/` chips and are not in it. Its menu:
 
 - **Code block**: an empty code block in the language three typed
@@ -4077,7 +4077,8 @@ stay `/` chips and are not in it. Its menu:
 - **Attach file or picture**: a file chooser for pictures, PDFs and text
   files, whose files go to `useAttachments`' attach, as a paste's do (Rust
   sniffs them and says what it refused). While an agent's question has the
-  box it is off, with a line saying to answer the question first.
+  box, or in a tool-less side window (`answersFrom`), it is off with a line
+  saying why.
 
 A block goes in through the box's handle (`insertBlock` on
 `MentionInputHandle`, `editor/insertBlock.ts`) at the caret the box kept

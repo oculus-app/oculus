@@ -48,6 +48,10 @@ export interface Setup {
   /** The lecture dock's composer (`LectureChatComposer`) in place of the
    *  Chat page's. */
   lecture?: boolean;
+  /** Compact one-bar mode (the subject Overview's ask bar). */
+  compact?: boolean;
+  /** Custom placeholder text. */
+  placeholder?: string;
   /** The pane's width in layout px; 720 when left out. */
   width?: number;
   /** The pane fills the window's height, the box this many px above its
@@ -175,6 +179,7 @@ function Page() {
       </button>
       <textarea data-spec="scratch" style={{ height: 40 }} />
       {setup.lecture ? <LectureDock /> : <Composer
+        compact={!!setup.compact}
         draftKey={DRAFT_KEY}
         provider="claude"
         model="claude-sonnet-5-5"
@@ -193,9 +198,10 @@ function Page() {
           sent.push({ text, mode: mode ?? null, skills: extra?.skills ?? [] });
         }}
         onStop={() => {}}
+        placeholder={setup.placeholder}
         threadId={threadId}
-        tutorDock
-        tutorControl
+        tutorDock={!setup.compact}
+        tutorControl={!setup.compact}
         paneRef={setup.noPane ? undefined : pane}
         autoFocus
       />}
