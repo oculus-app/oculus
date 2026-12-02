@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::library::files::view::resolve;
+use crate::library::files::view::{resolve, Place, OUTSIDE};
 
 const NOT_FOUND: &str = "not-found";
 
@@ -28,9 +28,13 @@ pub struct DefaultApp {
 
 /// The file `rel` names, if `file_view` would open it (`files::view::resolve`:
 /// allowed by spelling and by its resolved path), and a file. Refused with
-/// `outside-library`; a missing file or a folder is `not-found`.
+/// `outside-library`, as is the view cache, which is the viewers' own; a
+/// missing file or a folder is `not-found`.
 fn target(data_dir: &Path, rel: &str) -> Result<PathBuf, String> {
-    let (path, _) = resolve(data_dir, rel)?;
+    let (path, place) = resolve(data_dir, rel)?;
+    if place == Place::Cache {
+        return Err(OUTSIDE.into());
+    }
     if !path.is_file() {
         return Err(NOT_FOUND.into());
     }

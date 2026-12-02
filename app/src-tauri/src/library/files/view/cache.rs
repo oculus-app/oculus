@@ -25,9 +25,10 @@ fn hex(parts: &[&[u8]]) -> String {
     format!("{:x}", hash.finalize())
 }
 
-/// The entry's name: the source path's hash, then its size and modified
-/// time's.
-fn entry_name(rel: &str, meta: &Metadata) -> (String, String) {
+/// A source's key in the cache and its prefix: the source path's hash, then
+/// its size and modified time's, so an edited source gets a new key and its
+/// old entries (same prefix) are stale.
+pub fn source_key(rel: &str, meta: &Metadata) -> (String, String) {
     let prefix = hex(&[rel.as_bytes()])[..32].to_string();
     let nanos = meta
         .modified()
@@ -35,8 +36,14 @@ fn entry_name(rel: &str, meta: &Metadata) -> (String, String) {
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_nanos());
     let stamp = hex(&[&nanos.to_le_bytes(), &meta.len().to_le_bytes()]);
-    let name = format!("{prefix}-{}.pdf", &stamp[..16]);
-    (prefix, name)
+    let key = format!("{prefix}-{}", &stamp[..16]);
+    (prefix, key)
+}
+
+/// The entry's name: its [`source_key`] as a PDF.
+fn entry_name(rel: &str, meta: &Metadata) -> (String, String) {
+    let (prefix, key) = source_key(rel, meta);
+    (prefix, format!("{key}.pdf"))
 }
 
 /// `rel`'s PDF in the cache, converted from `source` when it is not there
@@ -90,16 +97,4 @@ fn remove_stale(dir: &Path, prefix: &str, keep: &str) {
             std::fs::remove_file(entry.path()).ok();
         }
     }
-}
-
-/// A PDF directly in the cache, by spelling: what `pdf_view` may open there.
-pub fn is_cached_pdf(rel: &str) -> bool {
-    rel.strip_prefix(view_cache_rel().as_str())
-        .and_then(|r| r.strip_prefix('/'))
-        .is_some_and(|name| {
-            name.len() > ".pdf".len()
-                && name.ends_with(".pdf")
-                && !name.starts_with('.')
-                && !name.contains(['/', '\\', '\0', ':'])
-        })
 }

@@ -176,17 +176,21 @@ fn pdf_view_paths_stay_inside_the_library_roots() {
     }
 }
 
-/// An agent's Office file opens as its PDF in the view cache; nothing else in
-/// the state folder does, and a link planted there is refused.
+/// An agent's Office file opens as its PDF in the view cache, as does an
+/// archive's PDF entry below it; nothing else in the state folder does, and a
+/// link planted there is refused.
 #[test]
 #[cfg(unix)]
 fn pdf_view_opens_a_view_cache_pdf_and_nothing_else_new() {
     let root = Scratch::new("pdf-view-cache");
     let cache = crate::library::paths::view_cache_dir(&root);
-    std::fs::create_dir_all(&cache).unwrap();
+    std::fs::create_dir_all(cache.join("archives/k/sub")).unwrap();
     std::fs::write(cache.join("abc-def.pdf"), sample_pdf()).unwrap();
-    let rel = format!("{}/abc-def.pdf", crate::library::paths::view_cache_rel());
-    assert_eq!(page_sizes(&open_at(&root, &rel).unwrap()).pages.len(), 2);
+    std::fs::write(cache.join("archives/k/sub/b.pdf"), sample_pdf()).unwrap();
+    for name in ["abc-def.pdf", "archives/k/sub/b.pdf"] {
+        let rel = format!("{}/{name}", crate::library::paths::view_cache_rel());
+        assert_eq!(page_sizes(&open_at(&root, &rel).unwrap()).pages.len(), 2);
+    }
 
     std::fs::write(
         crate::library::paths::state_dir(&root).join("vault.bin"),
@@ -205,7 +209,6 @@ fn pdf_view_opens_a_view_cache_pdf_and_nothing_else_new() {
         format!("{cached}/leak.pdf"),
         format!("{cached}/.hidden.pdf"),
         format!("{cached}/a.txt"),
-        format!("{cached}/sub/a.pdf"),
         format!("{cached}/../vault.bin"),
         format!("{cached}/"),
     ] {

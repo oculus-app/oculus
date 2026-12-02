@@ -1,7 +1,7 @@
 //! `file_view`: what a viewer needs to open any file by its path, with or
 //! without a `files` row. The path is checked first (`guard`); then an Office
-//! file gets its PDF (beside it in the library, in the view cache in the
-//! agents' workspace), a spreadsheet its text, and a small UTF-8 file is
+//! file gets its PDF (beside it in the library, in the view cache for the
+//! agents' workspace and the cache's own files), a spreadsheet its text, and a small UTF-8 file is
 //! named text. Everything else is left to the frontend's kinds table.
 //! See docs/parsing.md, "An Office file without its PDF is converted first".
 
@@ -10,8 +10,11 @@ mod guard;
 #[cfg(test)]
 mod tests;
 
-pub use cache::is_cached_pdf;
-pub use guard::{in_workspace, place_of, resolve, Place};
+pub use cache::source_key;
+pub use guard::{
+    cache_file, in_view_cache, in_workspace, place_of, resolve, through_link, Place, NOT_FOUND,
+    OUTSIDE,
+};
 
 use std::fs::Metadata;
 use std::path::Path;
@@ -22,7 +25,6 @@ use crate::library::drive::listing::modified_ms;
 use crate::library::paths;
 use crate::parse::ParseError;
 use crate::sync::doc_pdf::{self, refusal, Convert};
-use guard::NOT_FOUND;
 
 /// The largest file sniffed as text.
 const MAX_TEXT_BYTES: u64 = 1024 * 1024;
@@ -94,8 +96,10 @@ fn face(
                 doc_pdf::ensure(data_dir, rel, office.convert, converting).map_err(refused)?;
                 paths::doc_pdf_rel(rel).ok_or(NOT_FOUND)?
             }
-            Place::Workspace => cache::pdf(data_dir, rel, path, meta, office.convert, converting)
-                .map_err(refused)?,
+            Place::Workspace | Place::Cache => {
+                cache::pdf(data_dir, rel, path, meta, office.convert, converting)
+                    .map_err(refused)?
+            }
         };
         return Ok(Face::Pdf { path: pdf });
     }

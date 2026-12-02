@@ -291,9 +291,11 @@ file, with a `files` row or without one
 (`app/src-tauri/src/library/files/view/`). The path is model output (a chat
 cites it), so `guard` checks it by its spelling and again once the disk has
 resolved its links: the library (`layout::in_library`, but not a subject's
-hidden `.oculus/`) and the agents' workspace's `outputs/` and `attachments/`
+hidden `.oculus/`), the agents' workspace's `outputs/` and `attachments/`
 (`agents::OUTPUTS_DIR`, `agents::ATTACHMENTS_DIR`), with no dot-name below
-them. Anything else is `outside-library`: the vault, memories, skills, `..`,
+them, and what the viewers wrote into the view cache, with no link on the
+way ([viewers.md](./viewers.md#archives-and-e-books-are-read-in-rust)).
+Anything else is `outside-library`: the vault, memories, skills, `..`,
 an absolute path, a link out of an allowed folder.
 
 It answers `{ size, modified, face }` (`modified` in Unix milliseconds, as
@@ -307,8 +309,9 @@ Drive's entries carry it), and `face` is what Rust derived:
   to the state folder's `view-cache/` (`paths::view_cache_dir`), named by the
   hash of the source path and of its size and modified time, so an edit
   converts again and replaces the stale entry; two opens at once convert
-  once. `pdf_view` opens a PDF directly in that folder and nothing else of
-  the state folder (`files::view::is_cached_pdf`).
+  once. A file the cache itself holds (an archive's entry) converts the
+  same way. `pdf_view` opens a PDF in that folder and nothing else of the
+  state folder (`files::view::cache_file`).
 - **A spreadsheet** is `{ type: "markdown", text }`: a library sheet's
   `<name>.xlsx.md` when it is no older than the sheet, else the same text
   built in memory by `pages::sheets::text`, which `convert` writes. Nothing is

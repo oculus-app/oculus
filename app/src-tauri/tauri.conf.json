@@ -36,7 +36,8 @@
             "$APPDATA/.assets/**",
             "$APPDATA/.oculus/agents/**",
             "$APPDATA/.oculus/whiteboard-pages/**",
-            "$APPDATA/.oculus/studio/videos/**"
+            "$APPDATA/.oculus/studio/videos/**",
+            "$APPDATA/.oculus/view-cache/**"
           ],
           "requireLiteralLeadingDot": false
         }

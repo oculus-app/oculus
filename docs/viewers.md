@@ -9,6 +9,7 @@ transcript, and a web page.
 
 | Piece | Location |
 | --- | --- |
+| Archives and e-books in Rust: listing, one entry into the view cache, Extract here; an EPUB's chapters | `app/src-tauri/src/library/files/archive/`, `app/src-tauri/src/library/files/ebook/` |
 | Markdown, maths, mermaid, lightbox, PDF | `app/src/components/markdown/`, `app/src/components/ui/lightbox/Lightbox.tsx`, `app/src/components/files/pdf/`, `app/src/lib/pdf/pdfView.ts`, `app/src/lib/pdf/pdfFind.ts` |
 | A PDF that can't be shown; an Office file's PDF made on open | `app/src/components/files/pdf/PdfNotice.tsx`, `app/src/lib/pdf/pdfNotice.ts`, `app/src/components/files/pdf/DocPdfGate.tsx`, `app/src/components/files/pdf/LibreOfficeCard.tsx`, `app/src/lib/office/`, `app/src/lib/pdf/docPdf.ts`, `app/src/lib/files/fileView.ts`, `app/src-tauri/src/sync/doc_pdf.rs`, `app/src-tauri/src/library/files/view/` |
 | Inline file, web and planning references; hover metadata | `app/src/components/markdown/FileChip.tsx`, `app/src/components/markdown/ReferenceLink.tsx`, `app/src/components/markdown/ReferencePreview.tsx`, `app/src/components/markdown/referenceDetails.ts`, `app/src/lib/files/referenceAppearance.ts` |
@@ -122,7 +123,9 @@ Only a file with a row records file access (`markFileAccessed`).
 - **Reads stay inside the guard.** Text reads go through `read_course_file`,
   derived faces and text sniffing through `file_view`, videos and sounds
   through the media server, and pictures/pages through the asset protocol
-  (whose scope reaches `.oculus/agents/**`).
+  (whose scope reaches `.oculus/agents/**` and `.oculus/view-cache/**`).
+  An archive's entry opens from the view cache under the same readers
+  ([below](#archives-and-e-books-are-read-in-rust)).
 - **Settings → Skills uses `FilePreview` too**, reading through
   `harness_skill_read` (`source.kind === "skill"`,
   [harness.md](./harness.md#-finds-commands-and-skills)); files with
@@ -199,6 +202,77 @@ Oculus's own.
   scrolls inside the frame. `sandbox="allow-scripts"` only, never
   `allow-same-origin`, so a script in the page has no app origin and no
   Tauri IPC (`app/tests/components/files/everydayViewers.test.tsx`).
+
+## Archives and e-books are read in Rust
+
+An archive's viewer and an e-book's viewer ask Rust for everything; neither
+reads the file's bytes itself. Every command checks its path with
+`file_view`'s guard (`files::view::resolve`), so it reads the library, the
+agents' `outputs/` and `attachments/`, and the view cache (an archive inside
+an archive). Refusals are the guard's codes (`outside-library`,
+`not-found`), anything else a sentence to show as it is.
+
+- **`archive_list(relativePath)`** (`archive/list.rs`) answers
+  `{ entries: [{ path, size, modified, dir }], truncated, refused,
+  unsupported }` for `.zip`, `.tar`, `.tar.gz`/`.tgz` and a lone `.gz` (one
+  entry named by its stem; its size is the gzip trailer's). A zip is read
+  by its central directory, a tar streamed. Each name is normalised once
+  (`archive/names.rs`: `/`-separated, a backslash read as one, no `./`): one
+  that could leave its folder (`..`, absolute, a `:`, a control character)
+  is counted in `refused` and never listed; links, devices, dot-names and
+  `__MACOSX` are left out; folders the archive only implies are listed.
+  Entries are sorted by path, at most 10 000 (`truncated`). A password or a
+  compression other than stored and deflated sets `unsupported` to a
+  sentence; the names are still listed.
+- **`archive_extract(relativePath, entry)`** (`archive/extract.rs`) writes
+  that one entry to `.oculus/view-cache/archives/<key>/<entry path>` and
+  answers `{ path }`, data-dir-relative, which the frontend opens through
+  its one opener like any file: the entry keeps its name, so the kinds table
+  knows it. The key is the archive's path hash and its size and modified
+  time's (`files::view::source_key`, the Office PDFs' too), so an unchanged
+  entry is reused and an edited archive's old folder goes when the new one
+  is written. A refused name is `outside-library`, as is a link anywhere on
+  the way into the folder; a link entry, a password and an entry past
+  200 MB are sentences ("… is larger than 200 MB; extract it to open it.").
+- **`archive_extract_all(relativePath)`** (`archive/unpack.rs`, Extract here)
+  takes only an archive among the student's own files (Drive's `own_entry`;
+  anything else is a `read_only` `DriveError`, as Drive's commands refuse).
+  It unpacks into a new folder beside the archive named by its stem,
+  ` (2)` when taken (Drive's `free_name`); a lone `.gz` becomes its one
+  file. Refused names, links, entries past 1 GB and unreadable ones are
+  skipped and listed in `skipped: [{ entry, why }]`; dot-names are left
+  out; past 2 GB in all it stops, keeps what it wrote and says so in
+  `stopped`. Nothing unpacked at all is an `io` error and leaves no folder.
+  Then Drive's reconcile makes the rows (`added`, for the frontend to start
+  their parses as `reconcileOwnFiles` does) and `drive-changed` announces
+  the folder and the rows. It answers `{ path, files, skipped, stopped,
+  added }`.
+- **The view cache's one rule** (`files::view::in_view_cache`,
+  `cache_file`): a regular file below `.oculus/view-cache/`, every segment a
+  plain name (no dot-name: writes in progress are dot-named temporaries),
+  with no link on the way. `file_view` reads it as `Place::Cache` (an
+  Office entry converts to a cached PDF beside the agents' ones), `pdf_view`
+  opens a PDF there, the media server and the asset protocol's scope reach
+  it, and `open_outside` refuses it: nothing in the cache leaves the app.
+- **`epub_open(relativePath)`** (`ebook/`) answers `{ title, author,
+  chapters: [{ id, title }], drm, notes }`. `META-INF/container.xml` names
+  the package; its spine orders the chapters, each titled from the EPUB 3
+  navigation document's `toc`, else the NCX, else "Chapter n". A spine item
+  missing from the archive, or not XHTML, is skipped with a sentence in
+  `notes`. DRM (`ebook/drm.rs`) is an `encryption.xml` algorithm other than
+  the two font obfuscations, or Adobe's `rights.xml` or Apple's `sinf.xml`:
+  `drm: true` with no chapters, for the no-viewer page to say the book
+  can't be read.
+- **`epub_chapter(relativePath, id)`** answers `{ html, title, notice }`:
+  the chapter as a whole HTML document with its pictures, stylesheets and
+  their `url()`s inlined as `data:` URLs, resolved against the file that
+  names them. `<script>`, frames, plugins, `<base>`, `http-equiv` `<meta>`,
+  `on*` attributes, `srcset` and `javascript:` URLs are removed; web links
+  stay links and nothing is fetched. XHTML's self-closed non-void elements
+  (`<a id="p1"/>`) are written open and closed, since an HTML parser would
+  leave them open. Inlining stops at 30 MB per chapter and `notice` says
+  so. The frontend draws it in a frame with scripts off; nothing in a book
+  is parsed or embedded for search.
 
 ## A file with no viewer has its own page
 
@@ -579,8 +653,8 @@ classes work even when there are no dollar delimiters.
     renderer hayro**, opened and rendered through
     `app/src-tauri/src/library/pdf_render/`, which the embedder shares. A path
     must sit under `courses/` or the workspace, `.oculus/agents/`, in the data
-    directory (`agents::readable`), or be an Office file's PDF in the view
-    cache (`files::view::is_cached_pdf`, non-symlink).
+    directory (`agents::readable`), or be a PDF in the view cache (an Office
+    file's, an archive's entry) by its one rule (`files::view::cache_file`).
     The four most recent documents stay open, keyed by path and modification
     time. Renders and text extraction share half the cores, each on its own
     big-stack thread so a deeply nested page cannot overflow a stack and abort

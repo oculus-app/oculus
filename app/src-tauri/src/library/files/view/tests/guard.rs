@@ -104,3 +104,50 @@ fn a_link_out_of_an_allowed_folder_is_refused() {
     symlink(dir.join("timetable.txt"), outputs.join("timetable.txt")).unwrap();
     assert!(resolve(&dir, &output("timetable.txt")).is_ok());
 }
+
+/// What the viewers wrote into the view cache opens read-only; a dot-name, a
+/// folder and anything a link leads to do not.
+#[test]
+#[cfg(unix)]
+fn a_view_cache_file_opens_and_a_link_there_is_refused() {
+    use std::os::unix::fs::symlink;
+    let dir = data("guard-cache");
+    let cache = crate::library::paths::view_cache_rel();
+    let cached = format!("{cache}/archives/k/docs/notes.txt");
+    crate::test_support::write_creating(dir.join(&cached), "cached");
+    assert_eq!(place_of(&cached), Some(Place::Cache));
+    assert_eq!(resolve(&dir, &cached).unwrap().1, Place::Cache);
+    assert!(open(&dir, &cached).is_ok());
+    assert_eq!(
+        super::super::cache_file(&dir, &cached).unwrap(),
+        resolve(&dir, &cached).unwrap().0
+    );
+
+    let cache_dir = crate::library::paths::view_cache_dir(&dir);
+    let elsewhere = dir.join("courses/X/Course/Files");
+    symlink(
+        elsewhere.join("a.txt"),
+        cache_dir.join("archives/k/file.txt"),
+    )
+    .unwrap();
+    symlink(&elsewhere, cache_dir.join("archives/k/folder")).unwrap();
+    symlink(dir.join(".oculus/vault.bin"), cache_dir.join("vault.txt")).unwrap();
+    for rel in [
+        format!("{cache}/archives/k/file.txt"),
+        format!("{cache}/archives/k/folder/a.txt"),
+        format!("{cache}/vault.txt"),
+        format!("{cache}/archives/k/.notes.txt.1.tmp"),
+        format!("{cache}/../vault.bin"),
+        format!("{cache}/"),
+    ] {
+        assert_eq!(
+            resolve(&dir, &rel).map(|_| ()),
+            Err(OUTSIDE.to_string()),
+            "{rel}"
+        );
+    }
+    assert_eq!(
+        resolve(&dir, &format!("{cache}/archives/k/docs")).map(|_| ()),
+        Err(NOT_FOUND.to_string())
+    );
+}

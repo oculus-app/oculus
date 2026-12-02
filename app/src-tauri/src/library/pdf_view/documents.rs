@@ -11,17 +11,16 @@ use super::wire::{OpenedPdf, PageSize};
 use crate::library::pdf_render::{self, OpenError};
 
 /// `relative` under `root`, if it names something the viewer may read
-/// (`agents::readable`), or an Office file's PDF in the view cache
-/// (`files::view::is_cached_pdf`), which only `file_view` writes and which
-/// must not be a link.
+/// (`agents::readable`), or a PDF the viewers wrote into the view cache
+/// (`files::view::cache_file`: an Office file's PDF, an archive's entry),
+/// with no link on its way.
 pub(super) fn resolve_in(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let path = Path::new(relative);
-    if crate::library::files::view::is_cached_pdf(relative) {
-        let full = root.join(path);
-        if std::fs::symlink_metadata(&full).is_ok_and(|m| m.file_type().is_symlink()) {
+    if crate::library::files::view::in_view_cache(relative) {
+        if !crate::library::paths::is_pdf(relative) {
             return Err("outside-library".into());
         }
-        return Ok(full);
+        return crate::library::files::view::cache_file(root, relative);
     }
     if !crate::agents::readable(path) {
         return Err("outside-library".into());

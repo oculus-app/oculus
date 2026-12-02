@@ -56,6 +56,24 @@ fn both_commands_take_only_what_file_view_takes() {
     }
 }
 
+/// What the viewers wrote into the view cache opens in the app, never in
+/// another one.
+#[test]
+fn a_view_cache_file_never_leaves_the_app() {
+    let dir = data("cache");
+    let rel = format!(
+        "{}/archives/k/main.py",
+        crate::library::paths::view_cache_rel()
+    );
+    write_creating(dir.join(&rel), "print()");
+    assert!(crate::library::files::view::resolve(&dir, &rel).is_ok());
+    assert_eq!(target(&dir, &rel), Err("outside-library".to_string()));
+    assert_eq!(
+        default_app_in(&dir, &rel),
+        Err("outside-library".to_string())
+    );
+}
+
 #[test]
 #[cfg(unix)]
 fn a_link_out_of_the_outputs_is_refused() {

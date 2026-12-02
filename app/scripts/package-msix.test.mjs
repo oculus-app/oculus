@@ -169,5 +169,6 @@ test("Windows bundle keeps custom chrome, separate GUI and CLI names, and all re
     "$HOME/Oculus/[!.]*/**",
     "$HOME/Oculus/.assets/**",
     "$HOME/Oculus/.oculus/agents/**",
+    "$HOME/Oculus/.oculus/view-cache/**",
   ]);
 });

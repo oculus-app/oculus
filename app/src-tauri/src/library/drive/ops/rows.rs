@@ -19,14 +19,28 @@ pub async fn home_id(pool: &SqlitePool, home: Home<'_>) -> DriveResult<Option<i6
     let Home::Subject(folder) = home else {
         return crate::db::store::top_level_id(pool).await.map_err(db);
     };
+    Ok(subject_in(pool, folder).await?.map(|(id, _)| id))
+}
+
+/// The code a command names `home` by (`reconcile_own_files` takes it): the
+/// subject's, or `layout::TOP_LEVEL_CODE`.
+pub async fn home_code(pool: &SqlitePool, home: Home<'_>) -> DriveResult<Option<String>> {
+    let Home::Subject(folder) = home else {
+        return Ok(Some(layout::TOP_LEVEL_CODE.to_string()));
+    };
+    Ok(subject_in(pool, folder).await?.map(|(_, code)| code))
+}
+
+/// The id and code of the subject whose folder is `courses/<folder>`.
+async fn subject_in(pool: &SqlitePool, folder: &str) -> DriveResult<Option<(i64, String)>> {
     let wanted = fold_code(folder);
     let rows = sqlx::query("SELECT id, code FROM subjects WHERE kind = 'subject'")
         .fetch_all(pool)
         .await
         .map_err(db)?;
-    Ok(rows.iter().find_map(|r| {
+    Ok(rows.into_iter().find_map(|r| {
         let code: String = r.get("code");
-        (fold_code(&safe_dir(&code)) == wanted).then(|| r.get("id"))
+        (fold_code(&safe_dir(&code)) == wanted).then(|| (r.get("id"), code))
     }))
 }
 

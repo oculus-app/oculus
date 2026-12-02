@@ -159,7 +159,7 @@ fn handle(request: tiny_http::Request, data_dir: &Path, token: &str, kit: &Kit) 
 
 /// Whether the media server may serve `path`, already canonical: the
 /// library, the agents' workspace's `outputs/` and `attachments/`
-/// (`files::view::guard`), and Studio's rendered videos.
+/// (`files::view::guard`), the view cache, and Studio's rendered videos.
 fn in_scope(data_dir: &Path, path: &Path) -> bool {
     let canonical = |dir: &Path| crate::runtime::platform::canonicalize(dir);
     let in_data = canonical(data_dir).is_ok_and(|root| {
@@ -167,6 +167,7 @@ fn in_scope(data_dir: &Path, path: &Path) -> bool {
             let rel = crate::library::paths::slash_path(rel);
             crate::library::layout::in_library(&rel)
                 || crate::library::files::view::in_workspace(&rel)
+                || crate::library::files::view::in_view_cache(&rel)
         })
     });
     in_data

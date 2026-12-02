@@ -533,6 +533,10 @@ spreadsheet's text is one page per sheet, in workbook order. For markdown and ot
 it is the file on disk. A PDF that has never been parsed says so rather than printing
 nothing — run `oculus index <SUBJECT_CODE>` for it.
 
+A Jupyter notebook (`.ipynb`) prints its cells as markdown: code fenced under `In [n]:`,
+text outputs and error tracebacks in plain fences, and a one-line `[figure: image/png]`
+for each picture.
+
 A notebook — pages the student writes on, `<title>.notebook` among their own files — has
 no text. It prints one line per page with the path of that page's picture, which the app
 redraws a few seconds after each stroke, and how long ago; open the pictures with your

@@ -381,9 +381,12 @@ on Windows. Inside:
 - `whiteboard-pages/<file id>/` — a notebook's page pictures, and
   `recovery/whiteboards/` — unsaved drawings' drafts
   ([drawing-whiteboard.md](./drawing-whiteboard.md)).
-- `view-cache/` — the PDF of an Office file in the agents' workspace,
-  made when it is opened rather than beside it
-  ([parsing.md](./parsing.md#file_view-opens-any-file-by-its-path)).
+- `view-cache/` — what the viewers derive for a file with no place beside
+  it: the PDF of an Office file in the agents' workspace, made when it is
+  opened ([parsing.md](./parsing.md#file_view-opens-any-file-by-its-path)),
+  and `archives/<key>/`, an archive's entries written one at a time as they
+  are opened ([viewers.md](./viewers.md#archives-and-e-books-are-read-in-rust)).
+  Readable by the viewers, never handed to another app.
 - `downloads/.incoming/` — browser download staging ([viewers.md](./viewers.md#downloads-wait-for-a-destination-while-their-bytes-arrive)),
   and `tmp/` — scratch for downloads muxed before they land.
 - `models/` — downloaded local models, never bundled: `whisper/` for local
@@ -488,7 +491,7 @@ folder with its new place; [library-move.md](./library-move.md)).
   server, `file_view` and a whiteboard's PDF import may read: `courses/` and
   the own top level. The PDF viewer also reads the agents' workspace and
   `view-cache/`; the media server and `file_view` its `outputs/` and
-  `attachments/`.
+  `attachments/`, and `view-cache/`.
 - **Top-level files hang off one reserved `subjects` row**
   ([below](#the-database-has-one-schema-owner-and-two-writers)), whose code is
   `TOP_LEVEL_CODE`. A command that takes a subject code takes that code for
