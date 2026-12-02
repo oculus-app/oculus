@@ -10,6 +10,9 @@ export interface ChapterEntry {
   /** The manifest id `epub_chapter` takes. */
   id: string;
   title: string;
+  /** Its file in the archive (`OEBPS/text/c1.xhtml`): a link in a chapter,
+   *  resolved against that chapter's path, names this exactly. */
+  path: string;
 }
 
 export interface Book {

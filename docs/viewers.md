@@ -270,9 +270,11 @@ an archive). Refusals are the guard's codes (`outside-library`,
   opens a PDF there, the media server and the asset protocol's scope reach
   it, and `open_outside` refuses it: nothing in the cache leaves the app.
 - **`epub_open(relativePath)`** (`ebook/`) answers `{ title, author,
-  chapters: [{ id, title }], drm, notes }`. `META-INF/container.xml` names
-  the package; its spine orders the chapters, each titled from the EPUB 3
-  navigation document's `toc`, else the NCX, else "Chapter n". A spine item
+  chapters: [{ id, title, path }], drm, notes }`. `META-INF/container.xml`
+  names the package; its spine orders the chapters, each titled from the
+  EPUB 3 navigation document's `toc`, else the NCX, else "Chapter n", and
+  `path` its file in the archive as a link resolves to it (`ebook/xml.rs`
+  `resolve`: escapes decoded, `.` and `..` folded). A spine item
   missing from the archive, or not XHTML, is skipped with a sentence in
   `notes`. DRM (`ebook/drm.rs`) is an `encryption.xml` algorithm other than
   the two font obfuscations, or Adobe's `rights.xml` or Apple's `sinf.xml`:
@@ -343,9 +345,10 @@ an archive). Refusals are the guard's codes (`outside-library`,
   `<iframe>`'s own `load` reads `n`, the chapter is put back, and
   `linkTarget` (`app/src/lib/ebook/links.ts`) routes the original: a place
   in this chapter scrolls the pane, another chapter of the book opens there
-  (a relative link matched to a chapter whose id is the file's name, with or
-  without its extension, as `epub_open` names chapters by id only), an
-  `http(s)` link goes through `openLink`, and anything else does nothing.
+  at the link's fragment (a relative link resolved against the open
+  chapter's `path` the way Rust resolves it, and matched exactly to a
+  chapter's `path`), an `http(s)` link goes through `openLink`, and anything
+  else does nothing.
 - **The reading place is remembered per file** (`lib/ebook/place.ts`,
   localStorage `oculus-ebook-places-v1`): the chapter and how far down it,
   saved once scrolling settles, for the 40 most recent books; the book

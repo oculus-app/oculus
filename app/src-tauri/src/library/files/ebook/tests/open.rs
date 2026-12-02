@@ -1,5 +1,6 @@
+use super::super::xml::{dir_of, resolve};
 use super::super::{open, ChapterEntry};
-use super::{book, shelf, with, OPF};
+use super::{book, shelf, with, CONTAINER, OPF};
 use crate::library::files::view::{NOT_FOUND, OUTSIDE};
 
 fn titles(chapters: &[ChapterEntry]) -> Vec<(&str, &str)> {
@@ -25,6 +26,47 @@ fn a_book_lists_its_spine_titled_by_its_nav_and_skips_what_is_missing() {
         opened.notes,
         ["OEBPS/text/c2.xhtml is in the book's reading order but missing from the file."]
     );
+}
+
+/// Each chapter carries its archive path, so a link resolved against the
+/// chapter it is in names the chapter it leads to whatever the ids are.
+#[test]
+fn a_chapter_names_its_file_so_a_link_finds_it_whatever_its_id() {
+    let opf = r#"<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <manifest>
+    <item id="item7" href="Text/ch05.xhtml" media-type="application/xhtml+xml"/>
+    <item id="x-1" href="Text/Part%202/ch06.xhtml" media-type="application/xhtml+xml"/>
+  </manifest>
+  <spine><itemref idref="item7"/><itemref idref="x-1"/></spine>
+</package>"#;
+    let page = b"<html xmlns=\"http://www.w3.org/1999/xhtml\"><body/></html>".to_vec();
+    let files = vec![
+        ("mimetype", b"application/epub+zip".to_vec()),
+        ("META-INF/container.xml", CONTAINER.into()),
+        ("OEBPS/content.opf", opf.into()),
+        ("OEBPS/Text/ch05.xhtml", page.clone()),
+        ("OEBPS/Text/Part 2/ch06.xhtml", page),
+    ];
+    let (dir, rel) = shelf("arbitrary-ids", &files);
+    let chapters = open(&dir, &rel).unwrap().chapters;
+    let paths: Vec<_> = chapters
+        .iter()
+        .map(|c| (c.id.as_str(), c.path.as_str()))
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            ("item7", "OEBPS/Text/ch05.xhtml"),
+            ("x-1", "OEBPS/Text/Part 2/ch06.xhtml")
+        ]
+    );
+    let (five, six) = (&chapters[0].path, &chapters[1].path);
+    assert_eq!(
+        resolve(dir_of(five), "Part%202/ch06.xhtml#sec2").as_ref(),
+        Some(six)
+    );
+    assert_eq!(resolve(dir_of(six), "../ch05.xhtml").as_ref(), Some(five));
 }
 
 #[test]

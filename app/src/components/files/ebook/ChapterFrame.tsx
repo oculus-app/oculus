@@ -79,7 +79,8 @@ export function ChapterFrame({
       // A rewritten link (or anything else) navigated the frame: put the
       // chapter back, then act on where the link led.
       const index = linkIndex(href);
-      const target = index == null ? null : linkTarget(built.links[index] ?? "", chapters);
+      const from = chapters.find((c) => c.id === id)?.path ?? "";
+      const target = index == null ? null : linkTarget(built.links[index] ?? "", from, chapters);
       el.srcdoc = built.doc;
       if (target?.kind === "here") pending.current = target.fragment;
       else if (target?.kind === "chapter" && target.id === id) pending.current = target.fragment ?? "";

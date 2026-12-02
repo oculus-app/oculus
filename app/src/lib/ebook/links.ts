@@ -37,13 +37,31 @@ function decode(s: string): string {
 }
 
 /**
- * What `href` from a chapter leads to, or null for nothing (a `mailto:`, a
- * file the book doesn't list as a chapter). A relative link names a file
- * in the book; it is matched to a chapter by its id, which EPUB tools write
- * as the file's name, with or without its extension, since `epub_open`
- * names chapters by id only.
+ * `path` (a link's file part) as an archive path, from the chapter file
+ * `from`: percent-escapes decoded, `.` and `..` folded, a leading `/` from
+ * the archive's root. Null when it climbs out of the book. The same steps as
+ * Rust's `xml::resolve`, which spells each chapter's `path`.
  */
-export function linkTarget(href: string, chapters: readonly ChapterEntry[]): LinkTarget | null {
+function resolve(from: string, path: string): string | null {
+  const decoded = decode(path);
+  const parts = decoded.startsWith("/") ? [] : from.split("/").slice(0, -1).filter(Boolean);
+  for (const part of decoded.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      if (!parts.length) return null;
+      parts.pop();
+    } else parts.push(part);
+  }
+  return parts.length ? parts.join("/") : null;
+}
+
+/**
+ * What `href` in the chapter whose file is `from` leads to, or null for
+ * nothing (a `mailto:`, a file the book doesn't list as a chapter). A
+ * relative link names a file in the book: resolved against `from`, it is
+ * the chapter whose `path` it equals.
+ */
+export function linkTarget(href: string, from: string, chapters: readonly ChapterEntry[]): LinkTarget | null {
   const raw = href.trim();
   if (!raw) return null;
   if (raw.startsWith("#")) return raw.length > 1 ? { kind: "here", fragment: decode(raw.slice(1)) } : null;
@@ -51,10 +69,9 @@ export function linkTarget(href: string, chapters: readonly ChapterEntry[]): Lin
   if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("//")) return null;
   const hash = raw.indexOf("#");
   const fragment = hash >= 0 && hash < raw.length - 1 ? decode(raw.slice(hash + 1)) : null;
-  const file = decode(raw.slice(0, hash >= 0 ? hash : undefined).split("?")[0].split("/").pop() ?? "");
+  const file = raw.slice(0, hash >= 0 ? hash : undefined).split("?")[0];
   if (!file) return fragment ? { kind: "here", fragment } : null;
-  const stem = file.replace(/\.[^.]+$/, "");
-  const want = (id: string) => id === file || id === stem || id.toLowerCase() === file.toLowerCase() || id.toLowerCase() === stem.toLowerCase();
-  const hit = chapters.find((c) => want(c.id));
+  const path = resolve(from, file);
+  const hit = path == null ? undefined : chapters.find((c) => c.path === path);
   return hit ? { kind: "chapter", id: hit.id, fragment } : null;
 }

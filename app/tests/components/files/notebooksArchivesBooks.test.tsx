@@ -137,8 +137,8 @@ describe("an e-book's chapter frame", () => {
           title: "Models of Computation",
           author: "A. Lecturer",
           chapters: [
-            { id: "ch01", title: "Strings and languages" },
-            { id: "ch02", title: "Regular languages" },
+            { id: "ch01", title: "Strings and languages", path: "OEBPS/ch01.xhtml" },
+            { id: "ch02", title: "Regular languages", path: "OEBPS/ch02.xhtml" },
           ],
           drm: false,
           notes: [],

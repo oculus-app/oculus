@@ -47,6 +47,10 @@ pub struct ChapterEntry {
     /// The manifest id `epub_chapter` takes.
     pub id: String,
     pub title: String,
+    /// Its file in the archive (`OEBPS/text/c1.xhtml`), as `xml::resolve`
+    /// spells it: a link in a chapter, resolved against that chapter's
+    /// path, names this exactly.
+    pub path: String,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -59,14 +63,9 @@ pub struct Chapter {
     pub notice: Option<String>,
 }
 
-/// A chapter as the spine and the archive agree on it.
-struct Spined {
-    entry: ChapterEntry,
-    path: String,
-}
-
-/// The book's chapters and what was skipped.
-fn chapters(archive: &mut Archive, package: &Package) -> (Vec<Spined>, Vec<String>) {
+/// The book's chapters, as the spine and the archive agree on them, and
+/// what was skipped.
+fn chapters(archive: &mut Archive, package: &Package) -> (Vec<ChapterEntry>, Vec<String>) {
     let titles = toc::titles(archive, package);
     let mut chapters = Vec::new();
     let mut notes = Vec::new();
@@ -98,11 +97,9 @@ fn chapters(archive: &mut Archive, package: &Package) -> (Vec<Spined>, Vec<Strin
             .get(&item.path)
             .cloned()
             .unwrap_or_else(|| format!("Chapter {}", chapters.len() + 1));
-        chapters.push(Spined {
-            entry: ChapterEntry {
-                id: id.clone(),
-                title,
-            },
+        chapters.push(ChapterEntry {
+            id: id.clone(),
+            title,
             path: item.path.clone(),
         });
     }
@@ -144,7 +141,7 @@ pub fn open(data_dir: &Path, rel: &str) -> Result<Book, String> {
     Ok(Book {
         title,
         author: package.author.clone(),
-        chapters: chapters.into_iter().map(|c| c.entry).collect(),
+        chapters,
         drm: false,
         notes,
     })
@@ -157,16 +154,13 @@ pub fn chapter(data_dir: &Path, rel: &str, id: &str, cap: u64) -> Result<Chapter
         return Err(DRM.into());
     }
     let (chapters, _) = chapters(&mut archive, &package);
-    let found = chapters
-        .into_iter()
-        .find(|c| c.entry.id == id)
-        .ok_or(NOT_FOUND)?;
+    let found = chapters.into_iter().find(|c| c.id == id).ok_or(NOT_FOUND)?;
     let bytes = archive
         .read(&found.path, MAX_PART.min(cap))
         .ok_or_else(|| {
             format!(
                 "{} is larger than {}, so Oculus can't show it.",
-                found.entry.title,
+                found.title,
                 shown_cap(cap)
             )
         })?;
@@ -186,7 +180,7 @@ pub fn chapter(data_dir: &Path, rel: &str, id: &str, cap: u64) -> Result<Chapter
     });
     Ok(Chapter {
         html,
-        title: found.entry.title,
+        title: found.title,
         notice,
     })
 }

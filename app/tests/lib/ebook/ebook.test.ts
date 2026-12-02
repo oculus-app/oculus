@@ -7,24 +7,35 @@ import { loadPlace, PLACE_KEY, PLACE_LIMIT, savePlace } from "@/lib/ebook/place"
 // An e-book chapter's links, its frame document, and where a book was left.
 
 const CHAPTERS = [
-  { id: "ch01", title: "Strings and languages" },
-  { id: "ch02.xhtml", title: "Regular languages" },
-  { id: "Chapter3", title: "Nondeterminism" },
+  { id: "item7", title: "Strings and languages", path: "OEBPS/Text/ch05.xhtml" },
+  { id: "ch06", title: "Regular languages", path: "OEBPS/Text/Part 2/ch06.xhtml" },
+  { id: "x-1", title: "Nondeterminism", path: "OEBPS/notes.xhtml" },
 ];
+const FROM = "OEBPS/Text/ch05.xhtml";
 
 describe("where a chapter's link leads", () => {
-  test("another chapter, by its id as a file name with or without its extension", () => {
-    expect(linkTarget("ch01.xhtml", CHAPTERS)).toEqual({ kind: "chapter", id: "ch01", fragment: null });
-    expect(linkTarget("../Text/ch02.xhtml#def-2.1", CHAPTERS)).toEqual({ kind: "chapter", id: "ch02.xhtml", fragment: "def-2.1" });
-    expect(linkTarget("chapter3.html", CHAPTERS)).toEqual({ kind: "chapter", id: "Chapter3", fragment: null });
+  test("another chapter, by the file the link names from this chapter, whatever its id", () => {
+    expect(linkTarget("Part%202/ch06.xhtml#def-2.1", FROM, CHAPTERS)).toEqual({ kind: "chapter", id: "ch06", fragment: "def-2.1" });
+    expect(linkTarget("./../notes.xhtml", FROM, CHAPTERS)).toEqual({ kind: "chapter", id: "x-1", fragment: null });
+    expect(linkTarget("/OEBPS/notes.xhtml?v=2", FROM, CHAPTERS)).toEqual({ kind: "chapter", id: "x-1", fragment: null });
+    expect(linkTarget("../ch05.xhtml#sec2", CHAPTERS[1].path, CHAPTERS)).toEqual({ kind: "chapter", id: "item7", fragment: "sec2" });
+    // Its own file is this chapter, a place in it.
+    expect(linkTarget("ch05.xhtml#sec2", FROM, CHAPTERS)).toEqual({ kind: "chapter", id: "item7", fragment: "sec2" });
+  });
+
+  test("a file that is no chapter's is nothing, however like one it looks", () => {
+    for (const nothing of ["ch06.xhtml", "item7.xhtml", "item7", "CH05.xhtml", "../../../ch05.xhtml", "notes.xhtml"]) {
+      expect([nothing, linkTarget(nothing, FROM, CHAPTERS)]).toEqual([nothing, null]);
+    }
   });
 
   test("a place in this chapter, a web page, or nothing", () => {
-    expect(linkTarget("#fig-2.1", CHAPTERS)).toEqual({ kind: "here", fragment: "fig-2.1" });
-    expect(linkTarget("https://example.org/dfa", CHAPTERS)).toEqual({ kind: "web", url: "https://example.org/dfa" });
-    expect(linkTarget("HTTP://example.org", CHAPTERS)).toEqual({ kind: "web", url: "HTTP://example.org" });
+    expect(linkTarget("#fig-2.1", FROM, CHAPTERS)).toEqual({ kind: "here", fragment: "fig-2.1" });
+    expect(linkTarget("?q#fig-2.1", FROM, CHAPTERS)).toEqual({ kind: "here", fragment: "fig-2.1" });
+    expect(linkTarget("https://example.org/dfa", FROM, CHAPTERS)).toEqual({ kind: "web", url: "https://example.org/dfa" });
+    expect(linkTarget("HTTP://example.org", FROM, CHAPTERS)).toEqual({ kind: "web", url: "HTTP://example.org" });
     for (const nothing of ["mailto:a@b.c", "javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "//evil.example/x", "appendix.xhtml", "#", ""]) {
-      expect([nothing, linkTarget(nothing, CHAPTERS)]).toEqual([nothing, null]);
+      expect([nothing, linkTarget(nothing, FROM, CHAPTERS)]).toEqual([nothing, null]);
     }
   });
 
