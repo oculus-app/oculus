@@ -1,4 +1,5 @@
 import {
+  BookOpenText,
   File,
   FileArchive,
   FileAudio,
@@ -128,16 +129,20 @@ export const KIND_TABLE = {
     label: "Audio", extensions: ["mp3", "wav", "m4a", "aac", "flac", "ogg", "opus"], viewer: "audio", icon: FileAudio, drive: "audio",
     card: "audio",
   }),
+  /** Listed by Rust (`archive_list`), each entry opening in its own viewer. */
   archive: kind({
-    label: "Archive", extensions: ["zip", "tar", "gz", "tgz", "jar"], viewer: null, icon: FileArchive, drive: "archive",
+    label: "Archive", extensions: ["zip", "tar", "gz", "tgz"], viewer: "archive", icon: FileArchive, drive: "archive",
     each: { zip: { icon: FileZip } },
   }),
-  /** Archives no viewer is planned for. */
-  "archive-other": kind({ label: "Archive", extensions: ["7z", "rar"], viewer: null, icon: FileArchive, drive: "archive" }),
+  /** Archives Rust doesn't read: 7z and rar, and a Java archive, which is a
+   *  program rather than files to open. */
+  "archive-other": kind({ label: "Archive", extensions: ["7z", "rar", "jar"], viewer: null, icon: FileArchive, drive: "archive" }),
+  /** Cells and their saved outputs, read-only; nothing runs. */
   jupyter: kind({
-    label: "Jupyter notebook", extensions: ["ipynb"], viewer: null, icon: FileCode, drive: "code", source: true, card: "code",
+    label: "Jupyter notebook", extensions: ["ipynb"], viewer: "jupyter", icon: FileCode, drive: "code", source: true, card: "code",
   }),
-  epub: kind({ label: "E-book", extensions: ["epub"], viewer: null, icon: File, drive: "other" }),
+  /** A chapter at a time from Rust (`epub_open`, `epub_chapter`). */
+  epub: kind({ label: "E-book", extensions: ["epub"], viewer: "ebook", icon: BookOpenText, drive: "other" }),
   /** Apple's formats, which LibreOffice converts badly (docs/parsing.md). */
   "office-other": kind({
     label: "Document", extensions: ["key", "pages", "numbers"], viewer: null,

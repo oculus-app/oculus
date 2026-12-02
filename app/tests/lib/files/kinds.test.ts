@@ -139,7 +139,8 @@ describe("a file with no row opens in the viewer its kind names", () => {
       ["summary.html", "page"],
       ["Makefile", "ask"],
       ["data.xyz", "ask"],
-      ["bundle.zip", "none"],
+      ["bundle.zip", "archive"],
+      ["bundle.7z", "none"],
       ["talk.key", "none"],
       ["board.whiteboard", "none"],
     ];

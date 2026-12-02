@@ -10,6 +10,10 @@ transcript, and a web page.
 | Piece | Location |
 | --- | --- |
 | Archives and e-books in Rust: listing, one entry into the view cache, Extract here; an EPUB's chapters | `app/src-tauri/src/library/files/archive/`, `app/src-tauri/src/library/files/ebook/` |
+| An archive's viewer: its tree, an entry opened beside, Extract here, the entry's "in *archive*" title | `app/src/components/files/archive/`, `app/src/lib/archive/` |
+| An e-book's viewer: the chapter frame, its links, the chapter menu, the reading place | `app/src/components/files/ebook/`, `app/src/lib/ebook/` |
+| A Jupyter notebook's viewer: the parse, cells, outputs, Show more | `app/src/components/files/jupyter/`, `app/src/lib/jupyter/notebook.ts` |
+| Why a viewer can't draw its file (an old notebook, an unreadable archive or chapter) | `app/src/components/files/preview/ViewerNotice.tsx` |
 | Markdown, maths, mermaid, lightbox, PDF | `app/src/components/markdown/`, `app/src/components/ui/lightbox/Lightbox.tsx`, `app/src/components/files/pdf/`, `app/src/lib/pdf/pdfView.ts`, `app/src/lib/pdf/pdfFind.ts` |
 | A PDF that can't be shown; an Office file's PDF made on open | `app/src/components/files/pdf/PdfNotice.tsx`, `app/src/lib/pdf/pdfNotice.ts`, `app/src/components/files/pdf/DocPdfGate.tsx`, `app/src/components/files/pdf/LibreOfficeCard.tsx`, `app/src/lib/office/`, `app/src/lib/pdf/docPdf.ts`, `app/src/lib/files/fileView.ts`, `app/src-tauri/src/sync/doc_pdf.rs`, `app/src-tauri/src/library/files/view/` |
 | Inline file, web and planning references; hover metadata | `app/src/components/markdown/FileChip.tsx`, `app/src/components/markdown/ReferenceLink.tsx`, `app/src/components/markdown/ReferencePreview.tsx`, `app/src/components/markdown/referenceDetails.ts`, `app/src/lib/files/referenceAppearance.ts` |
@@ -90,6 +94,13 @@ Only a file with a row records file access (`markFileAccessed`).
     base and colour scheme), as tall as the page says it is.
   - `code` and `text` — `CodeView` renders read-only in `CodeEditor`, with
     its grammar for `code` and plain for `text`/`config`.
+  - `jupyter` — `JupyterFileViewer` draws a `.ipynb`'s cells and saved
+    outputs ([below](#a-jupyter-notebook-shows-its-saved-outputs)).
+  - `archive` and `ebook` — `ArchiveFileViewer` lists a `.zip`, `.tar`,
+    `.tar.gz`/`.tgz` or `.gz`, and `EbookFileViewer` reads an `.epub` a
+    chapter at a time, both from Rust
+    ([below](#archives-and-e-books-are-read-in-rust)). 7z, rar and jar
+    (`archive-other`) keep the no-viewer page.
   - `ask` — for an extension no kind claims, `AskedFile` calls `file_view`
     and opens plain text in `CodeView` when Rust sniffs valid UTF-8 up to
     1 MiB, else the no-viewer page.
@@ -102,7 +113,8 @@ Only a file with a row records file access (`markFileAccessed`).
   PDF ↔ Markdown faces (`usePdfMd`, `PdfMdToggle`) and Draw on copy, and a
   spreadsheet's parsed `<name>.xlsx.md` (delegating to `FilePreview`'s
   `file_view` tables until a parse writes it). Every other kind (`video`,
-  `audio`, `picture`, `page`, `code`, `text`, `ask`, `none`) delegates
+  `audio`, `picture`, `page`, `code`, `text`, `jupyter`, `archive`,
+  `ebook`, `ask`, `none`) delegates
   directly to `FilePreview`.
 - **Two faces and host chrome.** Files where `hasFaces` is true (`.html`/`.htm`
   pages and `.svg` pictures) show `FacesToolbar` (`Preview` | `Source`)
@@ -276,6 +288,99 @@ an archive). Refusals are the guard's codes (`outside-library`,
   leave them open. Inlining stops at 30 MB per chapter and `notice` says
   so. The frontend draws it in a frame with scripts off; nothing in a book
   is parsed or embedded for search.
+- **An archive's viewer is Drive's list** (`ArchiveFileViewer`,
+  `ArchiveEntryRow`): `GridTable` with Name, Modified and Size (Modified
+  dropped in a pane under 30rem, by container query), each file with its
+  kind's glyph and colour and ↗ when its kind has no viewer, folders first
+  and named as people read numbers (`archiveTree` in
+  `app/src/lib/archive/tree.ts`, which also makes any folder an entry only
+  implies). A folder opens in place, one step further in, its caret swapping
+  between two glyphs. The pane is the one scroller. The header's meta is
+  "9 files · 184 KB" (the archive's own size from `file_view`), and one
+  muted line in the toolbar row says what `unsupported`, `truncated` and
+  `refused` leave out. A click on a file calls `archive_extract` and opens
+  the cached path through `openPath`, beside the page (⌘-click or a middle
+  click: a tab), a spinner on the row meanwhile and a failure on a line
+  under the toolbar. `/preview` titles a cached entry by its name "in
+  lab2-starter.zip" rather than by the cache's folders: the viewer records
+  which archive each cache folder belongs to for the run
+  (`app/src/lib/archive/entries.ts`); after a relaunch it says "in an
+  archive". The no-viewer page for a cached entry offers Show in Finder
+  only, since `open_outside` refuses the cache.
+- **Extract here** (`ExtractHere`) is in the toolbar row only for an archive
+  among the student's own files (`isOwnPath`, and not in the view cache). It
+  calls `archive_extract_all`, starts the parses of `added` as
+  `reconcileOwnFiles` does (by the archive's home, `homeOf`) and says what
+  happened in one line under the toolbar: "Unpacked 9 files into
+  lab2-starter.", what was skipped and why it stopped, and **Open
+  lab2-starter**, which opens the folder in Drive beside the page (a lone
+  gzip's file in its viewer). A refusal is Drive's words (`driveErrorText`)
+  on that line in red. Rust's `drive-changed` brings the rows.
+- **An e-book reads a chapter at a time** (`EbookFileViewer`): ‹ the chapter
+  menu (a popover of the chapters, numbered, the open one ticked) › in the
+  toolbar row, the previous and next chapters again at the chapter's end,
+  the book's title and author as the header's meta, and `notes` and a
+  chapter's `notice` in one muted line. A book with DRM is the no-viewer
+  page with "This book is protected by DRM, so Oculus can't read it." under
+  the name (`NoViewer`'s `reason`).
+- **The chapter's frame is the one that takes `allow-same-origin`**
+  (`ChapterFrame`), and it never takes `allow-scripts`: nothing in it can
+  run, and same-origin lets the pane read the chapter's height (so the
+  frame is as tall as the chapter and the pane is the one scroller, a
+  `ResizeObserver` on its body re-measuring in offsets, which page zoom
+  leaves alone) and its colours. `chapterDocument`
+  (`app/src/lib/ebook/frame.ts`) builds it: a `Content-Security-Policy`
+  that loads nothing but `data:` pictures, inline styles and the app's
+  fonts, then a base style at zero specificity (`:where`) with the app's
+  Inter and Manrope and its colour tokens, so the book's own styles win.
+  When the book's text can't be read on that ground (black text on the
+  dark card, or the app's light text on a page the book paints white),
+  `needsWhitePage` puts it on a white page, as a PDF's.
+- **Links are read back from the frame's address.** WebKit calls no
+  listener the app adds to a document whose frame forbids scripts, so a
+  click can't be caught inside it. Every `href` is rewritten to
+  `about:blank#oculus-link-<n>`; a click navigates the frame there, the
+  `<iframe>`'s own `load` reads `n`, the chapter is put back, and
+  `linkTarget` (`app/src/lib/ebook/links.ts`) routes the original: a place
+  in this chapter scrolls the pane, another chapter of the book opens there
+  (a relative link matched to a chapter whose id is the file's name, with or
+  without its extension, as `epub_open` names chapters by id only), an
+  `http(s)` link goes through `openLink`, and anything else does nothing.
+- **The reading place is remembered per file** (`lib/ebook/place.ts`,
+  localStorage `oculus-ebook-places-v1`): the chapter and how far down it,
+  saved once scrolling settles, for the 40 most recent books; the book
+  reopens there, and a damaged entry reads as none.
+
+## A Jupyter notebook shows its saved outputs
+
+`JupyterFileViewer` (`app/src/components/files/jupyter/`) reads a `.ipynb`
+through `read_course_file` and parses it after the first paint
+(`notebookOf` in `app/src/lib/jupyter/notebook.ts`, which keeps the last
+few parses by path and text, so a remount or a second pane never parses a
+40 MB notebook again). Nothing runs; it is read-only.
+
+- **nbformat 4 only.** An older one is a notice, "This is a version 3
+  notebook; open it in Jupyter to upgrade it.", and anything else that
+  isn't a notebook "… isn't a Jupyter notebook Oculus can read.", the
+  words `oculus read` uses (`ViewerNotice`).
+- **Cells** sit in one column with `[n]` in a gutter beside each code cell:
+  markdown through the note renderer (`MarkdownBody` in `FileMarkdown.tsx`,
+  maths included; a pasted picture from the cell's `attachments` as a blob
+  URL, a relative one beside the notebook), code on a raised panel
+  highlighted in the kernel's language (`HighlightedCode`), a raw cell as
+  muted text.
+- **Outputs** (`CellOutput`): streams (consecutive writes to one stream
+  joined) and a result's `text/plain` as terminal text with its colours
+  (`AnsiText`), stderr and an error's traceback in red; `image/png`,
+  `image/jpeg`, `image/gif` and `image/svg+xml` as an `<img>` from a blob
+  URL revoked on unmount, on white, at the width the output's metadata asks
+  for (a retina plot); `text/html` through the `ui` fence's allow-list
+  (`sanitize`), which keeps a pandas table's elements and drops scripts,
+  handlers, styles and pictures — one that sanitises to nothing shows its
+  `text/plain`; `text/markdown` and `text/latex` through the renderer.
+- **A long output is clipped, never scrolled**: text past 11 lines shows 8,
+  fading, over "Show 212 more lines"; a rich output past 600px is cut at
+  480px over Show more. The pane is the one scroller.
 
 ## A file with no viewer has its own page
 
@@ -303,7 +408,10 @@ app's name arrives:
 - **Show in Finder** (`revealPreview`), which only selects the file.
 
 A skill's file (Settings → Skills) shows the icon, name, kind and Show in
-Finder only: both commands take data-dir paths.
+Finder only: both commands take data-dir paths. So does an archive's entry
+in the view cache, which `open_outside` refuses. A file of a kind that has a
+viewer but can't be shown (an e-book with DRM) gets the page with its reason
+under the name (`reason`).
 
 **Rows say so first.** A file whose kind has no viewer carries a muted ↗
 (`LeavesOculus`, `app/src/components/files/LeavesOculus.tsx`, titled "Opens

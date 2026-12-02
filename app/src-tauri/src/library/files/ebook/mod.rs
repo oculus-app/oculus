@@ -1,5 +1,5 @@
-//! E-books opened in the app (docs/viewers.md, "An e-book opens a chapter at
-//! a time"). `epub_open` reads the package (`package`): the title, the
+//! E-books opened in the app (docs/viewers.md, "Archives and e-books are
+//! read in Rust"). `epub_open` reads the package (`package`): the title, the
 //! author, and the spine's chapters titled from the table of contents
 //! (`toc`, else "Chapter n"); a spine item the archive lacks is skipped with
 //! a note. `epub_chapter` returns one chapter's XHTML made safe and whole

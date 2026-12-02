@@ -2,9 +2,11 @@ import type { Icon } from "@phosphor-icons/react";
 import type { DriveKind } from "@/lib/drive/filters";
 
 /** Which viewer draws a kind (`FilePreview`, `FileViewer`). `drawing` is the
- *  whiteboard editor, which only a file's row can open. */
+ *  whiteboard editor, which only a file's row can open; `jupyter` is a
+ *  Jupyter notebook (the drawing kind owns the word "notebook"). */
 export type ViewerId =
-  | "pdf" | "office" | "sheet" | "video" | "audio" | "markdown" | "picture" | "page" | "code" | "text" | "drawing";
+  | "pdf" | "office" | "sheet" | "video" | "audio" | "markdown" | "picture" | "page" | "code" | "text" | "drawing"
+  | "archive" | "jupyter" | "ebook";
 
 /** What a Drive card draws for a kind (`Thumbnail`): a PDF's first page (an
  *  Office file's converted PDF), the picture, a drawing, the start of the

@@ -1,5 +1,5 @@
-//! Archives opened in the app (docs/viewers.md, "An archive opens as a list
-//! of its entries"). `archive_list` reads what a zip, tar, `.tar.gz`/`.tgz`
+//! Archives opened in the app (docs/viewers.md, "Archives and e-books are read in
+//! Rust"). `archive_list` reads what a zip, tar, `.tar.gz`/`.tgz`
 //! or lone gzip holds; `archive_extract` writes one entry into the view cache
 //! for its own viewer; `archive_extract_all` (Extract here) unpacks an archive
 //! in the student's own folders beside it. Every entry's name is normalised

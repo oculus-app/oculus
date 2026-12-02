@@ -117,8 +117,6 @@ export function MarkdownText({
   components: Components;
   header?: ReactNode;
 }) {
-  useMathsReady();
-  const math = hasMath(text);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <article
@@ -128,11 +126,21 @@ export function MarkdownText({
         onDragStart={dragAsMarkdown}
       >
         {header}
-        <ReactMarkdown {...fileMarkdownPlugins(text)} components={components}>
-          {math ? normalizeMath(text) : text}
-        </ReactMarkdown>
+        <MarkdownBody text={text} components={components} />
       </article>
     </div>
+  );
+}
+
+/** Markdown text rendered as a library file's is, with no box or scroller
+ *  of its own: for a host that holds several (a Jupyter notebook's cells). */
+export function MarkdownBody({ text, components }: { text: string; components: Components }) {
+  useMathsReady();
+  const math = hasMath(text);
+  return (
+    <ReactMarkdown {...fileMarkdownPlugins(text)} components={components}>
+      {math ? normalizeMath(text) : text}
+    </ReactMarkdown>
   );
 }
 

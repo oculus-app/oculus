@@ -10,6 +10,9 @@ import type { PreviewFace } from "./faces";
 import { NoViewer } from "./NoViewer";
 import { AudioFileViewer } from "@/components/files/AudioFileViewer";
 import { PictureViewer } from "./PictureViewer";
+import { ArchiveFileViewer } from "@/components/files/archive/ArchiveFileViewer";
+import { EbookFileViewer } from "@/components/files/ebook/EbookFileViewer";
+import { JupyterFileViewer } from "@/components/files/jupyter/JupyterFileViewer";
 import { AskedFile, CodeView, Page, PreviewMarkdown, SheetText, WithText } from "./views";
 
 export { FaceToggle, FacesToolbar, usePreviewFace, type PreviewFace } from "./faces";
@@ -24,12 +27,13 @@ export { PreviewChromeProvider, usePreviewChromeHost } from "./chrome";
  * markdown rendered as a library file is, a picture fitted and zoomable as
  * an `<img>` (an SVG's scripts never run), an HTML page in the chat's
  * sandboxed frame, code and text in `CodeEditor`, a name no kind claims as
- * text if `file_view` finds it is, and the no-viewer page (`NoViewer`) for
- * the rest. A skill's file shows as its text: the asset protocol reaches
+ * text if `file_view` finds it is, a Jupyter notebook's cells and saved
+ * outputs, an archive's entries and an e-book's chapters as Rust reads
+ * them, and the no-viewer page (`NoViewer`) for the rest. A skill's file shows as its text: the asset protocol reaches
  * only the data dir. The host owns the header and `face`, and may lend the
  * viewer its chrome (`PreviewChromeProvider`); `actions` (Show in Finder) go
- * at the end of a PDF's or a picture's toolbar row or in the corner over the
- * file, and the no-viewer page has its own.
+ * at the end of a PDF's, a picture's, an archive's or an e-book's toolbar
+ * row or in the corner over the file, and the no-viewer page has its own.
  */
 export function FilePreview({
   source,
@@ -86,6 +90,12 @@ export function FilePreview({
       return text((t) => <CodeView text={t} name={name} grammar />);
     case "text":
       return text((t) => <CodeView text={t} name={name} grammar={false} />);
+    case "jupyter":
+      return corner(<JupyterFileViewer source={source} name={name} />);
+    case "archive":
+      return <ArchiveFileViewer path={path} actions={actions} />;
+    case "ebook":
+      return <EbookFileViewer path={path} name={name} actions={actions} />;
     case "ask":
       return <AskedFile path={path} name={name} actions={actions} />;
     case "none":

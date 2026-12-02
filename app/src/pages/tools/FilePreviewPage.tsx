@@ -12,6 +12,7 @@ import {
 import { PaneHeaderRow, PaneTrail } from "@/components/tabs/PaneHeader";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { archiveEntryOf } from "@/lib/archive/entries";
 import { routeLocate } from "@/lib/files/openFile";
 import { REVEAL_LABEL, revealPreview, type PreviewSource } from "@/lib/files/preview";
 
@@ -23,8 +24,10 @@ import { REVEAL_LABEL, revealPreview, type PreviewSource } from "@/lib/files/pre
  * says of it: a picture's pixel size); a page or an SVG gets a toolbar row
  * with the viewer's controls (an SVG's zoom), Preview/Source and Show in
  * Finder, a PDF or another picture Show in Finder at the end of its own row,
- * any other file Show in Finder in the corner (No preview has its own). A cited spot (`openPath`'s `locate`) rides in router
- * state, as on a file's page.
+ * any other file Show in Finder in the corner (No preview has its own). An
+ * archive's entry, written to the view cache, is titled by its own name and
+ * "in" its archive rather than by the cache's folders. A cited spot
+ * (`openPath`'s `locate`) rides in router state, as on a file's page.
  */
 export default function FilePreviewPage() {
   const [params] = useSearchParams();
@@ -36,7 +39,10 @@ export default function FilePreviewPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const cut = path.lastIndexOf("/");
   const name = path.slice(cut + 1);
-  const folder = cut > 0 ? path.slice(0, cut) : "";
+  const entry = archiveEntryOf(path);
+  const folder = entry ? "" : cut > 0 ? path.slice(0, cut) : "";
+  const from = entry && `in ${entry.archive ? entry.archive.slice(entry.archive.lastIndexOf("/") + 1) : "an archive"}`;
+  const trailMeta = [from, meta].filter(Boolean).join(" · ") || null;
   const source: PreviewSource = { kind: "library", path };
   const faces = hasFaces(name, source);
 
@@ -67,7 +73,7 @@ export default function FilePreviewPage() {
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <PaneHeaderRow className="flex h-11 shrink-0 items-center gap-2.5 border-b border-border-subtle px-5">
-        <PaneTrail parents={folder ? [{ label: folder }] : []} title={name} meta={meta} shrinkParents />
+        <PaneTrail parents={folder ? [{ label: folder }] : []} title={name} meta={trailMeta} shrinkParents />
       </PaneHeaderRow>
       {faces && <FacesToolbar value={face} onChange={setFace} end={reveal} tools={toolsRef} />}
       {problem && (

@@ -71,7 +71,7 @@ const withViewer = KIND_IDS.filter((id) => kindById(id).viewer !== null).flatMap
 describe("a kind with no viewer", () => {
   test("there are some, and each opens on the no-viewer page", () => {
     expect(noViewer).toContain("key");
-    expect(noViewer).toContain("zip");
+    expect(noViewer).toContain("7z");
     expect(noViewer).toContain("psd");
     for (const ext of noViewer) {
       const name = `file.${ext}`;
@@ -155,6 +155,24 @@ describe("the no-viewer page", () => {
     expect(buttons(el)).toEqual(["Show in Finder"]);
     expect(el.textContent).toContain("Photoshop file");
     expect(calls).toEqual([]);
+    act(() => root.unmount());
+  });
+
+  test("an archive's entry in the view cache has no Open, which Rust would refuse, and asks for no app", async () => {
+    answer = answering({ name: "Photoshop" });
+    const cached = ".oculus/view-cache/archives/0a1b-2c3d/art/poster.psd";
+    const { el, root } = await mount(<NoViewer name="poster.psd" source={{ kind: "library", path: cached }} />);
+    expect(buttons(el)).toEqual(["Show in Finder"]);
+    expect(calls.map((c) => c.command)).toEqual(["file_view"]);
+    act(() => root.unmount());
+  });
+
+  test("says why a file of a kind with a viewer can't be shown", async () => {
+    answer = async (command) => (command === "file_view" ? { size: 2048, modified: null, face: { type: "none" } } : null);
+    const reason = "This book is protected by DRM, so Oculus can't read it.";
+    const { el, root } = await mount(<NoViewer name="reader.epub" source={{ kind: "library", path: "courses/X/reader.epub" }} reason={reason} />);
+    expect(el.textContent).toContain(reason);
+    expect(el.textContent).toContain("E-book");
     act(() => root.unmount());
   });
 

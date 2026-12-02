@@ -1,0 +1,42 @@
+/* A notebook's HTML output after `sanitize` (`CellOutput`): a pandas table
+ * as a notebook draws one, numbers right-aligned in tabular figures. Only
+ * the width scrolls, for a frame wider than the column. */
+.nb-html {
+  font-size: 12.5px;
+  color: var(--color-foreground);
+}
+.nb-html .g-table {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.nb-html table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.nb-html th,
+.nb-html td {
+  border: 1px solid var(--color-border-subtle);
+  padding: 5px 12px;
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.nb-html th {
+  font-weight: 600;
+  font-size: 11.5px;
+}
+.nb-html thead th {
+  background: var(--color-surface-raised);
+}
+.nb-html tbody th {
+  background: var(--color-surface);
+}
+.nb-html tbody tr:hover td {
+  background: var(--color-surface);
+}
+.nb-html p {
+  margin: 0.4em 0;
+}
+.nb-html code {
+  font-family: var(--font-mono);
+}
