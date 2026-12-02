@@ -33,7 +33,7 @@ library files; the rest of the frontend has its own pages:
 | Tasks section (`/projects`, `/tasks`) | `app/src/components/projects/`, `app/src/pages/work/TasksPage.tsx`, `app/src/lib/planning/projects/`, `app/src/stores/planning/projectsStore.ts` |
 | Revision: cheat sheet, review queue, quizzes and artifacts ([revision.md](./revision.md)) | `app/src/layouts/RevisionLayout.tsx`, `app/src/pages/revision/`, `app/src/lib/revision/`, `app/src/stores/revision/revisionStore.ts` |
 | Chat | `app/src/pages/tools/ChatPage.tsx`, `app/src/components/harness/`, `app/src/stores/chat/harnessStore.ts` |
-| Settings → Parsing, Embeddings, Transcription: parser, embedding, index run, transcription (the language, the engine order and switches, a dialog per engine: Groq key, local Whisper models, on-device speech) | `app/src/pages/settings/library/ParsingPage.tsx`, `app/src/components/settings/library/ParserSection.tsx`, `app/src/components/settings/library/EmbeddingSection.tsx`, `app/src/stores/sync/indexStore.ts`, `app/src/components/settings/transcription/TranscriptionSection.tsx`, `app/src/components/settings/transcription/GroqDialog.tsx`, `app/src/components/settings/transcription/LocalWhisper.tsx`, `app/src/components/settings/transcription/OnDeviceSpeech.tsx` |
+| Settings → Parsing, Embeddings, Transcription: parser, the Office documents row (LibreOffice), embedding, index run, transcription (the language, the engine order and switches, a dialog per engine: Groq key, local Whisper models, on-device speech) | `app/src/pages/settings/library/ParsingPage.tsx`, `app/src/components/settings/library/ParserSection.tsx`, `app/src/components/settings/library/parser/OfficeRow.tsx`, `app/src/lib/office/`, `app/src/components/settings/library/EmbeddingSection.tsx`, `app/src/stores/sync/indexStore.ts`, `app/src/components/settings/transcription/TranscriptionSection.tsx`, `app/src/components/settings/transcription/GroqDialog.tsx`, `app/src/components/settings/transcription/LocalWhisper.tsx`, `app/src/components/settings/transcription/OnDeviceSpeech.tsx` |
 | Settings → Studio (Narration, Word timing): Studio's narration engine (Kokoro with its pack download, voice and sample, or a TTS server's URL, model with List models and voice), the speed, and the aligner model download ([studio.md](./studio.md)) | `app/src/pages/settings/studio/`, `app/src/components/settings/voice/`, `app/src/lib/studio/` |
 | Studio rendering: the `studio_render` wrappers, the `studio-render-progress` listener and the render store behind the Studio page ([studio-page.md](./studio-page.md)) | `app/src/lib/studio/render.ts`, `app/src/hooks/backend/useStudioEvents.ts`, `app/src/stores/studio/renderStore.ts` |
 | Settings → Appearance: the mode, a card grid per mode, the accent, the window frame (macOS) and the code font ([ui.md](./ui.md)) | `app/src/pages/settings/AppearancePage.tsx`, `app/src/components/settings/appearance/`, `app/src/lib/ui/themes/` |
@@ -691,6 +691,19 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
   (reachable, unreachable, `version_mismatch`, not asked yet — never drawn as a
   failure) only under Local. Engine lists and refusals come from Rust. Saving a
   token checks it and lifts the parse latch. See [parsing.md](./parsing.md).
+- **"Office documents" says which LibreOffice makes Office files' PDFs**
+  (`OfficeRow`, under either engine): Not installed with Download and its
+  size, the download's count, bar and Cancel, Found with its version and
+  where (`/Applications`), or managed by Oculus with Remove. Where Oculus
+  downloads no copy (Windows, Linux) Not installed offers Get LibreOffice,
+  its download page. It shares `useLibreOfficeStore`
+  (`app/src/lib/office/libreOffice.ts`) with the viewer's card, so one
+  download shows in both; the status is asked when the row or a card
+  mounts, never at start, and runs `soffice --version` only. LibreOffice
+  found lifts this session's `no_libreoffice` parse failures
+  (`parseStore.libreOfficeArrived`), so those files convert on the next
+  sync, sweep or open; nothing is queued for them
+  ([parsing.md](./parsing.md#office-documents-and-libreoffice)).
 - **`EngineSelect` and `CredentialField` share the settings controls** (`app/src/components/settings/shared/EngineSelect.tsx`, `app/src/components/settings/shared/CredentialField.tsx`); each section owns validation, switching and destructive confirmation.
 - **Changing the embedding engine is destructive on purpose** — two models'
   vectors share a table and no geometry. `embed_set_engine` clears the
@@ -717,7 +730,9 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
   `queued`, `skipped` (the user's choice — quiet, never a failure),
   `not parsed` (quiet — not a failure), `failed`, `can't parse`
   (`retryable: false`) and `on hold` (a latching cause that condemns the whole
-  library). Unknown discriminants stay their own case.
+  library). A missing LibreOffice (`no_libreoffice`) is `on hold` for its
+  file alone, titled "Needs LibreOffice". Unknown discriminants stay their
+  own case.
 - **A file row shows the state as an icon** (`app/src/components/files/ParseState.tsx`),
   its title and a few words by failure `kind` on hover — never the backend's
   message, which can run to a TLS chain. Clicking `failed` or `can't parse`
@@ -725,7 +740,8 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
   for `failed`, Retry. `not parsed` re-kicks `parse_file`; `skipped` lifts
   the mark (`parse_skip` with `skip: false`) and then parses, and its file
   page's popover offers the same as Parse now; a token cause opens
-  Settings → Parsing; `on hold` has nothing to do.
+  Settings → Parsing, as does a missing LibreOffice; any other `on hold` has
+  nothing to do.
 - **`"quality"` is the terminal parse success, not a tier** — every parsed row
   stores it and Rust's skip check reads it. `embed-status` uses `"done"`.
 - **`"skipped"` is the user's skip, stored in `files.parse_status`** through

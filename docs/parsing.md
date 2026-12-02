@@ -94,9 +94,11 @@ must say so. `ParseError` keeps the answers distinguishable:
   `parse::CONVERSION_FAILED`, whose sentence names the conversion, not MinerU
   ([below](#an-office-file-without-its-pdf-is-converted-first)). One with no
   LibreOffice to run is `Document` with `parse::NO_LIBREOFFICE`, the one
-  `Document` code with a `kind` of its own (`no_libreoffice`), so the app can
-  lift those failures when LibreOffice arrives, as `tokenSaved` does for a
-  token; an unreadable spreadsheet is `Document` with `parse::SHEET_UNREADABLE`.
+  `Document` code with a `kind` of its own (`no_libreoffice`):
+  `parseStore.libreOfficeArrived()` drops those failures whenever a
+  LibreOffice status says found (after a download, or once installed), so
+  the sweep may take them again; unlike `tokenSaved` it runs no sweep. An
+  unreadable spreadsheet is `Document` with `parse::SHEET_UNREADABLE`.
 - **`NotReady` is retryable and non-latching on purpose**: a local server that
   is stopped or still loading must not mark any file permanently broken.
 - **`Offline` names its cause**: `providers::ratelimit::transport_detail` keeps ureq's
@@ -184,7 +186,8 @@ their home.
 
 Where none is installed, Settings → Parsing and the viewer's card offer a
 download, and nothing is fetched until the student presses it
-(`managed/`). macOS only: one pinned release (`managed/release.rs`, 26.8.3),
+(`managed/`; the screens are in [viewers.md](./viewers.md) and
+[frontend.md](./frontend.md#settings--parsing-and-embeddings-switching-parser-is-free-switching-embedder-is-not)). macOS only: one pinned release (`managed/release.rs`, 26.8.3),
 the `.dmg` for this Mac's architecture from The Document Foundation's archive
 (299,927,705 bytes on Apple silicon, 309,939,485 on Intel), checked against
 the size and SHA-256 TDF publishes. It goes to the state folder's

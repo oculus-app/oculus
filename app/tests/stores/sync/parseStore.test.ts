@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { parseStateOf } from "@/lib/pipeline/parseState";
 import { useParseStore, type ParseJob } from "@/stores/sync/parseStore";
 
 const failed = (relative_path: string, patch: Partial<ParseJob>): ParseJob => ({
@@ -36,5 +37,21 @@ describe("tokenSaved", () => {
     useParseStore.getState().tokenSaved();
     expect(useParseStore.getState().latch).toBeNull();
     expect(useParseStore.getState().failures).toEqual({});
+  });
+});
+
+describe("libreOfficeArrived", () => {
+  test("frees only the files LibreOffice's absence failed, and reads as waiting for it", () => {
+    const { update } = useParseStore.getState();
+    update(failed("a.docx", { kind: "no_libreoffice", retryable: false, latching: false }));
+    update(failed("b.pdf", { kind: "document", retryable: false, latching: false }));
+    const waiting = parseStateOf("error", useParseStore.getState().failures["a.docx"], null);
+    expect(waiting).toMatchObject({ title: "Needs LibreOffice", tone: "hold", fixInSettings: true });
+    expect(waiting.summary).toBe("Needs LibreOffice to become a PDF.");
+
+    useParseStore.getState().libreOfficeArrived();
+
+    expect(Object.keys(useParseStore.getState().failures)).toEqual(["b.pdf"]);
+    expect(useParseStore.getState().statuses["a.docx"]).toBe("error");
   });
 });

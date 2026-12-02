@@ -10,7 +10,7 @@ transcript, and a web page.
 | Piece | Location |
 | --- | --- |
 | Markdown, maths, mermaid, lightbox, PDF | `app/src/components/markdown/`, `app/src/components/ui/lightbox/Lightbox.tsx`, `app/src/components/files/pdf/`, `app/src/lib/pdf/pdfView.ts`, `app/src/lib/pdf/pdfFind.ts` |
-| A PDF that can't be shown; an Office file's PDF made on open | `app/src/components/files/pdf/PdfNotice.tsx`, `app/src/lib/pdf/pdfNotice.ts`, `app/src/components/files/pdf/DocPdfGate.tsx`, `app/src/lib/pdf/docPdf.ts`, `app/src/lib/files/fileView.ts`, `app/src-tauri/src/sync/doc_pdf.rs`, `app/src-tauri/src/library/files/view/` |
+| A PDF that can't be shown; an Office file's PDF made on open | `app/src/components/files/pdf/PdfNotice.tsx`, `app/src/lib/pdf/pdfNotice.ts`, `app/src/components/files/pdf/DocPdfGate.tsx`, `app/src/components/files/pdf/LibreOfficeCard.tsx`, `app/src/lib/office/`, `app/src/lib/pdf/docPdf.ts`, `app/src/lib/files/fileView.ts`, `app/src-tauri/src/sync/doc_pdf.rs`, `app/src-tauri/src/library/files/view/` |
 | Inline file, web and planning references; hover metadata | `app/src/components/markdown/FileChip.tsx`, `app/src/components/markdown/ReferenceLink.tsx`, `app/src/components/markdown/ReferencePreview.tsx`, `app/src/components/markdown/referenceDetails.ts`, `app/src/lib/files/referenceAppearance.ts` |
 | The maths engine: loading, rendering, `rehypeMaths`, the visual field's edit model (`field.ts`) and the geometry of source-mapped maths (`geometry/`: where each caret stop is drawn, which stop a press lands on, a selection's bands); KaTeX's CSS and fonts | `app/src/lib/maths/`, `app/src/styles/katex/` |
 | Whiteboard and notebook files | `app/src/components/whiteboard/`, `app/src/lib/whiteboard/`; [drawing-whiteboard.md](./drawing-whiteboard.md) |
@@ -613,12 +613,22 @@ classes work even when there are no dollar delimiters.
   a chat agent, carried by the library move) it converts it, or waits on the
   parse already converting it, and sends `"converting"` on its channel once,
   so "Converting to PDF…" shows only while a conversion runs. It converts
-  without parsing, so a skipped file stays skipped. A failure is the notice
-  with Convert again: "This file couldn't be converted to PDF", or
-  "LibreOffice is needed to show this file" when there is no LibreOffice,
-  with Download LibreOffice opening its download page in the browser
-  (`LIBREOFFICE_DOWNLOAD`, `app/src/lib/pdf/pdfNotice.ts`)
+  without parsing, so a skipped file stays skipped. A failed conversion is
+  the notice with Convert again ("This file couldn't be converted to PDF")
   ([parsing.md](./parsing.md#file_view-opens-any-file-by-its-path)).
+  `no-libreoffice` is a card laid out as the no-viewer page instead
+  (`LibreOfficeCard`): the file's name, "Needs LibreOffice to show Office
+  documents", **Download LibreOffice** with its size and **Open in *App***
+  (`OpenOutsideButton`). The download's progress, Cancel and a failure's
+  sentence with Try again show on the card; every card and Settings →
+  Parsing share the one download (`useLibreOfficeStore`,
+  `app/src/lib/office/libreOffice.ts`), and once LibreOffice is found each
+  waiting gate asks `file_view` again by itself, so the document converts
+  ("Converting to PDF…", queued one at a time in Rust) and draws with no
+  click. Where Oculus downloads no copy (Windows, Linux) the card says
+  "Install LibreOffice to show Office documents" with **Get LibreOffice**
+  (its download page, through `openLink`) and Convert again
+  ([parsing.md](./parsing.md#office-documents-and-libreoffice)).
 
 - **A parsed PDF has two faces, PDF | Markdown** (`PdfMdToggle` at the end
   of the PDF's toolbar row, state in `usePdfMd`). One shows at a time. A citation with
