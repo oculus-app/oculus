@@ -14,7 +14,7 @@
 //! bridge's `invoke_skill` line before the prompt, never in the stored row.
 //! See docs/harness.md, "`/` finds commands and skills".
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -25,11 +25,13 @@ use crate::harness::Provider;
 
 const SKILL_DOC: &str = "SKILL.md";
 
-/// Which badge a skill wears: the library's own, or the student's.
+/// Which badge a skill wears: the library's own, one installed from a link
+/// in Settings, or the student's.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum SkillSource {
     Oculus,
+    Installed,
     Personal,
 }
 
@@ -106,7 +108,7 @@ fn read_skill(dir: &Path, doc: PathBuf, source: SkillSource) -> Option<Skill> {
             return None;
         }
     };
-    let Some(front) = frontmatter(&text) else {
+    let Some(front) = crate::agents::frontmatter(&text) else {
         elog!(
             "[oculus] skills: {}: no readable frontmatter",
             doc.display()
@@ -147,63 +149,6 @@ fn is_skill_name(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-'))
 }
 
-/// The `key: value` pairs between a leading `---` and the next `---`. A
-/// value may continue on indented lines (joined by a space) and may be
-/// quoted, or a `>`/`|` block. None when there is no closed block or a line
-/// is neither a pair, a continuation, a comment nor blank.
-fn frontmatter(text: &str) -> Option<HashMap<String, String>> {
-    let mut lines = text.trim_start_matches('\u{feff}').lines();
-    if lines.next()?.trim_end() != "---" {
-        return None;
-    }
-    let mut out: HashMap<String, String> = HashMap::new();
-    let mut current: Option<String> = None;
-    for line in lines {
-        let trimmed = line.trim_end();
-        if trimmed == "---" || trimmed == "..." {
-            return Some(out);
-        }
-        if trimmed.trim_start().is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        if line.starts_with([' ', '\t']) {
-            let key = current.as_ref()?;
-            let value = out.entry(key.clone()).or_default();
-            if !value.is_empty() {
-                value.push(' ');
-            }
-            value.push_str(trimmed.trim());
-            continue;
-        }
-        let (key, value) = trimmed.split_once(':')?;
-        let key = key.trim();
-        if key.is_empty()
-            || !key
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        {
-            return None;
-        }
-        let value = value.trim();
-        let value = match value {
-            ">" | ">-" | "|" | "|-" | ">+" | "|+" => "",
-            _ => unquote(value),
-        };
-        out.insert(key.to_string(), value.to_string());
-        current = Some(key.to_string());
-    }
-    None
-}
-
-fn unquote(value: &str) -> &str {
-    for q in ['"', '\''] {
-        if value.len() >= 2 && value.starts_with(q) && value.ends_with(q) {
-            return &value[1..value.len() - 1];
-        }
-    }
-    value
-}
-
 /// Every skill the composer may offer, from the library at `data_dir()` and
 /// the student's home. A skill switched off in Settings is left out, so the
 /// menu and the sentence a picked chip becomes both follow the switch.
@@ -219,12 +164,16 @@ pub fn installed() -> Vec<Skill> {
 /// Every skill in every folder an agent loads, the menu's and the rest: what
 /// Settings → Skills and MCP lists with a path, and so what its file reads
 /// may open (`skill_files.rs`). Not deduplicated by name.
+/// A skill waiting in a live review (`extras::install`) is readable too, and
+/// nothing else of its review folder.
 pub fn readable() -> Vec<Skill> {
     let data = crate::library::paths::data_dir();
-    scan_all(&skill_folders(&data, &Homes::from_env()))
+    let mut out: Vec<Skill> = scan_all(&skill_folders(&data, &Homes::from_env()))
         .into_iter()
         .map(|(_, skill)| skill)
-        .collect()
+        .collect();
+    out.extend(super::extras::install::staged_skills());
+    out
 }
 
 #[tauri::command]

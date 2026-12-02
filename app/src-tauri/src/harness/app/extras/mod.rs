@@ -16,6 +16,7 @@ mod claude;
 mod codex;
 mod folders;
 mod homes;
+pub mod install;
 mod mcp;
 mod merge;
 pub mod off;
@@ -87,6 +88,7 @@ pub struct ExtraAgentState {
 #[serde(rename_all = "lowercase")]
 pub enum SkillGroup {
     Oculus,
+    Installed,
     Personal,
 }
 
@@ -115,6 +117,17 @@ pub struct ExtraSkill {
     pub used_by: Option<String>,
     /// Agents that keep loading it when it is off.
     pub ignores_switch: Vec<Provider>,
+    /// Where an installed skill came from; set on group "installed" rows.
+    pub installed: Option<InstalledFrom>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledFrom {
+    /// `owner/repo`, plus `/path` when not the root.
+    pub source: String,
+    pub commit: String,
+    pub installed_at: String,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -255,6 +268,8 @@ pub(super) struct AgentSkill {
     pub description: String,
     pub path: Option<PathBuf>,
     pub oculus: bool,
+    /// In `agents/skills-installed/`.
+    pub installed: bool,
     pub user_invocable: bool,
     /// Synced from the student's Claude account rather than a folder.
     pub account: bool,
@@ -267,6 +282,7 @@ impl AgentSkill {
             description: skill.description.clone(),
             path: Some(skill.path.clone()),
             oculus: skill.source == SkillSource::Oculus,
+            installed: skill.source == SkillSource::Installed,
             user_invocable: skill.user_invocable,
             account: false,
         }
@@ -298,6 +314,7 @@ pub(super) struct AgentServer {
 /// scan.
 pub(super) struct Ctx {
     pub agents_dir: PathBuf,
+    pub installed_dir: PathBuf,
     pub homes: Homes,
     pub folders: Vec<SkillFolder>,
     pub scan: Vec<(usize, Skill)>,
@@ -309,6 +326,7 @@ impl Ctx {
         let scan = scan_all(&folders);
         Ctx {
             agents_dir: crate::agents::agents_dir(data_dir),
+            installed_dir: crate::agents::installed::installed_dir(data_dir),
             homes,
             folders,
             scan,
@@ -376,7 +394,8 @@ pub(super) fn collect(ctx: &Ctx, inputs: Inputs) -> Extras {
         .filter(|(i, _)| ctx.folders[*i].pinned)
         .map(|(_, s)| s.name.as_str())
         .collect();
-    let (skills, plugins, servers) = merge::merge(&lists, &installed, &inputs.seen, &pinned);
+    let lock = crate::agents::installed::lock::read(&ctx.installed_dir);
+    let (skills, plugins, servers) = merge::merge(&lists, &installed, &inputs.seen, &pinned, &lock);
     Extras {
         agents,
         skills,
@@ -388,7 +407,7 @@ pub(super) fn collect(ctx: &Ctx, inputs: Inputs) -> Extras {
 
 /// Ask each installed agent, the free way, and list the rows. Installed
 /// means discovery found the binary (`discover::binary`, no `--version`).
-fn gather(state: &crate::harness::Harness, seen: seen::Seen, refresh: bool) -> Extras {
+pub(super) fn gather(state: &crate::harness::Harness, seen: seen::Seen, refresh: bool) -> Extras {
     let data = crate::library::paths::data_dir();
     let ctx = Ctx::new(&data, Homes::from_env());
     let installed = PROVIDERS.map(|p| discover::binary(p).is_ok());

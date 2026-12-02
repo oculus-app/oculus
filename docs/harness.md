@@ -64,6 +64,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Settings → Skills and MCP: every skill, plugin and MCP server the agents load, a switch for each, and a skill's files ([below](#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it)) | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src/lib/harness/extras.ts`, `app/src-tauri/src/harness/app/skill_files.rs` |
 | What each agent loads, for that page (`harness_extras`): the skill folders every agent scans, one reader per agent, the MCP config reader, the merge, the servers a chat reported; Claude's inert control-request probe and Codex's list calls ([below](#what-harness_extras-reads)) | `app/src-tauri/src/harness/app/extras/`, `app/src-tauri/src/harness/providers/claude/probe.rs`, `app/src-tauri/src/harness/providers/codex/lists.rs` |
 | What is switched off and each bridge's payload for it (`harness_extras_set`, the `agent_extras` row and its stamp, [above](#every-thread-runs-from-agents-it-writes-there-and-in-the-students-own-files)); built-in skills' links | `app/src-tauri/src/harness/app/extras/off.rs`, `app/src-tauri/src/harness/app/extras/switches.rs`, `extras_settings` in `app/src-tauri/src/harness/providers/claude/settings.rs`, `app/src-tauri/src/harness/providers/codex/extras.rs`, `extras_rules` in `app/src-tauri/src/harness/providers/opencode/config.rs`, `app/src-tauri/src/harness/providers/antigravity/extras.rs`, `app/src-tauri/src/agents/switches.rs` |
+| Installing a skill from a link ([below](#installing-a-skill-from-a-link)): reading the link, the codeload download, unpacking with limits, finding skills, the review folder, the copy, its links and the lock; the four commands | `app/src-tauri/src/agents/installed/`, `app/src-tauri/src/harness/app/extras/install.rs` |
 | Files pasted or dropped into a composer: writing them, their chips, the shelf, their names, deleting them with their chat | `app/src-tauri/src/harness/attach.rs`, `app/src-tauri/src/harness/app/thread_files.rs`, `app/src/components/harness/threads/DeleteThreadDialog.tsx`, `app/src/hooks/agents/useAttachments.ts`, `app/src/hooks/gestures/useFileDrop.ts`, `app/src/components/markdown/AttachmentChip.tsx`, `app/src/components/harness/attachments/AttachmentStrip.tsx`, `app/src/stores/chat/attachmentNames.ts` |
 | Saving a chat output to Drive: what may be saved, the copy, the control and the saved-state link ([below](#saving-a-chat-output-to-drive)) | `app/src-tauri/src/harness/protected/savable.rs`, `app/src-tauri/src/harness/app/save_to_drive.rs`, `app/src/components/harness/save/`, `app/src/stores/chat/chatSaveStore.ts`, `app/src/lib/db/chatSaves.ts` |
 | Long pastes held as text cards: format, card, editor and viewer | `app/src/lib/harness/attachments.ts`, `app/src/components/harness/attachments/PastedText.tsx`, `app/src/components/harness/attachments/PastedTextEditor.tsx` |
@@ -445,12 +446,14 @@ study content and filing, and `oculus-widgets` owns TSX widgets and validation.
 these owners rather than restating their rules. The generated subject section
 in `manager/instructions.rs` supplies only the subject and its guidance path.
 
-**Skills are one directory, found three ways.** Claude scans
-`<cwd>/.claude/skills`, Codex and Antigravity `<cwd>/.agents/skills` — each
-holding a relative link per skill into `agents/skills/` on Unix, none for a
-skill switched off; Windows uses managed copies — and opencode's
-`skills.paths` names it. Nothing goes in `$CODEX_HOME/skills`,
-which every project shares. Oculus's own set stays small: every CLI puts the
+**Skills are two folders, found three ways.** The built-ins live in
+`agents/skills/` and skills installed from a link in
+`agents/skills-installed/` ([below](#installing-a-skill-from-a-link)).
+Claude scans `<cwd>/.claude/skills`, Codex and Antigravity
+`<cwd>/.agents/skills` — each holding a relative link per skill into one of
+the two on Unix, none for a skill switched off; Windows uses managed
+copies — and opencode's `skills.paths` names both. Nothing goes in
+`$CODEX_HOME/skills`, which every project shares. Oculus's own set stays small: every CLI puts the
 skill index in every turn, headless jobs included. The student's own skills
 and plugins come on top of it ([Settings → Skills and MCP](#what-harness_extras-reads)
 lists them).
@@ -3505,7 +3508,8 @@ composers share it through `useComposerTools`.
 **`harness_skills` scans every agent's skill folders**
 (`app/src-tauri/src/harness/app/skills.rs`), the menu's share of
 `skill_folders` (`app/src-tauri/src/harness/app/extras/folders.rs`):
-`agents/.claude/skills` and `agents/.agents/skills` (Oculus), then
+`agents/skills-installed` (Installed, first, so a link to one reads as
+installed), `agents/.claude/skills` and `agents/.agents/skills` (Oculus), then
 `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`), `~/.agents/skills`,
 `~/.codex/skills` (or `$CODEX_HOME/skills`), `~/.config/opencode/skills`,
 `~/.gemini/skills`, `~/.gemini/antigravity-cli/skills` and
@@ -3557,9 +3561,13 @@ demand. The page is full-bleed: its header, tabs and toolbar stay put and
   description's first sentence (`firstSentence`: not ended by "e.g.", a dot
   in backticks or brackets, or a dot with no space after it), clamped to two
   lines; a row with a `SKILL.md` opens `SkillDialog`, and one without (a
-  skill synced from a Claude account) says why in a tooltip. A plugin row
-  counts what it brings ("43 skills · 1 MCP server · hooks") and opens in
-  place, in a `Fold`, on its skills; it is the one switch for them.
+  skill synced from a Claude account) says why in a tooltip. An installed
+  skill's line is where it came from instead ("anthropics/skills · a3f9c21 ·
+  added 2 Dec"), and a trash before its switch turns the row's end into an
+  inline "Remove" / "Keep" (`harness_skill_remove`; a failure is a line on
+  the row). A plugin row counts what it brings ("43 skills · 1 MCP server ·
+  hooks") and opens in place, in a `Fold`, on its skills; it is the one
+  switch for them.
 - **MCP servers** groups rows as Your servers (an agent's own config), From
   plugins and From your Claude account. A row says how the server runs (a
   command's file name or a host, never more), where it is set up, and what
@@ -3581,8 +3589,27 @@ the `harness_extras_set` writes so they reach Rust one at a time. Once the
 last pending write lands the page takes what Rust stored and the composer's
 `/` catalogue (`skillStore`) reads again; a failed write re-reads the page
 and says so in a line under the toolbar. After the first change of a visit,
-"Applies from your next message" sits by the count, adding that opencode
-takes it when it next starts when opencode is installed.
+"Applies from your next message" sits by the count; when opencode is
+installed, an info mark beside it says opencode takes it when it next starts.
+
+**Add skill** (`add/`, at the right end of the Skills toolbar) installs from a
+pasted link. The link step's Continue waits for text `parseSkillSource` can
+read (the forms `SKILL_LINK_FORMS` lists under the field); Rust parses it
+again on `harness_skill_fetch`, and its refusal (a private or missing
+repository, a size limit, no skills, the network) is said under the field.
+A repository with several skills gets a pick step: a tick each, a row whose
+name is taken saying why. A link that named its skill, or a repository with
+one, goes straight to the review. The review shows, for each pick in turn,
+"Install pptx?", the repository and the commit it stays at, and the staged
+skill in `SkillFiles` with each script marked and every size, a line counting
+its scripts, and its audit page on skills.sh (a plain link the shell opens in
+the in-app browser). A pick whose name is taken asks for another in "Install
+as", checked as it is typed (`skillNameProblem`, against every skill and
+plugin skill here and the other picks). Install (`harness_skill_install`)
+answers with the page's new rows and closes the dialog; any failure stays in
+the dialog. Closing it or going back to the link discards the staged fetch
+(`harness_skill_discard`), and an answer that arrives after either is
+discarded too.
 
 Each row marks the agents that load it. An agent's `note` (not asked, did not
 answer) is one muted line under the rows; a failed first read is an inline
@@ -3674,6 +3701,70 @@ save only logs. `harness_extras` makes each `claude.ai …` name an account row
 and gives every server row its `lastChat` from it (`needs-auth` reads as
 needs sign-in, `disabled` as off, `pending` as nothing). Codex rows have no
 `lastChat`: asking a thread's `mcpServerStatus/list` is unmeasured.
+
+### Installing a skill from a link
+
+Add skill on Settings → Skills and MCP takes a pasted link and installs
+nothing until the student has reviewed what it holds and pressed Install.
+The installer is Rust in core (`agents/installed/`); the commands are thin
+(`harness/app/extras/install.rs`). No `skills` CLI runs, no GitHub API is
+called, and nothing is reported to skills.sh.
+
+- **The link** (`link.rs`): `owner/repo`, `owner/repo@ref`,
+  `https://github.com/owner/repo` (`.git` and a trailing `/` allowed),
+  `https://github.com/owner/repo/tree/<ref>/<path>`,
+  `https://skills.sh/<owner>/<repo>/<skill>`, and `npx|bunx|pnpm dlx skills
+  add <source> [--skill|-s <name>]`. Anything else is refused with the forms
+  listed. A tree ref holding `/` cannot be told from the path, so its first
+  segment is the ref.
+- **The download** (`fetch.rs`): `https://codeload.github.com/<owner>/<repo>/zip/<ref>`
+  (`HEAD` without one), which the unsigned-in API limit does not count, read
+  to 10 MiB at most. A 404 says "This repository is private or does not
+  exist."
+- **Unpacking** (`archive.rs`) into a review folder,
+  `<state>/tmp/skill-review/<id>/` (`stage.rs`): the commit is the archive's
+  comment; an entry whose path climbs out, starts at a root or a drive, or
+  holds `\` refuses the whole archive; links are skipped; at most 1,000
+  files and 25 MiB unpacked. A failure leaves no folder.
+- **Finding skills** (`find.rs`): a `SKILL.md` at the folder the link named,
+  else every `skills/*/`, `.agents/skills/*/` and `.claude/skills/*/`, else
+  any folder holding one up to three levels down. Each needs a `name` of
+  1–64 lowercase letters, digits and single hyphens, and a `description`.
+  Each file is listed with its size, and one with an executable bit, a `#!`
+  line or a script's extension is marked.
+
+`harness_skill_fetch` returns the review (`SkillReview`: the source, the
+commit, each skill with its staged `SKILL.md`, its files, whether its name
+clashes and whether it is picked, and skills.sh's audit page) and keeps it
+under a random id for this app run. While it is live, `harness_skill_read`
+and `harness_skill_files` open its skills' folders and nothing else of the
+repository. `harness_skill_install` takes that id and the picks: a name a
+built-in, a personal, an installed or a plugin's skill already has is
+refused unless the pick gives another (`as`), and every pick is checked
+before any is installed. Each is copied to
+`agents/skills-installed/<name>/` (the copy's frontmatter `name` rewritten
+when renamed, the review's original untouched), linked under
+`.claude/skills` and `.agents/skills` as the built-ins are (unless its name
+is switched off), and recorded in `agents/skills-installed/lock.json`
+(`lock.rs`: `source`, `sourceType`, `sourceUrl`, `ref`, `commit`, `path`,
+`hash` — sha256 over the folder's sorted paths and bytes — `installedAt`,
+`updatedAt`, the `skills` CLI's names where they fit). The review folder
+goes on install, on `harness_skill_discard`, and once a day old, swept at
+startup and before each fetch. `harness_skill_remove` deletes the folder, its
+links and its lock entry, and drops the name from `agent_extras`.
+
+`skills-installed` is one of `WORKSPACE_DIRS`, so every bridge's write
+protection covers it as it covers `skills/`. Its rows are group "installed",
+loaded by every installed agent, switchable like a built-in, and carry
+`installed` (source, commit, date) from the lock; `harness_skills` badges
+them `installed`.
+
+Measured with the `#[ignore]`d `each_link_form_fetches_the_same_skill` and
+`installed_skill_reaches_claude_and_codex`: all six forms for
+`anthropics/skills` gave the same commit and the same `pdf` folder (a
+4.5 MB download, under a second each); a strict Claude Code probe in the
+library lists an installed skill with source `project` and Codex's
+`skills/list` with scope `repo`, and neither once it is removed.
 
 ## The empty box, earlier messages and the stash
 

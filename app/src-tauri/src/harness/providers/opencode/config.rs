@@ -298,7 +298,7 @@ mod tests {
                 "{inside} is relative, being inside the cwd"
             );
         }
-        assert_eq!(v["skills"]["paths"], json!(["skills"]));
+        assert_eq!(v["skills"]["paths"], json!(["skills", "skills-installed"]));
 
         let bash: Vec<(&String, &Value)> = v["permission"]["bash"]
             .as_object()
@@ -374,7 +374,7 @@ mod tests {
             json!({"*": "allow", "notes-kit": "deny", "oculus-studio": "deny"})
         );
         assert_eq!(v["mcp"], json!({"notes": {"enabled": false}}));
-        assert_eq!(v["skills"]["paths"], json!(["skills"]));
+        assert_eq!(v["skills"]["paths"], json!(["skills", "skills-installed"]));
         let plain = extras_rules(&ExtrasOff::default(), &[]);
         assert_eq!(plain, (json!("allow"), json!({})));
     }

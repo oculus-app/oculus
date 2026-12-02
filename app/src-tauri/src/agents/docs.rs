@@ -131,11 +131,11 @@ pub struct LibraryDocs {
 /// Idempotent, so `oculus docs` and every sync call it blind. `OCULUS-CLI.md`
 /// needs clap's command tree, so only the binary writes it.
 pub fn ensure_library_docs(data_dir: &Path) -> Result<LibraryDocs, String> {
-    ensure_library_docs_with(data_dir, &super::off_builtin_skills(data_dir))
+    ensure_library_docs_with(data_dir, &super::off_skills(data_dir))
 }
 
-/// [`ensure_library_docs`] with the built-in skills that are off given:
-/// their files are written, their links are not.
+/// [`ensure_library_docs`] with the skills that are off given: a built-in's
+/// files are written and an installed one's kept, but neither is linked.
 pub fn ensure_library_docs_with(data_dir: &Path, off: &[String]) -> Result<LibraryDocs, String> {
     let dir = agents_dir(data_dir);
     std::fs::create_dir_all(dir.join(MEMORIES_DIR))

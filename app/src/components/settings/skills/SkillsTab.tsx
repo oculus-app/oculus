@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowClockwise } from "@phosphor-icons/react";
+import { ArrowClockwise, Plus } from "@phosphor-icons/react";
 
 import {
   SKILL_SECTIONS,
@@ -13,6 +13,7 @@ import {
   skillSourceLabel,
   skillTotal,
   skillsOn,
+  takenSkillNames,
   type ExtraRow,
   type Extras,
   type SkillSection,
@@ -32,8 +33,10 @@ import {
   InlineError,
   OnCount,
   SKILL_COLS,
+  type Installs,
   type Switching,
 } from "./parts";
+import { AddSkillDialog } from "./add/AddSkillDialog";
 import { PluginRow, SkillRow } from "./SkillRows";
 
 export type SkillScope = "all" | SkillSectionId;
@@ -51,6 +54,7 @@ export function SkillsTab({
   error,
   onReload,
   switching,
+  installs,
   initialScope = "all",
   initialOpenPlugins,
 }: {
@@ -59,6 +63,7 @@ export function SkillsTab({
   error: string | null;
   onReload: () => void;
   switching: Switching;
+  installs: Installs;
   initialScope?: SkillScope;
   initialOpenPlugins?: readonly string[];
 }) {
@@ -69,6 +74,7 @@ export function SkillsTab({
     () => new Map((initialOpenPlugins ?? []).map((name) => [name, true])),
   );
   const [dialogSkill, setDialogSkill] = useState<SkillDialogSkill | null>(null);
+  const [adding, setAdding] = useState(false);
 
   const total = skillTotal(extras);
   const present = useMemo(() => skillSectionsWithRows(extras), [extras]);
@@ -121,6 +127,10 @@ export function SkillsTab({
         <IconAction label="Refresh" disabled={loading} onClick={onReload}>
           <ArrowClockwise size={13} className={cn(loading && "animate-spin")} />
         </IconAction>
+        <Button size="sm" onClick={() => setAdding(true)}>
+          <Plus weight="bold" />
+          Add skill
+        </Button>
       </div>
 
       {switching.writeError && <InlineError message={`Couldn’t save that switch: ${switching.writeError}`} />}
@@ -159,6 +169,7 @@ export function SkillsTab({
                       skill={skill}
                       on={isOn(off, { kind: "skill", skill })}
                       onSwitch={(on) => turn({ kind: "skill", skill }, on)}
+                      onRemove={skill.group === "installed" ? installs.remove : undefined}
                       onOpen={
                         skill.path == null
                           ? undefined
@@ -195,6 +206,12 @@ export function SkillsTab({
       </div>
 
       <SkillDialog skill={dialogSkill} onOpenChange={(open) => !open && setDialogSkill(null)} />
+      <AddSkillDialog
+        open={adding}
+        onOpenChange={setAdding}
+        taken={takenSkillNames(extras)}
+        onInstalled={installs.take}
+      />
     </>
   );
 }

@@ -11,7 +11,7 @@ import { ViewTabs } from "@/components/ui/table/ViewTabs";
 import { ServersTab } from "./ServersTab";
 import { SkillsTab, type SkillScope } from "./SkillsTab";
 import { useExtras } from "./useExtras";
-import type { Switching } from "./parts";
+import type { Installs, Switching } from "./parts";
 
 type View = "skills" | "mcp";
 const VIEW_KEY = "oculus-settings-skills-view";
@@ -42,7 +42,7 @@ const JUMPS: Record<string, { view: View; scope?: SkillScope }> = {
  * while a fresh one is read behind it.
  */
 export function SkillsAndMcpSection() {
-  const { extras, error, loading, reload, setOff, changed, writeError } = useExtras();
+  const { extras, error, loading, reload, setOff, changed, writeError, take, remove } = useExtras();
   return (
     <SkillsAndMcpView
       extras={extras}
@@ -50,11 +50,13 @@ export function SkillsAndMcpSection() {
       loading={loading}
       onReload={reload}
       switching={{ setOff, changed, writeError }}
+      installs={{ take, remove }}
     />
   );
 }
 
 const NO_SWITCHING: Switching = { setOff: () => {}, changed: false, writeError: null };
+const NO_INSTALLS: Installs = { take: () => {}, remove: async () => {} };
 
 export function SkillsAndMcpView({
   extras,
@@ -62,6 +64,7 @@ export function SkillsAndMcpView({
   loading,
   onReload,
   switching = NO_SWITCHING,
+  installs = NO_INSTALLS,
   initialView,
 }: {
   extras: Extras | null;
@@ -69,6 +72,7 @@ export function SkillsAndMcpView({
   loading: boolean;
   onReload: () => void;
   switching?: Switching;
+  installs?: Installs;
   initialView?: View;
 }) {
   const location = useLocation();
@@ -124,6 +128,7 @@ export function SkillsAndMcpView({
           error={error}
           onReload={onReload}
           switching={switching}
+          installs={installs}
           initialScope={jump?.scope ?? "all"}
         />
       ) : (

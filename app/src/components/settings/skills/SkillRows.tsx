@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
-import { CaretDown, CaretRight } from "@phosphor-icons/react";
+import { useState, type ReactNode } from "react";
+import { CaretDown, CaretRight, CircleNotch, Trash } from "@phosphor-icons/react";
 
 import {
   firstSentence,
   ignoresHint,
+  installedLine,
   pluginSummary,
   skillSourceLabel,
   type ExtraSkill,
@@ -11,6 +12,8 @@ import {
 } from "@/lib/harness/extras";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/settings/agents/opencode/parts";
 import { Fold } from "@/components/ui/Fold";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AgentMarks, RowHint, RowSwitch, SKILL_COLS } from "./parts";
@@ -69,18 +72,33 @@ function SourceBadge({ group }: { group: ExtraSkill["group"] | "plugins" }) {
 
 /** One skill: opens `SkillDialog` through `onOpen`, or, with no folder to
  *  read, sits still and says why. Its switch is `onSwitch`'s; a locked
- *  built-in shows on, disabled, with the reason. */
+ *  built-in shows on, disabled, with the reason. An installed skill's line
+ *  is where it came from, and `onRemove` puts a trash before its switch that
+ *  asks "Remove" or "Keep" in the row's own end. */
 export function SkillRow({
   skill,
   on,
   onSwitch,
   onOpen,
+  onRemove,
 }: {
   skill: ExtraSkill;
   on: boolean;
   onSwitch: (on: boolean) => void;
   onOpen?: () => void;
+  onRemove?: (name: string) => Promise<void>;
 }) {
+  const [removing, setRemoving] = useState<"ask" | "busy" | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const remove = () => {
+    if (!onRemove) return;
+    setRemoving("busy");
+    setRemoveError(null);
+    onRemove(skill.name).catch((e) => {
+      setRemoving("ask");
+      setRemoveError(String(e));
+    });
+  };
   const ignores = on ? null : ignoresHint(skill.ignoresSwitch);
   const hints: ReactNode[] = [];
   if (skill.usedBy) hints.push(<RowHint key="used">{skill.usedBy}</RowHint>);
@@ -114,19 +132,55 @@ export function SkillRow({
           </span>
           {hints}
         </div>
-        <Summary text={skill.description} />
+        {skill.installed ? (
+          <div className="truncate text-[11px] text-muted-foreground tabular-nums">{installedLine(skill.installed)}</div>
+        ) : (
+          <Summary text={skill.description} />
+        )}
+        {removeError && (
+          <div role="alert" data-selectable className={cn("text-[11px] text-destructive", CATCH)}>
+            Couldn’t remove it: {removeError}
+          </div>
+        )}
       </div>
       <div className={cn(onOpen && PASS)}>
         <SourceBadge group={skill.group} />
       </div>
-      <div className={cn(onOpen && PASS)}>
-        <span className={CATCH}>
-          <AgentMarks agents={skill.agents} />
-        </span>
-      </div>
-      <div className={cn("justify-self-end", onOpen && "relative")}>
-        <RowSwitch name={skill.name} on={on} onChange={skill.locked ? undefined : onSwitch} reason={skill.locked} />
-      </div>
+      {removing ? (
+        <div className={cn("col-span-2 flex items-center gap-1.5 justify-self-end", onOpen && "relative")}>
+          <Button variant="outline" size="xs" className="text-destructive" disabled={removing === "busy"} onClick={remove}>
+            {removing === "busy" && <CircleNotch className="animate-spin" />}
+            {removing === "busy" ? "Removing…" : "Remove"}
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={removing === "busy"}
+            onClick={() => {
+              setRemoving(null);
+              setRemoveError(null);
+            }}
+          >
+            Keep
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className={cn(onOpen && PASS)}>
+            <span className={CATCH}>
+              <AgentMarks agents={skill.agents} />
+            </span>
+          </div>
+          <div className={cn("flex items-center gap-1.5 justify-self-end", onOpen && "relative")}>
+            {onRemove && (
+              <IconAction label={`Remove ${skill.name}`} onClick={() => setRemoving("ask")}>
+                <Trash size={13} />
+              </IconAction>
+            )}
+            <RowSwitch name={skill.name} on={on} onChange={skill.locked ? undefined : onSwitch} reason={skill.locked} />
+          </div>
+        </>
+      )}
     </>
   );
 

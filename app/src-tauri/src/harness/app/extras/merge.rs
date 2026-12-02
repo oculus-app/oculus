@@ -8,9 +8,11 @@ use std::path::PathBuf;
 
 use super::mcp::Transport;
 use super::seen::{status_of, Seen};
+use crate::agents::installed::lock::Lock;
+
 use super::{
-    AgentLists, ExtraPlugin, ExtraServer, ExtraSkill, Origin, PluginId, PluginSkill, ServerGroup,
-    ServerSource, SkillGroup,
+    AgentLists, ExtraPlugin, ExtraServer, ExtraSkill, InstalledFrom, Origin, PluginId, PluginSkill,
+    ServerGroup, ServerSource, SkillGroup,
 };
 use crate::harness::discover::PROVIDERS;
 use crate::harness::Provider;
@@ -27,15 +29,16 @@ fn add_agent(agents: &mut Vec<Provider>, p: Provider) {
 }
 
 /// `pinned` names the skills Antigravity loads from a folder its switch
-/// does not reach.
+/// does not reach; `lock` says where each installed skill came from.
 pub(super) fn merge(
     lists: &[AgentLists],
     installed: &[Provider],
     seen: &Seen,
     pinned: &[&str],
+    lock: &Lock,
 ) -> (Vec<ExtraSkill>, Vec<ExtraPlugin>, Vec<ExtraServer>) {
     (
-        skills(lists, installed, pinned),
+        skills(lists, installed, pinned, lock),
         plugins(lists),
         servers(lists, seen),
     )
@@ -44,7 +47,12 @@ pub(super) fn merge(
 /// What the brief does with a locked built-in skill, for its row.
 const LOCKED: &str = "Every Oculus chat's instructions name this skill, so it stays on.";
 
-fn skills(lists: &[AgentLists], installed: &[Provider], pinned: &[&str]) -> Vec<ExtraSkill> {
+fn skills(
+    lists: &[AgentLists],
+    installed: &[Provider],
+    pinned: &[&str],
+    lock: &Lock,
+) -> Vec<ExtraSkill> {
     let mut rows: Vec<ExtraSkill> = Vec::new();
     let mut by_path: HashMap<PathBuf, usize> = HashMap::new();
     let mut by_name: HashMap<String, usize> = HashMap::new();
@@ -70,6 +78,7 @@ fn skills(lists: &[AgentLists], installed: &[Provider], pinned: &[&str]) -> Vec<
                         locked: None,
                         used_by: None,
                         ignores_switch: Vec::new(),
+                        installed: None,
                     });
                     by_name.insert(s.name.clone(), rows.len() - 1);
                     rows.len() - 1
@@ -77,7 +86,9 @@ fn skills(lists: &[AgentLists], installed: &[Provider], pinned: &[&str]) -> Vec<
             };
             let row = &mut rows[i];
             add_agent(&mut row.agents, list.provider);
-            if s.oculus {
+            if s.installed {
+                row.group = SkillGroup::Installed;
+            } else if s.oculus && row.group != SkillGroup::Installed {
                 row.group = SkillGroup::Oculus;
             }
             if row.path.is_none() {
@@ -109,6 +120,17 @@ fn skills(lists: &[AgentLists], installed: &[Provider], pinned: &[&str]) -> Vec<
                 .iter()
                 .find(|(name, _)| *name == row.name)
                 .map(|(_, why)| why.to_string());
+        } else if row.group == SkillGroup::Installed {
+            // Linked beside the built-ins, so every agent loads it too.
+            row.agents = installed.to_vec();
+            row.installed = lock.skills.get(&row.name).map(|e| InstalledFrom {
+                source: match e.path.as_str() {
+                    "" => e.source.clone(),
+                    path => format!("{}/{path}", e.source),
+                },
+                commit: e.commit.clone(),
+                installed_at: e.installed_at.clone(),
+            });
         } else if row.agents.contains(&Provider::Antigravity) && pinned.contains(&row.name.as_str())
         {
             row.ignores_switch = vec![Provider::Antigravity];

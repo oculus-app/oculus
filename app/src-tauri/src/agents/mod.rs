@@ -19,6 +19,8 @@
 //! docs/harness.md.
 
 mod docs;
+mod frontmatter;
+pub mod installed;
 mod links;
 pub mod memory;
 mod switches;
@@ -28,10 +30,10 @@ mod taste;
 mod tests;
 
 pub use docs::{ensure_library_docs, ensure_library_docs_with, LibraryDocs, AGENTS_DOC};
+pub use frontmatter::frontmatter;
 pub use links::{link_all, link_course, relink_skills, subject_memories, Link, LinkReport};
 pub use switches::{
-    builtin_skills, locked_skills, off_builtin_skills, skills_in_row, switchable_off, EXTRAS_KEY,
-    USED_BY,
+    builtin_skills, locked_skills, off_skills, skills_in_row, switchable_off, EXTRAS_KEY, USED_BY,
 };
 pub use taste::{refresh_taste, Refresh};
 

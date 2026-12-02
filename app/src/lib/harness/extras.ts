@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Provider } from "./providers";
 import { providerLabel } from "./registry";
+import { fmtDay } from "@/lib/format/format";
 
 /**
  * What each agent loads into a chat beyond Oculus's own setup: skills,
@@ -58,6 +59,9 @@ export interface ExtraSkill {
   usedBy: string | null;
   /** Agents that keep loading it when it is off. */
   ignoresSwitch: Provider[];
+  /** Set on group "installed" rows: `owner/repo` (plus `/path` when not the
+   *  root), the full commit and when it was installed. */
+  installed: { source: string; commit: string; installedAt: string } | null;
 }
 
 export interface ExtraPluginSkill {
@@ -414,4 +418,187 @@ export function serversOn(extras: Pick<Extras, "servers" | "off">): number {
 export function ignoresHint(agents: readonly Provider[]): string | null {
   if (agents.length === 0) return null;
   return `${joinAgents(agents)} always ${new Set(agents).size === 1 ? "loads" : "load"} this`;
+}
+
+/** What a pasted link names: a GitHub repository, a folder of it, a skill. */
+export interface SkillSourceRef {
+  owner: string;
+  repo: string;
+  /** Null: the default branch. */
+  ref: string | null;
+  /** A folder inside the repository. */
+  path: string | null;
+  /** A skill named by skills.sh or `--skill`. */
+  skill: string | null;
+}
+
+export interface ReviewFile {
+  /** Relative to the skill's folder. */
+  rel: string;
+  size: number;
+  /** An executable bit, a shebang or a script extension. */
+  script: boolean;
+}
+
+export interface ReviewSkill {
+  name: string;
+  description: string;
+  /** Its folder inside the repository ("" for the root). */
+  rel: string;
+  /** The staged `SKILL.md`, absolute, for `SkillFiles`. */
+  skillMd: string;
+  files: ReviewFile[];
+  /** Why it cannot install under this name, or null. */
+  clash: "oculus" | "personal" | "installed" | "plugin" | null;
+  /** Picked to start with: the skill the link named, or the only one. */
+  picked: boolean;
+}
+
+/** A fetched repository, unpacked into staging for review. */
+export interface SkillReview {
+  id: string;
+  source: SkillSourceRef;
+  /** The full SHA. */
+  commit: string;
+  skills: ReviewSkill[];
+  /** skills.sh's page for the repository or the named skill. */
+  auditUrl: string;
+}
+
+/** Downloads and unpacks the repository a pasted link names, for review.
+ *  Nothing is installed. */
+export function harnessSkillFetch(text: string): Promise<SkillReview> {
+  return invoke<SkillReview>("harness_skill_fetch", { text });
+}
+
+/** Installs the picked skills of a reviewed fetch, each under `as` when set. */
+export function harnessSkillInstall(id: string, picks: { name: string; as: string | null }[]): Promise<Extras> {
+  return invoke<Extras>("harness_skill_install", { id, picks });
+}
+
+/** Drops a fetch's staging folder. */
+export function harnessSkillDiscard(id: string): Promise<void> {
+  return invoke<void>("harness_skill_discard", { id });
+}
+
+/** Removes an installed skill: its folder, its links and its lock entry. */
+export function harnessSkillRemove(name: string): Promise<Extras> {
+  return invoke<Extras>("harness_skill_remove", { name });
+}
+
+/** What the link field takes, as said under it and in a refusal. */
+export const SKILL_LINK_FORMS =
+  "owner/repo, a github.com link, a skills.sh link, or the “npx skills add” line from skills.sh";
+
+const OWNER = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})";
+const REPO = "[A-Za-z0-9._-]+";
+const SHORT = new RegExp(`^(${OWNER})/(${REPO})(?:@([^\\s@]+))?$`);
+const GITHUB = new RegExp(`^(?:https?://)?(?:www\\.)?github\\.com/(${OWNER})/(${REPO})(?:/tree/([^/\\s]+)(?:/(\\S+?))?)?/?$`);
+const SKILLS_SH = new RegExp(`^(?:https?://)?(?:www\\.)?skills\\.sh/(${OWNER})/(${REPO})(?:/([a-z0-9-]+))?/?$`);
+const RUNNER = /^(?:npx|bunx|pnpm\s+dlx)\s+(?:-y\s+)?skills(?:@\S+)?\s+add\s+/;
+
+function repoName(repo: string): string | null {
+  const name = repo.replace(/\.git$/, "");
+  return name && name !== "." && name !== ".." ? name : null;
+}
+
+/**
+ * The page's own reading of pasted text, so Continue waits for something
+ * plausible; Rust parses it again and decides. The forms are
+ * `SKILL_LINK_FORMS`'s. A `tree/<ref>/<path>` takes the first segment as
+ * the ref, as Rust does.
+ */
+export function parseSkillSource(text: string): SkillSourceRef | null {
+  let t = text.trim();
+  let skill: string | null = null;
+  const runner = t.match(RUNNER);
+  if (runner) {
+    const words = t.slice(runner[0].length).split(/\s+/);
+    let source: string | null = null;
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      if (w === "--skill" || w === "-s") skill = words[++i] ?? null;
+      else if (w.startsWith("--skill=")) skill = w.slice("--skill=".length);
+      else if (w.startsWith("-")) continue;
+      else source ??= w;
+    }
+    if (!source) return null;
+    t = source;
+  }
+  const short = t.match(SHORT);
+  if (short) {
+    const repo = repoName(short[2]);
+    return repo ? { owner: short[1], repo, ref: short[3] ?? null, path: null, skill } : null;
+  }
+  const gh = t.match(GITHUB);
+  if (gh) {
+    const repo = repoName(gh[2]);
+    return repo ? { owner: gh[1], repo, ref: gh[3] ?? null, path: gh[4] ?? null, skill } : null;
+  }
+  const sh = t.match(SKILLS_SH);
+  if (sh) {
+    const repo = repoName(sh[2]);
+    return repo ? { owner: sh[1], repo, ref: null, path: null, skill: sh[3] ?? skill } : null;
+  }
+  return null;
+}
+
+/** Why `name` cannot be a skill's name here, or null. The Agent Skills rule:
+ *  1 to 64 lowercase letters, digits and single hyphens between them. */
+export function skillNameProblem(name: string, taken: ReadonlySet<string>): string | null {
+  if (!name) return "Give it a name.";
+  if (name.length > 64) return "A name is 64 characters at most.";
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
+    return "Use lowercase letters, digits and single hyphens between them.";
+  }
+  if (taken.has(name)) return `A skill called ${name} is already here.`;
+  return null;
+}
+
+/** A free name to offer for a skill whose own is taken: `pptx-2`, `pptx-3`… */
+export function suggestSkillName(name: string, taken: ReadonlySet<string>): string {
+  const base = name.slice(0, 60).replace(/-+$/, "") || "skill";
+  for (let n = 2; ; n++) {
+    const candidate = `${base}-${n}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
+/** Every name a new skill could clash with: skills, and plugins' skills. */
+export function takenSkillNames(extras: Pick<Extras, "skills" | "plugins">): Set<string> {
+  return new Set([...extras.skills.map((s) => s.name), ...extras.plugins.flatMap((p) => p.skills.map((s) => s.name))]);
+}
+
+export function scriptCount(skill: Pick<ReviewSkill, "files">): number {
+  return skill.files.filter((f) => f.script).length;
+}
+
+/** "812 B", "9.4 KB", "19 KB", "1.2 MB": one decimal below ten. */
+export function fileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let v = bytes / 1024;
+  let u = 0;
+  while (v >= 1024 && u < units.length - 1) {
+    v /= 1024;
+    u++;
+  }
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[u]}`;
+}
+
+export function shortCommit(commit: string): string {
+  return commit.slice(0, 7);
+}
+
+/** An installed row's line: "anthropics/skills · a3f9c21 · added 2 Dec". */
+export function installedLine(installed: NonNullable<ExtraSkill["installed"]>): string {
+  const day = new Date(installed.installedAt);
+  const added = Number.isNaN(day.getTime()) ? "" : ` · added ${fmtDay(day)}`;
+  return `${installed.source} · ${shortCommit(installed.commit)}${added}`;
+}
+
+/** Where a review's skills come from: "anthropics/skills", with the folder
+ *  when the link named one. */
+export function sourceLabel(source: SkillSourceRef): string {
+  return source.path ? `${source.owner}/${source.repo}/${source.path}` : `${source.owner}/${source.repo}`;
 }

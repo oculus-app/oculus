@@ -54,7 +54,15 @@ pub fn skill_folders(data_dir: &Path, homes: &Homes) -> Vec<SkillFolder> {
     // (opencode through `skills.paths`), so all three name all four. The
     // folder itself keeps a switched-off built-in, which has no links, a
     // row to switch back on.
+    // Installed skills first, so a link to one under `.claude/skills` is
+    // read as installed, not as a built-in.
     let mut out = vec![
+        folder(
+            crate::agents::installed::installed_dir(data_dir),
+            SkillSource::Installed,
+            ALL,
+            true,
+        ),
         oculus(agents.join(".claude").join("skills"), true),
         oculus(agents.join(".agents").join("skills"), true),
         oculus(agents.join("skills"), false),
@@ -99,6 +107,13 @@ pub fn skill_folders(data_dir: &Path, homes: &Homes) -> Vec<SkillFolder> {
 /// found in. Not deduplicated: the same skill reached through two folders is
 /// listed twice, so each folder's agents can be told.
 pub fn scan_all(folders: &[SkillFolder]) -> Vec<(usize, Skill)> {
+    // A skill reached through a library link but kept among the installed
+    // ones is an installed skill, whichever folder found it.
+    let installed: Vec<_> = folders
+        .iter()
+        .filter(|f| f.source == SkillSource::Installed)
+        .filter_map(|f| std::fs::canonicalize(&f.path).ok())
+        .collect();
     folders
         .iter()
         .enumerate()
@@ -106,6 +121,12 @@ pub fn scan_all(folders: &[SkillFolder]) -> Vec<(usize, Skill)> {
             read_folder(&f.path, f.source)
                 .into_iter()
                 .map(move |s| (i, s))
+        })
+        .map(|(i, mut s)| {
+            if installed.iter().any(|dir| s.path.starts_with(dir)) {
+                s.source = SkillSource::Installed;
+            }
+            (i, s)
         })
         .collect()
 }

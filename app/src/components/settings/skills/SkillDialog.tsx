@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { LoadingFill } from "@/components/ui/layout/PageParts";
 import { REVEAL_LABEL, revealPreview } from "@/lib/files/preview";
 import { skillFiles, type SkillFile } from "@/lib/harness/skills";
+import { fileSize } from "@/lib/harness/extras";
 import { cn } from "@/lib/utils";
 
 /** What a row hands the dialog. */
@@ -83,17 +84,24 @@ function SkillBody({ skill }: { skill: SkillDialogSkill }) {
  * `FilePreview`: markdown rendered, code highlighted, read through
  * `harness_skill_read`, which only opens files inside a listed skill's folder.
  * Fills its parent's height, so any dialog can mount it under its own header.
+ * Add skill's review marks each script and shows sizes.
  */
 export function SkillFiles({
   skillPath,
   picked,
   onPick,
+  scripts,
+  sizes = false,
 }: {
   /** The skill's `SKILL.md`. */
   skillPath: string;
   /** The file shown; the first one listed when it isn't in the skill. */
   picked: string;
   onPick: (path: string) => void;
+  /** Files, by `rel`, marked "Script" in the list. */
+  scripts?: ReadonlySet<string>;
+  /** Each file's size beside its name. */
+  sizes?: boolean;
 }) {
   const [files, setFiles] = useState<SkillFile[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -123,10 +131,13 @@ export function SkillFiles({
   if (files == null) return <LoadingFill />;
   return (
     <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-      {files.length > 1 && (
+      {(files.length > 1 || sizes) && (
         <nav
           aria-label="Files in this skill"
-          className="flex shrink-0 gap-1 overflow-x-auto border-b border-border-subtle p-2 sm:w-56 sm:flex-col sm:overflow-y-auto sm:border-r sm:border-b-0"
+          className={cn(
+            "flex shrink-0 gap-1 overflow-x-auto border-b border-border-subtle p-2 sm:flex-col sm:overflow-y-auto sm:border-r sm:border-b-0",
+            sizes ? "sm:w-72" : "sm:w-56",
+          )}
         >
           {files.map((f) => (
             <button
@@ -136,11 +147,19 @@ export function SkillFiles({
               aria-current={f.path === current?.path ? "true" : undefined}
               title={f.rel}
               className={cn(
-                "shrink-0 truncate rounded-md px-2.5 py-1.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex shrink-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 f.path === current?.path ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground",
               )}
             >
-              {f.rel}
+              <span className="min-w-0 flex-1 truncate">{f.rel}</span>
+              {scripts?.has(f.rel) && (
+                <Badge variant="warning" className="text-[10.5px]">
+                  Script
+                </Badge>
+              )}
+              {sizes && (
+                <span className="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums">{fileSize(f.size)}</span>
+              )}
             </button>
           ))}
         </nav>

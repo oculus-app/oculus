@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 
 import type { Extras } from "@/lib/harness/extras";
+import { fmtDay } from "@/lib/format/format";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 // The dialog's file preview reaches the lecture player, which needs a window;
@@ -33,6 +34,7 @@ const EXTRAS: Extras = {
       locked: null,
       usedBy: null,
       ignoresSwitch: [],
+      installed: null,
     },
     {
       name: "notion-notes",
@@ -45,6 +47,7 @@ const EXTRAS: Extras = {
       locked: null,
       usedBy: null,
       ignoresSwitch: ["antigravity"],
+      installed: null,
     },
   ],
   plugins: [
@@ -107,6 +110,7 @@ const EXTRAS: Extras = {
 };
 
 const NO_SWITCHING = { setOff: () => {}, changed: false, writeError: null };
+const NO_INSTALLS = { take: () => {}, remove: async () => {} };
 
 function render(
   view: "skills" | "mcp",
@@ -180,6 +184,7 @@ describe("Skills tab", () => {
             error={null}
             onReload={() => {}}
             switching={NO_SWITCHING}
+            installs={NO_INSTALLS}
             initialOpenPlugins={["vercel"]}
           />
         </TooltipProvider>
@@ -221,7 +226,8 @@ describe("switches", () => {
   test("the apply line shows once a switch changed, naming opencode when installed", () => {
     expect(html).not.toContain("Applies from your next message");
     const changed = render("skills", EXTRAS, null, { ...NO_SWITCHING, changed: true });
-    expect(changed).toContain("Applies from your next message.");
+    expect(changed).toContain("Applies from your next message");
+    expect(changed).not.toContain("opencode takes it");
     const withOpencode = render(
       "skills",
       { ...EXTRAS, agents: EXTRAS.agents.map((a) => (a.provider === "opencode" ? { ...a, installed: true } : a)) },
@@ -285,5 +291,50 @@ describe("loading and failure", () => {
     const html = render("skills", EXTRAS, "boom");
     expect(html).toContain("Couldn’t refresh: boom");
     expect(html).toContain("oculus-library");
+  });
+});
+
+describe("installed skills", () => {
+  const withInstalled: Extras = {
+    ...EXTRAS,
+    skills: [
+      ...EXTRAS.skills,
+      {
+        name: "pptx",
+        description: "Creates, edits and reads PowerPoint decks. Use when a .pptx file is involved.",
+        group: "installed",
+        path: "/lib/.oculus/agents/skills-installed/pptx/SKILL.md",
+        agents: ["claude", "codex"],
+        userInvocable: true,
+        origin: "folder",
+        locked: null,
+        usedBy: null,
+        ignoresSwitch: [],
+        installed: {
+          source: "anthropics/skills",
+          commit: "a3f9c21d0e4b5c6a7f8e9d0c1b2a3f4e5d6c7b8a",
+          installedAt: `${new Date().getFullYear()}-12-02T09:30:00Z`,
+        },
+      },
+    ],
+  };
+  const html = render("skills", withInstalled);
+
+  test("an Installed group, Added here, whose row says where it came from", () => {
+    expect(html).toContain('aria-label="Installed"');
+    expect(html).toContain("Added here");
+    const at = withInstalled.skills[2].installed!.installedAt;
+    expect(html).toContain(`anthropics/skills · a3f9c21 · added ${fmtDay(new Date(at))}`);
+    expect(html).not.toContain("Creates, edits and reads PowerPoint decks.");
+  });
+
+  test("an installed row has a remove action beside its switch; others do not", () => {
+    expect(html).toContain('aria-label="Remove pptx"');
+    expect(html).not.toContain('aria-label="Remove oculus-library"');
+    expect(html).toContain('aria-label="Use pptx in Oculus chats"');
+  });
+
+  test("the toolbar offers Add skill", () => {
+    expect(html).toMatch(/<button[^>]*>.*?Add skill<\/button>/);
   });
 });

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { harnessExtras, harnessExtrasSet, type Extras, type ExtrasOff } from "@/lib/harness/extras";
+import {
+  harnessExtras,
+  harnessExtrasSet,
+  harnessSkillRemove,
+  type Extras,
+  type ExtrasOff,
+} from "@/lib/harness/extras";
 import { useSkillStore } from "@/stores/chat/skillStore";
 
 /** The last answer, so reopening the page shows rows at once and refreshes
@@ -16,8 +22,9 @@ function read(refresh: boolean): Promise<Extras> {
 
 /**
  * `harness_extras` on mount and on `reload` (which asks the CLIs afresh), the
- * last result kept across mounts, and `setOff` for the switches. A failed
- * read keeps the rows it had and reports `error`.
+ * last result kept across mounts, `setOff` for the switches, `take` for the
+ * rows an install answers with, and `remove`. A failed read keeps the rows it
+ * had and reports `error`.
  *
  * A switch shows at once and its write joins a chain, so writes reach Rust
  * one at a time in the order made. Once the last pending write lands, the
@@ -89,5 +96,18 @@ export function useExtras() {
     [show],
   );
 
-  return { extras, error, loading, reload, setOff, writeError, changed };
+  /** Rows Rust answered an install with. */
+  const take = useCallback(
+    (next: Extras) => {
+      show(next);
+      setChanged(true);
+      useSkillStore.getState().refresh();
+    },
+    [show],
+  );
+
+  /** Removes an installed skill; a failure is the caller's to show. */
+  const remove = useCallback(async (name: string) => take(await harnessSkillRemove(name)), [take]);
+
+  return { extras, error, loading, reload, setOff, writeError, changed, take, remove };
 }

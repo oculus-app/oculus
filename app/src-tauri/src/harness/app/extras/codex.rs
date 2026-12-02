@@ -329,6 +329,7 @@ fn listed_skill(ctx: &Ctx, s: &CodexSkill) -> AgentSkill {
             description: s.description.clone(),
             path: None,
             oculus: false,
+            installed: false,
             user_invocable: true,
             account: false,
         },

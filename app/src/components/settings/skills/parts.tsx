@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
+import { Info } from "@phosphor-icons/react";
 
 import type { Provider } from "@/lib/harness";
-import type { ExtrasOff, LastChat } from "@/lib/harness/extras";
+import type { Extras, ExtrasOff, LastChat } from "@/lib/harness/extras";
 import { providerLabel } from "@/lib/harness/registry";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,9 +18,18 @@ export interface Switching {
   writeError: string | null;
 }
 
+/** What the Skills tab needs to add and remove installed skills. */
+export interface Installs {
+  /** Rows an install answered with. */
+  take: (extras: Extras) => void;
+  /** Rejects with the reason it failed. */
+  remove: (name: string) => Promise<void>;
+}
+
 /** Column templates shared by each table's header and rows; the first column
- *  takes the slack, the last holds a row's switch (and later its actions). */
-export const SKILL_COLS = "grid grid-cols-[minmax(0,1fr)_88px_92px_64px] items-center gap-3 px-5";
+ *  takes the slack, the last holds a row's switch and, for an installed
+ *  skill, its remove action. */
+export const SKILL_COLS = "grid grid-cols-[minmax(0,1fr)_88px_92px_88px] items-center gap-3 px-5";
 export const SERVER_COLS = "grid grid-cols-[minmax(0,1fr)_190px_112px_92px_64px] items-center gap-3 px-5";
 
 /** A group's header row: its label, what it holds, its "Turn all" action
@@ -108,12 +118,28 @@ export function OnCount({ on, total }: { on: number; total: number }) {
   );
 }
 
-/** Said once a switch has changed in this visit; opencode reads its config
- *  only when its server starts. */
+/** Said once a switch or an install has changed something in this visit.
+ *  opencode reads its config only when its server starts, which the info
+ *  mark beside it says, so the toolbar keeps to one line. */
 export function AppliesNote({ opencode }: { opencode: boolean }) {
   return (
-    <span className="min-w-0 text-[11px] text-muted-foreground">
-      Applies from your next message{opencode ? "; opencode takes it when it next starts" : ""}.
+    <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
+      Applies from your next message
+      {opencode && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              tabIndex={0}
+              role="img"
+              aria-label="opencode takes it when it next starts"
+              className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              <Info size={12} />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>opencode takes it when it next starts.</TooltipContent>
+        </Tooltip>
+      )}
     </span>
   );
 }

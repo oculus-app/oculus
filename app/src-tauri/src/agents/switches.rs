@@ -1,5 +1,5 @@
-//! Which built-in skills the student switched off in Settings → Skills and
-//! MCP. The `agent_extras` settings row holds what is off (the harness owns
+//! Which built-in and installed skills the student switched off in Settings
+//! → Skills and MCP. The `agent_extras` settings row holds what is off (the harness owns
 //! its full shape); this reads only its skill names, so linking can leave an
 //! off skill unlinked on every call (sync, thread start, `oculus docs`). A
 //! skill the brief names in every turn is locked on.
@@ -63,12 +63,13 @@ pub fn skills_in_row(raw: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// The built-in skills that are off in `data_dir`'s own database. A library
-/// with no database has everything on.
-pub fn off_builtin_skills(data_dir: &Path) -> Vec<String> {
+/// The skill names that are off in `data_dir`'s own database, built-in,
+/// installed or the student's; the linking keeps only what it links. A
+/// library with no database has everything on.
+pub fn off_skills(data_dir: &Path) -> Vec<String> {
     let database = crate::library::paths::db_path(data_dir);
     let raw = crate::db::store::setting_blocking_at(&database, EXTRAS_KEY);
-    switchable_off(&skills_in_row(raw.as_deref()))
+    skills_in_row(raw.as_deref())
 }
 
 #[cfg(test)]
@@ -107,6 +108,6 @@ mod tests {
         );
         assert!(skills_in_row(Some("nope")).is_empty());
         let empty = crate::test_support::Scratch::new("agents-switches-nodb");
-        assert!(off_builtin_skills(&empty).is_empty(), "no database: all on");
+        assert!(off_skills(&empty).is_empty(), "no database: all on");
     }
 }

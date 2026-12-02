@@ -52,6 +52,7 @@
       "{{LIBRARY}}/.oculus/studio/**": "allow",
       "opencode.json": "deny",
       "skills/**": "deny",
+      "skills-installed/**": "deny",
       ".claude/skills/**": "deny",
       ".agents/skills/**": "deny",
       ".opencode/**": "deny"
@@ -66,7 +67,7 @@
   },
   "mcp": "{{MCP}}",
   "skills": {
-    "paths": ["skills"]
+    "paths": ["skills", "skills-installed"]
   },
   "agent": {
     "oculus": {

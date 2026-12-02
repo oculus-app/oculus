@@ -76,9 +76,13 @@ fn apply(data_dir: &Path, homes: &Homes, off: &ExtrasOff) -> Result<(), String> 
 /// not stored; what is stored comes back. Writes are one at a time.
 #[tauri::command]
 pub async fn harness_extras_set(off: Value) -> Result<ExtrasOff, String> {
+    store(ExtrasOff::parse(&off).validated()).await
+}
+
+/// Store `off` and apply it, one write at a time; what is stored comes back.
+pub(super) async fn store(off: ExtrasOff) -> Result<ExtrasOff, String> {
     static WRITING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _one = WRITING.lock().await;
-    let off = ExtrasOff::parse(&off).validated();
     let json = serde_json::to_string(&off).map_err(|e| e.to_string())?;
     let pool = crate::db::store::open_pool().await?;
     crate::db::store::set_setting(&pool, off::KEY, &json).await?;

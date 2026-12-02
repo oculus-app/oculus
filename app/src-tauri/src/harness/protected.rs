@@ -92,8 +92,14 @@ pub fn own_zone(rel: &str) -> bool {
 }
 
 /// App-owned folders inside the writable agents' workspace: generated
-/// skills and the links scanning CLIs find them through (`crate::agents`).
-pub const WORKSPACE_DIRS: [&str; 3] = ["skills", ".claude", ".agents"];
+/// skills, skills installed from a link, and the links scanning CLIs find
+/// them through (`crate::agents`).
+pub const WORKSPACE_DIRS: [&str; 4] = [
+    "skills",
+    crate::agents::installed::INSTALLED_DIR,
+    ".claude",
+    ".agents",
+];
 
 /// The workspace's folders that are the agent's own rather than its work:
 /// its memories and every chat's raw log. Like `WORKSPACE_DIRS`, never
@@ -409,6 +415,7 @@ mod tests {
             workspace_dir_rels(),
             [
                 ".oculus/agents/skills",
+                ".oculus/agents/skills-installed",
                 ".oculus/agents/.claude",
                 ".oculus/agents/.agents"
             ]

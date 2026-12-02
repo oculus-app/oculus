@@ -1,9 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import { fmtDay } from "@/lib/format/format";
 
 import {
   NOTHING_OFF,
   agentNotes,
+  fileSize,
   firstSentence,
+  installedLine,
+  parseSkillSource,
+  scriptCount,
+  shortCommit,
+  skillNameProblem,
+  suggestSkillName,
+  takenSkillNames,
   groupAction,
   ignoresHint,
   isOn,
@@ -40,6 +49,7 @@ function skill(name: string, more: Partial<ExtraSkill> = {}): ExtraSkill {
     locked: null,
     usedBy: null,
     ignoresSwitch: [],
+    installed: null,
     ...more,
   };
 }
@@ -314,5 +324,90 @@ describe("switches", () => {
     expect(ignoresHint([])).toBeNull();
     expect(ignoresHint(["antigravity"])).toBe("Antigravity always loads this");
     expect(ignoresHint(["opencode", "antigravity"])).toBe("opencode and Antigravity always load this");
+  });
+});
+
+describe("pasted links", () => {
+  const repo = { owner: "anthropics", repo: "skills", ref: null, path: null, skill: null };
+
+  test("every accepted form reads as its repository, folder or skill", () => {
+    expect(parseSkillSource("anthropics/skills")).toEqual(repo);
+    expect(parseSkillSource("  anthropics/skills@v1.2 ")).toEqual({ ...repo, ref: "v1.2" });
+    expect(parseSkillSource("https://github.com/anthropics/skills")).toEqual(repo);
+    expect(parseSkillSource("https://github.com/anthropics/skills.git/")).toEqual(repo);
+    expect(parseSkillSource("github.com/anthropics/skills")).toEqual(repo);
+    expect(parseSkillSource("https://github.com/anthropics/skills/tree/main/skills/pptx")).toEqual({
+      ...repo,
+      ref: "main",
+      path: "skills/pptx",
+    });
+    expect(parseSkillSource("https://skills.sh/anthropics/skills/pptx")).toEqual({ ...repo, skill: "pptx" });
+    expect(parseSkillSource("npx skills add anthropics/skills --skill pptx")).toEqual({ ...repo, skill: "pptx" });
+    expect(parseSkillSource("bunx skills add https://github.com/anthropics/skills -s pdf")).toEqual({ ...repo, skill: "pdf" });
+    expect(parseSkillSource("pnpm dlx skills add anthropics/skills")).toEqual(repo);
+  });
+
+  test("a tree ref with a slash takes its first segment as the ref", () => {
+    expect(parseSkillSource("https://github.com/a/b/tree/feature/x/skills")).toMatchObject({ ref: "feature", path: "x/skills" });
+  });
+
+  test("near misses are refused", () => {
+    for (const text of [
+      "",
+      "anthropics",
+      "a/b/c",
+      "https://example.com/my-skill",
+      "https://gitlab.com/a/b",
+      "https://github.com/anthropics",
+      "npx skills add",
+      "npx other add a/b",
+    ]) {
+      expect(parseSkillSource(text)).toBeNull();
+    }
+  });
+});
+
+describe("install names", () => {
+  const taken = new Set(["pdf", "pptx", "pdf-2"]);
+
+  test("the Agent Skills rule", () => {
+    expect(skillNameProblem("notes-kit", taken)).toBeNull();
+    expect(skillNameProblem("", taken)).toBe("Give it a name.");
+    expect(skillNameProblem("Notes", taken)).toMatch(/lowercase/);
+    expect(skillNameProblem("notes--kit", taken)).toMatch(/single hyphens/);
+    expect(skillNameProblem("-notes", taken)).toMatch(/single hyphens/);
+    expect(skillNameProblem("a".repeat(65), taken)).toMatch(/64/);
+    expect(skillNameProblem("pdf", taken)).toBe("A skill called pdf is already here.");
+  });
+
+  test("a suggestion is free", () => {
+    expect(suggestSkillName("pdf", taken)).toBe("pdf-3");
+    expect(suggestSkillName("docx", taken)).toBe("docx-2");
+  });
+
+  test("taken names include plugins' skills", () => {
+    const names = takenSkillNames({ skills: [skill("notes-kit")], plugins: [plugin("vercel", ["deploy"])] });
+    expect([...names].sort()).toEqual(["deploy", "notes-kit"]);
+  });
+});
+
+describe("review and row text", () => {
+  test("scripts are counted", () => {
+    expect(scriptCount({ files: [{ rel: "a.py", size: 1, script: true }, { rel: "SKILL.md", size: 1, script: false }] })).toBe(1);
+  });
+
+  test("sizes keep one decimal below ten", () => {
+    expect(fileSize(812)).toBe("812 B");
+    expect(fileSize(9626)).toBe("9.4 KB");
+    expect(fileSize(19 * 1024 + 300)).toBe("19 KB");
+    expect(fileSize(1.25 * 1024 * 1024)).toBe("1.3 MB");
+  });
+
+  test("an installed row says where it came from", () => {
+    expect(shortCommit("a3f9c21d0e4b")).toBe("a3f9c21");
+    const at = `${new Date().getFullYear()}-12-02T09:30:00Z`;
+    expect(installedLine({ source: "anthropics/skills", commit: "a3f9c21d0e4b", installedAt: at })).toBe(
+      `anthropics/skills · a3f9c21 · added ${fmtDay(new Date(at))}`,
+    );
   });
 });

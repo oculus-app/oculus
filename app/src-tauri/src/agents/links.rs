@@ -12,40 +12,41 @@ use super::{
 /// `.agents/skills`; every thread and headless job runs in `agents/`, so both
 /// links sit there, relative so the library stays movable. Nothing is written
 /// outside the library (not `$CODEX_HOME`).
-pub(super) const SCANNED_SKILL_DIRS: [&str; 2] = [".claude", ".agents"];
+pub(crate) const SCANNED_SKILL_DIRS: [&str; 2] = [".claude", ".agents"];
 
-/// Link every built-in skill into both scanned folders, but those in `off`
-/// (built-in, not locked: [`super::switchable_off`]), whose links go.
+/// Link every built-in and installed skill into both scanned folders, but
+/// those in `off` (a built-in only when not locked: [`super::switchable_off`]),
+/// whose links go.
 pub(super) fn link_agent_skills(data_dir: &Path, off: &[String]) -> Result<(), String> {
-    let off = super::switchable_off(off);
+    let builtin_off = super::switchable_off(off);
     for scanned in SCANNED_SKILL_DIRS {
         let into = agents_dir(data_dir).join(scanned).join(SKILLS_DIR);
         std::fs::create_dir_all(&into)
             .map_err(|e| format!("cannot create {}: {e}", into.display()))?;
         for skill in SKILLS {
             let link = into.join(skill.name);
-            if off.iter().any(|o| o == skill.name) {
-                unlink_skill(&link, skill)?;
+            if builtin_off.iter().any(|o| o == skill.name) {
+                unlink(&link, skill.name)?;
                 continue;
             }
             // Up out of `<scanned>/skills`, back down into `skills/` beside it.
             link_skill(&link, &format!("../../{SKILLS_DIR}/{}", skill.name), skill)?;
         }
     }
-    Ok(())
+    super::installed::link_all(data_dir, off)
 }
 
-/// Apply the switches in `off` to the built-in skills' links now, for
-/// Settings; [`ensure_library_docs`](super::ensure_library_docs) does the
-/// same on every call.
+/// Apply the switches in `off` to the built-in and installed skills' links
+/// now, for Settings; [`ensure_library_docs`](super::ensure_library_docs)
+/// does the same on every call.
 pub fn relink_skills(data_dir: &Path, off: &[String]) -> Result<(), String> {
     link_agent_skills(data_dir, off)
 }
 
-/// Remove a switched-off skill's link: our symlink, or on Windows our
-/// managed copy (it holds a `SKILL.md` marker). Anything else is left.
-fn unlink_skill(link: &Path, skill: &Skill) -> Result<(), String> {
-    let name = skill.name;
+/// Remove a switched-off or removed skill's link: our symlink, or on
+/// Windows our managed copy (it holds a `SKILL.md` marker). Anything else
+/// is left.
+pub(super) fn unlink(link: &Path, name: &str) -> Result<(), String> {
     match std::fs::symlink_metadata(link) {
         Ok(meta) if meta.file_type().is_symlink() => {
             std::fs::remove_file(link).map_err(|e| format!("cannot unlink {name}: {e}"))
