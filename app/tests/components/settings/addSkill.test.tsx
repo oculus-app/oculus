@@ -10,6 +10,7 @@ mock.module("@/components/files/preview/FilePreview", () => ({ FilePreview: () =
 const { LinkStep } = await import("@/components/settings/skills/add/LinkStep");
 const { PickStep } = await import("@/components/settings/skills/add/PickStep");
 const { ReviewStep } = await import("@/components/settings/skills/add/ReviewStep");
+const { SearchResults } = await import("@/components/settings/skills/add/SearchResults");
 
 function skill(name: string, more: Partial<ReviewSkill> = {}): ReviewSkill {
   return {
@@ -53,7 +54,15 @@ const inDialog = (node: React.ReactNode) =>
 describe("link step", () => {
   const link = (text: string, error: string | null = null, busy = false) =>
     inDialog(
-      <LinkStep text={text} onText={() => {}} error={error} busy={busy} onContinue={() => {}} onCancel={() => {}} />,
+      <LinkStep
+        text={text}
+        onText={() => {}}
+        error={error}
+        busy={busy}
+        onContinue={() => {}}
+        onCancel={() => {}}
+        onPickLink={() => {}}
+      />,
     );
 
   test("Continue waits for something plausible", () => {
@@ -141,5 +150,36 @@ describe("review step", () => {
     expect(html).toContain('value="pdf-2"');
     expect(html).toContain("Use lowercase letters, digits and single hyphens between them.");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Install<\/button>/);
+  });
+});
+
+describe("search results", () => {
+  const results = [
+    { name: "pptx", source: "anthropics/skills", installs: 12_400, url: "https://skills.sh/anthropics/skills/pptx" },
+    { name: "pptx-lite", source: "someone/decks", installs: null, url: "https://skills.sh/someone/decks/pptx-lite" },
+  ];
+  const render = (search: Parameters<typeof SearchResults>[0]["search"], active = -1) =>
+    renderToStaticMarkup(<SearchResults search={search} active={active} onActive={() => {}} onPick={() => {}} />);
+
+  test("rows name the skill, its repository and its installs", () => {
+    const html = render({ kind: "done", query: "pptx", results }, 0);
+    expect(html).toContain('role="listbox"');
+    expect(html).toContain("anthropics/skills");
+    expect(html).toContain("12.4K installs");
+    expect(html).toMatch(/role="option" aria-selected="true"[^>]*>.*?pptx/);
+  });
+
+  test("none is said plainly", () => {
+    expect(render({ kind: "done", query: "zzz", results: [] })).toContain("No skills match “zzz”.");
+  });
+
+  test("a failure offers skills.sh itself", () => {
+    const html = render({ kind: "failed", query: "pptx" });
+    expect(html).toContain("Search is unavailable.");
+    expect(html).toMatch(/<a href="https:\/\/skills\.sh"[^>]*>Open skills\.sh/);
+  });
+
+  test("idle shows nothing", () => {
+    expect(render({ kind: "idle" })).toBe("");
   });
 });

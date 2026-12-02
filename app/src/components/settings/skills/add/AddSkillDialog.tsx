@@ -78,11 +78,11 @@ export function AddSkillDialog({
     onOpenChange(false);
   };
 
-  const fetchLink = () => {
+  const fetchLink = (link = text) => {
     const ticket = ++want.current;
     setFetching(true);
     setLinkError(null);
-    harnessSkillFetch(text.trim()).then(
+    harnessSkillFetch(link.trim()).then(
       (review) => {
         if (ticket !== want.current) {
           void harnessSkillDiscard(review.id).catch(() => {});
@@ -169,7 +169,11 @@ export function AddSkillDialog({
             }}
             error={linkError}
             busy={fetching}
-            onContinue={fetchLink}
+            onContinue={() => fetchLink()}
+            onPickLink={(url) => {
+              setText(url);
+              fetchLink(url);
+            }}
             onCancel={() => close(false)}
           />
         ) : step === "pick" ? (

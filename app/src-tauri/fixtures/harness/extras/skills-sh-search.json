@@ -1,0 +1,31 @@
+{
+  "query": "pdf",
+  "searchType": "fuzzy",
+  "searchVersion": "algolia",
+  "skills": [
+    {
+      "id": "example-org/skills/pdf",
+      "source": "example-org/skills",
+      "skillId": "pdf",
+      "name": "pdf",
+      "installs": 1234
+    },
+    {
+      "id": "other-org/doc-tools/pdf-extraction",
+      "source": "other-org/doc-tools",
+      "skillId": "pdf-extraction",
+      "name": "pdf-extraction",
+      "installs": 56
+    },
+    {
+      "id": "third-org/skills/view-pdf",
+      "source": "third-org/skills",
+      "skillId": "view-pdf",
+      "name": "view-pdf"
+    }
+  ],
+  "count": 3,
+  "duration_ms": 900,
+  "timings_ms": { "retrieval": 800 },
+  "provider_duration_ms": 800
+}

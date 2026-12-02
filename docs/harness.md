@@ -65,6 +65,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | What each agent loads, for that page (`harness_extras`): the skill folders every agent scans, one reader per agent, the MCP config reader, the merge, the servers a chat reported; Claude's inert control-request probe and Codex's list calls ([below](#what-harness_extras-reads)) | `app/src-tauri/src/harness/app/extras/`, `app/src-tauri/src/harness/providers/claude/probe.rs`, `app/src-tauri/src/harness/providers/codex/lists.rs` |
 | What is switched off and each bridge's payload for it (`harness_extras_set`, the `agent_extras` row and its stamp, [above](#every-thread-runs-from-agents-it-writes-there-and-in-the-students-own-files)); built-in skills' links | `app/src-tauri/src/harness/app/extras/off.rs`, `app/src-tauri/src/harness/app/extras/switches.rs`, `extras_settings` in `app/src-tauri/src/harness/providers/claude/settings.rs`, `app/src-tauri/src/harness/providers/codex/extras.rs`, `extras_rules` in `app/src-tauri/src/harness/providers/opencode/config.rs`, `app/src-tauri/src/harness/providers/antigravity/extras.rs`, `app/src-tauri/src/agents/switches.rs` |
 | Installing a skill from a link and updating it ([below](#installing-a-skill-from-a-link)): reading the link, the codeload download, unpacking with limits, finding skills, the review folder, the copy, its links and the lock, the update check and swap; the commands | `app/src-tauri/src/agents/installed/`, `app/src-tauri/src/harness/app/extras/install.rs` |
+| Searching skills.sh from the Add skill dialog ([below](#installing-a-skill-from-a-link)) | `app/src-tauri/src/harness/app/extras/search.rs` |
 | Files pasted or dropped into a composer: writing them, their chips, the shelf, their names, deleting them with their chat | `app/src-tauri/src/harness/attach.rs`, `app/src-tauri/src/harness/app/thread_files.rs`, `app/src/components/harness/threads/DeleteThreadDialog.tsx`, `app/src/hooks/agents/useAttachments.ts`, `app/src/hooks/gestures/useFileDrop.ts`, `app/src/components/markdown/AttachmentChip.tsx`, `app/src/components/harness/attachments/AttachmentStrip.tsx`, `app/src/stores/chat/attachmentNames.ts` |
 | Saving a chat output to Drive: what may be saved, the copy, the control and the saved-state link ([below](#saving-a-chat-output-to-drive)) | `app/src-tauri/src/harness/protected/savable.rs`, `app/src-tauri/src/harness/app/save_to_drive.rs`, `app/src/components/harness/save/`, `app/src/stores/chat/chatSaveStore.ts`, `app/src/lib/db/chatSaves.ts` |
 | Long pastes held as text cards: format, card, editor and viewer | `app/src/lib/harness/attachments.ts`, `app/src/components/harness/attachments/PastedText.tsx`, `app/src/components/harness/attachments/PastedTextEditor.tsx` |
@@ -3598,6 +3599,17 @@ pasted link. The link step's Continue waits for text `parseSkillSource` can
 read (the forms `SKILL_LINK_FORMS` lists under the field); Rust parses it
 again on `harness_skill_fetch`, and its refusal (a private or missing
 repository, a size limit, no skills, the network) is said under the field.
+Text that is not a link (`searchQuery`: no `/`, URL or `npx …` line, two
+characters or more) searches skills.sh instead, once typing pauses for 300 ms
+(`useSkillSearch`, `harness_skills_search`, which sends the typed text and
+nothing else; the newest query wins). Results replace the forms note: a row
+each with the name, the repository and the install count (`installCount`,
+"12.4K installs"), moved through with the arrow keys and picked with Enter or
+a click, under one muted line saying the text goes to skills.sh. A picked row
+is fetched exactly as its pasted link would be, so the review stays in front
+of the install. No result is "No skills match"; a failure is "Search is
+unavailable" with Open skills.sh, and the link path still works. While a
+search runs the field shows a spinner and the last results stay, dimmed.
 A repository with several skills gets a pick step: a tick each, a row whose
 name is taken saying why. A link that named its skill, or a repository with
 one, goes straight to the review. The review shows, for each pick in turn,
@@ -3810,6 +3822,23 @@ until the first update. Measured with the `#[ignore]`d
 `an_old_install_updates_from_github`: `anthropics/skills`'s `pdf` installed
 at `2c5958e` checked as available against `6e83444` (two files added, two
 removed) and as current after the update.
+
+**Search asks skills.sh, and only for the typed text**
+(`harness/app/extras/search.rs`). `harness_skills_search` sends `GET
+https://skills.sh/api/search?q=<text>&limit=20`, an undocumented endpoint
+with no stated limits or terms: the typed text and the limit, a
+`User-Agent` of `Oculus`, no cookie and nothing about the library, the
+account, what is installed or the machine. A query under two characters
+sends nothing. Timeouts are 5 s to connect and 10 s to read, and the answer
+is read to 1 MiB at most. The answer is `{"skills": [{source, skillId, name,
+installs}], …}`; a row without a usable name, an `owner/repo` source, or a
+`https://skills.sh/<owner>/<repo>/<skill>` link the paste parser accepts is
+skipped, so picking a row is a paste and goes through the same review. A
+failure, a status other than success, a body that is not JSON, too large or
+of another shape is "Search is unavailable.", and the link field works as
+before. The page waits out typing and drops an answer to an older query;
+Rust does neither. Install counts are not a safety check; the review stays
+in front of every install.
 
 ## The empty box, earlier messages and the stash
 
