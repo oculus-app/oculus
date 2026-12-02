@@ -8,7 +8,7 @@ import { readCourseFile } from "@/lib/files/courseFiles";
 /**
  * The in-app preview of a file with no library row to open as its page: what
  * a chat agent wrote under `.oculus/agents/`, a file the library has no viewer
- * for, or a skill's file (Settings → Skills). Nothing here hands a file to
+ * for, or a skill's file (Settings → Skills and MCP). Nothing here hands a file to
  * another app; a file it cannot show gets a "No preview" state instead.
  * See docs/viewers.md, "Files without a page preview in the app".
  */
