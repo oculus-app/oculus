@@ -150,7 +150,7 @@ fn a_pdf_is_known_by_its_extension_in_any_case() {
 fn the_sql_list_is_pdf_plus_every_office_extension() {
     assert_eq!(
         pdf_backed_sql_list(),
-        "('pdf', 'pptx', 'docx', 'ppt', 'doc')"
+        "('pdf', 'pptx', 'docx', 'ppt', 'doc', 'ppsx', 'pps', 'odt', 'odp', 'rtf')"
     );
 }
 

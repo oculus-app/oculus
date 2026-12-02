@@ -51,11 +51,9 @@ pub enum Face {
     None,
 }
 
-/// How an Office file becomes a PDF: `office_to_pdf` and whether LibreOffice
-/// is there to run it, or stand-ins in tests.
+/// How an Office file becomes a PDF: `office_to_pdf`, or a stand-in in tests.
 pub struct Office<'a> {
     pub convert: &'a Convert<'a>,
-    pub installed: &'a dyn Fn() -> bool,
 }
 
 /// [`FileView`] of `rel`. Refusals are codes: `outside-library`,
@@ -89,7 +87,7 @@ fn face(
     office: &Office<'_>,
     converting: &dyn Fn(),
 ) -> Result<Face, String> {
-    let refused = |e: ParseError| refusal(&e, (office.installed)());
+    let refused = |e: ParseError| refusal(&e);
     if paths::is_office(rel) {
         let pdf = match place {
             Place::Library => {
@@ -128,7 +126,7 @@ fn sheet_text(
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     crate::pages::sheets::text(rel, &bytes)
         .map(|(document, _)| document)
-        .map_err(|e| refusal(&e, true))
+        .map_err(|e| refusal(&e))
 }
 
 fn fresh_md(data_dir: &Path, rel: &str, source: &Metadata) -> Option<String> {
@@ -161,7 +159,6 @@ pub async fn file_view(
         };
         let office = Office {
             convert: &crate::sync::office_to_pdf,
-            installed: &crate::sync::libreoffice_installed,
         };
         view(&data_dir, &relative_path, &office, &told)
     })

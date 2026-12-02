@@ -1,7 +1,10 @@
-/// Extensions LibreOffice converts to PDF at download, as `{name}.pdf` beside it.
-/// The frontend's kinds table (`app/src/lib/files/kinds/`) is held to this by
+/// Extensions LibreOffice converts to PDF, as `{name}.pdf` beside it; the
+/// formats it converts badly are not here (docs/parsing.md). The frontend's
+/// kinds table (`app/src/lib/files/kinds/`) is held to this by
 /// `app/tests/fixtures/files/kinds.json`.
-pub const OFFICE_EXTS: &[&str] = &[".pptx", ".docx", ".ppt", ".doc"];
+pub const OFFICE_EXTS: &[&str] = &[
+    ".pptx", ".docx", ".ppt", ".doc", ".ppsx", ".pps", ".odt", ".odp", ".rtf",
+];
 
 /// Spreadsheets and CSVs, converted to `{name}.md` text in-process
 /// (`crate::pages::sheets`): never PDF-backed, never embedded. Held to the

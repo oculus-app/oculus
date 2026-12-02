@@ -20,7 +20,8 @@ either. MinerU is ~100× faster than docling with formula enrichment, with 1% vs
 | Result-download TLS: the expired-certificate exception and its state | `app/src-tauri/src/parse/mineru/result_tls.rs`, `app/src/lib/pipeline/resultCert.ts`, `app/src/components/sync/ResultCertWarning.tsx` |
 | Token bucket, semaphore, retry ladder (shared with Voyage) | `app/src-tauri/src/providers/ratelimit/` |
 | The `parse-status` event and shared wire payload | `app/src-tauri/src/parse/events.rs`, `app/src-tauri/src/runtime/pipeline_events.rs` |
-| Call site; one thread per PDF; LibreOffice conversion | `app/src-tauri/src/sync/parse.rs`, `app/src-tauri/src/sync/phases/output.rs`, `app/src-tauri/src/sync/office.rs` |
+| Call site; one thread per PDF | `app/src-tauri/src/sync/parse.rs`, `app/src-tauri/src/sync/phases/output.rs` |
+| LibreOffice: the conversion and its queue, finding it, the managed copy, its commands | `app/src-tauri/src/sync/office/` (`convert.rs`, `find.rs`, `managed/`, `commands.rs`) |
 | An Office file's missing PDF, made before its parse | `app/src-tauri/src/sync/doc_pdf.rs` |
 | Opening any file by path (`file_view`): the guard, an Office file's PDF, a spreadsheet's text, the view cache | `app/src-tauri/src/library/files/view/` |
 | Spreadsheets to text: conversion, page rows, startup reconcile | `app/src-tauri/src/pages/sheets/` |
@@ -91,8 +92,11 @@ must say so. `ParseError` keeps the answers distinguishable:
   a large backlog drains a few files per sweep.
 - **An Office file LibreOffice could not convert is `Document`** with code
   `parse::CONVERSION_FAILED`, whose sentence names the conversion, not MinerU
-  ([below](#an-office-file-without-its-pdf-is-converted-first));
-  an unreadable spreadsheet is `Document` with `parse::SHEET_UNREADABLE`.
+  ([below](#an-office-file-without-its-pdf-is-converted-first)). One with no
+  LibreOffice to run is `Document` with `parse::NO_LIBREOFFICE`, the one
+  `Document` code with a `kind` of its own (`no_libreoffice`), so the app can
+  lift those failures when LibreOffice arrives, as `tokenSaved` does for a
+  token; an unreadable spreadsheet is `Document` with `parse::SHEET_UNREADABLE`.
 - **`NotReady` is retryable and non-latching on purpose**: a local server that
   is stopped or still loading must not mark any file permanently broken.
 - **`Offline` names its cause**: `providers::ratelimit::transport_detail` keeps ureq's
@@ -149,6 +153,104 @@ with an empty user password; a real password fails as `Document`
 `encrypted-pdf`. `parse_file` reports its own refusals (not a parseable file,
 not on disk) as `Io` too, so a sweep kick never vanishes.
 
+## Office documents and LibreOffice
+
+Every Office conversion (an import, a sync, a parse, `file_view` in the
+library and in the agents' workspace) goes through `office_to_pdf`
+(`sync/office/convert.rs`): headless `soffice --convert-to pdf` on a copy in
+a scratch folder, with a private `-env:UserInstallation` per call, so it runs
+while the student has LibreOffice open and no copy writes a profile into
+their home.
+
+- **One conversion at a time.** Each call waits its turn on one process-wide
+  lock (`convert::in_turn`); `soffice` holds several hundred MB. A viewer is
+  told `converting` before it waits (`doc_pdf::ensure`, `view/cache.rs`), so
+  a document queued behind another still says "Converting…".
+  `OFFICE_CONVERT_TIMEOUT` (180 s) covers the conversion, not the wait.
+- **Which LibreOffice** (`find.rs`), looked for when the turn comes: the copy
+  Oculus manages, then `OCULUS_SOFFICE`, then the places installers use
+  (`/Applications` and `~/Applications/LibreOffice.app`, Homebrew's
+  `/opt/homebrew/bin` and `/usr/local/bin`; `Program Files\LibreOffice` on
+  Windows; `/usr/bin`, `/usr/lib/libreoffice/program`,
+  `/opt/libreoffice/program`, `/snap/bin` on Linux), then each `PATH` folder
+  for `soffice` or `libreoffice` (`soffice.exe` on Windows). The first
+  executable wins. Its version is `soffice --version`'s number, asked once per
+  binary and modified time and kept in memory; `--version` makes no profile.
+- **None found** is `NOT_INSTALLED`, which every caller words as itself: the
+  viewer's `no-libreoffice`, the parse's `NO_LIBREOFFICE`, a sync's warning, an
+  import's "added, but not converted". Nothing falls back to another converter.
+
+### The copy Oculus manages
+
+Where none is installed, Settings → Parsing and the viewer's card offer a
+download, and nothing is fetched until the student presses it
+(`managed/`). macOS only: one pinned release (`managed/release.rs`, 26.8.3),
+the `.dmg` for this Mac's architecture from The Document Foundation's archive
+(299,927,705 bytes on Apple silicon, 309,939,485 on Intel), checked against
+the size and SHA-256 TDF publishes. It goes to the state folder's
+`bin/libreoffice/` (`keyd_core::paths::bin_dir`), which agents may not touch
+and Start over keeps:
+
+1. The image streams into `bin/libreoffice/.partial/`, hashed as it arrives;
+   a wrong size or hash fails.
+2. `hdiutil attach -nobrowse -readonly -noautoopen -noverify` mounts it inside
+   `.partial/` (no Finder window, no admin rights), `ditto` copies
+   `LibreOffice.app` out with its signature and resources, and the image is
+   detached and deleted.
+3. The copy's `soffice --version` must answer, and only then is
+   `LibreOffice.app` moved to `bin/libreoffice/LibreOffice.app`, so a
+   conversion never finds half a copy.
+
+A failure or a cancel removes `.partial/`. One download runs at a time; a
+second start joins it and gets its result (`managed/job.rs`). Remove deletes
+`bin/libreoffice/` alone, after stopping a download and waiting for a
+conversion that may be running it; an installed LibreOffice is never touched.
+The app carries LibreOffice's licence and notices in
+`LibreOffice.app/Contents/Resources/` (`LICENSE`, `LICENSE.html`, `NOTICE`).
+
+Measured once into a scratch data dir (the ignored test in
+`sync/office/tests/live.rs`): the 300 MB image took 193 s to download and
+check on a ~1.5 MB/s mirror, unpacking and starting it 7 s; the app is 806 MB
+on disk; a `.docx` then converted in 1.3 s. The copy is signed by The
+Document Foundation's Developer ID, notarised and hardened, and a file our own
+HTTP client writes carries no quarantine attribute, so Gatekeeper does not
+assess it on first launch on the dev machine. **Unverified**: that a signed,
+hardened-runtime Oculus launches it on a clean macOS account the same way.
+
+Windows and Linux find an installed copy only; [windows.md](./windows.md)
+says why Windows has no download.
+
+The commands (`sync/office/commands.rs`): `libreoffice_status` (where it is,
+its version, whether it is managed, the download's progress and size),
+`libreoffice_download` (starts or joins; resolves with the status, rejects
+with the failure's sentence or `cancelled`), `libreoffice_cancel`,
+`libreoffice_remove`. Progress is the `libreoffice-progress` event:
+`{ phase, received, total, error? }`, `phase` one of `downloading`,
+`installing`, `complete`, `cancelled`, `error`. None of them makes a network
+call but the download.
+
+### Which formats convert
+
+`paths::OFFICE_EXTS` (and the frontend's `office` kind) is `pptx`, `docx`,
+`ppt`, `doc`, `ppsx`, `pps`, `odt`, `odp` and `rtf`: each converted to a PDF
+like a `.docx`, parsed and embedded through it, and synced from Canvas by its
+type (`sync::OFFICE_TYPES`) or, untyped, by its name. Tried with LibreOffice
+26.2.5 and 26.8.3 on a real course `.docx` and `.pptx` and the `odt`, `rtf`,
+`odp`, `ppsx` and `pps` LibreOffice made of them: each gave the original's
+page count (19 pages, 10 slides), and the first pages, checked by eye,
+matched it.
+
+Apple's formats stay on the no-viewer page (the `office-other` kind):
+
+- **`.numbers`**: Numbers' own sample document made no PDF (soffice exits 1).
+- **`.key`**: a Keynote theme saved as `.key` converted to one black page with
+  none of its content.
+- **`.pages`**: a Pages template converted with its pictures but its text
+  boxes misplaced.
+
+No `.key` or `.pages` a student wrote was on hand; those were Apple's own
+templates, so the two are not tested on a real course file.
+
 ## An Office file without its PDF is converted first
 
 An import and a sync convert an Office file at once (`office_to_pdf`). One
@@ -159,7 +261,9 @@ carried by the library move — gets a row from `reconcile_own_files` but no
 after the Trash hold and the skip check, before anything else; every caller
 (the reconcile's kick, the sweep, Retry, `oculus index`) is covered.
 
-- **A failure is `CONVERSION_FAILED`**, the same `Document` failure a sync's
+- **A failure is `CONVERSION_FAILED`**, or `NO_LIBREOFFICE` when there was
+  none to run (`doc_pdf::conversion_failure` tells them apart by the
+  converter's `NOT_INSTALLED` answer), the same `Document` failure a sync's
   conversion ends in, and leaves no PDF. It is not retryable this session; a
   failure from an earlier session is unknown, so the sweep tries it once a
   launch. That is how rows stuck at `error` because the PDF was "not on

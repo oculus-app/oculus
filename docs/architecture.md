@@ -406,7 +406,10 @@ on Windows. Inside:
   ([auth.md](./auth.md)). The sessions themselves are in the vault.
 - `vault.bin` and its `vault.bin.lock`, `keyd.sock` (launchd's), and `bin/`
   with a dev-installed `Oculus Helper.app` and keyd's `oculus-keyd.stamp`
-  ([above](#oculus-keyd-is-the-only-process-meant-to-read-its-key)). A data
+  ([above](#oculus-keyd-is-the-only-process-meant-to-read-its-key)), and
+  `bin/libreoffice/LibreOffice.app`, the LibreOffice the student asked Oculus
+  to download (macOS; [parsing.md](./parsing.md#the-copy-oculus-manages)),
+  made in `bin/libreoffice/.partial/` first. A data
   dir too deep for `.oculus/keyd.sock` to fit a unix socket path (104 bytes)
   has its socket at the top as `.keyd.sock` instead; `keyd_core::paths::socket`
   decides, for keyd, the registrar and the client alike.

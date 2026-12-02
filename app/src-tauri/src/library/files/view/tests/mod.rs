@@ -43,7 +43,6 @@ fn data(name: &str) -> Scratch {
 fn no_office() -> Office<'static> {
     Office {
         convert: &|_: &[u8], _: &str| -> Result<Vec<u8>, String> { panic!("converted") },
-        installed: &|| true,
     }
 }
 

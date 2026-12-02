@@ -2,7 +2,7 @@
   "about": "Every file kind's extensions, lower-case, without the dot. Checked against the table in app/src/lib/files/kinds/ (every kind, exactly) by app/tests/lib/files/kinds.test.ts, and against the lists Rust keeps (office, sheet, video) by app/src-tauri/src/library/paths/tests.rs, so the two sides cannot drift.",
   "kinds": {
     "pdf": ["pdf"],
-    "office": ["pptx", "docx", "ppt", "doc"],
+    "office": ["pptx", "docx", "ppt", "doc", "ppsx", "pps", "odt", "odp", "rtf"],
     "sheet": ["xlsx", "xlsm", "xls", "ods", "csv"],
     "video": ["mp4", "mov", "m4v", "webm"],
     "markdown": ["md", "markdown", "mdx"],
@@ -18,7 +18,7 @@
     "archive-other": ["7z", "rar"],
     "jupyter": ["ipynb"],
     "epub": ["epub"],
-    "office-other": ["odt", "odp", "rtf", "pps", "ppsx", "key", "pages", "numbers"],
+    "office-other": ["key", "pages", "numbers"],
     "video-other": ["mkv", "avi"],
     "psd": ["psd"],
     "dmg": ["dmg"],

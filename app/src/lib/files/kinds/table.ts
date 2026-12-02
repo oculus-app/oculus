@@ -49,9 +49,15 @@ export const KIND_TABLE = {
   }),
   /** Shown as the PDF LibreOffice makes of it (`file_view`). */
   office: kind({
-    label: "Office document", extensions: ["pptx", "docx", "ppt", "doc"], viewer: "office", icon: FileDoc, drive: "document",
-    parse: "pdf", card: "pdf",
-    each: { pptx: { icon: FilePpt, drive: "slides" }, ppt: { icon: FilePpt, drive: "slides" } },
+    label: "Office document", extensions: ["pptx", "docx", "ppt", "doc", "ppsx", "pps", "odt", "odp", "rtf"],
+    viewer: "office", icon: FileDoc, drive: "document", parse: "pdf", card: "pdf",
+    each: {
+      pptx: { icon: FilePpt, drive: "slides" },
+      ppt: { icon: FilePpt, drive: "slides" },
+      ppsx: { icon: FilePpt, drive: "slides" },
+      pps: { icon: FilePpt, drive: "slides" },
+      odp: { icon: FilePpt, drive: "slides" },
+    },
   }),
   /** Shown as text tables, one per sheet. */
   sheet: kind({
@@ -121,14 +127,11 @@ export const KIND_TABLE = {
     label: "Jupyter notebook", extensions: ["ipynb"], viewer: null, icon: FileCode, drive: "code", source: true, card: "code",
   }),
   epub: kind({ label: "E-book", extensions: ["epub"], viewer: null, icon: File, drive: "other" }),
-  /** Office formats Rust does not convert. */
+  /** Apple's formats, which LibreOffice converts badly (docs/parsing.md). */
   "office-other": kind({
-    label: "Document", extensions: ["odt", "odp", "rtf", "pps", "ppsx", "key", "pages", "numbers"], viewer: null,
+    label: "Document", extensions: ["key", "pages", "numbers"], viewer: null,
     icon: FileDoc, drive: "document",
     each: {
-      odp: { icon: FilePpt, drive: "slides" },
-      pps: { icon: FilePpt, drive: "slides" },
-      ppsx: { icon: FilePpt, drive: "slides" },
       key: { icon: FilePpt, drive: "slides" },
       numbers: { icon: FileXls, drive: "sheet" },
     },

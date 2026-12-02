@@ -12,7 +12,7 @@ pub mod doc_pdf;
 #[cfg(test)]
 mod doc_pdf_tests;
 mod engine;
-mod office;
+pub mod office;
 mod parse;
 mod phases;
 mod render;
@@ -24,7 +24,7 @@ mod tests;
 
 pub use dates::SourceDates;
 pub use engine::Engine;
-pub(crate) use office::{libreoffice_installed, office_ext_of, office_to_pdf};
+pub(crate) use office::{office_ext_of, office_to_pdf, NOT_INSTALLED};
 pub use parse::{parse_key, parse_pdf, parse_pdf_reporting, ParseSummary};
 pub use phases::Mirrored;
 pub use render::slug;
@@ -47,6 +47,14 @@ const OFFICE_TYPES: &[(&str, &str)] = &[
     ),
     ("application/vnd.ms-powerpoint", "ppt"),
     ("application/msword", "doc"),
+    (
+        "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+        "ppsx",
+    ),
+    ("application/vnd.oasis.opendocument.text", "odt"),
+    ("application/vnd.oasis.opendocument.presentation", "odp"),
+    ("application/rtf", "rtf"),
+    ("text/rtf", "rtf"),
 ];
 
 /// Spreadsheets, kept as-is plus their text (`crate::pages::sheets`) when the name

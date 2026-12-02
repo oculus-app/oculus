@@ -22,10 +22,7 @@ fn a_library_office_file_opens_as_its_sibling_pdf() {
     let calls = AtomicUsize::new(0);
     let told = AtomicUsize::new(0);
     let convert = counting(&calls);
-    let office = Office {
-        convert: &convert,
-        installed: &|| true,
-    };
+    let office = Office { convert: &convert };
     let converting = || {
         told.fetch_add(1, Ordering::SeqCst);
     };
@@ -55,10 +52,7 @@ fn a_workspace_office_file_converts_into_the_cache_not_beside_it() {
     let calls = AtomicUsize::new(0);
     let told = AtomicUsize::new(0);
     let convert = counting(&calls);
-    let office = Office {
-        convert: &convert,
-        installed: &|| true,
-    };
+    let office = Office { convert: &convert };
     let converting = || {
         told.fetch_add(1, Ordering::SeqCst);
     };
@@ -123,10 +117,7 @@ fn two_opens_at_once_convert_once() {
                         std::thread::sleep(Duration::from_millis(100));
                         counting(&calls)(bytes, ext)
                     };
-                    let office = Office {
-                        convert: &convert,
-                        installed: &|| true,
-                    };
+                    let office = Office { convert: &convert };
                     view(&dir, &rel, &office, &|| {})
                 })
             })
@@ -146,12 +137,12 @@ fn a_failed_conversion_is_its_code_and_no_libreoffice_is_its_own() {
     let rel = output("report.docx");
     write_creating(dir.join(&rel), "docx bytes");
     write_creating(dir.join("courses/X/Notes/plan.docx"), "docx bytes");
-    let fails = |_: &[u8], _: &str| Err("soffice exited with 1".to_string());
-    for (installed, code) in [(true, "office-conversion"), (false, "no-libreoffice")] {
-        let office = Office {
-            convert: &fails,
-            installed: &move || installed,
-        };
+    for (error, code) in [
+        ("soffice exited with 1", "office-conversion"),
+        (crate::sync::NOT_INSTALLED, "no-libreoffice"),
+    ] {
+        let fails = move |_: &[u8], _: &str| Err(error.to_string());
+        let office = Office { convert: &fails };
         for rel in [rel.as_str(), "courses/X/Notes/plan.docx"] {
             assert_eq!(
                 view(&dir, rel, &office, &|| {}),

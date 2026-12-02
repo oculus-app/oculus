@@ -355,9 +355,11 @@ the launch, Bearer and CDN signing are in
 
 ## Office documents are stored as themselves plus a derived PDF
 
-Parsing and embedding are PDF-shaped, so `.pptx/.docx/.ppt/.doc` are kept
-intact and LibreOffice headless writes `deck.pptx.pdf` beside them
-(`office_to_pdf`). The derived PDF never gets a `files` row; the original is
+Parsing and embedding are PDF-shaped, so Office documents
+(`.pptx/.docx/.ppt/.doc/.ppsx/.pps/.odt/.odp/.rtf`, `paths::OFFICE_EXTS`) are
+kept intact and LibreOffice headless writes `deck.pptx.pdf` beside them
+(`office_to_pdf`; which LibreOffice, and the copy Oculus can download, are in
+[parsing.md](./parsing.md#office-documents-and-libreoffice)). The derived PDF never gets a `files` row; the original is
 the library row, and `library::paths::doc_pdf_rel` resolves it for every consumer. The
 student's own uploads go through the same conversion
 (`app/src-tauri/src/library/files/`), and a file that arrives with no PDF is
@@ -740,7 +742,7 @@ already-parsed file with no page rows folds its `.pages.json` in.
 
 ## Gotchas
 
-- An office file whose conversion fails (no LibreOffice) is still stored but kept out of `file-manifest.json`, so the next sync retries the conversion. A derived PDF from older bytes is deleted with its parse artifacts, and the row gets a `document` parse failure (`parse::CONVERSION_FAILED`), not an endless "waiting to parse".
+- An office file whose conversion fails is still stored but kept out of `file-manifest.json`, so the next sync downloads and converts it again. A derived PDF from older bytes is deleted with its parse artifacts, and the row gets a `document` parse failure (`parse::CONVERSION_FAILED`, or `parse::NO_LIBREOFFICE` with its own `no_libreoffice` kind when there was no LibreOffice), not an endless "waiting to parse". Nothing remembers the failure in Rust: once LibreOffice is installed or downloaded, the next sync converts and parses the file, and opening it converts it; nothing converts in bulk behind the student's back.
 - A delete cancels an in-flight download of the same lecture first, or the writer recreates the file just after it is removed.
 - A video download merges its entry into `file-manifest.json` as it is on disk (`record_manifest`), or it would drop what a sync saved during the download.
 - Don't add a parse deadline or worker pool here — concurrency and timeouts belong to the parse backend ([parsing.md](./parsing.md)).

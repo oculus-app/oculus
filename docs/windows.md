@@ -18,6 +18,7 @@ boundaries; native Windows acceptance testing is required before release.
 | WebView2 cookie sequencing | `app/src-tauri/src/shell/browser/windows.rs` |
 | Native command and npm shim resolution | `app/src-tauri/src/runtime/platform/mod.rs` |
 | Agent process containment | `app/src-tauri/src/runtime/platform/job.rs` |
+| Finding LibreOffice (detection only) | `app/src-tauri/src/sync/office/find.rs` |
 | Windows CI and artifacts | `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
 
 ## The app, CLI and broker share the user's profile folder
@@ -100,6 +101,18 @@ named pipe must be checked with the vendor's actual Windows sandbox.
 Windows offers Groq transcription only. Saved local engine preferences are
 filtered against the available backend engine list. Settings hide Apple
 speech and local whisper controls and do not invoke either helper on Windows.
+
+## LibreOffice is found, never downloaded
+
+Office documents convert with an installed LibreOffice (`Program Files`,
+`PATH`, or `OCULUS_SOFFICE`; [parsing.md](./parsing.md#office-documents-and-libreoffice));
+`libreoffice_status` reports `downloadBytes: null` and Settings offers no
+download. TDF ships Windows only as an MSI, and no source settles that an
+administrative unpack (`msiexec /a <msi> TARGETDIR=<folder>`) runs without
+admin rights: Microsoft documents `/a` as an administrator's network-image
+step and says nothing of elevation, LibreOffice's installer has only a
+per-machine install, and user reports of non-elevated MSI runs end in
+error 1303 on `Program Files`. Not tried on a Windows machine.
 
 ## Studio renders on Media Foundation
 

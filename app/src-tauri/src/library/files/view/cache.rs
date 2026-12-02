@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 
 use crate::library::paths::{view_cache_dir, view_cache_rel};
 use crate::parse::{InFlight, ParseError, CONVERSION_FAILED};
-use crate::sync::doc_pdf::Convert;
+use crate::sync::doc_pdf::{conversion_failure, Convert};
 
 /// One conversion per entry at a time; a second open waits for the first.
 static CONVERTING: InFlight = InFlight::new();
@@ -41,7 +41,7 @@ fn entry_name(rel: &str, meta: &Metadata) -> (String, String) {
 
 /// `rel`'s PDF in the cache, converted from `source` when it is not there
 /// yet; returns it data-dir-relative. `converting` is called once, when
-/// there is a conversion to wait for. A failure is `CONVERSION_FAILED`.
+/// there is a conversion to wait for. A failure is `conversion_failure`'s.
 pub(super) fn pdf(
     data_dir: &Path,
     rel: &str,
@@ -62,16 +62,12 @@ pub(super) fn pdf(
     if target.is_file() {
         return Ok(found);
     }
-    let failed = || ParseError::Document {
+    let ext = crate::sync::office_ext_of(rel).ok_or_else(|| ParseError::Document {
         code: CONVERSION_FAILED.into(),
-    };
-    let ext = crate::sync::office_ext_of(rel).ok_or_else(failed)?;
+    })?;
     let bytes = std::fs::read(source)
         .map_err(|_| ParseError::Io(format!("not on disk: {}", source.display())))?;
-    let made = convert(&bytes, ext).map_err(|e| {
-        elog!("[oculus] convert {rel}: {e}");
-        failed()
-    })?;
+    let made = convert(&bytes, ext).map_err(|e| conversion_failure(rel, &e))?;
     std::fs::create_dir_all(&dir)
         .map_err(|e| ParseError::Io(format!("could not make {}: {e}", dir.display())))?;
     let temp = dir.join(format!(

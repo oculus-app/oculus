@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::doc_pdf::{convert_missing, ensure, needs_conversion, refusal};
 use super::parse::run_parse;
-use crate::parse::{self, InFlight, ParseError, CONVERSION_FAILED};
+use crate::parse::{self, InFlight, ParseError, CONVERSION_FAILED, NO_LIBREOFFICE};
 use crate::test_support::Scratch;
 
 const PDF: &[u8] = b"%PDF-1.4 converted";
@@ -122,7 +122,7 @@ fn the_viewer_converts_when_nothing_else_is() {
         &|_: &[u8], _: &str| Ok(PDF.to_vec()),
         &converting,
     );
-    assert_eq!(refusal(&missing.unwrap_err(), true), "not-found");
+    assert_eq!(refusal(&missing.unwrap_err()), "not-found");
 }
 
 #[test]
@@ -146,9 +146,24 @@ fn a_parse_converts_a_missing_pdf_before_anything_else() {
 #[test]
 fn a_parse_whose_conversion_fails_ends_as_the_conversion_failure() {
     let lib = library("parse-fails");
-    let convert = |_: &[u8], _: &str| Err("LibreOffice not installed".to_string());
+    let convert = |_: &[u8], _: &str| Err("soffice exited with 1".to_string());
     let error = run_parse(&lib, "notes.docx", -1, false, &|_| {}, &convert).unwrap_err();
     assert!(is_conversion_failure(&error), "{error:?}");
+    assert!(!lib.join("notes.docx.pdf").exists());
+}
+
+/// No LibreOffice is its own failure, with its own kind, not a parse error.
+#[test]
+fn a_parse_with_no_libreoffice_says_so() {
+    let lib = library("parse-no-libreoffice");
+    let convert = |_: &[u8], _: &str| Err(super::NOT_INSTALLED.to_string());
+    let error = run_parse(&lib, "notes.docx", -1, false, &|_| {}, &convert).unwrap_err();
+    assert!(
+        matches!(&error, ParseError::Document { code } if code == NO_LIBREOFFICE),
+        "{error:?}"
+    );
+    assert_eq!(error.kind(), "no_libreoffice");
+    assert!(error.to_string().contains("needs LibreOffice"));
     assert!(!lib.join("notes.docx.pdf").exists());
 }
 
@@ -169,6 +184,9 @@ fn the_viewer_is_told_which_conversion_failure_it_was() {
     let failed = ParseError::Document {
         code: CONVERSION_FAILED.into(),
     };
-    assert_eq!(refusal(&failed, true), CONVERSION_FAILED);
-    assert_eq!(refusal(&failed, false), "no-libreoffice");
+    assert_eq!(refusal(&failed), CONVERSION_FAILED);
+    let missing = ParseError::Document {
+        code: NO_LIBREOFFICE.into(),
+    };
+    assert_eq!(refusal(&missing), "no-libreoffice");
 }

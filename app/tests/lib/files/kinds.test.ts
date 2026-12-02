@@ -47,7 +47,7 @@ describe("the table of kinds", () => {
   });
 
   test("Rust's lists are the fixture's", () => {
-    expect(extensionsOf("office")).toEqual(["pptx", "docx", "ppt", "doc"]);
+    expect(extensionsOf("office")).toEqual(["pptx", "docx", "ppt", "doc", "ppsx", "pps", "odt", "odp", "rtf"]);
     expect(extensionsOf("sheet")).toEqual(["xlsx", "xlsm", "xls", "ods", "csv"]);
     expect(extensionsOf("video")).toEqual(["mp4", "mov", "m4v", "webm"]);
   });
