@@ -28,6 +28,31 @@ fn servers_in(config: &Value) -> Vec<(String, McpEntry)> {
     out
 }
 
+/// The global config's server names, on or off, in both forms: the only
+/// names a switch may stub (`opencode::extras_rules`).
+pub fn configured_servers(homes: &super::Homes) -> Vec<String> {
+    let Some(config) = homes.opencode().and_then(|dir| {
+        mcp::read_json(&dir.join("opencode.json"))
+            .or_else(|| mcp::read_json(&dir.join("opencode.jsonc")))
+    }) else {
+        return Vec::new();
+    };
+    let Some(section) = config.get("mcp").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = section
+        .keys()
+        .filter(|k| *k != "servers")
+        .cloned()
+        .collect();
+    if let Some(servers) = section.get("servers").and_then(Value::as_object) {
+        names.extend(servers.keys().cloned());
+    }
+    names.sort();
+    names.dedup();
+    names
+}
+
 pub(super) fn lists(ctx: &Ctx) -> AgentLists {
     let mut list = AgentLists::new(
         Provider::Opencode,

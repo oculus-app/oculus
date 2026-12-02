@@ -70,7 +70,7 @@ and each file is its own Recent row.
   other.
 - **Settings → Skills and MCP uses the same viewer** for a skill's files,
   read through `harness_skill_read` instead
-  ([harness.md](./harness.md#settings--skills-and-mcp-lists-what-each-agent-loads-read-only)); pictures and pages
+  ([harness.md](./harness.md#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it)); pictures and pages
   there show as their source, since the asset protocol reaches only the data
   dir.
 

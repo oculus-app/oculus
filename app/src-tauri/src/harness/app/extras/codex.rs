@@ -153,6 +153,41 @@ fn config_toml(ctx: &Ctx) -> Option<Value> {
     }
 }
 
+/// What the student's `config.toml` holds that a thread's switches must
+/// respect ([`crate::harness::codex::extras_config`]): its server names and
+/// its own `skills.config` entries that switch a skill off.
+pub fn configured(homes: &super::Homes) -> crate::harness::codex::CodexConfigured {
+    let parsed = homes
+        .codex
+        .as_ref()
+        .and_then(|c| std::fs::read_to_string(c.join("config.toml")).ok())
+        .and_then(|text| text.parse::<toml::Table>().ok())
+        .and_then(|t| serde_json::to_value(t).ok());
+    let Some(config) = parsed else {
+        return Default::default();
+    };
+    crate::harness::codex::CodexConfigured {
+        servers: config
+            .get("mcp_servers")
+            .and_then(Value::as_object)
+            .map(|m| m.keys().cloned().collect())
+            .unwrap_or_default(),
+        skills_config: config
+            .pointer("/skills/config")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|e| e.get("enabled").and_then(Value::as_bool) == Some(false))
+            .filter_map(|e| {
+                let key = ["path", "name"]
+                    .into_iter()
+                    .find_map(|k| e.get(k).and_then(Value::as_str).map(|v| (k, v)))?;
+                Some(serde_json::json!({ key.0: key.1, "enabled": false }))
+            })
+            .collect(),
+    }
+}
+
 /// `skills.config` entries that switch a skill off, by path or by name.
 fn skills_off(config: Option<&Value>) -> (Vec<PathBuf>, Vec<String>) {
     let mut paths = Vec::new();

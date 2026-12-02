@@ -16,6 +16,8 @@
 
 mod approvals;
 mod grants;
+#[cfg(test)]
+pub(in crate::harness) mod live_switches;
 mod models;
 mod probe;
 mod questions;
@@ -47,6 +49,8 @@ pub struct ClaudeSpawn {
     /// A turn outside any thread (`Harness::one_off`): no tools, skills or MCP
     /// servers, and no session kept in the student's `claude --resume` list.
     pub one_off: bool,
+    /// What Settings switched off, for a chat; `None` for a one-off turn.
+    pub off: Option<std::sync::Arc<crate::harness::app::extras::ExtrasOff>>,
 }
 
 #[cfg(test)]

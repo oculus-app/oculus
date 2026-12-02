@@ -30,7 +30,7 @@ mod tests;
 mod types;
 
 pub use auth::visible_answers;
-pub use config::{write_config, OneOffPrompts};
+pub use config::{extras_rules, write_config, OneOffPrompts};
 pub use models::split_model;
 pub use server::OpencodeServer;
 pub use session::AttachError;

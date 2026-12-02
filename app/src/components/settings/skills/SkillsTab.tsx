@@ -4,11 +4,18 @@ import { ArrowClockwise } from "@phosphor-icons/react";
 import {
   SKILL_SECTIONS,
   agentNotes,
+  groupAction,
+  isOn,
+  setRow,
+  setRows,
   skillSections,
   skillSectionsWithRows,
   skillSourceLabel,
   skillTotal,
+  skillsOn,
+  type ExtraRow,
   type Extras,
+  type SkillSection,
   type SkillSectionId,
 } from "@/lib/harness/extras";
 import { cn } from "@/lib/utils";
@@ -17,7 +24,16 @@ import { GridTable, HeaderLabels } from "@/components/ui/table/GridTable";
 import { PillTabs } from "@/components/ui/table/PillTabs";
 import { IconAction, SearchField, TableEmpty } from "@/components/settings/agents/opencode/parts";
 import { SkillDialog, type SkillDialogSkill } from "./SkillDialog";
-import { AgentNotes, GroupHeader, RefreshError, SKILL_COLS } from "./parts";
+import {
+  AgentNotes,
+  AppliesNote,
+  GroupHeader,
+  GroupToggle,
+  InlineError,
+  OnCount,
+  SKILL_COLS,
+  type Switching,
+} from "./parts";
 import { PluginRow, SkillRow } from "./SkillRows";
 
 export type SkillScope = "all" | SkillSectionId;
@@ -25,14 +41,16 @@ export type SkillScope = "all" | SkillSectionId;
 /**
  * Every skill and plugin the installed agents load, in the groups Oculus,
  * Installed, Personal and Plugins. A skill with a folder opens read-only in
- * `SkillDialog`; a plugin opens in place on its skills. The count is every
- * skill, a plugin counting as its skills.
+ * `SkillDialog`; a plugin opens in place on its skills. Each row has a
+ * switch for Oculus chats, and each group a "Turn all" for the rows it shows.
+ * The count is the skills on of every skill, a plugin counting as its skills.
  */
 export function SkillsTab({
   extras,
   loading,
   error,
   onReload,
+  switching,
   initialScope = "all",
   initialOpenPlugins,
 }: {
@@ -40,6 +58,7 @@ export function SkillsTab({
   loading: boolean;
   error: string | null;
   onReload: () => void;
+  switching: Switching;
   initialScope?: SkillScope;
   initialOpenPlugins?: readonly string[];
 }) {
@@ -66,6 +85,9 @@ export function SkillsTab({
   const trimmed = query.trim();
   const sections = useMemo(() => skillSections(extras, activeScope, query), [extras, activeScope, query]);
   const notes = useMemo(() => agentNotes(extras.agents), [extras.agents]);
+  const opencode = extras.agents.some((a) => a.provider === "opencode" && a.installed);
+  const { off } = extras;
+  const turn = (row: ExtraRow, on: boolean) => switching.setOff(setRow(off, row, on));
 
   // A new query decides afresh which plugins open on their matching skills.
   useEffect(() => {
@@ -94,32 +116,49 @@ export function SkillsTab({
         />
         {present.length > 1 && <PillTabs tabs={pills} value={activeScope} onChange={setScope} />}
         <span className="flex-1" />
-        <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-          {total} {total === 1 ? "skill" : "skills"}
-        </span>
+        {switching.changed && <AppliesNote opencode={opencode} />}
+        <OnCount on={skillsOn(extras)} total={total} />
         <IconAction label="Refresh" disabled={loading} onClick={onReload}>
           <ArrowClockwise size={13} className={cn(loading && "animate-spin")} />
         </IconAction>
       </div>
 
-      {error && <RefreshError error={error} onRetry={onReload} />}
+      {switching.writeError && <InlineError message={`Couldn’t save that switch: ${switching.writeError}`} />}
+      {error && <InlineError message={`Couldn’t refresh: ${error}`} onRetry={onReload} />}
 
       <div className="min-h-0 flex-1">
         <GridTable
           minWidth={520}
           cols={SKILL_COLS}
           empty={empty}
-          header={<HeaderLabels labels={["Skill", "Source", "Agents"]} />}
+          header={<HeaderLabels labels={["Skill", "Source", "Agents", ""]} />}
         >
           {!empty &&
             sections.map((section) => (
               <section key={section.id} aria-label={section.label}>
-                <GroupHeader label={section.label} note={section.note} count={section.count} />
+                <GroupHeader
+                  label={section.label}
+                  note={section.note}
+                  count={section.count}
+                  action={(() => {
+                    const rows = sectionRows(section);
+                    const action = groupAction(off, rows);
+                    return action ? (
+                      <GroupToggle
+                        group={section.label}
+                        turn={action}
+                        onTurn={() => switching.setOff(setRows(off, rows, action === "on"))}
+                      />
+                    ) : null;
+                  })()}
+                />
                 <div className="divide-y divide-border-subtle border-b border-border-subtle">
                   {section.skills.map((skill) => (
                     <SkillRow
                       key={`${skill.name}:${skill.path ?? "account"}`}
                       skill={skill}
+                      on={isOn(off, { kind: "skill", skill })}
+                      onSwitch={(on) => turn({ kind: "skill", skill }, on)}
                       onOpen={
                         skill.path == null
                           ? undefined
@@ -143,6 +182,8 @@ export function SkillsTab({
                         match={match}
                         open={open}
                         onToggle={() => setOpened((prev) => new Map(prev).set(name, !open))}
+                        on={isOn(off, { kind: "plugin", plugin: match.plugin })}
+                        onSwitch={(on) => turn({ kind: "plugin", plugin: match.plugin }, on)}
                       />
                     );
                   })}
@@ -156,4 +197,12 @@ export function SkillsTab({
       <SkillDialog skill={dialogSkill} onOpenChange={(open) => !open && setDialogSkill(null)} />
     </>
   );
+}
+
+/** The rows a group shows, as switches. */
+function sectionRows(section: SkillSection): ExtraRow[] {
+  return [
+    ...section.skills.map((skill): ExtraRow => ({ kind: "skill", skill })),
+    ...section.plugins.map((m): ExtraRow => ({ kind: "plugin", plugin: m.plugin })),
+  ];
 }

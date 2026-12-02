@@ -61,8 +61,9 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Voice dictation and microphone capture (cleanup: [viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)) | `app/src/components/harness/dictation/`, `app/src/lib/dictation/recording.ts`, `app/src/lib/dictation/cleanup.ts`, `app/src/lib/dictation/groqUsage.ts` |
 | Send, queue, stop and resume controls shared by both composers, the rule that picks them, and the held-queue notice | `app/src/components/harness/composer/SendControls.tsx`, `app/src/lib/harness/runControls.ts`, `app/src/components/harness/composer/useRunControls.ts`, `app/src/components/harness/composer/ThreadBanners.tsx` |
 | Steer or queue into a running turn: the send mode, ⌘⇧↩, "Send now", the steer row | `app/src/lib/harness/sendMode.ts`, `app/src/components/harness/composer/useSendMode.ts`, `app/src/hooks/agents/useSteerKind.ts`, `app/src/components/harness/timeline/SteerRow.tsx` |
-| Settings → Skills and MCP: every skill, plugin and MCP server the agents load, read-only, and a skill's files ([below](#settings--skills-and-mcp-lists-what-each-agent-loads-read-only)) | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src/lib/harness/extras.ts`, `app/src-tauri/src/harness/app/skill_files.rs` |
+| Settings → Skills and MCP: every skill, plugin and MCP server the agents load, a switch for each, and a skill's files ([below](#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it)) | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src/lib/harness/extras.ts`, `app/src-tauri/src/harness/app/skill_files.rs` |
 | What each agent loads, for that page (`harness_extras`): the skill folders every agent scans, one reader per agent, the MCP config reader, the merge, the servers a chat reported; Claude's inert control-request probe and Codex's list calls ([below](#what-harness_extras-reads)) | `app/src-tauri/src/harness/app/extras/`, `app/src-tauri/src/harness/providers/claude/probe.rs`, `app/src-tauri/src/harness/providers/codex/lists.rs` |
+| What is switched off and each bridge's payload for it (`harness_extras_set`, the `agent_extras` row and its stamp, [above](#every-thread-runs-from-agents-it-writes-there-and-in-the-students-own-files)); built-in skills' links | `app/src-tauri/src/harness/app/extras/off.rs`, `app/src-tauri/src/harness/app/extras/switches.rs`, `extras_settings` in `app/src-tauri/src/harness/providers/claude/settings.rs`, `app/src-tauri/src/harness/providers/codex/extras.rs`, `extras_rules` in `app/src-tauri/src/harness/providers/opencode/config.rs`, `app/src-tauri/src/harness/providers/antigravity/extras.rs`, `app/src-tauri/src/agents/switches.rs` |
 | Files pasted or dropped into a composer: writing them, their chips, the shelf, their names, deleting them with their chat | `app/src-tauri/src/harness/attach.rs`, `app/src-tauri/src/harness/app/thread_files.rs`, `app/src/components/harness/threads/DeleteThreadDialog.tsx`, `app/src/hooks/agents/useAttachments.ts`, `app/src/hooks/gestures/useFileDrop.ts`, `app/src/components/markdown/AttachmentChip.tsx`, `app/src/components/harness/attachments/AttachmentStrip.tsx`, `app/src/stores/chat/attachmentNames.ts` |
 | Saving a chat output to Drive: what may be saved, the copy, the control and the saved-state link ([below](#saving-a-chat-output-to-drive)) | `app/src-tauri/src/harness/protected/savable.rs`, `app/src-tauri/src/harness/app/save_to_drive.rs`, `app/src/components/harness/save/`, `app/src/stores/chat/chatSaveStore.ts`, `app/src/lib/db/chatSaves.ts` |
 | Long pastes held as text cards: format, card, editor and viewer | `app/src/lib/harness/attachments.ts`, `app/src/components/harness/attachments/PastedText.tsx`, `app/src/components/harness/attachments/PastedTextEditor.tsx` |
@@ -356,6 +357,59 @@ makes no request.
 | opencode | none: no sandbox | Any host |
 | Antigravity | none: Oculus writes no rules | Not measured: agy's docs say sandboxed commands have no network by default |
 
+**A chat inherits the student's own skills, plugins and MCP servers; a
+switch takes each out of Oculus chats only.** Every CLI loads what its
+user config names (personal skills, plugins with their skills, hooks and
+servers, MCP servers, claude.ai connectors) on top of Oculus's setup.
+Settings → Skills and MCP keeps what the student switched off in one
+`settings` row, `agent_extras` (`harness/app/extras/off.rs`: skill names,
+plugins with each agent's id, servers with each agent's name; absent means
+all on), and each bridge turns it into its own payload at spawn. Nothing is
+written to the student's own CLI config or skill folders, so their terminal
+sessions keep everything. One-off turns stay stripped as they were;
+`run_once` jobs (chapters, `oculus agent`) go through the chat path and
+follow the switches.
+
+| CLI | Skill off | Plugin off | Server off |
+| --- | --- | --- | --- |
+| Claude | `skillOverrides: {name: "off"}` in `--settings` (`claude/settings.rs` `extras_settings`). A plugin's own skill cannot be: the plugin is its switch | `enabledPlugins: {id: false}`: its skills, hooks and server go | `deniedMcpServers: [{serverName}]`, connectors included; the server is never spawned |
+| Codex | thread config `skills.config: [{name, enabled: false}]` (`codex/extras.rs`), with the student's own `skills.config` entries carried, since the thread's array replaces theirs | `plugins.<id>.enabled: false` | `mcp_servers.<name>.enabled: false`, only for a server `config.toml` has (a stub for another would be a server with no transport) |
+| opencode | `permission.skill: {"*": "allow", name: "deny"}` in the generated `agents/opencode.json` (`{{SKILL_RULE}}` in the template) | none | `mcp.<name>: {"enabled": false}` (`{{MCP}}`), the schema's toggle-only form, only for a server in the student's global config |
+| Antigravity | `agents/.agents/skills.json` `{"exclude": [folder names]}`, written when the row changes and before each session; it does not reach `~/.gemini/skills` or `~/.gemini/antigravity-cli/skills`, so those rows list agy in `ignoresSwitch` | none | none: every agy server row lists agy in `ignoresSwitch` |
+
+A built-in skill off loses its links under `agents/.claude/skills` and
+`agents/.agents/skills` (Windows: the managed copy), so Claude, Codex and
+agy lose it alike, and opencode, which reads `agents/skills/` itself, loses
+it by the deny. `ensure_library_docs` reads the row from the library's own
+database (`agents::off_builtin_skills`) and never relinks an off skill,
+whichever caller runs it. The built-ins the brief names
+(`agents::locked_skills`, read from `HARNESS.template.md`: oculus-plan,
+oculus-ui, oculus-widgets, oculus-revision) are locked on; `agents::USED_BY`
+says which feature needs one (Studio's New video, `oculus-studio`).
+
+Measured, no turn (the `#[ignore]`d `switches_hide_them_from_a_real_claude`
+and `switches_reach_a_real_codex_thread`): on Claude Code 2.1.332 one
+personal skill, one plugin and one user server off took 72 skills to 31 (the
+skill and the plugin's 40), 4 plugins to 3 and 10 servers to 9, and the same
+probe without them listed all three; on Codex 0.170.0 a thread started with
+the config had the server `disabled` and the plugin's server gone. Not
+measured: whether Codex's `skills.config` hides a skill from the model (no
+free call shows a thread's skill index), and opencode and Antigravity (never
+started here; their payloads are unit-tested).
+
+**A switch applies from the next message.** Each live session keeps the
+row's stamp from its spawn (`Live::extras`); a send under another set is
+`RestartAndResume` (`decide_transition`), unless the session has background
+work or a request waiting, when it waits for a later send. Claude respawns
+with `--resume`, Antigravity with `session/load`. A loaded Codex thread
+ignores new `config` on `thread/resume`, and `thread/unsubscribe` unloads it
+only after it has been idle with no subscriber for about 60 s (measured), so
+with no turn open on the shared app-server Rust stops the server and the
+thread loads again from its rollout under the new config; with a turn open
+elsewhere it is unsubscribed, resumed, and stays stale, so the next send
+tries again. opencode takes the new file at its server's next start; a
+running server is not stopped for it.
+
 ## The brief is appended, except on opencode
 
 `HARNESS.template.md` goes in as `--append-system-prompt` (Claude),
@@ -392,9 +446,10 @@ these owners rather than restating their rules. The generated subject section
 in `manager/instructions.rs` supplies only the subject and its guidance path.
 
 **Skills are one directory, found three ways.** Claude scans
-`<cwd>/.claude/skills`, Codex and Antigravity `<cwd>/.agents/skills` — each a
-relative link to `agents/skills/` on Unix; Windows uses managed copies — and
-opencode's `skills.paths` names it. Nothing goes in `$CODEX_HOME/skills`,
+`<cwd>/.claude/skills`, Codex and Antigravity `<cwd>/.agents/skills` — each
+holding a relative link per skill into `agents/skills/` on Unix, none for a
+skill switched off; Windows uses managed copies — and opencode's
+`skills.paths` names it. Nothing goes in `$CODEX_HOME/skills`,
 which every project shares. Oculus's own set stays small: every CLI puts the
 skill index in every turn, headless jobs included. The student's own skills
 and plugins come on top of it ([Settings → Skills and MCP](#what-harness_extras-reads)
@@ -3455,7 +3510,10 @@ composers share it through `useComposerTools`.
 `~/.codex/skills` (or `$CODEX_HOME/skills`), `~/.config/opencode/skills`,
 `~/.gemini/skills`, `~/.gemini/antigravity-cli/skills` and
 `~/.gemini/config/skills` (Personal). Codex's bundled skills
-(`~/.codex/skills/.system`) are listed in Settings but not offered here. A skill is a folder with
+(`~/.codex/skills/.system`) and `agents/skills/` itself (which keeps a
+switched-off built-in a row) are listed in Settings but not offered here, and
+a skill switched off in Settings is left out, so a picked chip for it no
+longer names it to the agent. A skill is a folder with
 a `SKILL.md`; its frontmatter gives `name` (else the folder's),
 `description` and `user-invocable` (`false` hides it from the menu). Entries
 are deduplicated by resolved path, so the two library links to
@@ -3479,32 +3537,52 @@ every bridge as text (Claude one-offs also run with
 starts with one of its own commands, such as `/compact`, runs it). The brief (`HARNESS.template.md`) tells the agent
 what the line means.
 
-### Settings → Skills and MCP lists what each agent loads, read-only
+### Settings → Skills and MCP lists what each agent loads and switches it
 
 Settings → AI → **Skills and MCP** (`SkillsAndMcpSection`,
 `app/src/components/settings/skills/`) shows what an Oculus chat's agent
 brings in beyond Oculus's own setup, from one `harness_extras` call
 (`harnessExtras` and the page's pure helpers in
-`app/src/lib/harness/extras.ts`). The last answer is kept in a module-level
-cache (`useExtras`), so a return visit shows rows at once and reads again
-behind them; Refresh reads again on demand. The page is full-bleed: its
-header, tabs and toolbar stay put and `GridTable` scrolls the rows.
+`app/src/lib/harness/extras.ts`), and turns any of it off for Oculus chats.
+The last answer is kept in a module-level cache (`useExtras`), so a return
+visit shows rows at once and reads again behind them; Refresh reads again on
+demand. The page is full-bleed: its header, tabs and toolbar stay put and
+`GridTable` scrolls the rows.
 
 - **Skills** groups rows as Oculus, Installed, Personal and Plugins; a pill
   and a group appear only when that group has rows. Search matches a name or
   a description, and a plugin also by its skills' names, opening on the ones
-  that matched. A plugin counts as its number of skills in the toolbar's
-  total and its group's count. A row shows the description's first sentence
-  (`firstSentence`: not ended by "e.g.", a dot in backticks or brackets, or a
-  dot with no space after it), clamped to two lines; a row with a `SKILL.md`
-  opens `SkillDialog`, and one without (a skill synced from a Claude account)
-  says why in a tooltip. A plugin row counts what it brings ("43 skills · 1
-  MCP server · hooks") and opens in place, in a `Fold`, on its skills.
+  that matched. The toolbar says how many skills are on ("16 of 78 on"), a
+  plugin counting as its skills, as its group's count does. A row shows the
+  description's first sentence (`firstSentence`: not ended by "e.g.", a dot
+  in backticks or brackets, or a dot with no space after it), clamped to two
+  lines; a row with a `SKILL.md` opens `SkillDialog`, and one without (a
+  skill synced from a Claude account) says why in a tooltip. A plugin row
+  counts what it brings ("43 skills · 1 MCP server · hooks") and opens in
+  place, in a `Fold`, on its skills; it is the one switch for them.
 - **MCP servers** groups rows as Your servers (an agent's own config), From
   plugins and From your Claude account. A row says how the server runs (a
   command's file name or a host, never more), where it is set up, and what
   the last chat that reported its servers said (Connected, Needs sign-in,
   Failed, Off, or Not used yet).
+
+**Switches.** Each row ends in a switch named for it. A built-in skill the
+turn brief names is `locked`: its switch shows on, disabled, with the reason
+in a tooltip. A plugin's server has no switch of its own: it shows its
+plugin's state, disabled, "Follows the Vercel plugin". A muted hint on the
+name says what else depends on the row: `usedBy` ("Studio's New video uses
+this"), "Its hooks stop too" on a plugin that is off, and, on a row that is
+off, the agents in `ignoresSwitch` ("Antigravity always loads this"). Each
+group header's quiet "Turn all off" or "Turn all on" names the turn it will
+make and sets every switchable row the group shows, skipping locked ones.
+The pure helpers (`isOn`, `setRow`, `setRows`, `groupAction`, `skillsOn`)
+build the next `ExtrasOff`; `useExtras.setOff` shows it at once and chains
+the `harness_extras_set` writes so they reach Rust one at a time. Once the
+last pending write lands the page takes what Rust stored and the composer's
+`/` catalogue (`skillStore`) reads again; a failed write re-reads the page
+and says so in a line under the toolbar. After the first change of a visit,
+"Applies from your next message" sits by the count, adding that opencode
+takes it when it next starts when opencode is installed.
 
 Each row marks the agents that load it. An agent's `note` (not asked, did not
 answer) is one muted line under the rows; a failed first read is an inline
@@ -3517,7 +3595,7 @@ Reads go through `harness_skill_read`
 (`app/src-tauri/src/harness/app/skill_files.rs`), which refuses any path
 outside a listed skill's folder once links resolve; dot-names and links out
 of the folder are not listed, and a file over 2 MB or not text says so.
-Nothing on the page edits anything: Show in Finder is the one way out.
+Nothing on the page edits a skill: Show in Finder is the one way out.
 
 ### What `harness_extras` reads
 
@@ -3527,6 +3605,14 @@ found it; no `--version` runs), how it was asked (`via`: `cli`, `files` or
 `none`) and a one-line `note` when it was not asked or did not answer; then one
 row per skill, plugin and MCP server. It starts no MCP server, no opencode and
 no `agy`, and sends no model request.
+It also returns `off`, the stored `agent_extras` row, and gives each row
+what its switch can do: `locked` (a built-in the brief names), `usedBy`
+(`agents::USED_BY`) and `ignoresSwitch`, the agents whose bridge cannot take
+it out (agy for its two CLI skill folders and every server; opencode and agy
+for a plugin). `harness_extras_set` takes the page's `ExtrasOff`, drops a
+locked skill and a plugin's own server, stores the row one write at a time,
+relinks the built-ins and rewrites agy's manifest at once, and returns what
+it stored ([the switches](#every-thread-runs-from-agents-it-writes-there-and-in-the-students-own-files)).
 
 - **Claude Code.** One inert `claude -p` (`claude::control_probe`, the spawn
   the model catalogue uses: `--strict-mcp-config`, so no server starts;

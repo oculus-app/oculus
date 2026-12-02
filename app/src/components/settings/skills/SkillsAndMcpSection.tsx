@@ -11,6 +11,7 @@ import { ViewTabs } from "@/components/ui/table/ViewTabs";
 import { ServersTab } from "./ServersTab";
 import { SkillsTab, type SkillScope } from "./SkillsTab";
 import { useExtras } from "./useExtras";
+import type { Switching } from "./parts";
 
 type View = "skills" | "mcp";
 const VIEW_KEY = "oculus-settings-skills-view";
@@ -36,25 +37,38 @@ const JUMPS: Record<string, { view: View; scope?: SkillScope }> = {
 
 /**
  * Settings → Skills and MCP: what each installed agent loads into a chat, as
- * two tables over `harness_extras`. Read-only. The last answer shows at once
- * on a return visit while a fresh one is read behind it.
+ * two tables over `harness_extras`, each row with a switch for Oculus chats
+ * (`harness_extras_set`). The last answer shows at once on a return visit
+ * while a fresh one is read behind it.
  */
 export function SkillsAndMcpSection() {
-  const { extras, error, loading, reload } = useExtras();
-  return <SkillsAndMcpView extras={extras} error={error} loading={loading} onReload={reload} />;
+  const { extras, error, loading, reload, setOff, changed, writeError } = useExtras();
+  return (
+    <SkillsAndMcpView
+      extras={extras}
+      error={error}
+      loading={loading}
+      onReload={reload}
+      switching={{ setOff, changed, writeError }}
+    />
+  );
 }
+
+const NO_SWITCHING: Switching = { setOff: () => {}, changed: false, writeError: null };
 
 export function SkillsAndMcpView({
   extras,
   error,
   loading,
   onReload,
+  switching = NO_SWITCHING,
   initialView,
 }: {
   extras: Extras | null;
   error: string | null;
   loading: boolean;
   onReload: () => void;
+  switching?: Switching;
   initialView?: View;
 }) {
   const location = useLocation();
@@ -109,10 +123,11 @@ export function SkillsAndMcpView({
           loading={loading}
           error={error}
           onReload={onReload}
+          switching={switching}
           initialScope={jump?.scope ?? "all"}
         />
       ) : (
-        <ServersTab extras={extras} loading={loading} error={error} onReload={onReload} />
+        <ServersTab extras={extras} loading={loading} error={error} onReload={onReload} switching={switching} />
       )}
     </div>
   );

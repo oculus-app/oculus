@@ -30,6 +30,9 @@ const EXTRAS: Extras = {
       agents: ["claude", "codex"],
       userInvocable: true,
       origin: "folder",
+      locked: null,
+      usedBy: null,
+      ignoresSwitch: [],
     },
     {
       name: "notion-notes",
@@ -39,6 +42,9 @@ const EXTRAS: Extras = {
       agents: ["claude"],
       userInvocable: true,
       origin: "account",
+      locked: null,
+      usedBy: null,
+      ignoresSwitch: ["antigravity"],
     },
   ],
   plugins: [
@@ -53,6 +59,7 @@ const EXTRAS: Extras = {
       ],
       servers: ["plugin:vercel:vercel"],
       hooks: true,
+      ignoresSwitch: [],
     },
   ],
   servers: [
@@ -69,6 +76,7 @@ const EXTRAS: Extras = {
       transport: "command",
       runs: "notes-server",
       lastChat: "connected",
+      ignoresSwitch: [],
     },
     {
       id: "plugin:vercel:vercel",
@@ -80,6 +88,7 @@ const EXTRAS: Extras = {
       transport: "remote",
       runs: "mcp.vercel.com",
       lastChat: "needs-sign-in",
+      ignoresSwitch: [],
     },
     {
       id: "account:Gmail",
@@ -91,15 +100,31 @@ const EXTRAS: Extras = {
       transport: "remote",
       runs: null,
       lastChat: null,
+      ignoresSwitch: [],
     },
   ],
+  off: { skills: ["notion-notes"], plugins: [], servers: [] },
 };
 
-function render(view: "skills" | "mcp", extras: Extras | null = EXTRAS, error: string | null = null) {
+const NO_SWITCHING = { setOff: () => {}, changed: false, writeError: null };
+
+function render(
+  view: "skills" | "mcp",
+  extras: Extras | null = EXTRAS,
+  error: string | null = null,
+  switching = NO_SWITCHING,
+) {
   return renderToStaticMarkup(
     <MemoryRouter>
       <TooltipProvider>
-        <SkillsAndMcpView extras={extras} error={error} loading={false} onReload={() => {}} initialView={view} />
+        <SkillsAndMcpView
+          extras={extras}
+          error={error}
+          loading={false}
+          onReload={() => {}}
+          switching={switching}
+          initialView={view}
+        />
       </TooltipProvider>
     </MemoryRouter>,
   );
@@ -114,7 +139,7 @@ describe("Skills tab", () => {
     expect(html).toContain('aria-label="Personal"');
     expect(html).toContain('aria-label="Plugins"');
     expect(html).not.toContain('aria-label="Installed"');
-    expect(html).toMatch(/tabular-nums">4 skills</);
+    expect(html).toContain('tabular-nums">3 of 4 on<');
   });
 
   test("a row shows the first sentence, clamped to two lines and never block", () => {
@@ -125,7 +150,8 @@ describe("Skills tab", () => {
   });
 
   test("a skill with a folder is a button; one without says why instead", () => {
-    expect(html).toMatch(/<button type="button" class="grid[^"]*"><div class="min-w-0"><div[^>]*><span[^>]*>oculus-library/);
+    expect(html).toContain('aria-label="Open oculus-library"');
+    expect(html).not.toContain('aria-label="Open notion-notes"');
     expect(html).toContain("· Claude account");
   });
 
@@ -148,13 +174,74 @@ describe("Skills tab", () => {
     const opened = renderToStaticMarkup(
       <MemoryRouter>
         <TooltipProvider>
-          <SkillsTab extras={EXTRAS} loading={false} error={null} onReload={() => {}} initialOpenPlugins={["vercel"]} />
+          <SkillsTab
+            extras={EXTRAS}
+            loading={false}
+            error={null}
+            onReload={() => {}}
+            switching={NO_SWITCHING}
+            initialOpenPlugins={["vercel"]}
+          />
         </TooltipProvider>
       </MemoryRouter>,
     );
     expect(opened).toMatch(/aria-expanded="true"/);
     expect(opened).toContain("Builds with the AI SDK.");
     expect(opened).not.toContain("Builds with the AI SDK. More.");
+  });
+});
+
+describe("switches", () => {
+  const html = render("skills");
+
+  test("every row has a switch named for it, outside the row's own button", () => {
+    expect(html).toContain('aria-label="Use oculus-library in Oculus chats"');
+    expect(html).toContain('aria-label="Use Vercel in Oculus chats"');
+    expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*<button/);
+  });
+
+  test("an off row whose agent ignores the switch names it", () => {
+    expect(html).toContain("Antigravity always loads this");
+  });
+
+  test("each group offers the turn that will happen", () => {
+    expect(html).toContain(">Turn all off<");
+    expect(html).toContain('aria-label="Turn every switchable row in Personal on"');
+  });
+
+  test("a locked built-in shows on, disabled, with its reason", () => {
+    const locked = render("skills", {
+      ...EXTRAS,
+      skills: [{ ...EXTRAS.skills[0], locked: "Every chat's brief names it." }],
+    });
+    expect(locked).toMatch(/aria-label="Use oculus-library in Oculus chats: on\. Every chat&#x27;s brief names it\."/);
+    expect(locked).toMatch(/<button[^>]*role="switch"[^>]*aria-checked="true"[^>]*disabled=""/);
+  });
+
+  test("the apply line shows once a switch changed, naming opencode when installed", () => {
+    expect(html).not.toContain("Applies from your next message");
+    const changed = render("skills", EXTRAS, null, { ...NO_SWITCHING, changed: true });
+    expect(changed).toContain("Applies from your next message.");
+    const withOpencode = render(
+      "skills",
+      { ...EXTRAS, agents: EXTRAS.agents.map((a) => (a.provider === "opencode" ? { ...a, installed: true } : a)) },
+      null,
+      { ...NO_SWITCHING, changed: true },
+    );
+    expect(withOpencode).toContain("opencode takes it when it next starts");
+  });
+
+  test("a failed write is said inline, the rows kept", () => {
+    const failed = render("skills", EXTRAS, null, { ...NO_SWITCHING, writeError: "disk full" });
+    expect(failed).toContain("Couldn’t save that switch: disk full");
+    expect(failed).toContain("oculus-library");
+  });
+
+  test("a plugin's server shows its plugin's state, disabled", () => {
+    const mcp = render("mcp");
+    expect(mcp).toContain("Follow their plugin&#x27;s switch");
+    expect(mcp).toMatch(/aria-label="Use Vercel in Oculus chats: on\. Follows the Vercel plugin"/);
+    expect(mcp).toContain('tabular-nums">3 of 3 on<');
   });
 });
 

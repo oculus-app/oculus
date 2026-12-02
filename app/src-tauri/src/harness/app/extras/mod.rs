@@ -18,9 +18,11 @@ mod folders;
 mod homes;
 mod mcp;
 mod merge;
+pub mod off;
 mod opencode;
 mod plugin_dir;
 pub(in crate::harness) mod seen;
+pub mod switches;
 #[cfg(test)]
 mod tests;
 
@@ -35,6 +37,14 @@ use crate::harness::Provider;
 
 pub use folders::{scan_all, skill_folders, SkillFolder};
 pub use homes::Homes;
+pub use off::ExtrasOff;
+pub use switches::{codex_payload, opencode_payload, write_antigravity_manifest};
+
+/// The student's Codex config as a switch reads it, for a live test.
+#[cfg(test)]
+pub fn codex_configured_for_test() -> crate::harness::codex::CodexConfigured {
+    codex::configured(&Homes::from_env())
+}
 use mcp::{McpEntry, Transport};
 
 use super::HarnessState;
@@ -48,6 +58,8 @@ pub struct Extras {
     pub skills: Vec<ExtraSkill>,
     pub plugins: Vec<ExtraPlugin>,
     pub servers: Vec<ExtraServer>,
+    /// What is switched off (`off.rs`).
+    pub off: ExtrasOff,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,6 +109,12 @@ pub struct ExtraSkill {
     pub agents: Vec<Provider>,
     pub user_invocable: bool,
     pub origin: Origin,
+    /// Why the switch is fixed on, or null when it can be switched.
+    pub locked: Option<String>,
+    /// A feature that needs this skill, or null.
+    pub used_by: Option<String>,
+    /// Agents that keep loading it when it is off.
+    pub ignores_switch: Vec<Provider>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -127,6 +145,8 @@ pub struct ExtraPlugin {
     /// The `id`s of the `servers` rows it brings.
     pub servers: Vec<String>,
     pub hooks: bool,
+    /// Agents that keep loading it when it is off.
+    pub ignores_switch: Vec<Provider>,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -168,6 +188,8 @@ pub struct ExtraServer {
     /// A command's file name or a remote host; never more.
     pub runs: Option<String>,
     pub last_chat: Option<LastChat>,
+    /// Agents that keep loading it when it is off.
+    pub ignores_switch: Vec<Provider>,
 }
 
 /// One agent's lists before the merge.
@@ -309,6 +331,7 @@ pub(super) struct Inputs {
     pub claude: Option<claude::ClaudeAnswer>,
     pub codex: Option<codex::CodexAnswer>,
     pub seen: seen::Seen,
+    pub off: ExtrasOff,
 }
 
 /// The rows, from what was gathered.
@@ -346,12 +369,20 @@ pub(super) fn collect(ctx: &Ctx, inputs: Inputs) -> Extras {
         .filter(|(i, _)| inputs.installed[*i])
         .map(|(_, p)| p)
         .collect();
-    let (skills, plugins, servers) = merge::merge(&lists, &installed, &inputs.seen);
+    // A skill agy loads from a folder its exclude manifest does not reach.
+    let pinned: Vec<&str> = ctx
+        .scan
+        .iter()
+        .filter(|(i, _)| ctx.folders[*i].pinned)
+        .map(|(_, s)| s.name.as_str())
+        .collect();
+    let (skills, plugins, servers) = merge::merge(&lists, &installed, &inputs.seen, &pinned);
     Extras {
         agents,
         skills,
         plugins,
         servers,
+        off: inputs.off,
     }
 }
 
@@ -375,6 +406,7 @@ fn gather(state: &crate::harness::Harness, seen: seen::Seen, refresh: bool) -> E
             claude,
             codex,
             seen,
+            off: (*off::current(&data)).clone(),
         },
     )
 }

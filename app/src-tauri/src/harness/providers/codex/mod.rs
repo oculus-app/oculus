@@ -11,8 +11,11 @@
 //! resumed thread replays its last turn's token usage first.
 
 mod approvals;
+mod extras;
 mod inbound;
 mod lists;
+#[cfg(test)]
+mod live_switches;
 mod questions;
 mod server;
 mod skill;
@@ -30,6 +33,7 @@ use crate::harness::event::ToolKind;
 use crate::harness::requests::PermissionMode;
 use crate::harness::{RawLog, Sink};
 
+pub use extras::{extras_config, CodexConfigured};
 pub use lists::ListCall;
 pub use server::CodexServer;
 pub use skill::invoke_skill;
@@ -61,6 +65,9 @@ pub struct CodexThreadOpts {
     pub mode: PermissionMode,
     /// The library, whose protected paths a request may not name.
     pub library: PathBuf,
+    /// What Settings switched off, as thread config keys
+    /// ([`extras_config`]); empty for a one-off turn.
+    pub extras: serde_json::Map<String, serde_json::Value>,
 }
 
 /// What a Codex thread over `library` may write besides its cwd: the

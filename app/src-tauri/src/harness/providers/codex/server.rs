@@ -270,6 +270,9 @@ impl CodexServer {
             // The tool that asks for more file or network access.
             config["features.request_permissions_tool"] = json!(true);
         }
+        if let Some(config) = config.as_object_mut() {
+            config.extend(opts.extras.clone());
+        }
         let mut p = json!({
             "cwd": opts.cwd,
             "sandbox": "workspace-write",
@@ -460,6 +463,25 @@ impl CodexServer {
     /// Forget a thread without touching the server's copy of it.
     pub fn detach(&self, thread_id: &str) {
         self.routes.lock().unwrap().remove(thread_id);
+    }
+
+    /// Forget a thread and unsubscribe from it (`thread/unsubscribe`). The
+    /// server unloads a thread with no subscriber once it has been idle a
+    /// while (measured on 0.170.0: 60 s); until then a `thread/resume`
+    /// finds it loaded and ignores new `config`.
+    pub fn unsubscribe(&self, thread_id: &str) -> Result<(), String> {
+        self.detach(thread_id);
+        self.request("thread/unsubscribe", json!({ "threadId": thread_id }))
+            .map(|_| ())
+    }
+
+    /// Some thread on this server, a chat's or a one-off's, has a turn open.
+    pub fn busy(&self) -> bool {
+        self.routes
+            .lock()
+            .unwrap()
+            .values()
+            .any(|r| r.state.lock().unwrap().active_turn.is_some())
     }
 
     pub fn has_thread(&self, thread_id: &str) -> bool {

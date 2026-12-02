@@ -157,13 +157,13 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   ...section("agents", "CLI agents", ["claude code", "codex", "opencode", "antigravity", "install", "sign in", "update", "upgrade", "version"]),
   ...section("agents", "Antigravity approvals", ["permissions", "revoke"]),
 
-  page("skills", ["ai", "skill", "skills", "mcp", "servers", "plugins", "connectors", "SKILL.md", "slash", "commands", "instructions", "tools"]),
+  page("skills", ["ai", "skill", "skills", "mcp", "servers", "plugins", "connectors", "SKILL.md", "slash", "commands", "instructions", "tools", "switch", "turn off", "disable", "enable", "off"]),
   // The page's tabs and groups; a result switches to its tab (and a group's pill).
-  ...section("skills", "Skills", ["skill", "slash", "SKILL.md", "instructions", "commands"]),
+  ...section("skills", "Skills", ["skill", "slash", "SKILL.md", "instructions", "commands", "turn off a skill", "disable skill", "enable skill"]),
   ...section("skills", "Oculus skills", ["built in", "app"]),
   ...section("skills", "Personal skills", ["home", "~/.claude/skills", "~/.agents/skills", "~/.codex/skills", "your own"]),
-  ...section("skills", "Plugins", ["plugin", "bundle", "marketplace", "hooks"]),
-  ...section("skills", "MCP servers", ["mcp", "server", "model context protocol", "connector", "tools", "command", "remote"]),
+  ...section("skills", "Plugins", ["plugin", "bundle", "marketplace", "hooks", "turn off a plugin", "disable plugin"]),
+  ...section("skills", "MCP servers", ["mcp", "server", "model context protocol", "connector", "tools", "command", "remote", "turn off a server", "disable server", "enable server"]),
   ...section("skills", "Your servers", ["mcp", "config", "~/.claude.json", "config.toml", "opencode.json"]),
   ...section("skills", "From plugins", ["mcp", "plugin", "server"]),
   ...section("skills", "From your Claude account", ["mcp", "connectors", "claude.ai", "account"]),

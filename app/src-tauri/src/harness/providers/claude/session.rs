@@ -173,6 +173,7 @@ impl ClaudeSession {
                 sandbox.unsandboxed,
                 !cfg.one_off,
                 &top,
+                cfg.off.as_deref(),
             ),
         ]);
         cmd.current_dir(&base.cwd)

@@ -85,6 +85,7 @@ fn inputs(installed: [bool; 4]) -> Inputs {
         claude: None,
         codex: None,
         seen: Seen::default(),
+        off: ExtrasOff::default(),
     }
 }
 
@@ -455,6 +456,7 @@ fn cli_answers_and_files_merge_into_one_row_each() {
             claude: Some(claude_answer(&w)),
             codex: Some(codex),
             seen,
+            off: ExtrasOff::default(),
         },
     );
     assert_no_secrets(&extras);
@@ -811,4 +813,67 @@ fn extras_from_a_real_codex() {
         answer.servers.as_ref().map(Vec::len),
     );
     assert!(answer.plugins.is_some() && answer.servers.is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn rows_say_what_their_switch_can_do() {
+    let w = World::new("extras-switch-rows");
+    // Linked per skill, as `agents::links` does; oculus-studio is off, so
+    // it has no links but is still a row.
+    let skills = w.agents().join("skills");
+    w.skill(&skills, "oculus-plan", "Built in.");
+    w.skill(&skills, "oculus-studio", "Built in.");
+    for cli in [".claude", ".agents"] {
+        let dir = w.agents().join(cli).join("skills");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink("../../skills/oculus-plan", dir.join("oculus-plan")).unwrap();
+    }
+    w.skill(
+        &w.home.join(".gemini/skills"),
+        "pinned-one",
+        "agy's CLI folder.",
+    );
+    w.skill(
+        &w.home.join(".gemini/config/skills"),
+        "hidden-one",
+        "agy config.",
+    );
+    w.write(
+        ".gemini/config/mcp_config.json",
+        r#"{"mcpServers":{"agy-server":{"command":"uvx"}}}"#,
+    );
+    let off = ExtrasOff::parse(&json!({"skills": ["oculus-studio", "hidden-one"]}));
+    let extras = collect(
+        &w.ctx(),
+        Inputs {
+            off: off.clone(),
+            ..inputs(ALL)
+        },
+    );
+    assert_eq!(extras.off, off);
+    let row = |name: &str| extras.skills.iter().find(|s| s.name == name).unwrap();
+    assert!(row("oculus-plan").locked.is_some());
+    assert!(row("oculus-studio").locked.is_none());
+    assert_eq!(
+        row("oculus-studio").used_by.as_deref(),
+        Some("Studio's New video uses this")
+    );
+    assert_eq!(row("oculus-studio").agents, vec![C, X, O, A]);
+    assert!(row("oculus-studio").path.is_some(), "it still opens");
+    assert_eq!(row("pinned-one").ignores_switch, vec![A]);
+    assert!(row("hidden-one").ignores_switch.is_empty());
+    let server = extras
+        .servers
+        .iter()
+        .find(|s| s.id == "own:agy-server")
+        .unwrap();
+    assert_eq!(server.ignores_switch, vec![A]);
+    let wire = serde_json::to_value(&extras).unwrap();
+    assert_eq!(
+        wire["off"]["skills"],
+        json!(["hidden-one", "oculus-studio"])
+    );
+    assert!(wire["skills"][0].get("usedBy").is_some());
+    assert!(wire["skills"][0].get("ignoresSwitch").is_some());
 }

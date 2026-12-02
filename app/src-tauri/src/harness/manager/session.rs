@@ -113,11 +113,18 @@ impl Harness {
     /// chat has now, kept or told a new model, rather than one started for
     /// it. The start step asks before writing a prompt (`app/send.rs`).
     pub fn keeps_session(&self, thread_id: i64, provider: Provider, opts: &SendOptions) -> bool {
+        let extras = self.extras_off().stamp();
         let live = self.live.lock().unwrap();
         let caps = self.capabilities(provider);
         let target = selection(provider, opts);
         matches!(
-            transition(live.get(&thread_id), &target, opts.permission_mode, &caps),
+            transition(
+                live.get(&thread_id),
+                &target,
+                opts.permission_mode,
+                &caps,
+                extras
+            ),
             Transition::Reuse | Transition::SwitchModelInSession | Transition::SwitchModeInSession
         )
     }
@@ -182,7 +189,9 @@ impl Harness {
         sinks: &Arc<dyn Sinks>,
     ) -> Result<(), SendError> {
         let (target, mode) = (selection(provider, opts), opts.permission_mode);
-        let transition = transition(live.get(&thread_id), &target, mode, &caps);
+        let off = self.extras_off();
+        let stamp = off.stamp();
+        let transition = transition(live.get(&thread_id), &target, mode, &caps, stamp);
         match transition {
             Transition::Reuse => return Ok(()),
             Transition::Reject(reason) => return Err(reason.into()),
@@ -199,6 +208,9 @@ impl Harness {
             }
             Transition::RestartAndResume | Transition::CreateWithHandoff => {}
         }
+        // Whether the session that comes up loads what is off now; only a
+        // Codex thread its server cannot let go of yet does not.
+        let mut applied = true;
         // A session that died is gone; a live one that cannot take this
         // send as it is has to go before its successor comes up.
         if let Some(old) = live.remove(&thread_id) {
@@ -206,7 +218,14 @@ impl Harness {
                 true => Release::Replaced,
                 false => Release::Exited,
             };
+            let codex = match (&old.handle, old.extras != stamp && old.is_alive()) {
+                (Handle::Codex(server, tid, _), true) => Some((server.clone(), tid.clone())),
+                _ => None,
+            };
             old.end(reason);
+            if let Some((server, tid)) = codex {
+                applied = unload_codex_thread(&server, &tid);
+            }
         }
         let generation = self.mint();
         let sink = sinks.events(generation);
@@ -227,6 +246,7 @@ impl Harness {
                     generation,
                     sinks: sinks.clone(),
                     studio: briefed(resume, opts),
+                    extras: stamp,
                 },
             );
             return Ok(());
@@ -245,6 +265,12 @@ impl Harness {
         // copy an older build wrote.
         if let Err(e) = crate::agents::ensure_library_docs(&self.data_dir) {
             elog!("[oculus] agent docs: {e}");
+        }
+        if provider == Provider::Antigravity {
+            if let Err(e) = crate::harness::app::extras::write_antigravity_manifest(&self.data_dir)
+            {
+                elog!("[oculus] antigravity skills manifest: {e}");
+            }
         }
         let raw_log = RawLog::open(&self.data_dir, thread_id);
         let base = |cwd: PathBuf| -> Result<ThreadSpawn, String> {
@@ -272,6 +298,7 @@ impl Harness {
                         opts.studio_brief.as_ref(),
                     ),
                     one_off: false,
+                    off: Some(off.clone()),
                 },
                 sink,
             )?),
@@ -291,6 +318,7 @@ impl Harness {
                     ephemeral: false,
                     mode,
                     library: self.data_dir.clone(),
+                    extras: crate::harness::app::extras::codex_payload(&off),
                 };
                 let tid = match resume {
                     Some(id) => {
@@ -329,6 +357,7 @@ impl Harness {
                 Handle::Opencode(server, ses)
             }
             Provider::Antigravity => Handle::Antigravity(
+                // agy reads its exclude manifest at session start.
                 AcpSession::spawn(
                     AcpSpawn {
                         mode,
@@ -360,9 +389,16 @@ impl Harness {
                 generation,
                 sinks: sinks.clone(),
                 studio: briefed(resume, opts),
+                // Not applied: stale, so the next send tries again.
+                extras: if applied { stamp } else { !stamp },
             },
         );
         Ok(())
+    }
+
+    /// What Settings switched off, for this library (`extras::off`).
+    fn extras_off(&self) -> std::sync::Arc<crate::harness::app::extras::ExtrasOff> {
+        crate::harness::app::extras::off::current(&self.data_dir)
     }
 
     /// Write a message into the thread's running turn
@@ -443,12 +479,30 @@ fn transition(
     target: &Selection,
     mode: crate::harness::requests::PermissionMode,
     caps: &Capabilities,
+    extras: u64,
 ) -> Transition {
     let current = live.filter(|l| l.is_alive()).map(|l| Current {
         selection: &l.selection,
         mode: l.mode,
         background: l.handle.has_background_work(),
         pending_request: l.handle.has_pending_request(),
+        extras_stale: l.extras != extras,
     });
     decide_transition(current, (target, mode), caps)
+}
+
+/// A loaded Codex thread ignores new `config` on `thread/resume`, so a chat
+/// thread restarting for new switches has to be let go of first. With no turn
+/// open on the shared server it is stopped, and the next start loads every
+/// thread from its rollout under its own config; otherwise the thread is
+/// unsubscribed, and false says it may still be loaded with the old set.
+fn unload_codex_thread(server: &crate::harness::codex::CodexServer, tid: &str) -> bool {
+    if !server.busy() {
+        server.kill();
+        return true;
+    }
+    if let Err(e) = server.unsubscribe(tid) {
+        elog!("[oculus] codex: unsubscribing a thread for new switches: {e}");
+    }
+    false
 }

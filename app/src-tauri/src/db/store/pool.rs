@@ -103,7 +103,13 @@ pub async fn edit_setting(
 /// one code path, whoever calls. `None` covers no database, no row, or a
 /// failed read; every caller defaults the same way.
 pub fn setting_blocking(key: &str) -> Option<String> {
-    let database = db_path();
+    setting_blocking_at(&db_path(), key)
+}
+
+/// [`setting_blocking`] from the database at `database`, for a caller given
+/// a library rather than the app's: a library with no database reads `None`.
+pub fn setting_blocking_at(database: &std::path::Path, key: &str) -> Option<String> {
+    let database = database.to_path_buf();
     if !database.is_file() {
         return None;
     }

@@ -9,7 +9,7 @@
     "glob": "allow",
     "grep": "allow",
     "lsp": "allow",
-    "skill": "allow",
+    "skill": "{{SKILL_RULE}}",
     "todowrite": "allow",
     "external_directory": "allow",
     "task": "allow",
@@ -64,6 +64,7 @@
       "oculus *": "allow"
     }
   },
+  "mcp": "{{MCP}}",
   "skills": {
     "paths": ["skills"]
   },

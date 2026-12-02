@@ -26,19 +26,25 @@ fn add_agent(agents: &mut Vec<Provider>, p: Provider) {
     }
 }
 
+/// `pinned` names the skills Antigravity loads from a folder its switch
+/// does not reach.
 pub(super) fn merge(
     lists: &[AgentLists],
     installed: &[Provider],
     seen: &Seen,
+    pinned: &[&str],
 ) -> (Vec<ExtraSkill>, Vec<ExtraPlugin>, Vec<ExtraServer>) {
     (
-        skills(lists, installed),
+        skills(lists, installed, pinned),
         plugins(lists),
         servers(lists, seen),
     )
 }
 
-fn skills(lists: &[AgentLists], installed: &[Provider]) -> Vec<ExtraSkill> {
+/// What the brief does with a locked built-in skill, for its row.
+const LOCKED: &str = "Every Oculus chat's instructions name this skill, so it stays on.";
+
+fn skills(lists: &[AgentLists], installed: &[Provider], pinned: &[&str]) -> Vec<ExtraSkill> {
     let mut rows: Vec<ExtraSkill> = Vec::new();
     let mut by_path: HashMap<PathBuf, usize> = HashMap::new();
     let mut by_name: HashMap<String, usize> = HashMap::new();
@@ -61,6 +67,9 @@ fn skills(lists: &[AgentLists], installed: &[Provider]) -> Vec<ExtraSkill> {
                         agents: Vec::new(),
                         user_invocable: s.user_invocable,
                         origin: Origin::Folder,
+                        locked: None,
+                        used_by: None,
+                        ignores_switch: Vec::new(),
                     });
                     by_name.insert(s.name.clone(), rows.len() - 1);
                     rows.len() - 1
@@ -92,6 +101,17 @@ fn skills(lists: &[AgentLists], installed: &[Provider]) -> Vec<ExtraSkill> {
         // Every agent loads the library's skills.
         if row.group == SkillGroup::Oculus {
             row.agents = installed.to_vec();
+            let locked = crate::agents::locked_skills();
+            row.locked = locked
+                .contains(&row.name.as_str())
+                .then(|| LOCKED.to_string());
+            row.used_by = crate::agents::USED_BY
+                .iter()
+                .find(|(name, _)| *name == row.name)
+                .map(|(_, why)| why.to_string());
+        } else if row.agents.contains(&Provider::Antigravity) && pinned.contains(&row.name.as_str())
+        {
+            row.ignores_switch = vec![Provider::Antigravity];
         }
     }
     rows.sort_by(|a, b| a.group.cmp(&b.group).then_with(|| a.name.cmp(&b.name)));
@@ -120,6 +140,7 @@ fn plugins(lists: &[AgentLists]) -> Vec<ExtraPlugin> {
                         skills: Vec::new(),
                         servers: Vec::new(),
                         hooks: false,
+                        ignores_switch: Vec::new(),
                     });
                     rows.len() - 1
                 }
@@ -158,6 +179,13 @@ fn plugins(lists: &[AgentLists]) -> Vec<ExtraPlugin> {
         }
         row.skills.sort_by(|a, b| a.name.cmp(&b.name));
         row.servers.sort();
+        // Only Claude Code and Codex take a plugin switch per run.
+        row.ignores_switch = row
+            .agents
+            .iter()
+            .filter(|p| !matches!(p, Provider::Claude | Provider::Codex))
+            .copied()
+            .collect();
     }
     rows.sort_by(|a, b| a.name.cmp(&b.name));
     rows
@@ -189,6 +217,7 @@ fn servers(lists: &[AgentLists], seen: &Seen) -> Vec<ExtraServer> {
                         transport: s.entry.as_ref().map_or(Transport::Remote, |e| e.transport),
                         runs: None,
                         last_chat: None,
+                        ignores_switch: Vec::new(),
                     });
                     rows.len() - 1
                 }
@@ -213,6 +242,10 @@ fn servers(lists: &[AgentLists], seen: &Seen) -> Vec<ExtraServer> {
             }
             if row.last_chat.is_none() {
                 row.last_chat = status_of(seen, list.provider, &s.agent_name);
+            }
+            // agy takes no server switch; a plugin's server follows its plugin.
+            if list.provider == Provider::Antigravity && s.group != ServerGroup::Plugin {
+                add_agent(&mut row.ignores_switch, list.provider);
             }
         }
     }

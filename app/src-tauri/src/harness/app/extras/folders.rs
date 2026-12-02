@@ -26,6 +26,9 @@ pub struct SkillFolder {
     pub agents: &'static [Provider],
     /// Offered in the composer's `/` menu (`harness_skills`).
     pub menu: bool,
+    /// Its skills stay loaded when switched off: Antigravity's own two CLI
+    /// folders, which its exclude manifest does not reach.
+    pub pinned: bool,
 }
 
 impl SkillFolder {
@@ -44,71 +47,47 @@ pub fn skill_folders(data_dir: &Path, homes: &Homes) -> Vec<SkillFolder> {
         source,
         agents,
         menu,
+        pinned: false,
     };
-    // Both library links lead to `agents/skills/`, which every agent loads
-    // (opencode through `skills.paths`), so both name all four.
+    let oculus = |path: PathBuf, menu| folder(path, SkillSource::Oculus, ALL, menu);
+    // Both library links lead into `agents/skills/`, which every agent loads
+    // (opencode through `skills.paths`), so all three name all four. The
+    // folder itself keeps a switched-off built-in, which has no links, a
+    // row to switch back on.
     let mut out = vec![
-        folder(
-            agents.join(".claude").join("skills"),
-            SkillSource::Oculus,
-            ALL,
-            true,
-        ),
-        folder(
-            agents.join(".agents").join("skills"),
-            SkillSource::Oculus,
-            ALL,
-            true,
-        ),
+        oculus(agents.join(".claude").join("skills"), true),
+        oculus(agents.join(".agents").join("skills"), true),
+        oculus(agents.join("skills"), false),
     ];
     let personal = |path: Option<PathBuf>, agents: &'static [Provider], menu: bool| {
         path.map(|p| folder(p, SkillSource::Personal, agents, menu))
     };
+    let claude = homes.claude.as_ref().map(|c| c.join("skills"));
+    let codex = homes.codex.as_ref().map(|c| c.join("skills"));
+    let gemini = homes.gemini();
+    let agy = |rel: &[&str], pinned: bool| {
+        let path = gemini
+            .as_ref()
+            .map(|g| rel.iter().fold(g.clone(), |p, r| p.join(r)));
+        personal(path, &[Antigravity], true).map(|f| SkillFolder { pinned, ..f })
+    };
     out.extend(
         [
-            personal(
-                homes.claude.as_ref().map(|c| c.join("skills")),
-                &[Claude, Opencode],
-                true,
-            ),
+            personal(claude, &[Claude, Opencode], true),
             personal(homes.agents_skills(), &[Codex, Opencode], true),
-            personal(
-                homes.codex.as_ref().map(|c| c.join("skills")),
-                &[Codex],
-                true,
-            ),
+            personal(codex.clone(), &[Codex], true),
             // Codex's own bundled skills: loaded by every Codex chat, not
             // offered in the menu.
-            personal(
-                homes
-                    .codex
-                    .as_ref()
-                    .map(|c| c.join("skills").join(".system")),
-                &[Codex],
-                false,
-            ),
+            personal(codex.map(|c| c.join(".system")), &[Codex], false),
             personal(
                 homes.opencode().map(|o| o.join("skills")),
                 &[Opencode],
                 true,
             ),
-            personal(
-                homes.gemini().map(|g| g.join("skills")),
-                &[Antigravity],
-                true,
-            ),
-            personal(
-                homes
-                    .gemini()
-                    .map(|g| g.join("antigravity-cli").join("skills")),
-                &[Antigravity],
-                true,
-            ),
-            personal(
-                homes.gemini().map(|g| g.join("config").join("skills")),
-                &[Antigravity],
-                true,
-            ),
+            // agy's exclude manifest does not reach its two CLI folders.
+            agy(&["skills"], true),
+            agy(&["antigravity-cli", "skills"], true),
+            agy(&["config", "skills"], false),
         ]
         .into_iter()
         .flatten(),

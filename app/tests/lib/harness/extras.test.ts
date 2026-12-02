@@ -1,8 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  NOTHING_OFF,
   agentNotes,
   firstSentence,
+  groupAction,
+  ignoresHint,
+  isOn,
+  isSwitchable,
+  serversOn,
+  setRow,
+  setRows,
+  skillsOn,
   joinAgents,
   matchPlugin,
   pluginSummary,
@@ -28,6 +37,9 @@ function skill(name: string, more: Partial<ExtraSkill> = {}): ExtraSkill {
     agents: ["claude"],
     userInvocable: true,
     origin: "folder",
+    locked: null,
+    usedBy: null,
+    ignoresSwitch: [],
     ...more,
   };
 }
@@ -41,6 +53,7 @@ function plugin(name: string, skills: string[], more: Partial<ExtraPlugin> = {})
     skills: skills.map((s) => ({ name: s, description: `Does ${s}.` })),
     servers: [],
     hooks: false,
+    ignoresSwitch: [],
     ...more,
   };
 }
@@ -56,6 +69,7 @@ function server(id: string, more: Partial<ExtraServer> = {}): ExtraServer {
     transport: "command",
     runs: "uvx",
     lastChat: null,
+    ignoresSwitch: [],
     ...more,
   };
 }
@@ -225,5 +239,80 @@ describe("row text", () => {
         { provider: "codex", installed: false, via: "none", note: "Codex isn't installed." },
       ]),
     ).toEqual([{ provider: "codex", note: "Codex isn't installed." }]);
+  });
+});
+
+describe("switches", () => {
+  const notesKit = skill("notes-kit");
+  const plan = skill("oculus-plan", { group: "oculus", locked: "Every chat's brief names it." });
+  const vercel = plugin("vercel", ["ai-sdk", "deploy", "env"], { servers: ["plugin:vercel:vercel"] });
+  const notes = server("own:notes-server", {
+    sources: [
+      { provider: "claude", name: "notes-server" },
+      { provider: "codex", name: "notes-server" },
+    ],
+  });
+  const vercelServer = server("plugin:vercel:vercel", { group: "plugin", plugin: "vercel" });
+
+  test("everything is on until it is listed as off", () => {
+    expect(isOn(NOTHING_OFF, { kind: "skill", skill: notesKit })).toBe(true);
+    expect(isOn({ ...NOTHING_OFF, skills: ["notes-kit"] }, { kind: "skill", skill: notesKit })).toBe(false);
+  });
+
+  test("turning a row off stores it with its per-agent keys; on again removes it", () => {
+    let off = setRow(NOTHING_OFF, { kind: "plugin", plugin: vercel }, false);
+    expect(off.plugins).toEqual([{ name: "vercel", ids: vercel.ids }]);
+    off = setRow(off, { kind: "server", server: notes }, false);
+    expect(off.servers).toEqual([{ id: "own:notes-server", sources: notes.sources }]);
+    off = setRow(off, { kind: "plugin", plugin: vercel }, true);
+    expect(off.plugins).toEqual([]);
+    expect(setRow(off, { kind: "server", server: notes }, false)).toBe(off);
+  });
+
+  test("a locked built-in stays on and cannot be switched", () => {
+    const row = { kind: "skill", skill: plan } as const;
+    expect(isSwitchable(row)).toBe(false);
+    expect(setRow(NOTHING_OFF, row, false)).toBe(NOTHING_OFF);
+    expect(isOn({ ...NOTHING_OFF, skills: ["oculus-plan"] }, row)).toBe(true);
+  });
+
+  test("a plugin's server follows its plugin and has no switch of its own", () => {
+    const row = { kind: "server", server: vercelServer } as const;
+    expect(isSwitchable(row)).toBe(false);
+    const off = setRow(NOTHING_OFF, { kind: "plugin", plugin: vercel }, false);
+    expect(isOn(off, row)).toBe(false);
+    expect(setRow(NOTHING_OFF, row, false)).toBe(NOTHING_OFF);
+  });
+
+  test("a group turns every switchable row, leaving locked ones alone", () => {
+    const rows = [
+      { kind: "skill", skill: plan },
+      { kind: "skill", skill: notesKit },
+      { kind: "skill", skill: skill("plans") },
+    ] as const;
+    expect(groupAction(NOTHING_OFF, rows)).toBe("off");
+    const off = setRows(NOTHING_OFF, rows, false);
+    expect(off.skills).toEqual(["notes-kit", "plans"]);
+    expect(groupAction(off, rows)).toBe("on");
+    expect(setRows(off, rows, true).skills).toEqual([]);
+    expect(groupAction(NOTHING_OFF, [{ kind: "skill", skill: plan }])).toBeNull();
+  });
+
+  test("the on-count counts a plugin as its skills", () => {
+    const extras = {
+      skills: [notesKit, plan],
+      plugins: [vercel],
+      servers: [notes, vercelServer],
+      off: { skills: ["notes-kit", "oculus-plan"], plugins: [{ name: "vercel", ids: vercel.ids }], servers: [] },
+    };
+    expect(skillsOn(extras)).toBe(1);
+    expect(skillsOn({ ...extras, off: NOTHING_OFF })).toBe(2 + 3);
+    expect(serversOn(extras)).toBe(1);
+  });
+
+  test("an agent that ignores the switch is named", () => {
+    expect(ignoresHint([])).toBeNull();
+    expect(ignoresHint(["antigravity"])).toBe("Antigravity always loads this");
+    expect(ignoresHint(["opencode", "antigravity"])).toBe("opencode and Antigravity always load this");
   });
 });

@@ -1,27 +1,120 @@
 import type { ReactNode } from "react";
 
 import type { Provider } from "@/lib/harness";
-import type { LastChat } from "@/lib/harness/extras";
+import type { ExtrasOff, LastChat } from "@/lib/harness/extras";
 import { providerLabel } from "@/lib/harness/registry";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ProviderMark } from "@/components/icons/ProviderMark";
 
-/** Column templates shared by each table's header and rows; the first column
- *  takes the slack. */
-export const SKILL_COLS = "grid grid-cols-[minmax(0,1fr)_88px_92px] items-center gap-3 px-5";
-export const SERVER_COLS = "grid grid-cols-[minmax(0,1fr)_190px_112px_92px] items-center gap-3 px-5";
+/** What a tab needs to switch rows: the write, and what to say about it. */
+export interface Switching {
+  setOff: (off: ExtrasOff) => void;
+  /** A switch has changed during this visit. */
+  changed: boolean;
+  writeError: string | null;
+}
 
-/** A group's header row: its label, what it holds, and its count. */
-export function GroupHeader({ label, note, count }: { label: string; note: string; count: number }) {
+/** Column templates shared by each table's header and rows; the first column
+ *  takes the slack, the last holds a row's switch (and later its actions). */
+export const SKILL_COLS = "grid grid-cols-[minmax(0,1fr)_88px_92px_64px] items-center gap-3 px-5";
+export const SERVER_COLS = "grid grid-cols-[minmax(0,1fr)_190px_112px_92px_64px] items-center gap-3 px-5";
+
+/** A group's header row: its label, what it holds, its "Turn all" action
+ *  and its count. */
+export function GroupHeader({
+  label,
+  note,
+  count,
+  action,
+}: {
+  label: string;
+  note: string;
+  count: number;
+  action?: ReactNode;
+}) {
   return (
     <div className="flex h-8 items-center gap-2 border-b border-border-subtle bg-surface/50 px-5">
       <span className="shrink-0 text-[11px] font-medium text-foreground">{label}</span>
       <span className="min-w-0 truncate text-[11px] text-muted-foreground">{note}</span>
       <span className="flex-1" />
+      {action}
       <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{count}</span>
     </div>
+  );
+}
+
+/** "Turn all off" or "Turn all on": the one that will happen, as quiet text. */
+export function GroupToggle({ group, turn, onTurn }: { group: string; turn: "off" | "on"; onTurn: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onTurn}
+      aria-label={`Turn every switchable row in ${group} ${turn}`}
+      className="shrink-0 cursor-pointer rounded-sm text-[11px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      Turn all {turn}
+    </button>
+  );
+}
+
+/** A row's switch, named for the row. One that is fixed shows its state,
+ *  disabled, with `reason` in a tooltip its wrapper can be focused for. */
+export function RowSwitch({
+  name,
+  on,
+  onChange,
+  reason,
+}: {
+  name: string;
+  on: boolean;
+  onChange?: (on: boolean) => void;
+  reason?: string | null;
+}) {
+  const label = `Use ${name} in Oculus chats`;
+  if (!onChange) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            tabIndex={0}
+            aria-label={reason ? `${label}: ${on ? "on" : "off"}. ${reason}` : label}
+            className="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <Switch checked={on} disabled aria-hidden tabIndex={-1} />
+          </span>
+        </TooltipTrigger>
+        {reason && <TooltipContent>{reason}</TooltipContent>}
+      </Tooltip>
+    );
+  }
+  return <Switch checked={on} onCheckedChange={onChange} aria-label={label} />;
+}
+
+/** The muted line a row's name carries: a feature that needs it, what else
+ *  stops with it, or an agent that ignores its switch. */
+export function RowHint({ children }: { children: ReactNode }) {
+  return <span className="min-w-0 shrink-[3] truncate text-[11px] text-muted-foreground">· {children}</span>;
+}
+
+/** The toolbar's count: "17 of 79 on". */
+export function OnCount({ on, total }: { on: number; total: number }) {
+  return (
+    <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+      {on} of {total} on
+    </span>
+  );
+}
+
+/** Said once a switch has changed in this visit; opencode reads its config
+ *  only when its server starts. */
+export function AppliesNote({ opencode }: { opencode: boolean }) {
+  return (
+    <span className="min-w-0 text-[11px] text-muted-foreground">
+      Applies from your next message{opencode ? "; opencode takes it when it next starts" : ""}.
+    </span>
   );
 }
 
@@ -89,19 +182,22 @@ export function AgentNotes({ notes }: { notes: readonly { provider: Provider; no
   );
 }
 
-/** Inline refresh failure shown above the table while keeping cached rows visible. */
-export function RefreshError({ error, onRetry }: { error: string; onRetry: () => void }) {
+/** A failure said under the toolbar, the rows kept below it: a refresh that
+ *  failed (with Try again), or a switch that did not save. */
+export function InlineError({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div
       role="alert"
       className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-y border-border-subtle bg-destructive/5 px-5 py-2 text-xs text-destructive"
     >
       <span data-selectable className="min-w-0 flex-1">
-        Couldn’t refresh: {error}
+        {message}
       </span>
-      <Button variant="outline" size="xs" onClick={onRetry}>
-        Try again
-      </Button>
+      {onRetry && (
+        <Button variant="outline" size="xs" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
     </div>
   );
 }

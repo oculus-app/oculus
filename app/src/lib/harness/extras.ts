@@ -15,6 +15,16 @@ export interface Extras {
   skills: ExtraSkill[];
   plugins: ExtraPlugin[];
   servers: ExtraServer[];
+  /** What is switched off for Oculus chats; everything else is on. */
+  off: ExtrasOff;
+}
+
+/** The `agent_extras` settings row: only what is off, each item with the
+ *  per-agent keys its bridge needs at spawn. */
+export interface ExtrasOff {
+  skills: string[];
+  plugins: { name: string; ids: { provider: Provider; id: string }[] }[];
+  servers: { id: string; sources: { provider: Provider; name: string }[] }[];
 }
 
 export interface ExtraAgentState {
@@ -42,6 +52,12 @@ export interface ExtraSkill {
   agents: Provider[];
   userInvocable: boolean;
   origin: "folder" | "account";
+  /** Why the switch is fixed on, or null when it can be switched. */
+  locked: string | null;
+  /** A feature that needs this skill ("Studio's New video uses this"), or null. */
+  usedBy: string | null;
+  /** Agents that keep loading it when it is off. */
+  ignoresSwitch: Provider[];
 }
 
 export interface ExtraPluginSkill {
@@ -62,6 +78,7 @@ export interface ExtraPlugin {
   /** The `id`s of the `servers` rows it brings. */
   servers: string[];
   hooks: boolean;
+  ignoresSwitch: Provider[];
 }
 
 export type ExtraServerGroup = "own" | "plugin" | "account";
@@ -83,12 +100,19 @@ export interface ExtraServer {
   runs: string | null;
   /** What the last chat that reported its servers said; null when none has. */
   lastChat: LastChat | null;
+  ignoresSwitch: Provider[];
 }
 
 /** `refresh` asks Claude Code again instead of taking its answer of the last
  *  minute. */
 export function harnessExtras(refresh = false): Promise<Extras> {
   return invoke<Extras>("harness_extras", { refresh });
+}
+
+/** Stores what is off (Rust refuses a locked built-in and drops unknown
+ *  shapes) and returns what it stored. */
+export function harnessExtrasSet(off: ExtrasOff): Promise<ExtrasOff> {
+  return invoke<ExtrasOff>("harness_extras_set", { off });
 }
 
 /** Dots that end no sentence: "e.g. this", "i.e. that". */
@@ -252,7 +276,7 @@ export function pluginSummary(plugin: Pick<ExtraPlugin, "skills" | "servers" | "
 /** The MCP servers tab's groups, in page order. */
 export const SERVER_SECTIONS: readonly { id: ExtraServerGroup; label: string; note: string }[] = [
   { id: "own", label: "Your servers", note: "Set up in an agent's own config" },
-  { id: "plugin", label: "From plugins", note: "Brought by a plugin" },
+  { id: "plugin", label: "From plugins", note: "Follow their plugin's switch" },
   { id: "account", label: "From your Claude account", note: "Connectors your sign-in brings" },
 ];
 
@@ -302,4 +326,92 @@ export function serverSetUpIn(
 /** The agents with something to say about how their lists were read. */
 export function agentNotes(agents: readonly ExtraAgentState[]): { provider: Provider; note: string }[] {
   return agents.flatMap((a) => (a.note ? [{ provider: a.provider, note: a.note }] : []));
+}
+
+export const NOTHING_OFF: ExtrasOff = { skills: [], plugins: [], servers: [] };
+
+/** One switchable row of the page. */
+export type ExtraRow =
+  | { kind: "skill"; skill: Pick<ExtraSkill, "name" | "locked"> }
+  | { kind: "plugin"; plugin: Pick<ExtraPlugin, "name" | "ids"> }
+  | { kind: "server"; server: Pick<ExtraServer, "id" | "group" | "plugin" | "sources"> };
+
+export function isOn(off: ExtrasOff, row: ExtraRow): boolean {
+  switch (row.kind) {
+    case "skill":
+      return row.skill.locked != null || !off.skills.includes(row.skill.name);
+    case "plugin":
+      return !off.plugins.some((p) => p.name === row.plugin.name);
+    case "server":
+      // A plugin's server follows its plugin.
+      if (row.server.group === "plugin") return !off.plugins.some((p) => p.name === row.server.plugin);
+      return !off.servers.some((s) => s.id === row.server.id);
+  }
+}
+
+/** Whether the row has a switch of its own: not a locked built-in, not a
+ *  plugin's server. */
+export function isSwitchable(row: ExtraRow): boolean {
+  if (row.kind === "skill") return row.skill.locked == null;
+  if (row.kind === "server") return row.server.group !== "plugin";
+  return true;
+}
+
+/** `off` with `row` switched to `on`; unchanged for a row with no switch. */
+export function setRow(off: ExtrasOff, row: ExtraRow, on: boolean): ExtrasOff {
+  if (!isSwitchable(row) || isOn(off, row) === on) return off;
+  switch (row.kind) {
+    case "skill": {
+      const name = row.skill.name;
+      return { ...off, skills: on ? off.skills.filter((n) => n !== name) : [...off.skills, name] };
+    }
+    case "plugin": {
+      const { name, ids } = row.plugin;
+      return {
+        ...off,
+        plugins: on ? off.plugins.filter((p) => p.name !== name) : [...off.plugins, { name, ids }],
+      };
+    }
+    case "server": {
+      const { id, sources } = row.server;
+      return {
+        ...off,
+        servers: on ? off.servers.filter((s) => s.id !== id) : [...off.servers, { id, sources }],
+      };
+    }
+  }
+}
+
+/** `off` with every switchable row in `rows` set to `on`. */
+export function setRows(off: ExtrasOff, rows: readonly ExtraRow[], on: boolean): ExtrasOff {
+  return rows.reduce((next, row) => setRow(next, row, on), off);
+}
+
+/** What a group's header offers: "off" while any switchable row is on, "on"
+ *  once all are off, null when none can be switched. */
+export function groupAction(off: ExtrasOff, rows: readonly ExtraRow[]): "off" | "on" | null {
+  const switchable = rows.filter(isSwitchable);
+  if (switchable.length === 0) return null;
+  return switchable.some((r) => isOn(off, r)) ? "off" : "on";
+}
+
+/** Skills on for Oculus chats, a plugin counting as its skills: the "17" of
+ *  "17 of 79 on". */
+export function skillsOn(extras: Pick<Extras, "skills" | "plugins" | "off">): number {
+  const skills = extras.skills.filter((skill) => isOn(extras.off, { kind: "skill", skill })).length;
+  const plugins = extras.plugins
+    .filter((plugin) => isOn(extras.off, { kind: "plugin", plugin }))
+    .reduce((n, p) => n + p.skills.length, 0);
+  return skills + plugins;
+}
+
+export function serversOn(extras: Pick<Extras, "servers" | "off">): number {
+  return extras.servers.filter((server) => isOn(extras.off, { kind: "server", server })).length;
+}
+
+/** "Antigravity always loads this", "Antigravity and opencode always load
+ *  this"; null when every agent follows the switch. */
+export function ignoresHint(agents: readonly Provider[]): string | null {
+  if (agents.length === 0) return null;
+  return `${joinAgents(agents)} always ${new Set(agents).size === 1 ? "loads" : "load"} this`;
 }

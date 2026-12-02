@@ -5,6 +5,7 @@
 
 pub mod acp;
 pub mod cleanup;
+mod extras;
 mod json;
 pub(in crate::harness) mod limits;
 mod models;
@@ -13,5 +14,6 @@ mod skill;
 mod tests;
 
 pub use acp::{AcpSession, AcpSpawn};
+pub use extras::{skills_manifest, skills_manifest_path, write_skills_manifest};
 pub use models::{list_models, run_models, ModelInfo, ModelsRun};
 pub use skill::invoke_skill;

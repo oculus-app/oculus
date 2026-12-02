@@ -3,7 +3,11 @@
 
 use std::path::{Path, PathBuf};
 
+use serde_json::{json, Map, Value};
+
 use super::CONFIG_NAME;
+use crate::harness::app::extras::ExtrasOff;
+use crate::harness::Provider;
 
 const CONFIG_TEMPLATE: &str = include_str!("../../../../templates/OPENCODE.template.json");
 
@@ -14,17 +18,44 @@ pub struct OneOffPrompts<'a> {
     pub lecture_end: &'a str,
 }
 
-/// Write the library's permissions and system prompts before every server start.
+/// What Settings switched off, as opencode config: a `permission.skill`
+/// rule that denies each skill by name (the documented, deprecated object
+/// form the template already uses), and an `mcp.<name>: {"enabled": false}`
+/// stub per server, the one server shape opencode's schema accepts without
+/// the server's other fields. Only servers in `configured` (the student's
+/// own opencode config) get one. Neither is measured on a live opencode.
+pub fn extras_rules(off: &ExtrasOff, configured: &[String]) -> (Value, Value) {
+    let skill = if off.skills.is_empty() {
+        json!("allow")
+    } else {
+        let mut rule = Map::new();
+        rule.insert("*".into(), json!("allow"));
+        for name in &off.skills {
+            rule.insert(name.clone(), json!("deny"));
+        }
+        Value::Object(rule)
+    };
+    let mcp: Map<String, Value> = off
+        .server_names(Provider::Opencode)
+        .filter(|n| configured.iter().any(|c| c == n))
+        .map(|n| (n.to_string(), json!({ "enabled": false })))
+        .collect();
+    (skill, Value::Object(mcp))
+}
+
+/// Write the library's permissions and system prompts before every server
+/// start, with what `extras` ([`extras_rules`]) switches off.
 pub fn write_config(
     directory: &Path,
     library: &Path,
     prompt: &str,
     one_off: &OneOffPrompts,
+    extras: &(Value, Value),
 ) -> Result<PathBuf, String> {
     std::fs::create_dir_all(directory)
         .map_err(|e| format!("cannot create {}: {e}", directory.display()))?;
     let path = directory.join(CONFIG_NAME);
-    std::fs::write(&path, render_config(library, prompt, one_off))
+    std::fs::write(&path, render_config(library, prompt, one_off, extras))
         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     Ok(path)
 }
@@ -32,8 +63,15 @@ pub fn write_config(
 /// Text substitution, never a parse/re-serialize: the ruleset is ordered
 /// (last rule wins) and `serde_json`'s map sorts keys, which would silently
 /// invert the containment. Values are JSON-escaped.
-fn render_config(library: &Path, prompt: &str, one_off: &OneOffPrompts) -> String {
+fn render_config(
+    library: &Path,
+    prompt: &str,
+    one_off: &OneOffPrompts,
+    (skill, mcp): &(Value, Value),
+) -> String {
     CONFIG_TEMPLATE
+        .replace("\"{{SKILL_RULE}}\"", &skill.to_string())
+        .replace("\"{{MCP}}\"", &mcp.to_string())
         .replace(
             "{{LIBRARY}}",
             &json_fragment(&crate::library::paths::slash_path(library)),
@@ -66,8 +104,6 @@ fn json_fragment(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{json, Value};
-
     use super::super::{AGENT, LECTURE_END_AGENT, NAMING_AGENT, REVISION_AGENT, WIDGET_AGENT};
     use super::*;
 
@@ -84,6 +120,7 @@ mod tests {
                 naming: "n",
                 lecture_end: "l",
             },
+            &(json!("allow"), json!({})),
         );
         let v: Value = serde_json::from_str(&rendered).expect("the template renders valid JSON");
         assert!(v.get("sandbox").is_none());
@@ -119,6 +156,7 @@ mod tests {
                 naming: "n",
                 lecture_end: "l",
             },
+            &(json!("allow"), json!({})),
         );
         let rules: Vec<(String, String)> = rendered
             .lines()
@@ -176,6 +214,7 @@ mod tests {
                 naming: "n",
                 lecture_end: "l",
             },
+            &(json!("allow"), json!({})),
         );
         for inner in [
             "courses/A/notes.md",
@@ -232,6 +271,7 @@ mod tests {
                 naming: "You name conversations.",
                 lecture_end: "You find where lectures end.",
             },
+            &(json!("allow"), json!({})),
         );
         let v: Value = serde_json::from_str(&rendered).expect("the template renders valid JSON");
 
@@ -303,5 +343,39 @@ mod tests {
             assert_eq!(v["agent"][agent]["permission"]["*"], "deny", "{agent}");
             assert_eq!(v["agent"][agent]["prompt"], prompt, "{agent}");
         }
+    }
+
+    /// Skills off are denied by name in `permission.skill`; a server off is
+    /// an `{"enabled": false}` stub, the schema's toggle-only form, and only
+    /// for a server the student's own config has.
+    #[test]
+    fn switched_off_extras_render_into_the_config() {
+        let off = ExtrasOff::parse(&json!({
+            "skills": ["notes-kit", "oculus-studio"],
+            "servers": [
+                {"id": "own:notes", "sources": [{"provider": "opencode", "name": "notes"}]},
+                {"id": "own:gone", "sources": [{"provider": "opencode", "name": "gone"}]},
+                {"id": "own:notes-kit", "sources": [{"provider": "claude", "name": "notes-kit"}]}
+            ]
+        }));
+        let rules = extras_rules(&off, &["notes".to_string(), "notes-kit".to_string()]);
+        let rendered = render_config(
+            Path::new("/lib"),
+            "p",
+            &OneOffPrompts {
+                naming: "n",
+                lecture_end: "l",
+            },
+            &rules,
+        );
+        let v: Value = serde_json::from_str(&rendered).unwrap();
+        assert_eq!(
+            v["permission"]["skill"],
+            json!({"*": "allow", "notes-kit": "deny", "oculus-studio": "deny"})
+        );
+        assert_eq!(v["mcp"], json!({"notes": {"enabled": false}}));
+        assert_eq!(v["skills"]["paths"], json!(["skills"]));
+        let plain = extras_rules(&ExtrasOff::default(), &[]);
+        assert_eq!(plain, (json!("allow"), json!({})));
     }
 }

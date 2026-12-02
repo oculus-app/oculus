@@ -205,10 +205,15 @@ fn unquote(value: &str) -> &str {
 }
 
 /// Every skill the composer may offer, from the library at `data_dir()` and
-/// the student's home.
+/// the student's home. A skill switched off in Settings is left out, so the
+/// menu and the sentence a picked chip becomes both follow the switch.
 pub fn installed() -> Vec<Skill> {
     let data = crate::library::paths::data_dir();
+    let off = super::extras::off::current(&data);
     scan(&menu_roots(&data, &Homes::from_env()))
+        .into_iter()
+        .filter(|s| !off.skills.contains(&s.name))
+        .collect()
 }
 
 /// Every skill in every folder an agent loads, the menu's and the rest: what

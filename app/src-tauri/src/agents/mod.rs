@@ -11,21 +11,28 @@
 //! course folder so the per-course path lands in the same store. Nothing here reads the
 //! memory layer back or writes a memory — [`crate::agents::memory`] owns the contents.
 //!
-//! `agents/skills/` is the one copy of the skills: Claude Code and Codex find it
-//! through relative links (`.claude/skills`, `.agents/skills`), opencode through
-//! its config. Skills and `AGENTS.md` are regenerated every time; a stale one is
-//! followed as a procedure. See docs/harness.md.
+//! `agents/skills/` is the one copy of the skills: Claude Code, Codex and
+//! Antigravity find each through a relative link (`.claude/skills/<name>`,
+//! `.agents/skills/<name>`), opencode through its config. A skill switched
+//! off in Settings has no links (`switches.rs`). Skills and `AGENTS.md` are
+//! regenerated every time; a stale one is followed as a procedure. See
+//! docs/harness.md.
 
 mod docs;
 mod links;
 pub mod memory;
+mod switches;
 mod taste;
 #[cfg(test)]
 #[cfg(unix)]
 mod tests;
 
-pub use docs::{ensure_library_docs, LibraryDocs, AGENTS_DOC};
-pub use links::{link_all, link_course, subject_memories, Link, LinkReport};
+pub use docs::{ensure_library_docs, ensure_library_docs_with, LibraryDocs, AGENTS_DOC};
+pub use links::{link_all, link_course, relink_skills, subject_memories, Link, LinkReport};
+pub use switches::{
+    builtin_skills, locked_skills, off_builtin_skills, skills_in_row, switchable_off, EXTRAS_KEY,
+    USED_BY,
+};
 pub use taste::{refresh_taste, Refresh};
 
 use std::path::{Path, PathBuf};
