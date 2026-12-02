@@ -1,14 +1,17 @@
 //! An Office file's converted PDF (`paths::doc_pdf_rel`), made where it is
-//! missing. An import and a sync convert at once; a file that arrives any
-//! other way (Finder, a chat agent, the library move) has a row but no PDF.
-//! `run_parse` converts it under its `parse::InFlight` claim, and the
+//! missing or older than the original. An import and a sync convert at once;
+//! a file that arrives any other way (Finder, a chat agent, the library
+//! move) has a row but no PDF, and one edited in place keeps its old PDF.
+//! `run_parse` converts either under its `parse::InFlight` claim, and the
 //! viewer's `file_view` (`library::files::view`) joins that conversion or
-//! starts its own.
+//! starts its own. A replaced PDF takes its parse artifacts with it, and
+//! `READY_EVENT` says it was replaced, so the frontend parses it again.
 
 use std::path::Path;
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
+use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use crate::library::paths;
@@ -18,9 +21,18 @@ use crate::parse::{InFlight, ParseError, CONVERSION_FAILED, NO_LIBREOFFICE};
 /// stand-in in tests.
 pub(crate) type Convert<'a> = dyn Fn(&[u8], &str) -> Result<Vec<u8>, String> + 'a;
 
-/// Told once a missing PDF lands, so a Drive card drawn as a glyph tries its
-/// picture again.
+/// Told once a PDF lands, so a Drive card redraws its picture and, for a
+/// replaced PDF, the frontend starts the file's parse and embed over.
 pub const READY_EVENT: &str = "doc-pdf-ready";
+
+/// `READY_EVENT`'s payload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct Ready<'a> {
+    pub relative_path: &'a str,
+    /// The PDF was older than the original and is replaced: its parse
+    /// artifacts were purged with it.
+    pub replaced: bool,
+}
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
@@ -33,12 +45,42 @@ pub fn bind(app: AppHandle) {
 /// lands mid-parse, long before that claim is let go.
 const JOIN_POLL: Duration = Duration::from_millis(300);
 
-/// True for an Office original on disk whose converted PDF is not.
-pub fn needs_conversion(data_dir: &Path, rel: &str) -> bool {
-    match paths::doc_pdf_rel(rel) {
-        Some(pdf) if pdf != rel => data_dir.join(rel).is_file() && !data_dir.join(pdf).is_file(),
-        _ => false,
+/// Why an Office original's PDF is to be made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Due {
+    Missing,
+    /// The original was modified after its PDF was written.
+    Stale,
+}
+
+/// The decision on modified times alone: no PDF is `Missing`, one older than
+/// the original is `Stale`, one as new or newer is current.
+pub(crate) fn due(original: SystemTime, pdf: Option<SystemTime>) -> Option<Due> {
+    match pdf {
+        None => Some(Due::Missing),
+        Some(pdf) if original > pdf => Some(Due::Stale),
+        Some(_) => None,
     }
+}
+
+/// [`due`] for `rel` on disk: `None` for anything but an Office original on
+/// disk, and for a PDF whose modified time cannot be read.
+pub(crate) fn conversion_due(data_dir: &Path, rel: &str) -> Option<Due> {
+    let pdf_rel = paths::doc_pdf_rel(rel).filter(|pdf| pdf != rel)?;
+    let original = std::fs::metadata(data_dir.join(rel))
+        .ok()
+        .filter(|m| m.is_file())?;
+    let pdf = match std::fs::metadata(data_dir.join(pdf_rel)) {
+        Ok(meta) if meta.is_file() => Some(meta.modified().ok()?),
+        _ => None,
+    };
+    due(original.modified().ok()?, pdf)
+}
+
+/// True for an Office original on disk whose converted PDF is missing or
+/// older than it.
+pub fn needs_conversion(data_dir: &Path, rel: &str) -> bool {
+    conversion_due(data_dir, rel).is_some()
 }
 
 /// A converter's error as the failure it is: `NO_LIBREOFFICE` when there
@@ -53,22 +95,24 @@ pub(crate) fn conversion_failure(rel: &str, error: &str) -> ParseError {
     ParseError::Document { code: code.into() }
 }
 
-/// Convert `rel`'s missing PDF; the caller holds the `InFlight` claim on its
-/// `parse_key`. `Ok(false)` when there was nothing to do (not an Office file,
-/// or its PDF is there). A failed conversion is [`conversion_failure`], and
-/// leaves no PDF behind.
-pub(crate) fn convert_missing(
+/// Convert `rel`'s PDF when it is missing or stale ([`conversion_due`]); the
+/// caller holds the `InFlight` claim on its `parse_key`. Returns why it
+/// converted, `None` when there was nothing to do. A stale PDF's parse
+/// artifacts are purged once the new PDF is in place, so the next parse
+/// reads the new pages. A failed conversion is [`conversion_failure`] and
+/// changes nothing on disk.
+pub(crate) fn convert_due(
     data_dir: &Path,
     rel: &str,
     convert: &Convert<'_>,
-) -> Result<bool, ParseError> {
-    let Some(pdf_rel) = paths::doc_pdf_rel(rel).filter(|pdf| pdf != rel) else {
-        return Ok(false);
+) -> Result<Option<Due>, ParseError> {
+    let Some(due) = conversion_due(data_dir, rel) else {
+        return Ok(None);
+    };
+    let Some(pdf_rel) = paths::doc_pdf_rel(rel) else {
+        return Ok(None);
     };
     let pdf = data_dir.join(&pdf_rel);
-    if pdf.is_file() {
-        return Ok(false);
-    }
     let original = data_dir.join(rel);
     let bytes = std::fs::read(&original)
         .map_err(|_| ParseError::Io(format!("not on disk: {}", original.display())))?;
@@ -78,12 +122,24 @@ pub(crate) fn convert_missing(
     let made = convert(&bytes, ext).map_err(|e| conversion_failure(rel, &e))?;
     write_atomically(&pdf, &made)
         .map_err(|e| ParseError::Io(format!("could not save the converted PDF: {e}")))?;
-    elog!("[oculus] convert {rel}: converted PDF written");
-    if let Some(app) = APP.get() {
-        app.emit(READY_EVENT, serde_json::json!({ "relative_path": rel }))
-            .ok();
+    let replaced = due == Due::Stale;
+    if replaced {
+        paths::purge_parse_artifacts(data_dir, rel);
+        elog!("[oculus] convert {rel}: the original changed, converted PDF replaced");
+    } else {
+        elog!("[oculus] convert {rel}: converted PDF written");
     }
-    Ok(true)
+    if let Some(app) = APP.get() {
+        app.emit(
+            READY_EVENT,
+            Ready {
+                relative_path: rel,
+                replaced,
+            },
+        )
+        .ok();
+    }
+    Ok(Some(due))
 }
 
 /// A dot-named temp beside the PDF, renamed over it: a viewer never opens a
@@ -100,10 +156,11 @@ fn write_atomically(pdf: &Path, bytes: &[u8]) -> std::io::Result<()> {
     })
 }
 
-/// Make `rel`'s converted PDF if it is missing, for the viewer: returns once
-/// it is on disk. A parse holding the file is converting it or already has,
-/// so this waits for the PDF or the claim, whichever comes first.
-/// `converting` is called once, when there is a conversion to wait for.
+/// Make `rel`'s converted PDF if it is missing or stale, for the viewer:
+/// returns once a current one is on disk. A parse holding the file is
+/// converting it or already has, so this waits for the PDF or the claim,
+/// whichever comes first. `converting` is called once, when there is a
+/// conversion to wait for.
 pub(crate) fn ensure(
     data_dir: &Path,
     rel: &str,
@@ -116,7 +173,7 @@ pub(crate) fn ensure(
     let key = super::parse_key(data_dir, rel);
     let mut told = false;
     loop {
-        if key.is_file() {
+        if key.is_file() && !needs_conversion(data_dir, rel) {
             return Ok(());
         }
         if !data_dir.join(rel).is_file() {
@@ -126,7 +183,7 @@ pub(crate) fn ensure(
             converting();
         }
         if let Ok(_claim) = InFlight::shared().try_claim_all(std::slice::from_ref(&key)) {
-            convert_missing(data_dir, rel, convert)?;
+            convert_due(data_dir, rel, convert)?;
             return if key.is_file() {
                 Ok(())
             } else {

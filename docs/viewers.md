@@ -795,10 +795,13 @@ classes work even when there are no dollar delimiters.
   once when the PDF is there (the sibling `<name>.docx.pdf` in the library
   via `sync::doc_pdf::ensure`, or a cached copy in `.oculus/view-cache/` for
   a workspace file); when missing (a file dropped in with Finder, written by
-  a chat agent, carried by the library move) it converts it, or waits on the
-  parse already converting it, and sends `"converting"` on its channel once,
+  a chat agent, carried by the library move) or older than the original (a
+  file edited in Word since) it converts it, or waits on the parse already
+  converting it, and sends `"converting"` on its channel once,
   so "Converting to PDF…" shows only while a conversion runs. It converts
-  without parsing, so a skipped file stays skipped. A failed conversion is
+  without parsing, so a skipped file stays skipped; a stale PDF it replaced
+  has its file parsed again by the frontend
+  ([parsing.md](./parsing.md#an-office-file-without-its-pdf-is-converted-first)). A failed conversion is
   the notice with Convert again ("This file couldn't be converted to PDF")
   ([parsing.md](./parsing.md#file_view-opens-any-file-by-its-path)).
   `no-libreoffice` is a card laid out as the no-viewer page instead

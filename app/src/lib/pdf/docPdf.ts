@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
-/** Rust's `sync::doc_pdf::READY_EVENT`: an Office file's missing PDF landed. */
+/** Rust's `sync::doc_pdf::READY_EVENT`: an Office file's PDF landed, where
+ *  it was missing or (`replaced`) older than the original. */
 export const DOC_PDF_READY_EVENT = "doc-pdf-ready";
 
 interface DocPdfState {

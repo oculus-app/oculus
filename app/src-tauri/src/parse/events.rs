@@ -19,8 +19,8 @@ pub fn queued(relative_path: &str, subject_id: i64) {
     CHANNEL.emit(Status::new(relative_path, subject_id, "queued"));
 }
 
-/// An Office file whose PDF was missing is being converted before its parse
-/// (`sync::doc_pdf`): `running` in phase `converting`.
+/// An Office file whose PDF was missing or older than it is being converted
+/// before its parse (`sync::doc_pdf`): `running` in phase `converting`.
 pub fn converting(relative_path: &str, subject_id: i64) {
     CHANNEL.emit(Status::new(relative_path, subject_id, "running").phase("converting", None, None));
 }

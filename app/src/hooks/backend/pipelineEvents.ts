@@ -1,5 +1,6 @@
-import { setParseStatus } from "@/lib/db";
-import { usePipelineStore } from "@/stores/sync/pipelineStore";
+import { getFileByRelativePath, resetFilePipeline, setParseStatus } from "@/lib/db";
+import { parseFile } from "@/lib/files/courseFiles";
+import { NO_UPLOAD, usePipelineStore } from "@/stores/sync/pipelineStore";
 import { createParseStatusWriter } from "@/lib/pipeline/parseStatusWriter";
 
 /** `parse-status` and `files.parse_status` share this vocabulary; `"quality"`
@@ -47,3 +48,33 @@ export const clearErrorUnless = (path: string, other: "parse" | "embed") =>
  *  queued behind an old embed keeps its own state. */
 export const parseIfUnseen = (path: string) =>
   (pipeline().items[path]?.parse ?? "pending") === "pending" ? { parse: "done" as const } : {};
+
+/** New bytes whose artifacts Rust purged: both stages start over. */
+export const STAGES_RESTARTED = {
+  parse: "pending",
+  embed: "pending",
+  pagesDone: 0,
+  totalPages: 0,
+  embedPagesDone: 0,
+  embedTotalPages: 0,
+  parseQueuePos: undefined,
+  parsedAt: undefined,
+  embeddedAt: undefined,
+  skippedAt: undefined,
+  ...NO_UPLOAD,
+  ...NO_ERROR,
+} as const;
+
+/** An Office file whose PDF Rust converted again because the original was
+ *  saved since (`doc-pdf-ready` with `replaced`): its parse and embed start
+ *  over as a sync's changed bytes do (`useScrapeEvents`), then the parse is
+ *  kicked. A file with no row yet is parsed by the reconcile that rows it,
+ *  and one the student skipped stays skipped. */
+export async function reparseReplaced(path: string): Promise<void> {
+  const file = await getFileByRelativePath(path);
+  if (!file || file.parse_status === "skipped") return;
+  pipeline().touch(path, file.subject_id, STAGES_RESTARTED);
+  await parseStatuses.mutate(file.subject_id, path, () => resetFilePipeline(file.subject_id, path));
+  // `parse_file` ignores the code; the row carries only the subject's id.
+  await parseFile(file.subject_id, "", path);
+}

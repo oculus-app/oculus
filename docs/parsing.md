@@ -22,7 +22,7 @@ either. MinerU is ~100× faster than docling with formula enrichment, with 1% vs
 | The `parse-status` event and shared wire payload | `app/src-tauri/src/parse/events.rs`, `app/src-tauri/src/runtime/pipeline_events.rs` |
 | Call site; one thread per PDF | `app/src-tauri/src/sync/parse.rs`, `app/src-tauri/src/sync/phases/output.rs` |
 | LibreOffice: the conversion and its queue, finding it, the managed copy, its commands | `app/src-tauri/src/sync/office/` (`convert.rs`, `find.rs`, `managed/`, `commands.rs`) |
-| An Office file's missing PDF, made before its parse | `app/src-tauri/src/sync/doc_pdf.rs` |
+| An Office file's PDF, made before its parse when missing or older than the original | `app/src-tauri/src/sync/doc_pdf.rs` |
 | Opening any file by path (`file_view`): the guard, an Office file's PDF, a spreadsheet's text, the view cache | `app/src-tauri/src/library/files/view/` |
 | Spreadsheets to text: conversion, page rows, startup reconcile | `app/src-tauri/src/pages/sheets/` |
 | Skipping a file: the `parse_skip` command and its marks | `app/src-tauri/src/sync/scrape/mod.rs`, `app/src-tauri/src/parse/skips.rs` (`Skips`) |
@@ -123,7 +123,7 @@ was still progressing.
   local reports a page count and then a finish, with no estimated bar between.
 - **A running parse names its phase** (`parse::Phase`, the `phase` field of a
   `running` event): `converting` first, only for an Office file whose PDF
-  was missing (`parse::events::converting`), then `upload_wait` (its batch is submitted, another file is
+  was missing or older than the original (`parse::events::converting`), then `upload_wait` (its batch is submitted, another file is
   uploading first; carries `bytes_total`), `uploading` (`bytes_done` and
   `bytes_total`, at most two events a second plus the final 100%), then
   `processing`. A document over several tasks uploads its file once per task,
@@ -260,7 +260,7 @@ An import and a sync convert an Office file at once (`office_to_pdf`). One
 that arrives any other way — dropped in with Finder, written by a chat agent,
 carried by the library move — gets a row from `reconcile_own_files` but no
 `<name>.docx.pdf`. So `run_parse` converts a missing PDF itself
-(`sync::doc_pdf::convert_missing`), under the file's `InFlight` claim and
+(`sync::doc_pdf::convert_due`), under the file's `InFlight` claim and
 after the Trash hold and the skip check, before anything else; every caller
 (the reconcile's kick, the sweep, Retry, `oculus index`) is covered.
 
@@ -278,6 +278,25 @@ after the Trash hold and the skip check, before anything else; every caller
   `doc-pdf-ready` tells the frontend, which redraws the file's Drive card.
 - **A record that outlived its PDF stands**: with a `quality` record on disk
   the parse takes the already-parsed path after converting.
+- **An original saved after its PDF converts again** (`doc_pdf::due`): a
+  PDF whose modified time is older than the original's is stale, one as
+  new or newer is current. A file in the library edited in place (Word
+  saving `lab-report.docx`) keeps its old `.docx.pdf` until something asks
+  for it: the viewer's `ensure` or a parse converts it again, under the same
+  claim, so one conversion runs at a time. The new PDF lands whole like a
+  missing one, and the file's parse artifacts are purged with the old one, so
+  the parse after it is a full one, not the already-parsed path. A failed
+  reconversion is the same failure and changes nothing on disk: the old PDF
+  and its record stay.
+- **A replaced PDF is parsed again**: `doc-pdf-ready` carries `replaced`,
+  and the frontend (`reparseReplaced` in
+  `app/src/hooks/backend/pipelineEvents.ts`) does what a sync's changed bytes
+  do: both pipeline stages back to pending, the row's pages and its parse and
+  embed statuses cleared (`resetFilePipeline`), then `parse_file`, whose
+  `quality` queues the embed. A file with no row is left to the reconcile
+  that rows it; a skipped one stays skipped. The CLI has no frontend, so an
+  `oculus index` that converts a stale PDF re-parses it but leaves the
+  file's page rows to that parse's upsert.
 - **The viewer converts without parsing** (`file_view`, below): it tries the
   same claim without waiting, and while a parse holds it, looks for the PDF
   every 300 ms rather than wait minutes for the parse to end.
@@ -303,8 +322,9 @@ Drive's entries carry it), and `face` is what Rust derived:
 
 - **An Office file** is `{ type: "pdf", path }`, the PDF to hand `pdf_open`.
   In the library it is the sibling `<name>.docx.pdf` through
-  `sync::doc_pdf::ensure` (joining a parse's conversion, refusing a file in
-  the Trash, telling Drive with `doc-pdf-ready`). In the workspace nothing is
+  `sync::doc_pdf::ensure`, made again when it is older than the original
+  (joining a parse's conversion, refusing a file in the Trash, telling
+  Drive with `doc-pdf-ready`). In the workspace nothing is
   written beside it, since the agent would see a second file: the PDF goes
   to the state folder's `view-cache/` (`paths::view_cache_dir`), named by the
   hash of the source path and of its size and modified time, so an edit
