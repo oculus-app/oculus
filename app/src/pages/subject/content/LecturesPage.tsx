@@ -1,15 +1,14 @@
 import { LectureRow } from "@/components/lectures/LectureRow";
+import { LectureSyncControl } from "@/components/lectures/LectureSyncControl";
 import { Fold } from "@/components/ui/Fold";
 import { cn } from "@/lib/utils";
 import { SubjectPage } from "@/components/subjects/SubjectPage";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ArrowsClockwise,
   CaretRight,
   Play,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { invoke } from "@tauri-apps/api/core";
 import {
   LECTURE_DOWNLOADED_EVENT,
   deleteLectureVideo,
@@ -18,7 +17,6 @@ import {
 } from "@/stores/lectures/lectureDownloadStore";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useWindowEvent } from "@/hooks/backend/useEvents";
-import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { setLectureDone, type Lecture } from "@/lib/db";
 import { useSubject } from "@/layouts/SubjectLayout";
@@ -49,7 +47,6 @@ export default function SubjectLecturesPage() {
     const tab = s.tabs.find((t) => t.id === tabId);
     return lecturePageId(tab && sideFront(tab)?.path);
   });
-  const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Lecture | null>(null);
   const [collapsedWeeks, setCollapsedWeeks] = useState<Set<number>>(new Set());
@@ -100,19 +97,6 @@ export default function SubjectLecturesPage() {
     }
   }, []);
 
-  const handleSync = async () => {
-    setSyncing(true);
-    setSyncError(null);
-    try {
-      await invoke<number>("echo360_sync_lectures", { canvasCourseId: subject.id });
-      window.dispatchEvent(new CustomEvent(LECTURES_CHANGED_EVENT));
-    } catch (e) {
-      setSyncError(String(e));
-    } finally {
-      setSyncing(false);
-    }
-  };
-
   const handleSelectLecture = useCallback((lec: Lecture) => {
     openBeside(lecturePagePath(lec));
     recordRecent(subject.id, { kind: "lecture", ref: lec.id, title: lec.title });
@@ -122,16 +106,7 @@ export default function SubjectLecturesPage() {
     <>
       <SubjectPage>
         <div className="mb-3 flex items-center justify-end">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 gap-1.5 px-2 text-[11px] text-muted-foreground"
-            onClick={handleSync}
-            disabled={syncing}
-          >
-            <ArrowsClockwise size={11} className={syncing ? "animate-spin" : ""} />
-            {syncing ? "Syncing…" : "Sync lectures"}
-          </Button>
+          <LectureSyncControl subjectId={subject.id} onError={setSyncError} />
         </div>
 
         {(syncError || weeksError) && (

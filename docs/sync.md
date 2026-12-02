@@ -617,6 +617,12 @@ Workers share the course session cache and source-qualified cancellation flags.
   (`sources/echo360/store.rs`): the app's `echo360_sync_lectures` and the
   scrape's lecture pass through `cache::sync_lectures`, the CLI's
   `oculus run -l` directly, so the rows come out the same.
+- `cache::sync_lectures` reports its steps (`SyncStep`): connecting,
+  listing, saving with the lecture count, then done with how many lectures
+  were new, or failed. Both app callers emit them as `lecture-sync-progress`
+  with the `courseId`, so the Lectures page's `LectureSyncControl` shows a
+  sync of its subject whoever started it: a ring filled by the step and the
+  step's name, then "3 new lectures" or "Up to date" for a few seconds.
 - `echo360_cancel_download` sets an `AtomicBool` in `DownloadCancels` that the
   read loop checks between chunks, returning `echo360::CANCELLED`; the error
   path deletes the partial. `echo360_delete_video` removes only the video

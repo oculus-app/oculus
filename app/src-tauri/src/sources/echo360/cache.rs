@@ -1,7 +1,7 @@
 //! The app's Echo360 sessions, one per Canvas course, kept between commands
 //! (`lectures::commands`) and the scrape's lecture sync.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use super::Session;
@@ -43,31 +43,107 @@ pub fn get_or_auth(cache: &Echo360Cache, course_id: i64) -> Result<Session, Stri
     Ok(session)
 }
 
+/// Where a course's lecture sync is, sent to the frontend as
+/// `lecture-sync-progress` (`report`) so the Lectures page can say so.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(tag = "step", rename_all = "camelCase")]
+pub enum SyncStep {
+    /// Signing in to Echo360 through the course's LTI launch, or reusing a session.
+    Connecting,
+    /// Reading the course's recordings and its copyright intro.
+    Listing,
+    /// Writing `total` lectures and measuring new downloads.
+    Saving {
+        total: usize,
+    },
+    /// `added` of `total` lectures were not stored before.
+    Done {
+        total: usize,
+        added: usize,
+    },
+    Failed,
+}
+
+/// A step reporter that emits `lecture-sync-progress` for `course_id`.
+pub fn report(
+    app: &tauri::AppHandle,
+    course_id: i64,
+) -> impl Fn(SyncStep) + Clone + Send + 'static {
+    use tauri::Emitter;
+    let app = app.clone();
+    move |step| {
+        let mut payload = serde_json::to_value(&step).unwrap_or_default();
+        payload["courseId"] = course_id.into();
+        app.emit("lecture-sync-progress", payload).ok();
+    }
+}
+
 /// Sync a course's lectures into `oculus.db` through its cached session and
-/// return how many it has; none when the course has no Echo360 tool.
-pub async fn sync_lectures(cache: &Echo360Cache, canvas_course_id: i64) -> Result<usize, String> {
+/// return how many it has; none when the course has no Echo360 tool. Each
+/// step goes to `step`, ending in `Done` or `Failed`.
+pub async fn sync_lectures(
+    cache: &Echo360Cache,
+    canvas_course_id: i64,
+    step: impl Fn(SyncStep) + Clone + Send + 'static,
+) -> Result<usize, String> {
+    let result = sync_steps(cache, canvas_course_id, step.clone()).await;
+    match &result {
+        Ok((total, added)) => step(SyncStep::Done {
+            total: *total,
+            added: *added,
+        }),
+        Err(_) => step(SyncStep::Failed),
+    }
+    result.map(|(total, _)| total)
+}
+
+/// `sync_lectures`' work: the course's lecture count and how many are new.
+async fn sync_steps(
+    cache: &Echo360Cache,
+    canvas_course_id: i64,
+    step: impl Fn(SyncStep) + Send + 'static,
+) -> Result<(usize, usize), String> {
     let cache = cache.clone();
-    let (lectures, ffmpeg) = crate::runtime::blocking::run(move || {
+    let (lectures, ffmpeg, step) = crate::runtime::blocking::run(move || {
+        step(SyncStep::Connecting);
         let session = match get_or_auth(&cache, canvas_course_id) {
-            Err(e) if e == echo360::NO_TOOL => return Ok((Vec::new(), None)),
+            Err(e) if e == echo360::NO_TOOL => return Ok((Vec::new(), None, step)),
             other => other?,
         };
+        step(SyncStep::Listing);
         let ffmpeg = echo360::find_ffmpeg(None);
-        Ok((echo360::syllabus(&session, ffmpeg.as_deref())?, ffmpeg))
+        Ok((
+            echo360::syllabus(&session, ffmpeg.as_deref())?,
+            ffmpeg,
+            step,
+        ))
     })
     .await?;
     if lectures.is_empty() {
-        return Ok(0);
+        return Ok((0, 0));
     }
+    step(SyncStep::Saving {
+        total: lectures.len(),
+    });
     let pool = crate::db::store::open_pool().await?;
-    let saved = echo360::save_lectures(
-        &pool,
-        &crate::library::paths::data_dir(),
-        canvas_course_id,
-        &lectures,
-        ffmpeg.as_deref(),
-    )
+    let saved = async {
+        let known: HashSet<String> = crate::db::store::lectures(&pool, canvas_course_id)
+            .await?
+            .into_iter()
+            .map(|l| l.id)
+            .collect();
+        echo360::save_lectures(
+            &pool,
+            &crate::library::paths::data_dir(),
+            canvas_course_id,
+            &lectures,
+            ffmpeg.as_deref(),
+        )
+        .await?;
+        let added = lectures.iter().filter(|l| !known.contains(&l.id)).count();
+        Ok::<_, String>((lectures.len(), added))
+    }
     .await;
     pool.close().await;
-    saved.map(|()| lectures.len())
+    saved
 }

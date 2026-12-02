@@ -21,10 +21,12 @@ async fn recording_dir(media_id: &str) -> Result<std::path::PathBuf, String> {
 /// Sync a course's lecture list into `oculus.db`; answers how many it has.
 #[tauri::command]
 pub async fn echo360_sync_lectures(
+    app: AppHandle,
     cache: tauri::State<'_, Echo360Cache>,
     canvas_course_id: i64,
 ) -> Result<usize, String> {
-    echo360::cache::sync_lectures(cache.inner(), canvas_course_id).await
+    let step = echo360::cache::report(&app, canvas_course_id);
+    echo360::cache::sync_lectures(cache.inner(), canvas_course_id, step).await
 }
 
 /// Fetch one stream of a lecture (`source` 1 = Presenter screen, 2 = room
