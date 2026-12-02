@@ -11,7 +11,7 @@ import { useDataDir } from "@/hooks/backend/useDataDir";
 import { fileView, fileViewProblem, type FileFace } from "@/lib/files/fileView";
 import { readPreviewText, type PreviewSource } from "@/lib/files/preview";
 import { isDark, subscribeDark } from "@/lib/ui/themes";
-import { NoPreview } from "./NoPreview";
+import { NoViewer } from "./NoViewer";
 import { SkillHeader, splitSkillFrontmatter } from "./SkillHeader";
 
 /** `children` once the file's text is read, the read's failure as itself. */
@@ -79,18 +79,18 @@ export function SheetText({ path, name }: { path: string; name: string }) {
   const { face, error } = useFileFace(path);
   if (error) return <ReadError message={fileViewProblem(error)} name={name} source={{ kind: "library", path }} />;
   if (!face) return <LoadingFill />;
-  if (face.type !== "markdown") return <NoPreview name={name} source={{ kind: "library", path }} />;
+  if (face.type !== "markdown") return <NoViewer name={name} source={{ kind: "library", path }} />;
   return <MarkdownText text={face.text} components={MD_COMPONENTS} />;
 }
 
 /** A name no kind claims: text when `file_view` finds it reads as such, in
- *  the code viewer with no grammar, and No preview otherwise. */
+ *  the code viewer with no grammar, and the no-viewer page otherwise. */
 export function AskedFile({ path, name, actions }: { path: string; name: string; actions?: ReactNode }) {
   const { face, error } = useFileFace(path);
   const source: PreviewSource = { kind: "library", path };
   if (error) return <ReadError message={fileViewProblem(error)} name={name} source={source} />;
   if (!face) return <LoadingFill />;
-  if (face.type !== "text") return <NoPreview name={name} source={source} />;
+  if (face.type !== "text") return <NoViewer name={name} source={source} />;
   return (
     <>
       <WithText source={source} name={name}>{(text) => <CodeView text={text} name={name} grammar={false} />}</WithText>
@@ -136,7 +136,7 @@ export function Page({ path, html, name }: { path: string; html: string; name: s
 
 export function ReadError({ message, name, source }: { message: string; name: string; source: PreviewSource }) {
   // A binary under a text name: say so the way any unpreviewable file does.
-  if (/not a text file|invalid utf-8|stream did not contain valid UTF-8/i.test(message)) return <NoPreview name={name} source={source} />;
+  if (/not a text file|invalid utf-8|stream did not contain valid UTF-8/i.test(message)) return <NoViewer name={name} source={source} />;
   return (
     <div className="px-6 py-5">
       <Alert variant="destructive">

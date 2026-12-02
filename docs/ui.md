@@ -34,6 +34,7 @@ Read this before any UI work.
 | Agent-written widgets and the kit they are built from | `app/src/components/markdown/widget/`, `app/widget-kit/` |
 | Generative UI markup (` ```ui ` fences) and its token-backed vocabulary | `app/src/components/markdown/genui/` |
 | Proposal cards, typed editors and result links | `app/src/components/markdown/openui/proposals/` |
+| The ↗ after the name of a file that opens outside Oculus | `app/src/components/files/LeavesOculus.tsx` |
 
 ## Study widgets use the reply's primitives and semantic tokens
 
@@ -295,6 +296,16 @@ themes are opt-in and keep the same structure.
   red PDFs, purple pages and notes, blue documents and discussions, green
   tasks, amber projects, pink lectures and teal lessons. These glyphs identify linked
   content; the shell keeps its indigo accent ([viewers.md](./viewers.md)).
+- **A file that opens outside Oculus is marked** with `LeavesOculus`: a
+  muted 12px `ArrowSquareOut` right after the name (before any trailing
+  column), titled "Opens outside Oculus". It goes on any row, card or chip
+  that opens a file whose kind has no viewer, since that click ends on the
+  no-viewer page whose button leaves the app
+  ([viewers.md](./viewers.md#a-file-with-no-viewer-has-its-own-page)), and
+  on an action that hands a file straight to another app (a download saved
+  outside the library). Decide it from the kind (`leavesOculus`), never by
+  asking Rust per row. It is not for Show in Finder, which only selects
+  the file, or for web links, which follow Settings → Browser.
 - **Colours go through the semantic tokens in `app/src/styles/colors.css`** (dark values in `dark.css`). In
   shadcn's vocabulary `accent` is the quiet hover surface, not the brand. The
   indigo has two tokens: `primary` is the *fill* (buttons, active underline,

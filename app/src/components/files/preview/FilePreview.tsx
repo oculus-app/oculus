@@ -7,7 +7,7 @@ import { PaneCornerAction } from "@/components/tabs/PaneHeader";
 import type { FileLocate } from "@/lib/files/openFile";
 import { previewViewer, type PreviewSource } from "@/lib/files/preview";
 import type { PreviewFace } from "./faces";
-import { NoPreview } from "./NoPreview";
+import { NoViewer } from "./NoViewer";
 import { AskedFile, CodeView, Page, Picture, PreviewMarkdown, SheetText, WithText } from "./views";
 
 export { FaceToggle, FacesToolbar, usePreviewFace, type PreviewFace } from "./faces";
@@ -21,10 +21,10 @@ export { hasFaces } from "@/lib/files/preview";
  * rendered as a library file is, a picture as an `<img>` (an SVG's scripts
  * never run), an HTML page in the chat's sandboxed frame, code and text in
  * `CodeEditor`, a name no kind claims as text if `file_view` finds it is,
- * and No preview for the rest. A skill's file shows as its text: the asset
- * protocol reaches only the data dir. The host owns the header and `face`;
+ * and the no-viewer page (`NoViewer`) for the rest. A skill's file shows as
+ * its text: the asset protocol reaches only the data dir. The host owns the header and `face`;
  * `actions` (Show in Finder) go at the end of a PDF's toolbar row or in the
- * corner over the file, and No preview has its own.
+ * corner over the file, and the no-viewer page has its own.
  */
 export function FilePreview({
   source,
@@ -82,6 +82,6 @@ export function FilePreview({
     case "ask":
       return <AskedFile path={path} name={name} actions={actions} />;
     case "none":
-      return <NoPreview name={name} source={source} />;
+      return <NoViewer name={name} source={source} />;
   }
 }

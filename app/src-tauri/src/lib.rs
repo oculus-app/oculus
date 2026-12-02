@@ -185,6 +185,8 @@ pub fn run() {
             sources::oembed::web_video_info,
             sync::scrape::parse_file,
             library::files::view::file_view,
+            library::open_outside::default_app,
+            library::open_outside::open_outside,
             sync::scrape::parse_skip,
             library::drive::commands::list_folder,
             library::drive::commands::drive_notebook_cover,

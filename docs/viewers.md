@@ -16,7 +16,8 @@ library video in the media player, a video's transcript, and a web page.
 | A parsed PDF's faces: PDF, Markdown | `app/src/components/files/FileViewer.tsx`, `app/src/components/files/FileMarkdown.tsx`, `app/src/components/files/pdf/pdfMdLink.ts`, `app/src/lib/pdf/pdfBlocks.ts` |
 | An Ed lesson's view: the slide sidebar and pane, a challenge slide's Description \| Workspace strip and read-only workspace, the index reader, statuses Ed answered this session | `app/src/components/lessons/`, `app/src/hooks/data/useLessonIndex.ts`, `app/src/lib/ed/lessons.ts`, `app/src/lib/ed/slideStatus.ts`, `app/src/lib/ed/views.ts`, `app/src/lib/ed/workspace.ts` |
 | File kinds table and opening any file in the app | `app/src/lib/files/kinds/`, `app/src/lib/files/fileTypes.ts`, `app/src/lib/files/openFile.ts`, `app/src/lib/files/fileView.ts`, `app/tests/fixtures/files/kinds.json`, `app/tests/repo/extensionLists.test.ts`, `app/tests/repo/filesStayInApp.test.ts` |
-| Path-based viewer and `/preview` route: viewers, faces, No preview, Show in Finder | `app/src/pages/tools/FilePreviewPage.tsx`, `app/src/components/files/preview/`, `app/src/lib/files/preview.ts`, `FILE_PREVIEW_ROUTE` in `app/src/lib/files/labels.ts` |
+| Path-based viewer and `/preview` route: viewers, faces, the no-viewer page, Show in Finder | `app/src/pages/tools/FilePreviewPage.tsx`, `app/src/components/files/preview/`, `app/src/lib/files/preview.ts`, `FILE_PREVIEW_ROUTE` in `app/src/lib/files/labels.ts` |
+| A file with no viewer: its page's Open in *App* (`default_app`, `open_outside`) and the ↗ on its rows | `app/src/components/files/preview/NoViewer.tsx`, `app/src/components/files/preview/OpenOutside.tsx`, `app/src-tauri/src/library/open_outside/`, `app/src/components/files/LeavesOculus.tsx`, `leavesOculus` in `app/src/lib/files/kinds/index.ts` |
 | The code editor and Ed workspace source view | `app/src/components/code/`, `app/src/components/files/CodeFileViewer.tsx`, `fileLanguage` in `app/src/components/documents/editor/syntax/codeLanguages.ts` |
 | Media player: clock, controls, keys, fullscreen, captions, dock frame, cue list | `app/src/components/media/`, `app/src/lib/lectures/media/`, `app/src/stores/lectures/playerPrefsStore.ts`, `app/src/hooks/lectures/useTranscriptDock.ts` |
 | Lecture player: two sources, playback owner, the intro, chapters, chat | `app/src/components/lectures/`, `app/src/lib/lectures/playback/`, `app/src/lib/lectures/playbackOwner.ts`, `app/src/components/lectures/player/SkipIntro.tsx` |
@@ -39,7 +40,7 @@ library video in the media player, a video's transcript, and a web page.
 
 ## Every file opens in the app
 
-No file opens in another app. One rule routes every data-dir path
+No file opens in another app unasked. One rule routes every data-dir path
 (`fileHref`, `openKnown`, `openPath` in `app/src/lib/files/openFile.ts`): a
 file with a `files` row opens on its file page (`/subjects/:id/file?path=`,
 or `/drive/.file?path=` for top-level Drive), whatever its kind; a file with
@@ -84,10 +85,10 @@ Only a file with a row records file access (`markFileAccessed`).
     its grammar for `code` and plain for `text`/`config`.
   - `ask` — for an extension no kind claims, `AskedFile` calls `file_view`
     and opens plain text in `CodeView` when Rust sniffs valid UTF-8 up to
-    1 MiB, else `NoPreview`.
-  - `none` — binary kinds with `viewer: null` (or a drawing without a row)
-    render `NoPreview` with Show in Finder (Explorer on Windows) and Copy
-    path; a text read that hits non-UTF-8 bytes falls back to `NoPreview`.
+    1 MiB, else the no-viewer page.
+  - `none` — kinds with `viewer: null` (or a drawing without a row) render
+    the no-viewer page (`NoViewer`, [below](#a-file-with-no-viewer-has-its-own-page));
+    a text read that hits non-UTF-8 bytes falls back to it too.
 - **`FileViewer` adds row-only features over `FilePreview`**
   (`app/src/components/files/FileViewer.tsx`): synced markdown with library
   link resolution and subject video embeds, a PDF's or Office file's
@@ -102,9 +103,11 @@ Only a file with a row records file access (`markFileAccessed`).
   Show in Finder (`revealPreview`, `revealItemInDir`, which only selects the
   file) sits in `FacesToolbar` for two-face files, in `PdfToolbarEnd` for
   PDFs and Office files, in `PaneCornerAction` for other viewers, and inside
-  `NoPreview` itself. The one command that opens a file in another app is a
-  browser download's Open (`browser_download_open`);
-  `app/tests/repo/filesStayInApp.test.ts` fails on any other.
+  `NoViewer` itself. Two commands open a file in another app: the no-viewer
+  page's Open (`open_outside`) and a browser download's Open
+  (`browser_download_open`); `app/tests/repo/filesStayInApp.test.ts` fails
+  on any other in Rust, and on `open_outside` named anywhere in `app/src`
+  but `app/src/components/files/preview/OpenOutside.tsx`.
 - **Reads stay inside the guard.** Text reads go through `read_course_file`,
   derived faces and text sniffing through `file_view`, videos through the
   media server, and pictures/pages through the asset protocol (whose scope
@@ -113,7 +116,48 @@ Only a file with a row records file access (`markFileAccessed`).
   `harness_skill_read` (`source.kind === "skill"`,
   [harness.md](./harness.md#-finds-commands-and-skills)); files with
   `source: true` (`.svg`, `.html`) show as source code and binary kinds show
-  `NoPreview`, since the asset protocol reaches only the data dir.
+  the no-viewer page without its Open button, since the asset protocol and
+  the two commands reach only the data dir.
+
+## A file with no viewer has its own page
+
+Opening a file Oculus can't show ends on its page, beside the page or in a
+tab like any other file, and nothing leaves the app until a button is
+pressed. `NoViewer` (`app/src/components/files/preview/NoViewer.tsx`) shows
+the kind's icon, the file's name, the kind's label and its size (`file_view`'s
+`size`; a refusal such as "It isn't on disk any more." is said on the
+page), then two pills either side of the centre, so nothing moves when the
+app's name arrives:
+
+- **Open in *App*** (`OpenOutsideButton` in `OpenOutside.tsx`). The page
+  asks `default_app` once on mount (never a row): Rust's
+  `app/src-tauri/src/library/open_outside/` answers the display name of the
+  app Launch Services would use (`NSWorkspace`), or none when nothing is
+  registered for the type — and always none on Windows and Linux. With a
+  name the button reads "Open in Keynote" (truncated, whole in its title);
+  with none, or while the answer is pending, "Open outside Oculus", and it
+  opens either way. The click calls `open_outside`, which checks the path
+  as `file_view` does (the library, and the agents' `outputs/` and
+  `attachments/`, judged again once links resolve) and hands it to that
+  app. A failure is said under the buttons (`role="alert"`), never a toast.
+  `OpenOutside.tsx` is the one module in `app/src` that names
+  `open_outside` (`app/tests/repo/filesStayInApp.test.ts`).
+- **Show in Finder** (`revealPreview`), which only selects the file.
+
+A skill's file (Settings → Skills) shows the icon, name, kind and Show in
+Finder only: both commands take data-dir paths.
+
+**Rows say so first.** A file whose kind has no viewer carries a muted ↗
+(`LeavesOculus`, `app/src/components/files/LeavesOculus.tsx`, titled "Opens
+outside Oculus") right after its name in Drive's list and grid
+(`EntryName`), a thread's Made and Read rows (`InfoRow`'s `mark`), a file
+chip in chat (`components/markdown/FileChip.tsx`, when it opens), a task's
+file chip, and a browser download's row. It is decided from the kind alone
+(`leavesOculus` in `app/src/lib/files/kinds/index.ts`: `viewer: null`), so
+a row asks Rust nothing; an extension no kind claims gets none, since it
+may open as text, and neither does a drawing. A download saved outside the
+library carries ↗ on its row and on its menu's Open, which hands it to its
+app (`browser_download_open`).
 
 ## One markdown renderer serves every surface
 
@@ -1425,9 +1469,11 @@ wrote, once its row id is known (`mayDelete` in
 `app/src/lib/browser/downloads/deletable.ts`): a download whose bytes were
 already in the folder (`ImportOutcome.existed`) landed on the student's own
 copy. A file whose size on disk no longer matches its row (`stillRowFile`) is
-another file now, so Delete only clears the list. Saved on the Mac: Open,
-Show in Finder, Clear from list. Failed, refused or discarded: Clear from
-list.
+another file now, so Delete only clears the list. Saved on the Mac: Open
+(`browser_download_open`, which hands it to its app, so the item and the
+row's name carry ↗), Show in Finder, Clear from list. A file saved to Drive
+whose kind has no viewer carries ↗ too, since its Open ends on the
+no-viewer page. Failed, refused or discarded: Clear from list.
 
 `useBrowserDownloads`, mounted once in `AppLayout`, mirrors the whole list
 from `browser-downloads` into `useBrowserDownloadsStore`. States are `receiving`,

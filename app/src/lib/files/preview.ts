@@ -9,8 +9,8 @@ import { fileKindOf, type ViewerId } from "@/lib/files/kinds";
  * A file read by its path rather than its row: what `FilePreview` draws on
  * `/preview?path=` and inside a file's page, and from a skill's folder
  * (Settings → Skills). Nothing here hands a file to another app; a file it
- * cannot show gets a "No preview" state instead. See docs/viewers.md,
- * "Every file opens in the app".
+ * cannot show gets the no-viewer page, whose button alone does that. See
+ * docs/viewers.md, "Every file opens in the app".
  */
 
 /** Where a previewed file is read from: the data dir (a data-dir-relative
@@ -21,7 +21,7 @@ export type PreviewSource = { kind: "library"; path: string } | { kind: "skill";
 
 /** What `FilePreview` draws for a file by its path: the table's viewer, `ask`
  *  for an extension no kind claims (`file_view` says whether it reads as
- *  text), `none` for the No preview page. A skill's file is read as text
+ *  text), `none` for the no-viewer page. A skill's file is read as text
  *  only, so a page or an SVG shows its source and anything binary has none. */
 export type PreviewViewer = Exclude<ViewerId, "drawing"> | "ask" | "none";
 
@@ -51,8 +51,8 @@ export function readPreviewText(source: PreviewSource): Promise<string> {
 
 export { filePreviewPath } from "@/lib/files/labels";
 
-/** The one way out of the app a preview offers: the file selected in the
- *  system's file manager, never opened in another app. */
+/** The file selected in the system's file manager, never opened in another
+ *  app: every preview offers it. */
 export const REVEAL_LABEL = isWindows ? "Show in Explorer" : "Show in Finder";
 
 export async function revealPreview(source: PreviewSource): Promise<void> {

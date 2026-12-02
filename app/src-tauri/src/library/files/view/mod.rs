@@ -11,7 +11,7 @@ mod guard;
 mod tests;
 
 pub use cache::is_cached_pdf;
-pub use guard::{in_workspace, place_of, Place};
+pub use guard::{in_workspace, place_of, resolve, Place};
 
 use std::fs::Metadata;
 use std::path::Path;

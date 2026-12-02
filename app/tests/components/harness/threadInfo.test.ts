@@ -127,5 +127,13 @@ describe("EntryRow names the agents' own files", () => {
     const output = await row(".oculus/agents/outputs/plot.png");
     expect(output).toContain(">plot.png<");
     expect(output).toContain(">New<");
+    expect(output).not.toContain("Opens outside Oculus");
+  });
+
+  test("a file with no viewer carries ↗ after its name, before New", async () => {
+    const poster = await row(".oculus/agents/outputs/poster.psd");
+    expect(poster).toContain('title="Opens outside Oculus"');
+    expect(poster.indexOf(">poster.psd<")).toBeLessThan(poster.indexOf("Opens outside Oculus"));
+    expect(poster.indexOf("Opens outside Oculus")).toBeLessThan(poster.indexOf(">New<"));
   });
 });

@@ -54,6 +54,15 @@ export function fileKindOf(name: string): FileKind {
   return BY_EXT.get(ext) ?? { ...UNKNOWN, ext };
 }
 
+/** Whether `name` (a name or a path) opens on the no-viewer page, whose
+ *  button is the way out to another app: a kind the table gives no viewer.
+ *  An extension no kind claims may read as text, so it is not counted; a
+ *  row asks this of the kind alone, never of Rust. */
+export function leavesOculus(name: string): boolean {
+  const kind = fileKindOf(name);
+  return kind.viewer === null && kind.id !== UNKNOWN.id;
+}
+
 /** One kind's entry as the table declares it. */
 export function kindById(id: KindId): KindSpec {
   return KIND_TABLE[id];

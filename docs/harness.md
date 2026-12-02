@@ -1090,7 +1090,11 @@ student paths, `agents/attachments/` and `agents/outputs/`; Made keeps to
 own instructions, skills and memories are listed in neither group; a file
 the thread made is listed under Made only. A file Made in the workspace
 offers Save to Drive…
-([below](#saving-a-chat-output-to-drive)). A Studio file
+([below](#saving-a-chat-output-to-drive)). A file whose kind has no viewer
+(a `.psd`, a `.zip`) carries ↗ right after its name, before `New` or
+`Edited` (`InfoRow`'s `mark`, `LeavesOculus`): it opens on its no-viewer
+page, whose button leaves the app
+([viewers.md](./viewers.md#a-file-with-no-viewer-has-its-own-page)). A Studio file
 opens its video, component or theme page. A failed or refused call counts for
 neither; a running one does. An `oculus read` of a fragment rather than a
 full path is not listed, since naming it takes a lookup.

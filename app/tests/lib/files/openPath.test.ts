@@ -6,7 +6,7 @@ import { TOP_LEVEL } from "@/lib/files/libraryLayout";
 import * as pathMoves from "@/lib/files/pathMoves";
 import { OUTPUTS_DIR } from "@/lib/files/statePaths";
 
-const KINDS = ["md", "csv", "py", "svg", "png", "pdf", "docx", "xlsx", "mp4", "txt", "html", "zip", "key"] as const;
+const KINDS = ["md", "csv", "py", "svg", "png", "pdf", "docx", "xlsx", "mp4", "txt", "html", "zip", "key", "psd", "7z", "mp3"] as const;
 
 type Place = {
   label: string;

@@ -3934,6 +3934,7 @@ dependencies = [
  "libc",
  "lopdf",
  "objc2",
+ "objc2-app-kit",
  "objc2-foundation",
  "oculus-keyd-core",
  "oculus-studio-core",

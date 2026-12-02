@@ -39,7 +39,7 @@ const kind = (spec: Spec): KindSpec => ({
  * (`app/tests/repo/extensionLists.test.ts` holds the rest of `app/src` to
  * that). `app/tests/fixtures/files/kinds.json` mirrors the ids and their
  * extensions for Rust, which keeps its own `office`, `sheet` and `video`
- * lists. A kind with `viewer: null` opens on the No preview page until a
+ * lists. A kind with `viewer: null` opens on the no-viewer page until a
  * stage gives it a viewer, which is a change to its entry alone.
  */
 export const KIND_TABLE = {

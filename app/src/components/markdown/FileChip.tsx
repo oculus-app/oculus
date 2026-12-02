@@ -9,6 +9,7 @@ import { StruckIcon, Unresolved, unresolvedClass } from "./Unresolved";
 import { fileReferenceDetails } from "./referenceDetails";
 import { SaveToDriveAction } from "@/components/harness/save/SaveToDriveAction";
 import { inAgentsDir } from "@/lib/files/statePaths";
+import { LeavesOculus } from "@/components/files/LeavesOculus";
 
 /** The chip's location suffix: a page, else a line range. */
 function locationLabel(cite: Citation | undefined, page: number | null): string {
@@ -50,7 +51,8 @@ export function FileChip({
 }) {
   // A parse artifact is named for the PDF or Office file the student knows,
   // and its line becomes that file's page once `.pages.json` is read.
-  const file = pathFile(parsedSourceOf(path) ?? path);
+  const source = parsedSourceOf(path) ?? path;
+  const file = pathFile(source);
   const { Icon, tone, kind } = fileReferenceAppearance(file, path);
   const page = useCitedPage(cite);
   const full = cite ? citationText(cite) : path;
@@ -121,6 +123,8 @@ export function FileChip({
         {icon}
         {label}
         {!children && locationLabel(cite, page)}
+        {/* A chip that opens a file with no viewer: ↗ after its name. */}
+        {onClick && <LeavesOculus name={source} className="ml-[0.3em] align-[-0.1em]" />}
       </span>
     </ReferencePreview>
   );

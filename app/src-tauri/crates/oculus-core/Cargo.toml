@@ -73,6 +73,8 @@ keyring = { workspace = true, features = ["apple-native"] }
 # (`src/runtime/trash.rs`).
 objc2.workspace = true
 objc2-foundation.workspace = true
+# The app the system would open a file with (`library::open_outside`).
+objc2-app-kit = { workspace = true, features = ["NSWorkspace"] }
 
 [target.'cfg(windows)'.dependencies]
 keyring = { workspace = true, features = ["windows-native"] }

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { DropdownMenu } from "radix-ui";
 import { ArrowSquareUpRight, DotsThreeVertical, Folder, FolderOpen, Trash, X } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
+import { LeavesOculusMark } from "@/components/files/LeavesOculus";
 
 const ITEM =
   "flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-[12.5px] outline-none data-highlighted:bg-accent";
@@ -28,6 +29,9 @@ function Item({ icon, children, destructive, onSelect }: {
 /** What a row's menu offers; a callback left out leaves its item out. */
 export interface DownloadActions {
   open?: () => void;
+  /** `open` hands the file to another app (a download saved outside the
+   *  library): its item carries ↗. */
+  opensOutside?: boolean;
   showInDrive?: () => void;
   reveal?: { label: string; run: () => void };
   clear?: () => void;
@@ -60,7 +64,12 @@ export function DownloadMenu({ name, actions }: { name: string; actions: Downloa
           collisionPadding={12}
           className="popup-motion z-50 min-w-44 rounded-xl border border-border-subtle bg-popover p-1 text-popover-foreground shadow-lg outline-none"
         >
-          {actions.open && <Item icon={<ArrowSquareUpRight size={14} />} onSelect={actions.open}>Open</Item>}
+          {actions.open && (
+            <Item icon={<ArrowSquareUpRight size={14} />} onSelect={actions.open}>
+              Open
+              {actions.opensOutside && <LeavesOculusMark className="-ml-1.5" />}
+            </Item>
+          )}
           {actions.showInDrive && <Item icon={<Folder size={14} />} onSelect={actions.showInDrive}>Show in Drive</Item>}
           {actions.reveal && <Item icon={<FolderOpen size={14} />} onSelect={actions.reveal.run}>{actions.reveal.label}</Item>}
           {actions.clear && <Item icon={<X size={14} />} onSelect={actions.clear}>Clear from list</Item>}

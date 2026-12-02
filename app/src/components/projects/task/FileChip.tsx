@@ -1,4 +1,5 @@
 import { ChipRemove } from "@/components/ui/ChipRemove";
+import { LeavesOculus } from "@/components/files/LeavesOculus";
 import { displayCode } from "@/lib/format/format";
 import { fileReferenceAppearance } from "@/lib/files/referenceAppearance";
 import { fileTitle, openLibraryPath } from "@/lib/files/openFile";
@@ -11,8 +12,8 @@ import type { DbTaskFile } from "@/lib/planning/projects";
  * and floats over the chip's end, so revealing it moves nothing.
  *
  * Opening is `openLibraryPath`, the path every citation takes (`openPath`):
- * the file's page in the side panel, whatever its kind. ⌘-click and middle
- * click open a tab.
+ * the file's page in the side panel, whatever its kind; a kind with no
+ * viewer carries ↗ after its name. ⌘-click and middle click open a tab.
  */
 export function FileChip({ file, onRemove }: { file: DbTaskFile; onRemove: () => void }) {
   const { Icon, tone } = fileReferenceAppearance(file);
@@ -35,6 +36,7 @@ export function FileChip({ file, onRemove }: { file: DbTaskFile; onRemove: () =>
       >
         <Icon size={14} className={`shrink-0 ${tone}`} />
         <span className="truncate">{title}</span>
+        <LeavesOculus name={file.relative_path} className="-ml-1" />
         {code && <span className="shrink-0 text-[11px] text-muted-foreground">{code}</span>}
       </button>
       <ChipRemove
