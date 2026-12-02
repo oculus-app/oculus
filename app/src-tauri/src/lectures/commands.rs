@@ -18,6 +18,34 @@ async fn recording_dir(media_id: &str) -> Result<std::path::PathBuf, String> {
     dir
 }
 
+/// The capture length and stated intro a download's `intro_secs` is worked
+/// out from. A lecture last synced before they were read has neither, so its
+/// course is synced first; a sync that fails leaves the download to go on
+/// without them.
+async fn intro_facts(
+    app: &AppHandle,
+    cache: &Echo360Cache,
+    media_id: &str,
+    course_id: i64,
+) -> Result<(Option<f64>, Option<f64>), String> {
+    let read = || async move {
+        let pool = crate::db::store::open_pool().await?;
+        let facts = crate::db::store::intro_facts(&pool, media_id).await;
+        pool.close().await;
+        facts
+    };
+    let facts = read().await?;
+    if facts.0.is_some() && facts.1.is_some() {
+        return Ok(facts);
+    }
+    let step = echo360::cache::report(app, course_id);
+    if let Err(e) = echo360::cache::sync_lectures(cache, course_id, step).await {
+        elog!("[oculus] warn: could not sync {media_id}'s course for its intro: {e}");
+        return Ok(facts);
+    }
+    read().await
+}
+
 /// Sync a course's lecture list into `oculus.db`; answers how many it has.
 #[tauri::command]
 pub async fn echo360_sync_lectures(
@@ -44,10 +72,7 @@ pub async fn echo360_download_video(
     let cache = cache.inner().clone();
     let cancels = cancels.inner().clone();
     let dir = recording_dir(&media_id).await?;
-    let pool = crate::db::store::open_pool().await?;
-    let facts = crate::db::store::intro_facts(&pool, &media_id).await;
-    pool.close().await;
-    let (capture, stated) = facts?;
+    let (capture, stated) = intro_facts(&app, &cache, &media_id, canvas_course_id).await?;
     let id = media_id.clone();
     let (path, intro) = crate::runtime::blocking::run(move || {
         let source = source.unwrap_or(1);
@@ -158,7 +183,8 @@ pub fn echo360_cancel_download(
 
 /// Delete a lecture's downloaded video (both streams when `source` is
 /// `None`) and return the bytes freed. Transcript, chapters and notes stay —
-/// they are the expensive half to regenerate.
+/// they are the expensive half to regenerate. With no file left, the intro
+/// goes back to the stated one (`reset_intro`).
 #[tauri::command]
 pub async fn echo360_delete_video(
     cancels: tauri::State<'_, DownloadCancels>,
@@ -174,7 +200,8 @@ pub async fn echo360_delete_video(
         return Ok(0);
     };
     let dir = crate::library::layout::recording_dir(&crate::library::paths::data_dir(), &folder)?;
-    crate::runtime::blocking::run(move || {
+    let id = media_id.clone();
+    let (freed, empty) = crate::runtime::blocking::run(move || {
         let sources: Vec<u8> = match source {
             Some(s) => vec![s],
             None => vec![1, 2],
@@ -202,9 +229,35 @@ pub async fn echo360_delete_video(
             "[oculus] deleted lecture video {media_id}: {} MB freed",
             freed / 1_000_000
         );
-        Ok(freed)
+        let empty = [1, 2]
+            .iter()
+            .all(|&s| !echo360::source_path(&dir, s).exists());
+        Ok((freed, empty))
     })
-    .await
+    .await?;
+    if empty {
+        reset_intro(&id).await;
+    }
+    Ok(freed)
+}
+
+/// With no file left, a lecture's `intro_secs` goes back to the stated
+/// intro, which its next whole download will have (as a sync sets it for a
+/// lecture never downloaded); its file-time rows move with it.
+async fn reset_intro(id: &str) {
+    let reset = async {
+        let pool = crate::db::store::open_pool().await?;
+        let (_, stated) = crate::db::store::intro_facts(&pool, id).await?;
+        let result = match stated {
+            Some(secs) => crate::db::store::set_intro_secs(&pool, id, secs).await,
+            None => Ok(()),
+        };
+        pool.close().await;
+        result
+    };
+    if let Err(e) = reset.await {
+        elog!("[oculus] warn: could not reset {id}'s intro: {e}");
+    }
 }
 
 /// Fetch a lecture's Echo360 transcript, save it in lecture time and record

@@ -626,7 +626,8 @@ Workers share the course session cache and source-qualified cancellation flags.
 - `echo360_cancel_download` sets an `AtomicBool` in `DownloadCancels` that the
   read loop checks between chunks, returning `echo360::CANCELLED`; the error
   path deletes the partial. `echo360_delete_video` removes only the video
-  files — transcripts, chapters and recaps cost an agent turn to rebuild.
+  files — transcripts, chapters and recaps cost an agent turn to rebuild —
+  and, once none is left, resets the intro (below).
 
 ## A lecture's file opens with the institution's intro
 
@@ -671,6 +672,11 @@ with no intro reads.
   (`echo360::download_intro`) stores `echo_intro_secs` and logs a `warn` when
   its own leftover is more than 0.1 s off it; one `sibling_cut` cut to match
   an older source takes that source's leftover, the one the pair shares. A
+  download in the app of a lecture with no `capture_secs` or
+  `echo_intro_secs` (last synced before they were read) syncs its course
+  first, so the intro is stored. Deleting a lecture's last file
+  (`echo360_delete_video`) sets `intro_secs` back to `echo_intro_secs`, so a
+  trimmed file deleted and downloaded again reads right throughout. A
   change from a known `intro_secs` moves the lecture's chapter starts, found
   end and saved position with it, in the same write
   ([chapters.md](./chapters.md#what-is-stored)).
