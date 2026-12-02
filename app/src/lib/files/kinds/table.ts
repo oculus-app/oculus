@@ -53,11 +53,15 @@ export const KIND_TABLE = {
     label: "Office document", extensions: ["pptx", "docx", "ppt", "doc", "ppsx", "pps", "odt", "odp", "rtf"],
     viewer: "office", icon: FileDoc, drive: "document", parse: "pdf", card: "pdf",
     each: {
-      pptx: { icon: FilePpt, drive: "slides" },
-      ppt: { icon: FilePpt, drive: "slides" },
-      ppsx: { icon: FilePpt, drive: "slides" },
-      pps: { icon: FilePpt, drive: "slides" },
-      odp: { icon: FilePpt, drive: "slides" },
+      docx: { label: "Word document" },
+      doc: { label: "Word document" },
+      pptx: { label: "PowerPoint presentation", icon: FilePpt, drive: "slides" },
+      ppt: { label: "PowerPoint presentation", icon: FilePpt, drive: "slides" },
+      ppsx: { label: "PowerPoint slide show", icon: FilePpt, drive: "slides" },
+      pps: { label: "PowerPoint slide show", icon: FilePpt, drive: "slides" },
+      odt: { label: "OpenDocument text" },
+      odp: { label: "OpenDocument presentation", icon: FilePpt, drive: "slides" },
+      rtf: { label: "Rich text document" },
     },
   }),
   /** Shown as text tables, one per sheet. */
@@ -139,8 +143,9 @@ export const KIND_TABLE = {
     label: "Document", extensions: ["key", "pages", "numbers"], viewer: null,
     icon: FileDoc, drive: "document",
     each: {
-      key: { icon: FilePpt, drive: "slides" },
-      numbers: { icon: FileXls, drive: "sheet" },
+      key: { label: "Keynote presentation", icon: FilePpt, drive: "slides" },
+      pages: { label: "Pages document" },
+      numbers: { label: "Numbers spreadsheet", icon: FileXls, drive: "sheet" },
     },
   }),
   /** Video the WebView can't play. */

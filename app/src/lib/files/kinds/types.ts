@@ -17,6 +17,8 @@ export type ParseFace = "pdf" | "text";
 
 /** The fields an extension may set for itself, over its kind's. */
 export interface PerExtension {
+  /** What the file is called in words (the no-viewer page's kind line). */
+  label: string;
   icon: Icon;
   /** Where Drive's Type filter files it. */
   drive: DriveKind;
@@ -33,7 +35,6 @@ export interface PerExtension {
  *  Edit `edit`, New `make`, Text `parse` or `source`, Search `parse: "pdf"`,
  *  Card `card`. */
 export interface KindSpec extends PerExtension {
-  label: string;
   /** Lower-case, without the dot. No extension belongs to two kinds. */
   extensions: readonly string[];
   viewer: ViewerId | null;

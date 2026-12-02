@@ -124,7 +124,7 @@ describe("the no-viewer page", () => {
     expect(buttons(el)).toEqual(["Open in Keynote", "Show in Finder"]);
     expect(el.querySelector('button[title="Open in Keynote"]')).not.toBeNull();
     expect(el.textContent).toContain("Week 5 slides.key");
-    expect(el.textContent).toContain("Document · 4.2 MB");
+    expect(el.textContent).toContain("Keynote presentation · 4.2 MB");
     expect(calls.filter((c) => c.command === "default_app")).toEqual([{ command: "default_app", args: { relativePath: PATH } }]);
     act(() => root.unmount());
   });
