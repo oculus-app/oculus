@@ -6,7 +6,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
  * The intro's Skip pill: bottom-right in the frame, in Up Next's slot and on
  * its layer (`z-35`, over the bar's scrim), with Up Next's glass surface. It
  * shows for the whole intro, bar or not, lifted by a fixed translate while
- * the bar shows. The fill is how far the intro has played.
+ * the bar shows. The fill is how far the intro has played, drawn as the
+ * pill's own background: WebKit doesn't clip a child with an animating
+ * transform to `overflow-hidden` rounded corners.
  */
 export function SkipIntro({
   progress,
@@ -26,19 +28,16 @@ export function SkipIntro({
           type="button"
           onClick={onSkip}
           className={cn(
-            "absolute bottom-3 right-3 z-35 inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full pl-3 pr-3.5",
+            "absolute bottom-3 right-3 z-35 inline-flex h-8 items-center gap-1.5 rounded-full pl-3 pr-3.5",
             "border border-white/15 bg-black/80 text-[13px] font-semibold text-white shadow-2xl shadow-black/60 backdrop-blur-md",
-            "transition-transform will-change-transform duration-200",
+            "bg-linear-to-r from-white/16 to-white/16 bg-no-repeat",
+            "[transition:translate_200ms_ease-out,background-size_300ms_linear] motion-reduce:[transition:translate_200ms_ease-out]",
             liftedAbove && "-translate-y-17",
           )}
+          style={{ backgroundSize: `${progress * 100}% 100%` }}
         >
-          <span
-            aria-hidden
-            className="absolute inset-0 origin-left bg-white/16 transition-transform duration-300 ease-linear motion-reduce:transition-none"
-            style={{ transform: `scaleX(${progress})` }}
-          />
-          <SkipForward size={13} weight="fill" className="relative" />
-          <span className="relative">Skip intro</span>
+          <SkipForward size={13} weight="fill" />
+          Skip intro
         </button>
       </TooltipTrigger>
       <TooltipContent>Skip intro (→)</TooltipContent>
