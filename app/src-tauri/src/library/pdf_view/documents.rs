@@ -8,24 +8,19 @@ use hayro::hayro_syntax::page::Page;
 use hayro::hayro_syntax::Pdf;
 
 use super::wire::{OpenedPdf, PageSize};
+use crate::library::files::view;
 use crate::library::pdf_render::{self, OpenError};
 
-/// `relative` under `root`, if it names something the viewer may read
-/// (`agents::readable`), or a PDF the viewers wrote into the view cache
-/// (`files::view::cache_file`: an Office file's PDF, an archive's entry),
-/// with no link on its way.
+/// The file `relative` (data-dir-relative) names on disk, by the rule every
+/// viewer shares (`files::view::resolve`): its spelling and the target its
+/// links lead to must both be the library, the workspace's `outputs/` or
+/// `attachments/`, or the view cache, where only a PDF with no link on its
+/// way opens (an Office file's PDF, an archive's entry).
 pub(super) fn resolve_in(root: &Path, relative: &str) -> Result<PathBuf, String> {
-    let path = Path::new(relative);
-    if crate::library::files::view::in_view_cache(relative) {
-        if !crate::library::paths::is_pdf(relative) {
-            return Err("outside-library".into());
-        }
-        return crate::library::files::view::cache_file(root, relative);
+    if view::in_view_cache(relative) && !crate::library::paths::is_pdf(relative) {
+        return Err(view::OUTSIDE.into());
     }
-    if !crate::agents::readable(path) {
-        return Err("outside-library".into());
-    }
-    Ok(root.join(path))
+    view::resolve(root, relative).map(|(path, _)| path)
 }
 
 /// The document at `relative`, from `pdf_render`'s cache when its file is

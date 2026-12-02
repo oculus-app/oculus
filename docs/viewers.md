@@ -763,9 +763,10 @@ classes work even when there are no dollar delimiters.
   - **Rust's half is `app/src-tauri/src/library/pdf_view/`, on the pure-Rust
     renderer hayro**, opened and rendered through
     `app/src-tauri/src/library/pdf_render/`, which the embedder shares. A path
-    must sit under `courses/` or the workspace, `.oculus/agents/`, in the data
-    directory (`agents::readable`), or be a PDF in the view cache (an Office
-    file's, an archive's entry) by its one rule (`files::view::cache_file`).
+    passes `file_view`'s check (`files::view::resolve`): its spelling and,
+    once its links are followed, its target must both be the library or the
+    workspace's `outputs/` or `attachments/`, or it is a PDF in the view
+    cache (an Office file's, an archive's entry) with no link on its way.
     The four most recent documents stay open, keyed by path and modification
     time. Renders and text extraction share half the cores, each on its own
     big-stack thread so a deeply nested page cannot overflow a stack and abort

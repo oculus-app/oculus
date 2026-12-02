@@ -489,9 +489,9 @@ folder with its new place; [library-move.md](./library-move.md)).
   `courses/<folder>/…` is the subject's, any other own path the top level's,
   whose own folder is `""`. `in_library` is what the PDF viewer, the media
   server, `file_view` and a whiteboard's PDF import may read: `courses/` and
-  the own top level. The PDF viewer also reads the agents' workspace and
-  `view-cache/`; the media server and `file_view` its `outputs/` and
-  `attachments/`, and `view-cache/`.
+  the own top level. The PDF viewer, the media server and `file_view` also
+  read the agents' workspace's `outputs/` and `attachments/`, and
+  `view-cache/`.
 - **Top-level files hang off one reserved `subjects` row**
   ([below](#the-database-has-one-schema-owner-and-two-writers)), whose code is
   `TOP_LEVEL_CODE`. A command that takes a subject code takes that code for
