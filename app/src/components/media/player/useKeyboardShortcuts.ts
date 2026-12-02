@@ -10,6 +10,8 @@ interface KeyboardShortcutsArgs {
   atRef: RefObject<number>;
   /** The element is in the hidden lead: → skips it, ← waits. */
   leadingRef: RefObject<boolean>;
+  /** → in the lead: skip it and play. */
+  skipLeadRef: RefObject<() => void>;
   seekToRef: RefObject<(seconds: number) => void>;
   // The handler registers once and reaches actions through refs.
   elsewhereRef: RefObject<boolean>;
@@ -28,6 +30,7 @@ export function useKeyboardShortcuts({
   videoRef,
   atRef,
   leadingRef,
+  skipLeadRef,
   seekToRef,
   elsewhereRef,
   claimRef,
@@ -60,8 +63,14 @@ export function useKeyboardShortcuts({
         case "ArrowLeft":
         case "ArrowRight": {
           e.preventDefault();
+          if (!videoRef.current) break;
+          // → in the lead is Skip intro, which also plays.
+          if (leadingRef.current && e.key === "ArrowRight") {
+            skipLeadRef.current();
+            break;
+          }
           const to = arrowSeek(e.key, atRef.current, leadingRef.current);
-          if (videoRef.current && to != null) seekToRef.current(to);
+          if (to != null) seekToRef.current(to);
           break;
         }
         case "f":

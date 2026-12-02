@@ -97,6 +97,7 @@ export function useMediaPlayer({
   const togglePlayRef = useRef<() => void>(() => {});
   const toggleDockRef = useRef<() => void>(() => {});
   const toggleCaptionsRef = useRef<() => void>(() => {});
+  const skipLeadRef = useRef<() => void>(() => {});
   const elsewhereRef = useRef(elsewhere);
   elsewhereRef.current = elsewhere;
   const claimRef = useRef(onClaim);
@@ -140,6 +141,7 @@ export function useMediaPlayer({
     togglePlayRef,
     toggleDockRef,
     toggleCaptionsRef,
+    skipLeadRef,
   });
 
   const toggleDock = () => {
@@ -169,8 +171,18 @@ export function useMediaPlayer({
     seekTo(seconds);
   };
 
-  /** Skip the lead: shown time 0. */
-  const skipLead = () => scrub(0);
+  /** Skip the lead and play from shown time 0. Playing first makes the seek
+   *  a plain jump rather than a paused one, whose picture can sit on the
+   *  lead's last frame. */
+  const skipLead = () => {
+    const v = videoRef.current;
+    if (v?.paused) {
+      v.play().catch(() => {});
+      setIsPlaying(true);
+    }
+    scrub(0);
+  };
+  skipLeadRef.current = skipLead;
 
   const togglePlay = () => {
     const v = videoRef.current;
@@ -209,6 +221,8 @@ export function useMediaPlayer({
     duration,
     lead,
     leading,
+    /** The element has reported its length, so `leading` is known. */
+    ready: fileDuration > 0,
     leadProgress: leadAt != null ? leadProgress(leadAt, lead) : 0,
     isFullscreen,
     error,

@@ -5,7 +5,7 @@ import { downloadLecture } from "@/stores/lectures/lectureDownloadStore";
 import { spanAt } from "@/lib/lectures/media";
 import type { Lecture, SourceNum } from "@/lib/db";
 import { contentEnd } from "@/lib/lectures/end";
-import { chaptersInLectureTime, introSecs, toLectureTime } from "@/lib/lectures/timeline";
+import { chaptersInLectureTime, introSecs, openAt, toLectureTime } from "@/lib/lectures/timeline";
 import {
   claimPlayback,
   mayAdopt,
@@ -78,7 +78,7 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
   const hasSecondSource = lecture.has_source2 === 1;
 
   // A two-frame layout needs both files; until then it is one screen.
-  const layout = urls[1] && urls[2] ? layoutPref : "single";
+  const chosenLayout = urls[1] && urls[2] ? layoutPref : "single";
   /** The stream in the main frame; the pref holds only while it is on disk. */
   const mainSource: SourceNum = urls[mainPref] ? mainPref : urls[2] && !urls[1] ? 2 : 1;
   const otherSource: SourceNum = mainSource === 1 ? 2 : 1;
@@ -151,6 +151,14 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
   });
   const { attach, currentTime, atRef, duration, seek, following, onScrollAway, onBackToLive } =
     player;
+
+  /** Both sources carry the same copyright notice, so while it plays it shows
+   *  in one frame. Until the file reports, a lecture opening in its intro
+   *  counts, so a second frame doesn't show and go. */
+  const introShowing =
+    !elsewhere &&
+    (player.leading || (!player.ready && !!mainSrc && openAt(lecture, startAt) < intro));
+  const layout = introShowing ? "single" : chosenLayout;
 
   const requested = useRef<string | null>(null);
   useEffect(() => {
@@ -262,7 +270,7 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
 
           {hasSecondSource && (
             <LayoutControl
-              layout={layout}
+              layout={chosenLayout}
               onChange={(l) => setPrefs({ layout: l })}
               second={sources[2]}
               onDownloadSecond={() => handleDownloadSource(2)}

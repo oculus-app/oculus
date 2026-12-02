@@ -647,8 +647,13 @@ and the elements stay on **file time**.
   the same fixed translate while the bar shows and still there when the bar
   hides; its fill is the intro's progress and its tooltip "Skip intro (→)".
   A "Copyright notice" label takes the main frame's source switcher's place.
-  There is no chapter name and no chapter or cue highlighted. The intro ends
-  at lecture 0, by playing through, Skip, → or a press on the scrub bar.
+  Both sources carry the same notice, so a stacked or inset layout shows one
+  frame until the intro ends (before the file reports its length, a lecture
+  that `openAt` puts in the intro counts); the layout control still shows the
+  chosen layout. There is no chapter name and no chapter or cue highlighted.
+  The intro ends at lecture 0, by playing through, Skip, → or a press on the
+  scrub bar. Skip and → also play, so a paused intro doesn't sit on its last
+  frame.
 - **Progress and Done** keep counting the file (`isWatched`, `lectureEnd`);
   the labels count the lecture: `watchedFraction`, `progressLabel` and the
   started test (`isStarted`, more than 5 lecture seconds, which
