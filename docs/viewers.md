@@ -120,7 +120,10 @@ Only a file with a row records file access (`markFileAccessed`).
   (`browser_download_open`); `app/tests/repo/filesStayInApp.test.ts` fails
   on any other in Rust, and on `open_outside` named anywhere in `app/src`
   but `app/src/components/files/preview/OpenOutside.tsx`.
-- **Reads stay inside the guard.** Text reads go through `read_course_file`,
+- **Reads stay inside the guard.** Text reads go through `read_course_file`
+  (`reachable` in `app/src-tauri/src/library/files/commands.rs`: the library,
+  the agents' workspace, a home's `.oculus/derived/` and the view cache, by
+  spelling and again once links resolve; anything else is `outside-library`),
   derived faces and text sniffing through `file_view`, videos and sounds
   through the media server, and pictures/pages through the asset protocol
   (whose scope reaches `.oculus/agents/**` and `.oculus/view-cache/**`).

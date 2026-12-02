@@ -520,9 +520,12 @@ folder with its new place; [library-move.md](./library-move.md)).
   refusal of any symlink on the way (`checked` in
   `app/src-tauri/src/library/files/whiteboards.rs`).
 - **IPC commands that read what the frontend names go through
-  `resolve`** (`read_course_file`) or `resolve_absolute`
-  (`echo360_read_transcript`, which gets a stored absolute path): `Outside`
-  is refused, and so is a path whose symlinks lead out of the data dir.
+  `resolve`** or `resolve_absolute` (`echo360_read_transcript`, which gets a
+  stored absolute path): `Outside` is refused, and so is a path whose
+  symlinks lead out of the data dir. `read_course_file` and
+  `course_file_has_content` take a narrower list ([viewers.md](./viewers.md)):
+  the state folder is refused but for the agents' workspace, the derived
+  records and the view cache.
 - **`category_of` sets `files.category`** from the path inside the subject:
   inside `Course/` by its folder (`Media/` is `file`, like `Files/`), beside
   it by extension. `category_of_path` takes a data-dir-relative path, and at
