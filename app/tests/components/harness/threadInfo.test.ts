@@ -5,7 +5,6 @@ import { File } from "@phosphor-icons/react";
 import { InfoGroup, InfoRow } from "@/components/harness/threadInfo/InfoRow";
 import { CARD_TOP, GAP, MIN_COLUMN, RAIL, RESERVE, threadInfoFloats } from "@/components/harness/threadInfo/layout";
 import { registerWorkKind, workKinds, type WorkKind } from "@/components/harness/threadInfo/work";
-import { displayCode, humanizeSlug } from "@/lib/format/format";
 
 describe("threadInfoFloats: the card floats only beside a column of at least MIN_COLUMN", () => {
   // The narrowest pane that fits: the rail's gutter, the narrowest column
@@ -118,12 +117,10 @@ describe("EntryRow names the agents' own files", () => {
     return renderToStaticMarkup(createElement(EntryRow, { entry, lectureTitle: () => undefined }));
   };
 
-  test("a memory by its name or its bucket's subject, with no New", async () => {
+  test("a memory has no row of its own kind: Made never lists one, so nothing names it as a memory", async () => {
     const memory = await row(".oculus/agents/memories/COMP30024/exam-tips.md");
-    expect(memory).toContain(humanizeSlug("exam-tips"));
-    expect(memory).not.toContain("New");
-    expect(await row(".oculus/agents/memories/COMP30024/")).toContain(`Memories · ${displayCode("COMP30024")}`);
-    expect(await row(".oculus/agents/memories/")).toContain(">Memories<");
+    expect(memory).toContain(">exam-tips.md<");
+    expect(memory).not.toContain("Memories");
   });
 
   test("an output by its file name, marked New", async () => {

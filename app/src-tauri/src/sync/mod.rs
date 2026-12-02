@@ -24,7 +24,7 @@ mod tests;
 
 pub use dates::SourceDates;
 pub use engine::Engine;
-pub(crate) use office::{office_ext_of, office_to_pdf};
+pub(crate) use office::{libreoffice_installed, office_ext_of, office_to_pdf};
 pub use parse::{parse_key, parse_pdf, parse_pdf_reporting, ParseSummary};
 pub use phases::Mirrored;
 pub use render::slug;
@@ -66,7 +66,7 @@ const OFFICE_CONVERT_TIMEOUT: std::time::Duration = std::time::Duration::from_se
 const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 
 /// Extensions that mark an untyped upload as a video.
-const VIDEO_EXTS: &[&str] = &["mp4", "mov", "m4v", "webm"];
+pub(crate) const VIDEO_EXTS: &[&str] = &["mp4", "mov", "m4v", "webm"];
 
 const IMAGE_EXT: &[(&str, &str)] = &[
     ("image/png", "png"),

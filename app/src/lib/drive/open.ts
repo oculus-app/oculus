@@ -1,30 +1,28 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { filePageHref, openFileSmart } from "@/lib/files/openFile";
-import { filePreviewPath } from "@/lib/files/labels";
+import { fileHref, openKnown } from "@/lib/files/openFile";
 import { lecturePagePath } from "@/lib/lectures/pagePath";
-import { navigateActive, openBeside } from "@/lib/shell/tabRouters";
+import { navigateActive } from "@/lib/shell/tabRouters";
 import { useTabStore } from "@/stores/shell/tabStore";
 import { loadDataDir } from "@/hooks/backend/useDataDir";
 import type { DriveItem } from "./items";
 import { reportDriveProblem } from "./actions";
 
-/** Where an entry's page is, for `data-tab-href` (⌘-click) and a new tab: a
- *  file with no row yet is its preview. */
+/** Where an entry's page is, for `data-tab-href` (⌘-click) and a new tab:
+ *  a file by the one rule (`fileHref`: its page, or its `/preview` while it
+ *  has no row yet). */
 export function itemHref(item: DriveItem, folderHref: (rel: string) => string): string | null {
   switch (item.type) {
     case "folder": return folderHref(item.key);
     case "recording": return lecturePagePath({ id: item.entry.lectureId, subject_id: item.entry.subjectId, title: item.entry.title });
-    case "file": return item.row ? filePageHref(item.row) : filePreviewPath(item.key);
+    case "file": return fileHref(item.key, item.row ?? null);
   }
 }
 
 /** Opens an entry as the app opens it anywhere else: a folder here, a
- *  recording's lecture page, a file beside the page (`openFileSmart`); a file
- *  with no row yet in its preview. */
+ *  recording's lecture page, a file beside the page (`openKnown`). */
 export function openItem(item: DriveItem, folderHref: (rel: string) => string): void {
   if (item.type === "file") {
-    if (item.row) openFileSmart(item.row);
-    else openBeside(filePreviewPath(item.key));
+    openKnown(item.key, item.row ?? null);
     return;
   }
   const href = itemHref(item, folderHref);

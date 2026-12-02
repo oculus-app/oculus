@@ -4,8 +4,8 @@ import { join, relative } from "node:path";
 
 // A file opens in the app — its page or its preview (`lib/files/preview.ts`)
 // — never in another app: the only ways out are Show in Finder and, for a
-// browser download the student asks to open, `open_download`. See
-// docs/viewers.md, "Files without a page preview in the app".
+// browser download the student asks to open, `browser_download_open`. See
+// docs/viewers.md, "Every file opens in the app".
 
 const APP = join(import.meta.dir, "../..");
 

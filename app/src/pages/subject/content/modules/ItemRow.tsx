@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { filePageHref, openFileSmart } from "@/lib/files/openFile";
 import { FileRecency } from "@/components/files/FileRecency";
 import { fileIconFor } from "@/lib/files/fileTypes";
+import { fileKindOf, kindById } from "@/lib/files/kinds";
 import { resolveTocHref, type ModuleItem } from "@/lib/pipeline/moduleToc";
 import type { DbFile } from "@/lib/db";
 import { useVideoDownloads } from "@/stores/lectures/videoDownloadStore";
@@ -14,7 +15,7 @@ function itemIcon(item: ModuleItem, target: DbFile | null) {
   if (item.kind === "assignment") return PencilLine;
   if (item.kind === "external") return ArrowSquareOut;
   if (target?.category === "file") return fileIconFor(target.filename);
-  if (item.kind === "video") return fileIconFor(item.href ?? ".mp4");
+  if (item.kind === "video") return item.href ? fileIconFor(item.href) : kindById("video").icon;
   // Everything else is (or links to) a Canvas page.
   return FileText;
 }
@@ -39,6 +40,7 @@ export function ItemRow({
       (download?.status === "done" ? download.file : null)
     : null;
   const Icon = itemIcon(item, target);
+  const linkedKind = fileKindOf(target?.filename ?? item.href ?? "").id;
 
   const itemTone = item.kind === "quiz" || item.kind === "assignment"
     ? "text-reference-task"
@@ -46,9 +48,9 @@ export function ItemRow({
       ? "text-reference-discussion"
       : target?.category === "document" || target?.category === "page"
         ? "text-reference-page"
-        : /\.pdf$/i.test(target?.filename ?? item.href ?? "")
+        : linkedKind === "pdf"
           ? "text-reference-pdf"
-          : /\.(docx?|pptx?)$/i.test(target?.filename ?? item.href ?? "")
+          : linkedKind === "office"
             ? "text-reference-document"
           : item.kind === "video"
             ? "text-reference-lecture"

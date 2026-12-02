@@ -5,8 +5,9 @@ import { screenToWorld } from '@/lib/whiteboard/geometry';
 import type { WhiteboardDocument, Point } from '@/lib/whiteboard/model';
 import { kindNoun } from '@/lib/whiteboard/kindWords';
 import { useWhiteboardPlatform } from '@/lib/whiteboard/platform';
+import { fileKindOf } from '@/lib/files/kinds';
 
-const imageFiles = (data: DataTransfer) => Array.from(data.files).filter(file => file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp)$/i.test(file.name));
+const imageFiles = (data: DataTransfer) => Array.from(data.files).filter(file => file.type.startsWith('image/') || fileKindOf(file.name).importable);
 const imageUrl = (data: DataTransfer) => {
   const uri = data.getData('text/uri-list').split(/\r?\n/).find(line => line && !line.startsWith('#'));
   const html = data.getData('text/html');

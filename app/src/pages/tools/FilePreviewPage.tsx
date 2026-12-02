@@ -1,24 +1,29 @@
-import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { FolderOpen } from "@phosphor-icons/react";
-import { FaceToggle, FilePreview, hasFaces, type PreviewFace } from "@/components/files/preview/FilePreview";
-import { PaneCornerAction, PaneHeaderRow, PaneToolbar, PaneTrail } from "@/components/tabs/PaneHeader";
+import { FacesToolbar, FilePreview, hasFaces, usePreviewFace } from "@/components/files/preview/FilePreview";
+import { PaneHeaderRow, PaneTrail } from "@/components/tabs/PaneHeader";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { previewKind, REVEAL_LABEL, revealPreview, type PreviewSource } from "@/lib/files/preview";
+import { routeLocate } from "@/lib/files/openFile";
+import { REVEAL_LABEL, revealPreview, type PreviewSource } from "@/lib/files/preview";
 
 /**
- * `/preview?path=`: a data-dir file with no page of its own, read-only in the
- * app (`FilePreview`) — what a chat agent wrote under `.oculus/agents/`, or a
- * file the library has no viewer for. The header row is the trail (its folder,
- * then its name); a picture or page gets a toolbar row with Preview/Source and
- * Show in Finder, a text file Show in Finder alone in the corner (No preview
- * has its own).
+ * `/preview?path=`: a data-dir file with no row, read-only in the viewer its
+ * kind names (`FilePreview`) — what a chat agent wrote under
+ * `.oculus/agents/`, or a library file before Drive gives it a row. The
+ * header row is the trail (its folder, then its name); a page or an SVG gets
+ * a toolbar row with Preview/Source and Show in Finder, a PDF Show in Finder
+ * at the end of its own row, any other file Show in Finder in the corner (No
+ * preview has its own). A cited spot (`openPath`'s `locate`) rides in router
+ * state, as on a file's page.
  */
 export default function FilePreviewPage() {
   const [params] = useSearchParams();
   const path = params.get("path") ?? "";
-  const [face, setFace] = useState<PreviewFace>("view");
+  const { state: routeState } = useLocation();
+  const locate = useMemo(() => routeLocate(routeState), [routeState]);
+  const [face, setFace] = usePreviewFace(path);
   const [problem, setProblem] = useState<string | null>(null);
   const cut = path.lastIndexOf("/");
   const name = path.slice(cut + 1);
@@ -55,24 +60,14 @@ export default function FilePreviewPage() {
       <PaneHeaderRow className="flex h-11 shrink-0 items-center gap-2.5 border-b border-border-subtle px-5">
         <PaneTrail parents={folder ? [{ label: folder }] : []} title={name} shrinkParents />
       </PaneHeaderRow>
-      {faces && (
-        <PaneToolbar
-          end={
-            <>
-              <FaceToggle value={face} onChange={setFace} />
-              {reveal}
-            </>
-          }
-        />
-      )}
+      {faces && <FacesToolbar value={face} onChange={setFace} end={reveal} />}
       {problem && (
         <p role="alert" className="border-b border-border-subtle px-5 py-2 text-[13px] text-destructive">
           {problem}
         </p>
       )}
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        <FilePreview key={path} source={source} name={name} face={face} />
-        {!faces && previewKind(name) !== "none" && <PaneCornerAction>{reveal}</PaneCornerAction>}
+        <FilePreview key={path} source={source} name={name} face={face} locate={locate} actions={faces ? undefined : reveal} />
       </div>
     </div>
   );

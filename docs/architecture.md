@@ -305,8 +305,10 @@ WebKit refuses `<video>` sources on custom URL schemes: an `asset://` URL
 fetches but the media element fails with error code 4 (macOS 26). So
 `app/src-tauri/src/lectures/media.rs` serves lecture video on an ephemeral localhost
 port with a per-launch token and Range support, scoped to the library's
-folders (`library_roots` in `app/src-tauri/src/library/layout/roots.rs`) and
-the state folder's `studio/videos/` (rendered videos), and serving PNG, JPEG and
+folders (`library_roots` in `app/src-tauri/src/library/layout/roots.rs`), the
+agents' workspace's `outputs/` and `attachments/` (a video an agent made;
+`files::view::in_workspace`) and the state folder's `studio/videos/` (rendered
+videos), checked on the canonical path (`in_scope`), and serving PNG, JPEG and
 WebP as images. The frontend gets URLs from `mediaSrc()` in `app/src/lib/lectures/media/src.ts`.
 
 The same server answers `GET|HEAD /widget-kit/<path>` with no token: the
@@ -379,6 +381,9 @@ on Windows. Inside:
 - `whiteboard-pages/<file id>/` — a notebook's page pictures, and
   `recovery/whiteboards/` — unsaved drawings' drafts
   ([drawing-whiteboard.md](./drawing-whiteboard.md)).
+- `view-cache/` — the PDF of an Office file in the agents' workspace,
+  made when it is opened rather than beside it
+  ([parsing.md](./parsing.md#file_view-opens-any-file-by-its-path)).
 - `downloads/.incoming/` — browser download staging ([viewers.md](./viewers.md#downloads-wait-for-a-destination-while-their-bytes-arrive)),
   and `tmp/` — scratch for downloads muxed before they land.
 - `models/` — downloaded local models, never bundled: `whisper/` for local
@@ -477,8 +482,10 @@ folder with its new place; [library-move.md](./library-move.md)).
 - **A path's home is a subject or the top level** (`home_of`, `Home`):
   `courses/<folder>/…` is the subject's, any other own path the top level's,
   whose own folder is `""`. `in_library` is what the PDF viewer, the media
-  server and a whiteboard's PDF import may read: `courses/` and the own top
-  level.
+  server, `file_view` and a whiteboard's PDF import may read: `courses/` and
+  the own top level. The PDF viewer also reads the agents' workspace and
+  `view-cache/`; the media server and `file_view` its `outputs/` and
+  `attachments/`.
 - **Top-level files hang off one reserved `subjects` row**
   ([below](#the-database-has-one-schema-owner-and-two-writers)), whose code is
   `TOP_LEVEL_CODE`. A command that takes a subject code takes that code for

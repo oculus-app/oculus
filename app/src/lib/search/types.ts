@@ -9,7 +9,7 @@ export type IconSpec =
 
 export type SearchTarget =
   | { kind: "route"; path: string }
-  /** A binary with no file page (.zip, .mp3): opens in the preview (`openFileSmart`). */
+  /** A synced download outside the pipeline (.zip, .mp3): opens on its page (`openFileSmart`). */
   | { kind: "file"; file: LibraryFileHit }
   /** Opens in the in-app browser. */
   | { kind: "url"; url: string }

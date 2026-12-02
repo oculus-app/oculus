@@ -1,6 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { blobToBase64 as base64 } from "@/lib/encoding/base64";
 import { AGENTS_PATTERN, ATTACHMENTS_DIR } from "@/lib/files/statePaths";
+import { extensionsWhere, fileKindOf } from "@/lib/files/kinds";
 
 /**
  * A file on its way into `.oculus/agents/attachments/`, where a CLI agent can read it
@@ -17,16 +18,15 @@ export interface PendingAttachment {
   source: { kind: "bytes"; file: File } | { kind: "path"; path: string };
 }
 
-/** Picture extensions, for a drop's paths and the open panel's filter; Rust
- *  still sniffs the bytes. */
-export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "avif"];
-const IMAGE_EXT = new RegExp(`\\.(${IMAGE_EXTENSIONS.join("|")})$`, "i");
+/** Picture extensions (the kinds' `importable` ones), for a drop's paths
+ *  and the open panel's filter; Rust still sniffs the bytes. */
+export const IMAGE_EXTENSIONS = extensionsWhere((k) => k.importable);
 
 let seq = 0;
 const nextId = () => `att-${Date.now()}-${seq++}`;
 
 /** Whether a path names a picture, by extension. */
-export const isImagePath = (path: string) => IMAGE_EXT.test(path);
+export const isImagePath = (path: string) => fileKindOf(path).importable;
 
 /** Every image in a clipboard or drop payload, in order. */
 export function imageFiles(list: FileList | null | undefined): File[] {

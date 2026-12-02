@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { LazyCodeEditor } from "@/components/code/LazyCodeEditor";
+import { PaneCornerAction } from "@/components/tabs/PaneHeader";
+import { MarkdownText } from "@/components/files/FileMarkdown";
+import { MD_COMPONENTS } from "@/components/markdown/MdComponents";
+import { baseHref, prepare } from "@/components/markdown/embed/pagePrepare";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { LoadingFill } from "@/components/ui/layout/PageParts";
+import { useDataDir } from "@/hooks/backend/useDataDir";
+import { fileView, fileViewProblem, type FileFace } from "@/lib/files/fileView";
+import { readPreviewText, type PreviewSource } from "@/lib/files/preview";
+import { isDark, subscribeDark } from "@/lib/ui/themes";
+import { NoPreview } from "./NoPreview";
+import { SkillHeader, splitSkillFrontmatter } from "./SkillHeader";
+
+/** `children` once the file's text is read, the read's failure as itself. */
+export function WithText({ source, name, children }: { source: PreviewSource; name: string; children: (text: string) => ReactNode }) {
+  const text = useText(source);
+  if (text.error) return <ReadError message={text.error} name={name} source={source} />;
+  if (text.value == null) return <LoadingFill />;
+  return <>{children(text.value)}</>;
+}
+
+function useText(source: PreviewSource): { value: string | null; error: string | null } {
+  const [state, setState] = useState<{ key: string; value: string | null; error: string | null }>({ key: "", value: null, error: null });
+  const key = `${source.kind}:${source.path}`;
+  useEffect(() => {
+    let live = true;
+    readPreviewText(source).then(
+      (value) => live && setState({ key, value, error: null }),
+      (e) => live && setState({ key, value: null, error: String(e) }),
+    );
+    return () => {
+      live = false;
+    };
+    // `source` is identified by `key`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return state.key === key ? state : { value: null, error: null };
+}
+
+/** What `file_view` answers for `path`, or its refusal. */
+export function useFileFace(path: string): { face: FileFace | null; error: string | null } {
+  const [state, setState] = useState<{ path: string; face: FileFace | null; error: string | null }>({ path: "", face: null, error: null });
+  useEffect(() => {
+    let live = true;
+    fileView(path).then(
+      ({ face }) => live && setState({ path, face, error: null }),
+      (e) => live && setState({ path, face: null, error: String(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [path]);
+  return state.path === path ? state : { face: null, error: null };
+}
+
+/** Text in the read-only code viewer: with its grammar for source code,
+ *  with none for plain text. */
+export function CodeView({ text, name, grammar }: { text: string; name: string; grammar: boolean }) {
+  return (
+    <div className="min-h-0 flex-1" data-selectable>
+      <LazyCodeEditor text={text} filename={grammar ? name : ""} readOnly label={name} />
+    </div>
+  );
+}
+
+/** Markdown as a library file renders, and a `SKILL.md`'s frontmatter as a
+ *  header above it rather than as a stray rule and text. */
+export function PreviewMarkdown({ text }: { text: string }) {
+  const { fields, body } = useMemo(() => splitSkillFrontmatter(text), [text]);
+  return <MarkdownText text={body} components={MD_COMPONENTS} header={fields && <SkillHeader fields={fields} />} />;
+}
+
+/** A spreadsheet with no parsed text of its own: the text tables
+ *  `file_view` makes of it, one per sheet. */
+export function SheetText({ path, name }: { path: string; name: string }) {
+  const { face, error } = useFileFace(path);
+  if (error) return <ReadError message={fileViewProblem(error)} name={name} source={{ kind: "library", path }} />;
+  if (!face) return <LoadingFill />;
+  if (face.type !== "markdown") return <NoPreview name={name} source={{ kind: "library", path }} />;
+  return <MarkdownText text={face.text} components={MD_COMPONENTS} />;
+}
+
+/** A name no kind claims: text when `file_view` finds it reads as such, in
+ *  the code viewer with no grammar, and No preview otherwise. */
+export function AskedFile({ path, name, actions }: { path: string; name: string; actions?: ReactNode }) {
+  const { face, error } = useFileFace(path);
+  const source: PreviewSource = { kind: "library", path };
+  if (error) return <ReadError message={fileViewProblem(error)} name={name} source={source} />;
+  if (!face) return <LoadingFill />;
+  if (face.type !== "text") return <NoPreview name={name} source={source} />;
+  return (
+    <>
+      <WithText source={source} name={name}>{(text) => <CodeView text={text} name={name} grammar={false} />}</WithText>
+      {actions && <PaneCornerAction>{actions}</PaneCornerAction>}
+    </>
+  );
+}
+
+export function Picture({ path, name }: { path: string; name: string }) {
+  const dataDir = useDataDir();
+  const [failed, setFailed] = useState(false);
+  if (!dataDir) return <LoadingFill />;
+  if (failed) return <ReadError message="The picture didn't load." name={name} source={{ kind: "library", path }} />;
+  return (
+    <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto px-6 py-5">
+      <img
+        src={convertFileSrc(`${dataDir}/${path}`)}
+        alt={name}
+        onError={() => setFailed(true)}
+        className="max-w-full rounded-lg border border-border bg-card"
+      />
+    </div>
+  );
+}
+
+export function Page({ path, html, name }: { path: string; html: string; name: string }) {
+  const dataDir = useDataDir();
+  const dark = useSyncExternalStore(subscribeDark, isDark);
+  const doc = useMemo(() => (dataDir ? prepare(html, baseHref(dataDir, path), dark) : null), [dataDir, html, path, dark]);
+  if (!doc) return <LoadingFill />;
+  return (
+    <div className="flex min-h-0 flex-1 p-4">
+      <iframe
+        // Never `allow-same-origin`: the page would get the app's origin and the Tauri IPC.
+        sandbox="allow-scripts"
+        srcDoc={doc}
+        title={name}
+        className="min-h-0 w-full flex-1 rounded-lg border border-border bg-card"
+      />
+    </div>
+  );
+}
+
+export function ReadError({ message, name, source }: { message: string; name: string; source: PreviewSource }) {
+  // A binary under a text name: say so the way any unpreviewable file does.
+  if (/not a text file|invalid utf-8|stream did not contain valid UTF-8/i.test(message)) return <NoPreview name={name} source={source} />;
+  return (
+    <div className="px-6 py-5">
+      <Alert variant="destructive">
+        <AlertDescription className="text-[13px]">Couldn't read {name}: {message}</AlertDescription>
+      </Alert>
+    </div>
+  );
+}

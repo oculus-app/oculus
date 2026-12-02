@@ -35,7 +35,7 @@ function missing(path: string): PdfNoticeCopy {
 /**
  * The words for why a PDF can't be shown, from the code Rust refused with:
  * `pdf_open`'s (`not-found`, `encrypted`, `invalid`, `outside-library`) or,
- * for an Office file, `ensure_doc_pdf`'s (`office-conversion`,
+ * for an Office file, `file_view`'s (`office-conversion`,
  * `no-libreoffice`, `not-found`). `path` is the library file the student
  * opened, `office` whether it is shown through a converted PDF, and
  * `converting` whether `error` came from making that PDF rather than opening

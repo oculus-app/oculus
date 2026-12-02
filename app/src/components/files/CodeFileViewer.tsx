@@ -6,8 +6,9 @@ import { LoadingFill } from "@/components/ui/layout/PageParts";
 import type { DbFile } from "@/lib/db";
 import { readCourseFile } from "@/lib/files/courseFiles";
 
-/** A source file in the library (`isCodeFile`), read-only in `CodeEditor`,
- *  an Ed challenge's files included: those are edited on Ed. */
+/** A library file's text, read-only in `CodeEditor` whatever its kind: an
+ *  Ed challenge's workspace (`WorkspaceFileView`), whose files are edited on
+ *  Ed. Every other file's text is `FilePreview`'s. */
 export function CodeFileViewer({
   file,
   unreadable,

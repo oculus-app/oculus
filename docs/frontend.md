@@ -24,7 +24,7 @@ library files; the rest of the frontend has its own pages:
 | The first-run gate: onboarding or the shell ([onboarding.md](./onboarding.md)) | `app/src/App.tsx`, `app/src/hooks/shell/useOnboardingGate.ts` |
 | Backend events → SQLite and stores | `app/src/hooks/backend/useBackendEvents.ts`, `app/src/hooks/backend/useEvents.ts`, `app/src/lib/pipeline/parseStatusWriter.ts`, `app/src/lib/db/connection.ts` |
 | Own files: uploads, notes and drawings, their rows and reconcilers | `app/src/lib/files/uploads.ts`, `app/src/lib/notes/documents.ts`, `app/src/lib/whiteboard/files.ts`, `app/src/lib/drive/reconcile.ts`, `app/src-tauri/src/library/files/commands.rs`, `app/src-tauri/src/library/drive/ops/reconcile/` |
-| File category icons and recency marks | `app/src/lib/files/fileTypes.ts`, `app/src/components/files/FileRecency.tsx` |
+| File kinds, category icons and recency marks | `app/src/lib/files/kinds/`, `app/src/lib/files/fileTypes.ts`, `app/src/components/files/FileRecency.tsx` |
 | Path-keyed state following Drive's moves ([below](#path-keyed-state-follows-drive)) | `app/src/lib/shell/pathFollow.ts`, `app/src/lib/shell/followLibrary.ts`, `app/src/stores/shell/tabs/follow.ts` |
 | Drive's folder browser, folder tree and folder picker ([below](#drive-is-one-folder-browser-over-the-disk)); `list_folder` | `app/src/components/drive/`, `app/src/hooks/drive/`, `app/src/lib/drive/`, `app/src/stores/shell/drivePickerStore.ts`, `app/src-tauri/src/library/drive/` |
 | Ed board, keyword search and filters | `app/src/pages/subject/content/DiscussionPage.tsx`, `app/src/pages/subject/content/discussion/`, `app/src/lib/ed/threads.ts` |
@@ -349,8 +349,9 @@ Drive's rail section at `/drive/*` and the Files tab at
   the list (`boxSelect`: ⇧ adds to the selection, ⌘ toggles against it); it
   scrolls the entries when held near their top or bottom edge, and the click
   ending it is swallowed so it doesn't clear what it picked. Double-click or Enter opens
-  (`openItem`: a folder here, a recording's lecture page, a file as
-  `openFileSmart` does). Delete or ⌘⌫ sends the student's own entries to
+  (`openItem`: a folder here, a recording's lecture page, a file beside the
+  page through `openKnown` — its file page when it has a row, or `/preview`
+  while it has none). Delete or ⌘⌫ sends the student's own entries to
   the system Trash without asking; the toast's Undo is the way back (below).
   ⇧⌘N makes a folder. A new folder, and Rename, edit the name in place.
 - **The right-click menu** (`components/ui/context-menu.tsx`) acts on the
@@ -571,11 +572,12 @@ prefix wins.
 
 - **Routes.** A file page (`?path=`) takes its file's new path, and its
   subject's id when the file changed subject (Drive's `/drive/.file` when it
-  left for the top level, and back); other query parameters stay.
-  A Drive or Files folder page follows its folder, and when the folder is
-  deleted it moves up to the folder that held it. A deleted file's main pane
-  goes to the Files tab on that file's folder (Drive, for a top-level file),
-  and a side item on it is removed.
+  left for the top level, and back); a `/preview?path=` route follows its
+  file's path the same way, and other query parameters stay. A Drive or Files
+  folder page follows its folder, and when the folder is deleted it moves up
+  to the folder that held it. A deleted file's main pane (file page or
+  `/preview`) goes to the Files tab on that file's folder (Drive, for a
+  top-level file), and a side item on it is removed.
 - **Where.** Open tabs and side items (a pane with a router is navigated
   with `replace`, so its older history entries keep the old path; one never
   built only has its stored path changed), the closed-tab stack and Recent

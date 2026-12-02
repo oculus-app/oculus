@@ -15,6 +15,9 @@
 
 pub mod commands;
 mod documents;
+/// For `files::view`'s tests: a PDF it hands over opens here.
+#[cfg(test)]
+pub(crate) use documents::open_at;
 mod layout;
 mod links;
 mod render;

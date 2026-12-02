@@ -11,9 +11,18 @@ use super::wire::{OpenedPdf, PageSize};
 use crate::library::pdf_render::{self, OpenError};
 
 /// `relative` under `root`, if it names something the viewer may read
-/// (`agents::readable`).
+/// (`agents::readable`), or an Office file's PDF in the view cache
+/// (`files::view::is_cached_pdf`), which only `file_view` writes and which
+/// must not be a link.
 pub(super) fn resolve_in(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let path = Path::new(relative);
+    if crate::library::files::view::is_cached_pdf(relative) {
+        let full = root.join(path);
+        if std::fs::symlink_metadata(&full).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err("outside-library".into());
+        }
+        return Ok(full);
+    }
     if !crate::agents::readable(path) {
         return Err("outside-library".into());
     }
@@ -22,7 +31,7 @@ pub(super) fn resolve_in(root: &Path, relative: &str) -> Result<PathBuf, String>
 
 /// The document at `relative`, from `pdf_render`'s cache when its file is
 /// unchanged.
-pub(super) fn open_at(root: &Path, relative: &str) -> Result<Arc<Pdf>, String> {
+pub(crate) fn open_at(root: &Path, relative: &str) -> Result<Arc<Pdf>, String> {
     let path = resolve_in(root, relative)?;
     pdf_render::open_cached(&path).map_err(|error| {
         match error {

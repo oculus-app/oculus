@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { followPath, followRoute, rekeyByPath, type PathChange } from "@/lib/shell/pathFollow";
-import { filePagePath } from "@/lib/files/labels";
+import { filePagePath, filePreviewPath } from "@/lib/files/labels";
 import { TOP_LEVEL } from "@/lib/files/libraryLayout";
 
 const ids: Record<string, number> = { COMP1: 1, MAST2: 2 };
@@ -83,6 +83,32 @@ describe("followRoute on a file page", () => {
     expect(followRoute(page(1, "courses/COMP1/b.pdf"), moved("courses/COMP1/a.pdf", "courses/COMP1/c.pdf"), idOf))
       .toEqual({ kind: "same" });
     expect(followRoute("/chat?t=1", removed("courses/COMP1/a"), idOf)).toEqual({ kind: "same" });
+  });
+});
+
+describe("followRoute on a file's /preview", () => {
+  test("a rename or a move of the previewed path follows it, with names that need encoding", () => {
+    expect(followRoute(filePreviewPath("courses/COMP1/Dropped/a #2?.py"), moved("courses/COMP1/Dropped/a #2?.py", "courses/COMP1/Dropped/b.py"), idOf))
+      .toEqual({ kind: "moved", path: filePreviewPath("courses/COMP1/Dropped/b.py") });
+    expect(followRoute(filePreviewPath("Inbox/a.key"), moved("Inbox/a.key", "courses/MAST2/a.key"), idOf))
+      .toEqual({ kind: "moved", path: filePreviewPath("courses/MAST2/a.key") });
+  });
+
+  test("a move of a folder above it carries it, other query parameters staying", () => {
+    expect(followRoute(`${filePreviewPath("courses/COMP1/Week 1/a.txt")}&x=1`, moved("courses/COMP1/Week 1", "courses/COMP1/Wk 1"), idOf))
+      .toEqual({ kind: "moved", path: `${filePreviewPath("courses/COMP1/Wk 1/a.txt")}&x=1` });
+  });
+
+  test("a deleted previewed file falls back to its folder, as a file page does", () => {
+    expect(followRoute(filePreviewPath("courses/COMP1/Notes/a.txt"), removed("courses/COMP1/Notes/a.txt"), idOf))
+      .toEqual({ kind: "removed", fallback: "/subjects/1/files/Notes" });
+    expect(followRoute(filePreviewPath("Inbox/a.key"), removed("Inbox/a.key"), idOf))
+      .toEqual({ kind: "removed", fallback: "/drive/Inbox" });
+  });
+
+  test("an untouched preview stays", () => {
+    expect(followRoute(filePreviewPath(".oculus/agents/outputs/a.py"), moved("courses/COMP1/a.py", "courses/COMP1/b.py"), idOf))
+      .toEqual({ kind: "same" });
   });
 });
 

@@ -14,7 +14,7 @@ export interface OpenSearchOptions {
 export function openSearchItem(item: SearchItem, o: OpenSearchOptions): void {
   switch (item.target.kind) {
     case "file": {
-      // Its page or its preview, beside the page; ⌘ opens it in a tab.
+      // Its page, beside the page; ⌘ opens it in a tab.
       const href = o.newTab ? filePageHref(item.target.file) : null;
       if (href) o.addTab(href);
       else openFileSmart(item.target.file);

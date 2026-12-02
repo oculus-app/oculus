@@ -66,10 +66,10 @@ test("a long file previews only its head", () => {
   expect(lines.length).toBe(40);
 });
 
-test("format follows the extension, then the code kind", () => {
-  expect(previewFormat("notes.md", "note")).toBe("markdown");
-  expect(previewFormat("README.txt", "document")).toBe("plain");
-  expect(previewFormat("data.json", "code")).toBe("code");
-  expect(previewFormat("report.docx", "document")).toBeNull();
-  expect(previewFormat("song.mp3", "audio")).toBeNull();
+test("format follows the kind's card", () => {
+  expect(previewFormat("notes.md")).toBe("markdown");
+  expect(previewFormat("README.txt")).toBe("plain");
+  expect(previewFormat("data.json")).toBe("code");
+  expect(previewFormat("report.docx")).toBeNull();
+  expect(previewFormat("song.mp3")).toBeNull();
 });

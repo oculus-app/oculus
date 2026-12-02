@@ -2,7 +2,8 @@
 //! missing. An import and a sync convert at once; a file that arrives any
 //! other way (Finder, a chat agent, the library move) has a row but no PDF.
 //! `run_parse` converts it under its `parse::InFlight` claim, and the
-//! viewer's `ensure_doc_pdf` joins that conversion or starts its own.
+//! viewer's `file_view` (`library::files::view`) joins that conversion or
+//! starts its own.
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -128,27 +129,9 @@ pub(crate) fn ensure(
     }
 }
 
-/// Make an Office file's converted PDF if it is missing, resolving once it is
-/// there; `converting` hears `"converting"` when there is a conversion to
-/// wait for. Refuses with a code the viewer words: `not-found` (the original
-/// is gone), `no-libreoffice`, `office-conversion`, else the sentence.
-#[tauri::command]
-pub async fn ensure_doc_pdf(
-    relative_path: String,
-    converting: tauri::ipc::Channel<&'static str>,
-) -> Result<(), String> {
-    let data_dir = paths::data_dir();
-    crate::runtime::blocking::run(move || {
-        let told = || {
-            converting.send("converting").ok();
-        };
-        ensure(&data_dir, &relative_path, &super::office_to_pdf, &told)
-            .map_err(|e| refusal(&e, super::office::libreoffice_installed()))
-    })
-    .await
-}
-
-pub(super) fn refusal(error: &ParseError, libreoffice: bool) -> String {
+/// A viewer's refusal as the code it words: `not-found` (the original is
+/// gone), `no-libreoffice`, `office-conversion`, else the sentence.
+pub(crate) fn refusal(error: &ParseError, libreoffice: bool) -> String {
     match error {
         ParseError::Document { code } if code == CONVERSION_FAILED && !libreoffice => {
             "no-libreoffice".into()

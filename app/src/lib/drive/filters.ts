@@ -1,4 +1,4 @@
-import { isOfficeFile, isSheetFile, isVideoFile, CODE_EXTS } from "@/lib/files/fileTypes";
+import { fileKindOf } from "@/lib/files/kinds";
 import type { DbFile } from "@/lib/db";
 import type { DriveZone, FileEntry, FolderEntry, FolderListing } from "./listing";
 
@@ -31,26 +31,13 @@ export const KIND_LABEL: Record<DriveKind, string> = {
 /** In the Type filter's order. */
 export const KINDS = Object.keys(KIND_LABEL) as DriveKind[];
 
-const ext = (name: string) => name.slice(name.lastIndexOf(".") + 1).toLowerCase();
-
-/** What a file is, from its name and, for markdown, its row's category: a
- *  synced page is a document, the student's markdown is a note. */
+/** What a file is, by its kind (`lib/files/kinds/`) and, for markdown, its
+ *  row's category: a synced page is a document, the student's markdown is a
+ *  note. */
 export function kindOf(name: string, category?: string | null): DriveKind {
-  const e = name.includes(".") ? ext(name) : "";
-  if (e === "pdf") return "pdf";
-  if (e === "whiteboard") return "whiteboard";
-  if (e === "notebook") return "notebook";
-  if (e === "ppt" || e === "pptx" || e === "key") return "slides";
-  if (isSheetFile(name)) return "sheet";
-  if (isOfficeFile(name) || e === "rtf" || e === "pages") return "document";
-  if (e === "md") return category == null || category === "document" ? "note" : "document";
-  if (e === "txt") return "document";
-  if (isVideoFile(name)) return "video";
-  if (["mp3", "wav", "m4a", "aac", "flac", "ogg", "opus"].includes(e)) return "audio";
-  if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "heic", "tiff"].includes(e)) return "image";
-  if (["zip", "tar", "gz", "7z", "rar", "tgz"].includes(e)) return "archive";
-  if (CODE_EXTS.includes(e) || ["ipynb", "json", "html", "css", "sh", "sql"].includes(e)) return "code";
-  return "other";
+  const { drive } = fileKindOf(name);
+  if (drive === "note" && category != null && category !== "document") return "document";
+  return drive;
 }
 
 /** Where a file came from: the student's own, an Ed thread or lesson, or the

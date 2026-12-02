@@ -247,3 +247,38 @@ fn purging_a_synced_pdf_takes_every_artifact() {
     // A path that could leave the data dir purges nothing.
     purge_parse_artifacts(&scratch, "courses/X/Course/Files/../../../w1.pdf");
 }
+
+/// The frontend's kinds table and these lists answer alike for every
+/// extension Rust derives something for (`app/tests/fixtures/files/kinds.json`,
+/// which `app/tests/lib/files/kinds.test.ts` holds the table to).
+#[test]
+fn the_rust_lists_match_the_shared_kinds_fixture() {
+    use std::collections::BTreeSet;
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../tests/fixtures/files/kinds.json")).unwrap();
+    let kind = |name: &str| -> BTreeSet<String> {
+        fixture["kinds"][name]
+            .as_array()
+            .unwrap_or_else(|| panic!("the fixture has no {name} kind"))
+            .iter()
+            .map(|e| e.as_str().unwrap().to_string())
+            .collect()
+    };
+    let dotted = |list: &[&str]| -> BTreeSet<String> {
+        list.iter()
+            .map(|e| e.trim_start_matches('.').to_string())
+            .collect()
+    };
+    assert_eq!(dotted(OFFICE_EXTS), kind("office"));
+    assert_eq!(dotted(SHEET_EXTS), kind("sheet"));
+    assert_eq!(dotted(crate::sync::VIDEO_EXTS), kind("video"));
+    assert_eq!(kind("pdf"), BTreeSet::from(["pdf".to_string()]));
+    for (name, list) in fixture["kinds"].as_object().unwrap() {
+        for ext in list.as_array().unwrap() {
+            let file = format!("a.{}", ext.as_str().unwrap());
+            assert_eq!(is_pdf(&file), name == "pdf", "{file}");
+            assert_eq!(is_office(&file), name == "office", "{file}");
+            assert_eq!(is_sheet(&file), name == "sheet", "{file}");
+        }
+    }
+}

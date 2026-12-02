@@ -74,8 +74,5 @@ export const STUDIO_PATTERN = either(STUDIO);
 /** True for a canonical path inside the agents' workspace. */
 export const inAgentsDir = (path: string): boolean => path.startsWith(`${AGENTS_DIR}/`);
 
-/** True for a canonical path among the agents' memories. */
-export const inMemoriesDir = (path: string): boolean => path.startsWith(`${MEMORIES_DIR}/`);
-
 /** True for a canonical path inside the notebook pages folder. */
 export const inNotebookPagesDir = (path: string): boolean => path.startsWith(`${NOTEBOOK_PAGES_DIR}/`);

@@ -16,7 +16,7 @@ import type { DbFile } from "@/lib/db";
 import { humanizeSlug } from "@/lib/format/format";
 import { frontNumber, frontString, splitFrontmatter, type FrontValue } from "@/lib/markdown/frontmatter";
 import { COURSES_DIR, LESSONS_DIR } from "@/lib/files/libraryLayout";
-import { OFFICE_EXTS, SHEET_EXTS, isVideoFile } from "@/lib/files/fileTypes";
+import { fileKindOf } from "@/lib/files/kinds";
 
 /** A lesson's own markdown, `<id>-<slug>.md` in a subject's lessons folder.
  *  Its slides, PDFs and challenge files sit one folder down. */
@@ -259,26 +259,20 @@ export function slideWorkspace(
   return out;
 }
 
-const IMAGE_EXTS = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"];
-/** Formats with no read-only view here: Office files and spreadsheets (the
- *  sync converts neither in a workspace), archives and audio. */
-const NO_VIEW_EXTS = [
-  ...OFFICE_EXTS, ...SHEET_EXTS.filter((e) => e !== "csv"),
-  "zip", "tar", "gz", "tgz", "7z", "rar", "jar", "mp3", "wav", "m4a",
-];
-
 /** How a workspace file shows, never editable: `text` is the code viewer
- *  (`CodeFileViewer`, read-only) and takes every format not named here,
- *  notebooks and markdown included, as their source. */
+ *  (`CodeFileViewer`, read-only) and takes every file whose bytes are text,
+ *  notebooks, markdown and CSV included, as their source, and any name no
+ *  kind claims. Office files and spreadsheets (the sync converts neither in
+ *  a workspace), archives and audio have no view. */
 export type WorkspaceView = "text" | "image" | "pdf" | "video" | "none";
 
 export function workspaceView(filename: string): WorkspaceView {
-  const ext = filename.includes(".") ? filename.slice(filename.lastIndexOf(".") + 1).toLowerCase() : "";
-  if (IMAGE_EXTS.includes(ext)) return "image";
-  if (ext === "pdf") return "pdf";
-  if (isVideoFile(filename)) return "video";
-  if (NO_VIEW_EXTS.includes(ext)) return "none";
-  return "text";
+  const kind = fileKindOf(filename);
+  if (kind.viewer === "picture") return "image";
+  if (kind.viewer === "pdf") return "pdf";
+  if (kind.viewer === "video") return "video";
+  if (kind.id === "unknown" || kind.source) return "text";
+  return "none";
 }
 
 /** Where a lesson view opens: the first slide not yet completed, else the

@@ -1,4 +1,4 @@
-//! Converting a spreadsheet on disk to its `.md`.
+//! A spreadsheet's text: written beside it as its `.md`, or built in memory.
 
 use std::path::Path;
 
@@ -17,27 +17,14 @@ pub fn convert(data_dir: &Path, rel: &str) -> Result<Vec<ParsePage>, ParseError>
         .map_err(|e| ParseError::Io(format!("read {}: {e}", source.display())))?;
     paths::purge_parse_artifacts(data_dir, rel);
 
-    let filename = rel.rsplit('/').next().unwrap_or(rel);
-    let sections = if filename.to_ascii_lowercase().ends_with(".csv") {
-        Ok(vec![csv_section(filename, &bytes)])
-    } else {
-        sections(&bytes)
-    };
-    let sections = sections.map_err(|detail| {
-        // The UI keeps the sentence; calamine's reason goes to stderr.
-        elog!("[oculus] spreadsheet unreadable: {rel}: {detail}");
-        ParseError::Document {
-            code: parse::SHEET_UNREADABLE.into(),
-        }
-    })?;
+    let (document, sections) = text(rel, &bytes)?;
     let md = data_dir.join(md_rel(rel));
     let tmp = md.with_extension(format!(
         "md.tmp{}-{}",
         std::process::id(),
         crate::runtime::clock::now_nanos()
     ));
-    crate::runtime::atomic_write::write(&md, &tmp, document(filename, &sections).as_bytes())
-        .map_err(ParseError::Io)?;
+    crate::runtime::atomic_write::write(&md, &tmp, document.as_bytes()).map_err(ParseError::Io)?;
 
     Ok(sections
         .into_iter()
@@ -48,4 +35,24 @@ pub fn convert(data_dir: &Path, rel: &str) -> Result<Vec<ParsePage>, ParseError>
             blocks: Vec::new(),
         })
         .collect())
+}
+
+/// The spreadsheet `rel`'s bytes as its `.md` document and one section per
+/// worksheet, in memory: what `convert` writes, and what a viewer shows of a
+/// sheet with no text on disk. Unreadable is `SHEET_UNREADABLE`.
+pub fn text(rel: &str, bytes: &[u8]) -> Result<(String, Vec<String>), ParseError> {
+    let filename = rel.rsplit('/').next().unwrap_or(rel);
+    let sections = if filename.to_ascii_lowercase().ends_with(".csv") {
+        Ok(vec![csv_section(filename, bytes)])
+    } else {
+        sections(bytes)
+    };
+    let sections = sections.map_err(|detail| {
+        // The UI keeps the sentence; calamine's reason goes to stderr.
+        elog!("[oculus] spreadsheet unreadable: {rel}: {detail}");
+        ParseError::Document {
+            code: parse::SHEET_UNREADABLE.into(),
+        }
+    })?;
+    Ok((document(filename, &sections), sections))
 }

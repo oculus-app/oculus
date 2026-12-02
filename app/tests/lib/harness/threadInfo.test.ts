@@ -219,7 +219,17 @@ describe("Made", () => {
     expect(made).toEqual([]);
   });
 
-  test("oculus commands that write: a memory opens its file, a render its video", () => {
+  test("a memory is the agent's own: writing one adds no row to Made", () => {
+    const { made } = info([
+      row("tool", "", { kind: "oculus_cli", input: { command: "oculus memory write exam-tips -s COMP30024 --about x" }, ok: true }),
+      row("tool", "", { kind: "oculus_cli", input: { command: "oculus memory fold --into exam-tips a b" }, ok: true }),
+      tool("write", { file_path: `${DATA}/.oculus/agents/memories/COMP30024/exam-tips.md` }),
+      tool("edit", { file_path: `${DATA}/agents/memories/MEMORY.md` }),
+    ]);
+    expect(made).toEqual([]);
+  });
+
+  test("oculus commands that write: a render opens its video, a memory adds no row", () => {
     const { made } = info([
       row("tool", "oculus memory write exam-tips -s COMP30024 --about x", {
         kind: "oculus_cli", input: { command: "oculus memory write exam-tips -s COMP30024 --about x" }, ok: true,
@@ -239,12 +249,6 @@ describe("Made", () => {
     expect(made.map((e) => [e.key, e.target, e.label])).toEqual([
       ["/studio/videos/minimax#narrate", { kind: "route", href: "/studio/videos/minimax" }, "Narrated the video"],
       ["/studio/videos/minimax#render", { kind: "route", href: "/studio/videos/minimax" }, "Rendered the video"],
-      [".oculus/agents/memories/", { kind: "library", path: ".oculus/agents/memories/" }, undefined],
-      [
-        ".oculus/agents/memories/COMP30024/exam-tips.md",
-        { kind: "library", path: ".oculus/agents/memories/COMP30024/exam-tips.md" },
-        undefined,
-      ],
     ]);
   });
 

@@ -42,6 +42,10 @@ pub const THREADS_DIR: &str = "threads";
 /// The index beside the memories, in both buckets.
 const MEMORY_INDEX_NAME: &str = "MEMORY.md";
 pub const MEMORIES_DIR: &str = "memories";
+/// What an agent makes for the student, in the workspace.
+pub const OUTPUTS_DIR: &str = "outputs";
+/// What the student attached in the composer (`harness::attach`).
+pub const ATTACHMENTS_DIR: &str = "attachments";
 /// opencode's config, which `harness::write_opencode_config` renders here.
 pub const OPENCODE_CONFIG_NAME: &str = "opencode.json";
 

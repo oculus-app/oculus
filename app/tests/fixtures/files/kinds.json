@@ -1,0 +1,28 @@
+{
+  "about": "Every file kind's extensions, lower-case, without the dot. Checked against the table in app/src/lib/files/kinds/ (every kind, exactly) by app/tests/lib/files/kinds.test.ts, and against the lists Rust keeps (office, sheet, video) by app/src-tauri/src/library/paths/tests.rs, so the two sides cannot drift.",
+  "kinds": {
+    "pdf": ["pdf"],
+    "office": ["pptx", "docx", "ppt", "doc"],
+    "sheet": ["xlsx", "xlsm", "xls", "ods", "csv"],
+    "video": ["mp4", "mov", "m4v", "webm"],
+    "markdown": ["md", "markdown", "mdx"],
+    "text": ["txt", "text", "log", "vtt", "srt"],
+    "config": ["tsv", "ndjson", "jsonl", "ini", "cfg", "conf", "env", "gitignore", "lock", "diff", "patch"],
+    "code": ["c", "h", "cpp", "cc", "cxx", "hpp", "hh", "cs", "java", "kt", "kts", "scala", "swift", "go", "rs", "py", "pyw", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "php", "rb", "pl", "pm", "lua", "r", "jl", "dart", "hs", "ml", "mli", "erl", "clj", "lisp", "scm", "m", "sh", "bash", "sql", "css", "scss", "json", "yaml", "yml", "toml", "xml", "tex", "vhd", "vhdl", "sv"],
+    "picture": ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"],
+    "heic": ["heic", "heif"],
+    "tiff": ["tif", "tiff"],
+    "page": ["html", "htm"],
+    "audio": ["mp3", "wav", "m4a", "aac", "flac", "ogg", "opus"],
+    "archive": ["zip", "tar", "gz", "tgz", "jar"],
+    "archive-other": ["7z", "rar"],
+    "jupyter": ["ipynb"],
+    "epub": ["epub"],
+    "office-other": ["odt", "odp", "rtf", "pps", "ppsx", "key", "pages", "numbers"],
+    "video-other": ["mkv", "avi"],
+    "psd": ["psd"],
+    "dmg": ["dmg"],
+    "whiteboard": ["whiteboard"],
+    "notebook": ["notebook"]
+  }
+}

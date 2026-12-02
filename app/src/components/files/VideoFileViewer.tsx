@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
-import type { DbFile } from "@/lib/db";
+import { isLibraryPath } from "@/lib/files/libraryLayout";
 import { mediaSrc, parseVtt, type Cue } from "@/lib/lectures/media";
 import { courseFileHasContent, readCourseFile } from "@/lib/files/courseFiles";
 import { useTauriEvent, useWindowEvent } from "@/hooks/backend/useEvents";
@@ -27,15 +27,18 @@ const TABS: ReadonlyArray<ViewTab<"transcript">> = [
 const noop = () => {};
 
 /**
- * A video in the library (a Canvas module's `.mp4`, say) in the media player.
- * Its captions are the `<file>.vtt` beside it, which Transcribe writes when
- * there is none. The element is this component's own, not the lectures'.
- * A file written over in place (a Studio re-render, `drive-changed`'s
- * `added`) reloads, captions too.
+ * A video in the media player, by its data-dir path. In the library (a
+ * Canvas module's `.mp4`, say) its captions are the `<file>.vtt` beside it,
+ * which Transcribe writes when there is none; anywhere else (an agent's
+ * output) it plays with no transcript dock, so nothing is written beside it.
+ * The element is this component's own, not the lectures'. A file written
+ * over in place (a Studio re-render, `drive-changed`'s `added`) reloads,
+ * captions too.
  */
-export function VideoFileViewer({ file }: { file: DbFile }) {
-  const rel = file.relative_path;
+export function VideoFileViewer({ path }: { path: string }) {
+  const rel = path;
   const vttRel = `${rel}.vtt`;
+  const transcribes = isLibraryPath(rel);
   const onScreen = useTabActive();
 
   const [src, setSrc] = useState<string | null>(null);
@@ -89,8 +92,8 @@ export function VideoFileViewer({ file }: { file: DbFile }) {
     setCues([]);
     setHasVtt(null);
     setReadError(null);
-    return loadCues();
-  }, [loadCues]);
+    if (transcribes) return loadCues();
+  }, [loadCues, transcribes]);
 
   useWindowEvent(TRANSCRIBED_EVENT, (e) => {
     if ((e as CustomEvent<TranscribedDetail>).detail.path === rel) loadCues();
@@ -98,7 +101,7 @@ export function VideoFileViewer({ file }: { file: DbFile }) {
 
   useTauriEvent<DriveChange>(DRIVE_CHANGED_BACKEND_EVENT, ({ payload }) => {
     if (payload.added.includes(rel)) setVersion((v) => v + 1);
-    if (payload.added.includes(vttRel) || payload.removed.includes(vttRel)) loadCues();
+    if (transcribes && (payload.added.includes(vttRel) || payload.removed.includes(vttRel))) loadCues();
   });
 
   const player = useMediaPlayer({
@@ -121,25 +124,27 @@ export function VideoFileViewer({ file }: { file: DbFile }) {
       player={player}
       canPlay={!!src}
       previewSrc={src}
-      dockLabel={`${player.dockOpen ? "Hide" : "Show"} transcript (T)`}
+      dockLabel={transcribes ? `${player.dockOpen ? "Hide" : "Show"} transcript (T)` : undefined}
       dock={
-        <TranscriptDock
-          cues={cues}
-          activeCueIdx={player.activeCueIdx}
-          path={hasVtt === false && cues.length === 0 ? rel : null}
-          checking={hasVtt === null}
-          error={readError}
-          dock={dock}
-          size={size}
-          open={player.dockOpen}
-          resizing={resizing}
-          onSeek={player.seek}
-          onClose={player.closeDock}
-          onHeaderPointerDown={startDockDrag}
-          following={player.following}
-          onScrollAway={player.onScrollAway}
-          onBackToLive={player.onBackToLive}
-        />
+        transcribes ? (
+          <TranscriptDock
+            cues={cues}
+            activeCueIdx={player.activeCueIdx}
+            path={hasVtt === false && cues.length === 0 ? rel : null}
+            checking={hasVtt === null}
+            error={readError}
+            dock={dock}
+            size={size}
+            open={player.dockOpen}
+            resizing={resizing}
+            onSeek={player.seek}
+            onClose={player.closeDock}
+            onHeaderPointerDown={startDockDrag}
+            following={player.following}
+            onScrollAway={player.onScrollAway}
+            onBackToLive={player.onBackToLive}
+          />
+        ) : undefined
       }
     >
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">

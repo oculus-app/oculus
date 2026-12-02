@@ -636,12 +636,17 @@ still update the picker.
   path into a synced folder (`Course/Files/…`), a bare filename or a file in
   folders (`Receipts/march.pdf`) is a *tail*, rendered as code until one cached
   lookup (`LIKE '%/<tail>'`, or the path itself for a top-level row) finds a
-  unique row, so a code path stays code. `openCitation` opens a top-level file
-  in the app like a subject's (`isLibraryPath`). A line of a parsed `.md` maps to its
-  PDF page because the `.md` is the `.pages.json` pages joined with `\n\n`;
-  `openCitation` opens the file there in the side panel and `PDFViewer` marks
-  the line's text in the text layer (`citation-hit`). Unmatched schemeless
-  links render as text.
+  unique row, so a code path stays code. `openCitation` routes every path
+  through `openPath` ([viewers.md](./viewers.md#every-file-opens-in-the-app)):
+  a file with a row (a subject's or a top-level file) on its file page, and a
+  file with no row (an agent output) on `/preview?path=`. A line of a parsed
+  `.md` maps to its PDF page because the `.md` is the `.pages.json` pages
+  joined with `\n\n`; `openCitation` opens the file there in the side panel
+  and `PDFViewer` marks the line's text in the text layer (`citation-hit`).
+  In chat replies, clicking a picture under `.oculus/agents/` opens
+  `ImageLightbox` (`app/src/components/markdown/Citation.tsx`), while ⌘-click
+  opens its `/preview` page in a new tab. Unmatched schemeless links render
+  as text.
 - **What an agent makes, it shows.** The brief sends pictures and HTML pages
   to `agents/outputs/` and has `![alt](outputs/x.html)` embed them;
   `OutputEmbed.tsx` draws a picture inline and a page in an
@@ -1030,10 +1035,11 @@ hidden until the student shows it.
   over another pane ([shell.md](./shell.md)).
 - **It never scrolls.** Each list shows five rows and ends in "Show N more".
 - **Every row opens its thing as a file chip does**: beside the chat
-  (`openCitation`, `openBeside`), or in a new tab on ⌘-click or a middle
-  click. A row in the popover closes it. Nothing in the card makes a model
-  call; model names come from the catalogues already read
-  (`useProviderModels` with `start: false`).
+  (`openTarget` → `openCitation`, `openBeside`), or in a new tab on ⌘-click
+  or a middle click — including pictures under `.oculus/agents/`, which open
+  their `/preview` page rather than a lightbox. A row in the popover closes
+  it. Nothing in the card makes a model call; model names come from the
+  catalogues already read (`useProviderModels` with `start: false`).
 
 The first group has no heading: the thread's subject
 (`SubjectIcon` and `displayCode`, opening the subject), its model and
@@ -1072,15 +1078,18 @@ row per file, most recently touched first:
 | Group | From | Shown with |
 | --- | --- | --- |
 | Read | Read tool rows (a PDF's `pages`), `oculus read` (`-p`), `cat`/`sed`/`head` and the other shell readers, `@` mentions and attachments in the student's messages and steers, a lecture thread's lecture (always first) and the playhead each question was asked at | `p. 12`, `pp. 3, 12–19`, or a lecture's `12:20–31:05` |
-| Made | Write and Edit rows (Codex's `fileChange` paths, opencode's `apply_patch` headers), a shell line's files under `outputs/` other than those it only reads, `oculus memory write/append/fold` (the memory's file, or its bucket), `oculus studio render/narrate/frame` (the video) | `New` or `Edited` |
+| Made | Write and Edit rows (Codex's `fileChange` paths, opencode's `apply_patch` headers), a shell line's files under `outputs/` other than those it only reads, `oculus studio render/narrate/frame` (the video) | `New` or `Edited` |
 
 A parsed `.md` in `Course/Files/` is its PDF (beside the student's own files
 a `.md` may be a note, so it stays itself), and anything in a recording
 folder (`Course/Recordings/<date>-<slug>/`, `recordingOf`) is that lecture,
-looked up by `lectures.folder_rel`. Read keeps to `courses/`,
-`agents/attachments/` and `agents/outputs/`, so the agent's own
-instructions, skills and memories are not listed; a file the thread made is
-listed under Made only. A file Made in the workspace offers Save to Drive…
+looked up by `lectures.folder_rel`. Read keeps to `courses/`, top-level
+student paths, `agents/attachments/` and `agents/outputs/`; Made keeps to
+`courses/`, top-level student paths, `agents/outputs/` (`MADE_ROOTS` in
+`app/src/lib/harness/threadInfo/targets.ts`) and Studio files. The agent's
+own instructions, skills and memories are listed in neither group; a file
+the thread made is listed under Made only. A file Made in the workspace
+offers Save to Drive…
 ([below](#saving-a-chat-output-to-drive)). A Studio file
 opens its video, component or theme page. A failed or refused call counts for
 neither; a running one does. An `oculus read` of a fragment rather than a

@@ -24,6 +24,20 @@ pub fn scratch_dir(data_dir: &Path) -> PathBuf {
     state_dir(data_dir).join("tmp")
 }
 
+/// The folder a viewer's derived faces of a file with no place in the library
+/// go to (an agent's Office file as its PDF), so none appears beside it.
+pub const VIEW_CACHE_DIR: &str = "view-cache";
+
+/// `.oculus/view-cache`, data-dir-relative.
+pub fn view_cache_rel() -> String {
+    state_rel(VIEW_CACHE_DIR)
+}
+
+/// [`view_cache_rel`] on disk.
+pub fn view_cache_dir(data_dir: &Path) -> PathBuf {
+    state_dir(data_dir).join(VIEW_CACHE_DIR)
+}
+
 /// Where the in-app browser's downloads are written until they are placed.
 pub fn incoming_downloads_dir(data_dir: &Path) -> PathBuf {
     state_dir(data_dir).join("downloads").join(".incoming")

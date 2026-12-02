@@ -9,14 +9,15 @@ library video in the media player, a video's transcript, and a web page.
 | Piece | Location |
 | --- | --- |
 | Markdown, maths, mermaid, lightbox, PDF | `app/src/components/markdown/`, `app/src/components/ui/lightbox/Lightbox.tsx`, `app/src/components/files/pdf/`, `app/src/lib/pdf/pdfView.ts`, `app/src/lib/pdf/pdfFind.ts` |
-| A PDF that can't be shown; an Office file's PDF made on open | `app/src/components/files/pdf/PdfNotice.tsx`, `app/src/lib/pdf/pdfNotice.ts`, `app/src/components/files/pdf/DocPdfGate.tsx`, `app/src/lib/pdf/docPdf.ts`, `app/src-tauri/src/sync/doc_pdf.rs` |
+| A PDF that can't be shown; an Office file's PDF made on open | `app/src/components/files/pdf/PdfNotice.tsx`, `app/src/lib/pdf/pdfNotice.ts`, `app/src/components/files/pdf/DocPdfGate.tsx`, `app/src/lib/pdf/docPdf.ts`, `app/src/lib/files/fileView.ts`, `app/src-tauri/src/sync/doc_pdf.rs`, `app/src-tauri/src/library/files/view/` |
 | Inline file, web and planning references; hover metadata | `app/src/components/markdown/FileChip.tsx`, `app/src/components/markdown/ReferenceLink.tsx`, `app/src/components/markdown/ReferencePreview.tsx`, `app/src/components/markdown/referenceDetails.ts`, `app/src/lib/files/referenceAppearance.ts` |
 | The maths engine: loading, rendering, `rehypeMaths`, the visual field's edit model (`field.ts`) and the geometry of source-mapped maths (`geometry/`: where each caret stop is drawn, which stop a press lands on, a selection's bands); KaTeX's CSS and fonts | `app/src/lib/maths/`, `app/src/styles/katex/` |
 | Whiteboard and notebook files | `app/src/components/whiteboard/`, `app/src/lib/whiteboard/`; [drawing-whiteboard.md](./drawing-whiteboard.md) |
 | A parsed PDF's faces: PDF, Markdown | `app/src/components/files/FileViewer.tsx`, `app/src/components/files/FileMarkdown.tsx`, `app/src/components/files/pdf/pdfMdLink.ts`, `app/src/lib/pdf/pdfBlocks.ts` |
 | An Ed lesson's view: the slide sidebar and pane, a challenge slide's Description \| Workspace strip and read-only workspace, the index reader, statuses Ed answered this session | `app/src/components/lessons/`, `app/src/hooks/data/useLessonIndex.ts`, `app/src/lib/ed/lessons.ts`, `app/src/lib/ed/slideStatus.ts`, `app/src/lib/ed/views.ts`, `app/src/lib/ed/workspace.ts` |
-| Files without a page: the preview route, its viewers, No preview, Show in Finder | `app/src/pages/tools/FilePreviewPage.tsx`, `app/src/components/files/preview/`, `app/src/lib/files/preview.ts`, `FILE_PREVIEW_ROUTE` in `app/src/lib/files/labels.ts`, `app/tests/repo/filesStayInApp.test.ts` |
-| The code editor and a library source file's read-only view | `app/src/components/code/`, `app/src/components/files/CodeFileViewer.tsx`, `fileLanguage` in `app/src/components/documents/editor/syntax/codeLanguages.ts`, `CODE_EXTS` in `app/src/lib/files/fileTypes.ts` |
+| File kinds table and opening any file in the app | `app/src/lib/files/kinds/`, `app/src/lib/files/fileTypes.ts`, `app/src/lib/files/openFile.ts`, `app/src/lib/files/fileView.ts`, `app/tests/fixtures/files/kinds.json`, `app/tests/repo/extensionLists.test.ts`, `app/tests/repo/filesStayInApp.test.ts` |
+| Path-based viewer and `/preview` route: viewers, faces, No preview, Show in Finder | `app/src/pages/tools/FilePreviewPage.tsx`, `app/src/components/files/preview/`, `app/src/lib/files/preview.ts`, `FILE_PREVIEW_ROUTE` in `app/src/lib/files/labels.ts` |
+| The code editor and Ed workspace source view | `app/src/components/code/`, `app/src/components/files/CodeFileViewer.tsx`, `fileLanguage` in `app/src/components/documents/editor/syntax/codeLanguages.ts` |
 | Media player: clock, controls, keys, fullscreen, captions, dock frame, cue list | `app/src/components/media/`, `app/src/lib/lectures/media/`, `app/src/stores/lectures/playerPrefsStore.ts`, `app/src/hooks/lectures/useTranscriptDock.ts` |
 | Lecture player: two sources, playback owner, the intro, chapters, chat | `app/src/components/lectures/`, `app/src/lib/lectures/playback/`, `app/src/lib/lectures/playbackOwner.ts`, `app/src/components/lectures/player/SkipIntro.tsx` |
 | Lecture time and file time: the one mapping; the player's hidden lead | `app/src/lib/lectures/timeline.ts`; `app/src/components/media/player/lead.ts` |
@@ -36,43 +37,83 @@ library video in the media player, a video's transcript, and a web page.
 | Native light/dark preference for browser pages | `app/src-tauri/src/shell/native_layer/page_theme.rs`, `app/src/lib/ui/themes/apply.ts` |
 | In-app browser, downloads and their Save dialog | `app/src/pages/tools/BrowserPage.tsx`, `app/src/hooks/shell/useBrowserTabs.ts`, `app/src/lib/browser/history/`, `app/src-tauri/src/shell/browser/`, `app/src-tauri/src/shell/browser/downloads/`, `app/src/lib/browser/downloads/`, `app/src/hooks/shell/useBrowserDownloads.ts`, `app/src/stores/shell/browserDownloadsStore.ts`, `app/src/stores/shell/browserPrefsStore.ts`, `app/src/pages/tools/browser/downloads/` |
 
-## Files without a page preview in the app
+## Every file opens in the app
 
-No file opens in another app. A file the library has no page for opens on
-`/preview?path=<data-dir path>` (`FilePreviewPage`, `filePreviewPath`)
-beside the page, as a file's page would: a chat agent's file under
-`.oculus/agents/` (an `outputs/` picture or page, a `.tsx`, a `SKILL.md`), a
-path cited with no row, a binary the file page has no viewer for
-(`openFileSmart`, `filePageHref`), and a Drive entry with no row yet
-(`openItem`). ⌘-click opens it in a tab; the tab is titled by the file's name
-and each file is its own Recent row.
+No file opens in another app. One rule routes every data-dir path
+(`fileHref`, `openKnown`, `openPath` in `app/src/lib/files/openFile.ts`): a
+file with a `files` row opens on its file page (`/subjects/:id/file?path=`,
+or `/drive/.file?path=` for top-level Drive), whatever its kind; a file with
+no row (an agent's file under `.oculus/agents/outputs/` or `attachments/`,
+or a library file before Drive reconciles) opens on `/preview?path=`
+(`FilePreviewPage`, `filePreviewPath`). A path in a lecture's recording
+folder opens the lecture page, and a parsed `.md` without a row of its own
+follows `parsedMdSource` back to its PDF or Office row. Click opens beside
+the page (`openBeside`); ⌘-click opens a tab on the exact same route
+(`addTab`), titled by the file's name and tracked as its own Recent row.
+Only a file with a row records file access (`markFileAccessed`).
 
-- **The viewer follows the name** (`previewKind`): `.md` renders as a
-  library file does, with a `SKILL.md`'s frontmatter as a header
-  (`SkillHeader`); a picture (`isPictureFile`) is an `<img>`, so an SVG's
-  scripts never run; an `.html` page runs in the reply's sandboxed frame
-  (`sandbox="allow-scripts"`, never `allow-same-origin`, with `prepare`'s
-  base and colour scheme); `CODE_EXTS` and plain-text names (`TEXT_EXTS`:
-  `.txt`, `.log`, `.csv`, `.svg` and `.html` source…) open read-only in
-  `CodeEditor`. The header row is the trail (folder, then name); a picture
-  or page has Preview, Source and Show in Finder in the `PaneToolbar` under
-  it, and any other file has Show in Finder in the `PaneCornerAction`.
-- **Everything is read-only.** Reads go through `read_course_file`, so the
-  data dir's guard applies; pictures and pages load through the asset
-  protocol, whose scope reaches `.oculus/agents/**`.
-- **Anything else says "No preview"** (`NoPreview`), with Show in Finder
-  (Explorer on Windows) and Copy path; a text name that turns out not to be
-  text says the same. Show in Finder (`revealPreview`, `revealItemInDir`)
-  only selects the file; it is also what a reply's page and its
-  full-window view offer. The one command that opens a file in another app
-  is a browser download's Open, which the student asks for
-  (`open_download`); `app/tests/repo/filesStayInApp.test.ts` fails on any
-  other.
-- **Settings → Skills uses the same viewer** for a skill's files, read
-  through `harness_skill_read` instead
-  ([harness.md](./harness.md#-finds-commands-and-skills)); pictures and pages
-  there show as their source, since the asset protocol reaches only the data
-  dir.
+- **One table declares every file kind** (`app/src/lib/files/kinds/`:
+  `table.ts`, `index.ts`, `types.ts`). Every extension decision in `app/src`
+  asks `fileKindOf` (or the helpers in `app/src/lib/files/fileTypes.ts`
+  built on it); `app/tests/repo/extensionLists.test.ts` fails on any second
+  extension list in `app/src`. `app/tests/fixtures/files/kinds.json` mirrors
+  the ids and extensions so Rust's `office`, `sheet` and `video` lists stay
+  in lockstep (`app/tests/lib/files/kinds.test.ts`).
+- **`FilePreview` draws any file by its path**
+  (`app/src/components/files/preview/FilePreview.tsx`, `views.tsx`,
+  `faces.tsx`), picking its viewer from `previewViewer`
+  (`app/src/lib/files/preview.ts`):
+  - `pdf` — `PDFViewer` (at `locate` when router state carries one).
+  - `office` — `DocPdfGate` asks `file_view`
+    (`app/src/lib/files/fileView.ts`,
+    [parsing.md](./parsing.md#file_view-opens-any-file-by-its-path)) for the
+    converted PDF (the sibling `<name>.docx.pdf` in the library, or a cached
+    PDF in `.oculus/view-cache/` for workspace files) and renders it in
+    `PDFViewer`.
+  - `sheet` — `SheetText` renders the markdown tables `file_view` builds.
+  - `video` — `VideoFileViewer` plays over Rust's media server (with a
+    Transcript dock for library paths only, never workspace files).
+  - `markdown` — `PreviewMarkdown` renders as a library file does, with a
+    `SKILL.md`'s frontmatter in `SkillHeader`.
+  - `picture` — `Picture` renders an `<img>` through the asset protocol, so
+    an SVG's scripts never run.
+  - `page` — `Page` renders `.html`/`.htm` in the reply's sandboxed frame
+    (`sandbox="allow-scripts"`, never `allow-same-origin`, with `prepare`'s
+    base and colour scheme).
+  - `code` and `text` — `CodeView` renders read-only in `CodeEditor`, with
+    its grammar for `code` and plain for `text`/`config`.
+  - `ask` — for an extension no kind claims, `AskedFile` calls `file_view`
+    and opens plain text in `CodeView` when Rust sniffs valid UTF-8 up to
+    1 MiB, else `NoPreview`.
+  - `none` — binary kinds with `viewer: null` (or a drawing without a row)
+    render `NoPreview` with Show in Finder (Explorer on Windows) and Copy
+    path; a text read that hits non-UTF-8 bytes falls back to `NoPreview`.
+- **`FileViewer` adds row-only features over `FilePreview`**
+  (`app/src/components/files/FileViewer.tsx`): synced markdown with library
+  link resolution and subject video embeds, a PDF's or Office file's
+  PDF ↔ Markdown faces (`usePdfMd`, `PdfMdToggle`) and Draw on copy, and a
+  spreadsheet's parsed `<name>.xlsx.md` (delegating to `FilePreview`'s
+  `file_view` tables until a parse writes it). Every other kind (`video`,
+  `picture`, `page`, `code`, `text`, `ask`, `none`) delegates directly to
+  `FilePreview`.
+- **Two faces and host chrome.** Files where `hasFaces` is true (`.html`/`.htm`
+  pages and `.svg` pictures) show `FacesToolbar` (`Preview` | `Source`)
+  under the header on both `FilePage` and `FilePreviewPage`. On `/preview`,
+  Show in Finder (`revealPreview`, `revealItemInDir`, which only selects the
+  file) sits in `FacesToolbar` for two-face files, in `PdfToolbarEnd` for
+  PDFs and Office files, in `PaneCornerAction` for other viewers, and inside
+  `NoPreview` itself. The one command that opens a file in another app is a
+  browser download's Open (`browser_download_open`);
+  `app/tests/repo/filesStayInApp.test.ts` fails on any other.
+- **Reads stay inside the guard.** Text reads go through `read_course_file`,
+  derived faces and text sniffing through `file_view`, videos through the
+  media server, and pictures/pages through the asset protocol (whose scope
+  reaches `.oculus/agents/**`).
+- **Settings → Skills uses `FilePreview` too**, reading through
+  `harness_skill_read` (`source.kind === "skill"`,
+  [harness.md](./harness.md#-finds-commands-and-skills)); files with
+  `source: true` (`.svg`, `.html`) show as source code and binary kinds show
+  `NoPreview`, since the asset protocol reaches only the data dir.
 
 ## One markdown renderer serves every surface
 
@@ -236,12 +277,15 @@ classes work even when there are no dollar delimiters.
   the engine (a few hundred levels of nesting) is a render error, and a spare
   instance takes over (`engine.ts`). KaTeX's CSS and fonts are vendored in
   `app/src/styles/katex/`, imported unlayered.
-- **A spreadsheet opens as its text** (`marks.xlsx.md`, a table per sheet),
-  in-app like a PDF (`lib/files/openFile.ts`), with no
-  PDF ↔ Markdown toggle.
-- **A source file opens read-only in `CodeEditor`** (`CodeFileViewer`), not
-  as markdown: any extension in `CODE_EXTS`, each held by a test to a grammar
-  `fileLanguage` knows. See [the code editor](#one-code-editor-for-source-files).
+- **A spreadsheet opens as its text** (`marks.xlsx.md`, a table per sheet)
+  when parsed, or as the tables `file_view` builds on demand, in-app like a
+  PDF (`app/src/lib/files/openFile.ts`), with no PDF ↔ Markdown toggle.
+- **A source file opens read-only in `CodeEditor`** (`FilePreview`'s
+  `CodeView`; Ed challenge workspaces use `CodeFileViewer`), not as
+  markdown: every extension of the `code` kind (`CODE_EXTS` in
+  `app/src/lib/files/fileTypes.ts`, derived from the kinds table) is held by
+  a test to a grammar `fileLanguage` knows. See
+  [the code editor](#one-code-editor-for-source-files).
 - **A file with a web `source_url` has an Open in Canvas / Open in Ed button**
   (`OpenOriginal`, ⌘-click for a new tab): at the end of a PDF's toolbar
   row, or floating over a page's top right corner (`PaneCornerAction`). A synced
@@ -328,12 +372,13 @@ classes work even when there are no dollar delimiters.
   (`actions`, `LightboxToolbar`'s `lead`, drawn with its divider only once it
   renders a button): a chat picture's Save to Drive…
   ([harness.md](./harness.md#saving-a-chat-output-to-drive)).
-- **A picture opens on its file page as an `<img>`**: a synced image, and a
-  picture of the student's own (`isPictureFile`: PNG, JPEG, GIF, WebP, AVIF,
-  SVG), so a chat picture saved to Drive opens beside the page like a PDF
-  (`openFileSmart`). An SVG is active content: it is only ever an `<img>`,
-  never inlined. An HTML page of the student's opens in the preview below,
-  in the same sandboxed frame as a reply's page.
+- **A picture opens through `FilePreview` as an `<img>`**: on its file page
+  when it has a row, or `/preview` without one (`isPictureFile`: PNG, JPEG,
+  GIF, WebP, AVIF, BMP, SVG), so a chat picture saved to Drive opens beside
+  the page like a PDF (`openFileSmart`). An SVG is active content: it is
+  only ever an `<img>`, never inlined, with Preview | Source to inspect its
+  markup. An HTML page renders in the same sandboxed `allow-scripts` frame
+  as a reply's page, also with Preview | Source.
 - **`PDFViewer` is ours, over Rust's `pdf_*` commands**
   (`app/src/components/files/pdf/`, invoke wrappers and caches in
   `app/src/lib/pdf/pdfView.ts`). It opens a file by its library-relative path;
@@ -408,7 +453,8 @@ classes work even when there are no dollar delimiters.
     renderer hayro**, opened and rendered through
     `app/src-tauri/src/library/pdf_render/`, which the embedder shares. A path
     must sit under `courses/` or the workspace, `.oculus/agents/`, in the data
-    directory (`agents::readable`).
+    directory (`agents::readable`), or be an Office file's PDF in the view
+    cache (`files::view::is_cached_pdf`, non-symlink).
     The four most recent documents stay open, keyed by path and modification
     time. Renders and text extraction share half the cores, each on its own
     big-stack thread so a deeply nested page cannot overflow a stack and abort
@@ -434,17 +480,19 @@ classes work even when there are no dollar delimiters.
   with Try again, which opens the document afresh (`pdfView` keeps no
   failed open).
 - **An Office file opens once its converted PDF is on disk** (`DocPdfGate`,
-  `ensureDocPdf` in `app/src/lib/pdf/docPdf.ts`). `ensure_doc_pdf` resolves
-  at once when the PDF is there; when it is missing (a file dropped in with
-  Finder, written by a chat agent, carried by the library move) it converts
-  it, or waits on the parse already converting it, and says so on its
-  channel, so "Converting to PDF…" shows only while a conversion runs. It
-  converts without parsing, so a skipped file stays skipped. A failure is
-  the notice with Convert again: "This file couldn't be converted to PDF",
-  or "LibreOffice is needed to show this file" when there is no LibreOffice,
+  `fileView` in `app/src/lib/files/fileView.ts`). `file_view` resolves at
+  once when the PDF is there (the sibling `<name>.docx.pdf` in the library
+  via `sync::doc_pdf::ensure`, or a cached copy in `.oculus/view-cache/` for
+  a workspace file); when missing (a file dropped in with Finder, written by
+  a chat agent, carried by the library move) it converts it, or waits on the
+  parse already converting it, and sends `"converting"` on its channel once,
+  so "Converting to PDF…" shows only while a conversion runs. It converts
+  without parsing, so a skipped file stays skipped. A failure is the notice
+  with Convert again: "This file couldn't be converted to PDF", or
+  "LibreOffice is needed to show this file" when there is no LibreOffice,
   with Download LibreOffice opening its download page in the browser
-  (`LIBREOFFICE_DOWNLOAD`, `lib/pdf/pdfNotice.ts`)
-  ([parsing.md](./parsing.md#an-office-file-without-its-pdf-is-converted-first)).
+  (`LIBREOFFICE_DOWNLOAD`, `app/src/lib/pdf/pdfNotice.ts`)
+  ([parsing.md](./parsing.md#file_view-opens-any-file-by-its-path)).
 
 - **A parsed PDF has two faces, PDF | Markdown** (`PdfMdToggle` at the end
   of the PDF's toolbar row, state in `usePdfMd`). One shows at a time. A citation with
@@ -603,12 +651,13 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
 - **`LecturePlayer` adds the lecture's layers**: the shared elements and their
   owner (below), two sources with PiP and stack, chapters, chat, downloads and
   progress.
-- **A video file in the library opens in the file page**
-  (`openFileSmart` and `filePageHref` route `isVideoFile` there, not to the
-  preview), where `VideoFileViewer` renders its own `<video>`. Its
+- **A video file opens through `FilePreview` in `VideoFileViewer`** (on its
+  file page when it has a row, or `/preview` for a workspace video), where
+  `VideoFileViewer` renders its own `<video>`. For a library path, its
   captions are the sibling `<video>.vtt`, and one that exists but won't read
-  is an error, never a Transcribe offer. The element pauses when its tab goes
-  to the back, since nothing parks it, and keeps no position. A
+  is an error, never a Transcribe offer; a workspace video plays with no
+  transcript dock, so nothing is written beside it. The element pauses when
+  its tab goes to the back, since nothing parks it, and keeps no position. A
   `drive-changed` naming the file in `added` (a Studio re-render replacing
   it) reloads the element on a fresh URL; one naming its `.vtt` re-reads the
   captions.

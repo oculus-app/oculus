@@ -10,9 +10,9 @@ import type { DbTaskFile } from "@/lib/planning/projects";
  * button's clicks). The × (`ChipRemove`) fades in on hover or keyboard focus
  * and floats over the chip's end, so revealing it moves nothing.
  *
- * Opening is `openLibraryPath`, the path every citation takes: the library's
- * own opener, so a PDF or note lands in the side panel and a binary in its
- * preview. ⌘-click and middle click open a tab.
+ * Opening is `openLibraryPath`, the path every citation takes (`openPath`):
+ * the file's page in the side panel, whatever its kind. ⌘-click and middle
+ * click open a tab.
  */
 export function FileChip({ file, onRemove }: { file: DbTaskFile; onRemove: () => void }) {
   const { Icon, tone } = fileReferenceAppearance(file);

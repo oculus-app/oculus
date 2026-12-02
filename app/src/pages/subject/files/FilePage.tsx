@@ -13,6 +13,8 @@ import {
   type SaveStatus,
 } from "@/components/documents/DocumentControls";
 import { FileViewer, PdfMdToggle, usePdfMd } from "@/components/files/FileViewer";
+import { FacesToolbar, hasFaces, usePreviewFace } from "@/components/files/preview/FilePreview";
+import { fileKindOf } from "@/lib/files/kinds";
 import { MarkdownUnavailable } from "@/components/files/ParseState";
 import { DriveFileTrail } from "@/components/drive/header/DriveFileCrumbs";
 import { SubjectTrail, fileCrumbFolder } from "@/components/subjects/SubjectCrumbs";
@@ -44,10 +46,12 @@ const DocumentEditor = lazy(() =>
 );
 
 /**
- * A file as a full page, in a tab or in the side panel (`openFileSmart`).
- * Standalone, not under SubjectLayout; its breadcrumb stands in for the
- * subject chrome, or for a top-level file (`/drive/.file`) for Drive's. For a student document this page is the editor
- * (`DocumentEditor`).
+ * A file with a row as a full page, in a tab or in the side panel
+ * (`openPath`), whatever its kind: `FileViewer` draws it. Standalone, not
+ * under SubjectLayout; its breadcrumb stands in for the subject chrome, or
+ * for a top-level file (`/drive/.file`) for Drive's. For a student document
+ * this page is the editor (`DocumentEditor`); a web page or an SVG gets
+ * Preview and Source in a toolbar row, as on `/preview`.
  */
 export default function SubjectFilePage() {
   const { subjectId } = useParams();
@@ -87,6 +91,8 @@ export default function SubjectFilePage() {
   }, [moved, navigate]);
 
   const pdf = usePdfMd(file);
+  // A web page or an SVG shows as itself or as its source.
+  const [face, setFace] = usePreviewFace(relPath ?? "");
   // A drawing's kind is its file's (folder and extension), never whether it has pages.
   const drawingKind = file ? drawingKindOf(file) : null;
   const isDocument = file?.category === "document";
@@ -150,6 +156,7 @@ export default function SubjectFilePage() {
   // The end of a PDF's toolbar row. A PDF without markdown says why rather
   // than lacking the toggle; it can be copied into a notebook or a
   // whiteboard to draw on.
+  const faces = !isDocument && !drawingKind && !isLessonView && hasFaces(file.filename, { kind: "library", path: file.relative_path });
   const pdfEnd = pdf.isPdf ? (
     <>
       {pdf.mdChecked &&
@@ -158,7 +165,7 @@ export default function SubjectFilePage() {
         ) : (
           <MarkdownUnavailable file={file} openSeq={parseDetails} />
         ))}
-      {/\.pdf$/i.test(file.filename) && <DrawOnCopy file={file} />}
+      {fileKindOf(file.filename).id === "pdf" && <DrawOnCopy file={file} />}
       {original}
     </>
   ) : null;
@@ -180,6 +187,7 @@ export default function SubjectFilePage() {
           onSaveVersion={saveVersion}
         />
       )}
+      {faces && <FacesToolbar value={face} onChange={setFace} end={original} />}
       <div ref={setBody} className="relative flex-1 min-h-0 overflow-hidden flex flex-col">
         {drawingKind ? (
           <Suspense fallback={<LoadingFill />}><WhiteboardEditor key={file.id} file={file} kind={drawingKind} /></Suspense>
@@ -216,10 +224,12 @@ export default function SubjectFilePage() {
             pdfLink={pdf.link}
             locate={locate}
             pdfToolbarEnd={pdfEnd}
+            face={face}
           />
         )}
-        {/* A PDF's toolbar row has room for it; a page has no row. */}
-        {original && !pdf.isPdf && <PaneCornerAction>{original}</PaneCornerAction>}
+        {/* A PDF's toolbar row has room for it, as has a file with two faces;
+            a page has no row. */}
+        {original && !pdf.isPdf && !faces && <PaneCornerAction>{original}</PaneCornerAction>}
       </div>
     </div>
   );

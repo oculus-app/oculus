@@ -1,14 +1,13 @@
-import { BookmarkSimple, FilmSlate } from "@phosphor-icons/react";
+import { FilmSlate } from "@phosphor-icons/react";
 import { fileIconFor } from "@/lib/files/fileTypes";
 import { fileTitle, folderTitle, pathFile } from "@/lib/files/openFile";
 import { fileReferenceAppearance } from "@/lib/files/referenceAppearance";
-import { displayCode, humanizeSlug } from "@/lib/format/format";
 import { formatPages, formatTimes, type InfoEntry } from "@/lib/harness/threadInfo";
 import { parsedSourceOf } from "@/lib/citations/parse";
 import { InfoRow } from "./InfoRow";
 import { openTarget } from "./openTarget";
 import { recordingOf } from "@/lib/files/libraryLayout";
-import { MEMORIES_DIR, inAgentsDir, inMemoriesDir } from "@/lib/files/statePaths";
+import { inAgentsDir } from "@/lib/files/statePaths";
 import { useChatSaveScope } from "@/components/harness/save/ChatSaveScope";
 import { SaveToDriveAction } from "@/components/harness/save/SaveToDriveAction";
 import { useChatSave } from "@/stores/chat/chatSaveStore";
@@ -16,24 +15,10 @@ import { useChatSave } from "@/stores/chat/chatSaveStore";
 const ICON = 15;
 const base = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? p;
 
-/** A memory's row names it as its index does, by the name read as words; a
- *  bucket is named by its subject. */
-function memoryLabel(path: string): string {
-  const parts = path.slice(MEMORIES_DIR.length + 1).split("/");
-  if (parts.length > 2) return base(path);
-  const name = parts[parts.length - 1];
-  const subject = parts.length === 2 ? parts[0] : "";
-  if (name) return humanizeSlug(name.replace(/\.md$/, ""));
-  return subject ? `Memories · ${displayCode(subject)}` : "Memories";
-}
-
 /** Glyph and name: a library file as its chip draws it, a lecture by its
  *  title, the agent's own files by their file names. */
 function look(entry: InfoEntry, lectureTitle: (id: string) => string | undefined) {
   const { path } = entry;
-  if (inMemoriesDir(path)) {
-    return { icon: <BookmarkSimple size={ICON} className="text-muted-foreground" />, label: memoryLabel(path) };
-  }
   if (entry.target.kind === "route") {
     const Icon = entry.label ? FilmSlate : fileIconFor(base(path));
     return { icon: <Icon size={ICON} className="text-muted-foreground" />, label: entry.label ?? base(path) };
@@ -69,10 +54,10 @@ export function EntryRow({
   const scope = useChatSaveScope();
   const workspace = !!scope && !!entry.made && entry.target.kind === "library" && inAgentsDir(entry.path);
   const save = useChatSave(workspace ? entry.path : null);
-  // A memory or a Studio step is named by what it is; a file says whether
-  // the thread made it or changed it.
+  // A Studio step is named by what it is; a file says whether the thread
+  // made it or changed it.
   const trailing = entry.made
-    ? entry.label || inMemoriesDir(entry.path)
+    ? entry.label
       ? undefined
       : entry.made === "new"
         ? "New"

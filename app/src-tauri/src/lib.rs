@@ -184,7 +184,7 @@ pub fn run() {
             sync::scrape::embeds::commands::echo360_embed_cancel,
             sources::oembed::web_video_info,
             sync::scrape::parse_file,
-            sync::doc_pdf::ensure_doc_pdf,
+            library::files::view::file_view,
             sync::scrape::parse_skip,
             library::drive::commands::list_folder,
             library::drive::commands::drive_notebook_cover,

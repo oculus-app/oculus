@@ -98,7 +98,7 @@ fn cells_read_as_the_sheet_shows_them() {
 
 /// The smallest xlsx calamine opens: two worksheets, shared strings, a
 /// number, a boolean and an empty sheet.
-fn workbook() -> Vec<u8> {
+pub(crate) fn workbook() -> Vec<u8> {
     xlsx(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>

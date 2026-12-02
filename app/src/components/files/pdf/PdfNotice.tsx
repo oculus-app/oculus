@@ -29,7 +29,7 @@ export function PdfNotice({
   error: string;
   path: string;
   office?: boolean;
-  /** `error` came from making an Office file's PDF (`ensure_doc_pdf`). */
+  /** `error` came from making an Office file's PDF (`file_view`). */
   converting?: boolean;
   /** Runs `convert` or `retry`; `reveal` is handled here. */
   onAction?: (action: PdfNoticeAction) => void;

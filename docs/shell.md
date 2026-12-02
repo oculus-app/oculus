@@ -15,7 +15,7 @@ beside each tab's page, every window shortcut, ⌘F, and search.
 | WebView2 window shortcut dispatch | `app/src-tauri/src/shell/menu/windows.rs` |
 | ⌘-click → a new tab, app-wide | `app/src/lib/shell/newTabClicks.ts` |
 | Search (⌘K and the new-tab field), the new-tab page's Recent list | `app/src/lib/search/`, `app/src/lib/search/filters.ts`, `app/src/components/search/SearchList.tsx`, `app/src/stores/shell/recentTabsStore.ts` |
-| Opening beside (file rows, citations, lecture rows) and a cited spot | `app/src/lib/files/openFile.ts`, `app/src/pages/subject/files/FilePage.tsx`, `app/src/hooks/find/useLocateHighlight.ts` |
+| Opening beside (file rows, citations, lecture rows) and a cited spot | `app/src/lib/files/openFile.ts`, `app/src/pages/subject/files/FilePage.tsx`, `app/src/pages/tools/FilePreviewPage.tsx`, `app/src/hooks/find/useLocateHighlight.ts` |
 | ⌘F: routing, find in rendered DOM, the find bar | `app/src/lib/menu/find.ts`, `app/src/hooks/find/useDomFind.ts`, `app/src/lib/menu/findText.ts`, `app/src/components/ui/search/FindBar.tsx`, `app/src/components/ui/search/PageFind.tsx`, `app/src/components/documents/editor/chrome/useEditorFind.ts` |
 | Shared page navigation: responsive drawer and desktop panel | `app/src/components/ui/layout/SideNavShell.tsx`, `app/src/hooks/ui/useSideNavPanel.ts` |
 | Subject page: the nav column, subject switcher and `/subjects` redirect | `app/src/layouts/SubjectLayout.tsx`, `app/src/components/subjects/SubjectNav.tsx`, `app/src/pages/start/SubjectsRedirect.tsx` |
@@ -417,20 +417,22 @@ panel with no items opens one on `/new`; a hidden panel reopens its existing
 items with the same front item and width.
 
 - **`openBeside` is what file rows, citations and lecture rows call**
-  (`openFileSmart`, `openCitation`, `LecturesPage`, Home's `RecentRow`): it
-  pushes onto the front tab's stack and focuses the panel. A plain `Link`
-  navigates its own pane; ⌘-click is still a new tab.
+  (`openPath`, `openKnown`, `openFileSmart`, `openCitation`, `LecturesPage`,
+  Home's `RecentRow`): it pushes onto the front tab's stack and focuses the
+  panel. A plain `Link` navigates its own pane; ⌘-click opens a new tab on
+  the exact same route (`addTab`).
 - **A push names a thing, not a path**: an item with the same `recentKey` comes
   to the front and is navigated, so re-citing an open PDF moves to the new
   spot. The list is most recently *opened* first, and fronting an item doesn't
   reorder it, so ⌃Tab walks a stable list; past the cap the least recently
   *viewed* item goes.
 - **A cited spot rides in router state** (`{ locate }`), not the URL, since
-  quotes are long. `FilePage` hands it to `FileViewer`; its `seq` makes
-  re-citing the same spot jump again. A new tab carries it too:
-  `addTab(path, state)` seeds the first router entry (`AppTab.entryState`), so
-  ⌘-click on expand, a citation or a file chip keeps the cited spot. It is not
-  stored in `oculus-tabs`.
+  quotes are long. `FilePage` hands it to `FileViewer`, and `FilePreviewPage`
+  hands it to `FilePreview` (so a cited page of an agent's PDF lands on that
+  page too); its `seq` makes re-citing the same spot jump again. A new tab
+  carries it too: `addTab(path, state)` seeds the first router entry
+  (`AppTab.entryState`), so ⌘-click on expand, a citation or a file chip
+  keeps the cited spot. It is not stored in `oculus-tabs`.
 - **The header is one row, the same on every page** (`SidePanelHeader`): a
   switcher — up to three stacked item icons, then `+N`, opening a list with a
   × per item and a "New side tab" row that pushes `/new` — a rule, where the

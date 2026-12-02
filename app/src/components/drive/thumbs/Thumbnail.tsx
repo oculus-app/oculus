@@ -4,7 +4,7 @@ import { Play } from "@phosphor-icons/react";
 import { useDataDir } from "@/hooks/backend/useDataDir";
 import { docPdfRelPath } from "@/lib/files/fileTypes";
 import { useDocPdfStore } from "@/lib/pdf/docPdf";
-import { kindOf } from "@/lib/drive/filters";
+import { fileKindOf } from "@/lib/files/kinds";
 import type { DriveItem } from "@/lib/drive/items";
 import { previewFormat, type PreviewFormat } from "@/lib/drive/textPreview";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,8 @@ import { cachedPreview, MAX_TEXT_BYTES, TextThumb } from "./TextThumb";
 import { useInView } from "./useInView";
 
 /**
- * A card's picture, drawn by what already draws each kind: a PDF's (or an
+ * A card's picture, as its kind's Card face says (`lib/files/kinds/`),
+ * drawn by what already draws each kind: a PDF's (or an
  * Office file's converted PDF's) first page through the PDF viewer's
  * renderer, a drawing through the whiteboard renderer (`WhiteboardThumb`), the start
  * of a text file as a page (`TextThumb`), a recording's frame from
@@ -45,7 +46,7 @@ export function Thumbnail({ item, className }: { item: DriveItem; className?: st
           <Picture key={version} source={source} onFail={() => setFailed(version)} />
         </div>
       ) : null}
-      {item.type === "file" && kindOf(item.entry.name) === "video" && (
+      {item.type === "file" && fileKindOf(item.entry.name).viewer === "video" && (
         <span className="absolute flex size-8 items-center justify-center rounded-full bg-black/45 text-white">
           <Play size={14} weight="fill" aria-hidden />
         </span>
@@ -66,12 +67,12 @@ function sourceOf(item: DriveItem): Source | null {
   if (item.type !== "file") return null;
   const { name, size, modified } = item.entry;
   const file = { path: item.key, size, modified };
-  const kind = kindOf(name, item.row?.category);
-  if (kind === "image") return { kind: "image", path: item.key };
-  if (kind === "whiteboard" || kind === "notebook") return { kind: "drawing", file, notebook: kind === "notebook", fileId: item.row?.id };
-  const format = previewFormat(name, kind);
+  const kind = fileKindOf(name);
+  if (kind.card === "picture") return { kind: "image", path: item.key };
+  if (kind.card === "drawing") return { kind: "drawing", file, notebook: kind.id === "notebook", fileId: item.row?.id };
+  const format = previewFormat(name);
   if (format) return size > 0 && size <= MAX_TEXT_BYTES ? { kind: "text", file, format } : null;
-  const pdf = docPdfRelPath({ filename: name, relative_path: item.key });
+  const pdf = kind.card === "pdf" ? docPdfRelPath({ filename: name, relative_path: item.key }) : null;
   return pdf ? { kind: "pdf", path: pdf, file } : null;
 }
 

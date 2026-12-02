@@ -1,0 +1,151 @@
+import {
+  File,
+  FileArchive,
+  FileAudio,
+  FileCode,
+  FileCsv,
+  FileDoc,
+  FileHtml,
+  FileImage,
+  FileJpg,
+  FileMd,
+  FilePdf,
+  FilePng,
+  FilePpt,
+  FileSvg,
+  FileText,
+  FileVideo,
+  FileXls,
+  FileZip,
+  Notebook,
+  Scribble,
+} from "@phosphor-icons/react";
+import type { KindSpec } from "./types";
+
+type Spec = Pick<KindSpec, "label" | "extensions" | "viewer" | "icon" | "drive"> & Partial<KindSpec>;
+
+const kind = (spec: Spec): KindSpec => ({
+  source: false,
+  parse: null,
+  edit: false,
+  make: false,
+  card: null,
+  importable: false,
+  ...spec,
+});
+
+/**
+ * Every file kind Oculus knows, the one place an extension is named
+ * (`app/tests/repo/extensionLists.test.ts` holds the rest of `app/src` to
+ * that). `app/tests/fixtures/files/kinds.json` mirrors the ids and their
+ * extensions for Rust, which keeps its own `office`, `sheet` and `video`
+ * lists. A kind with `viewer: null` opens on the No preview page until a
+ * stage gives it a viewer, which is a change to its entry alone.
+ */
+export const KIND_TABLE = {
+  pdf: kind({
+    label: "PDF", extensions: ["pdf"], viewer: "pdf", icon: FilePdf, drive: "pdf",
+    parse: "pdf", card: "pdf",
+  }),
+  /** Shown as the PDF LibreOffice makes of it (`file_view`). */
+  office: kind({
+    label: "Office document", extensions: ["pptx", "docx", "ppt", "doc"], viewer: "office", icon: FileDoc, drive: "document",
+    parse: "pdf", card: "pdf",
+    each: { pptx: { icon: FilePpt, drive: "slides" }, ppt: { icon: FilePpt, drive: "slides" } },
+  }),
+  /** Shown as text tables, one per sheet. */
+  sheet: kind({
+    label: "Spreadsheet", extensions: ["xlsx", "xlsm", "xls", "ods", "csv"], viewer: "sheet", icon: FileXls, drive: "sheet",
+    parse: "text",
+    each: { csv: { icon: FileCsv, source: true } },
+  }),
+  video: kind({ label: "Video", extensions: ["mp4", "mov", "m4v", "webm"], viewer: "video", icon: FileVideo, drive: "video" }),
+  markdown: kind({
+    label: "Markdown", extensions: ["md", "markdown", "mdx"], viewer: "markdown", icon: FileMd, drive: "note",
+    source: true, edit: true, make: true, card: "markdown",
+  }),
+  /** Prose with no markup, read in the code viewer with no grammar. */
+  text: kind({
+    label: "Text", extensions: ["txt", "text", "log", "vtt", "srt"], viewer: "text", icon: FileText, drive: "document",
+    source: true, card: "plain",
+  }),
+  /** Data and settings files with no grammar of their own. */
+  config: kind({
+    label: "Plain text",
+    extensions: ["tsv", "ndjson", "jsonl", "ini", "cfg", "conf", "env", "gitignore", "lock", "diff", "patch"],
+    viewer: "text", icon: FileText, drive: "code", source: true, card: "code",
+  }),
+  /** Each extension names a grammar `fileLanguage` knows (held to it by a test). */
+  code: kind({
+    label: "Code",
+    extensions: [
+      "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "cs", "java", "kt", "kts", "scala", "swift", "go", "rs",
+      "py", "pyw", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "php", "rb", "pl", "pm",
+      "lua", "r", "jl", "dart", "hs", "ml", "mli", "erl", "clj", "lisp", "scm", "m",
+      "sh", "bash", "sql", "css", "scss", "json", "yaml", "yml", "toml", "xml", "tex", "vhd", "vhdl", "sv",
+    ],
+    viewer: "code", icon: FileCode, drive: "code", source: true, card: "code",
+  }),
+  /** Always an `<img>`: an SVG is active content and is never inlined. */
+  picture: kind({
+    label: "Picture", extensions: ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"], viewer: "picture",
+    icon: FileImage, drive: "image", card: "picture", importable: true,
+    each: {
+      png: { icon: FilePng },
+      jpg: { icon: FileJpg },
+      jpeg: { icon: FileJpg },
+      bmp: { importable: false },
+      svg: { icon: FileSvg, source: true, importable: false },
+    },
+  }),
+  heic: kind({
+    label: "HEIC picture", extensions: ["heic", "heif"], viewer: null, icon: FileImage, drive: "image",
+    card: "picture", importable: true,
+  }),
+  tiff: kind({ label: "TIFF picture", extensions: ["tif", "tiff"], viewer: null, icon: FileImage, drive: "image", card: "picture" }),
+  /** Runs live in a sandboxed frame, with its source a click away. */
+  page: kind({
+    label: "Web page", extensions: ["html", "htm"], viewer: "page", icon: FileHtml, drive: "code",
+    source: true, card: "code",
+  }),
+  audio: kind({
+    label: "Audio", extensions: ["mp3", "wav", "m4a", "aac", "flac", "ogg", "opus"], viewer: null, icon: FileAudio, drive: "audio",
+  }),
+  archive: kind({
+    label: "Archive", extensions: ["zip", "tar", "gz", "tgz", "jar"], viewer: null, icon: FileArchive, drive: "archive",
+    each: { zip: { icon: FileZip } },
+  }),
+  /** Archives no viewer is planned for. */
+  "archive-other": kind({ label: "Archive", extensions: ["7z", "rar"], viewer: null, icon: FileArchive, drive: "archive" }),
+  jupyter: kind({
+    label: "Jupyter notebook", extensions: ["ipynb"], viewer: null, icon: FileCode, drive: "code", source: true, card: "code",
+  }),
+  epub: kind({ label: "E-book", extensions: ["epub"], viewer: null, icon: File, drive: "other" }),
+  /** Office formats Rust does not convert. */
+  "office-other": kind({
+    label: "Document", extensions: ["odt", "odp", "rtf", "pps", "ppsx", "key", "pages", "numbers"], viewer: null,
+    icon: FileDoc, drive: "document",
+    each: {
+      odp: { icon: FilePpt, drive: "slides" },
+      pps: { icon: FilePpt, drive: "slides" },
+      ppsx: { icon: FilePpt, drive: "slides" },
+      key: { icon: FilePpt, drive: "slides" },
+      numbers: { icon: FileXls, drive: "sheet" },
+    },
+  }),
+  /** Video the WebView can't play. */
+  "video-other": kind({ label: "Video", extensions: ["mkv", "avi"], viewer: null, icon: FileVideo, drive: "video" }),
+  psd: kind({ label: "Photoshop file", extensions: ["psd"], viewer: null, icon: FileImage, drive: "image" }),
+  dmg: kind({ label: "Disk image", extensions: ["dmg"], viewer: null, icon: File, drive: "other" }),
+  /** The student's drawings, opened by the whiteboard editor on their page. */
+  whiteboard: kind({
+    label: "Whiteboard", extensions: ["whiteboard"], viewer: "drawing", icon: Scribble, drive: "whiteboard",
+    edit: true, make: true, card: "drawing",
+  }),
+  notebook: kind({
+    label: "Notebook", extensions: ["notebook"], viewer: "drawing", icon: Notebook, drive: "notebook",
+    edit: true, make: true, card: "drawing",
+  }),
+} satisfies Record<string, KindSpec>;
+
+export type KindId = keyof typeof KIND_TABLE;

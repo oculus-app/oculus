@@ -21,7 +21,8 @@ either. MinerU is ~100× faster than docling with formula enrichment, with 1% vs
 | Token bucket, semaphore, retry ladder (shared with Voyage) | `app/src-tauri/src/providers/ratelimit/` |
 | The `parse-status` event and shared wire payload | `app/src-tauri/src/parse/events.rs`, `app/src-tauri/src/runtime/pipeline_events.rs` |
 | Call site; one thread per PDF; LibreOffice conversion | `app/src-tauri/src/sync/parse.rs`, `app/src-tauri/src/sync/phases/output.rs`, `app/src-tauri/src/sync/office.rs` |
-| An Office file's missing PDF, made before its parse or on open (`ensure_doc_pdf`) | `app/src-tauri/src/sync/doc_pdf.rs` |
+| An Office file's missing PDF, made before its parse | `app/src-tauri/src/sync/doc_pdf.rs` |
+| Opening any file by path (`file_view`): the guard, an Office file's PDF, a spreadsheet's text, the view cache | `app/src-tauri/src/library/files/view/` |
 | Spreadsheets to text: conversion, page rows, startup reconcile | `app/src-tauri/src/pages/sheets/` |
 | Skipping a file: the `parse_skip` command and its marks | `app/src-tauri/src/sync/scrape/mod.rs`, `app/src-tauri/src/parse/skips.rs` (`Skips`) |
 | Prioritising a waiting file: the `parse_prioritise` command, the ranks, the local engine's gate | `app/src-tauri/src/sync/scrape/mod.rs`, `app/src-tauri/src/parse/priority.rs` (`Priority`), `app/src-tauri/src/parse/mineru/local/gate.rs` |
@@ -170,13 +171,49 @@ after the Trash hold and the skip check, before anything else; every caller
   `doc-pdf-ready` tells the frontend, which redraws the file's Drive card.
 - **A record that outlived its PDF stands**: with a `quality` record on disk
   the parse takes the already-parsed path after converting.
-- **The viewer converts without parsing** (`ensure_doc_pdf`): it tries the
+- **The viewer converts without parsing** (`file_view`, below): it tries the
   same claim without waiting, and while a parse holds it, looks for the PDF
-  every 300 ms rather than wait minutes for the parse to end. Its refusals
-  are codes the viewer words: `not-found`, `no-libreoffice`,
-  `office-conversion` ([viewers.md](./viewers.md)).
+  every 300 ms rather than wait minutes for the parse to end.
 - `OFFICE_CONVERT_TIMEOUT` (180 s) bounds LibreOffice, and nothing else is
   layered on it.
+
+## `file_view` opens any file by its path
+
+`file_view(relativePath, converting)` is what a viewer asks before it opens a
+file, with a `files` row or without one
+(`app/src-tauri/src/library/files/view/`). The path is model output (a chat
+cites it), so `guard` checks it by its spelling and again once the disk has
+resolved its links: the library (`layout::in_library`, but not a subject's
+hidden `.oculus/`) and the agents' workspace's `outputs/` and `attachments/`
+(`agents::OUTPUTS_DIR`, `agents::ATTACHMENTS_DIR`), with no dot-name below
+them. Anything else is `outside-library`: the vault, memories, skills, `..`,
+an absolute path, a link out of an allowed folder.
+
+It answers `{ size, modified, face }` (`modified` in Unix milliseconds, as
+Drive's entries carry it), and `face` is what Rust derived:
+
+- **An Office file** is `{ type: "pdf", path }`, the PDF to hand `pdf_open`.
+  In the library it is the sibling `<name>.docx.pdf` through
+  `sync::doc_pdf::ensure` (joining a parse's conversion, refusing a file in
+  the Trash, telling Drive with `doc-pdf-ready`). In the workspace nothing is
+  written beside it, since the agent would see a second file: the PDF goes
+  to the state folder's `view-cache/` (`paths::view_cache_dir`), named by the
+  hash of the source path and of its size and modified time, so an edit
+  converts again and replaces the stale entry; two opens at once convert
+  once. `pdf_view` opens a PDF directly in that folder and nothing else of
+  the state folder (`files::view::is_cached_pdf`).
+- **A spreadsheet** is `{ type: "markdown", text }`: a library sheet's
+  `<name>.xlsx.md` when it is no older than the sheet, else the same text
+  built in memory by `pages::sheets::text`, which `convert` writes. Nothing is
+  written, no row is touched, nothing is purged.
+- **Anything else** is `{ type: "text" }` when it is at most 1 MiB of valid
+  UTF-8 with no NUL (a PDF never is), read with `read_course_file`; otherwise
+  `{ type: "none" }`, and the frontend's kinds table decides.
+
+`converting` hears `"converting"` once, when a conversion runs or is waited
+on. Refusals are codes the viewer words: `outside-library`, `not-found`,
+`no-libreoffice`, `office-conversion`, `sheet-unreadable`, else the sentence
+([viewers.md](./viewers.md)).
 
 ## A skip ends a parse without failing it
 

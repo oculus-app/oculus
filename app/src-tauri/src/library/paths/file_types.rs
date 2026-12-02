@@ -1,16 +1,23 @@
 /// Extensions LibreOffice converts to PDF at download, as `{name}.pdf` beside it.
-/// Mirrored by `OFFICE_EXTS` in `app/src/lib/files/fileTypes.ts`.
+/// The frontend's kinds table (`app/src/lib/files/kinds/`) is held to this by
+/// `app/tests/fixtures/files/kinds.json`.
 pub const OFFICE_EXTS: &[&str] = &[".pptx", ".docx", ".ppt", ".doc"];
 
 /// Spreadsheets and CSVs, converted to `{name}.md` text in-process
-/// (`crate::pages::sheets`): never PDF-backed, never embedded. Mirrored by
-/// `SHEET_EXTS` in `app/src/lib/files/fileTypes.ts`.
+/// (`crate::pages::sheets`): never PDF-backed, never embedded. Held to the
+/// frontend's kinds table like `OFFICE_EXTS`.
 pub const SHEET_EXTS: &[&str] = &[".xlsx", ".xlsm", ".xls", ".ods", ".csv"];
 
 /// A spreadsheet by name, in any case.
 pub fn is_sheet(rel: &str) -> bool {
     let lower = rel.to_ascii_lowercase();
     SHEET_EXTS.iter().any(|e| lower.ends_with(e))
+}
+
+/// An Office document by name, in any case.
+pub fn is_office(rel: &str) -> bool {
+    let lower = rel.to_ascii_lowercase();
+    OFFICE_EXTS.iter().any(|e| lower.ends_with(e))
 }
 
 /// A PDF by name, in any case: Canvas keeps whatever the uploader typed.
@@ -34,9 +41,5 @@ pub fn doc_pdf_rel(rel: &str) -> Option<String> {
     if is_pdf(rel) {
         return Some(rel.to_string());
     }
-    let lower = rel.to_ascii_lowercase();
-    OFFICE_EXTS
-        .iter()
-        .any(|e| lower.ends_with(e))
-        .then(|| format!("{rel}.pdf"))
+    is_office(rel).then(|| format!("{rel}.pdf"))
 }

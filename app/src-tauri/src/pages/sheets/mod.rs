@@ -13,10 +13,10 @@ mod csv;
 mod db;
 mod formulas;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod workbook;
 
-pub use convert::convert;
+pub use convert::{convert, text};
 pub use db::{index, reconcile, reconcile_in_background, record};
 pub use workbook::{document, sections};
 
