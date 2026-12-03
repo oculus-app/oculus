@@ -1,30 +1,48 @@
 import {
   BookOpenText,
-  File,
+  Disc,
   FileArchive,
   FileAudio,
+  FileC,
   FileCode,
+  FileCpp,
+  FileCSharp,
+  FileCss,
   FileCsv,
   FileDoc,
   FileHtml,
   FileImage,
+  FileIni,
   FileJpg,
+  FileJs,
+  FileJsx,
+  FileLock,
   FileMd,
   FilePdf,
   FilePng,
   FilePpt,
+  FilePy,
+  FileRs,
+  FileSql,
   FileSvg,
   FileText,
+  FileTs,
+  FileTsx,
+  FileTxt,
   FileVideo,
   FileXls,
   FileZip,
   Notebook,
   Scribble,
+  type Icon,
 } from "@phosphor-icons/react";
 import { isMac } from "@/lib/platform";
 import type { KindSpec } from "./types";
 
 type Spec = Pick<KindSpec, "label" | "extensions" | "viewer" | "icon" | "drive"> & Partial<KindSpec>;
+
+/** The same `icon` override for each of `exts`. */
+const glyph = (icon: Icon, ...exts: string[]) => Object.fromEntries(exts.map((ext) => [ext, { icon }]));
 
 const kind = (spec: Spec): KindSpec => ({
   source: false,
@@ -80,12 +98,14 @@ export const KIND_TABLE = {
   text: kind({
     label: "Text", extensions: ["txt", "text", "log", "vtt", "srt"], viewer: "text", icon: FileText, drive: "document",
     source: true, card: "plain",
+    each: glyph(FileTxt, "txt"),
   }),
   /** Data and settings files with no grammar of their own. */
   config: kind({
     label: "Plain text",
     extensions: ["tsv", "ndjson", "jsonl", "ini", "cfg", "conf", "env", "gitignore", "lock", "diff", "patch"],
     viewer: "text", icon: FileText, drive: "code", source: true, card: "code",
+    each: { ...glyph(FileIni, "ini", "cfg", "conf", "env"), ...glyph(FileLock, "lock") },
   }),
   /** Each extension names a grammar `fileLanguage` knows (held to it by a test). */
   code: kind({
@@ -97,6 +117,19 @@ export const KIND_TABLE = {
       "sh", "bash", "sql", "css", "scss", "json", "yaml", "yml", "toml", "xml", "tex", "vhd", "vhdl", "sv",
     ],
     viewer: "code", icon: FileCode, drive: "code", source: true, card: "code",
+    each: {
+      ...glyph(FileC, "c", "h"),
+      ...glyph(FileCpp, "cpp", "cc", "cxx", "hpp", "hh"),
+      ...glyph(FileCSharp, "cs"),
+      ...glyph(FilePy, "py", "pyw"),
+      ...glyph(FileJs, "js", "mjs", "cjs"),
+      ...glyph(FileJsx, "jsx"),
+      ...glyph(FileTs, "ts", "mts", "cts"),
+      ...glyph(FileTsx, "tsx"),
+      ...glyph(FileRs, "rs"),
+      ...glyph(FileSql, "sql"),
+      ...glyph(FileCss, "css", "scss"),
+    },
   }),
   /** Always an `<img>`: an SVG is active content and is never inlined. */
   picture: kind({
@@ -139,7 +172,7 @@ export const KIND_TABLE = {
   "archive-other": kind({ label: "Archive", extensions: ["7z", "rar", "jar"], viewer: null, icon: FileArchive, drive: "archive" }),
   /** Cells and their saved outputs, read-only; nothing runs. */
   jupyter: kind({
-    label: "Jupyter notebook", extensions: ["ipynb"], viewer: "jupyter", icon: FileCode, drive: "code", source: true, card: "code",
+    label: "Jupyter notebook", extensions: ["ipynb"], viewer: "jupyter", icon: FilePy, drive: "code", source: true, card: "code",
   }),
   /** A chapter at a time from Rust (`epub_open`, `epub_chapter`). */
   epub: kind({ label: "E-book", extensions: ["epub"], viewer: "ebook", icon: BookOpenText, drive: "other" }),
@@ -156,7 +189,7 @@ export const KIND_TABLE = {
   /** Video the WebView can't play. */
   "video-other": kind({ label: "Video", extensions: ["mkv", "avi"], viewer: null, icon: FileVideo, drive: "video" }),
   psd: kind({ label: "Photoshop file", extensions: ["psd"], viewer: null, icon: FileImage, drive: "image" }),
-  dmg: kind({ label: "Disk image", extensions: ["dmg"], viewer: null, icon: File, drive: "other" }),
+  dmg: kind({ label: "Disk image", extensions: ["dmg"], viewer: null, icon: Disc, drive: "other" }),
   /** The student's drawings, opened by the whiteboard editor on their page. */
   whiteboard: kind({
     label: "Whiteboard", extensions: ["whiteboard"], viewer: "drawing", icon: Scribble, drive: "whiteboard",
