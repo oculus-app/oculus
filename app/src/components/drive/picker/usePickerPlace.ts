@@ -18,7 +18,12 @@ export function usePickerPlace(start: string | null | undefined) {
   const [place, setPlace] = useState<FolderListing | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const live = useRef(true);
-  useEffect(() => () => { live.current = false; }, []);
+  // Set again on mount: StrictMode's mount, unmount, mount would leave it
+  // false, and every listing would be dropped (a blank picker).
+  useEffect(() => {
+    live.current = true;
+    return () => { live.current = false; };
+  }, []);
 
   const settle = useCallback((from: string) => {
     settleStart(from, listFolder).then(
