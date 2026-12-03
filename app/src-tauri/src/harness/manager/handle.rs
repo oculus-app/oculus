@@ -224,6 +224,9 @@ pub(super) struct Live {
     /// The video whose "The video being made" section this session has had:
     /// bound at spawn, or carried by a send since (`studio::late_section`).
     pub(super) studio: Option<super::studio::StudioBrief>,
+    /// The stamp of what Settings had switched off when it was spawned
+    /// (`extras::ExtrasOff::stamp`); a send under another restarts it.
+    pub(super) extras: u64,
 }
 
 impl Live {

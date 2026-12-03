@@ -349,8 +349,11 @@ no explanation of Oculus. Like every command it runs the launch moves first
   memories/MEMORY.md             cross-subject bucket
   memories/<code>/MEMORY.md      one subject's bucket
   skills/<name>/SKILL.md          and any other files the skill ships
-  .claude/skills/<name> → ../../skills/<name>
-  .agents/skills/<name> → ../../skills/<name>
+  skills-installed/<name>/        a skill installed from a link in Settings
+  skills-installed/lock.json      where each installed skill came from
+  .claude/skills/<name> → ../../skills/<name>   or ../../skills-installed/<name>;
+  .agents/skills/<name> → ../../skills/<name>   none for a skill switched off
+  .agents/skills.json            Antigravity's exclude list; the app writes it
 <data>/courses/<code>/
   .oculus/agents/INSTRUCTIONS.md hand-written; nothing writes it
   .oculus/agents/memories → ../../../../.oculus/agents/memories/<code>
@@ -378,9 +381,13 @@ Each file has one of four lifetimes:
   (or Windows managed copy) an earlier layout left there, never a file or
   link of the student's.
 
-Skills are one directory reached three ways: Claude Code scans
-`.claude/skills` and Codex `.agents/skills`, both walking up from the working
-directory, and opencode reads a `skills.paths` config key. Nothing is written
+Skills are two folders (the built-ins and those installed from a link in
+Settings, which `oculus docs` relinks but never writes) reached three ways: Claude Code scans
+`.claude/skills` and Codex and Antigravity `.agents/skills`, walking up from
+the working directory, and opencode reads a `skills.paths` config key. A
+built-in skill switched off in Settings → Skills and MCP (the `agent_extras`
+row in the library's database) is written but not linked, by `oculus docs`
+as by a sync ([harness.md](./harness.md#every-thread-runs-from-agents-it-writes-there-and-in-the-students-own-files)). Nothing is written
 to a home directory. Both memory buckets sit under the workspace because a chat
 thread may write it, and a subject's `.oculus/` is protected
 ([harness.md](./harness.md)).

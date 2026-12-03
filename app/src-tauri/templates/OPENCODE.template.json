@@ -9,7 +9,7 @@
     "glob": "allow",
     "grep": "allow",
     "lsp": "allow",
-    "skill": "allow",
+    "skill": "{{SKILL_RULE}}",
     "todowrite": "allow",
     "external_directory": "allow",
     "task": "allow",
@@ -52,6 +52,7 @@
       "{{LIBRARY}}/.oculus/studio/**": "allow",
       "opencode.json": "deny",
       "skills/**": "deny",
+      "skills-installed/**": "deny",
       ".claude/skills/**": "deny",
       ".agents/skills/**": "deny",
       ".opencode/**": "deny"
@@ -64,8 +65,9 @@
       "oculus *": "allow"
     }
   },
+  "mcp": "{{MCP}}",
   "skills": {
-    "paths": ["skills"]
+    "paths": ["skills", "skills-installed"]
   },
   "agent": {
     "oculus": {

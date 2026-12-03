@@ -2,10 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::harness::app::extras::ExtrasOff;
 use crate::harness::protected::{
     library_dirs, state_file_globs, subject_dir_globs, subject_dirs, subjects_dir,
     workspace_dir_rels,
 };
+use crate::harness::Provider;
 use crate::library::layout;
 
 /// What the sandbox is built from, kept by a live thread to grant a new
@@ -32,7 +34,9 @@ pub(super) struct SandboxOpts {
 /// makes the sandbox refuse moving that subject's folder too. The library is
 /// read through a `Read` allow, not `--add-dir`, which would open its writes.
 /// `top` is the launch's one read of the student's own entries at the top
-/// (`grants::top_level`), shared with `--add-dir` and the live grants.
+/// (`grants::top_level`), shared with `--add-dir` and the live grants. `off`
+/// is what Settings switched off ([`extras_settings`]), for a chat only.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn settings_document(
     library: &Path,
     cwd: &Path,
@@ -41,6 +45,7 @@ pub(super) fn settings_document(
     unsandboxed: bool,
     thinking_summaries: bool,
     top: &[PathBuf],
+    off: Option<&ExtrasOff>,
 ) -> String {
     let root = library.display().to_string();
     let abs = root.trim_start_matches('/');
@@ -92,7 +97,43 @@ pub(super) fn settings_document(
     if thinking_summaries {
         settings["showThinkingSummaries"] = true.into();
     }
+    if let (Some(off), Some(doc)) = (off, settings.as_object_mut()) {
+        doc.extend(extras_settings(off));
+    }
     settings.to_string()
+}
+
+/// What Settings switched off, as the `--settings` keys stage 0 measured on
+/// CLI 2.1.332: `skillOverrides` hides a personal, project or synced skill
+/// (not a plugin's: the plugin is the switch), `enabledPlugins` drops a
+/// plugin with its skills, hooks and server, and `deniedMcpServers` keeps a
+/// server from starting. The student's own settings files are untouched.
+pub(super) fn extras_settings(off: &ExtrasOff) -> serde_json::Map<String, serde_json::Value> {
+    use serde_json::{json, Map};
+    let mut out = Map::new();
+    if !off.skills.is_empty() {
+        let overrides: Map<_, _> = off
+            .skills
+            .iter()
+            .map(|s| (s.clone(), json!("off")))
+            .collect();
+        out.insert("skillOverrides".into(), overrides.into());
+    }
+    let plugins: Map<_, _> = off
+        .plugin_ids(Provider::Claude)
+        .map(|id| (id.to_string(), json!(false)))
+        .collect();
+    if !plugins.is_empty() {
+        out.insert("enabledPlugins".into(), plugins.into());
+    }
+    let denied: Vec<_> = off
+        .server_names(Provider::Claude)
+        .map(|name| json!({ "serverName": name }))
+        .collect();
+    if !denied.is_empty() {
+        out.insert("deniedMcpServers".into(), denied.into());
+    }
+    out
 }
 
 /// The `sandbox` settings, with `top` (the student's own entries at the
@@ -147,6 +188,7 @@ pub(super) fn settings_json(
         unsandboxed,
         thinking_summaries,
         &top,
+        None,
     )
 }
 
@@ -549,6 +591,56 @@ mod tests {
                     "Edit deny {rule} covers {socket:?}"
                 );
             }
+        }
+    }
+
+    /// What Settings switched off rides the chat's `--settings` in the keys
+    /// stage 0 measured on CLI 2.1.332, beside the containment.
+    #[test]
+    fn switched_off_extras_ride_the_settings_document() {
+        let off = ExtrasOff::parse(&serde_json::json!({
+            "skills": ["notes-kit", "anthropic-skills:deep-research"],
+            "plugins": [{"name": "vercel", "ids": [
+                {"provider": "claude", "id": "vercel@claude-plugins-official"},
+                {"provider": "codex", "id": "vercel@openai-curated"}
+            ]}],
+            "servers": [
+                {"id": "own:notes-kit", "sources": [{"provider": "claude", "name": "notes-kit"}, {"provider": "codex", "name": "notes-kit"}]},
+                {"id": "account:Notion", "sources": [{"provider": "claude", "name": "claude.ai Notion"}]}
+            ]
+        }));
+        let doc = |off: Option<&ExtrasOff>| -> serde_json::Value {
+            let lib = Path::new("/lib");
+            serde_json::from_str(&settings_document(
+                lib,
+                &lib.join(".oculus/agents"),
+                None,
+                &[],
+                false,
+                true,
+                &[],
+                off,
+            ))
+            .unwrap()
+        };
+        let with = doc(Some(&off));
+        assert_eq!(
+            with["skillOverrides"],
+            serde_json::json!({"anthropic-skills:deep-research": "off", "notes-kit": "off"})
+        );
+        assert_eq!(
+            with["enabledPlugins"],
+            serde_json::json!({"vercel@claude-plugins-official": false})
+        );
+        assert_eq!(
+            with["deniedMcpServers"],
+            serde_json::json!([{"serverName": "claude.ai Notion"}, {"serverName": "notes-kit"}])
+        );
+        assert!(with["sandbox"].is_object(), "the containment is kept");
+        let without = doc(None);
+        for key in ["skillOverrides", "enabledPlugins", "deniedMcpServers"] {
+            assert!(without.get(key).is_none(), "{key}");
+            assert!(doc(Some(&ExtrasOff::default())).get(key).is_none(), "{key}");
         }
     }
 }

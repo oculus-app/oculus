@@ -113,6 +113,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "preserve_order", "float_roundtrip"] }
 tiny_http = "0.12"
 url = "2"
+# Codex's `config.toml`, read by Settings → Skills and MCP (`harness/app/extras/codex.rs`).
+toml = "1.1.2"
 ureq = { version = "2", features = ["cookies"] }
 # The rustls and roots ureq already uses, for `parse::mineru::result_tls`.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

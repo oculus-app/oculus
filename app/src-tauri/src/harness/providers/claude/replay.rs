@@ -23,6 +23,7 @@ pub(in crate::harness) fn bridge(wire: Wire, sink: Sink) -> Bridge {
         pending: Mutex::new(HashMap::new()),
         background: Arc::default(),
         one_off: false,
+        report_servers: false,
         callbacks: Mutex::new(HashSet::new()),
         steering: Arc::default(),
         grants: None,

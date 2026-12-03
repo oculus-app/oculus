@@ -4002,6 +4002,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tiny_http",
  "tokio",
+ "toml 1.1.2+spec-1.1.0",
  "ureq 2.12.1",
  "url",
 ]

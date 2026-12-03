@@ -8,9 +8,9 @@ import { fileKindOf, type ViewerId } from "@/lib/files/kinds";
 /**
  * A file read by its path rather than its row: what `FilePreview` draws on
  * `/preview?path=` and inside a file's page, and from a skill's folder
- * (Settings → Skills). Nothing here hands a file to another app; a file it
- * cannot show gets the no-viewer page, whose button alone does that. See
- * docs/viewers.md, "Every file opens in the app".
+ * (Settings → Skills and MCP). Nothing here hands a file to another app; a
+ * file it cannot show gets the no-viewer page, whose button alone does that.
+ * See docs/viewers.md, "Every file opens in the app".
  */
 
 /** Where a previewed file is read from: the data dir (a data-dir-relative

@@ -1,5 +1,5 @@
-import { SkillsSection } from "@/components/settings/skills/SkillsSection";
+import { SkillsAndMcpSection } from "@/components/settings/skills/SkillsAndMcpSection";
 
 export default function SettingsSkillsPage() {
-  return <SkillsSection />;
+  return <SkillsAndMcpSection />;
 }

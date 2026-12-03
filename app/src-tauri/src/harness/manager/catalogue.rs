@@ -54,15 +54,17 @@ impl Harness {
     /// Re-read the windows on a server that is already up. Never starts one:
     /// a page visit is not a reason to spawn a CLI.
     pub fn refresh_codex_rate_limits(&self) {
-        let server = {
-            let slot = self.codex.lock().unwrap();
-            slot.as_ref().filter(|s| s.is_alive()).cloned()
-        };
-        if let Some(s) = server {
+        if let Some(s) = self.codex_server_if_running() {
             if let Err(e) = s.read_rate_limits() {
                 elog!("[oculus] codex rate limits: {e}");
             }
         }
+    }
+
+    /// The shared Codex server if it is up, else `None`: never a start.
+    pub fn codex_server_if_running(&self) -> Option<Arc<CodexServer>> {
+        let slot = self.codex.lock().unwrap();
+        slot.as_ref().filter(|s| s.is_alive()).cloned()
     }
 
     pub fn refresh_antigravity_rate_limits(&self) {

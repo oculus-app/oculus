@@ -1,32 +1,37 @@
 //! The skills the composer's `/` menu offers, and how a picked one reaches
 //! the agent.
 //!
-//! [`harness_skills`] scans four folders: the library's own
-//! (`agents/.claude/skills`, `agents/.agents/skills`, both links to
-//! `agents/skills/` on Unix) and the student's (`~/.claude/skills`,
-//! `~/.agents/skills`). Each skill is a folder holding a `SKILL.md` whose
-//! frontmatter names it. Skills are deduplicated by resolved path, then by
-//! name, the library's first. Nothing here touches the network or a model.
+//! [`harness_skills`] scans the menu's folders of `extras::skill_folders`:
+//! the library's own (`agents/.claude/skills`, `agents/.agents/skills`, both
+//! links to `agents/skills/` on Unix) and the student's, in every agent's
+//! home (`~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills`,
+//! `~/.config/opencode/skills` and Antigravity's three). Each skill is a
+//! folder holding a `SKILL.md` whose frontmatter names it. Skills are
+//! deduplicated by resolved path, then by name, the library's first. Nothing
+//! here touches the network or a model.
 //!
 //! A pick rides `SendOptions::skills`; [`name_picked_skills`] puts each
 //! bridge's `invoke_skill` line before the prompt, never in the stored row.
 //! See docs/harness.md, "`/` finds commands and skills".
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use super::extras::{scan_all, skill_folders, Homes};
 use crate::harness::providers::{antigravity, claude, codex, opencode};
 use crate::harness::Provider;
 
 const SKILL_DOC: &str = "SKILL.md";
 
-/// Which badge a skill wears: the library's own, or the student's.
+/// Which badge a skill wears: the library's own, one installed from a link
+/// in Settings, or the student's.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum SkillSource {
     Oculus,
+    Installed,
     Personal,
 }
 
@@ -43,18 +48,17 @@ pub struct Skill {
     pub user_invocable: bool,
 }
 
-/// The folders scanned, in the order their skills win a name.
+/// The folders the `/` menu scans, in the order their skills win a name.
 pub fn roots(data_dir: &Path, home: Option<&Path>) -> Vec<(PathBuf, SkillSource)> {
-    let agents = crate::agents::agents_dir(data_dir);
-    let mut out = vec![
-        (agents.join(".claude").join("skills"), SkillSource::Oculus),
-        (agents.join(".agents").join("skills"), SkillSource::Oculus),
-    ];
-    if let Some(home) = home {
-        out.push((home.join(".claude").join("skills"), SkillSource::Personal));
-        out.push((home.join(".agents").join("skills"), SkillSource::Personal));
-    }
-    out
+    menu_roots(data_dir, &Homes::at(home))
+}
+
+fn menu_roots(data_dir: &Path, homes: &Homes) -> Vec<(PathBuf, SkillSource)> {
+    skill_folders(data_dir, homes)
+        .into_iter()
+        .filter(|f| f.menu)
+        .map(|f| (f.path, f.source))
+        .collect()
 }
 
 /// Every skill under `roots`. A missing folder is no error; a skill whose
@@ -65,33 +69,35 @@ pub fn scan(roots: &[(PathBuf, SkillSource)]) -> Vec<Skill> {
     let mut seen_names = HashSet::new();
     let mut out = Vec::new();
     for (root, source) in roots {
-        let entries = match std::fs::read_dir(root) {
-            Ok(entries) => entries,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => {
-                elog!("[oculus] skills: {}: {e}", root.display());
-                continue;
-            }
-        };
-        let mut dirs: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
-        dirs.sort();
-        for dir in dirs {
-            // A folder without a SKILL.md is not a skill; a link resolves here.
-            let Ok(doc) = std::fs::canonicalize(dir.join(SKILL_DOC)) else {
-                continue;
-            };
-            if !seen_paths.insert(doc.clone()) {
-                continue;
-            }
-            let Some(skill) = read_skill(&dir, doc, *source) else {
-                continue;
-            };
-            if seen_names.insert(skill.name.clone()) {
+        for skill in read_folder(root, *source) {
+            if seen_paths.insert(skill.path.clone()) && seen_names.insert(skill.name.clone()) {
                 out.push(skill);
             }
         }
     }
     out
+}
+
+/// Every skill directly under `root`, by folder name, each `SKILL.md`
+/// resolved through links. A missing folder is no error.
+pub fn read_folder(root: &Path, source: SkillSource) -> Vec<Skill> {
+    let entries = match std::fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(e) => {
+            elog!("[oculus] skills: {}: {e}", root.display());
+            return Vec::new();
+        }
+    };
+    let mut dirs: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    dirs.sort();
+    dirs.into_iter()
+        .filter_map(|dir| {
+            // A folder without a SKILL.md is not a skill; a link resolves here.
+            let doc = std::fs::canonicalize(dir.join(SKILL_DOC)).ok()?;
+            read_skill(&dir, doc, source)
+        })
+        .collect()
 }
 
 fn read_skill(dir: &Path, doc: PathBuf, source: SkillSource) -> Option<Skill> {
@@ -102,7 +108,7 @@ fn read_skill(dir: &Path, doc: PathBuf, source: SkillSource) -> Option<Skill> {
             return None;
         }
     };
-    let Some(front) = frontmatter(&text) else {
+    let Some(front) = crate::agents::frontmatter(&text) else {
         elog!(
             "[oculus] skills: {}: no readable frontmatter",
             doc.display()
@@ -143,68 +149,31 @@ fn is_skill_name(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-'))
 }
 
-/// The `key: value` pairs between a leading `---` and the next `---`. A
-/// value may continue on indented lines (joined by a space) and may be
-/// quoted, or a `>`/`|` block. None when there is no closed block or a line
-/// is neither a pair, a continuation, a comment nor blank.
-fn frontmatter(text: &str) -> Option<HashMap<String, String>> {
-    let mut lines = text.trim_start_matches('\u{feff}').lines();
-    if lines.next()?.trim_end() != "---" {
-        return None;
-    }
-    let mut out: HashMap<String, String> = HashMap::new();
-    let mut current: Option<String> = None;
-    for line in lines {
-        let trimmed = line.trim_end();
-        if trimmed == "---" || trimmed == "..." {
-            return Some(out);
-        }
-        if trimmed.trim_start().is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        if line.starts_with([' ', '\t']) {
-            let key = current.as_ref()?;
-            let value = out.entry(key.clone()).or_default();
-            if !value.is_empty() {
-                value.push(' ');
-            }
-            value.push_str(trimmed.trim());
-            continue;
-        }
-        let (key, value) = trimmed.split_once(':')?;
-        let key = key.trim();
-        if key.is_empty()
-            || !key
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        {
-            return None;
-        }
-        let value = value.trim();
-        let value = match value {
-            ">" | ">-" | "|" | "|-" | ">+" | "|+" => "",
-            _ => unquote(value),
-        };
-        out.insert(key.to_string(), value.to_string());
-        current = Some(key.to_string());
-    }
-    None
-}
-
-fn unquote(value: &str) -> &str {
-    for q in ['"', '\''] {
-        if value.len() >= 2 && value.starts_with(q) && value.ends_with(q) {
-            return &value[1..value.len() - 1];
-        }
-    }
-    value
-}
-
 /// Every skill the composer may offer, from the library at `data_dir()` and
-/// the student's home.
+/// the student's home. A skill switched off in Settings is left out, so the
+/// menu and the sentence a picked chip becomes both follow the switch.
 pub fn installed() -> Vec<Skill> {
     let data = crate::library::paths::data_dir();
-    scan(&roots(&data, dirs::home_dir().as_deref()))
+    let off = super::extras::off::current(&data);
+    scan(&menu_roots(&data, &Homes::from_env()))
+        .into_iter()
+        .filter(|s| !off.skills.contains(&s.name))
+        .collect()
+}
+
+/// Every skill in every folder an agent loads, the menu's and the rest: what
+/// Settings → Skills and MCP lists with a path, and so what its file reads
+/// may open (`skill_files.rs`). Not deduplicated by name.
+/// A skill waiting in a live review (`extras::install`) is readable too, and
+/// nothing else of its review folder.
+pub fn readable() -> Vec<Skill> {
+    let data = crate::library::paths::data_dir();
+    let mut out: Vec<Skill> = scan_all(&skill_folders(&data, &Homes::from_env()))
+        .into_iter()
+        .map(|(_, skill)| skill)
+        .collect();
+    out.extend(super::extras::install::staged_skills());
+    out
 }
 
 #[tauri::command]

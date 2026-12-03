@@ -16,7 +16,10 @@
 
 mod approvals;
 mod grants;
+#[cfg(test)]
+pub(in crate::harness) mod live_switches;
 mod models;
+mod probe;
 mod questions;
 mod session;
 mod settings;
@@ -30,6 +33,7 @@ use crate::harness::child::ThreadSpawn;
 use crate::harness::requests::PermissionMode;
 
 pub use models::{concrete_model, list_models, ModelInfo};
+pub use probe::{answer_of, control_probe, ProbeAnswers};
 pub use session::ClaudeSession;
 pub use skill::invoke_skill;
 
@@ -45,6 +49,8 @@ pub struct ClaudeSpawn {
     /// A turn outside any thread (`Harness::one_off`): no tools, skills or MCP
     /// servers, and no session kept in the student's `claude --resume` list.
     pub one_off: bool,
+    /// What Settings switched off, for a chat; `None` for a one-off turn.
+    pub off: Option<std::sync::Arc<crate::harness::app::extras::ExtrasOff>>,
 }
 
 #[cfg(test)]

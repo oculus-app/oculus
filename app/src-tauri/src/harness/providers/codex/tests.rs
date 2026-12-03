@@ -76,6 +76,7 @@ fn a_thread_may_write_the_database_and_studio_and_nothing_else_outside_its_cwd()
         ephemeral: false,
         mode: PermissionMode::Quiet,
         library: library.to_path_buf(),
+        extras: Default::default(),
     };
     let want = serde_json::json!([db, studio]);
     assert_eq!(
@@ -190,6 +191,7 @@ fn a_turn_writes_what_the_top_level_holds_when_it_starts() {
         ephemeral: false,
         mode: PermissionMode::Ask,
         library: library.to_path_buf(),
+        extras: Default::default(),
     };
     let roots = |turn: &serde_json::Value| -> Vec<String> {
         turn["sandboxPolicy"]["writableRoots"]
@@ -267,6 +269,7 @@ fn every_chat_thread_and_turn_keeps_the_sandbox_network_open() {
             ephemeral: false,
             mode,
             library: "/lib".into(),
+            extras: Default::default(),
         };
         let thread = CodexServer::thread_params(&opts);
         assert_eq!(thread["sandbox"], "workspace-write");
@@ -718,6 +721,7 @@ fn each_mode_is_sent_on_every_turn_and_one_off_turns_never_ask() {
         ephemeral: false,
         mode,
         library: "/lib".into(),
+        extras: Default::default(),
     };
     for (mode, policy, reviewer) in [
         (PermissionMode::Ask, "on-request", Some("user")),
@@ -882,6 +886,7 @@ fn question_feature_is_on_for_chats_only_in_every_permission_mode() {
             ephemeral: false,
             mode,
             library: "/library".into(),
+            extras: Default::default(),
         };
         assert_eq!(
             CodexServer::thread_params(&opts)["config"]["features.default_mode_request_user_input"],

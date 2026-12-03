@@ -109,6 +109,7 @@ impl Harness {
                     mode: crate::harness::requests::PermissionMode::Quiet,
                     system_append: instructions.to_string(),
                     one_off: true,
+                    off: None,
                 },
                 sink,
             )?),
@@ -124,6 +125,7 @@ impl Harness {
                     // A one-off turn never prompts: nobody is there to answer.
                     mode: crate::harness::requests::PermissionMode::Quiet,
                     library: self.data_dir.clone(),
+                    extras: Default::default(),
                 };
                 let tid = server.start_thread(&opts, sink)?;
                 Handle::Codex(server, tid, Arc::new(opts))

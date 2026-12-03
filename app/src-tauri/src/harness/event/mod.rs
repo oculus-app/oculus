@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 
 /// Which CLI a thread is bound to. Stored on the thread row as its string
 /// form, so the names are part of the schema.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// Ordered as Settings lists them (`discover::PROVIDERS`).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
     Claude,

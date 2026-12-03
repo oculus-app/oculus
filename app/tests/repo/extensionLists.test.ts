@@ -16,6 +16,7 @@ const OWNER = "src/lib/files/kinds/";
  *  decision. */
 const ALLOWED: [file: string, text: string, why: string][] = [
   ["src/components/code/languages/languages.ts", 'keywords: ["cpp", "cxx"]', "words the code-block language picker searches, not file kinds"],
+  ["src/lib/harness/skillSearch.ts", "(com|sh|io|dev)", "web address endings, so a pasted link is not searched as a name"],
 ];
 
 const EXTENSIONS = new Set(extensionsWhere(() => true));

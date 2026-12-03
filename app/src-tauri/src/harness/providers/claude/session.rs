@@ -135,6 +135,9 @@ pub struct ClaudeSession {
     pub(super) background: Arc<AtomicUsize>,
     /// A one-off turn: any permission prompt is declined, unseen.
     pub(super) one_off: bool,
+    /// A chat's live process: the MCP servers its `system/init` reports are
+    /// saved for Settings (`extras::seen`). Off for one-offs and replays.
+    pub(super) report_servers: bool,
     /// Permission prompts raised and not yet answered or withdrawn, by
     /// their wire id (`approvals.rs`).
     pub(super) callbacks: Mutex<HashSet<String>>,
@@ -202,6 +205,7 @@ impl ClaudeSession {
                 sandbox.unsandboxed,
                 !cfg.one_off,
                 &top,
+                cfg.off.as_deref(),
             ),
         ]);
         cmd.current_dir(&base.cwd)
@@ -226,6 +230,7 @@ impl ClaudeSession {
             turns: turns.clone(),
             background: background.clone(),
             one_off: cfg.one_off,
+            report_servers: !cfg.one_off,
             callbacks: Mutex::new(HashSet::new()),
             steering: steering.clone(),
             grants: (!cfg.one_off).then(|| Mutex::new(Grants::new(sandbox, top))),
@@ -265,6 +270,14 @@ impl ClaudeSession {
             }
             Some("control_request") => self.control_request(v, &state.agents, sink),
             Some("control_cancel_request") => self.control_cancelled(v, sink),
+            Some("system") => {
+                if self.report_servers && v.get("subtype").and_then(Value::as_str) == Some("init") {
+                    crate::harness::app::extras::seen::note_claude_init(v);
+                }
+                for ev in state.translate(v) {
+                    sink(ev);
+                }
+            }
             _ => {
                 for ev in state.translate(v) {
                     sink(ev);

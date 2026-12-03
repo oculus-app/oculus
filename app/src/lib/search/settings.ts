@@ -1,5 +1,4 @@
 import {
-  BookOpenText,
   FilePdf,
   Globe,
   GraduationCap,
@@ -7,6 +6,7 @@ import {
   HardDrives,
   Lightning,
   PaintBrush,
+  PuzzlePiece,
   ShareNetwork,
   Robot,
   SpeakerHigh,
@@ -63,7 +63,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "device-sharing", label: "Device sharing", icon: ShareNetwork, group: "General" },
   { id: "storage", label: "Storage", icon: HardDrives, group: "General" },
   { id: "agents", label: "Agents", icon: Robot, group: "AI" },
-  { id: "skills", label: "Skills", icon: BookOpenText, group: "AI" },
+  { id: "skills", label: "Skills and MCP", icon: PuzzlePiece, group: "AI", fullBleed: true },
   { id: "opencode", label: "opencode", icon: OpencodeIcon, group: "AI", fullBleed: true },
   { id: "jobs", label: "Jobs", icon: Lightning, group: "AI" },
   { id: "parsing", label: "Parsing", icon: FilePdf, group: "Library" },
@@ -157,9 +157,16 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   ...section("agents", "CLI agents", ["claude code", "codex", "opencode", "antigravity", "install", "sign in", "update", "upgrade", "version"]),
   ...section("agents", "Antigravity approvals", ["permissions", "revoke"]),
 
-  page("skills", ["ai", "skill", "library", "SKILL.md", "slash", "commands", "instructions"]),
+  page("skills", ["ai", "skill", "skills", "mcp", "servers", "plugins", "connectors", "SKILL.md", "slash", "commands", "instructions", "tools", "switch", "turn off", "disable", "enable", "off"]),
+  // The page's tabs and groups; a result switches to its tab (and a group's pill).
+  ...section("skills", "Skills", ["skill", "slash", "SKILL.md", "instructions", "commands", "turn off a skill", "disable skill", "enable skill"]),
   ...section("skills", "Oculus skills", ["built in", "app"]),
-  ...section("skills", "Personal skills", ["home", "~/.claude/skills", "~/.agents/skills", "your own"]),
+  ...section("skills", "Personal skills", ["home", "~/.claude/skills", "~/.agents/skills", "~/.codex/skills", "your own"]),
+  ...section("skills", "Plugins", ["plugin", "bundle", "marketplace", "hooks", "turn off a plugin", "disable plugin"]),
+  ...section("skills", "MCP servers", ["mcp", "server", "model context protocol", "connector", "tools", "command", "remote", "turn off a server", "disable server", "enable server"]),
+  ...section("skills", "Your servers", ["mcp", "config", "~/.claude.json", "config.toml", "opencode.json"]),
+  ...section("skills", "From plugins", ["mcp", "plugin", "server"]),
+  ...section("skills", "From your Claude account", ["mcp", "connectors", "claude.ai", "account"]),
 
   page("opencode", ["ai", "models", "providers"]),
   // The page's two tabs; it switches to the one a result names.

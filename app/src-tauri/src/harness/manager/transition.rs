@@ -24,6 +24,9 @@ pub(in crate::harness) struct Current<'a> {
     pub background: bool,
     /// Its CLI is waiting on a request the student has not answered.
     pub pending_request: bool,
+    /// It was started under another set of what Settings switched off
+    /// (`extras::off`), so it still loads what is off now, or not what is on.
+    pub extras_stale: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,7 +78,8 @@ pub(in crate::harness) fn request_pending(current: Provider) -> String {
 /// In order: another provider's session is live (refused while the target
 /// cannot take a handoff, the old one has background work or a request
 /// waiting, else a new session with a handoff); a different reasoning level
-/// restarts, since every CLI binds it at session start; a different model,
+/// restarts, since every CLI binds it at session start; so does a changed
+/// set of switches, but on opencode; a different model,
 /// or permission mode, is told with the turn where the bridge can, else
 /// restarts; otherwise the session is kept. A bridge with no approvals
 /// reads no mode, so a mode change there only records it.
@@ -102,6 +106,16 @@ pub(in crate::harness) fn decide_transition(
         return Transition::CreateWithHandoff;
     }
     if live.effort != target.effort {
+        return Transition::RestartAndResume;
+    }
+    // A switch applies from the next message: the bridge restarts into the
+    // new set, unless that would end work the student is waiting on (it
+    // applies after). opencode's server takes it at its next start.
+    if current.extras_stale
+        && target.provider != Provider::Opencode
+        && !current.background
+        && !current.pending_request
+    {
         return Transition::RestartAndResume;
     }
     let model = live.model != target.model;
@@ -141,6 +155,7 @@ mod tests {
             mode: PermissionMode::Ask,
             background,
             pending_request: false,
+            extras_stale: false,
         });
         decide_transition(current, (target, PermissionMode::Ask), &caps)
     }
@@ -262,6 +277,7 @@ mod tests {
             mode: live,
             background: false,
             pending_request: false,
+            extras_stale: false,
         };
         decide_transition(Some(current), (&next, target), &caps)
     }
@@ -318,6 +334,7 @@ mod tests {
             mode: PermissionMode::Ask,
             background: false,
             pending_request: true,
+            extras_stale: false,
         };
         assert_eq!(
             decide_transition(Some(current), (&target, PermissionMode::Ask), &caps),
@@ -325,6 +342,56 @@ mod tests {
                 "Codex is waiting for you to answer a request in this chat. Answer it before switching."
                     .into()
             )
+        );
+    }
+
+    fn stale(provider: Provider, background: bool, pending_request: bool) -> Transition {
+        let running = selection(provider, "m", Some("high"));
+        let current = Current {
+            selection: &running,
+            mode: PermissionMode::Ask,
+            background,
+            pending_request,
+            extras_stale: true,
+        };
+        decide_transition(
+            Some(current),
+            (&running, PermissionMode::Ask),
+            &capabilities::of(provider),
+        )
+    }
+
+    #[test]
+    fn a_changed_switch_restarts_every_bridge_but_opencode_on_the_next_message() {
+        for provider in [Provider::Claude, Provider::Codex, Provider::Antigravity] {
+            assert_eq!(
+                stale(provider, false, false),
+                Transition::RestartAndResume,
+                "{provider:?}"
+            );
+        }
+        // opencode's server takes the new config when it next starts.
+        assert_eq!(stale(Provider::Opencode, false, false), Transition::Reuse);
+        // Work the student is waiting on is not ended for it: it applies later.
+        assert_eq!(stale(Provider::Claude, true, false), Transition::Reuse);
+        assert_eq!(stale(Provider::Codex, false, true), Transition::Reuse);
+        // Another provider's session is a switch, decided as before.
+        let live = selection(Provider::Claude, "m", None);
+        let target = selection(Provider::Codex, "m", None);
+        let current = Current {
+            selection: &live,
+            mode: PermissionMode::Ask,
+            background: false,
+            pending_request: false,
+            extras_stale: true,
+        };
+        let caps = Capabilities {
+            provider_handoff: true,
+            ..capabilities::of(Provider::Codex)
+        };
+        assert_eq!(
+            decide_transition(Some(current), (&target, PermissionMode::Ask), &caps),
+            Transition::CreateWithHandoff
         );
     }
 }

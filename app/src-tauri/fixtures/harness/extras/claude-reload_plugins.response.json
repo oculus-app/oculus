@@ -1,0 +1,44 @@
+{
+  "type": "control_response",
+  "response": {
+    "subtype": "success",
+    "request_id": "oculus-plugins",
+    "response": {
+      "commands": [
+        {
+          "name": "example-plugin:example-skill",
+          "description": "(example-plugin) Shows example data for testing.",
+          "argumentHint": ""
+        }
+      ],
+      "agents": [
+        {
+          "name": "reviewer",
+          "description": "Reviews a change for mistakes.",
+          "model": "inherit"
+        }
+      ],
+      "plugins": [
+        {
+          "name": "example-plugin",
+          "path": "/Users/student/.claude/plugins/cache/example-market/example-plugin/1.2.0",
+          "source": "example-plugin@example-market",
+          "version": "1.2.0"
+        },
+        {
+          "name": "synced-plugin",
+          "path": "/Users/student/.claude/plugins/synced/0000_0000/plugin-0000~g1",
+          "source": "synced-plugin@synced",
+          "version": "1.0.0"
+        },
+        {
+          "name": "cc-plugin-example",
+          "path": "builtin",
+          "source": "cc-plugin-example@builtin"
+        }
+      ],
+      "mcpServers": [],
+      "error_count": 0
+    }
+  }
+}

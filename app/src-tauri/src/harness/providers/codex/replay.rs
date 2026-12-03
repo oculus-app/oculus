@@ -55,6 +55,7 @@ pub(in crate::harness) fn bridge(outbound: Outbound, sink: Sink, id: &str, root:
         ephemeral: false,
         mode: crate::harness::requests::PermissionMode::Quiet,
         library: root.to_path_buf(),
+        extras: Default::default(),
     });
     let (reader, closing) = (server.clone(), server.clone());
     Bridge {

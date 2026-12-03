@@ -839,6 +839,10 @@ glyph; subject and project crumbs retain their custom identity icons.
 - **Finder drops are webview events**: listen on `getCurrentWebview()` (a window
   listener never fires) and measure the scale, since the position is in points
   despite `PhysicalPosition` (`app/src/hooks/gestures/useFileDrop.ts`).
+- **Never put `block` on a `line-clamp-*` element** — the clamp needs
+  `display: -webkit-box`, and Tailwind emits `.block` after `.line-clamp-2`,
+  so `block` wins and the text runs to its full length. The utility sets its
+  own display, on a `span` too (`SkillRows.tsx`).
 - **No `md:` text size on a base field** — variants emit after plain utilities,
   so `md:text-sm` beats every call-site size; `input.tsx`/`textarea.tsx` carry
   one `text-[13px]`.

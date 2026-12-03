@@ -18,6 +18,8 @@ pub fn init(app: &AppHandle) -> HarnessState {
     let (tx, rx) = mpsc::channel::<BusMsg>();
     let handle = app.clone();
     let harness = Arc::new(Harness::new(crate::library::paths::data_dir()));
+    // Skill reviews a closed app left behind (`extras::install`).
+    std::thread::spawn(super::extras::install::sweep_reviews);
     let own_turns: Arc<Mutex<OwnTurns>> = Arc::default();
     // Thread-less events use the same routing as thread events, on id 0.
     harness.set_codex_account_sink(sink_for(&tx, 0, Provider::Codex));

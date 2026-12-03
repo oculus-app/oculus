@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
-import { insertRankedSearchResult, normalizeSearchQuery, scoreQueryMatch } from "@/lib/search/ranking";
+import { scoreQueryMatch } from "@/lib/search/ranking";
 
 /** Where a skill was found: the library's own skills (`.claude/skills` and
- *  `.agents/skills` in `.oculus/agents/`), or the student's home folders (`~/.claude/skills`,
- *  `~/.agents/skills`). */
-export type SkillSource = "oculus" | "personal";
+ *  `.agents/skills` in `.oculus/agents/`), one installed from a link through
+ *  Settings → Skills and MCP, or the student's home folders
+ *  (`~/.claude/skills`, `~/.agents/skills`). */
+export type SkillSource = "oculus" | "installed" | "personal";
 
 /** One installed skill, as `harness_skills` reads it off its `SKILL.md`. */
 export interface Skill {
@@ -18,20 +19,17 @@ export interface Skill {
 }
 
 /** The badge a menu row shows for a source. */
-export const SKILL_SOURCE_LABEL: Record<SkillSource, string> = { oculus: "Oculus", personal: "Personal" };
+export const SKILL_SOURCE_LABEL: Record<SkillSource, string> = {
+  oculus: "Oculus",
+  installed: "Installed",
+  personal: "Personal",
+};
 
 /** Every skill the composer can offer, Oculus's first, one per name. Scans
  *  four folders on disk; no network, no model. */
 export async function harnessSkills(): Promise<Skill[]> {
   const found = await invoke<Skill[]>("harness_skills");
   return dedupeSkillsByName(found.filter((s) => s.userInvocable));
-}
-
-/** Every installed skill, one per name, those hidden from `/` included:
- *  Settings → Skills. Unlike `harnessSkills`, a failed scan is the caller's
- *  to show. */
-export async function installedSkills(): Promise<Skill[]> {
-  return dedupeSkillsByName(await invoke<Skill[]>("harness_skills"));
 }
 
 /** One file in a skill's folder (`harness_skill_files`). */
@@ -91,20 +89,6 @@ export function scoreSkill(skill: Skill, query: string): number | null {
     }),
   ].filter((score): score is number => score !== null);
   return scores.length ? Math.min(...scores) : null;
-}
-
-/** The skills matching `query` (a leading `/` ignored), best first; all of
- *  them, in catalogue order, for an empty query. */
-export function searchSkills(skills: readonly Skill[], query: string, limit = Number.POSITIVE_INFINITY): Skill[] {
-  const q = normalizeSearchQuery(query, { trimLeadingPattern: /^\/+/ });
-  if (!q) return skills.slice(0, Number.isFinite(limit) ? limit : undefined);
-  const ranked: { item: Skill; score: number; tieBreaker: string }[] = [];
-  for (const skill of skills) {
-    const score = scoreSkill(skill, q);
-    if (score === null) continue;
-    insertRankedSearchResult(ranked, { item: skill, score, tieBreaker: skill.name.toLowerCase() }, limit);
-  }
-  return ranked.map((r) => r.item);
 }
 
 /** A skill as the message spells it. */

@@ -1,0 +1,63 @@
+{
+  "id": 3,
+  "result": {
+    "data": [
+      {
+        "cwd": "/Users/student/Library/Application Support/com.example.oculus/agents",
+        "errors": [],
+        "skills": [
+          {
+            "name": "my-project-skill",
+            "description": "A built-in skill linked into the agents folder.",
+            "path": "/Users/student/Library/Application Support/com.example.oculus/agents/skills/my-project-skill/SKILL.md",
+            "scope": "repo",
+            "enabled": true,
+            "pluginId": null
+          },
+          {
+            "name": "my-skill",
+            "description": "Tracks reading notes in a local notebook.",
+            "path": "/Users/student/.agents/skills/my-skill/SKILL.md",
+            "scope": "user",
+            "enabled": true,
+            "pluginId": null
+          },
+          {
+            "name": "study-plan",
+            "description": "Writes a study plan.",
+            "path": "/Users/student/.agents/skills/study-plan/SKILL.md",
+            "scope": "user",
+            "enabled": false,
+            "pluginId": null
+          },
+          {
+            "name": "example-plugin:example-skill",
+            "description": "Shows example data for testing.",
+            "path": "/Users/student/.codex/plugins/cache/example-market/example-plugin/1.2.0/skills/example-skill/SKILL.md",
+            "scope": "user",
+            "enabled": true,
+            "pluginId": "example-plugin@example-market"
+          },
+          {
+            "name": "imagegen",
+            "description": "Generate or edit raster images when the task benefits from AI-created bitmap visuals such as photos, illustrations, textures, sprites, mockups, or transparent-background cutouts. Use when Codex should create a brand-new image, transform an existing image, or derive visual variants from references, and the output should be a bitmap asset rather than repo-native code or vector. Do not use when the task is better handled by editing existing SVG/vector/code-native assets, extending an established icon or logo system, or building the visual directly in HTML/CSS/canvas.",
+            "interface": {
+              "displayName": "Image Gen",
+              "shortDescription": "Generate or edit images for websites, games, and more",
+              "iconSmall": "/Users/student/.codex/skills/.system/imagegen/assets/imagegen-small.svg",
+              "iconLarge": "/Users/student/.codex/skills/.system/imagegen/assets/imagegen.png",
+              "iconSmallUrl": null,
+              "iconLargeUrl": null,
+              "brandColor": null,
+              "defaultPrompt": "Use $imagegen to make or edit an image for this project."
+            },
+            "path": "/Users/student/.codex/skills/.system/imagegen/SKILL.md",
+            "scope": "system",
+            "enabled": true,
+            "pluginId": null
+          }
+        ]
+      }
+    ]
+  }
+}

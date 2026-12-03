@@ -141,9 +141,9 @@ Only a file with a row records file access (`markFileAccessed`).
   (whose scope reaches `.oculus/agents/**` and `.oculus/view-cache/**`).
   An archive's entry opens from the view cache under the same readers
   ([below](#archives-and-e-books-are-read-in-rust)).
-- **Settings → Skills uses `FilePreview` too**, reading through
+- **Settings → Skills and MCP uses `FilePreview` too**, reading through
   `harness_skill_read` (`source.kind === "skill"`,
-  [harness.md](./harness.md#-finds-commands-and-skills)); files with
+  [harness.md](./harness.md#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it)); files with
   `source: true` (`.svg`, `.html`) show as source code and binary kinds show
   the no-viewer page without its Open button, since the asset protocol and
   the two commands reach only the data dir.
@@ -413,7 +413,7 @@ app's name arrives:
   `open_outside` (`app/tests/repo/filesStayInApp.test.ts`).
 - **Show in Finder** (`revealPreview`), which only selects the file.
 
-A skill's file (Settings → Skills) shows the icon, name, kind and Show in
+A skill's file (Settings → Skills and MCP) shows the icon, name, kind and Show in
 Finder only: both commands take data-dir paths. So does an archive's entry
 in the view cache, which `open_outside` refuses. A file of a kind that has a
 viewer but can't be shown (an e-book with DRM) gets the page with its reason
