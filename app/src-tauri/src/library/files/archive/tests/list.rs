@@ -1,5 +1,5 @@
 use super::super::list::{list, ListedEntry, MAX_LISTED};
-use super::super::walk::PASSWORD;
+use super::super::walk::{DAMAGED, EMPTY, PASSWORD};
 use super::{data, gzip, lab, locked, put, tar_bytes, zip_bytes, File};
 use crate::library::files::view::{NOT_FOUND, OUTSIDE};
 
@@ -101,8 +101,19 @@ fn only_what_a_viewer_may_open_is_listed() {
         list(&dir, "courses/X/Labs/gone.zip", 10),
         Err(NOT_FOUND.into())
     );
-    let broken = list(&dir, "courses/X/Labs/broken.zip", 10).unwrap_err();
-    assert!(broken.starts_with("The archive can't be read"), "{broken}");
+    assert_eq!(
+        list(&dir, "courses/X/Labs/broken.zip", 10),
+        Err(DAMAGED.into())
+    );
     let other = list(&dir, "courses/X/Labs/a.7z", 10).unwrap_err();
     assert!(other.contains("not an archive"), "{other}");
+}
+
+#[test]
+fn an_empty_file_says_so_in_every_format() {
+    let dir = data("list-empty");
+    for name in ["a.zip", "a.tar", "a.tgz", "a.csv.gz"] {
+        let rel = put(&dir, &format!("courses/X/Labs/{name}"), b"");
+        assert_eq!(list(&dir, &rel, 10), Err(EMPTY.into()), "{rel}");
+    }
 }

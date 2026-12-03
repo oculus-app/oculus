@@ -238,7 +238,10 @@ an archive). Refusals are the guard's codes (`outside-library`,
   `__MACOSX` are left out; folders the archive only implies are listed.
   Entries are sorted by path, at most 10 000 (`truncated`). A password or a
   compression other than stored and deflated sets `unsupported` to a
-  sentence; the names are still listed.
+  sentence; the names are still listed. A 0-byte file, in any format, is
+  refused as empty, and a zip with no central directory as damaged
+  (`archive/walk.rs`), so neither shows the zip library's own words; these
+  hold for the two commands below too.
 - **`archive_extract(relativePath, entry)`** (`archive/extract.rs`) writes
   that one entry to `.oculus/view-cache/archives/<key>/<entry path>` and
   answers `{ path }`, data-dir-relative, which the frontend opens through
