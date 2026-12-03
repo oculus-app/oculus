@@ -300,6 +300,7 @@ fn a_one_off_thread_is_read_only_offline_and_has_no_shell_plugins_or_web() {
         ephemeral: true,
         mode: PermissionMode::Quiet,
         library: "/lib".into(),
+        extras: Default::default(),
     };
     let thread = CodexServer::thread_params(&opts);
     assert_eq!(thread["sandbox"], "read-only");
@@ -342,6 +343,7 @@ fn a_one_off_thread_names_its_model_and_level_and_still_has_no_tools() {
         ephemeral: true,
         mode: PermissionMode::Quiet,
         library: "/lib".into(),
+        extras: Default::default(),
     };
     let thread = CodexServer::thread_params(&opts);
     assert_eq!(thread["model"], "gpt-6.2-sol");

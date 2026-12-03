@@ -85,6 +85,7 @@ mod tests {
             vec![
                 "oculus-plan",
                 "oculus-revision",
+                "oculus-tutor",
                 "oculus-ui",
                 "oculus-widgets"
             ]

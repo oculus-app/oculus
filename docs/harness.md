@@ -400,7 +400,7 @@ it by the deny. `ensure_library_docs` reads the row from the library's own
 database (`agents::off_builtin_skills`) and never relinks an off skill,
 whichever caller runs it. The built-ins the brief names
 (`agents::locked_skills`, read from `HARNESS.template.md`: oculus-plan,
-oculus-ui, oculus-widgets, oculus-revision) are locked on; `agents::USED_BY`
+oculus-ui, oculus-widgets, oculus-revision, oculus-tutor) are locked on; `agents::USED_BY`
 says which feature needs one (Studio's New video, `oculus-studio`).
 
 Measured, no turn (the `#[ignore]`d `switches_hide_them_from_a_real_claude`
