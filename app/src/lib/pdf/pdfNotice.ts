@@ -9,12 +9,7 @@ export interface PdfNoticeCopy {
   title: string;
   reason: string;
   action?: PdfNoticeAction;
-  /** A page to open in the browser, offered before `action`. */
-  link?: { label: string; url: string };
 }
-
-/** LibreOffice's own download page, which picks the build for the OS. */
-export const LIBREOFFICE_DOWNLOAD = "https://www.libreoffice.org/download/download-libreoffice/";
 
 export const REVEAL_LABEL = isMac ? "Show in Finder" : "Show in File Explorer";
 
@@ -35,8 +30,8 @@ function missing(path: string): PdfNoticeCopy {
 /**
  * The words for why a PDF can't be shown, from the code Rust refused with:
  * `pdf_open`'s (`not-found`, `encrypted`, `invalid`, `outside-library`) or,
- * for an Office file, `ensure_doc_pdf`'s (`office-conversion`,
- * `no-libreoffice`, `not-found`). `path` is the library file the student
+ * for an Office file, `file_view`'s (`office-conversion`, `not-found`;
+ * `no-libreoffice` is `LibreOfficeCard`, not a notice). `path` is the library file the student
  * opened, `office` whether it is shown through a converted PDF, and
  * `converting` whether `error` came from making that PDF rather than opening
  * it. Anything else is a sentence, shown as the reason, never the title.
@@ -50,13 +45,6 @@ export function pdfNotice(error: string, path: string, office: boolean, converti
         title: "This file couldn't be converted to PDF",
         reason: "LibreOffice couldn't read it, so there are no pages to show.",
         action: "convert",
-      };
-    case "no-libreoffice":
-      return {
-        title: "LibreOffice is needed to show this file",
-        reason: "Oculus shows Word and PowerPoint files as PDFs made with LibreOffice. Install it, then convert again.",
-        action: "convert",
-        link: { label: "Download LibreOffice", url: LIBREOFFICE_DOWNLOAD },
       };
     case "encrypted":
       return {

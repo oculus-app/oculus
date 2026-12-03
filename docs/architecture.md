@@ -305,8 +305,10 @@ WebKit refuses `<video>` sources on custom URL schemes: an `asset://` URL
 fetches but the media element fails with error code 4 (macOS 26). So
 `app/src-tauri/src/lectures/media.rs` serves lecture video on an ephemeral localhost
 port with a per-launch token and Range support, scoped to the library's
-folders (`library_roots` in `app/src-tauri/src/library/layout/roots.rs`) and
-the state folder's `studio/videos/` (rendered videos), and serving PNG, JPEG and
+folders (`library_roots` in `app/src-tauri/src/library/layout/roots.rs`), the
+agents' workspace's `outputs/` and `attachments/` (a video an agent made;
+`files::view::in_workspace`) and the state folder's `studio/videos/` (rendered
+videos), checked on the canonical path (`in_scope`), and serving PNG, JPEG and
 WebP as images. The frontend gets URLs from `mediaSrc()` in `app/src/lib/lectures/media/src.ts`.
 
 The same server answers `GET|HEAD /widget-kit/<path>` with no token: the
@@ -379,6 +381,12 @@ on Windows. Inside:
 - `whiteboard-pages/<file id>/` — a notebook's page pictures, and
   `recovery/whiteboards/` — unsaved drawings' drafts
   ([drawing-whiteboard.md](./drawing-whiteboard.md)).
+- `view-cache/` — what the viewers derive for a file with no place beside
+  it: the PDF of an Office file in the agents' workspace, made when it is
+  opened ([parsing.md](./parsing.md#file_view-opens-any-file-by-its-path)),
+  and `archives/<key>/`, an archive's entries written one at a time as they
+  are opened ([viewers.md](./viewers.md#archives-and-e-books-are-read-in-rust)).
+  Readable by the viewers, never handed to another app.
 - `downloads/.incoming/` — browser download staging ([viewers.md](./viewers.md#downloads-wait-for-a-destination-while-their-bytes-arrive)),
   and `tmp/` — scratch for downloads muxed before they land.
 - `models/` — downloaded local models, never bundled: `whisper/` for local
@@ -401,7 +409,10 @@ on Windows. Inside:
   ([auth.md](./auth.md)). The sessions themselves are in the vault.
 - `vault.bin` and its `vault.bin.lock`, `keyd.sock` (launchd's), and `bin/`
   with a dev-installed `Oculus Helper.app` and keyd's `oculus-keyd.stamp`
-  ([above](#oculus-keyd-is-the-only-process-meant-to-read-its-key)). A data
+  ([above](#oculus-keyd-is-the-only-process-meant-to-read-its-key)), and
+  `bin/libreoffice/LibreOffice.app`, the LibreOffice the student asked Oculus
+  to download (macOS; [parsing.md](./parsing.md#the-copy-oculus-manages)),
+  made in `bin/libreoffice/.partial/` first. A data
   dir too deep for `.oculus/keyd.sock` to fit a unix socket path (104 bytes)
   has its socket at the top as `.keyd.sock` instead; `keyd_core::paths::socket`
   decides, for keyd, the registrar and the client alike.
@@ -477,8 +488,10 @@ folder with its new place; [library-move.md](./library-move.md)).
 - **A path's home is a subject or the top level** (`home_of`, `Home`):
   `courses/<folder>/…` is the subject's, any other own path the top level's,
   whose own folder is `""`. `in_library` is what the PDF viewer, the media
-  server and a whiteboard's PDF import may read: `courses/` and the own top
-  level.
+  server, `file_view` and a whiteboard's PDF import may read: `courses/` and
+  the own top level. The PDF viewer, the media server and `file_view` also
+  read the agents' workspace's `outputs/` and `attachments/`, and
+  `view-cache/`.
 - **Top-level files hang off one reserved `subjects` row**
   ([below](#the-database-has-one-schema-owner-and-two-writers)), whose code is
   `TOP_LEVEL_CODE`. A command that takes a subject code takes that code for
@@ -506,10 +519,13 @@ folder with its new place; [library-move.md](./library-move.md)).
   files and a note's `.assets/` are dot-names), no `:`. Drawings add a
   refusal of any symlink on the way (`checked` in
   `app/src-tauri/src/library/files/whiteboards.rs`).
-- **IPC commands that read or open what the frontend names go through
-  `resolve`** (`read_course_file`, `open_course_file`) or `resolve_absolute`
-  (`echo360_read_transcript`, which gets a stored absolute path): `Outside`
-  is refused, and so is a path whose symlinks lead out of the data dir.
+- **IPC commands that read what the frontend names go through
+  `resolve`** or `resolve_absolute` (`echo360_read_transcript`, which gets a
+  stored absolute path): `Outside` is refused, and so is a path whose
+  symlinks lead out of the data dir. `read_course_file` and
+  `course_file_has_content` take a narrower list ([viewers.md](./viewers.md)):
+  the state folder is refused but for the agents' workspace, the derived
+  records and the view cache.
 - **`category_of` sets `files.category`** from the path inside the subject:
   inside `Course/` by its folder (`Media/` is `file`, like `Files/`), beside
   it by extension. `category_of_path` takes a data-dir-relative path, and at

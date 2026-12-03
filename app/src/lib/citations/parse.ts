@@ -1,4 +1,5 @@
 import { parsedMdSource } from "@/lib/files/fileTypes";
+import { isCitedName } from "@/lib/files/kinds";
 import { COURSE_DIR, COURSES_DIR, FILES_DIR, SYNCED_DIR_NAMES, inFolder, isCoursePath } from "@/lib/files/libraryLayout";
 import { AGENTS_DIR, AGENTS_PATTERN, namesOldStateFolder, stateRel } from "@/lib/files/statePaths";
 
@@ -65,7 +66,7 @@ const AGENT_CWD = /^(?:\.\/(.+)|((?:attachments|outputs)\/.+))$/;
 /** A data-dir-relative path at the top as a composer mention spells it: a
  *  student's folder or file, never a dot-name or the cwd's own folders, and
  *  nothing that reads as code. It must also hold a `/` or end in a document's
- *  extension (`BARE_NAME`), so a backticked word stays a word. */
+ *  extension (`bareName`), so a backticked word stays a word. */
 const TOP_LEVEL = /^(?!(?:attachments|outputs)\/)[^./\s()[\]{}<>'"=;,][^\s()[\]{}<>'"=;,]*$/;
 
 /** A course-relative path into one of the synced folders
@@ -74,13 +75,14 @@ const COURSE_RELATIVE = new RegExp(
   `^${COURSE_DIR}\\/(?:${SYNCED_DIR_NAMES.join("|")})\\/\\S+\\.[A-Za-z0-9]+$`,
 );
 
-/** A bare filename with a document or picture extension, or such a file in
- *  folders (a student's at the data dir's top, `Receipts/march.pdf`), looked
- *  up against the library's rows: code paths stay code. */
-const BARE_NAME =
-  /^[^\s/\\:]+\.(?:pdf|md|docx?|pptx?|xls[xm]?|ods|txt|csv|png|jpe?g|gif|webp|svg)$/i;
-const FOLDERED_NAME =
-  /^[^\s./\\:][^\s\\:]*\/[^\s/\\:]+\.(?:pdf|md|docx?|pptx?|xls[xm]?|ods|txt|csv|png|jpe?g|gif|webp|svg)$/i;
+/** A bare filename of a kind an agent cites (`isCitedName`: a document,
+ *  text or a picture), or such a file in folders (a student's at the data
+ *  dir's top, `Receipts/march.pdf`), looked up against the library's rows:
+ *  code paths stay code. */
+const BARE = /^[^\s/\\:]+\.[A-Za-z0-9]+$/;
+const FOLDERED = /^[^\s./\\:][^\s\\:]*\/[^\s/\\:]+\.[A-Za-z0-9]+$/;
+const bareName = (s: string) => BARE.test(s) && isCitedName(s);
+const folderedName = (s: string) => FOLDERED.test(s) && isCitedName(s);
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
@@ -163,9 +165,9 @@ export function parseCitation(
   if (up && !namesOldStateFolder(up[1])) return { kind: "path", path: up[1], ...loc };
   const cwd = AGENT_CWD.exec(s);
   if (cwd) return { kind: "path", path: `${AGENTS_DIR}/${cwd[1] ?? cwd[2]}`, ...loc };
-  if (topLevel && TOP_LEVEL.test(s) && (s.includes("/") || BARE_NAME.test(s)) && !namesOldStateFolder(s))
+  if (topLevel && TOP_LEVEL.test(s) && (s.includes("/") || bareName(s)) && !namesOldStateFolder(s))
     return { kind: "path", path: s, ...loc };
-  if (tails && (COURSE_RELATIVE.test(s) || BARE_NAME.test(s) || FOLDERED_NAME.test(s)))
+  if (tails && (COURSE_RELATIVE.test(s) || bareName(s) || folderedName(s)))
     return { kind: "tail", tail: s, ...loc };
   return null;
 }

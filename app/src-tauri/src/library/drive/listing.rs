@@ -256,7 +256,8 @@ fn walk(data_dir: &Path, rel: &str, depth: usize, listing: &mut FolderListing) -
     count
 }
 
-fn modified_ms(meta: &Metadata) -> Option<u64> {
+/// A file's modified time in Unix milliseconds, as Drive's entries carry it.
+pub(crate) fn modified_ms(meta: &Metadata) -> Option<u64> {
     let since = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     u64::try_from(since.as_millis()).ok()
 }

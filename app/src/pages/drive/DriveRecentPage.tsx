@@ -16,6 +16,7 @@ import { relativeTime } from "@/lib/activity/recents";
 import { getRecentDriveFiles, type RecentDriveFile } from "@/lib/db";
 import { parentRel } from "@/lib/drive/paths";
 import { categoryIconFor } from "@/lib/files/fileTypes";
+import { fileKindOf } from "@/lib/files/kinds";
 import { courseRelOf, TOP_LEVEL } from "@/lib/files/libraryLayout";
 import { FILE_ACCESSED_EVENT, filePagePath, fileTitle, openFileSmart } from "@/lib/files/openFile";
 import { displayCode, fmtSize, sqliteUtcToMs } from "@/lib/format/format";
@@ -106,7 +107,7 @@ function RecentRow({ file, cols, narrow }: { file: RecentDriveFile; cols: string
       className={cn(cols, "w-full cursor-pointer py-2 text-left outline-none transition-[background-color] duration-100 hover:bg-surface/60 focus-visible:bg-surface/60")}
     >
       <div className="flex min-w-0 items-center gap-2.5">
-        <Icon size={15} weight={file.filename.toLowerCase().endsWith(".pdf") ? "fill" : "regular"} className={cn("shrink-0", fileKindTone(file.filename, file.category))} aria-hidden />
+        <Icon size={15} weight={fileKindOf(file.filename).id === "pdf" ? "fill" : "regular"} className={cn("shrink-0", fileKindTone(file.filename, file.category))} aria-hidden />
         <RecencyDot file={file} />
         <span className="min-w-0 truncate text-[12.5px] text-foreground">{fileTitle(file)}</span>
       </div>

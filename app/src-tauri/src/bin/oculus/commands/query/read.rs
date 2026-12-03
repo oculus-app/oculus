@@ -94,6 +94,20 @@ impl Ctx {
                     text: Some(text),
                 }
             }
+            // A Jupyter notebook's JSON reads as its cells.
+            None if app_lib::pages::jupyter::is_jupyter(&file.relative_path) => {
+                let abs = self.data_dir.join(&file.relative_path);
+                let bytes = std::fs::read(&abs).map_err(|e| format!("{}: {e}", abs.display()))?;
+                let text = app_lib::pages::jupyter::markdown(&file.filename, &bytes)?;
+                Document {
+                    path: &file.relative_path,
+                    filename: &file.filename,
+                    subject: &file.code,
+                    file_type: &file.file_type,
+                    pages: None,
+                    text: Some(text),
+                }
+            }
             None => {
                 let abs = self.data_dir.join(&file.relative_path);
                 if !is_text_file(&file.relative_path) {

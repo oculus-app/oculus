@@ -1,7 +1,7 @@
 import { fullCitation, parsedSourceOf } from "@/lib/citations/parse";
 import { videoHref } from "@/lib/studio/routes";
 import { COURSES_DIR, isTopLevelPath, recordingOf } from "@/lib/files/libraryLayout";
-import { ATTACHMENTS_DIR, MEMORIES_DIR, OUTPUTS_DIR, STUDIO_PATTERN } from "@/lib/files/statePaths";
+import { ATTACHMENTS_DIR, OUTPUTS_DIR, STUDIO_PATTERN } from "@/lib/files/statePaths";
 
 /** What a Thread info row opens: a library path the way a file chip opens
  *  it (`openCitation`), or an app route beside the chat. */
@@ -13,9 +13,9 @@ export type InfoTarget =
  *  reading them is how every turn starts, not what the thread read. */
 const READ_ROOTS = [COURSES_DIR, ATTACHMENTS_DIR, OUTPUTS_DIR];
 
-/** What an agent can make: its outputs, its memories, and (from a thread
- *  rooted at the library) course files. */
-const MADE_ROOTS = [COURSES_DIR, OUTPUTS_DIR, MEMORIES_DIR];
+/** What an agent makes for the student: its outputs and (from a thread
+ *  rooted at the library) course files. Its memories are its own. */
+const MADE_ROOTS = [COURSES_DIR, OUTPUTS_DIR];
 
 /** Under one of `roots`, or the student's own at the data dir's top, which
  *  an agent reads and makes like a subject's files. */

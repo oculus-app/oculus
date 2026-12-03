@@ -20,8 +20,10 @@ either. MinerU is ~100× faster than docling with formula enrichment, with 1% vs
 | Result-download TLS: the expired-certificate exception and its state | `app/src-tauri/src/parse/mineru/result_tls.rs`, `app/src/lib/pipeline/resultCert.ts`, `app/src/components/sync/ResultCertWarning.tsx` |
 | Token bucket, semaphore, retry ladder (shared with Voyage) | `app/src-tauri/src/providers/ratelimit/` |
 | The `parse-status` event and shared wire payload | `app/src-tauri/src/parse/events.rs`, `app/src-tauri/src/runtime/pipeline_events.rs` |
-| Call site; one thread per PDF; LibreOffice conversion | `app/src-tauri/src/sync/parse.rs`, `app/src-tauri/src/sync/phases/output.rs`, `app/src-tauri/src/sync/office.rs` |
-| An Office file's missing PDF, made before its parse or on open (`ensure_doc_pdf`) | `app/src-tauri/src/sync/doc_pdf.rs` |
+| Call site; one thread per PDF | `app/src-tauri/src/sync/parse.rs`, `app/src-tauri/src/sync/phases/output.rs` |
+| LibreOffice: the conversion and its queue, finding it, the managed copy, its commands | `app/src-tauri/src/sync/office/` (`convert.rs`, `find.rs`, `managed/`, `commands.rs`) |
+| An Office file's PDF, made before its parse when missing or older than the original | `app/src-tauri/src/sync/doc_pdf.rs` |
+| Opening any file by path (`file_view`): the guard, an Office file's PDF, a spreadsheet's text, the view cache | `app/src-tauri/src/library/files/view/` |
 | Spreadsheets to text: conversion, page rows, startup reconcile | `app/src-tauri/src/pages/sheets/` |
 | Skipping a file: the `parse_skip` command and its marks | `app/src-tauri/src/sync/scrape/mod.rs`, `app/src-tauri/src/parse/skips.rs` (`Skips`) |
 | Prioritising a waiting file: the `parse_prioritise` command, the ranks, the local engine's gate | `app/src-tauri/src/sync/scrape/mod.rs`, `app/src-tauri/src/parse/priority.rs` (`Priority`), `app/src-tauri/src/parse/mineru/local/gate.rs` |
@@ -90,8 +92,13 @@ must say so. `ParseError` keeps the answers distinguishable:
   a large backlog drains a few files per sweep.
 - **An Office file LibreOffice could not convert is `Document`** with code
   `parse::CONVERSION_FAILED`, whose sentence names the conversion, not MinerU
-  ([below](#an-office-file-without-its-pdf-is-converted-first));
-  an unreadable spreadsheet is `Document` with `parse::SHEET_UNREADABLE`.
+  ([below](#an-office-file-without-its-pdf-is-converted-first)). One with no
+  LibreOffice to run is `Document` with `parse::NO_LIBREOFFICE`, the one
+  `Document` code with a `kind` of its own (`no_libreoffice`):
+  `parseStore.libreOfficeArrived()` drops those failures whenever a
+  LibreOffice status says found (after a download, or once installed), so
+  the sweep may take them again; unlike `tokenSaved` it runs no sweep. An
+  unreadable spreadsheet is `Document` with `parse::SHEET_UNREADABLE`.
 - **`NotReady` is retryable and non-latching on purpose**: a local server that
   is stopped or still loading must not mark any file permanently broken.
 - **`Offline` names its cause**: `providers::ratelimit::transport_detail` keeps ureq's
@@ -116,7 +123,7 @@ was still progressing.
   local reports a page count and then a finish, with no estimated bar between.
 - **A running parse names its phase** (`parse::Phase`, the `phase` field of a
   `running` event): `converting` first, only for an Office file whose PDF
-  was missing (`parse::events::converting`), then `upload_wait` (its batch is submitted, another file is
+  was missing or older than the original (`parse::events::converting`), then `upload_wait` (its batch is submitted, another file is
   uploading first; carries `bytes_total`), `uploading` (`bytes_done` and
   `bytes_total`, at most two events a second plus the final 100%), then
   `processing`. A document over several tasks uploads its file once per task,
@@ -148,17 +155,118 @@ with an empty user password; a real password fails as `Document`
 `encrypted-pdf`. `parse_file` reports its own refusals (not a parseable file,
 not on disk) as `Io` too, so a sweep kick never vanishes.
 
+## Office documents and LibreOffice
+
+Every Office conversion (an import, a sync, a parse, `file_view` in the
+library and in the agents' workspace) goes through `office_to_pdf`
+(`sync/office/convert.rs`): headless `soffice --convert-to pdf` on a copy in
+a scratch folder, with a private `-env:UserInstallation` per call, so it runs
+while the student has LibreOffice open and no copy writes a profile into
+their home.
+
+- **One conversion at a time.** Each call waits its turn on one process-wide
+  lock (`convert::in_turn`); `soffice` holds several hundred MB. A viewer is
+  told `converting` before it waits (`doc_pdf::ensure`, `view/cache.rs`), so
+  a document queued behind another still says "Converting…".
+  `OFFICE_CONVERT_TIMEOUT` (180 s) covers the conversion, not the wait.
+- **Which LibreOffice** (`find.rs`), looked for when the turn comes: the copy
+  Oculus manages, then `OCULUS_SOFFICE`, then the places installers use
+  (`/Applications` and `~/Applications/LibreOffice.app`, Homebrew's
+  `/opt/homebrew/bin` and `/usr/local/bin`; `Program Files\LibreOffice` on
+  Windows; `/usr/bin`, `/usr/lib/libreoffice/program`,
+  `/opt/libreoffice/program`, `/snap/bin` on Linux), then each `PATH` folder
+  for `soffice` or `libreoffice` (`soffice.exe` on Windows). The first
+  executable wins. Its version is `soffice --version`'s number, asked once per
+  binary and modified time and kept in memory; `--version` makes no profile.
+- **None found** is `NOT_INSTALLED`, which every caller words as itself: the
+  viewer's `no-libreoffice`, the parse's `NO_LIBREOFFICE`, a sync's warning, an
+  import's "added, but not converted". Nothing falls back to another converter.
+
+### The copy Oculus manages
+
+Where none is installed, Settings → Parsing and the viewer's card offer a
+download, and nothing is fetched until the student presses it
+(`managed/`; the screens are in [viewers.md](./viewers.md) and
+[frontend.md](./frontend.md#settings--parsing-and-embeddings-switching-parser-is-free-switching-embedder-is-not)). macOS only: one pinned release (`managed/release.rs`, 26.8.3),
+the `.dmg` for this Mac's architecture from The Document Foundation's archive
+(299,927,705 bytes on Apple silicon, 309,939,485 on Intel), checked against
+the size and SHA-256 TDF publishes. It goes to the state folder's
+`bin/libreoffice/` (`keyd_core::paths::bin_dir`), which agents may not touch
+and Start over keeps:
+
+1. The image streams into `bin/libreoffice/.partial/`, hashed as it arrives;
+   a wrong size or hash fails.
+2. `hdiutil attach -nobrowse -readonly -noautoopen -noverify` mounts it inside
+   `.partial/` (no Finder window, no admin rights), `ditto` copies
+   `LibreOffice.app` out with its signature and resources, and the image is
+   detached and deleted.
+3. The copy's `soffice --version` must answer, and only then is
+   `LibreOffice.app` moved to `bin/libreoffice/LibreOffice.app`, so a
+   conversion never finds half a copy.
+
+A failure or a cancel removes `.partial/`. One download runs at a time; a
+second start joins it and gets its result (`managed/job.rs`). Remove deletes
+`bin/libreoffice/` alone, after stopping a download and waiting for a
+conversion that may be running it; an installed LibreOffice is never touched.
+The app carries LibreOffice's licence and notices in
+`LibreOffice.app/Contents/Resources/` (`LICENSE`, `LICENSE.html`, `NOTICE`).
+
+Measured once into a scratch data dir (the ignored test in
+`sync/office/tests/live.rs`): the 300 MB image took 193 s to download and
+check on a ~1.5 MB/s mirror, unpacking and starting it 7 s; the app is 806 MB
+on disk; a `.docx` then converted in 1.3 s. The copy is signed by The
+Document Foundation's Developer ID, notarised and hardened, and a file our own
+HTTP client writes carries no quarantine attribute, so Gatekeeper does not
+assess it on first launch on the dev machine. **Unverified**: that a signed,
+hardened-runtime Oculus launches it on a clean macOS account the same way.
+
+Windows and Linux find an installed copy only; [windows.md](./windows.md)
+says why Windows has no download.
+
+The commands (`sync/office/commands.rs`): `libreoffice_status` (where it is,
+its version, whether it is managed, the download's progress and size),
+`libreoffice_download` (starts or joins; resolves with the status, rejects
+with the failure's sentence or `cancelled`), `libreoffice_cancel`,
+`libreoffice_remove`. Progress is the `libreoffice-progress` event:
+`{ phase, received, total, error? }`, `phase` one of `downloading`,
+`installing`, `complete`, `cancelled`, `error`. None of them makes a network
+call but the download.
+
+### Which formats convert
+
+`paths::OFFICE_EXTS` (and the frontend's `office` kind) is `pptx`, `docx`,
+`ppt`, `doc`, `ppsx`, `pps`, `odt`, `odp` and `rtf`: each converted to a PDF
+like a `.docx`, parsed and embedded through it, and synced from Canvas by its
+type (`sync::OFFICE_TYPES`) or, untyped, by its name. Tried with LibreOffice
+26.2.5 and 26.8.3 on a real course `.docx` and `.pptx` and the `odt`, `rtf`,
+`odp`, `ppsx` and `pps` LibreOffice made of them: each gave the original's
+page count (19 pages, 10 slides), and the first pages, checked by eye,
+matched it.
+
+Apple's formats stay on the no-viewer page (the `office-other` kind):
+
+- **`.numbers`**: Numbers' own sample document made no PDF (soffice exits 1).
+- **`.key`**: a Keynote theme saved as `.key` converted to one black page with
+  none of its content.
+- **`.pages`**: a Pages template converted with its pictures but its text
+  boxes misplaced.
+
+No `.key` or `.pages` a student wrote was on hand; those were Apple's own
+templates, so the two are not tested on a real course file.
+
 ## An Office file without its PDF is converted first
 
 An import and a sync convert an Office file at once (`office_to_pdf`). One
 that arrives any other way — dropped in with Finder, written by a chat agent,
 carried by the library move — gets a row from `reconcile_own_files` but no
 `<name>.docx.pdf`. So `run_parse` converts a missing PDF itself
-(`sync::doc_pdf::convert_missing`), under the file's `InFlight` claim and
+(`sync::doc_pdf::convert_due`), under the file's `InFlight` claim and
 after the Trash hold and the skip check, before anything else; every caller
 (the reconcile's kick, the sweep, Retry, `oculus index`) is covered.
 
-- **A failure is `CONVERSION_FAILED`**, the same `Document` failure a sync's
+- **A failure is `CONVERSION_FAILED`**, or `NO_LIBREOFFICE` when there was
+  none to run (`doc_pdf::conversion_failure` tells them apart by the
+  converter's `NOT_INSTALLED` answer), the same `Document` failure a sync's
   conversion ends in, and leaves no PDF. It is not retryable this session; a
   failure from an earlier session is unknown, so the sweep tries it once a
   launch. That is how rows stuck at `error` because the PDF was "not on
@@ -170,13 +278,72 @@ after the Trash hold and the skip check, before anything else; every caller
   `doc-pdf-ready` tells the frontend, which redraws the file's Drive card.
 - **A record that outlived its PDF stands**: with a `quality` record on disk
   the parse takes the already-parsed path after converting.
-- **The viewer converts without parsing** (`ensure_doc_pdf`): it tries the
+- **An original saved after its PDF converts again** (`doc_pdf::due`): a
+  PDF whose modified time is older than the original's is stale, one as
+  new or newer is current. A file in the library edited in place (Word
+  saving `lab-report.docx`) keeps its old `.docx.pdf` until something asks
+  for it: the viewer's `ensure` or a parse converts it again, under the same
+  claim, so one conversion runs at a time. The new PDF lands whole like a
+  missing one, and the file's parse artifacts are purged with the old one, so
+  the parse after it is a full one, not the already-parsed path. A failed
+  reconversion is the same failure and changes nothing on disk: the old PDF
+  and its record stay.
+- **A replaced PDF is parsed again**: `doc-pdf-ready` carries `replaced`,
+  and the frontend (`reparseReplaced` in
+  `app/src/hooks/backend/pipelineEvents.ts`) does what a sync's changed bytes
+  do: both pipeline stages back to pending, the row's pages and its parse and
+  embed statuses cleared (`resetFilePipeline`), then `parse_file`, whose
+  `quality` queues the embed. A file with no row is left to the reconcile
+  that rows it; a skipped one stays skipped. The CLI has no frontend, so an
+  `oculus index` that converts a stale PDF re-parses it but leaves the
+  file's page rows to that parse's upsert.
+- **The viewer converts without parsing** (`file_view`, below): it tries the
   same claim without waiting, and while a parse holds it, looks for the PDF
-  every 300 ms rather than wait minutes for the parse to end. Its refusals
-  are codes the viewer words: `not-found`, `no-libreoffice`,
-  `office-conversion` ([viewers.md](./viewers.md)).
+  every 300 ms rather than wait minutes for the parse to end.
 - `OFFICE_CONVERT_TIMEOUT` (180 s) bounds LibreOffice, and nothing else is
   layered on it.
+
+## `file_view` opens any file by its path
+
+`file_view(relativePath, converting)` is what a viewer asks before it opens a
+file, with a `files` row or without one
+(`app/src-tauri/src/library/files/view/`). The path is model output (a chat
+cites it), so `guard` checks it by its spelling and again once the disk has
+resolved its links: the library (`layout::in_library`, but not a subject's
+hidden `.oculus/`), the agents' workspace's `outputs/` and `attachments/`
+(`agents::OUTPUTS_DIR`, `agents::ATTACHMENTS_DIR`), with no dot-name below
+them, and what the viewers wrote into the view cache, with no link on the
+way ([viewers.md](./viewers.md#archives-and-e-books-are-read-in-rust)).
+Anything else is `outside-library`: the vault, memories, skills, `..`,
+an absolute path, a link out of an allowed folder.
+
+It answers `{ size, modified, face }` (`modified` in Unix milliseconds, as
+Drive's entries carry it), and `face` is what Rust derived:
+
+- **An Office file** is `{ type: "pdf", path }`, the PDF to hand `pdf_open`.
+  In the library it is the sibling `<name>.docx.pdf` through
+  `sync::doc_pdf::ensure`, made again when it is older than the original
+  (joining a parse's conversion, refusing a file in the Trash, telling
+  Drive with `doc-pdf-ready`). In the workspace nothing is
+  written beside it, since the agent would see a second file: the PDF goes
+  to the state folder's `view-cache/` (`paths::view_cache_dir`), named by the
+  hash of the source path and of its size and modified time, so an edit
+  converts again and replaces the stale entry; two opens at once convert
+  once. A file the cache itself holds (an archive's entry) converts the
+  same way. `pdf_view` opens a PDF in that folder and nothing else of the
+  state folder (`files::view::cache_file`).
+- **A spreadsheet** is `{ type: "markdown", text }`: a library sheet's
+  `<name>.xlsx.md` when it is no older than the sheet, else the same text
+  built in memory by `pages::sheets::text`, which `convert` writes. Nothing is
+  written, no row is touched, nothing is purged.
+- **Anything else** is `{ type: "text" }` when it is at most 1 MiB of valid
+  UTF-8 with no NUL (a PDF never is), read with `read_course_file`; otherwise
+  `{ type: "none" }`, and the frontend's kinds table decides.
+
+`converting` hears `"converting"` once, when a conversion runs or is waited
+on. Refusals are codes the viewer words: `outside-library`, `not-found`,
+`no-libreoffice`, `office-conversion`, `sheet-unreadable`, else the sentence
+([viewers.md](./viewers.md)).
 
 ## A skip ends a parse without failing it
 

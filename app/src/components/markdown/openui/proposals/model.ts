@@ -1,4 +1,5 @@
 import type { ProposalState } from "@/lib/harness/proposals";
+import { isCitedName } from "@/lib/files/kinds";
 
 export const PROPOSAL_KINDS = new Set(["EditItems", "NewCheatNotes", "NewTasks", "NewProject", "NewEvents", "NewNote", "TaskChanges", "ProjectChanges", "EventChanges", "TagChanges", "DeleteTasks", "DeleteEvents"]);
 export const JOB_KINDS = new Set(["Sync", "Reparse", "Transcribe", "LectureChapters", "LectureEnd", "Download", "Subagent"]);
@@ -26,18 +27,20 @@ export function initialProposal(kind: string, input: Row): ProposalState {
   return state;
 }
 
-const PATH = /[/\\]|\.(?:pdf|md|pptx?|docx?|txt)(?:#|$)/i;
+/** A tag that names a file: it has a folder, or is a name an agent cites
+ *  (`isCitedName`), a `#` location aside. */
+const isPath = (tag: string) => /[/\\]/.test(tag) || isCitedName(tag.split("#")[0]);
 
 /** A library path among the tags is the entry's source passed one argument
  * early, which Add would refuse: it becomes the source, taking the page from
  * a label like "Lecture 17 p14" left where the path belonged. */
 export function sourceFromTags(note: Row): Row {
   if (!Array.isArray(note.tags)) return note;
-  const paths = note.tags.filter((tag): tag is string => typeof tag === "string" && PATH.test(tag));
+  const paths = note.tags.filter((tag): tag is string => typeof tag === "string" && isPath(tag));
   if (!paths.length) return note;
   const tags = note.tags.filter((tag) => !paths.includes(tag as string));
   const label = typeof note.source === "string" ? note.source : "";
-  if (label && PATH.test(label)) return { ...note, tags };
+  if (label && isPath(label)) return { ...note, tags };
   const page = /\b(?:p|pp|page)\.?\s*(\d+)\b/i.exec(label)?.[1];
   const path = paths[0];
   return { ...note, tags, source: page && !path.includes("#") ? `${path}#page=${page}` : path };

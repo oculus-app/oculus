@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { CircleNotch, WarningCircle } from "@phosphor-icons/react";
-import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Button } from "@/components/ui/button";
 import { loadDataDir } from "@/hooks/backend/useDataDir";
 import { ACTION_LABELS, pdfNotice, type PdfNoticeAction } from "@/lib/pdf/pdfNotice";
@@ -29,7 +29,7 @@ export function PdfNotice({
   error: string;
   path: string;
   office?: boolean;
-  /** `error` came from making an Office file's PDF (`ensure_doc_pdf`). */
+  /** `error` came from making an Office file's PDF (`file_view`). */
   converting?: boolean;
   /** Runs `convert` or `retry`; `reveal` is handled here. */
   onAction?: (action: PdfNoticeAction) => void;
@@ -51,19 +51,10 @@ export function PdfNotice({
         <p className="text-sm font-medium text-foreground">{copy.title}</p>
         <p className="text-[13px] text-muted-foreground">{copy.reason}</p>
       </div>
-      {(copy.link || action) && (
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {copy.link && (
-            <Button size="sm" onClick={() => void openUrl(copy.link!.url)}>
-              {copy.link.label}
-            </Button>
-          )}
-          {action && (
-            <Button variant="outline" size="sm" onClick={() => act(action)}>
-              {ACTION_LABELS[action]}
-            </Button>
-          )}
-        </div>
+      {action && (
+        <Button variant="outline" size="sm" onClick={() => act(action)}>
+          {ACTION_LABELS[action]}
+        </Button>
       )}
     </Cover>
   );

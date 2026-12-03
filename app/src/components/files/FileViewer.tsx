@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { File, FileText } from "@phosphor-icons/react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { FileChip } from "@/components/markdown/FileChip";
@@ -8,7 +7,8 @@ import { MD_COMPONENTS } from "@/components/markdown/MdComponents";
 import { PDFViewer } from "@/components/files/pdf/PDFViewer";
 import { DocPdfGate } from "@/components/files/pdf/DocPdfGate";
 import { PdfEndToolbar, PdfToolbarEnd } from "@/components/files/pdf/toolbarEnd";
-import { docPdfRelPath, isCodeFile, isOfficeFile, isPdfBacked, isPictureFile, isSheetFile, isVideoFile, parsedMdRelPath } from "@/lib/files/fileTypes";
+import { docPdfRelPath, isPdfBacked, parsedMdRelPath } from "@/lib/files/fileTypes";
+import { fileKindOf } from "@/lib/files/kinds";
 import { openLibraryPath, type FileLocate } from "@/lib/files/openFile";
 import { libraryImageSrc, libraryLinkTarget } from "@/lib/files/libraryLinks";
 import { useDataDir } from "@/hooks/backend/useDataDir";
@@ -16,8 +16,8 @@ import type { DbFile } from "@/lib/db";
 import { courseFileHasContent } from "@/lib/files/courseFiles";
 import { FileMarkdown } from "@/components/files/FileMarkdown";
 import { createPdfMdLink, type PdfMdLink } from "@/components/files/pdf/pdfMdLink";
-import { VideoFileViewer } from "@/components/files/VideoFileViewer";
-import { CodeFileViewer } from "@/components/files/CodeFileViewer";
+import { FilePreview, type PreviewFace } from "@/components/files/preview/FilePreview";
+import { LoadingFill } from "@/components/ui/layout/PageParts";
 import { EmbedSubjectProvider } from "@/components/markdown/embed/EmbedSubject";
 import { useParseStore } from "@/stores/sync/parseStore";
 
@@ -116,14 +116,21 @@ interface FileViewerProps {
   /** A PDF's host controls, at the right end of its toolbar row; the
    *  markdown face keeps the row for them alone. */
   pdfToolbarEnd?: ReactNode;
+  /** A picture's or page's face (`hasFaces`), switched in the host's row. */
+  face?: PreviewFace;
+  /** The host's controls for a file `FilePreview` draws (a picture's row). */
+  actions?: ReactNode;
 }
 
 /**
- * Renders one scraped file: markdown pages/announcements, PDFs, spreadsheets
- * (as their text), images and pictures (SVG as an `<img>`), videos (in the media player, `VideoFileViewer`)
- * and source files (read-only in `CodeEditor`, `CodeFileViewer`).
- * The host owns the header; a PDF's toolbar row carries the host's
- * `pdfToolbarEnd` (PdfMdToggle, Draw) on both faces.
+ * One library file by its row, adding to `FilePreview` what only a row
+ * gives: synced markdown (pages, announcements, threads) with links resolved
+ * in the library and its subject's embeds, a PDF's or Office file's PDF ↔
+ * Markdown faces and cited spot, and a spreadsheet's parsed text (the
+ * `file_view` text until a parse writes it). Every other kind is
+ * `FilePreview`'s, by the file's path. The host owns the header; a PDF's
+ * toolbar row carries the host's `pdfToolbarEnd` (PdfMdToggle, Draw) on both
+ * faces.
  */
 export function FileViewer({
   file,
@@ -133,16 +140,13 @@ export function FileViewer({
   pdfLink,
   locate,
   pdfToolbarEnd,
+  face,
+  actions,
 }: FileViewerProps) {
-  const dataDir = useDataDir();
-  // Office documents render as their converted sibling PDF.
+  const viewer = fileKindOf(file.filename).viewer;
+  // Office documents render as their converted PDF.
   const pdfRelPath = docPdfRelPath(file);
   const mdRelPath = parsedMdRelPath(file);
-
-  const assetUrl = (relativePath: string) => {
-    if (!dataDir) return "";
-    return convertFileSrc(`${dataDir}/${relativePath}`.replace(/\/{2,}/g, "/"));
-  };
 
   const components = useLibraryMdComponents(file, files, onOpenFile);
   // The subject lets an Echo360 embed in the page resolve and download.
@@ -152,30 +156,21 @@ export function FileViewer({
     </EmbedSubjectProvider>
   );
 
-  // A synced image, or a picture of the student's (a chat output saved to
-  // Drive): an `<img>`, so an SVG's scripts never run in the page.
-  if (file.category === "image" || isPictureFile(file.filename)) {
-    return (
-      <div className="flex-1 overflow-y-auto px-6 py-5">
-        <img
-          src={assetUrl(file.relative_path)}
-          alt={file.filename}
-          className="max-w-full rounded-lg border border-border"
-        />
-      </div>
+  if (viewer === "markdown") return markdown(file.relative_path);
+
+  if (viewer === "sheet" && mdRelPath) {
+    return <SheetFace mdRelPath={mdRelPath} markdown={markdown} file={file} />;
+  }
+
+  if ((viewer === "pdf" || viewer === "office") && pdfRelPath) {
+    const pdfFace = (path: string) => (
+      <PDFViewer
+        path={path}
+        locate={locate}
+        markdownPath={mdRelPath ?? undefined}
+        link={mdRelPath ? pdfLink : undefined}
+      />
     );
-  }
-
-  if (isVideoFile(file.filename)) return <VideoFileViewer file={file} />;
-
-  if (isCodeFile(file.filename)) return <CodeFileViewer file={file} />;
-
-  // A spreadsheet is shown as the text Rust converted it to, a table per sheet.
-  if (isSheetFile(file.filename) && mdRelPath) {
-    return markdown(mdRelPath);
-  }
-
-  if (pdfRelPath) {
     return (
       <PdfToolbarEnd.Provider value={pdfToolbarEnd}>
         <div className="flex flex-col h-full">
@@ -184,28 +179,43 @@ export function FileViewer({
               <PdfEndToolbar />
               {markdown(mdRelPath, pdfLink)}
             </>
+          ) : viewer === "office" ? (
+            <DocPdfGate path={file.relative_path}>{pdfFace}</DocPdfGate>
           ) : (
-            <PdfFace file={file}>
-              <PDFViewer
-                path={pdfRelPath}
-                locate={locate}
-                markdownPath={mdRelPath ?? undefined}
-                link={mdRelPath ? pdfLink : undefined}
-              />
-            </PdfFace>
+            pdfFace(pdfRelPath)
           )}
         </div>
       </PdfToolbarEnd.Provider>
     );
   }
 
-  return markdown(file.relative_path);
+  return <FilePreview source={{ kind: "library", path: file.relative_path }} name={file.filename} face={face} actions={actions} />;
 }
 
-/** A PDF as it is; an Office file once its converted PDF is on disk. */
-function PdfFace({ file, children }: { file: DbFile; children: ReactNode }) {
-  if (!isOfficeFile(file.filename)) return <>{children}</>;
-  return <DocPdfGate path={file.relative_path}>{children}</DocPdfGate>;
+/** A spreadsheet as the text its parse wrote beside it, a table per sheet,
+ *  or before any parse the tables `file_view` makes. */
+function SheetFace({
+  file,
+  mdRelPath,
+  markdown,
+}: {
+  file: DbFile;
+  mdRelPath: string;
+  markdown: (relPath: string) => ReactNode;
+}) {
+  const [parsed, setParsed] = useState<{ path: string; exists: boolean } | null>(null);
+  useEffect(() => {
+    let live = true;
+    courseFileHasContent(mdRelPath)
+      .catch(() => false)
+      .then((exists) => live && setParsed({ path: mdRelPath, exists }));
+    return () => {
+      live = false;
+    };
+  }, [mdRelPath]);
+  if (parsed?.path !== mdRelPath) return <LoadingFill />;
+  if (parsed.exists) return <>{markdown(mdRelPath)}</>;
+  return <FilePreview source={{ kind: "library", path: file.relative_path }} name={file.filename} />;
 }
 
 /**

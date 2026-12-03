@@ -435,7 +435,7 @@ itself, line by line (no turn of ours, a turn the CLI started itself, a
 turn whose result was read: missed with nothing written; a stop ends the
 turn even with a steer waiting). These run in the registry and in the exact
 ignored release gate. A plain mid-turn send now
-steers on Codex and Claude, so `Rig::send` sends as a queued message (⌘↩); the
+steers on Codex and Claude, so `Rig::send` sends with the `queue` mode; the
 recorded checks of the queue and Stop keep their meaning.
 
 `testkit/queue.rs` checks queued runs: a message sent mid-turn through a

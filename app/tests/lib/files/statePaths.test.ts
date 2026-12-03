@@ -8,7 +8,6 @@ import {
   OUTPUTS_DIR,
   STUDIO_DIR,
   inAgentsDir,
-  inMemoriesDir,
   inNotebookPagesDir,
   stateRel,
 } from "@/lib/files/statePaths";
@@ -52,8 +51,6 @@ describe("the app's own folders", () => {
     expect(inAgentsDir(".oculus/agents/outputs/a.png")).toBe(true);
     expect(inAgentsDir("agents/outputs/a.png")).toBe(false);
     expect(inAgentsDir("courses/X/.oculus/agents/a.md")).toBe(false);
-    expect(inMemoriesDir(".oculus/agents/memories/")).toBe(true);
-    expect(inMemoriesDir(".oculus/agents/outputs/memories/a.md")).toBe(false);
     expect(inNotebookPagesDir(".oculus/whiteboard-pages/7/page-004.png")).toBe(true);
     expect(inNotebookPagesDir(".oculus/agents/whiteboard-pages/a.png")).toBe(false);
   });

@@ -30,7 +30,8 @@ export interface ParseState {
   summary: string;
   /** Only a genuine failure is `bad`; "not parsed yet" and a skip are not. */
   tone: "quiet" | "progress" | "good" | "bad" | "hold";
-  /** Settings → Parsing can fix it (a missing or rejected token). */
+  /** Settings → Parsing can fix it (a missing or rejected token, or no
+   *  LibreOffice to make the file's PDF). */
   fixInSettings: boolean;
 }
 
@@ -63,6 +64,7 @@ export function summaryOf(kind: string | undefined): string {
     case "unreadable_credentials": return "The credential store refused the MinerU token.";
     case "credential_broker": return "oculus-keyd couldn't send the request.";
     case "version_mismatch": return "Parser version mismatch.";
+    case "no_libreoffice": return "Needs LibreOffice to become a PDF.";
     default: return "";
   }
 }
@@ -122,6 +124,19 @@ export function parseStateOf(
   }
 
   if (failure) {
+    // Nothing wrong with the file: it waits for LibreOffice, which Settings
+    // → Parsing downloads, and converts once it is found.
+    if (failure.kind === "no_libreoffice") {
+      return {
+        kind: "blocked",
+        label: "on hold",
+        title: "Needs LibreOffice",
+        detail: failure.message,
+        summary: summaryOf(failure.kind),
+        tone: "hold",
+        fixInSettings: true,
+      };
+    }
     if (failure.latching) {
       return {
         kind: "blocked",

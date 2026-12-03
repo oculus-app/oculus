@@ -56,7 +56,7 @@ export function useNextLecture(lecture: Lecture): NextLecture | null {
  * the countdown waits for. A play, seek, pause or new source clears it. Keyed
  * by lecture too: one element serves every lecture.
  */
-export function useEnded(element: HTMLVideoElement | null, lectureId: string): boolean {
+export function useEnded(element: HTMLMediaElement | null, lectureId: string): boolean {
   const [ended, setEnded] = useState(false);
   useEffect(() => {
     setEnded(false);

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::commands::file_has_content;
+use super::commands::{file_has_content, reachable, readable};
 use super::documents::{
     document_asset_ref, document_assets_dir, document_name, note_temp_path, write_note,
 };
@@ -166,4 +166,161 @@ fn a_note_is_made_at_the_top_level_for_the_top_level_code() {
         !dir.join("courses").exists(),
         "no subject folder is made for the top level"
     );
+}
+
+/// `.oculus/agents/<inner>`.
+fn workspace(inner: &str) -> String {
+    format!("{}/{inner}", crate::agents::agents_rel())
+}
+
+/// A data dir holding one file in every place a text read may reach, and
+/// the state files it may not.
+fn read_data(name: &str) -> crate::test_support::Scratch {
+    let dir = crate::test_support::Scratch::new(name);
+    let state = crate::library::paths::state_rel;
+    for rel in [
+        "courses/X/Course/Files/a.md".to_string(),
+        "courses/X/Notes/week 1.md".into(),
+        "timetable.md".into(),
+        workspace("outputs/plot.md"),
+        workspace("memories/explain.md"),
+        workspace("skills/oculus/SKILL.md"),
+        "courses/X/.oculus/derived/Course/Files/a.pages.json".into(),
+        state("derived/Notes/b.pages.json"),
+        format!(
+            "{}/archives/k/notes.txt",
+            crate::library::paths::view_cache_rel()
+        ),
+        state("institution.json"),
+        state("canvas-session/x"),
+        state("vault.bin"),
+        state("bin/x"),
+        "courses/X/.oculus/agents/INSTRUCTIONS.md".into(),
+    ] {
+        crate::test_support::write_creating(dir.join(rel), "text");
+    }
+    dir
+}
+
+#[test]
+fn a_text_read_reaches_the_library_the_workspace_and_derived_records_only() {
+    let state = crate::library::paths::state_rel;
+    let cache = crate::library::paths::view_cache_rel();
+    let pages = crate::library::layout::DerivedKind::Pages;
+    let allowed = [
+        "courses/X/Course/Files/a.md".to_string(),
+        "courses/X/Notes/week 1.md".into(),
+        "timetable.md".into(),
+        workspace("outputs/plot.md"),
+        workspace("attachments/20261120-063301-0a1b2c3d.png"),
+        workspace("memories/explain.md"),
+        workspace("skills/oculus/SKILL.md"),
+        workspace("threads/1.ndjson"),
+        crate::library::layout::derived_rel("courses/X/Course/Files/a.pdf", pages),
+        crate::library::layout::derived_rel("Notes/b.pdf", pages),
+        "courses/X/.oculus/derived/Course/Files/a.pages.json".into(),
+        state("derived/Notes/b.pages.json"),
+        format!("{cache}/archives/k/notes.txt"),
+    ];
+    for rel in allowed {
+        assert!(readable(&rel), "{rel}");
+    }
+    let refused = [
+        String::new(),
+        state("institution.json"),
+        state("canvas-session/x"),
+        state("vault.bin"),
+        state("bin/x"),
+        state("oculus.db"),
+        state("derived"),
+        crate::agents::agents_rel(),
+        format!("{cache}/.notes.txt.1.tmp"),
+        "courses/X/.oculus/agents/INSTRUCTIONS.md".into(),
+        "courses/X/.oculus/agents/memories/explain.md".into(),
+        "courses/X/.oculus/derived".into(),
+        "courses/Y/.oculus/derived/../../X/a.md".into(),
+        workspace("outputs/../../institution.json"),
+        "../a.md".into(),
+        "/etc/passwd".into(),
+        "courses\\X\\a.md".into(),
+    ];
+    for rel in refused {
+        assert!(!readable(&rel), "{rel}");
+    }
+}
+
+#[test]
+fn a_text_read_resolves_what_it_allows_and_refuses_the_state_folder() {
+    use crate::library::files::view::{NOT_FOUND, OUTSIDE};
+    let dir = read_data("read-guard");
+    let state = crate::library::paths::state_rel;
+    for rel in [
+        "courses/X/Course/Files/a.md".to_string(),
+        "timetable.md".into(),
+        workspace("outputs/plot.md"),
+        workspace("memories/explain.md"),
+        workspace("skills/oculus/SKILL.md"),
+        "courses/X/.oculus/derived/Course/Files/a.pages.json".into(),
+        state("derived/Notes/b.pages.json"),
+        format!(
+            "{}/archives/k/notes.txt",
+            crate::library::paths::view_cache_rel()
+        ),
+    ] {
+        let path = reachable(&dir, &rel).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "text", "{rel}");
+    }
+    for rel in [
+        state("institution.json"),
+        state("canvas-session/x"),
+        state("vault.bin"),
+        state("bin/x"),
+        "courses/X/.oculus/agents/INSTRUCTIONS.md".into(),
+        "../a.md".into(),
+        "/etc/hosts".into(),
+    ] {
+        assert_eq!(reachable(&dir, &rel), Err(OUTSIDE.to_string()), "{rel}");
+        assert_eq!(
+            file_has_content(&dir, &rel),
+            Err(OUTSIDE.to_string()),
+            "{rel}"
+        );
+    }
+    assert_eq!(
+        reachable(&dir, &workspace("outputs/gone.md")),
+        Err(NOT_FOUND.to_string())
+    );
+    assert!(!file_has_content(&dir, &workspace("outputs/gone.md")).unwrap());
+    assert!(file_has_content(&dir, &workspace("memories/explain.md")).unwrap());
+}
+
+/// A link is judged by where it leads as well as by its spelling.
+#[test]
+#[cfg(unix)]
+fn a_link_out_of_a_readable_folder_is_refused() {
+    use crate::library::files::view::OUTSIDE;
+    use std::os::unix::fs::symlink;
+    let dir = read_data("read-guard-links");
+    let outputs = dir.join(workspace("outputs"));
+    let state = crate::library::paths::state_dir(&dir);
+    symlink(state.join("institution.json"), outputs.join("profile.md")).unwrap();
+    symlink(state.join("bin"), outputs.join("bin")).unwrap();
+    symlink("/etc/hosts", outputs.join("hosts.md")).unwrap();
+    symlink(state.join("vault.bin"), dir.join("vault.md")).unwrap();
+    for rel in [
+        workspace("outputs/profile.md"),
+        workspace("outputs/bin/x"),
+        workspace("outputs/hosts.md"),
+        "vault.md".into(),
+    ] {
+        assert_eq!(reachable(&dir, &rel), Err(OUTSIDE.to_string()), "{rel}");
+        assert_eq!(
+            file_has_content(&dir, &rel),
+            Err(OUTSIDE.to_string()),
+            "{rel}"
+        );
+    }
+    // A link that stays in a readable place reads that place's file.
+    symlink(dir.join("timetable.md"), outputs.join("timetable.md")).unwrap();
+    assert!(reachable(&dir, &workspace("outputs/timetable.md")).is_ok());
 }

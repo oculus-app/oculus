@@ -5,13 +5,13 @@
  * answer to tabs, Recent and the job queues (`lib/shell/followLibrary.ts`).
  *
  * A folder's entries move or go with it, matched by prefix at a `/`
- * boundary, so `a/b` covers `a/b/c` but not `a/bc`. A file route on a
- * deleted file falls back to the Files tab on the folder that held it
+ * boundary, so `a/b` covers `a/b/c` but not `a/bc`. A file route (its page
+ * or its `/preview`) on a deleted file falls back to the Files tab on the folder that held it
  * (Drive, for a top-level file); a folder route on a deleted folder moves up
  * to the folder that held it.
  */
 import { COURSES_DIR, isTopLevelPath, TOP_LEVEL } from "@/lib/files/libraryLayout";
-import { filePagePath, fileRouteSubject } from "@/lib/files/labels";
+import { FILE_PREVIEW_ROUTE, filePagePath, filePreviewPath, fileRouteSubject } from "@/lib/files/labels";
 import { driveFolderHref, filesFolderHref, parseDriveRoute, parseFilesRoute } from "@/lib/drive/routes";
 
 export interface PathChange {
@@ -71,7 +71,8 @@ function folderRoute(rel: string, fallbackId: number | undefined, idOf: SubjectI
 }
 
 /** Where a route goes after `change`: a file page follows its file (and its
- *  subject, across a move between subjects), a folder page its folder. */
+ *  subject, across a move between subjects), a file's `/preview` its path, a
+ *  folder page its folder. */
 export function followRoute(route: string, change: PathChange, idOf: SubjectIdOf): FollowedRoute {
   const [pathname, search = ""] = splitQuery(route);
 
@@ -95,6 +96,18 @@ export function followRoute(route: string, change: PathChange, idOf: SubjectIdOf
     params.delete("path");
     const rest = params.toString();
     return { kind: "moved", path: filePagePath(id, next.path) + (rest ? `&${rest}` : "") };
+  }
+
+  if (pathname === FILE_PREVIEW_ROUTE) {
+    const params = new URLSearchParams(search);
+    const rel = params.get("path");
+    if (!rel) return SAME;
+    const next = followPath(rel, change);
+    if (next.kind === "same") return SAME;
+    if (next.kind === "removed") return { kind: "removed", fallback: folderRoute(parentOf(rel), undefined, idOf) };
+    params.delete("path");
+    const rest = params.toString();
+    return { kind: "moved", path: filePreviewPath(next.path) + (rest ? `&${rest}` : "") };
   }
 
   const drive = parseDriveRoute(pathname);

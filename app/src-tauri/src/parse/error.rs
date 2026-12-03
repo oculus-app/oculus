@@ -8,6 +8,11 @@ use std::path::Path;
 /// is no PDF, so nothing was sent to any parser.
 pub const CONVERSION_FAILED: &str = "office-conversion";
 
+/// The `Document` code for an Office file with no LibreOffice to convert it.
+/// It converts once one is found, on the next sync or open; its own `kind`
+/// lets the app lift the failure when LibreOffice arrives.
+pub const NO_LIBREOFFICE: &str = "no-libreoffice";
+
 /// The `Document` code for a spreadsheet `crate::pages::sheets` could not read: it
 /// is converted to text in-process, never parsed.
 pub const SHEET_UNREADABLE: &str = "sheet-unreadable";
@@ -61,6 +66,7 @@ impl ParseError {
             ParseError::QuotaExhausted => "quota_exhausted",
             ParseError::Offline(_) => "offline",
             ParseError::TooLarge { .. } => "too_large",
+            ParseError::Document { code } if code == NO_LIBREOFFICE => "no_libreoffice",
             ParseError::Document { .. } => "document",
             ParseError::VersionMismatch { .. } => "version_mismatch",
             ParseError::NotReady { .. } => "not_ready",
@@ -158,6 +164,12 @@ impl fmt::Display for ParseError {
                 f,
                 "This file could not be converted to PDF, so there is nothing to parse. \
                  Retrying it, or opening it, tries the conversion again."
+            ),
+            ParseError::Document { code } if code == NO_LIBREOFFICE => write!(
+                f,
+                "This file needs LibreOffice to become a PDF, so there is nothing to parse yet. \
+                 Download it in Settings → Parsing, or install it; the file converts on the next \
+                 sync or when it is opened."
             ),
             ParseError::Document { code } if code == SHEET_UNREADABLE => write!(
                 f,

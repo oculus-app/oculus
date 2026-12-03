@@ -36,10 +36,11 @@ import type { Subject } from "@/lib/db";
 import { isOwnPath, isTopLevelPath } from "@/lib/files/libraryLayout";
 import { DRIVE_RECENT_HREF, parseDriveRoute, parseFilesRoute } from "@/lib/drive/routes";
 import { isSubjectsFolder } from "@/lib/drive/home";
-import { SUBJECTS_LABEL, TOP_LEVEL_FILE_ROUTE } from "@/lib/files/labels";
+import { FILE_PREVIEW_ROUTE, SUBJECTS_LABEL, TOP_LEVEL_FILE_ROUTE } from "@/lib/files/labels";
 import { legacyTabTargets } from "@/lib/drive/legacyTabs";
 import { subjectForFolder } from "@/lib/drive/paths";
 import { pathFile } from "@/lib/files/pathCategory";
+import { fileIconFor } from "@/lib/files/fileTypes";
 
 const SECTION_LABELS: Record<string, string> = {
   modules: "Modules",
@@ -168,6 +169,11 @@ export function tabInfo(
       return { title: displayCode(subject.code), icon: <SubjectIcon code={subject.code} size={size} /> };
     }
     return { title: parts[parts.length - 1], icon: <FolderSimple size={size} /> };
+  }
+  if (pathname === FILE_PREVIEW_ROUTE) {
+    const base = new URLSearchParams(search).get("path")?.split("/").pop();
+    const Glyph = fileIconFor(base ?? "");
+    return { title: base || "File", icon: <Glyph size={size} /> };
   }
   if (pathname.startsWith("/sync"))
     return { title: "Sync", icon: <ArrowsClockwise size={size} /> };

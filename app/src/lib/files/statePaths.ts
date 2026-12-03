@@ -26,6 +26,11 @@ export const MEMORIES_DIR = `${AGENTS_DIR}/memories`;
 export const STUDIO_DIR = `${STATE_DIR}/${STUDIO}`;
 /** One folder of page pictures per notebook (`PAGES_DIR` in Rust). */
 export const NOTEBOOK_PAGES_DIR = `${STATE_DIR}/${NOTEBOOK_PAGES}`;
+/** What viewers write to show a file: Office PDFs and archive entries
+ *  (`view_cache_dir` in Rust). Nothing in it opens outside the app. */
+export const VIEW_CACHE_DIR = `${STATE_DIR}/view-cache`;
+/** The view cache's folder of archive entries, one folder per archive. */
+export const ARCHIVE_CACHE_DIR = `${VIEW_CACHE_DIR}/archives`;
 
 /** A top-level name older rows spell, to the folder it means. */
 const TOP_LEVEL = new Map([
@@ -74,8 +79,8 @@ export const STUDIO_PATTERN = either(STUDIO);
 /** True for a canonical path inside the agents' workspace. */
 export const inAgentsDir = (path: string): boolean => path.startsWith(`${AGENTS_DIR}/`);
 
-/** True for a canonical path among the agents' memories. */
-export const inMemoriesDir = (path: string): boolean => path.startsWith(`${MEMORIES_DIR}/`);
+/** True for a path inside the view cache. */
+export const inViewCache = (path: string): boolean => path.startsWith(`${VIEW_CACHE_DIR}/`);
 
 /** True for a canonical path inside the notebook pages folder. */
 export const inNotebookPagesDir = (path: string): boolean => path.startsWith(`${NOTEBOOK_PAGES_DIR}/`);

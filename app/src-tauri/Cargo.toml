@@ -167,6 +167,12 @@ ring = "0.17"
 # reading a crop's dimensions from its header to drop template furniture.
 zip = { version = "2", default-features = false, features = ["deflate"] }
 imagesize = "0.13"
+# Archives and e-books open in the app (`src/library/files/archive/`,
+# `src/library/files/ebook/`): tar and gzip beside zip, and an EPUB's XML.
+# flate2 and quick-xml are already in the lock tree.
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+quick-xml = "0.41"
 # Every PDF raster, page count and page box (`src/library/pdf_render/`), and
 # the viewer's text and links (`src/library/pdf_view/`): pure Rust, so no
 # native library. Re-exports hayro-interpret/-syntax. Pinned to one upstream

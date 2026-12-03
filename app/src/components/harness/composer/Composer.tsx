@@ -47,7 +47,6 @@ import {
   busyPlaceholder,
   defaultSelection,
   enterKey,
-  modClick,
   parseAnswer,
   type DeliveryMode,
   providerLabel,
@@ -78,11 +77,10 @@ export function answerPlaceholder(flow: { written: boolean; pick: number | null 
 
 /**
  * The chat box: text, then the + menu (`InsertMenu`), model picker / usage /
- * send+stop. Enter sends,
- * Shift+Enter breaks. While a turn runs, Enter steers it or queues behind
- * it as Settings → Chat says, ⌘↩ does the other and ⌘⇧↩ steers the oldest
- * waiting message (`useSendMode`); the send button shows which before the
- * press. Stop names the run on screen and holds the queue, and with the box
+ * send+stop. Enter sends, Shift+Enter breaks. While a turn runs, Enter
+ * steers it (it queues only where the turn cannot take it) and ⌘⇧↩ steers
+ * the oldest waiting message (`useSendMode`); the send button shows which
+ * before the press. Stop names the run on screen and holds the queue, and with the box
  * empty the main button resumes it. A rewind hands its question back as
  * `restore`. A waiting question or approval is a tray on top of the box in
  * its frame (`ComposerFrame`); an empty box's Enter and Escape answer an
@@ -458,7 +456,7 @@ export function Composer({
   const asks = pause.sendsEmpty({ empty: !ready, picked: tutor?.pick != null });
   /** The press is a whole answer, so an empty box still sends: a picked option. */
   const answers = !!tutor?.answering && !tutor.needs;
-  const mode = useSendMode({ threadId, running, text: typed, noFlip: lines });
+  const mode = useSendMode({ threadId, running, text: typed });
   const controls = useRunControls({
     threadId,
     running,
@@ -470,10 +468,9 @@ export function Composer({
     onResume,
   });
 
-  /** Send, queue or steer (`flip`: ⌘ held, the opposite of the chat's
-   *  follow-up behaviour); while a file is still being written the box is
-   *  kept as is. */
-  const send = async (flip: boolean) => {
+  /** Send, queue or steer (`useSendMode`); while a file is still being
+   *  written the box is kept as is. */
+  const send = async () => {
     if (unscoped) return onChooseScope?.();
     if (dictation.busy || sending.current) return;
     if (asks) return pause.ask();
@@ -494,14 +491,14 @@ export function Composer({
     mentions.close();
     if (tutor?.answering) return tutor.answer(message, { ...extra, skills });
     // Rust re-checks the mode against the turn as it is when the send lands.
-    onSend(message, mode.modeFor(flip), { ...extra, ...lifting, skills });
+    onSend(message, mode.mode, { ...extra, ...lifting, skills });
     } finally { sending.current = false; }
   };
 
   const sendRef = useRef(send);
   sendRef.current = send;
   useEffect(() => {
-    if (dictated) void sendRef.current(false);
+    if (dictated) void sendRef.current();
   }, [dictated]);
   // The recording stood where the text is: the caret goes back to it.
   const wasDictating = useRef(false);
@@ -544,7 +541,7 @@ export function Composer({
     if (e.defaultPrevented) return;
     const action = enterKey(e, unscoped, isMac, box.lines || e.inCode);
     if (action) e.preventDefault();
-    if (action === "send" || action === "flip") void send(action === "flip");
+    if (action === "send") void send();
     if (action === "steer-oldest") mode.steerOldest();
     if (action === "hold") onChooseScope?.();
   };
@@ -616,7 +613,7 @@ export function Composer({
               : controls.send
       }
       onStop={controls.stopNow}
-      onSend={question ? question.primary : (e) => void send(!lines && modClick(e, isMac))}
+      onSend={question ? question.primary : () => void send()}
       onResume={controls.resumeNow}
     />
   );

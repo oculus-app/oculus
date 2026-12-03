@@ -42,7 +42,11 @@ export interface MediaPlayerOptions {
   onClaim?: (at?: number) => void;
   /** T. Without it, T shows or hides the dock. */
   onToggleDock?: () => void;
+  /** F takes the player fullscreen; a sound has no frame to fill. */
+  fullscreen?: boolean;
 }
+
+const NO_FULLSCREEN = () => {};
 
 /** The player's state and actions; pass the result to `MediaPlayer`. */
 export function useMediaPlayer({
@@ -58,9 +62,10 @@ export function useMediaPlayer({
   elsewhere = false,
   onClaim,
   onToggleDock,
+  fullscreen = true,
 }: MediaPlayerOptions) {
   /** The element while this player has it (`attach`). */
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const videoRef = useRef<HTMLMediaElement | null>(null);
   const {
     activeCueIdx,
     currentTime,
@@ -130,7 +135,7 @@ export function useMediaPlayer({
     useControlsVisibility(isPlaying, videoRef);
   useKeyboardShortcuts({
     focused,
-    toggleFullscreen,
+    toggleFullscreen: fullscreen ? toggleFullscreen : NO_FULLSCREEN,
     isFullscreenRef,
     videoRef,
     atRef,

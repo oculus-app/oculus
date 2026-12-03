@@ -27,7 +27,7 @@ pub mod mineru;
 pub use config::{
     backend, parse_config, CredentialSource, Engine, ParseConfig, CLOUD_BASE_URL, LOCAL_BASE_URL,
 };
-pub use error::{check_size, ParseError, CONVERSION_FAILED, SHEET_UNREADABLE};
+pub use error::{check_size, ParseError, CONVERSION_FAILED, NO_LIBREOFFICE, SHEET_UNREADABLE};
 pub use health::{preflight, Health};
 pub use inflight::{InFlight, InFlightClaim};
 pub use parser::Parser;

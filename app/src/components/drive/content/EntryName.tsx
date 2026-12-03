@@ -2,18 +2,28 @@ import { useEffect, useRef, useState } from "react";
 import { diskName, type DriveItem } from "@/lib/drive/items";
 import { nameProblem, stemLength } from "@/lib/drive/paths";
 import { cn } from "@/lib/utils";
+import { LeavesOculus } from "@/components/files/LeavesOculus";
 import { useDriveView } from "../DriveContext";
 
 /**
  * An entry's name, or while it is being renamed a field over it: the stem
  * selected, Enter or leaving the field to keep the new name, Escape to keep
  * the old one. A name Rust would refuse for its shape is said under the
- * field and never sent.
+ * field and never sent. A file with no viewer carries ↗ right after its
+ * name (`LeavesOculus`).
  */
 export function EntryName({ item, className }: { item: DriveItem; className?: string }) {
   const view = useDriveView();
   if (view.renaming !== item.key) {
-    return <span className={cn("min-w-0 flex-1 truncate", className)} title={item.name}>{item.name}</span>;
+    if (item.type !== "file") {
+      return <span className={cn("min-w-0 flex-1 truncate", className)} title={item.name}>{item.name}</span>;
+    }
+    return (
+      <span className="flex min-w-0 flex-1 items-center gap-1">
+        <span className={cn("min-w-0 truncate", className)} title={item.name}>{item.name}</span>
+        <LeavesOculus name={item.entry.name} />
+      </span>
+    );
   }
   return <RenameField item={item} className={className} />;
 }

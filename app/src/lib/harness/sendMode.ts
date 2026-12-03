@@ -5,12 +5,6 @@ import type { Provider } from "./providers";
 import { providerLabel } from "./registry";
 import type { HarnessRun, SteerDelivery } from "./types";
 
-/** What Enter does while the agent works (Settings → Chat): write the message
- *  into the running turn, or wait for it to end. ⌘↩ does the other. */
-export type FollowUp = "steer" | "queue";
-
-export const DEFAULT_FOLLOW_UP: FollowUp = "steer";
-
 /** How the running turn can take a message: written into it (`native`),
  *  by stopping it and starting again with the message (`restart`), or not
  *  at all (null: the message queues). */
@@ -48,20 +42,12 @@ export const isSlashCommand = (text: string) => text.trimStart().startsWith("/")
 export type SendAction = { kind: "send" } | { kind: "queue" } | { kind: "steer"; restart: boolean };
 
 /**
- * The send's action. Idle chats send. Into a running turn the chat's
- * follow-up behaviour decides, `flip` (⌘ held, ⌘↩) inverting it; a turn
- * that cannot be steered, and a slash command, always queue.
+ * The send's action. Idle chats send; into a running turn a message steers.
+ * A turn that cannot be steered, and a slash command, queue behind it.
  */
-export function sendAction(i: {
-  running: boolean;
-  steer: SteerKind;
-  followUp: FollowUp;
-  flip: boolean;
-  command: boolean;
-}): SendAction {
+export function sendAction(i: { running: boolean; steer: SteerKind; command: boolean }): SendAction {
   if (!i.running) return { kind: "send" };
-  const wants = (i.followUp === "steer") !== i.flip;
-  if (!wants || !i.steer || i.command) return { kind: "queue" };
+  if (!i.steer || i.command) return { kind: "queue" };
   return { kind: "steer", restart: i.steer === "restart" };
 }
 
@@ -94,10 +80,9 @@ export const WAITING_PLACEHOLDER = "Waiting for your approval… a message waits
 
 /**
  * The empty box's hint while the agent works or an approval waits.
- * `approval` is the agent whose approval waits, null for none. `plain`
- * is what Enter would do (`sendAction` unflipped, no command); the keys are
- * named where ⌘↩ does something else. `compact` (the lecture dock) says
- * only that it works.
+ * `approval` is the agent whose approval waits, null for none. `plain` is
+ * what Enter would do (`sendAction` without a command). `compact` (the
+ * lecture dock) says only that it works.
  */
 export function busyPlaceholder(i: {
   approval: Provider | null;
@@ -112,36 +97,31 @@ export function busyPlaceholder(i: {
   if (i.compact) return "Working…";
   if (!i.steer) return "Working… your next message waits its turn";
   const enter = shortcut("enter", i.mac);
-  const flip = shortcut("mod+enter", i.mac);
-  const into = i.steer === "restart" ? "restart with it" : "steer";
-  if (i.lines) return `Working… ${flip} to ${i.plain.kind === "steer" ? into : "queue"}`;
-  return i.plain.kind === "steer" ? `Working… ${enter} to ${into}, ${flip} to queue` : `Working… ${enter} to queue, ${flip} to ${into}`;
+  // Where Return adds a line, ⌘↩ is the send.
+  const key = i.lines ? shortcut("mod+enter", i.mac) : enter;
+  return i.steer === "restart" ? `Working… ${key} to restart with your message` : `Working… ${key} to steer`;
 }
 
-/** Whether a click on the send button carried ⌘ (Ctrl off macOS). */
-export const modClick = (e: { metaKey: boolean; ctrlKey: boolean } | undefined, mac: boolean) =>
-  !!e && (mac ? e.metaKey : e.ctrlKey);
-
 /**
- * What ⌘↩, ⌘⇧↩ and Enter mean in the box: `send` (the follow-up behaviour),
- * `flip` (its opposite), `steer-oldest` (the oldest waiting message into the
- * turn), `hold` (no scope yet: nothing, not even a line break) or the
- * editor's own (null: Shift+Enter, every other key). `mod` is ⌘ on macOS and
- * Ctrl elsewhere. In a box where Return adds a line (`lines`: code, or a
- * multi-part answer) ⌘↩ is the send, so nothing flips.
+ * What ⌘⇧↩ and Enter mean in the box: `send` (Enter, ⌘ held or not),
+ * `steer-oldest` (the oldest waiting message into the turn), `hold` (no
+ * scope yet: nothing, not even a line break) or the editor's own (null:
+ * Shift+Enter, every other key). `mod` is ⌘ on macOS and Ctrl elsewhere.
+ * In a box where Return adds a line (`lines`: code, or a multi-part answer)
+ * only ⌘↩ sends.
  */
 export function enterKey(
   e: { key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean },
   unscoped: boolean,
   mac: boolean,
   lines = false,
-): "send" | "flip" | "steer-oldest" | "hold" | null {
+): "send" | "steer-oldest" | "hold" | null {
   if (e.key !== "Enter") return null;
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (mod && e.shiftKey) return "steer-oldest";
   if (e.shiftKey || (lines && !mod)) return null;
   if (unscoped) return "hold";
-  return mod && !lines ? "flip" : "send";
+  return "send";
 }
 
 /**

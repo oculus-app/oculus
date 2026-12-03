@@ -72,7 +72,8 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
 | Voice dictation and microphone capture (cleanup: [viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)) | `app/src/components/harness/dictation/`, `app/src/lib/dictation/recording.ts`, `app/src/lib/dictation/cleanup.ts`, `app/src/lib/dictation/groqUsage.ts` |
 | Send, queue, stop and resume controls shared by both composers, the rule that picks them, and the held-queue notice | `app/src/components/harness/composer/SendControls.tsx`, `app/src/lib/harness/runControls.ts`, `app/src/components/harness/composer/useRunControls.ts`, `app/src/components/harness/composer/ThreadBanners.tsx` |
-| Steer or queue into a running turn: the send mode, ⌘↩ and ⌘⇧↩, "Send now", the steer row, Settings → Chat | `app/src/pages/settings/integrations/ChatPage.tsx`, `app/src/lib/harness/sendMode.ts`, `app/src/components/harness/composer/useSendMode.ts`, `app/src/hooks/agents/useSteerKind.ts`, `app/src/components/harness/timeline/SteerRow.tsx`, `app/src/stores/chat/chatPrefsStore.ts`, `app/src/components/settings/chat/FollowUpSection.tsx` |
+| Steer or queue into a running turn: the send mode, ⌘⇧↩, "Send now", the steer row | `app/src/lib/harness/sendMode.ts`, `app/src/components/harness/composer/useSendMode.ts`, `app/src/hooks/agents/useSteerKind.ts`, `app/src/components/harness/timeline/SteerRow.tsx` |
+| Settings → Skills: every installed skill, read-only, and its files | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src-tauri/src/harness/app/skill_files.rs` |
 | Files pasted or dropped into a composer: writing them, their chips, the shelf, their names, deleting them with their chat | `app/src-tauri/src/harness/attach.rs`, `app/src-tauri/src/harness/app/thread_files.rs`, `app/src/components/harness/threads/DeleteThreadDialog.tsx`, `app/src/hooks/agents/useAttachments.ts`, `app/src/hooks/gestures/useFileDrop.ts`, `app/src/components/markdown/AttachmentChip.tsx`, `app/src/components/harness/attachments/AttachmentStrip.tsx`, `app/src/stores/chat/attachmentNames.ts` |
 | Saving a chat output to Drive: what may be saved, the copy, the control and the saved-state link ([below](#saving-a-chat-output-to-drive)) | `app/src-tauri/src/harness/protected/savable.rs`, `app/src-tauri/src/harness/app/save_to_drive.rs`, `app/src/components/harness/save/`, `app/src/stores/chat/chatSaveStore.ts`, `app/src/lib/db/chatSaves.ts` |
 | Long pastes held as text cards: format, card, editor and viewer | `app/src/lib/harness/attachments.ts`, `app/src/components/harness/attachments/PastedText.tsx`, `app/src/components/harness/attachments/PastedTextEditor.tsx` |
@@ -653,12 +654,17 @@ still update the picker.
   path into a synced folder (`Course/Files/…`), a bare filename or a file in
   folders (`Receipts/march.pdf`) is a *tail*, rendered as code until one cached
   lookup (`LIKE '%/<tail>'`, or the path itself for a top-level row) finds a
-  unique row, so a code path stays code. `openCitation` opens a top-level file
-  in the app like a subject's (`isLibraryPath`). A line of a parsed `.md` maps to its
-  PDF page because the `.md` is the `.pages.json` pages joined with `\n\n`;
-  `openCitation` opens the file there in the side panel and `PDFViewer` marks
-  the line's text in the text layer (`citation-hit`). Unmatched schemeless
-  links render as text.
+  unique row, so a code path stays code. `openCitation` routes every path
+  through `openPath` ([viewers.md](./viewers.md#every-file-opens-in-the-app)):
+  a file with a row (a subject's or a top-level file) on its file page, and a
+  file with no row (an agent output) on `/preview?path=`. A line of a parsed
+  `.md` maps to its PDF page because the `.md` is the `.pages.json` pages
+  joined with `\n\n`; `openCitation` opens the file there in the side panel
+  and `PDFViewer` marks the line's text in the text layer (`citation-hit`).
+  In chat replies, clicking a picture under `.oculus/agents/` opens
+  `ImageLightbox` (`app/src/components/markdown/Citation.tsx`), while ⌘-click
+  opens its `/preview` page in a new tab. Unmatched schemeless links render
+  as text.
 - **What an agent makes, it shows.** The brief sends pictures and HTML pages
   to `agents/outputs/` and has `![alt](outputs/x.html)` embed them;
   `OutputEmbed.tsx` draws a picture inline and a page in an
@@ -685,7 +691,7 @@ still update the picker.
   stops at 100,000 CSS px (about 178 screens at 560 px), a last stop for
   nonlinear runaway layout; an isolated long report below that gets its full
   height. Expand keeps the page's normal full-window layout and scrolling;
-  Open externally opens the original file. The brief asks for a short page,
+  Show in Finder selects the original file; it never opens in another app. The brief asks for a short page,
   no viewport sizing, and several pictures or a widget for long or interactive
   material.
 - **Codex web search** completes with no `status` — absent means it ran — and
@@ -1086,10 +1092,11 @@ from the chip above the message box.
   over another pane ([shell.md](./shell.md)).
 - **It never scrolls.** Each list shows five rows and ends in "Show N more".
 - **Every row opens its thing as a file chip does**: beside the chat
-  (`openCitation`, `openBeside`), or in a new tab on ⌘-click or a middle
-  click. A row in the popover closes it. Nothing in the card makes a model
-  call; model names come from the catalogues already read
-  (`useProviderModels` with `start: false`).
+  (`openTarget` → `openCitation`, `openBeside`), or in a new tab on ⌘-click
+  or a middle click — including pictures under `.oculus/agents/`, which open
+  their `/preview` page rather than a lightbox. A row in the popover closes
+  it. Nothing in the card makes a model call; model names come from the
+  catalogues already read (`useProviderModels` with `start: false`).
 
 The first group has no heading: the thread's subject
 (`SubjectIcon` and `displayCode`, opening the subject), its model and
@@ -1128,16 +1135,23 @@ row per file, most recently touched first:
 | Group | From | Shown with |
 | --- | --- | --- |
 | Read | Read tool rows (a PDF's `pages`), `oculus read` (`-p`), `cat`/`sed`/`head` and the other shell readers, `@` mentions and attachments in the student's messages and steers, a lecture thread's lecture (always first) and the playhead each question was asked at | `p. 12`, `pp. 3, 12–19`, or a lecture's `12:20–31:05` |
-| Made | Write and Edit rows (Codex's `fileChange` paths, opencode's `apply_patch` headers), a shell line's files under `outputs/` other than those it only reads, `oculus memory write/append/fold` (the memory's file, or its bucket), `oculus studio render/narrate/frame` (the video) | `New` or `Edited` |
+| Made | Write and Edit rows (Codex's `fileChange` paths, opencode's `apply_patch` headers), a shell line's files under `outputs/` other than those it only reads, `oculus studio render/narrate/frame` (the video) | `New` or `Edited` |
 
 A parsed `.md` in `Course/Files/` is its PDF (beside the student's own files
 a `.md` may be a note, so it stays itself), and anything in a recording
 folder (`Course/Recordings/<date>-<slug>/`, `recordingOf`) is that lecture,
-looked up by `lectures.folder_rel`. Read keeps to `courses/`,
-`agents/attachments/` and `agents/outputs/`, so the agent's own
-instructions, skills and memories are not listed; a file the thread made is
-listed under Made only. A file Made in the workspace offers Save to Drive…
-([below](#saving-a-chat-output-to-drive)). A Studio file
+looked up by `lectures.folder_rel`. Read keeps to `courses/`, top-level
+student paths, `agents/attachments/` and `agents/outputs/`; Made keeps to
+`courses/`, top-level student paths, `agents/outputs/` (`MADE_ROOTS` in
+`app/src/lib/harness/threadInfo/targets.ts`) and Studio files. The agent's
+own instructions, skills and memories are listed in neither group; a file
+the thread made is listed under Made only. A file Made in the workspace
+offers Save to Drive…
+([below](#saving-a-chat-output-to-drive)). A file whose kind has no viewer
+(a `.psd`, a `.zip`) carries ↗ right after its name, before `New` or
+`Edited` (`InfoRow`'s `mark`, `LeavesOculus`): it opens on its no-viewer
+page, whose button leaves the app
+([viewers.md](./viewers.md#a-file-with-no-viewer-has-its-own-page)). A Studio file
 opens its video, component or theme page. A failed or refused call counts for
 neither; a running one does. An `oculus read` of a fragment rather than a
 full path is not listed, since naming it takes a lookup.
@@ -1665,22 +1679,20 @@ both composers (Chat's and the lecture dock's).
   an idle chat, a turn the CLI started itself, a run being stopped or
   while a question waits. A run its provider has not taken yet looks
   running here; Rust queues a steer into it.
-- **Enter follows the chat's follow-up behaviour**, Settings → Chat
-  ("While the agent works": Steer the current turn, the default, or Queue
-  for after it; the `chat_follow_up` row of SQLite's `settings`, read by
-  `chatPrefsStore`). ⌘↩ (Ctrl+Enter off macOS) does the other, and a
-  ⌘-click on the send button too. Where nothing can be steered every send
-  queues, and a slash command always queues. An idle chat sends as ever.
-  The send carries the mode (`steer` or `queue`, none when idle) and Rust
-  decides again against the turn as it is when the send lands; a
-  restart-class bridge gets `steer`, which Rust turns into a restart.
+- **Enter steers.** A message sent while the agent works goes into the
+  running turn (`sendAction`); there is no setting and no key for the
+  other way. Where nothing can be steered the send queues, and a slash
+  command always queues. ⌘↩ is Enter. An idle chat sends as ever. The send
+  carries the mode (`steer` or `queue`, none when idle) and Rust decides
+  again against the turn as it is when the send lands; a restart-class
+  bridge gets `steer`, which Rust turns into a restart.
 - **The button shows the action before the press.** "Steer message" with
   the arrow and the tooltip "Send into the current turn" (on a
   restart-class bridge "Stops and restarts the turn"), or "Queue message"
-  with a list-plus. Holding ⌘ flips it live (`useModHeld`, listened for
-  only while a steer is possible; a window blur lifts it). The empty box
-  names the keys: "Working… ↵ to steer, ⌘↵ to queue"; the dock says only
-  "Working…".
+  with a list-plus where the turn can't take it. The empty box says what
+  Enter does: "Working… ↵ to steer" ("↵ to restart with your message" on a
+  restart-class bridge, "your next message waits its turn" where nothing
+  steers); the dock says only "Working…".
 - **⌘⇧↩** steers the oldest waiting message (`harnessSteerQueued` with the
   first queued id), leaving the draft alone; a refusal is a line above the
   box.
@@ -3555,6 +3567,24 @@ every bridge as text (Claude one-offs also run with
 starts with one of its own commands, such as `/compact`, runs it). The brief (`HARNESS.template.md`) tells the agent
 what the line means.
 
+**Settings → Skills lists the same catalogue, read-only**
+(`SkillsSection`, `app/src/components/settings/skills/`). It reads
+`harness_skills` itself, so skills hidden from `/` show too (marked "Hidden
+from /"), and a failed scan is an error with Try again rather than an empty
+list. Two sections, Oculus skills and Personal skills, a search over name and
+description (`searchSkills`), and Refresh for a skill added from a terminal.
+A row opens `SkillDialog`: the skill's files down the side, `SKILL.md` first
+(`harness_skill_files`), and the picked one in `FilePreview`, its frontmatter
+drawn as a header. Reads go through `harness_skill_read`
+(`app/src-tauri/src/harness/app/skill_files.rs`), which rescans and refuses
+any path that is not inside an installed skill's folder once links resolve,
+so a Personal skill in `~/.claude/skills` is readable without the rest of the
+home folder; dot-names and links out of the folder are not listed, and a file
+over 2 MB or not text says so. Nothing edits a skill: Oculus's are rewritten
+by every sync, and a student's are theirs to edit where they keep them.
+Show in Finder is the one way out. Like the composer's, it is a local scan:
+no network, no model.
+
 ## A chat can stay in tutor mode
 
 The Chat page's composer holds a mode, **Chat, Learn or Practice**, on the
@@ -3943,8 +3973,8 @@ Code mode to pick first (`app/src/components/harness/composer/editor/`).
   a line keeping its indent, Tab indents and Shift+Tab outdents, Esc then Tab
   leaves the box, Backspace at the start of an empty block removes it (of a
   full one does nothing), and no key joins a fence line to its neighbour.
-  ⌘↩ sends from inside a block, by the chat's follow-up behaviour: it flips
-  nothing. Outside a block Return keeps the box's own rule.
+  ⌘↩ sends from inside a block, as Enter does outside one. Outside a block
+  Return keeps the box's own rule.
 - **Pasted text in a block** stays in it whatever its length, chips spelled
   out.
 
@@ -3993,7 +4023,7 @@ drawn is only decorations.
   the caret on it), Tab, arrows, Esc, `\commands`, Space's picks, typed
   shorthands and matrix typing. The composer's own keys (the `@` and `/`
   menu, prompt history, the stash, Return to send) never see them, but ⌘↩
-  sends, by the chat's follow-up behaviour as from a code block, a
+  sends, as from a code block, a
   `\command` still being typed going in first; ⌘S is stopped in the box and
   sets nothing aside. Back in the text, Return keeps the box's rule.
   Leaving a block past the box's first or last line (↑ off its first row or
@@ -4031,8 +4061,8 @@ drawn is only decorations.
   is, but the grammar reads it as one span from the price's `$`, which does
   not render.
 - **Keys in a `$$` block's TeX** (no field) are a code block's: between its
-  delimiter lines Return adds a line keeping its indent and ⌘↩ sends, by the
-  chat's follow-up behaviour (`onEdit` and `BoxKey` say `inCode`, as they do
+  delimiter lines Return adds a line keeping its indent and ⌘↩ sends
+  (`onEdit` and `BoxKey` say `inCode`, as they do
   with a block's field open); Backspace at the start of an empty block
   removes it. In inline maths' TeX and a one-line `$$x$$` Return keeps the
   box's own rule.
@@ -4128,7 +4158,7 @@ lecture dock's stays as it is (`useTutorBox`,
   on, the first part's row holding the expand button. Each has "Write your
   answer" for a single box or "Answer part (a)" for each part.
 - **Sending.** In a multi-part answer, as in a code block, Return adds a line
-  and ⌘↩ sends, by the chat's follow-up behaviour: it flips nothing. ⌘⇧↩
+  and ⌘↩ sends. ⌘⇧↩
   still steers the oldest waiting message. Short and numeric answers send on
   Return.
 - **While an answer has the box**, ⌘S and the stash menu are off.

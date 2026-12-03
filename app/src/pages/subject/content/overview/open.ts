@@ -22,8 +22,8 @@ function filePath(href: string): string | null {
 
 /**
  * How Overview rows open, as the subject's other tabs open the same things:
- * library files through `openFileSmart` (side panel, or the system viewer for
- * a binary the app can't show), lectures beside the page, Canvas links in the
+ * library files through `openFileSmart` (their page in the side panel),
+ * lectures beside the page, Canvas links in the
  * in-app browser, and chats or tasks in this pane.
  */
 export function useOverviewOpener(files: DbFile[]): OverviewOpener {

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { LIBREOFFICE_DOWNLOAD, pdfNotice } from "@/lib/pdf/pdfNotice";
+import { pdfNotice } from "@/lib/pdf/pdfNotice";
 
 const OWN = "Notes/essay.docx";
 const SYNCED = "courses/X/Course/Files/w1.pdf";
 
 describe("a PDF that can't be shown", () => {
   test("is said in words: no raw code is ever the title or the reason", () => {
-    const codes = ["not-found", "encrypted", "invalid", "outside-library", "office-conversion", "no-libreoffice", "weird-code"];
+    const codes = ["not-found", "encrypted", "invalid", "outside-library", "office-conversion", "weird-code"];
     for (const code of codes) {
       for (const converting of [false, true]) {
         const { title, reason } = pdfNotice(code, SYNCED, converting, converting);
@@ -24,13 +24,10 @@ describe("a PDF that can't be shown", () => {
     expect(pdfNotice("not-found", OWN, true, true).action).toBeUndefined();
   });
 
-  test("a failed conversion offers it again, and names LibreOffice when it is missing", () => {
-    expect(pdfNotice("office-conversion", OWN, true, true).action).toBe("convert");
-    const missing = pdfNotice("no-libreoffice", OWN, true, true);
-    expect(missing.title).toContain("LibreOffice");
-    expect(missing.action).toBe("convert");
-    expect(missing.link?.url).toBe(LIBREOFFICE_DOWNLOAD);
-    expect(pdfNotice("office-conversion", OWN, true, true).link).toBeUndefined();
+  test("a failed conversion offers it again", () => {
+    const failed = pdfNotice("office-conversion", OWN, true, true);
+    expect(failed.title).toBe("This file couldn't be converted to PDF");
+    expect(failed.action).toBe("convert");
   });
 
   test("an unreadable PDF is shown in the file browser; an unknown failure keeps its sentence", () => {

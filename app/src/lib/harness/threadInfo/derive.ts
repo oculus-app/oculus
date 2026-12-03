@@ -1,5 +1,5 @@
 import { splitLibraryPaths } from "@/lib/files/libraryPaths";
-import { AGENTS_PATTERN, MEMORIES_DIR } from "@/lib/files/statePaths";
+import { AGENTS_PATTERN } from "@/lib/files/statePaths";
 import { messageAt, parseToolMeta } from "@/lib/harness/meta";
 import { shellCommands } from "@/lib/harness/oculusCli";
 import type { HarnessItem } from "@/lib/harness/types";
@@ -160,22 +160,15 @@ const flagValue = (words: string[], ...names: string[]) => {
   return undefined;
 };
 
-/** `oculus read`, and the writes whose result a row can open: a memory, and
- *  a Studio video's narration, frames and render. */
+/** `oculus read`, and the writes whose result a row can open: a Studio
+ *  video's narration, frames and render. A memory is the agent's own, not
+ *  something it made for the student. */
 function scanOculus(rest: string[], at: number, lists: Lists) {
   const [cmd, action, ...more] = rest;
   if (cmd === "read") {
     const file = rest.slice(1).find((w, i, all) => !w.startsWith("-") && !["-p", "--pages", "-s", "--subject"].includes(all[i - 1]));
     const lib = toLibraryPath(file);
     if (lib) lists.addRead(lib, at, { pages: parsePages(flagValue(rest, "-p", "--pages")) });
-    return;
-  }
-  if (cmd === "memory" && (action === "write" || action === "append" || action === "fold")) {
-    const name = action === "fold" ? flagValue(more, "--into") : more[0] && !more[0].startsWith("-") ? more[0] : undefined;
-    const code = flagValue(more, "-s", "--subject");
-    const bucket = `${MEMORIES_DIR}/${code ? `${code}/` : ""}`;
-    const path = name ? `${bucket}${name}.md` : bucket;
-    lists.addMadeTarget(path, { kind: "library", path }, path, at);
     return;
   }
   if (cmd === "studio" && (action === "render" || action === "frame" || action === "narrate")) {

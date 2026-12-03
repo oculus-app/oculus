@@ -5,7 +5,6 @@ import {
   deliveryMode,
   enterKey,
   isSlashCommand,
-  modClick,
   RESTART_HINT,
   runControls,
   sendAction,
@@ -16,7 +15,6 @@ import {
   type RunControlInputs,
   type SteerKind,
 } from "@/lib/harness";
-import { parseFollowUp } from "@/stores/chat/chatPrefsStore";
 
 const native = { activeSteering: true, steerByRestart: false };
 const restartOnly = { activeSteering: false, steerByRestart: true };
@@ -41,27 +39,16 @@ describe("steerKind: whether the running turn can take a message", () => {
 });
 
 describe("sendAction: what a send does", () => {
-  const base = { running: true, steer: "native" as SteerKind, followUp: "steer" as const, flip: false, command: false };
+  const base = { running: true, steer: "native" as SteerKind, command: false };
 
-  test("the default follow-up is steer: Enter steers the running turn", () => {
-    expect(parseFollowUp(null)).toBe("steer");
-    expect(parseFollowUp("garbage")).toBe("steer");
-    expect(parseFollowUp("queue")).toBe("queue");
+  test("Enter steers the running turn", () => {
     expect(sendAction(base)).toEqual({ kind: "steer", restart: false });
     expect(deliveryMode(sendAction(base))).toBe("steer");
-  });
-
-  test("⌘ flips it: ⌘↩ queues under steer, and steers under queue", () => {
-    expect(sendAction({ ...base, flip: true })).toEqual({ kind: "queue" });
     expect(deliveryMode({ kind: "queue" })).toBe("queue");
-    expect(sendAction({ ...base, followUp: "queue" })).toEqual({ kind: "queue" });
-    expect(sendAction({ ...base, followUp: "queue", flip: true })).toEqual({ kind: "steer", restart: false });
   });
 
-  test("a bridge without active steering never offers the steer path: it queues either way", () => {
-    for (const flip of [false, true]) {
-      expect(sendAction({ ...base, steer: null, flip })).toEqual({ kind: "queue" });
-    }
+  test("a bridge without active steering never offers the steer path: it queues", () => {
+    expect(sendAction({ ...base, steer: null })).toEqual({ kind: "queue" });
   });
 
   test("a restart-class bridge steers by restarting, and the send asks Rust for a steer", () => {
@@ -70,22 +57,16 @@ describe("sendAction: what a send does", () => {
     expect(deliveryMode(a)).toBe("steer");
   });
 
-  test("a slash command always queues, whatever the setting or the flip", () => {
+  test("a slash command always queues", () => {
     expect(isSlashCommand("  /compact")).toBe(true);
     expect(isSlashCommand("a /path")).toBe(false);
-    for (const flip of [false, true]) {
-      for (const followUp of ["steer", "queue"] as const) {
-        expect(sendAction({ ...base, command: true, flip, followUp })).toEqual({ kind: "queue" });
-      }
-    }
+    expect(sendAction({ ...base, command: true })).toEqual({ kind: "queue" });
   });
 
   test("an idle chat sends normally and leaves Rust its default mode", () => {
-    for (const flip of [false, true]) {
-      const a = sendAction({ ...base, running: false, flip });
-      expect(a).toEqual({ kind: "send" });
-      expect(deliveryMode(a)).toBeUndefined();
-    }
+    const a = sendAction({ ...base, running: false });
+    expect(a).toEqual({ kind: "send" });
+    expect(deliveryMode(a)).toBeUndefined();
   });
 
   test("a waiting question makes nothing steerable, so a send queues (its box answers the question)", () => {
@@ -99,21 +80,18 @@ describe("enterKey", () => {
     key, shiftKey: false, metaKey: false, ctrlKey: false, ...patch,
   });
 
-  test("Enter sends, ⌘↩ flips, ⌘⇧↩ steers the oldest waiting message, Shift+Enter breaks the line", () => {
+  test("Enter sends, ⌘↩ sends too, ⌘⇧↩ steers the oldest waiting message, Shift+Enter breaks the line", () => {
     expect(enterKey(press(), false, true)).toBe("send");
-    expect(enterKey(press({ metaKey: true }), false, true)).toBe("flip");
+    expect(enterKey(press({ metaKey: true }), false, true)).toBe("send");
     expect(enterKey(press({ metaKey: true, shiftKey: true }), false, true)).toBe("steer-oldest");
     expect(enterKey(press({ shiftKey: true }), false, true)).toBeNull();
     expect(enterKey(press({}, "a"), false, true)).toBeNull();
   });
 
-  test("off macOS the modifier is Ctrl, and ⌘ means nothing", () => {
-    expect(enterKey(press({ ctrlKey: true }), false, false)).toBe("flip");
+  test("off macOS the modifier is Ctrl", () => {
+    expect(enterKey(press({ ctrlKey: true }), false, false)).toBe("send");
     expect(enterKey(press({ ctrlKey: true, shiftKey: true }), false, false)).toBe("steer-oldest");
-    expect(enterKey(press({ metaKey: true }), false, false)).toBe("send");
-    expect(modClick({ metaKey: false, ctrlKey: true }, false)).toBe(true);
-    expect(modClick({ metaKey: true, ctrlKey: false }, true)).toBe(true);
-    expect(modClick(undefined, true)).toBe(false);
+    expect(enterKey(press({ metaKey: true, shiftKey: true }), false, false)).toBeNull();
   });
 
   test("an unscoped box holds Enter and ⌘↩ alike", () => {
@@ -165,9 +143,8 @@ describe("busyPlaceholder", () => {
   });
 
   test("working: the keys are named for what each does", () => {
-    expect(busyPlaceholder({ approval: null, plain: steer, steer: "native", mac: true })).toBe("Working… ↵ to steer, ⌘↵ to queue");
-    expect(busyPlaceholder({ approval: null, plain: queue, steer: "native", mac: true })).toBe("Working… ↵ to queue, ⌘↵ to steer");
-    expect(busyPlaceholder({ approval: null, plain: steer, steer: "restart", mac: false })).toBe("Working… Enter to restart with it, Ctrl+Enter to queue");
+    expect(busyPlaceholder({ approval: null, plain: steer, steer: "native", mac: true })).toBe("Working… ↵ to steer");
+    expect(busyPlaceholder({ approval: null, plain: steer, steer: "restart", mac: false })).toBe("Working… Enter to restart with your message");
     expect(busyPlaceholder({ approval: null, plain: queue, steer: null })).toBe("Working… your next message waits its turn");
     expect(busyPlaceholder({ approval: null, plain: steer, steer: "native", compact: true })).toBe("Working…");
   });

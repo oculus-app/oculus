@@ -50,11 +50,14 @@ export function SpeedControl({
   speed,
   onChange,
   onOpenChange,
+  surface = "scrim",
 }: {
   speed: number;
   onChange: (speed: number) => void;
   /** The bar this sits on hides itself; an open panel has to pin it. */
   onOpenChange?: (open: boolean) => void;
+  /** The trigger on the video scrim, or on the app's own ground. */
+  surface?: "scrim" | "pane";
 }) {
   const nudge = (delta: number) => onChange(clampSpeed(speed + delta));
 
@@ -64,10 +67,10 @@ export function SpeedControl({
         <TooltipTrigger asChild>
           <PopoverTrigger
             className={cn(
-              "h-8 shrink-0 rounded-full pl-2 pr-2.5 flex items-center gap-1",
-              "text-white/85 transition-colors",
-              "hover:bg-white/15 hover:text-white",
-              "data-[state=open]:bg-white/20 data-[state=open]:text-white",
+              "h-8 shrink-0 rounded-full pl-2 pr-2.5 flex items-center gap-1 transition-colors",
+              surface === "pane"
+                ? "text-foreground hover:bg-accent data-[state=open]:bg-accent"
+                : "text-white/85 hover:bg-white/15 hover:text-white data-[state=open]:bg-white/20 data-[state=open]:text-white",
             )}
             aria-label={`Playback speed: ${fmtSpeed(speed)}`}
           >

@@ -1,21 +1,33 @@
 # Viewers: markdown, PDFs, code, lectures and web pages
 
 How a pane shows content: library markdown (with maths, diagrams and a
-lightbox), PDFs and source files, an Ed lesson's slides, a lecture or a
-library video in the media player, a video's transcript, and a web page.
+lightbox), PDFs and source files, pictures, an Ed lesson's slides, a
+lecture, a library video or a sound in the media player, a video's
+transcript, and a web page.
 
 ## Where
 
 | Piece | Location |
 | --- | --- |
+| Archives and e-books in Rust: listing, one entry into the view cache, Extract here; an EPUB's chapters | `app/src-tauri/src/library/files/archive/`, `app/src-tauri/src/library/files/ebook/` |
+| An archive's viewer: its tree, an entry opened beside, Extract here, the entry's "in *archive*" title | `app/src/components/files/archive/`, `app/src/lib/archive/` |
+| An e-book's viewer: the chapter frame, its links, the chapter menu, the reading place | `app/src/components/files/ebook/`, `app/src/lib/ebook/` |
+| A Jupyter notebook's viewer: the parse, cells, outputs, Show more | `app/src/components/files/jupyter/`, `app/src/lib/jupyter/notebook.ts` |
+| Why a viewer can't draw its file (an old notebook, an unreadable archive or chapter) | `app/src/components/files/preview/ViewerNotice.tsx` |
 | Markdown, maths, mermaid, lightbox, PDF | `app/src/components/markdown/`, `app/src/components/ui/lightbox/Lightbox.tsx`, `app/src/components/files/pdf/`, `app/src/lib/pdf/pdfView.ts`, `app/src/lib/pdf/pdfFind.ts` |
-| A PDF that can't be shown; an Office file's PDF made on open | `app/src/components/files/pdf/PdfNotice.tsx`, `app/src/lib/pdf/pdfNotice.ts`, `app/src/components/files/pdf/DocPdfGate.tsx`, `app/src/lib/pdf/docPdf.ts`, `app/src-tauri/src/sync/doc_pdf.rs` |
+| A PDF that can't be shown; an Office file's PDF made on open | `app/src/components/files/pdf/PdfNotice.tsx`, `app/src/lib/pdf/pdfNotice.ts`, `app/src/components/files/pdf/DocPdfGate.tsx`, `app/src/components/files/pdf/LibreOfficeCard.tsx`, `app/src/lib/office/`, `app/src/lib/pdf/docPdf.ts`, `app/src/lib/files/fileView.ts`, `app/src-tauri/src/sync/doc_pdf.rs`, `app/src-tauri/src/library/files/view/` |
 | Inline file, web and planning references; hover metadata | `app/src/components/markdown/FileChip.tsx`, `app/src/components/markdown/ReferenceLink.tsx`, `app/src/components/markdown/ReferencePreview.tsx`, `app/src/components/markdown/referenceDetails.ts`, `app/src/lib/files/referenceAppearance.ts` |
 | The maths engine: loading, rendering, `rehypeMaths`, the visual field's edit model (`field.ts`) and the geometry of source-mapped maths (`geometry/`: where each caret stop is drawn, which stop a press lands on, a selection's bands); KaTeX's CSS and fonts | `app/src/lib/maths/`, `app/src/styles/katex/` |
 | Whiteboard and notebook files | `app/src/components/whiteboard/`, `app/src/lib/whiteboard/`; [drawing-whiteboard.md](./drawing-whiteboard.md) |
 | A parsed PDF's faces: PDF, Markdown | `app/src/components/files/FileViewer.tsx`, `app/src/components/files/FileMarkdown.tsx`, `app/src/components/files/pdf/pdfMdLink.ts`, `app/src/lib/pdf/pdfBlocks.ts` |
 | An Ed lesson's view: the slide sidebar and pane, a challenge slide's Description \| Workspace strip and read-only workspace, the index reader, statuses Ed answered this session | `app/src/components/lessons/`, `app/src/hooks/data/useLessonIndex.ts`, `app/src/lib/ed/lessons.ts`, `app/src/lib/ed/slideStatus.ts`, `app/src/lib/ed/views.ts`, `app/src/lib/ed/workspace.ts` |
-| The code editor and a library source file's read-only view | `app/src/components/code/`, `app/src/components/files/CodeFileViewer.tsx`, `fileLanguage` in `app/src/components/documents/editor/syntax/codeLanguages.ts`, `CODE_EXTS` in `app/src/lib/files/fileTypes.ts` |
+| File kinds table and opening any file in the app | `app/src/lib/files/kinds/`, `app/src/lib/files/fileTypes.ts`, `app/src/lib/files/openFile.ts`, `app/src/lib/files/fileView.ts`, `app/tests/fixtures/files/kinds.json`, `app/tests/repo/extensionLists.test.ts`, `app/tests/repo/filesStayInApp.test.ts` |
+| Path-based viewer and `/preview` route: viewers, faces, the no-viewer page, Show in Finder, what a viewer puts in its host's chrome | `app/src/pages/tools/FilePreviewPage.tsx`, `app/src/components/files/preview/` (`chrome.tsx`), `app/src/lib/files/preview.ts`, `FILE_PREVIEW_ROUTE` in `app/src/lib/files/labels.ts` |
+| The picture viewer and its zoom engine, shared with the lightbox | `app/src/components/files/preview/PictureViewer.tsx`, `app/src/components/ui/lightbox/useZoomPan.ts`, `app/src/components/ui/lightbox/zoomMath.ts`, `app/src/components/ui/lightbox/ZoomSteps.tsx` |
+| A sound file: its player and its Drive card's length | `app/src/components/files/AudioFileViewer.tsx`, `app/src/components/drive/thumbs/AudioLength.tsx` |
+| A web page's frame and its height | `app/src/components/files/preview/views.tsx` (`Page`), `app/src/components/markdown/embed/usePageHeight.ts`, `app/src/components/markdown/embed/pagePrepare.ts` |
+| A file with no viewer: its page's Open in *App* (`default_app`, `open_outside`) and the ↗ on its rows | `app/src/components/files/preview/NoViewer.tsx`, `app/src/components/files/preview/OpenOutside.tsx`, `app/src-tauri/src/library/open_outside/`, `app/src/components/files/LeavesOculus.tsx`, `leavesOculus` in `app/src/lib/files/kinds/index.ts` |
+| The code editor and Ed workspace source view | `app/src/components/code/`, `app/src/components/files/CodeFileViewer.tsx`, `fileLanguage` in `app/src/components/documents/editor/syntax/codeLanguages.ts` |
 | Media player: clock, controls, keys, fullscreen, captions, dock frame, cue list | `app/src/components/media/`, `app/src/lib/lectures/media/`, `app/src/stores/lectures/playerPrefsStore.ts`, `app/src/hooks/lectures/useTranscriptDock.ts` |
 | Lecture player: two sources, playback owner, the intro, chapters, chat | `app/src/components/lectures/`, `app/src/lib/lectures/playback/`, `app/src/lib/lectures/playbackOwner.ts`, `app/src/components/lectures/player/SkipIntro.tsx` |
 | Lecture time and file time: the one mapping; the player's hidden lead | `app/src/lib/lectures/timeline.ts`; `app/src/components/media/player/lead.ts` |
@@ -34,6 +46,390 @@ library video in the media player, a video's transcript, and a web page.
 | Local Whisper: the engine, its model files | `app/src-tauri/src/transcribe/engines/whisper.rs`, `app/src-tauri/src/transcribe/engines/whisper_models/`, `app/scripts/build-whisper.mjs` |
 | Native light/dark preference for browser pages | `app/src-tauri/src/shell/native_layer/page_theme.rs`, `app/src/lib/ui/themes/apply.ts` |
 | In-app browser, downloads and their Save dialog | `app/src/pages/tools/BrowserPage.tsx`, `app/src/hooks/shell/useBrowserTabs.ts`, `app/src/lib/browser/history/`, `app/src-tauri/src/shell/browser/`, `app/src-tauri/src/shell/browser/downloads/`, `app/src/lib/browser/downloads/`, `app/src/hooks/shell/useBrowserDownloads.ts`, `app/src/stores/shell/browserDownloadsStore.ts`, `app/src/stores/shell/browserPrefsStore.ts`, `app/src/pages/tools/browser/downloads/` |
+
+## Every file opens in the app
+
+No file opens in another app unasked. One rule routes every data-dir path
+(`fileHref`, `openKnown`, `openPath` in `app/src/lib/files/openFile.ts`): a
+file with a `files` row opens on its file page (`/subjects/:id/file?path=`,
+or `/drive/.file?path=` for top-level Drive), whatever its kind; a file with
+no row (an agent's file under `.oculus/agents/outputs/` or `attachments/`,
+or a library file before Drive reconciles) opens on `/preview?path=`
+(`FilePreviewPage`, `filePreviewPath`). A path in a lecture's recording
+folder opens the lecture page, and a parsed `.md` without a row of its own
+follows `parsedMdSource` back to its PDF or Office row. Click opens beside
+the page (`openBeside`); ⌘-click opens a tab on the exact same route
+(`addTab`), titled by the file's name and tracked as its own Recent row.
+Only a file with a row records file access (`markFileAccessed`).
+
+- **One table declares every file kind** (`app/src/lib/files/kinds/`:
+  `table.ts`, `index.ts`, `types.ts`). Every extension decision in `app/src`
+  asks `fileKindOf` (or the helpers in `app/src/lib/files/fileTypes.ts`
+  built on it); `app/tests/repo/extensionLists.test.ts` fails on any second
+  extension list in `app/src`. `app/tests/fixtures/files/kinds.json` mirrors
+  the ids and extensions so Rust's `office`, `sheet` and `video` lists stay
+  in lockstep (`app/tests/lib/files/kinds.test.ts`).
+- **`FilePreview` draws any file by its path**
+  (`app/src/components/files/preview/FilePreview.tsx`, `views.tsx`,
+  `faces.tsx`), picking its viewer from `previewViewer`
+  (`app/src/lib/files/preview.ts`):
+  - `pdf` — `PDFViewer` (at `locate` when router state carries one).
+  - `office` — `DocPdfGate` asks `file_view`
+    (`app/src/lib/files/fileView.ts`,
+    [parsing.md](./parsing.md#file_view-opens-any-file-by-its-path)) for the
+    converted PDF (the sibling `<name>.docx.pdf` in the library, or a cached
+    PDF in `.oculus/view-cache/` for workspace files) and renders it in
+    `PDFViewer`.
+  - `sheet` — `SheetText` renders the markdown tables `file_view` builds.
+  - `video` — `VideoFileViewer` plays over Rust's media server (with a
+    Transcript dock for library paths only, never workspace files).
+  - `audio` — `AudioFileViewer` plays over the media server too
+    ([below](#pictures-sound-and-web-pages)).
+  - `markdown` — `PreviewMarkdown` renders as a library file does, with a
+    `SKILL.md`'s frontmatter in `SkillHeader`.
+  - `picture` — `PictureViewer` fits and zooms an `<img>` through the asset
+    protocol, so an SVG's scripts never run.
+  - `page` — `Page` renders `.html`/`.htm` in the reply's sandboxed frame
+    (`sandbox="allow-scripts"`, never `allow-same-origin`, with `prepare`'s
+    base and colour scheme), as tall as the page says it is.
+  - `code` and `text` — `CodeView` renders read-only in `CodeEditor`, with
+    its grammar for `code` and plain for `text`/`config`.
+  - `jupyter` — `JupyterFileViewer` draws a `.ipynb`'s cells and saved
+    outputs ([below](#a-jupyter-notebook-shows-its-saved-outputs)).
+  - `archive` and `ebook` — `ArchiveFileViewer` lists a `.zip`, `.tar`,
+    `.tar.gz`/`.tgz` or `.gz`, and `EbookFileViewer` reads an `.epub` a
+    chapter at a time, both from Rust
+    ([below](#archives-and-e-books-are-read-in-rust)). 7z, rar and jar
+    (`archive-other`) keep the no-viewer page.
+  - `ask` — for an extension no kind claims, `AskedFile` calls `file_view`
+    and opens plain text in `CodeView` when Rust sniffs valid UTF-8 up to
+    1 MiB, else the no-viewer page.
+  - `none` — kinds with `viewer: null` (or a drawing without a row) render
+    the no-viewer page (`NoViewer`, [below](#a-file-with-no-viewer-has-its-own-page));
+    a text read that hits non-UTF-8 bytes falls back to it too.
+- **`FileViewer` adds row-only features over `FilePreview`**
+  (`app/src/components/files/FileViewer.tsx`): synced markdown with library
+  link resolution and subject video embeds, a PDF's or Office file's
+  PDF ↔ Markdown faces (`usePdfMd`, `PdfMdToggle`) and Draw on copy, and a
+  spreadsheet's parsed `<name>.xlsx.md` (delegating to `FilePreview`'s
+  `file_view` tables until a parse writes it). Every other kind (`video`,
+  `audio`, `picture`, `page`, `code`, `text`, `jupyter`, `archive`,
+  `ebook`, `ask`, `none`) delegates
+  directly to `FilePreview`.
+- **Two faces and host chrome.** Files where `hasFaces` is true (`.html`/`.htm`
+  pages and `.svg` pictures) show `FacesToolbar` (`Preview` | `Source`)
+  under the header on both `FilePage` and `FilePreviewPage`. Both hosts lend
+  the viewer their chrome (`PreviewChromeProvider`, `usePreviewChromeHost` in
+  `preview/chrome.tsx`): a slot at the start of `FacesToolbar`'s end, where
+  an SVG's zoom goes, and the header trail's `meta`, where a picture's pixel
+  size goes. On `/preview`, Show in Finder (`revealPreview`,
+  `revealItemInDir`, which only selects the file) sits in `FacesToolbar` for
+  two-face files, in `PdfToolbarEnd` for PDFs and Office files, at the end
+  of a picture's own toolbar row, in `PaneCornerAction` for other viewers,
+  and inside `NoViewer` itself; on a file's page a synced picture's Open
+  original takes the same place in its row. Two commands open a file in another app: the no-viewer
+  page's Open (`open_outside`) and a browser download's Open
+  (`browser_download_open`); `app/tests/repo/filesStayInApp.test.ts` fails
+  on any other in Rust, and on `open_outside` named anywhere in `app/src`
+  but `app/src/components/files/preview/OpenOutside.tsx`.
+- **Reads stay inside the guard.** Text reads go through `read_course_file`
+  (`reachable` in `app/src-tauri/src/library/files/commands.rs`: the library,
+  the agents' workspace, a home's `.oculus/derived/` and the view cache, by
+  spelling and again once links resolve; anything else is `outside-library`),
+  derived faces and text sniffing through `file_view`, videos and sounds
+  through the media server, and pictures/pages through the asset protocol
+  (whose scope reaches `.oculus/agents/**` and `.oculus/view-cache/**`).
+  An archive's entry opens from the view cache under the same readers
+  ([below](#archives-and-e-books-are-read-in-rust)).
+- **Settings → Skills uses `FilePreview` too**, reading through
+  `harness_skill_read` (`source.kind === "skill"`,
+  [harness.md](./harness.md#-finds-commands-and-skills)); files with
+  `source: true` (`.svg`, `.html`) show as source code and binary kinds show
+  the no-viewer page without its Open button, since the asset protocol and
+  the two commands reach only the data dir.
+
+## Pictures, sound and web pages
+
+Three viewers on what the WebView already decodes, with no decoder of
+Oculus's own.
+
+- **A picture fits its pane, then zooms**
+  (`app/src/components/files/preview/PictureViewer.tsx`). It reads the
+  natural size from an unpainted probe `Image`, then mounts the zoom engine
+  the lightbox uses (`useZoomPan`, `app/src/components/ui/lightbox/`) with
+  `scaleBy: "size"`: the `<img>` (`decoding="async"`) is laid out at the
+  scale shown, so a 12k px scan is first drawn fitted and never at its
+  natural size until the zoom asks. Fit leaves 24px round it and never
+  enlarges a bitmap past 100% (an SVG, which stays sharp, fits up to the
+  lightbox's `MAX_FIT`); for a picture whose fit is under `MIN_ZOOM` the
+  floor drops to the fit (`floorAtFit`). − / % / + (`ZoomSteps`, the
+  PDF pill's grammar; a click on the % fits) sit in the toolbar row under
+  the header: the SVG's `FacesToolbar` slot, or a `PaneToolbar` the viewer
+  draws itself, Show in Finder at its end. ⌘-wheel and pinch zoom about the
+  pointer, double-click toggles fit and 100%, bare + − 0 work while it is
+  focused (⌘+ and ⌘− stay the app's zoom), and a drag pans once the picture
+  overflows. Panning is the viewer's own scroll with no scrollbar drawn, the
+  pane's only scroller; a pane resize re-fits while at fit
+  (`refitOnResize`). The pixel size ("4032 × 3024") is the header trail's
+  `meta`. The zoom's arithmetic is `zoomMath.ts`; anchor and drag convert
+  rect px to scroll px through `zoomScale` (`app/src/lib/ui/scrollAnchor.ts`),
+  which is 1 where page zoom leaves rects unscaled. Headless WebKit 2388
+  under a 1.3 page zoom (`Playwright.setPageZoomFactor`) kept the point
+  under a double-click within a natural pixel and panned 1:1.
+- **HEIC and TIFF draw on macOS only.** The `heic` and `tiff` kinds take the
+  picture viewer when `isMac` (`app/src/lib/platform.ts`), and the no-viewer
+  page elsewhere. Headless WebKit 2388 on macOS drew a `sips`-made `.heic`
+  and `.tif` (320 × 200, both `naturalWidth` and drawn); the app's
+  WKWebView is the system WebKit on the same ImageIO, not checked. Windows
+  WebView2 (Chromium) has no HEIC or TIFF decoder, so Windows keeps the
+  no-viewer page; not checked on a Windows machine.
+- **A sound plays in the lecture player's parts**
+  (`app/src/components/files/AudioFileViewer.tsx`): the kind's glyph and
+  the name where a video has its frame, then `SeekBar`, play, elapsed and
+  total time and `SpeedControl`, drawn on the pane's own ground
+  (`surface="pane"` on `SeekBar`, `ControlButton` and `SpeedControl`, whose
+  default is the video scrim's white). It runs on `useMediaPlayer`, whose
+  element is any `HTMLMediaElement`: speed is the shared pref applied as one
+  `playbackRate` write per change, space and ← → work as in the lecture
+  player, and `fullscreen: false` and a no-op `onToggleDock` leave F and T
+  with nothing to do. `<audio preload="metadata">` loads through `mediaSrc`
+  (WebKit plays no media over the asset protocol); `media.rs` serves
+  `aac`, `flac`, `ogg` and `opus` (as `audio/ogg`) beside `mp3`, `m4a` and
+  `wav`. One sound at a time: `useLibraryPlayback`, as a library video.
+  Every audio extension has the viewer: in headless WebKit 2388 on macOS,
+  2-second ffmpeg samples of mp3, m4a (AAC), wav, aac (ADTS), flac, ogg
+  (Vorbis), opus and Opus-in-`.ogg` each reached `loadedmetadata` with the
+  right duration, `canplay` and `playing`, with `canPlayType` "probably" for
+  `audio/ogg; codecs=vorbis` and `codecs=opus`. The headless clock never
+  advanced, for mp3 as for the rest, so sound out of the app's WKWebView and
+  WebView2 is not checked.
+- **A sound's Drive card shows its length** (`card: "audio"`,
+  `app/src/components/drive/thumbs/AudioLength.tsx`): once the card is near
+  the screen, a metadata-only `Audio` over the media server reads its
+  duration, two at a time, kept per path, size and modified time like other
+  thumbs; the length sits bottom right in `LengthBadge`, counted as the
+  player's clock counts it. No waveform.
+- **A web page's frame is as tall as the page.** `Page` builds the inline
+  copy of `prepare` (the page's own overflow hidden, `<base>` at the file's
+  folder, the app's colour scheme, the height reporter) and takes the
+  height `usePageHeight` reads from the frame's own reports, the hook
+  `EmbedPage` uses, at least the pane's height. The pane scrolls; nothing
+  scrolls inside the frame. `sandbox="allow-scripts"` only, never
+  `allow-same-origin`, so a script in the page has no app origin and no
+  Tauri IPC (`app/tests/components/files/everydayViewers.test.tsx`).
+
+## Archives and e-books are read in Rust
+
+An archive's viewer and an e-book's viewer ask Rust for everything; neither
+reads the file's bytes itself. Every command checks its path with
+`file_view`'s guard (`files::view::resolve`), so it reads the library, the
+agents' `outputs/` and `attachments/`, and the view cache (an archive inside
+an archive). Refusals are the guard's codes (`outside-library`,
+`not-found`), anything else a sentence to show as it is.
+
+- **`archive_list(relativePath)`** (`archive/list.rs`) answers
+  `{ entries: [{ path, size, modified, dir }], truncated, refused,
+  unsupported }` for `.zip`, `.tar`, `.tar.gz`/`.tgz` and a lone `.gz` (one
+  entry named by its stem; its size is the gzip trailer's). A zip is read
+  by its central directory, a tar streamed. Each name is normalised once
+  (`archive/names.rs`: `/`-separated, a backslash read as one, no `./`): one
+  that could leave its folder (`..`, absolute, a `:`, a control character)
+  is counted in `refused` and never listed; links, devices, dot-names and
+  `__MACOSX` are left out; folders the archive only implies are listed.
+  Entries are sorted by path, at most 10 000 (`truncated`). A password or a
+  compression other than stored and deflated sets `unsupported` to a
+  sentence; the names are still listed. A 0-byte file, in any format, is
+  refused as empty, and a zip with no central directory as damaged
+  (`archive/walk.rs`), so neither shows the zip library's own words; these
+  hold for the two commands below too.
+- **`archive_extract(relativePath, entry)`** (`archive/extract.rs`) writes
+  that one entry to `.oculus/view-cache/archives/<key>/<entry path>` and
+  answers `{ path }`, data-dir-relative, which the frontend opens through
+  its one opener like any file: the entry keeps its name, so the kinds table
+  knows it. The key is the archive's path hash and its size and modified
+  time's (`files::view::source_key`, the Office PDFs' too), so an unchanged
+  entry is reused and an edited archive's old folder goes when the new one
+  is written. A refused name is `outside-library`, as is a link anywhere on
+  the way into the folder; a link entry, a password and an entry past
+  200 MB are sentences ("… is larger than 200 MB; extract it to open it.").
+- **`archive_extract_all(relativePath)`** (`archive/unpack.rs`, Extract here)
+  takes only an archive among the student's own files (Drive's `own_entry`;
+  anything else is a `read_only` `DriveError`, as Drive's commands refuse).
+  It unpacks into a new folder beside the archive named by its stem,
+  ` (2)` when taken (Drive's `free_name`); a lone `.gz` becomes its one
+  file. Refused names, links, entries past 1 GB and unreadable ones are
+  skipped and listed in `skipped: [{ entry, why }]`; dot-names are left
+  out; past 2 GB in all it stops, keeps what it wrote and says so in
+  `stopped`. Nothing unpacked at all is an `io` error and leaves no folder.
+  Then Drive's reconcile makes the rows (`added`, for the frontend to start
+  their parses as `reconcileOwnFiles` does) and `drive-changed` announces
+  the folder and the rows. It answers `{ path, files, skipped, stopped,
+  added }`.
+- **The view cache's one rule** (`files::view::in_view_cache`,
+  `cache_file`): a regular file below `.oculus/view-cache/`, every segment a
+  plain name (no dot-name: writes in progress are dot-named temporaries),
+  with no link on the way. `file_view` reads it as `Place::Cache` (an
+  Office entry converts to a cached PDF beside the agents' ones), `pdf_view`
+  opens a PDF there, the media server and the asset protocol's scope reach
+  it, and `open_outside` refuses it: nothing in the cache leaves the app.
+- **`epub_open(relativePath)`** (`ebook/`) answers `{ title, author,
+  chapters: [{ id, title, path }], drm, notes }`. `META-INF/container.xml`
+  names the package; its spine orders the chapters, each titled from the
+  EPUB 3 navigation document's `toc`, else the NCX, else "Chapter n", and
+  `path` its file in the archive as a link resolves to it (`ebook/xml.rs`
+  `resolve`: escapes decoded, `.` and `..` folded). A spine item
+  missing from the archive, or not XHTML, is skipped with a sentence in
+  `notes`. DRM (`ebook/drm.rs`) is an `encryption.xml` algorithm other than
+  the two font obfuscations, or Adobe's `rights.xml` or Apple's `sinf.xml`:
+  `drm: true` with no chapters, for the no-viewer page to say the book
+  can't be read.
+- **`epub_chapter(relativePath, id)`** answers `{ html, title, notice }`:
+  the chapter as a whole HTML document with its pictures, stylesheets and
+  their `url()`s inlined as `data:` URLs, resolved against the file that
+  names them. `<script>`, frames, plugins, `<base>`, `http-equiv` `<meta>`,
+  `on*` attributes, `srcset` and `javascript:` URLs are removed; web links
+  stay links and nothing is fetched. XHTML's self-closed non-void elements
+  (`<a id="p1"/>`) are written open and closed, since an HTML parser would
+  leave them open. Inlining stops at 30 MB per chapter and `notice` says
+  so. The frontend draws it in a frame with scripts off; nothing in a book
+  is parsed or embedded for search.
+- **An archive's viewer is Drive's list** (`ArchiveFileViewer`,
+  `ArchiveEntryRow`): `GridTable` with Name, Modified and Size (Modified
+  dropped in a pane under 30rem, by container query), each file with its
+  kind's glyph and colour and ↗ when its kind has no viewer, folders first
+  and named as people read numbers (`archiveTree` in
+  `app/src/lib/archive/tree.ts`, which also makes any folder an entry only
+  implies). A folder opens in place, one step further in, its caret swapping
+  between two glyphs. The pane is the one scroller. The header's meta is
+  "9 files · 184 KB" (the archive's own size from `file_view`), and one
+  muted line in the toolbar row says what `unsupported`, `truncated` and
+  `refused` leave out. A click on a file calls `archive_extract` and opens
+  the cached path through `openPath`, beside the page (⌘-click or a middle
+  click: a tab), a spinner on the row meanwhile and a failure on a line
+  under the toolbar. `/preview` titles a cached entry by its name "in
+  lab2-starter.zip" rather than by the cache's folders: the viewer records
+  which archive each cache folder belongs to for the run
+  (`app/src/lib/archive/entries.ts`); after a relaunch it says "in an
+  archive". The no-viewer page for a cached entry offers Show in Finder
+  only, since `open_outside` refuses the cache.
+- **Extract here** (`ExtractHere`) is in the toolbar row only for an archive
+  among the student's own files (`isOwnPath`, and not in the view cache). It
+  calls `archive_extract_all`, starts the parses of `added` as
+  `reconcileOwnFiles` does (by the archive's home, `homeOf`) and says what
+  happened in one line under the toolbar: "Unpacked 9 files into
+  lab2-starter.", what was skipped and why it stopped, and **Open
+  lab2-starter**, which opens the folder in Drive beside the page (a lone
+  gzip's file in its viewer). A refusal is Drive's words (`driveErrorText`)
+  on that line in red. Rust's `drive-changed` brings the rows.
+- **An e-book reads a chapter at a time** (`EbookFileViewer`): ‹ the chapter
+  menu (a popover of the chapters, numbered, the open one ticked) › in the
+  toolbar row, the previous and next chapters again at the chapter's end,
+  the book's title and author as the header's meta, and `notes` and a
+  chapter's `notice` in one muted line. A book with DRM is the no-viewer
+  page with "This book is protected by DRM, so Oculus can't read it." under
+  the name (`NoViewer`'s `reason`).
+- **The chapter's frame is the one that takes `allow-same-origin`**
+  (`ChapterFrame`), and it never takes `allow-scripts`: nothing in it can
+  run, and same-origin lets the pane read the chapter's height (so the
+  frame is as tall as the chapter and the pane is the one scroller, a
+  `ResizeObserver` on its body re-measuring in offsets, which page zoom
+  leaves alone) and its colours. `chapterDocument`
+  (`app/src/lib/ebook/frame.ts`) builds it: a `Content-Security-Policy`
+  that loads nothing but `data:` pictures, inline styles and the app's
+  fonts, then a base style at zero specificity (`:where`) with the app's
+  Inter and Manrope and its colour tokens, so the book's own styles win.
+  When the book's text can't be read on that ground (black text on the
+  dark card, or the app's light text on a page the book paints white),
+  `needsWhitePage` puts it on a white page, as a PDF's.
+- **Links are read back from the frame's address.** WebKit calls no
+  listener the app adds to a document whose frame forbids scripts, so a
+  click can't be caught inside it. Every `href` is rewritten to
+  `about:blank#oculus-link-<n>`; a click navigates the frame there, the
+  `<iframe>`'s own `load` reads `n`, the chapter is put back, and
+  `linkTarget` (`app/src/lib/ebook/links.ts`) routes the original: a place
+  in this chapter scrolls the pane, another chapter of the book opens there
+  at the link's fragment (a relative link resolved against the open
+  chapter's `path` the way Rust resolves it, and matched exactly to a
+  chapter's `path`), an `http(s)` link goes through `openLink`, and anything
+  else does nothing.
+- **The reading place is remembered per file** (`lib/ebook/place.ts`,
+  localStorage `oculus-ebook-places-v1`): the chapter and how far down it,
+  saved once scrolling settles, for the 40 most recent books; the book
+  reopens there, and a damaged entry reads as none.
+
+## A Jupyter notebook shows its saved outputs
+
+`JupyterFileViewer` (`app/src/components/files/jupyter/`) reads a `.ipynb`
+through `read_course_file` and parses it after the first paint
+(`notebookOf` in `app/src/lib/jupyter/notebook.ts`, which keeps the last
+few parses by path and text, so a remount or a second pane never parses a
+40 MB notebook again). Nothing runs; it is read-only.
+
+- **nbformat 4 only.** An older one is a notice, "This is a version 3
+  notebook; open it in Jupyter to upgrade it.", and anything else that
+  isn't a notebook "… isn't a Jupyter notebook Oculus can read.", the
+  words `oculus read` uses (`ViewerNotice`).
+- **Cells** sit in one column with `[n]` in a gutter beside each code cell:
+  markdown through the note renderer (`MarkdownBody` in `FileMarkdown.tsx`,
+  maths included; a pasted picture from the cell's `attachments` as a blob
+  URL, a relative one beside the notebook), code on a raised panel
+  highlighted in the kernel's language (`HighlightedCode`), a raw cell as
+  muted text.
+- **Outputs** (`CellOutput`): streams (consecutive writes to one stream
+  joined) and a result's `text/plain` as terminal text with its colours
+  (`AnsiText`), stderr and an error's traceback in red; `image/png`,
+  `image/jpeg`, `image/gif` and `image/svg+xml` as an `<img>` from a blob
+  URL revoked on unmount, on white, at the width the output's metadata asks
+  for (a retina plot); `text/html` through the `ui` fence's allow-list
+  (`sanitize`), which keeps a pandas table's elements and drops scripts,
+  handlers, styles and pictures — one that sanitises to nothing shows its
+  `text/plain`; `text/markdown` and `text/latex` through the renderer.
+- **A long output is clipped, never scrolled**: text past 11 lines shows 8,
+  fading, over "Show 212 more lines"; a rich output past 600px is cut at
+  480px over Show more. The pane is the one scroller.
+
+## A file with no viewer has its own page
+
+Opening a file Oculus can't show ends on its page, beside the page or in a
+tab like any other file, and nothing leaves the app until a button is
+pressed. `NoViewer` (`app/src/components/files/preview/NoViewer.tsx`) shows
+the kind's icon, the file's name, the kind's label and its size (`file_view`'s
+`size`; a refusal such as "It isn't on disk any more." is said on the
+page), then two pills either side of the centre, so nothing moves when the
+app's name arrives:
+
+- **Open in *App*** (`OpenOutsideButton` in `OpenOutside.tsx`). The page
+  asks `default_app` once on mount (never a row): Rust's
+  `app/src-tauri/src/library/open_outside/` answers the display name of the
+  app Launch Services would use (`NSWorkspace`), or none when nothing is
+  registered for the type — and always none on Windows and Linux. With a
+  name the button reads "Open in Keynote" (truncated, whole in its title);
+  with none, or while the answer is pending, "Open outside Oculus", and it
+  opens either way. The click calls `open_outside`, which checks the path
+  as `file_view` does (the library, and the agents' `outputs/` and
+  `attachments/`, judged again once links resolve) and hands it to that
+  app. A failure is said under the buttons (`role="alert"`), never a toast.
+  `OpenOutside.tsx` is the one module in `app/src` that names
+  `open_outside` (`app/tests/repo/filesStayInApp.test.ts`).
+- **Show in Finder** (`revealPreview`), which only selects the file.
+
+A skill's file (Settings → Skills) shows the icon, name, kind and Show in
+Finder only: both commands take data-dir paths. So does an archive's entry
+in the view cache, which `open_outside` refuses. A file of a kind that has a
+viewer but can't be shown (an e-book with DRM) gets the page with its reason
+under the name (`reason`).
+
+**Rows say so first.** A file whose kind has no viewer carries a muted ↗
+(`LeavesOculus`, `app/src/components/files/LeavesOculus.tsx`, titled "Opens
+outside Oculus") right after its name in Drive's list and grid
+(`EntryName`), a thread's Made and Read rows (`InfoRow`'s `mark`), a file
+chip in chat (`components/markdown/FileChip.tsx`, when it opens), a task's
+file chip, and a browser download's row. It is decided from the kind alone
+(`leavesOculus` in `app/src/lib/files/kinds/index.ts`: `viewer: null`), so
+a row asks Rust nothing; an extension no kind claims gets none, since it
+may open as text, and neither does a drawing. A download saved outside the
+library carries ↗ on its row and on its menu's Open, which hands it to its
+app (`browser_download_open`).
 
 ## One markdown renderer serves every surface
 
@@ -200,12 +596,15 @@ classes work even when there are no dollar delimiters.
   the engine (a few hundred levels of nesting) is a render error, and a spare
   instance takes over (`engine.ts`). KaTeX's CSS and fonts are vendored in
   `app/src/styles/katex/`, imported unlayered.
-- **A spreadsheet opens as its text** (`marks.xlsx.md`, a table per sheet),
-  in-app like a PDF rather than in the system viewer (`lib/files/openFile.ts`), with no
-  PDF ↔ Markdown toggle.
-- **A source file opens read-only in `CodeEditor`** (`CodeFileViewer`), not
-  as markdown: any extension in `CODE_EXTS`, each held by a test to a grammar
-  `fileLanguage` knows. See [the code editor](#one-code-editor-for-source-files).
+- **A spreadsheet opens as its text** (`marks.xlsx.md`, a table per sheet)
+  when parsed, or as the tables `file_view` builds on demand, in-app like a
+  PDF (`app/src/lib/files/openFile.ts`), with no PDF ↔ Markdown toggle.
+- **A source file opens read-only in `CodeEditor`** (`FilePreview`'s
+  `CodeView`; Ed challenge workspaces use `CodeFileViewer`), not as
+  markdown: every extension of the `code` kind (`CODE_EXTS` in
+  `app/src/lib/files/fileTypes.ts`, derived from the kinds table) is held by
+  a test to a grammar `fileLanguage` knows. See
+  [the code editor](#one-code-editor-for-source-files).
 - **A file with a web `source_url` has an Open in Canvas / Open in Ed button**
   (`OpenOriginal`, ⌘-click for a new tab): at the end of a PDF's toolbar
   row, or floating over a page's top right corner (`PaneCornerAction`). A synced
@@ -287,18 +686,19 @@ classes work even when there are no dollar delimiters.
   - The lightbox copy gets rewritten ids (`rescope`), since mermaid scopes styles
     and arrowheads by id.
 - **`Lightbox.tsx` pans with its container's scroll and zooms with a
-  `transform`**; every input moves a target the painted scale eases toward, so
-  bursts compose. Its toolbar may lead with one action for what it shows
+  `transform`** (`useZoomPan`, the picture viewer's engine too); every input
+  moves a target the painted scale eases toward, so bursts compose. Its toolbar may lead with one action for what it shows
   (`actions`, `LightboxToolbar`'s `lead`, drawn with its divider only once it
   renders a button): a chat picture's Save to Drive…
   ([harness.md](./harness.md#saving-a-chat-output-to-drive)).
-- **A picture opens on its file page as an `<img>`**: a synced image, and a
-  picture of the student's own (`isPictureFile`: PNG, JPEG, GIF, WebP, AVIF,
-  SVG), so a chat picture saved to Drive opens beside the page like a PDF
-  rather than in the system viewer (`openFileSmart`). An SVG is active
-  content: it is only ever an `<img>`, never inlined. An HTML page of the
-  student's still opens in the system browser, as a reply's page does from
-  its Open externally; in the app it runs only in a reply's sandboxed frame.
+- **A picture opens through `FilePreview` in the picture viewer**: on its
+  file page when it has a row, or `/preview` without one (`isPictureFile`:
+  PNG, JPEG, GIF, WebP, AVIF, BMP, SVG, and HEIC and TIFF on macOS), so a
+  chat picture saved to Drive opens beside the page like a PDF
+  (`openFileSmart`). An SVG is active content: it is
+  only ever an `<img>`, never inlined, with Preview | Source to inspect its
+  markup. An HTML page renders in the same sandboxed `allow-scripts` frame
+  as a reply's page, also with Preview | Source.
 - **`PDFViewer` is ours, over Rust's `pdf_*` commands**
   (`app/src/components/files/pdf/`, invoke wrappers and caches in
   `app/src/lib/pdf/pdfView.ts`). It opens a file by its library-relative path;
@@ -372,8 +772,10 @@ classes work even when there are no dollar delimiters.
   - **Rust's half is `app/src-tauri/src/library/pdf_view/`, on the pure-Rust
     renderer hayro**, opened and rendered through
     `app/src-tauri/src/library/pdf_render/`, which the embedder shares. A path
-    must sit under `courses/` or the workspace, `.oculus/agents/`, in the data
-    directory (`agents::readable`).
+    passes `file_view`'s check (`files::view::resolve`): its spelling and,
+    once its links are followed, its target must both be the library or the
+    workspace's `outputs/` or `attachments/`, or it is a PDF in the view
+    cache (an Office file's, an archive's entry) with no link on its way.
     The four most recent documents stay open, keyed by path and modification
     time. Renders and text extraction share half the cores, each on its own
     big-stack thread so a deeply nested page cannot overflow a stack and abort
@@ -399,17 +801,32 @@ classes work even when there are no dollar delimiters.
   with Try again, which opens the document afresh (`pdfView` keeps no
   failed open).
 - **An Office file opens once its converted PDF is on disk** (`DocPdfGate`,
-  `ensureDocPdf` in `app/src/lib/pdf/docPdf.ts`). `ensure_doc_pdf` resolves
-  at once when the PDF is there; when it is missing (a file dropped in with
-  Finder, written by a chat agent, carried by the library move) it converts
-  it, or waits on the parse already converting it, and says so on its
-  channel, so "Converting to PDF…" shows only while a conversion runs. It
-  converts without parsing, so a skipped file stays skipped. A failure is
-  the notice with Convert again: "This file couldn't be converted to PDF",
-  or "LibreOffice is needed to show this file" when there is no LibreOffice,
-  with Download LibreOffice opening its download page in the browser
-  (`LIBREOFFICE_DOWNLOAD`, `lib/pdf/pdfNotice.ts`)
-  ([parsing.md](./parsing.md#an-office-file-without-its-pdf-is-converted-first)).
+  `fileView` in `app/src/lib/files/fileView.ts`). `file_view` resolves at
+  once when the PDF is there (the sibling `<name>.docx.pdf` in the library
+  via `sync::doc_pdf::ensure`, or a cached copy in `.oculus/view-cache/` for
+  a workspace file); when missing (a file dropped in with Finder, written by
+  a chat agent, carried by the library move) or older than the original (a
+  file edited in Word since) it converts it, or waits on the parse already
+  converting it, and sends `"converting"` on its channel once,
+  so "Converting to PDF…" shows only while a conversion runs. It converts
+  without parsing, so a skipped file stays skipped; a stale PDF it replaced
+  has its file parsed again by the frontend
+  ([parsing.md](./parsing.md#an-office-file-without-its-pdf-is-converted-first)). A failed conversion is
+  the notice with Convert again ("This file couldn't be converted to PDF")
+  ([parsing.md](./parsing.md#file_view-opens-any-file-by-its-path)).
+  `no-libreoffice` is a card laid out as the no-viewer page instead
+  (`LibreOfficeCard`): the file's name, "Needs LibreOffice to show Office
+  documents", **Download LibreOffice** with its size and **Open in *App***
+  (`OpenOutsideButton`). The download's progress, Cancel and a failure's
+  sentence with Try again show on the card; every card and Settings →
+  Parsing share the one download (`useLibreOfficeStore`,
+  `app/src/lib/office/libreOffice.ts`), and once LibreOffice is found each
+  waiting gate asks `file_view` again by itself, so the document converts
+  ("Converting to PDF…", queued one at a time in Rust) and draws with no
+  click. Where Oculus downloads no copy (Windows, Linux) the card says
+  "Install LibreOffice to show Office documents" with **Get LibreOffice**
+  (its download page, through `openLink`) and Convert again
+  ([parsing.md](./parsing.md#office-documents-and-libreoffice)).
 
 - **A parsed PDF has two faces, PDF | Markdown** (`PdfMdToggle` at the end
   of the PDF's toolbar row, state in `usePdfMd`). One shows at a time. A citation with
@@ -574,12 +991,13 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
 - **`LecturePlayer` adds the lecture's layers**: the shared elements and their
   owner (below), two sources with PiP and stack, chapters, chat, downloads and
   progress.
-- **A video file in the library opens in the file page**
-  (`openFileSmart` and `filePageHref` route `isVideoFile` there, not to the
-  system viewer), where `VideoFileViewer` renders its own `<video>`. Its
+- **A video file opens through `FilePreview` in `VideoFileViewer`** (on its
+  file page when it has a row, or `/preview` for a workspace video), where
+  `VideoFileViewer` renders its own `<video>`. For a library path, its
   captions are the sibling `<video>.vtt`, and one that exists but won't read
-  is an error, never a Transcribe offer. The element pauses when its tab goes
-  to the back, since nothing parks it, and keeps no position. A
+  is an error, never a Transcribe offer; a workspace video plays with no
+  transcript dock, so nothing is written beside it. The element pauses when
+  its tab goes to the back, since nothing parks it, and keeps no position. A
   `drive-changed` naming the file in `added` (a Studio re-render replacing
   it) reloads the element on a fresh URL; one naming its `.vtt` re-reads the
   captions.
@@ -591,8 +1009,10 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   ([harness.md](./harness.md#a-studio-thread-carries-its-video)). `dock` and
   `dockLabel` are optional, and with no dock there is no dock button, no
   resize handle and T does nothing; `captions={false}` leaves out the captions
-  button. `useLibraryPlayback` is what `VideoFileViewer`, Studio's element
-  and a chat card's narration clip share: pause with the tab, and one sound
+  button. A sound file uses `useMediaPlayer` alone, with its own compact
+  bar ([above](#pictures-sound-and-web-pages)). `useLibraryPlayback` is what
+  `VideoFileViewer`, `AudioFileViewer`, Studio's element and a chat card's
+  narration clip share: pause with the tab, and one sound
   across lectures and library media.
 - **Course ▸ Media holds the downloaded videos** from module links and
   Canvas-page embeds. Drive lists them as files alongside any `.vtt`
@@ -1352,9 +1772,11 @@ wrote, once its row id is known (`mayDelete` in
 `app/src/lib/browser/downloads/deletable.ts`): a download whose bytes were
 already in the folder (`ImportOutcome.existed`) landed on the student's own
 copy. A file whose size on disk no longer matches its row (`stillRowFile`) is
-another file now, so Delete only clears the list. Saved on the Mac: Open,
-Show in Finder, Clear from list. Failed, refused or discarded: Clear from
-list.
+another file now, so Delete only clears the list. Saved on the Mac: Open
+(`browser_download_open`, which hands it to its app, so the item and the
+row's name carry ↗), Show in Finder, Clear from list. A file saved to Drive
+whose kind has no viewer carries ↗ too, since its Open ends on the
+no-viewer page. Failed, refused or discarded: Clear from list.
 
 `useBrowserDownloads`, mounted once in `AppLayout`, mirrors the whole list
 from `browser-downloads` into `useBrowserDownloadsStore`. States are `receiving`,

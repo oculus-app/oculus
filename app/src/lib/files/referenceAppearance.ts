@@ -2,6 +2,7 @@ import { CheckSquare, File, Folder, Kanban, Notebook, Scribble, VideoCamera } fr
 import { categoryIconFor, fileIconFor, isLessonAsset, isSheetFile } from "./fileTypes";
 import { lecturePageId } from "@/lib/lectures/pagePath";
 import { recordingOf } from "@/lib/files/libraryLayout";
+import { fileKindOf } from "@/lib/files/kinds";
 
 /** Reference colours identify content, independently of the shell accent. */
 export function fileReferenceAppearance(file: { category: string | null; filename: string }, path = "") {
@@ -16,7 +17,7 @@ export function fileReferenceAppearance(file: { category: string | null; filenam
   if (category === "ed") return { Icon: categoryIconFor(file), tone: "text-reference-discussion", kind: "Discussion" };
   if (category === "lessons" && !isLessonAsset(file))
     return { Icon: categoryIconFor(file), tone: "text-reference-lesson", kind: "Lesson" };
-  if (/\.pdf$/i.test(file.filename)) return { Icon: fileIconFor(file.filename), tone: "text-reference-pdf", kind: "PDF" };
+  if (fileKindOf(file.filename).id === "pdf") return { Icon: fileIconFor(file.filename), tone: "text-reference-pdf", kind: "PDF" };
   if (isSheetFile(file.filename)) return { Icon: fileIconFor(file.filename), tone: "text-reference-lesson", kind: "Spreadsheet" };
   return { Icon: categoryIconFor(file), tone: "text-brand", kind: category === "assignment" ? "Assignment" : "File" };
 }

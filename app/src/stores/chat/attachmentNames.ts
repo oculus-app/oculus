@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import { attachmentPath, isImagePath } from "@/lib/harness/attachments";
+import { fileKindOf } from "@/lib/files/kinds";
 
 /** The most names kept; the oldest go first. */
 export const MAX_NAMES = 500;
@@ -46,7 +47,7 @@ export function addName(names: Names, path: string, name: string, max = MAX_NAME
 /** What a chip says when the file's own name is not known here: its kind. */
 export function attachmentKindLabel(path: string): string {
   if (isImagePath(path)) return "Picture";
-  return /\.pdf$/i.test(path) ? "PDF" : "Text file";
+  return fileKindOf(path).id === "pdf" ? "PDF" : "Text file";
 }
 
 /**

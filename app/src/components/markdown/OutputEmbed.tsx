@@ -1,5 +1,6 @@
 import { EmbedImage } from "@/components/markdown/embed/EmbedImage";
 import { EmbedPage } from "@/components/markdown/embed/EmbedPage";
+import { fileKindOf } from "@/lib/files/kinds";
 
 /**
  * A picture or HTML page from the library, drawn inline in a reply — what an
@@ -11,14 +12,12 @@ import { EmbedPage } from "@/components/markdown/embed/EmbedPage";
  * back (`lib/markdown/selection.ts`), not the asset URL or the header's text.
  */
 
-const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg)$/i;
-const HTML = /\.html?$/i;
-
-/** What `OutputEmbed` draws for a path, by extension; `null` for anything else. */
+/** What `OutputEmbed` draws for a path, by its kind (`lib/files/kinds/`):
+ *  a picture or a web page; `null` for anything else. */
 export function embedKind(path: string): "image" | "html" | null {
-  const bare = path.split(/[?#]/)[0];
-  if (IMAGE.test(bare)) return "image";
-  if (HTML.test(bare)) return "html";
+  const { viewer } = fileKindOf(path.split(/[?#]/)[0]);
+  if (viewer === "picture") return "image";
+  if (viewer === "page") return "html";
   return null;
 }
 

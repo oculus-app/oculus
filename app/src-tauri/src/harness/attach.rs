@@ -99,7 +99,7 @@ fn sniff_file(bytes: &[u8], claimed: Option<&str>) -> Option<&'static str> {
 
 /// `attachments/` inside the agents' workspace, without touching disk.
 fn attachments_dir(data_dir: &Path) -> PathBuf {
-    crate::agents::agents_dir(data_dir).join("attachments")
+    crate::agents::agents_dir(data_dir).join(crate::agents::ATTACHMENTS_DIR)
 }
 
 /// The real attachments folder: it must be the workspace's `attachments` itself once
@@ -111,7 +111,7 @@ fn verified_dir(data_dir: &Path) -> Result<PathBuf, String> {
     let dir = attachments_dir(data_dir)
         .canonicalize()
         .map_err(|e| format!("attachments: {e}"))?;
-    if dir != agents.join("attachments") {
+    if dir != agents.join(crate::agents::ATTACHMENTS_DIR) {
         return Err("the attachments folder is not inside agents/".into());
     }
     Ok(dir)
@@ -127,7 +127,11 @@ fn attachments_root(data_dir: &Path) -> Result<PathBuf, String> {
 /// `.oculus/agents/attachments/`, the folder as a data-dir-relative path
 /// spells it.
 fn attachments_rel() -> String {
-    format!("{}/attachments/", crate::agents::agents_rel())
+    format!(
+        "{}/{}/",
+        crate::agents::agents_rel(),
+        crate::agents::ATTACHMENTS_DIR
+    )
 }
 
 /// The folder's spelling before the state folder, which old chats still hold.

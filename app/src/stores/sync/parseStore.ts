@@ -59,6 +59,10 @@ interface ParseState {
    *  sweep's first gate lets those files through again. Every other failure
    *  stays: a new token can't fix a file MinerU couldn't read. */
   tokenSaved: () => void;
+  /** LibreOffice was found (downloaded or installed): forgets the failures
+   *  its absence caused, so those files convert on the next sync, sweep or
+   *  open. Starts nothing itself. */
+  libreOfficeArrived: () => void;
   /** Library paths moved or went (`drive-changed`): statuses, queued jobs and
    *  failures take the new path or go. A running job stays: Drive refuses to
    *  move a file mid-parse. */
@@ -68,6 +72,9 @@ interface ParseState {
 /** The frozen `kind()`s of `ParseError::MissingCredentials` and
  *  `RejectedCredentials` (parse/error.rs). */
 const TOKEN_KINDS = new Set(["missing_credentials", "rejected_credentials"]);
+
+/** The `kind()` of an Office file with no LibreOffice to convert it. */
+export const NO_LIBREOFFICE_KIND = "no_libreoffice";
 
 export const useParseStore = create<ParseState>((set) => ({
   statuses: {},
@@ -135,4 +142,11 @@ export const useParseStore = create<ParseState>((set) => ({
         Object.entries(state.failures).filter(([, f]) => !f.kind || !TOKEN_KINDS.has(f.kind)),
       ),
     })),
+
+  libreOfficeArrived: () =>
+    set((state) => {
+      const kept = Object.entries(state.failures).filter(([, f]) => f.kind !== NO_LIBREOFFICE_KIND);
+      if (kept.length === Object.keys(state.failures).length) return state;
+      return { failures: Object.fromEntries(kept) };
+    }),
 }));

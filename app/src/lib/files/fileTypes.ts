@@ -3,23 +3,7 @@ import {
   Notebook,
   Scribble,
   ChatsCircle,
-  File,
-  FileArchive,
-  FileAudio,
-  FileCode,
-  FileCsv,
-  FileDoc,
-  FileImage,
-  FileJpg,
-  FileMd,
-  FilePdf,
-  FilePng,
-  FilePpt,
-  FileSvg,
   FileText,
-  FileVideo,
-  FileXls,
-  FileZip,
   Megaphone,
   NotePencil,
   PencilLine,
@@ -28,105 +12,92 @@ import {
   type Icon,
 } from "@phosphor-icons/react";
 import { parsedMdOf } from "@/lib/files/libraryLayout";
+import { extensionsOf, extensionsWhere, fileKindOf } from "@/lib/files/kinds";
+
+/**
+ * The questions the pipeline, the file page and the lists ask of a file's
+ * name, each answered by the table of kinds (`lib/files/kinds/`).
+ */
 
 /** Office formats stored with a derived sibling PDF ("deck.pptx" →
  *  "deck.pptx.pdf"). Mirrors OFFICE_EXTS in library/paths/file_types.rs. */
-export const OFFICE_EXTS = ["pptx", "docx", "ppt", "doc"];
+export const OFFICE_EXTS = extensionsOf("office");
 
 /** Spreadsheets, converted in Rust to text beside them ("marks.xlsx" →
  *  "marks.xlsx.md", one page per sheet); never PDF-backed, never embedded.
  *  Mirrors SHEET_EXTS in library/paths/file_types.rs. */
-export const SHEET_EXTS = ["xlsx", "xlsm", "xls", "ods", "csv"];
+export const SHEET_EXTS = extensionsOf("sheet");
+
+/** Source files the code viewer shows with their grammar, each one
+ *  `fileLanguage` knows (`codeLanguages.ts`, held to it by a test). */
+export const CODE_EXTS = extensionsOf("code");
 
 const sqlList = (exts: string[]) => `(${exts.map((e) => `'${e}'`).join(", ")})`;
 
-/** PDF plus OFFICE_EXTS as a SQL list, for `lower(file_type) IN …`. */
-export const PDF_BACKED_SQL_LIST = sqlList(["pdf", ...OFFICE_EXTS]);
+/** The PDF-backed extensions as a SQL list, for `lower(file_type) IN …`. */
+export const PDF_BACKED_SQL_LIST = sqlList(extensionsWhere((k) => k.parse === "pdf"));
 
 /** Every file with a File Activity row: the PDF-backed ones and spreadsheets. */
-export const PIPELINE_SQL_LIST = sqlList(["pdf", ...OFFICE_EXTS, ...SHEET_EXTS]);
-
-function ext(filename: string): string {
-  const i = filename.lastIndexOf(".");
-  return i === -1 ? "" : filename.slice(i + 1).toLowerCase();
-}
+export const PIPELINE_SQL_LIST = sqlList(extensionsWhere((k) => k.parse != null));
 
 export function isOfficeFile(filename: string): boolean {
-  return OFFICE_EXTS.includes(ext(filename));
+  return fileKindOf(filename).id === "office";
 }
 
 /** The PDF that viewing/parsing/embedding use: the file itself, the derived
  *  sibling for Office documents, else null. Mirrors `doc_pdf_rel` in library/paths/file_types.rs. */
 export function docPdfRelPath(file: { filename: string; relative_path: string }): string | null {
-  const e = ext(file.filename);
-  if (e === "pdf") return file.relative_path;
-  if (OFFICE_EXTS.includes(e)) return `${file.relative_path}.pdf`;
+  const { id } = fileKindOf(file.filename);
+  if (id === "pdf") return file.relative_path;
+  if (id === "office") return `${file.relative_path}.pdf`;
   return null;
 }
 
 /** True when the file goes through the PDF parse/embed pipeline. */
 export function isPdfBacked(filename: string): boolean {
-  return ext(filename) === "pdf" || isOfficeFile(filename);
+  return fileKindOf(filename).parse === "pdf";
 }
 
 export function isSheetFile(filename: string): boolean {
-  return SHEET_EXTS.includes(ext(filename));
+  return fileKindOf(filename).id === "sheet";
 }
 
 /** True when the file has a File Activity row: download → parse (for a
  *  spreadsheet, its conversion to text), and embed only if PDF-backed. */
 export function isPipelineFile(filename: string): boolean {
-  return isPdfBacked(filename) || isSheetFile(filename);
+  return fileKindOf(filename).parse != null;
 }
 
 /** A file in an Ed lesson's folder — a PDF slide or a challenge's
  *  workspace file under `lessons/<id>-<slug>/` — rather than a lesson. It is a
  *  download like `files/`, so it opens and titles like one. A workspace's own
- *  `.md` counts as a page. */
+ *  markdown counts as a page. */
 export function isLessonAsset(file: { category: string | null; filename: string }): boolean {
-  return file.category === "lessons" && ext(file.filename) !== "md";
+  return file.category === "lessons" && fileKindOf(file.filename).id !== "markdown";
 }
 
-/** Video formats a library file can hold — module videos land as
- *  `files/<name>.mp4`. Mirrors VIDEO_EXTS in sync/mod.rs. */
-const VIDEO_EXTS = ["mp4", "mov", "m4v", "webm"];
-
-/** True for a video file. Videos never enter the parse/embed pipeline. */
+/** True for a video the media player plays. Videos never enter the
+ *  parse/embed pipeline. Mirrors VIDEO_EXTS in sync/mod.rs. */
 export function isVideoFile(filename: string): boolean {
-  return VIDEO_EXTS.includes(ext(filename));
+  return fileKindOf(filename).id === "video";
 }
 
-/** Pictures the file page draws itself, as an `<img>`: an SVG too, which
- *  is active content and so never inlined into the page. */
-const PICTURE_EXTS = ["png", "jpg", "jpeg", "gif", "webp", "avif", "svg"];
-
-/** True for a picture the file page shows. */
+/** True for a picture the file page draws, as an `<img>`. */
 export function isPictureFile(filename: string): boolean {
-  return PICTURE_EXTS.includes(ext(filename));
+  return fileKindOf(filename).viewer === "picture";
 }
 
-/** Source files that open in the code viewer (`CodeEditor`, read-only)
- *  rather than as markdown. Each names a grammar `fileLanguage` knows
- *  (`codeLanguages.ts`, held to it by a test); kept here so the file page
- *  can tell without loading CodeMirror. */
-export const CODE_EXTS = [
-  "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "cs", "java", "kt", "kts", "scala", "swift", "go", "rs",
-  "py", "pyw", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "php", "rb", "pl", "pm",
-  "lua", "r", "jl", "dart", "hs", "ml", "mli", "erl", "clj", "lisp", "scm", "m",
-  "sh", "bash", "sql", "css", "scss", "json", "yaml", "yml", "toml", "xml", "tex", "vhd", "vhdl", "sv",
-];
-
-/** True for a source file the code viewer shows. */
+/** True for a source file the code viewer shows with its grammar. */
 export function isCodeFile(filename: string): boolean {
-  return CODE_EXTS.includes(ext(filename));
+  return fileKindOf(filename).viewer === "code";
 }
 
 /** The derived markdown of a PDF-backed file or spreadsheet: "a.pdf" →
  *  "a.md", "deck.pptx" → "deck.pptx.md", "marks.xlsx" → "marks.xlsx.md". */
 export function parsedMdRelPath(file: { filename: string; relative_path: string }): string | null {
-  const e = ext(file.filename);
-  if (e === "pdf") return parsedMdOf(file.relative_path);
-  if (OFFICE_EXTS.includes(e) || SHEET_EXTS.includes(e)) return `${file.relative_path}.md`;
+  const { id } = fileKindOf(file.filename);
+  if (id === "pdf") return parsedMdOf(file.relative_path);
+  if (id === "office" || id === "sheet") return `${file.relative_path}.md`;
   return null;
 }
 
@@ -153,54 +124,9 @@ export function categoryIconFor(file: {
   }
 }
 
-/** Phosphor's per-format file icon, `File` when the extension has none. */
+/** The file's icon by its kind, `File` when no kind claims its extension. */
 export function fileIconFor(filename: string): Icon {
-  switch (ext(filename)) {
-    case "whiteboard": return Scribble;
-    case "notebook": return Notebook;
-    case "pdf": return FilePdf;
-    case "doc":
-    case "docx": return FileDoc;
-    case "ppt":
-    case "pptx": return FilePpt;
-    case "xls":
-    case "xlsx":
-    case "xlsm":
-    case "ods": return FileXls;
-    case "csv": return FileCsv;
-    case "md": return FileMd;
-    case "txt": return FileText;
-    case "png": return FilePng;
-    case "jpg":
-    case "jpeg": return FileJpg;
-    case "svg": return FileSvg;
-    case "gif":
-    case "webp":
-    case "bmp": return FileImage;
-    case "zip": return FileZip;
-    case "tar":
-    case "gz":
-    case "7z":
-    case "rar": return FileArchive;
-    case "mp4":
-    case "mov":
-    case "m4v":
-    case "mkv":
-    case "webm": return FileVideo;
-    case "mp3":
-    case "wav":
-    case "m4a": return FileAudio;
-    case "py":
-    case "js":
-    case "ts":
-    case "java":
-    case "c":
-    case "cpp":
-    case "rs":
-    case "ipynb":
-    case "json": return FileCode;
-    default: return File;
-  }
+  return fileKindOf(filename).icon;
 }
 
 /**

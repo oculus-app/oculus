@@ -42,8 +42,8 @@ describe("spreadsheets", () => {
 
   test("the SQL lists mirror paths.rs", () => {
     // `pdf_backed_sql_list` in library/paths/file_types.rs asserts the same string.
-    expect(PDF_BACKED_SQL_LIST).toBe("('pdf', 'pptx', 'docx', 'ppt', 'doc')");
-    expect(PIPELINE_SQL_LIST).toBe("('pdf', 'pptx', 'docx', 'ppt', 'doc', 'xlsx', 'xlsm', 'xls', 'ods', 'csv')");
+    expect(PDF_BACKED_SQL_LIST).toBe("('pdf', 'pptx', 'docx', 'ppt', 'doc', 'ppsx', 'pps', 'odt', 'odp', 'rtf')");
+    expect(PIPELINE_SQL_LIST).toBe("('pdf', 'pptx', 'docx', 'ppt', 'doc', 'ppsx', 'pps', 'odt', 'odp', 'rtf', 'xlsx', 'xlsm', 'xls', 'ods', 'csv')");
   });
 
   test("a sheet's row is done at its conversion, even with the embed stage on", () => {

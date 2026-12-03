@@ -5,14 +5,13 @@ import {
   type SyncFileAction,
 } from "@/lib/db";
 import { useSyncStore } from "@/stores/sync/syncStore";
-import { NO_UPLOAD } from "@/stores/sync/pipelineStore";
 import type { SyncProgress } from "@/stores/sync/syncStore";
 import { isPdfBacked, isPipelineFile } from "@/lib/files/fileTypes";
 import { CALENDAR_UPDATED_EVENT, syncCalendar } from "@/lib/planning/calendar";
 import { FILE_SCRAPED_EVENT, type FileScraped } from "@/lib/pipeline/syncRunner";
 import { forgetPageSnapshots } from "@/lib/whiteboard/snapshots";
 import { useTauriEvent } from "@/hooks/backend/useEvents";
-import { NO_ERROR, parseStatuses, pipeline } from "./pipelineEvents";
+import { STAGES_RESTARTED, parseStatuses, pipeline } from "./pipelineEvents";
 
 /** Sync (scrape) events: progress, per-file results, the run's end. */
 export function useScrapeEvents() {
@@ -78,18 +77,7 @@ export function useScrapeEvents() {
           pipeline().touch(relative_path, subject_id, {
             download: "done",
             downloadedAt: Date.now(),
-            parse: "pending",
-            embed: "pending",
-            pagesDone: 0,
-            totalPages: 0,
-            embedPagesDone: 0,
-            embedTotalPages: 0,
-            parseQueuePos: undefined,
-            parsedAt: undefined,
-            embeddedAt: undefined,
-            skippedAt: undefined,
-            ...NO_UPLOAD,
-            ...NO_ERROR,
+            ...STAGES_RESTARTED,
           });
         } else {
           pipeline().touch(relative_path, subject_id, {

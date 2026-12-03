@@ -4,6 +4,7 @@ import { parseHTML } from "linkedom";
 import type { DbFile } from "@/lib/db";
 import { isPictureFile } from "@/lib/files/fileTypes";
 
+let fileHref: typeof import("@/lib/files/openFile").fileHref;
 let filePageHref: typeof import("@/lib/files/openFile").filePageHref;
 const previous = Object.getOwnPropertyDescriptors(globalThis);
 
@@ -11,7 +12,7 @@ beforeAll(async () => {
   // `openFile` reaches stores that read the window as they load.
   const dom = parseHTML("<html><body></body></html>");
   Object.assign(globalThis, { window: dom.window, document: dom.document });
-  ({ filePageHref } = await import("@/lib/files/openFile"));
+  ({ fileHref, filePageHref } = await import("@/lib/files/openFile"));
 });
 
 afterAll(() => {
@@ -36,9 +37,10 @@ test("a picture opens on its file page, an SVG among them, the student's or sync
   }
 });
 
-test("a synced binary with no viewer, an HTML page among them, goes to the system viewer", () => {
+test("every file with a row opens on its file page, and a file with no row opens in the in-app preview", () => {
   for (const path of ["courses/COMP30026/Course/Files/notes.zip", "courses/COMP30026/Course/Files/page.html"]) {
     expect(isPictureFile(path)).toBe(false);
-    expect(filePageHref(row(path, "file"))).toBeNull();
+    expect(filePageHref(row(path, "file"))).toBe(`/subjects/3/file?path=${encodeURIComponent(path)}`);
+    expect(fileHref(path, null)).toBe(`/preview?path=${encodeURIComponent(path)}`);
   }
 });

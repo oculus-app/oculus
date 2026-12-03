@@ -95,19 +95,19 @@ describe("the code box's keys", () => {
     expect(applied("a", codeIndent("a", 1, 1, true))).toBe("a|");
   });
 
-  test("where Return adds a line, ⌘↩ sends and never flips", () => {
+  test("where Return adds a line, only ⌘↩ sends", () => {
     const enter = (metaKey: boolean, shiftKey = false) => ({ key: "Enter", metaKey, shiftKey, ctrlKey: false });
     expect(enterKey(enter(false), false, true, true)).toBeNull();
     expect(enterKey(enter(true), false, true, true)).toBe("send");
     expect(enterKey(enter(true, true), false, true, true)).toBe("steer-oldest");
     expect(enterKey(enter(true), true, true, true)).toBe("hold");
     expect(enterKey(enter(false), true, true, true)).toBeNull();
-    expect(enterKey(enter(true), false, true)).toBe("flip");
+    expect(enterKey(enter(true), false, true)).toBe("send");
   });
 
   test("the busy hint names only the send such a box has", () => {
-    const hint = busyPlaceholder({ approval: null, plain: { kind: "queue" }, steer: "native", lines: true, mac: true });
-    expect(hint).toBe("Working… ⌘↵ to queue");
+    const hint = busyPlaceholder({ approval: null, plain: { kind: "steer", restart: false }, steer: "native", lines: true, mac: true });
+    expect(hint).toBe("Working… ⌘↵ to steer");
   });
 
   test("history recalls neither code messages nor written answers", () => {

@@ -141,25 +141,40 @@ fn pdf_view_text_drops_glyphs_off_the_page() {
     assert_eq!(texts(&pdf), ["Seen"]);
 }
 
+/// The library (a subject's files, an Office file's PDF beside it, the
+/// student's own top-level folders) and the workspace's `outputs/` and
+/// `attachments/` open; the rest of the state folder does not.
 #[test]
 fn pdf_view_paths_stay_inside_the_library_roots() {
-    let root = Path::new("/data");
+    let root = Scratch::new("pdf-view-roots");
+    let agents = crate::agents::agents_rel();
+    let allowed = [
+        "courses/X/Course/Files/a.pdf".to_string(),
+        "courses/X/Course/Files/deck.pptx.pdf".to_string(),
+        "Receipts/a.pdf".to_string(),
+        "a.pdf".to_string(),
+        format!("{agents}/outputs/a.pdf"),
+        format!("{agents}/attachments/a.pdf"),
+    ];
+    let refused = [
+        format!("{agents}/memories/a.pdf"),
+        format!("{agents}/skills/s/a.pdf"),
+        ".oculus/a.pdf".to_string(),
+        ".oculus/vault.bin".to_string(),
+        ".library-move/a.pdf".to_string(),
+    ];
+    for rel in allowed.iter().chain(&refused) {
+        crate::test_support::write_pdf(&write_parent(&root, rel), 1);
+    }
+    let real = root.canonicalize().unwrap();
+    for rel in &allowed {
+        assert_eq!(resolve_in(&root, rel), Ok(real.join(rel)), "{rel}");
+    }
     assert_eq!(
-        resolve_in(root, "courses/X/Course/Files/a.pdf"),
-        Ok(PathBuf::from("/data/courses/X/Course/Files/a.pdf"))
+        resolve_in(&root, "courses/X/missing.pdf"),
+        Err("not-found".to_string())
     );
-    assert!(resolve_in(root, ".oculus/agents/outputs/a.pdf").is_ok());
-    // The state folder beside the workspace is not the viewer's to read.
-    assert!(resolve_in(root, ".oculus/vault.bin").is_err());
-    assert!(resolve_in(root, ".oculus/a.pdf").is_err());
-    assert!(resolve_in(root, ".library-move/a.pdf").is_err());
-    // A student's own top-level folders are library too.
-    assert_eq!(
-        resolve_in(root, "Receipts/a.pdf"),
-        Ok(PathBuf::from("/data/Receipts/a.pdf"))
-    );
-    assert!(resolve_in(root, "a.pdf").is_ok());
-    for bad in [
+    let bad = [
         "",
         "/etc/passwd",
         "../a.pdf",
@@ -167,10 +182,110 @@ fn pdf_view_paths_stay_inside_the_library_roots() {
         "Receipts/../.oculus/oculus.db",
         ".oculus/oculus.db",
         ".library-move/done",
+    ];
+    for rel in refused.iter().map(String::as_str).chain(bad) {
+        assert_eq!(
+            resolve_in(&root, rel),
+            Err("outside-library".to_string()),
+            "{rel}"
+        );
+    }
+}
+
+/// A link inside an allowed folder is followed before the check: one leading
+/// out of the data directory, or into the state folder, is refused however
+/// its own path is spelled; one leading to another library file opens.
+#[test]
+#[cfg(unix)]
+fn pdf_view_refuses_a_link_that_leads_outside() {
+    let outside = Scratch::new("pdf-view-link-target");
+    crate::test_support::write_pdf(&outside.join("private.pdf"), 1);
+    let root = Scratch::new("pdf-view-link");
+    let agents = crate::agents::agents_rel();
+    crate::test_support::write_pdf(&write_parent(&root, "courses/X/a.pdf"), 1);
+    crate::test_support::write_pdf(&write_parent(&root, &format!("{agents}/memories/m.pdf")), 1);
+    let link = |rel: &str, target: &Path| {
+        std::os::unix::fs::symlink(target, write_parent(&root, rel)).unwrap();
+    };
+    link(
+        &format!("{agents}/outputs/x.pdf"),
+        &outside.join("private.pdf"),
+    );
+    link("courses/X/away.pdf", &outside.join("private.pdf"));
+    link("Receipts", &outside);
+    link(
+        &format!("{agents}/outputs/memory.pdf"),
+        &root.join(format!("{agents}/memories/m.pdf")),
+    );
+    link(
+        &format!("{agents}/outputs/mine.pdf"),
+        &root.join("courses/X/a.pdf"),
+    );
+
+    for rel in [
+        format!("{agents}/outputs/x.pdf"),
+        "courses/X/away.pdf".to_string(),
+        "Receipts/private.pdf".to_string(),
+        format!("{agents}/outputs/memory.pdf"),
     ] {
         assert_eq!(
-            resolve_in(root, bad),
-            Err("outside-library".to_string()),
+            open_at(&root, &rel).err().as_deref(),
+            Some("outside-library"),
+            "{rel}"
+        );
+    }
+    assert_eq!(
+        resolve_in(&root, &format!("{agents}/outputs/mine.pdf")),
+        Ok(root.canonicalize().unwrap().join("courses/X/a.pdf"))
+    );
+}
+
+/// `rel` under `root`, its folders made.
+fn write_parent(root: &Path, rel: &str) -> PathBuf {
+    let path = root.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    path
+}
+
+/// An agent's Office file opens as its PDF in the view cache, as does an
+/// archive's PDF entry below it; nothing else in the state folder does, and a
+/// link planted there is refused.
+#[test]
+#[cfg(unix)]
+fn pdf_view_opens_a_view_cache_pdf_and_nothing_else_new() {
+    let root = Scratch::new("pdf-view-cache");
+    let cache = crate::library::paths::view_cache_dir(&root);
+    std::fs::create_dir_all(cache.join("archives/k/sub")).unwrap();
+    std::fs::write(cache.join("abc-def.pdf"), sample_pdf()).unwrap();
+    std::fs::write(cache.join("archives/k/sub/b.pdf"), sample_pdf()).unwrap();
+    for name in ["abc-def.pdf", "archives/k/sub/b.pdf"] {
+        let rel = format!("{}/{name}", crate::library::paths::view_cache_rel());
+        assert_eq!(page_sizes(&open_at(&root, &rel).unwrap()).pages.len(), 2);
+    }
+
+    std::fs::write(
+        crate::library::paths::state_dir(&root).join("vault.bin"),
+        b"x",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        crate::library::paths::state_dir(&root).join("vault.bin"),
+        cache.join("leak.pdf"),
+    )
+    .unwrap();
+    let state = crate::library::paths::state_rel("");
+    let cached = crate::library::paths::view_cache_rel();
+    for bad in [
+        format!("{state}vault.bin"),
+        format!("{cached}/leak.pdf"),
+        format!("{cached}/.hidden.pdf"),
+        format!("{cached}/a.txt"),
+        format!("{cached}/../vault.bin"),
+        format!("{cached}/"),
+    ] {
+        assert_eq!(
+            open_at(&root, &bad).err().as_deref(),
+            Some("outside-library"),
             "{bad}"
         );
     }

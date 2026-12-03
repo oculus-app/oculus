@@ -207,6 +207,13 @@ rewriting itself in place is how a long run is told from a stuck one.
   three key `pages.markdown` on `(file_id, page_no)`. An Office document's
   pages are its derived PDF's (`library::paths::doc_pdf_rel`); a spreadsheet's are its
   sheets, and with no rows yet `read` prints its `.md` from disk.
+- `read` on a Jupyter notebook (`.ipynb`) prints its cells as markdown
+  (`pages::jupyter`, shared with the app): markdown cells as written, code
+  fenced in the kernel's language under `In [n]:`, streams, results'
+  `text/plain` and error tracebacks (ANSI colours stripped) in plain fences,
+  `[figure: image/png]` for a picture, and an HTML output by its
+  `text/plain` alternative or not at all. A notebook older than nbformat 4
+  is refused with a sentence that says to upgrade it in Jupyter.
 - `read` on a notebook (a `notebook` row) prints page-picture paths, not text:
   `commands/query/notebook.rs` reads the manifest the app writes under
   `.oculus/whiteboard-pages/<file id>/` (`library::paths::notebook`) and lists each page's

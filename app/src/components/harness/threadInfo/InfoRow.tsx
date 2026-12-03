@@ -4,12 +4,14 @@ import { cn } from "@/lib/utils";
 
 const ROW = "flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] leading-5";
 
-/** A card row: glyph, label, then muted trailing facts (pages, a status).
+/** A card row: glyph, label (with `mark` right after it), then muted
+ *  trailing facts (pages, a status).
  *  With `onOpen` it is a button that opens its thing, ⌘-click or a middle
  *  click in a new tab, as a file chip does. */
 export function InfoRow({
   icon,
   label,
+  mark,
   trailing,
   title,
   onOpen,
@@ -17,6 +19,9 @@ export function InfoRow({
 }: {
   icon: ReactNode;
   label: ReactNode;
+  /** A glyph after the label that stays when the label truncates (↗,
+   *  `LeavesOculus`). */
+  mark?: ReactNode;
   trailing?: ReactNode;
   title?: string;
   onOpen?: (newTab: boolean) => void;
@@ -27,7 +32,14 @@ export function InfoRow({
   const body = (
     <>
       <span className="flex size-[15px] shrink-0 items-center justify-center">{icon}</span>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {mark ? (
+        <span className="flex min-w-0 flex-1 items-center gap-1">
+          <span className="min-w-0 truncate">{label}</span>
+          {mark}
+        </span>
+      ) : (
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+      )}
       {trailing != null && trailing !== "" && (
         <span
           className={cn(

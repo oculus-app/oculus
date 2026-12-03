@@ -125,6 +125,7 @@ export const routes: RouteObject[] = [
           { path: "*", element: <Navigate to="/studio/videos" replace /> },
         ],
       },
+      { path: "preview", lazy: page(() => import("@/pages/tools/FilePreviewPage")) },
       { path: "sync", lazy: page(() => import("@/pages/tools/SyncPage")) },
       // The id names a native WebView Rust places under this content area.
       { path: "browse/:id", lazy: page(() => import("@/pages/tools/BrowserPage")) },
@@ -139,7 +140,8 @@ export const routes: RouteObject[] = [
           { path: "device-sharing", lazy: page(() => import("@/pages/settings/integrations/DeviceSharingPage")) },
           { path: "storage", lazy: page(() => import("@/pages/settings/library/StoragePage")) },
           { path: "agents", lazy: page(() => import("@/pages/settings/integrations/AgentsPage")) },
-          { path: "chat", lazy: page(() => import("@/pages/settings/integrations/ChatPage")) },
+          { path: "skills", lazy: page(() => import("@/pages/settings/integrations/SkillsPage")) },
+          { path: "chat", element: <Navigate to="../skills" replace /> },
           { path: "opencode", lazy: page(() => import("@/pages/settings/integrations/OpencodePage")) },
           { path: "jobs", lazy: page(() => import("@/pages/settings/library/JobsPage")) },
           { path: "parsing", lazy: page(() => import("@/pages/settings/library/ParsingPage")) },

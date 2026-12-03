@@ -5,7 +5,7 @@
  * the note renderer or maths per card.
  */
 
-import type { DriveKind } from "./filters";
+import { fileKindOf } from "@/lib/files/kinds";
 
 export type PreviewFormat = "markdown" | "plain" | "code";
 
@@ -25,15 +25,11 @@ const MAX_CHARS = 240;
 /** Only the head of the file is looked at. */
 const PREVIEW_CHARS = 8 * 1024;
 
-const ext = (name: string) => (name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "");
-
-/** How a file previews, or null when it is not text a card should show. */
-export function previewFormat(name: string, kind: DriveKind): PreviewFormat | null {
-  const e = ext(name);
-  if (e === "md" || e === "markdown") return "markdown";
-  if (e === "txt") return "plain";
-  if (kind === "code") return "code";
-  return null;
+/** How a file previews, or null when it is not text a card should show:
+ *  its kind's Card face (`lib/files/kinds/`). */
+export function previewFormat(name: string): PreviewFormat | null {
+  const { card } = fileKindOf(name);
+  return card === "markdown" || card === "plain" || card === "code" ? card : null;
 }
 
 export function textPreview(text: string, format: PreviewFormat): PreviewLine[] {

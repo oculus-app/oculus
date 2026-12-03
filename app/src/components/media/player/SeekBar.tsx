@@ -5,7 +5,8 @@ import { panelOnScreen } from "@/components/media/player/constants";
 import { elementTime } from "@/components/media/player/lead";
 
 /** Video scrub bar. `offsetX / offsetWidth` keeps the maths in the element's
- *  own coordinates. Colours are fixed: it sits on the video scrim. */
+ *  own coordinates. Colours are fixed on the video scrim; `surface="pane"`
+ *  draws its track in the app's tokens, for a sound's player. */
 export function SeekBar({
   value,
   max,
@@ -14,6 +15,7 @@ export function SeekBar({
   chapters,
   endAt,
   dimmed = false,
+  surface = "scrim",
   onSeek,
 }: {
   value: number;
@@ -29,6 +31,7 @@ export function SeekBar({
   endAt: number | null;
   /** Faded while the player's lead plays; it still seeks. */
   dimmed?: boolean;
+  surface?: "scrim" | "pane";
   onSeek: (seconds: number) => void;
 }) {
   const endPct = endAt != null && endAt > 0 && endAt < max ? (endAt / max) * 100 : null;
@@ -98,7 +101,8 @@ export function SeekBar({
       {/* pointer-events-none children keep `offsetX` relative to the root */}
       <div
         className={cn(
-          "pointer-events-none relative w-full overflow-hidden rounded-full bg-white/25",
+          "pointer-events-none relative w-full overflow-hidden rounded-full",
+          surface === "pane" ? "bg-foreground/15" : "bg-white/25",
           "h-[3px] transition-[height] group-hover/seek:h-[5px]",
           dimmed && "opacity-40",
         )}

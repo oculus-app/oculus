@@ -8,6 +8,7 @@ import { expiryDate } from "@/lib/pipeline/resultCert";
 import { useMineruKey } from "@/hooks/keys/useMineruKey";
 import { useParseStore } from "@/stores/sync/parseStore";
 import { Section, StatRow } from "@/components/settings/shared/section";
+import { OfficeRow } from "./parser/OfficeRow";
 import { ProbeLine } from "./parser/ProbeLine";
 import { useLocalProbe } from "./parser/useLocalProbe";
 import { useParseActions } from "./parser/useParseActions";
@@ -213,6 +214,8 @@ export function ParserSection() {
             }
           />
         ) : null}
+
+        <OfficeRow />
 
         {isCloud ? (
           <p className="pt-1 text-[11px] leading-relaxed text-muted-foreground">

@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -103,23 +103,46 @@ export const FileMarkdown = memo(function FileMarkdown({
   if (content === null) return <LoadingFill />;
   if ("doc" in content && link)
     return <BlockMarkdown doc={content.doc} components={components} link={link} />;
-  const text = "text" in content ? content.text : content.doc.text;
-  const math = hasMath(text);
+  return <MarkdownText text={"text" in content ? content.text : content.doc.text} components={components} />;
+});
+
+/** Markdown text in hand, rendered as a library file is: a spreadsheet's
+ *  tables from `file_view`, a previewed file's text. `header` goes above it. */
+export function MarkdownText({
+  text,
+  components,
+  header,
+}: {
+  text: string;
+  components: Components;
+  header?: ReactNode;
+}) {
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="min-h-0 flex-1 overflow-y-auto">
       <article
         data-selectable
         className="markdown-body mx-auto w-full max-w-4xl px-6 py-5"
         onCopy={copyAsMarkdown}
         onDragStart={dragAsMarkdown}
       >
-        <ReactMarkdown {...fileMarkdownPlugins(text)} components={components}>
-          {math ? normalizeMath(text) : text}
-        </ReactMarkdown>
+        {header}
+        <MarkdownBody text={text} components={components} />
       </article>
     </div>
   );
-});
+}
+
+/** Markdown text rendered as a library file's is, with no box or scroller
+ *  of its own: for a host that holds several (a Jupyter notebook's cells). */
+export function MarkdownBody({ text, components }: { text: string; components: Components }) {
+  useMathsReady();
+  const math = hasMath(text);
+  return (
+    <ReactMarkdown {...fileMarkdownPlugins(text)} components={components}>
+      {math ? normalizeMath(text) : text}
+    </ReactMarkdown>
+  );
+}
 
 /** One render of the whole document; scrolls never re-run it, the maths
  *  engine coming up does. */

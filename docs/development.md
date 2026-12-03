@@ -28,6 +28,7 @@ Rust 1.100's layout.
 | Compiles the on-device speech helper | `app/scripts/build-speech.mjs`, `app/src-tauri/speech/main.swift` |
 | Builds whisper.cpp's `whisper-cli` from a pinned release | `app/scripts/build-whisper.mjs` |
 | Builds llama.cpp's `llama-server`, which runs S1-mini, from a pinned release | `app/scripts/build-llama.mjs` |
+| Finds LibreOffice; the pinned release Oculus downloads on request, and its live test | `app/src-tauri/src/sync/office/find.rs`, `app/src-tauri/src/sync/office/managed/release.rs`, `app/src-tauri/src/sync/office/tests/live.rs` |
 | Builds, signs and (main checkout only) installs the dev `oculus-keyd` helper app | `app/scripts/build-keyd.mjs`, `app/scripts/keyd-build.mjs`, `app/keyd/.cargo/config.toml` |
 | The helper app's Info.plist | `app/keyd/bundle/Info.plist` |
 | Builds, signs and stages the release helper app the bundle ships | `app/scripts/stage-keyd.mjs`, `app/scripts/keyd-build.mjs` |
@@ -258,6 +259,25 @@ number and commit to cmake; it skips while `--version` reports both, and
 together, and check that `--reasoning off` still opens the assistant turn
 with an empty think block (`/apply-template` shows the prompt). macOS only,
 an `externalBin` through `tauri.macos.conf.json`.
+
+## LibreOffice is found, or downloaded at the student's request
+
+Office conversions run whichever LibreOffice `sync/office/find.rs` finds:
+the copy Oculus manages in the data dir's `.oculus/bin/libreoffice/`, then
+`OCULUS_SOFFICE`, then the installers' usual places, then `PATH`
+([parsing.md](./parsing.md#office-documents-and-libreoffice)). To force a
+build, point `OCULUS_SOFFICE` at its `soffice`
+(`OCULUS_SOFFICE=/path/to/LibreOffice.app/Contents/MacOS/soffice`); a managed
+copy still comes first, so remove it in Settings → Parsing (or delete
+`.oculus/bin/libreoffice/`) to test another. The managed copy is a pinned
+release (`sync/office/managed/release.rs`); to upgrade it, change the version,
+both URLs, sizes and SHA-256s together, from TDF's `.dmg.mirrorlist` pages. A
+real download is one ignored test, run into a scratch data dir only:
+
+```sh
+OCULUS_LIBREOFFICE_SCRATCH=<scratch dir> cargo test -p oculus-core --lib \
+  the_managed_copy_downloads -- --ignored --nocapture
+```
 
 ## The maths wasm is built, not committed
 

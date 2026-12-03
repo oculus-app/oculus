@@ -180,6 +180,13 @@ pub fn parse_file(
         crate::parse::events::failed(&relative_path, subject_id, &error);
         detail
     };
+    // Its text and records are written beside it, so a path must stay in
+    // the library by its spelling (`..` is `Outside`).
+    if !crate::library::layout::in_library(&relative_path)
+        || crate::library::layout::zone_of(&relative_path) == crate::library::layout::Zone::Outside
+    {
+        return Err(refuse(format!("{relative_path} is outside the library")));
+    }
     // In the Trash with its Undo open: neither parsed (an Office file's
     // converted PDF is still on disk) nor marked failed, so an Undo finds its
     // row as it was.

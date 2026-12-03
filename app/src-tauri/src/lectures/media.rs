@@ -3,9 +3,10 @@
 //! macOS 26; cf. tauri-apps/tauri#3725), so lecture video is served over HTTP.
 //!
 //! Scope: files in the library (`layout::in_library`: the subjects, which
-//! hold the lecture recordings, and the student's top-level folders) and
-//! `studio/videos/` (rendered videos and their stills), and only with the
-//! per-launch token in the path — any local process can reach the port.
+//! hold the lecture recordings, and the student's top-level folders), the
+//! agents' workspace's `outputs/` and `attachments/` (a video an agent made),
+//! and `studio/videos/` (rendered videos and their stills), and only with
+//! the per-launch token in the path — any local process can reach the port.
 //!
 //! One route needs no token: `/widget-kit/**`, the code and fonts chat
 //! widgets run on (`widgets/kit.rs`), public files with CORS `*`.
@@ -100,16 +101,7 @@ fn handle(request: tiny_http::Request, data_dir: &Path, token: &str, kit: &Kit) 
     let Ok(path) = crate::runtime::platform::canonicalize(path) else {
         return respond_status(request, 404);
     };
-    let canonical = |dir: &Path| crate::runtime::platform::canonicalize(dir);
-    let in_library = canonical(data_dir).is_ok_and(|root| {
-        path.strip_prefix(root).is_ok_and(|rel| {
-            crate::library::layout::in_library(&crate::library::paths::slash_path(rel))
-        })
-    });
-    let in_scope = in_library
-        || canonical(&crate::library::paths::studio_dir(data_dir).join("videos"))
-            .is_ok_and(|scope| path.starts_with(scope));
-    if !in_scope {
+    if !in_scope(data_dir, &path) {
         return respond_status(request, 403);
     }
 
@@ -163,6 +155,24 @@ fn handle(request: tiny_http::Request, data_dir: &Path, token: &str, kit: &Kit) 
             let _ = request.respond(response);
         }
     }
+}
+
+/// Whether the media server may serve `path`, already canonical: the
+/// library, the agents' workspace's `outputs/` and `attachments/`
+/// (`files::view::guard`), the view cache, and Studio's rendered videos.
+fn in_scope(data_dir: &Path, path: &Path) -> bool {
+    let canonical = |dir: &Path| crate::runtime::platform::canonicalize(dir);
+    let in_data = canonical(data_dir).is_ok_and(|root| {
+        path.strip_prefix(root).is_ok_and(|rel| {
+            let rel = crate::library::paths::slash_path(rel);
+            crate::library::layout::in_library(&rel)
+                || crate::library::files::view::in_workspace(&rel)
+                || crate::library::files::view::in_view_cache(&rel)
+        })
+    });
+    in_data
+        || canonical(&crate::library::paths::studio_dir(data_dir).join("videos"))
+            .is_ok_and(|scope| path.starts_with(scope))
 }
 
 /// A kit file (or its 404) with the kit's CORS and caching headers.
@@ -226,13 +236,21 @@ fn random_token() -> String {
 
 /// The served file's MIME type, by its extension.
 fn content_type(path: &Path) -> &'static str {
-    match path.extension().and_then(|e| e.to_str()) {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    match ext.as_deref() {
         Some("mp4") | Some("m4v") => "video/mp4",
         Some("mov") => "video/quicktime",
         Some("webm") => "video/webm",
         Some("m4a") => "audio/mp4",
         Some("mp3") => "audio/mpeg",
         Some("wav") => "audio/wav",
+        Some("aac") => "audio/aac",
+        Some("flac") => "audio/flac",
+        // An `.opus` file is Opus in an Ogg container.
+        Some("ogg") | Some("opus") => "audio/ogg",
         Some("vtt") => "text/vtt",
         Some("pdf") => "application/pdf",
         Some("png") => "image/png",
@@ -282,13 +300,62 @@ mod tests {
         assert!(!video.contains("access-control-allow-origin"), "{video}");
     }
 
+    /// Checked on the canonical path, as `handle` hands it over.
     #[test]
-    fn studio_narration_clips_are_served_as_wav() {
+    fn the_scope_takes_the_library_and_the_agents_outputs_only() {
+        let data = Scratch::new("media-scope");
+        let ws = crate::agents::agents_dir(&data);
+        let agents = crate::agents::agents_rel();
+        let files = [
+            "courses/X/Course/Recordings/l/source1.mp4".to_string(),
+            "Videos/clip.mp4".into(),
+            format!("{agents}/{}/render.mp4", crate::agents::OUTPUTS_DIR),
+            format!("{agents}/{}/a.png", crate::agents::ATTACHMENTS_DIR),
+            ".oculus/vault.bin".into(),
+            format!("{agents}/{}/m.md", crate::agents::MEMORIES_DIR),
+            format!("{agents}/skills/s/SKILL.md"),
+            ".oculus/oculus.db".into(),
+        ];
+        for rel in &files {
+            crate::test_support::write_creating(data.join(rel), "x");
+        }
+        let scoped = |rel: &str| {
+            let path = crate::runtime::platform::canonicalize(data.join(rel)).unwrap();
+            in_scope(&data, &path)
+        };
+        for rel in &files[..4] {
+            assert!(scoped(rel), "{rel}");
+        }
+        for rel in &files[4..] {
+            assert!(!scoped(rel), "{rel}");
+        }
+        assert!(ws.is_dir());
+        #[cfg(unix)]
+        {
+            let link = ws.join(crate::agents::OUTPUTS_DIR).join("vault.mp4");
+            std::os::unix::fs::symlink(data.join(".oculus/vault.bin"), &link).unwrap();
+            assert!(!scoped(&format!(
+                "{agents}/{}/vault.mp4",
+                crate::agents::OUTPUTS_DIR
+            )));
+        }
+    }
+
+    #[test]
+    fn sound_and_video_are_served_with_their_types() {
         assert_eq!(
             content_type(Path::new("/v/narration/intro.wav")),
             "audio/wav"
         );
         assert_eq!(content_type(Path::new("/v/renders/draft.mp4")), "video/mp4");
+        assert_eq!(content_type(Path::new("/a/talk.mp3")), "audio/mpeg");
+        assert_eq!(content_type(Path::new("/a/talk.M4A")), "audio/mp4");
+        assert_eq!(content_type(Path::new("/a/talk.aac")), "audio/aac");
+        assert_eq!(content_type(Path::new("/a/talk.flac")), "audio/flac");
+        assert_eq!(content_type(Path::new("/a/talk.ogg")), "audio/ogg");
+        assert_eq!(content_type(Path::new("/a/talk.opus")), "audio/ogg");
+        assert_eq!(content_type(Path::new("/v/renders/DRAFT.MP4")), "video/mp4");
+        assert_eq!(content_type(Path::new("/v/stills/COVER.PNG")), "image/png");
         assert_eq!(
             content_type(Path::new("/v/notes")),
             "application/octet-stream"
