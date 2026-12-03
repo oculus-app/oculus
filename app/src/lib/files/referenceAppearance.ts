@@ -17,9 +17,14 @@ export function fileReferenceAppearance(file: { category: string | null; filenam
   if (category === "ed") return { Icon: categoryIconFor(file), tone: "text-reference-discussion", kind: "Discussion" };
   if (category === "lessons" && !isLessonAsset(file))
     return { Icon: categoryIconFor(file), tone: "text-reference-lesson", kind: "Lesson" };
-  if (fileKindOf(file.filename).id === "pdf") return { Icon: fileIconFor(file.filename), tone: "text-reference-pdf", kind: "PDF" };
-  if (isSheetFile(file.filename)) return { Icon: fileIconFor(file.filename), tone: "text-reference-lesson", kind: "Spreadsheet" };
-  return { Icon: categoryIconFor(file), tone: "text-brand", kind: category === "assignment" ? "Assignment" : "File" };
+  if (category === "assignment") return { Icon: categoryIconFor(file), tone: "text-brand", kind: "Assignment" };
+  const { id, tone } = fileKindOf(file.filename);
+  if (id === "pdf") return { Icon: fileIconFor(file.filename), tone, kind: "PDF" };
+  if (isSheetFile(file.filename)) return { Icon: fileIconFor(file.filename), tone, kind: "Spreadsheet" };
+  // Canvas items (an announcement, a quiz) keep the brand colour; a download
+  // takes its kind's, as it does in Drive.
+  const download = category == null || ["file", "upload", "image", "lessons"].includes(category);
+  return { Icon: categoryIconFor(file), tone: download && id !== "unknown" ? tone : "text-brand", kind: "File" };
 }
 
 /** Only recognised app routes become internal references; other relative links stay text. */

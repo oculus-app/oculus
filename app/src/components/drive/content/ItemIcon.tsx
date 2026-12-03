@@ -1,21 +1,10 @@
 import { BookOpen, FolderSimple, LockSimple, MonitorPlay } from "@phosphor-icons/react";
 import { SubjectIcon } from "@/components/subjects/SubjectIcon";
 import { categoryIconFor, fileIconFor } from "@/lib/files/fileTypes";
-import { kindOf, type DriveKind } from "@/lib/drive/filters";
+import { kindOf } from "@/lib/drive/filters";
+import { fileKindOf } from "@/lib/files/kinds";
 import type { DriveItem } from "@/lib/drive/items";
 import { cn } from "@/lib/utils";
-
-/** Each kind's glyph colour: the `reference-*` tokens file rows use. */
-const KIND_TONE: Partial<Record<DriveKind, string>> = {
-  pdf: "text-reference-pdf",
-  document: "text-reference-document",
-  slides: "text-reference-document",
-  sheet: "text-reference-lesson",
-  note: "text-reference-page",
-  whiteboard: "text-reference-page",
-  notebook: "text-reference-page",
-  video: "text-reference-lecture",
-};
 
 export function kindTone(item: DriveItem): string {
   if (item.type === "recording") return "text-reference-lecture";
@@ -23,9 +12,12 @@ export function kindTone(item: DriveItem): string {
   return fileKindTone(item.entry.name, item.row?.category);
 }
 
-/** A file's glyph colour, from its name and its row's category. */
+/** A file's glyph colour: its kind's (`lib/files/kinds/table.ts`), or the
+ *  document blue for a synced Canvas page, which is markdown on disk drawn
+ *  with its category's glyph. */
 export function fileKindTone(name: string, category?: string | null): string {
-  return KIND_TONE[kindOf(name, category)] ?? "text-muted-foreground";
+  const kind = fileKindOf(name);
+  return kindOf(name, category) === kind.drive ? kind.tone : "text-reference-document";
 }
 
 /** True for a folder at the edge of the synced files: one the student can't
@@ -53,5 +45,5 @@ export function ItemIcon({ item, size = 15, locked = false, className }: {
   }
   if (item.type === "recording") return <MonitorPlay size={size} className={tone} aria-hidden />;
   const Icon = item.row ? categoryIconFor(item.row) : fileIconFor(item.entry.name);
-  return <Icon size={size} weight={kindOf(item.entry.name) === "pdf" ? "fill" : "regular"} className={tone} aria-hidden />;
+  return <Icon size={size} weight={fileKindOf(item.entry.name).id === "pdf" ? "fill" : "regular"} className={tone} aria-hidden />;
 }

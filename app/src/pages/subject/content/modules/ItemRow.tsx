@@ -40,7 +40,7 @@ export function ItemRow({
       (download?.status === "done" ? download.file : null)
     : null;
   const Icon = itemIcon(item, target);
-  const linkedKind = fileKindOf(target?.filename ?? item.href ?? "").id;
+  const linked = fileKindOf(target?.filename ?? item.href ?? "");
 
   const itemTone = item.kind === "quiz" || item.kind === "assignment"
     ? "text-reference-task"
@@ -48,13 +48,9 @@ export function ItemRow({
       ? "text-reference-discussion"
       : target?.category === "document" || target?.category === "page"
         ? "text-reference-page"
-        : linkedKind === "pdf"
-          ? "text-reference-pdf"
-          : linkedKind === "office"
-            ? "text-reference-document"
-          : item.kind === "video"
-            ? "text-reference-lecture"
-            : "text-muted-foreground";
+        : target?.category === "file" || item.kind === "video"
+          ? linked.tone
+          : "text-muted-foreground";
 
   const inner = (
     <>

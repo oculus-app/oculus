@@ -21,6 +21,7 @@ const UNKNOWN: Omit<FileKind, "ext"> = {
   extensions: [],
   viewer: null,
   icon: File,
+  tone: "text-muted-foreground",
   drive: "other",
   source: false,
   parse: null,

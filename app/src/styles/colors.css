@@ -83,6 +83,20 @@
   --color-reference-lecture:    #bd628a;
   --color-reference-lesson:     #388a82;
 
+  /* File-type glyphs, one hue per kind of file (`lib/files/kinds/table.ts`). */
+  --color-filetype-red:     #d74747;
+  --color-filetype-orange:  #cf6a1f;
+  --color-filetype-amber:   #a06a1c;
+  --color-filetype-yellow:  #a88200;
+  --color-filetype-green:   #2f8a4c;
+  --color-filetype-teal:    #1f8f8a;
+  --color-filetype-blue:    #3682b6;
+  --color-filetype-slate:   #5a6f8f;
+  --color-filetype-violet:  #5b63c9;
+  --color-filetype-purple:  #8654c8;
+  --color-filetype-pink:    #bd628a;
+  --color-filetype-rust:    #b5532a;
+
   /* Task tags: per palette key a dot, a soft tint behind the chip and the
      chip's text (4.5:1 on the tint). Muted so a row of chips stays quiet. */
   --color-tag-slate:         #7b8494;

@@ -22,6 +22,9 @@ export interface PerExtension {
   /** What the file is called in words (the no-viewer page's kind line). */
   label: string;
   icon: Icon;
+  /** The glyph's colour class: a `text-filetype-*` hue, or
+   *  `text-muted-foreground` for plain text and files with no colour. */
+  tone: string;
   /** Where Drive's Type filter files it. */
   drive: DriveKind;
   /** The file's bytes are text: it has a Source face, and `oculus read`

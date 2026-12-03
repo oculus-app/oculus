@@ -4,6 +4,7 @@ import { Fold } from "@/components/ui/Fold";
 import { cn } from "@/lib/utils";
 import { displayCode, fmtAgo } from "@/lib/format/format";
 import { fileIconFor } from "@/lib/files/fileTypes";
+import { fileKindOf } from "@/lib/files/kinds";
 import { filePagePath } from "@/lib/files/openFile";
 import { embedsIn, statusOf, type PipelineItem } from "@/stores/sync/pipelineStore";
 import { openItem } from "@/components/sync/pipeline/actions";
@@ -72,7 +73,7 @@ export const Row = memo(function Row({
               expanded && "rotate-90",
             )}
           />
-          <Icon size={13} className="shrink-0 text-muted-foreground/70" />
+          <Icon size={13} className={cn("shrink-0", fileKindOf(item.filename).tone)} />
           <button
             type="button"
             data-tab-href={href}

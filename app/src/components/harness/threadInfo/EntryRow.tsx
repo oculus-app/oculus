@@ -5,7 +5,7 @@ import { fileReferenceAppearance } from "@/lib/files/referenceAppearance";
 import { formatPages, formatTimes, type InfoEntry } from "@/lib/harness/threadInfo";
 import { parsedSourceOf } from "@/lib/citations/parse";
 import { LeavesOculusMark } from "@/components/files/LeavesOculus";
-import { leavesOculus } from "@/lib/files/kinds";
+import { fileKindOf, leavesOculus } from "@/lib/files/kinds";
 import { InfoRow } from "./InfoRow";
 import { openTarget } from "./openTarget";
 import { recordingOf } from "@/lib/files/libraryLayout";
@@ -27,7 +27,7 @@ function look(entry: InfoEntry, lectureTitle: (id: string) => string | undefined
   }
   if (inAgentsDir(path)) {
     const Icon = fileIconFor(base(path));
-    return { icon: <Icon size={ICON} className="text-muted-foreground" />, label: base(path) };
+    return { icon: <Icon size={ICON} className={fileKindOf(path).tone} />, label: base(path) };
   }
   const file = pathFile(parsedSourceOf(path) ?? path);
   const { Icon, tone } = fileReferenceAppearance(file, path);

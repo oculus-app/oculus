@@ -63,6 +63,19 @@
   --color-reference-lecture:    #e899bc;
   --color-reference-lesson:     #76c6be;
 
+  --color-filetype-red:     #ff6b66;
+  --color-filetype-orange:  #f29a5a;
+  --color-filetype-amber:   #e2b768;
+  --color-filetype-yellow:  #e8c547;
+  --color-filetype-green:   #6fcf8e;
+  --color-filetype-teal:    #5fcfc6;
+  --color-filetype-blue:    #79b9e7;
+  --color-filetype-slate:   #93acd0;
+  --color-filetype-violet:  #9aa2f0;
+  --color-filetype-purple:  #b78af5;
+  --color-filetype-pink:    #e899bc;
+  --color-filetype-rust:    #e98a5e;
+
   --color-tag-slate:         #8c93a1;
   --color-tag-slate-soft:    #2e3138;
   --color-tag-slate-text:    #b3b9c5;

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { fmtBytes } from "@/lib/format/format";
 import { fileView, fileViewProblem } from "@/lib/files/fileView";
 import { fileKindOf } from "@/lib/files/kinds";
+import { cn } from "@/lib/utils";
 import { REVEAL_LABEL, revealPreview, type PreviewSource } from "@/lib/files/preview";
 import { inViewCache } from "@/lib/files/statePaths";
 import { OpenOutsideButton, useDefaultApp } from "./OpenOutside";
@@ -42,7 +43,7 @@ export function NoViewer({ name, source, reason }: { name: string; source: Previ
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-14 text-center">
-      <Icon size={40} weight="light" className="shrink-0 text-muted-foreground" aria-hidden />
+      <Icon size={40} weight="light" className={cn("shrink-0", kind.tone)} aria-hidden />
       <div className="flex max-w-full min-w-0 flex-col gap-0.5">
         <p className="truncate text-[13px] font-medium text-foreground" title={name}>
           {name}

@@ -480,6 +480,12 @@ themes are opt-in and keep the same structure.
   red PDFs, purple pages and notes, blue documents and discussions, green
   tasks, amber projects, pink lectures and teal lessons. These glyphs identify linked
   content; the shell keeps its indigo accent ([viewers.md](./viewers.md)).
+- **A file's glyph takes its kind's colour** through `filetype-*` tokens
+  (red, orange, amber, yellow, green, teal, blue, slate, violet, purple,
+  pink, rust), set per kind in `app/src/lib/files/kinds/table.ts`: red PDFs,
+  blue Word files, orange slides, green sheets, teal pictures, pink video,
+  amber archives, and code in its language's colour. Like the
+  `reference-*` tokens they belong to the stylesheet, not to a theme.
 - **A file that opens outside Oculus is marked** with `LeavesOculus`: a
   muted 12px `ArrowSquareOut` right after the name (before any trailing
   column), titled "Opens outside Oculus". It goes on any row, card or chip

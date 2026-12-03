@@ -69,6 +69,12 @@ Only a file with a row records file access (`markFileAccessed`).
   extension list in `app/src`. `app/tests/fixtures/files/kinds.json` mirrors
   the ids and extensions so Rust's `office`, `sheet` and `video` lists stay
   in lockstep (`app/tests/lib/files/kinds.test.ts`).
+  Each kind, and any extension that overrides it, carries its glyph (`icon`,
+  a Phosphor file glyph such as `FilePy` or `FileTsx` where one exists) and
+  its colour (`tone`, a `text-filetype-*` hue; plain text stays muted). Every
+  list that draws a file asks the table for both: Drive, the archive and Ed
+  workspace trees, downloads, the sync rows, module items, the no-viewer page
+  and file references in chat.
 - **`FilePreview` draws any file by its path**
   (`app/src/components/files/preview/FilePreview.tsx`, `views.tsx`,
   `faces.tsx`), picking its viewer from `previewViewer`

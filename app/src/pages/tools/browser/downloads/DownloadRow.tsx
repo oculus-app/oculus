@@ -4,7 +4,8 @@ import { mayDelete } from "@/lib/browser/downloads/deletable";
 import { sizeWords } from "@/lib/browser/downloads/describe";
 import { isSettled, isWaiting, type Download } from "@/lib/browser/downloads/types";
 import { fileIconFor } from "@/lib/files/fileTypes";
-import { leavesOculus } from "@/lib/files/kinds";
+import { fileKindOf, leavesOculus } from "@/lib/files/kinds";
+import { cn } from "@/lib/utils";
 import { LeavesOculusMark } from "@/components/files/LeavesOculus";
 import { usePendingDeleteStore } from "@/stores/drive/pendingDeleteStore";
 import { useBrowserDownloadsStore } from "@/stores/shell/browserDownloadsStore";
@@ -27,7 +28,7 @@ function Details({ download, children }: { download: Download; children?: ReactN
   const size = sizeWords(download);
   return (
     <>
-      <Icon size={14} className="mt-0.5 shrink-0 opacity-60" aria-hidden />
+      <Icon size={14} className={cn("mt-0.5 shrink-0", fileKindOf(download.name).tone)} aria-hidden />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-1">
           <span className="min-w-0 truncate text-[12px] text-foreground" title={download.name}>

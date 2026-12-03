@@ -4,6 +4,7 @@ import { SIDE_NAV_ROW_ACTIVE, SIDE_NAV_ROW_IDLE } from "@/components/ui/layout/S
 import { useScrollFade } from "@/hooks/ui/useScrollFade";
 import type { WorkspaceEntry } from "@/lib/ed/lessons";
 import { fileIconFor } from "@/lib/files/fileTypes";
+import { fileKindOf } from "@/lib/files/kinds";
 import { cn } from "@/lib/utils";
 
 /** Indent per folder level: past the parent's glyph. */
@@ -81,7 +82,7 @@ export function WorkspaceTree({
               active ? SIDE_NAV_ROW_ACTIVE : SIDE_NAV_ROW_IDLE,
             )}
           >
-            <Icon size={14} className="shrink-0 opacity-70" aria-hidden />
+            <Icon size={14} className={cn("shrink-0", fileKindOf(entry.name).tone)} aria-hidden />
             <span className="min-w-0 truncate">{entry.name}</span>
           </button>
         );
