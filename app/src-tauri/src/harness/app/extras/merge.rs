@@ -4,8 +4,9 @@
 //! `PROVIDERS` order, and rows sort by name inside their group.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use super::icon;
 use super::mcp::Transport;
 use super::seen::{status_of, Seen};
 use crate::agents::installed::lock::Lock;
@@ -70,6 +71,7 @@ fn skills(
                     rows.push(ExtraSkill {
                         name: s.name.clone(),
                         description: s.description.clone(),
+                        icon: None,
                         group: SkillGroup::Personal,
                         path: None,
                         agents: Vec::new(),
@@ -105,6 +107,11 @@ fn skills(
         }
     }
     for row in &mut rows {
+        row.icon = row
+            .path
+            .as_deref()
+            .and_then(Path::parent)
+            .and_then(icon::skill);
         row.origin = match (&row.path, lists_say_account(lists, &row.name)) {
             (None, true) => Origin::Account,
             _ => Origin::Folder,
@@ -158,6 +165,8 @@ fn plugins(lists: &[AgentLists]) -> Vec<ExtraPlugin> {
                     rows.push(ExtraPlugin {
                         name: p.name.clone(),
                         label: String::new(),
+                        icon: None,
+                        site: None,
                         ids: Vec::new(),
                         agents: Vec::new(),
                         skills: Vec::new(),
@@ -171,6 +180,12 @@ fn plugins(lists: &[AgentLists]) -> Vec<ExtraPlugin> {
             let row = &mut rows[i];
             if row.label.is_empty() {
                 row.label = p.label.clone().unwrap_or_default();
+            }
+            if row.icon.is_none() {
+                row.icon.clone_from(&p.icon);
+            }
+            if row.site.is_none() {
+                row.site.clone_from(&p.site);
             }
             if let Some(id) = &p.id {
                 row.ids.push(PluginId {

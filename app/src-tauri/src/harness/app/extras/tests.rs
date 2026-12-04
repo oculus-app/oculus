@@ -352,6 +352,12 @@ enabled = false
             "From the folder.",
         );
     }
+    let codex = ".codex/plugins/cache/example-market/example-plugin/1.2.0";
+    w.write(
+        &format!("{codex}/.codex-plugin/plugin.json"),
+        r#"{"displayName":"Example","interface":{"composerIcon":"./icon.svg","websiteURL":"https://codex.example/private?key=planted-query"}}"#,
+    );
+    w.write(&format!("{codex}/icon.svg"), "codex");
 }
 
 fn claude_answer(w: &World) -> ClaudeAnswer {
@@ -630,8 +636,14 @@ fn cli_answers_and_files_merge_into_one_row_each() {
     assert_eq!(research["origin"], "account");
     assert_eq!(research["group"], "personal");
     assert_eq!(research["path"], Value::Null);
+    assert_eq!(research.get("icon"), Some(&Value::Null));
     assert_eq!(research["userInvocable"], true);
     assert_eq!(wire["skills"][0]["group"], "oculus");
+    assert_eq!(
+        wire["plugins"][0]["icon"],
+        "data:image/svg+xml;base64,Y29kZXg="
+    );
+    assert_eq!(wire["plugins"][0]["site"], "codex.example");
     assert_eq!(
         wire["plugins"][0]["ids"][1],
         json!({"provider": "codex", "id": "example-plugin@example-market"})
@@ -661,6 +673,12 @@ fn without_answers_every_agent_reads_its_files() {
         }]}})
         .to_string(),
     );
+    let claude = ".claude/plugins/cache/example-market/example-plugin/1.2.0";
+    w.write(
+        &format!("{claude}/.claude-plugin/plugin.json"),
+        r#"{"displayName":"Example","logo":"./icon.svg","homepage":"https://claude.example/about"}"#,
+    );
+    w.write(&format!("{claude}/icon.svg"), "claude");
     let extras = collect(&w.ctx(), inputs(ALL));
     assert_no_secrets(&extras);
     assert!(extras
@@ -670,6 +688,11 @@ fn without_answers_every_agent_reads_its_files() {
 
     let plugin = &extras.plugins[0];
     assert_eq!(plugin.agents, vec![C, X]);
+    assert_eq!(
+        plugin.icon.as_deref(),
+        Some("data:image/svg+xml;base64,Y2xhdWRl")
+    );
+    assert_eq!(plugin.site.as_deref(), Some("claude.example"));
     assert_eq!(plugin.skills[0].description, "From the folder.");
     let ids: Vec<_> = extras
         .servers
@@ -685,6 +708,41 @@ fn without_answers_every_agent_reads_its_files() {
             ("plugin:example-plugin:example", vec![C, X]),
         ],
         "Codex's switched-off server and plugin are not loaded, so not listed"
+    );
+}
+
+#[test]
+fn skill_rows_read_their_own_openai_interface_icons() {
+    let w = World::new("extras-skill-icon");
+    let folder = w.home.join(".codex/skills");
+    w.skill(&folder, "with-icon", "One with an icon.");
+    w.skill(&folder, "without-icon", "One without an icon.");
+    let yaml = ".codex/skills/with-icon/agents/openai.yaml";
+    w.write(
+        yaml,
+        "interface:\n  display_name: With Icon\n  icon_large: ./assets/large.png\n  icon_small: \"./assets/small.svg\" # Preferred\n",
+    );
+    w.write(".codex/skills/with-icon/assets/small.svg", "small");
+    w.write(".codex/skills/with-icon/assets/large.png", "large");
+
+    let extras = collect(&w.ctx(), inputs([false, true, false, false]));
+    let wire = serde_json::to_value(&extras).unwrap();
+    assert_eq!(wire["skills"][0]["name"], "with-icon");
+    assert_eq!(
+        wire["skills"][0]["icon"],
+        "data:image/svg+xml;base64,c21hbGw="
+    );
+    assert_eq!(wire["skills"][1]["name"], "without-icon");
+    assert_eq!(wire["skills"][1].get("icon"), Some(&Value::Null));
+
+    w.write(
+        yaml,
+        "interface:\n  icon_small: ./missing.svg\n  icon_large: './assets/large.png'\n",
+    );
+    let extras = collect(&w.ctx(), inputs([false, true, false, false]));
+    assert_eq!(
+        extras.skills[0].icon.as_deref(),
+        Some("data:image/png;base64,bGFyZ2U=")
     );
 }
 

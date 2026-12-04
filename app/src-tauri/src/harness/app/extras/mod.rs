@@ -16,6 +16,7 @@ mod claude;
 mod codex;
 mod folders;
 mod homes;
+mod icon;
 pub mod install;
 mod mcp;
 mod merge;
@@ -24,6 +25,7 @@ mod opencode;
 mod plugin_dir;
 pub mod search;
 pub(in crate::harness) mod seen;
+pub mod site_icon;
 pub mod switches;
 #[cfg(test)]
 mod tests;
@@ -106,6 +108,8 @@ pub struct ExtraSkill {
     /// The name the CLIs know it by.
     pub name: String,
     pub description: String,
+    /// The icon its folder ships, as a data URL (`icon.rs`).
+    pub icon: Option<String>,
     pub group: SkillGroup,
     /// The resolved `SKILL.md`; null when only a CLI reports the skill.
     pub path: Option<PathBuf>,
@@ -153,6 +157,10 @@ pub struct ExtraPlugin {
     /// Without its marketplace (`vercel`).
     pub name: String,
     pub label: String,
+    /// The icon its folder ships, as a data URL (`icon.rs`).
+    pub icon: Option<String>,
+    /// The host of the plugin's HTTPS website, for a site icon fallback.
+    pub site: Option<String>,
     /// Each agent's own id for it (`vercel@claude-plugins-official`).
     pub ids: Vec<PluginId>,
     pub agents: Vec<Provider>,
@@ -297,6 +305,9 @@ pub(super) struct AgentPlugin {
     pub name: String,
     pub id: Option<String>,
     pub label: Option<String>,
+    pub icon: Option<String>,
+    /// The plugin's website host as found by this agent's reader.
+    pub site: Option<String>,
     pub skills: Vec<(String, String)>,
     pub servers: Vec<String>,
     pub hooks: bool,

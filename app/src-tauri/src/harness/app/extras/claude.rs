@@ -389,6 +389,8 @@ pub(super) fn lists(ctx: &Ctx, answer: Option<&ClaudeAnswer>) -> AgentLists {
             name: p.name.clone(),
             id: Some(p.id),
             label: dir.label,
+            icon: dir.icon,
+            site: dir.site,
             skills,
             servers: Vec::new(),
             hooks: dir.hooks,

@@ -3881,6 +3881,32 @@ is switched off), and recorded in `agents/skills-installed/lock.json`
 `updatedAt`, the `skills` CLI's names where they fit). The review folder
 goes on install, on `harness_skill_discard`, and once a day old, swept at
 startup and before each fetch. `harness_skill_remove` deletes the folder, its
+A plugin row and a skill row carry their folder's shipped icon as a data URL
+when one is available. Plugins check `plugin.json` in `.codex-plugin/`,
+`.claude-plugin/`, `.plugin/` and `.cursor-plugin/` in that order, trying
+`interface.composerIcon`, `interface.logo`, `logo` and `icon` in each. A merged
+plugin takes the first available icon in provider order. Skills check
+`interface.icon_small` then `interface.icon_large` in `agents/openai.yaml`.
+The path must be relative, have no `..` segments and resolve inside the folder
+to a regular SVG, PNG, JPEG or WebP file at most 64 KB. Nothing is fetched.
+
+`ExtraPlugin.site` holds the host of the first HTTPS website in the same
+manifest order, checking `interface.websiteURL`, `homepage` and `author.url`
+in each manifest. The first provider with a site supplies the merged value.
+`harness_site_icons` accepts up to 40 distinct DNS hosts from remote MCP
+servers and plugins and returns an icon data URL or null for each input.
+It refuses IPs, single-label and local names, and inputs with ports, paths,
+credentials or invalid DNS characters. Hosts sharing the last two labels
+share a lookup, or the last three for suffixes such as `co.uk`. It tries the
+site's homepage icon, then `/favicon.ico`, then repeats for the original hosts
+if needed. It reads up to 1 MB of HTML, caps icons at 128 KB and sniffs
+downloaded images for PNG, JPEG, GIF, WebP, ICO or SVG. It sends plain HTTPS
+GETs with a generic `Oculus` user agent and no cookies or credentials, allows
+up to five HTTPS redirects, and sets an eight-second request timeout. The
+disk cache keeps hits for 30 days and reachable misses for seven days.
+Unreachable sites are retried on the next lookup. The icon lookup is free,
+and `harness_extras` itself fetches nothing.
+
 links and its lock entry, and drops the name from `agent_extras`.
 
 `skills-installed` is one of `WORKSPACE_DIRS`, so every bridge's write

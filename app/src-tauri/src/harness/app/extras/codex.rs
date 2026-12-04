@@ -298,6 +298,8 @@ pub(super) fn lists(ctx: &Ctx, answer: Option<&CodexAnswer>) -> AgentLists {
             name: p.name,
             id: Some(p.id),
             label: p.label.or(dir.label),
+            icon: dir.icon,
+            site: dir.site,
             skills: if listed.is_empty() {
                 dir.skills
             } else {

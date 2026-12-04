@@ -3993,6 +3993,7 @@ dependencies = [
  "oxc",
  "regex",
  "ring",
+ "scraper",
  "serde",
  "serde_json",
  "sha2",
