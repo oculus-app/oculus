@@ -17,8 +17,11 @@ if (bare) {
   Object.assign(globalThis, { window: dom.window, document: dom.document });
 }
 const { SkillsAndMcpView } = await import("@/components/settings/skills/SkillsAndMcpSection");
-const { SkillsTab } = await import("@/components/settings/skills/SkillsTab");
+const { PluginsTab } = await import("@/components/settings/skills/PluginsTab");
 const { SkillRow } = await import("@/components/settings/skills/SkillRows");
+const { SKILL_GROUP_ICON, glyphFor, pluginGlyph, skillGlyph } = await import("@/components/settings/skills/glyphs");
+const { OculusIcon } = await import("@/components/icons/OculusIcon");
+const { Lightning, PuzzlePiece, StripeLogo, Video } = await import("@phosphor-icons/react");
 if (bare) for (const key of ["window", "document"]) delete (globalThis as Record<string, unknown>)[key];
 
 const LONG =
@@ -44,6 +47,7 @@ const EXTRAS: Extras = {
       usedBy: null,
       ignoresSwitch: [],
       installed: null,
+      icon: null,
     },
     {
       name: "notion-notes",
@@ -72,6 +76,8 @@ const EXTRAS: Extras = {
       servers: ["plugin:vercel:vercel"],
       hooks: true,
       ignoresSwitch: [],
+      icon: null,
+      site: null,
     },
   ],
   servers: [
@@ -122,7 +128,7 @@ const NO_SWITCHING = { setOff: () => {}, changed: false, writeError: null };
 const NO_INSTALLS = { take: () => {}, remove: async () => {} };
 
 function render(
-  view: "skills" | "mcp",
+  view: "skills" | "mcp" | "plugins",
   extras: Extras | null = EXTRAS,
   error: string | null = null,
   switching = NO_SWITCHING,
@@ -155,6 +161,30 @@ describe("Skills tab", () => {
     expect(html).toContain('tabular-nums">3 of 4 on<');
   });
 
+  test("a plugin is one closed row in the last group, counting its skills and ending in a button to its plugin", () => {
+    expect(html).toMatch(/<section aria-label="Plugins">.*Switched with their plugin/);
+    expect(html).toContain('aria-label="Skills Vercel brings" aria-expanded="false"');
+    expect(html).toContain('tabular-nums">2 skills<');
+    expect(html).not.toContain("Builds with the AI SDK.");
+    expect(html.split('aria-label="View the Vercel plugin"').length - 1).toBe(1);
+    expect(html).not.toContain('aria-label="Use Vercel in Oculus chats"');
+    expect(html).toMatch(/aria-label="View the Vercel plugin"[^>]*>View plugin<svg/);
+    expect(html).not.toContain("2 skills · 1 MCP server · hooks");
+    expect(html).not.toContain('aria-label="Turn every switchable row in Plugins');
+  });
+
+  test("a group is a band that folds, with its count, what it holds and how many are on", () => {
+    expect(html).toMatch(/<section aria-label="Personal"><div class="sticky top-0[^"]*"><button type="button" aria-expanded="true"/);
+    expect(html).toContain("From your own agent folders");
+    expect(html).toMatch(/tabular-nums">0 on</);
+    expect(html).toMatch(/tabular-nums">1 on</);
+  });
+
+  test("the columns are the skill, its agents and its switch; the toolbar offers Filter", () => {
+    expect(html).not.toContain(">Source<");
+    expect(html).toMatch(/<button[^>]*>.*?Filter<\/button>/);
+  });
+
   test("a row shows the first sentence, clamped to two lines and never block", () => {
     expect(html).toContain("Finds and reads coursework across every subject in the library.");
     expect(html).not.toContain("It searches slides");
@@ -173,35 +203,73 @@ describe("Skills tab", () => {
     expect(html).toContain('role="img" aria-label="Codex"');
   });
 
-  test("a plugin is one closed row counting what it brings", () => {
-    expect(html).toContain("2 skills · 1 MCP server · hooks");
-    expect(html).toMatch(/aria-expanded="false"/);
-    expect(html).not.toContain("ai-sdk");
-  });
-
   test("an agent's note is said once, quietly", () => {
     expect(html.split("Codex wasn&#x27;t running").length - 1).toBe(1);
   });
+});
 
-  test("an opened plugin lists its skills by name and first sentence", () => {
+describe("Plugins tab", () => {
+  const html = render("plugins");
+
+  test("a plugin is one closed row counting what it brings, with the count of plugins on", () => {
+    expect(html).toContain("Search 1 plugins");
+    expect(html).toContain("2 skills · 1 MCP server · hooks");
+    expect(html).toContain('aria-label="What Vercel brings" aria-expanded="false"');
+    expect(html).not.toContain("ai-sdk");
+    expect(html).toContain('tabular-nums">1 of 1 on<');
+    expect(html).toContain('aria-label="Turn every switchable row in Plugins off"');
+  });
+
+  test("an opened plugin lists its skills by first sentence and its servers by how they run", () => {
     const opened = renderToStaticMarkup(
       <MemoryRouter>
         <TooltipProvider>
-          <SkillsTab
+          <PluginsTab
             extras={EXTRAS}
             loading={false}
             error={null}
             onReload={() => {}}
             switching={NO_SWITCHING}
-            installs={NO_INSTALLS}
-            initialOpenPlugins={["vercel"]}
+            initialOpen={["vercel"]}
           />
         </TooltipProvider>
       </MemoryRouter>,
     );
     expect(opened).toMatch(/aria-expanded="true"/);
+    expect(opened).toContain("Skills · 2");
     expect(opened).toContain("Builds with the AI SDK.");
     expect(opened).not.toContain("Builds with the AI SDK. More.");
+    expect(opened).toContain("MCP servers · 1");
+    expect(opened).toContain("Remote · mcp.vercel.com");
+    expect(opened).toContain("Needs sign-in");
+  });
+
+  test("the plugin a row on another tab pointed at wears the hint, closed, and no other does", () => {
+    const stripe = { ...EXTRAS.plugins[0], name: "stripe", label: "Stripe", servers: [] };
+    const pointed = renderToStaticMarkup(
+      <MemoryRouter>
+        <TooltipProvider>
+          <PluginsTab
+            extras={{ ...EXTRAS, plugins: [EXTRAS.plugins[0], stripe] }}
+            loading={false}
+            error={null}
+            onReload={() => {}}
+            switching={NO_SWITCHING}
+            reveal="stripe"
+          />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+    expect(pointed.split("data-reveal-hint").length - 1).toBe(1);
+    expect(pointed).toMatch(/aria-label="What Stripe brings" aria-expanded="false"[^>]*><\/button><span aria-hidden="true" data-reveal-hint/);
+    expect(html).not.toContain("data-reveal-hint");
+  });
+
+  test("a plugin with an icon of its own draws it; one without takes its vendor's mark", () => {
+    const icon = "data:image/png;base64,AAAA";
+    const withIcon = render("plugins", { ...EXTRAS, plugins: [{ ...EXTRAS.plugins[0], icon }] });
+    expect(withIcon).toContain(`<img src="${icon}"`);
+    expect(html).not.toContain("<img src=\"data:");
   });
 });
 
@@ -210,8 +278,10 @@ describe("switches", () => {
 
   test("every row has a switch named for it, outside the row's own button", () => {
     expect(html).toContain('aria-label="Use oculus-library in Oculus chats"');
-    expect(html).toContain('aria-label="Use Vercel in Oculus chats"');
     expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*<button/);
+    const plugins = render("plugins");
+    expect(plugins).toContain('aria-label="Use Vercel in Oculus chats"');
+    expect(plugins).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*<button/);
   });
 
   test("an off row whose agent ignores the switch names it", () => {
@@ -230,6 +300,7 @@ describe("switches", () => {
     });
     expect(locked).toMatch(/aria-label="Use oculus-library in Oculus chats: on\. Every chat&#x27;s brief names it\."/);
     expect(locked).toMatch(/<button[^>]*role="switch"[^>]*aria-checked="true"[^>]*disabled=""/);
+    expect(locked).toMatch(/Every chat&#x27;s brief names it\."[^>]*><svg/);
   });
 
   test("the apply line shows once a switch changed, naming opencode when installed", () => {
@@ -252,10 +323,12 @@ describe("switches", () => {
     expect(failed).toContain("oculus-library");
   });
 
-  test("a plugin's server shows its plugin's state, disabled", () => {
+  test("a plugin's server has no switch of its own: its row ends in a button to its plugin", () => {
     const mcp = render("mcp");
-    expect(mcp).toContain("Follow their plugin&#x27;s switch");
-    expect(mcp).toMatch(/aria-label="Use Vercel in Oculus chats: on\. Follows the Vercel plugin"/);
+    expect(mcp).toContain("Vercel plugin");
+    expect(mcp).not.toContain('aria-label="Use Vercel in Oculus chats');
+    expect(mcp.split('aria-label="View the Vercel plugin"').length - 1).toBe(1);
+    expect(mcp).not.toContain('aria-label="Turn every switchable row in From plugins');
     expect(mcp).toContain('tabular-nums">3 of 3 on<');
   });
 });
@@ -271,13 +344,16 @@ describe("MCP servers tab", () => {
     expect(html).toContain("Remote · mcp.vercel.com");
     expect(html).toMatch(/>Remote</);
     expect(html).toContain("Claude Code and Codex config");
-    expect(html).toContain("Vercel plugin");
     expect(html).toContain("Claude account");
+  });
+
+  test("a row leads with how it runs, named for a screen reader", () => {
+    expect(html).toContain('role="img" aria-label="Local command"');
+    expect(html).toContain('role="img" aria-label="Remote"');
   });
 
   test("the last chat's word on each", () => {
     expect(html).toContain("Connected");
-    expect(html).toContain("Needs sign-in");
     expect(html).toContain("Not used yet");
   });
 
@@ -285,6 +361,27 @@ describe("MCP servers tab", () => {
     const none = render("mcp", { ...EXTRAS, servers: [] });
     expect(none).toContain("None of your agents has an MCP server set up.");
     expect(none).not.toContain('role="alert"');
+  });
+});
+
+describe("row glyphs", () => {
+  test("a built-in takes its own, a vendor's name its mark, and nothing else is guessed", () => {
+    expect(skillGlyph("oculus-lectures")).toBe(Video);
+    expect(skillGlyph("stripe-docs")).toBe(StripeLogo);
+    expect(pluginGlyph("Stripe")).toBe(StripeLogo);
+    expect(skillGlyph("pdf")).toBe(Lightning);
+    expect(skillGlyph("code-review")).toBe(Lightning);
+    expect(pluginGlyph("acme")).toBe(PuzzlePiece);
+  });
+
+  test("only whole words of a name count", () => {
+    expect(glyphFor("stripes", Lightning)).toBe(Lightning);
+    expect(glyphFor("Vercel_Assistant", Lightning)).not.toBe(Lightning);
+  });
+
+  test("Oculus's own group wears the app's owl, drawn in the text colour", () => {
+    expect(SKILL_GROUP_ICON.oculus).toBe(OculusIcon);
+    expect(render("skills")).not.toContain("oculus-mark.svg");
   });
 });
 

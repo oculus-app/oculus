@@ -3,7 +3,16 @@ import { fmtDay } from "@/lib/format/format";
 
 import {
   NOTHING_OFF,
+  NO_FILTER,
   agentNotes,
+  filterCount,
+  passesFilter,
+  pluginMatches,
+  pluginSite,
+  pluginsOn,
+  serverSite,
+  siteHosts,
+  toggled,
   allCurrent,
   auditUrlFor,
   changeMarks,
@@ -29,6 +38,7 @@ import {
   skillsOn,
   joinAgents,
   matchPlugin,
+  pluginSkillsLine,
   pluginSummary,
   serverMatches,
   serverRuns,
@@ -36,6 +46,7 @@ import {
   serverSetUpIn,
   skillMatches,
   skillSections,
+  skillPlugins,
   skillSectionsWithRows,
   skillTotal,
   type ExtraPlugin,
@@ -56,6 +67,7 @@ function skill(name: string, more: Partial<ExtraSkill> = {}): ExtraSkill {
     usedBy: null,
     ignoresSwitch: [],
     installed: null,
+    icon: null,
     ...more,
   };
 }
@@ -70,6 +82,8 @@ function plugin(name: string, skills: string[], more: Partial<ExtraPlugin> = {})
     servers: [],
     hooks: false,
     ignoresSwitch: [],
+    icon: null,
+    site: null,
     ...more,
   };
 }
@@ -142,11 +156,33 @@ describe("search", () => {
     expect(skillMatches(s, "  ")).toBe(true);
   });
 
-  test("a plugin matching by name lists every skill; by a skill, only the matches", () => {
-    const vercel = plugin("vercel", ["ai-sdk", "deploy", "env"]);
-    expect(matchPlugin(vercel, "verc")).toEqual({ plugin: vercel, skills: vercel.skills, bySkill: false });
-    expect(matchPlugin(vercel, "deploy")).toEqual({ plugin: vercel, skills: [vercel.skills[1]], bySkill: true });
-    expect(matchPlugin(vercel, "nothing")).toBeNull();
+  test("a plugin matching by name lists all it brings; by a part, only the parts that match", () => {
+    const vercel = plugin("vercel", ["ai-sdk", "deploy", "env"], { servers: ["plugin:vercel:edge"] });
+    const edge = server("plugin:vercel:edge", { group: "plugin", plugin: "vercel", runs: "mcp.example.dev" });
+    const other = server("own:notes-server");
+    const servers = [other, edge];
+    expect(matchPlugin(vercel, servers, "verc")).toEqual({
+      plugin: vercel,
+      skills: vercel.skills,
+      servers: [edge],
+      own: [edge],
+      byPart: false,
+    });
+    expect(matchPlugin(vercel, servers, "deploy")).toEqual({
+      plugin: vercel,
+      skills: [vercel.skills[1]],
+      servers: [],
+      own: [edge],
+      byPart: true,
+    });
+    expect(matchPlugin(vercel, servers, "example.dev")).toEqual({
+      plugin: vercel,
+      skills: [],
+      servers: [edge],
+      own: [edge],
+      byPart: true,
+    });
+    expect(matchPlugin(vercel, servers, "nothing")).toBeNull();
   });
 
   test("a server matches on its label, any agent's name for it, or what it runs", () => {
@@ -164,47 +200,82 @@ describe("search", () => {
 });
 
 describe("counts and groups", () => {
-  const extras = {
-    skills: [
-      skill("oculus-library", { group: "oculus" }),
-      skill("oculus-plan", { group: "oculus" }),
-      skill("notes-server"),
-    ],
-    plugins: [plugin("vercel", ["ai-sdk", "deploy", "env"]), plugin("stripe", ["stripe-docs"])],
-  };
+  const skills = [
+    skill("oculus-library", { group: "oculus" }),
+    skill("oculus-plan", { group: "oculus" }),
+    skill("notes-kit"),
+  ];
+  const vercel = plugin("vercel", ["ai-sdk", "deploy", "env"], { servers: ["plugin:vercel:vercel"] });
+  const stripe = plugin("stripe", ["stripe-docs"]);
+  const vercelServer = server("plugin:vercel:vercel", { group: "plugin", plugin: "vercel" });
+  const extras = { plugins: [vercel, stripe], servers: [server("own:notes-server"), vercelServer] };
 
-  test("a plugin counts as its number of skills", () => {
-    expect(skillTotal(extras)).toBe(3 + 4);
-  });
-
-  test("groups come in page order, each with its count, summing to the total", () => {
-    const sections = skillSections(extras, "all", "");
-    expect(sections.map((s) => [s.id, s.count])).toEqual([
+  test("skill groups come in page order and hold only skills with a folder of their own", () => {
+    expect(skillSections(skills, "all", "").map((s) => [s.id, s.skills.length])).toEqual([
       ["oculus", 2],
       ["personal", 1],
-      ["plugins", 4],
     ]);
-    expect(sections.reduce((n, s) => n + s.count, 0)).toBe(skillTotal(extras));
   });
 
   test("only groups with rows are offered as pills; Installed has none yet", () => {
-    expect(skillSectionsWithRows(extras)).toEqual(["oculus", "personal", "plugins"]);
-    expect(skillSectionsWithRows({ skills: [skill("oculus-ui", { group: "oculus" })], plugins: [] })).toEqual([
-      "oculus",
-    ]);
+    expect(skillSectionsWithRows(skills)).toEqual(["oculus", "personal"]);
+    expect(skillSectionsWithRows([skill("oculus-ui", { group: "oculus" })])).toEqual(["oculus"]);
   });
 
   test("a scope keeps one group, and a query drops groups with no match", () => {
-    expect(skillSections(extras, "personal", "").map((s) => s.id)).toEqual(["personal"]);
-    const hits = skillSections(extras, "all", "deploy");
-    expect(hits.map((s) => [s.id, s.count])).toEqual([["plugins", 1]]);
-    expect(hits[0].plugins[0].bySkill).toBe(true);
+    expect(skillSections(skills, "personal", "").map((s) => s.id)).toEqual(["personal"]);
+    expect(skillSections(skills, "all", "plan").map((s) => [s.id, s.skills.length])).toEqual([["oculus", 1]]);
+    expect(skillSections(skills, "all", "deploy")).toEqual([]);
+  });
+
+  test("the Skills tab lists each plugin with skills, with all of them or those a query matches", () => {
+    const rows = (query: string) =>
+      skillPlugins(extras, query).map((m) => [m.plugin.name, m.skills.map((s) => s.name), pluginSkillsLine(m)]);
+    expect(rows("")).toEqual([
+      ["vercel", ["ai-sdk", "deploy", "env"], "3 skills"],
+      ["stripe", ["stripe-docs"], "1 skill"],
+    ]);
+    expect(rows("deploy")).toEqual([["vercel", ["deploy"], "1 of 3 skills"]]);
+    expect(rows("nothing")).toEqual([]);
+    expect(skillTotal({ skills, plugins: extras.plugins })).toBe(7);
+  });
+
+  test("a plugin with no skill to list is left off the Skills tab", () => {
+    const edge = server("plugin:hooks-only:edge", { group: "plugin", plugin: "hooks-only", runs: "mcp.example.dev" });
+    const bare = plugin("hooks-only", [], { servers: [edge.id] });
+    const all = { plugins: [vercel, bare], servers: [vercelServer, edge] };
+    expect(skillPlugins(all, "").map((m) => m.plugin.name)).toEqual(["vercel"]);
+    expect(skillPlugins(all, "example.dev")).toEqual([]);
+  });
+
+  test("a plugin on the Skills tab narrows by its own switch", () => {
+    const off = { ...NOTHING_OFF, plugins: [{ name: "vercel", ids: vercel.ids }] };
+    const names = (status: "on" | "off") =>
+      skillPlugins(extras, "", { filter: { ...NO_FILTER, status }, off }).map((m) => m.plugin.name);
+    expect(names("off")).toEqual(["vercel"]);
+    expect(names("on")).toEqual(["stripe"]);
+  });
+
+  test("the Plugins tab lists every plugin, each with its own servers", () => {
+    const rows = pluginMatches(extras, "");
+    expect(rows.map((m) => [m.plugin.name, m.skills.length, m.servers.length])).toEqual([
+      ["vercel", 3, 1],
+      ["stripe", 1, 0],
+    ]);
+  });
+
+  test("a plugin's server has a group of its own on the MCP servers tab", () => {
+    expect(serverSections(extras.servers, "").map((s) => [s.id, s.servers.length])).toEqual([
+      ["own", 1],
+      ["plugin", 1],
+    ]);
   });
 
   test("server groups keep their order and leave out empty ones", () => {
-    const list = [server("account:Gmail", { group: "account" }), server("own:notes-server")];
+    const list = [server("account:Gmail", { group: "account" }), vercelServer, server("own:notes-server")];
     expect(serverSections(list, "").map((s) => [s.id, s.servers.length])).toEqual([
       ["own", 1],
+      ["plugin", 1],
       ["account", 1],
     ]);
     expect(serverSections(list, "gmail").map((s) => s.id)).toEqual(["account"]);
@@ -314,7 +385,7 @@ describe("switches", () => {
     expect(groupAction(NOTHING_OFF, [{ kind: "skill", skill: plan }])).toBeNull();
   });
 
-  test("the on-count counts a plugin as its skills", () => {
+  test("each tab counts its rows that are on, a plugin's skills and servers with their plugin", () => {
     const extras = {
       skills: [notesKit, plan],
       plugins: [vercel],
@@ -322,14 +393,110 @@ describe("switches", () => {
       off: { skills: ["notes-kit", "oculus-plan"], plugins: [{ name: "vercel", ids: vercel.ids }], servers: [] },
     };
     expect(skillsOn(extras)).toBe(1);
-    expect(skillsOn({ ...extras, off: NOTHING_OFF })).toBe(2 + 3);
+    expect(skillsOn({ ...extras, off: NOTHING_OFF })).toBe(5);
     expect(serversOn(extras)).toBe(1);
+    expect(serversOn({ ...extras, off: NOTHING_OFF })).toBe(2);
+    expect(pluginsOn(extras)).toBe(0);
+    expect(pluginsOn({ ...extras, off: NOTHING_OFF })).toBe(1);
   });
 
   test("an agent that ignores the switch is named", () => {
     expect(ignoresHint([])).toBeNull();
     expect(ignoresHint(["antigravity"])).toBe("Antigravity always loads this");
     expect(ignoresHint(["opencode", "antigravity"])).toBe("opencode and Antigravity always load this");
+  });
+});
+
+describe("filters", () => {
+  const notesKit = skill("notes-kit", { agents: ["claude"] });
+  const plans = skill("plans", { agents: ["codex"] });
+  const vercel = plugin("vercel", ["ai-sdk", "deploy"], { agents: ["claude", "codex"], servers: ["plugin:vercel:vercel"] });
+  const stripe = plugin("stripe", ["stripe-docs"], { agents: ["claude"] });
+  const local = server("own:notes-server");
+  const remote = server("own:linear", { transport: "remote", lastChat: "needs-sign-in", agents: ["codex"] });
+  const vercelServer = server("plugin:vercel:vercel", { group: "plugin", plugin: "vercel", transport: "remote" });
+  const off = { skills: ["plans"], plugins: [{ name: "vercel", ids: vercel.ids }], servers: [] };
+  const skills = [notesKit, plans];
+  const names = (f: Partial<typeof NO_FILTER>) =>
+    skillSections(skills, "all", "", { filter: { ...NO_FILTER, ...f }, off }).flatMap((s) => s.skills.map((k) => k.name));
+  const plugins = (f: Partial<typeof NO_FILTER>, query = "") =>
+    pluginMatches({ plugins: [vercel, stripe], servers: [vercelServer] }, query, {
+      filter: { ...NO_FILTER, ...f },
+      off,
+    }).map((m) => m.plugin.name);
+
+  test("no filter narrows nothing, and the count is the sections set", () => {
+    expect(filterCount(NO_FILTER)).toBe(0);
+    expect(passesFilter({ kind: "skill", skill: plans }, undefined)).toBe(true);
+    expect(filterCount({ status: "on", agents: ["claude", "codex"], transports: [], lastChat: ["unused"] })).toBe(3);
+  });
+
+  test("On and Off follow the switches, a plugin by its own", () => {
+    expect(names({ status: "on" })).toEqual(["notes-kit"]);
+    expect(names({ status: "off" })).toEqual(["plans"]);
+    expect(plugins({ status: "on" })).toEqual(["stripe"]);
+    expect(plugins({ status: "off" })).toEqual(["vercel"]);
+  });
+
+  test("an agent keeps the rows it loads; several agents keep any of theirs", () => {
+    expect(names({ agents: ["codex"] })).toEqual(["plans"]);
+    expect(names({ agents: ["claude", "codex"] })).toEqual(["notes-kit", "plans"]);
+    expect(names({ agents: ["opencode"] })).toEqual([]);
+    expect(plugins({ agents: ["codex"] })).toEqual(["vercel"]);
+  });
+
+  test("a filter and a query narrow together", () => {
+    expect(plugins({ status: "off" }, "deploy")).toEqual(["vercel"]);
+    expect(plugins({ status: "on" }, "deploy")).toEqual([]);
+    expect(skillSections(skills, "all", "plans", { filter: { ...NO_FILTER, status: "on" }, off })).toEqual([]);
+  });
+
+  test("servers also narrow by how they run and what the last chat said", () => {
+    const ids = (f: Partial<typeof NO_FILTER>) =>
+      serverSections([local, remote, vercelServer], "", { filter: { ...NO_FILTER, ...f }, off }).flatMap((s) =>
+        s.servers.map((v) => v.id),
+      );
+    expect(ids({ transports: ["remote"] })).toEqual(["own:linear", "plugin:vercel:vercel"]);
+    expect(ids({ lastChat: ["unused"] })).toEqual(["own:notes-server", "plugin:vercel:vercel"]);
+    expect(ids({ lastChat: ["needs-sign-in", "failed"] })).toEqual(["own:linear"]);
+    expect(ids({ status: "off" })).toEqual(["plugin:vercel:vercel"]);
+    expect(ids({ transports: ["remote"], agents: ["codex"] })).toEqual(["own:linear"]);
+  });
+
+  test("a chip adds its value, or drops it when it is there", () => {
+    expect(toggled(["claude"], "codex")).toEqual(["claude", "codex"]);
+    expect(toggled(["claude", "codex"], "claude")).toEqual(["codex"]);
+  });
+});
+
+describe("site icons", () => {
+  const linear = server("own:linear", { transport: "remote", runs: "mcp.linear.app" });
+  const local = server("own:notes-server");
+  const unknown = server("account:Gmail", { group: "account", transport: "remote", runs: null });
+  const stripeServer = server("plugin:stripe:stripe", {
+    group: "plugin",
+    plugin: "stripe",
+    transport: "remote",
+    runs: "mcp.stripe.com",
+  });
+  const stripe = plugin("stripe", ["stripe-docs"], { servers: ["plugin:stripe:stripe"] });
+  const servers = [linear, local, unknown, stripeServer];
+
+  test("a remote server is its host; a local command and an unknown host have none", () => {
+    expect(serverSite(linear)).toBe("mcp.linear.app");
+    expect(serverSite(local)).toBeNull();
+    expect(serverSite(unknown)).toBeNull();
+  });
+
+  test("a plugin with no icon is its website, else its first remote server; one with an icon asks for nothing", () => {
+    expect(pluginSite({ ...stripe, site: "docs.stripe.com" }, servers)).toBe("docs.stripe.com");
+    expect(pluginSite(stripe, servers)).toBe("mcp.stripe.com");
+    expect(pluginSite({ ...stripe, icon: "data:image/png;base64,AAAA" }, servers)).toBeNull();
+    expect(pluginSite(plugin("frontend-design", ["frontend-design"]), servers)).toBeNull();
+  });
+
+  test("every host is asked for once", () => {
+    expect(siteHosts({ plugins: [stripe, plugin("acme", [])], servers })).toEqual(["mcp.linear.app", "mcp.stripe.com"]);
   });
 });
 

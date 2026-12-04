@@ -62,6 +62,8 @@ export interface ExtraSkill {
   /** Set on group "installed" rows: `owner/repo` (plus `/path` when not the
    *  root), the full commit and when it was installed. */
   installed: { source: string; commit: string; installedAt: string; updatedAt: string | null } | null;
+  /** The icon its folder ships, as a data URL, or null. */
+  icon: string | null;
 }
 
 export interface ExtraPluginSkill {
@@ -83,6 +85,10 @@ export interface ExtraPlugin {
   servers: string[];
   hooks: boolean;
   ignoresSwitch: Provider[];
+  /** The icon its folder ships, as a data URL, or null. */
+  icon: string | null;
+  /** The host of the website its manifest names, or null. */
+  site: string | null;
 }
 
 export type ExtraServerGroup = "own" | "plugin" | "account";
@@ -111,6 +117,44 @@ export interface ExtraServer {
  *  minute. */
 export function harnessExtras(refresh = false): Promise<Extras> {
   return invoke<Extras>("harness_extras", { refresh });
+}
+
+/**
+ * Each host's own icon as a data URL, or null: the site's favicon, fetched
+ * by Rust from the site and kept on disk for a month. Free, and the only
+ * network call this page makes; `harness_extras` itself fetches nothing.
+ */
+export function harnessSiteIcons(hosts: string[]): Promise<Record<string, string | null>> {
+  return invoke<Record<string, string | null>>("harness_site_icons", { hosts });
+}
+
+/** The host whose icon stands for a remote server; null for a local command. */
+export function serverSite(server: Pick<ExtraServer, "transport" | "runs">): string | null {
+  return server.transport === "remote" ? server.runs : null;
+}
+
+/** The host whose icon stands for a plugin that ships none: its manifest's
+ *  website, else its first remote server's host. Null when it has an icon
+ *  of its own, or neither. */
+export function pluginSite(
+  plugin: Pick<ExtraPlugin, "icon" | "site" | "servers">,
+  servers: readonly Pick<ExtraServer, "id" | "transport" | "runs">[],
+): string | null {
+  if (plugin.icon) return null;
+  if (plugin.site) return plugin.site;
+  for (const server of servers) {
+    if (plugin.servers.includes(server.id) && serverSite(server)) return serverSite(server);
+  }
+  return null;
+}
+
+/** Every host the page wants an icon for, each once. */
+export function siteHosts(extras: Pick<Extras, "plugins" | "servers">): string[] {
+  const hosts = [
+    ...extras.servers.map(serverSite),
+    ...extras.plugins.map((plugin) => pluginSite(plugin, extras.servers)),
+  ];
+  return [...new Set(hosts.filter((h): h is string => h != null))];
 }
 
 /** Stores what is off (Rust refuses a locked built-in and drops unknown
@@ -172,20 +216,16 @@ export function skillMatches(skill: Pick<ExtraSkill, "name" | "description">, qu
   return !q || has(skill.name, q) || has(skill.description, q);
 }
 
-/** A plugin under a query, with the skills to list when it opens: all of
- *  them when the plugin itself matches, else the ones that do. */
+/** A plugin under a query, with what to list when it opens: everything it
+ *  brings when the plugin itself matches, else the skills and servers that do. */
 export interface PluginMatch {
   plugin: ExtraPlugin;
   skills: ExtraPluginSkill[];
-  /** Only its skills matched, so the row opens on them. */
-  bySkill: boolean;
-}
-
-export function matchPlugin(plugin: ExtraPlugin, query: string): PluginMatch | null {
-  const q = normalise(query);
-  if (!q || has(plugin.label, q) || has(plugin.name, q)) return { plugin, skills: plugin.skills, bySkill: false };
-  const skills = plugin.skills.filter((s) => skillMatches(s, q));
-  return skills.length ? { plugin, skills, bySkill: true } : null;
+  servers: ExtraServer[];
+  /** Every server it brings, whatever matched. */
+  own: ExtraServer[];
+  /** Only its skills or servers matched, so the row opens on them. */
+  byPart: boolean;
 }
 
 export function serverMatches(server: ExtraServer, query: string): boolean {
@@ -199,14 +239,39 @@ export function serverMatches(server: ExtraServer, query: string): boolean {
   );
 }
 
-export type SkillSectionId = ExtraSkillGroup | "plugins";
+/** `servers` is every server row; the plugin's own are picked from it. */
+export function matchPlugin(plugin: ExtraPlugin, servers: readonly ExtraServer[], query: string): PluginMatch | null {
+  const q = normalise(query);
+  const own = servers.filter((s) => plugin.servers.includes(s.id));
+  if (!q || has(plugin.label, q) || has(plugin.name, q)) {
+    return { plugin, skills: plugin.skills, servers: own, own, byPart: false };
+  }
+  const skills = plugin.skills.filter((s) => skillMatches(s, q));
+  // A plugin's server names its plugin, which did not match: judge it by its own words.
+  const hit = own.filter((s) => has(s.label, q) || has(s.runs, q));
+  return skills.length || hit.length ? { plugin, skills, servers: hit, own, byPart: true } : null;
+}
 
-/** The Skills tab's groups, in page order. */
+/** The Plugins tab's rows under a query and a filter. */
+export function pluginMatches(
+  extras: Pick<Extras, "plugins" | "servers">,
+  query: string,
+  narrow?: Narrowing,
+): PluginMatch[] {
+  return extras.plugins
+    .filter((plugin) => passesFilter({ kind: "plugin", plugin }, narrow))
+    .flatMap((plugin) => matchPlugin(plugin, extras.servers, query) ?? []);
+}
+
+export type SkillSectionId = ExtraSkillGroup;
+
+/** The Skills tab's groups of skills with a folder of their own, in page
+ *  order. A plugin's skills follow them in a group of their own
+ *  (`skillPlugins`). */
 export const SKILL_SECTIONS: readonly { id: SkillSectionId; label: string; note: string; source: string }[] = [
   { id: "oculus", label: "Oculus", note: "Built in", source: "Oculus" },
   { id: "installed", label: "Installed", note: "Added here", source: "Installed" },
   { id: "personal", label: "Personal", note: "From your own agent folders", source: "Personal" },
-  { id: "plugins", label: "Plugins", note: "Bundles your agents installed", source: "Plugin" },
 ];
 
 export function skillSourceLabel(group: SkillSectionId): string {
@@ -218,54 +283,65 @@ export interface SkillSection {
   label: string;
   note: string;
   skills: ExtraSkill[];
-  plugins: PluginMatch[];
-  /** Skills in it, a plugin counting as its number of skills. */
-  count: number;
 }
 
-/** A plugin's weight in a count: its number of skills. */
+/** A plugin's weight in a count of skills: its number of skills. */
 export function pluginSkillCount(plugins: readonly { skills: readonly unknown[] }[]): number {
   return plugins.reduce((n, p) => n + p.skills.length, 0);
 }
 
-/** Every skill the agents load, each plugin counted as its skills. */
+/** The groups that have rows at all: the scope pills a page offers. */
+export function skillSectionsWithRows(skills: readonly ExtraSkill[]): SkillSectionId[] {
+  return SKILL_SECTIONS.map((s) => s.id).filter((id) => skills.some((s) => s.group === id));
+}
+
+/** What the Skills tab's pills narrow to: every group, one of
+ *  `SKILL_SECTIONS`, or the skills plugins bring. */
+export type SkillScope = "all" | SkillSectionId | "plugins";
+
+/** The Skills tab's groups under a scope, a query and a filter, empty
+ *  groups left out. */
+export function skillSections(
+  skills: readonly ExtraSkill[],
+  scope: SkillScope,
+  query: string,
+  narrow?: Narrowing,
+): SkillSection[] {
+  return SKILL_SECTIONS.flatMap((section) => {
+    if (scope !== "all" && scope !== section.id) return [];
+    const list = skills.filter(
+      (skill) => skill.group === section.id && skillMatches(skill, query) && passesFilter({ kind: "skill", skill }, narrow),
+    );
+    return list.length ? [{ id: section.id, label: section.label, note: section.note, skills: list }] : [];
+  });
+}
+
+/** The Skills tab's Plugins group under a query and a filter: each plugin
+ *  with a skill to list, one row a plugin, opening on every skill it brings
+ *  when its name matches, else on the skills that match themselves. */
+export function skillPlugins(
+  extras: Pick<Extras, "plugins" | "servers">,
+  query: string,
+  narrow?: Narrowing,
+): PluginMatch[] {
+  return pluginMatches(extras, query, narrow).filter((m) => m.skills.length > 0);
+}
+
+/** Every skill the Skills tab lists: those with a folder of their own, and
+ *  those plugins bring. */
 export function skillTotal(extras: Pick<Extras, "skills" | "plugins">): number {
   return extras.skills.length + pluginSkillCount(extras.plugins);
 }
 
-/** The groups that have rows at all: the scope pills a page offers. */
-export function skillSectionsWithRows(extras: Pick<Extras, "skills" | "plugins">): SkillSectionId[] {
-  return SKILL_SECTIONS.map((s) => s.id).filter((id) =>
-    id === "plugins" ? extras.plugins.length > 0 : extras.skills.some((s) => s.group === id),
-  );
-}
-
-/**
- * The Skills tab's groups under a scope and a query, empty groups left out.
- * A group's count is what it shows: matching skills, or the skills listed
- * under matching plugins.
- */
-export function skillSections(
-  extras: Pick<Extras, "skills" | "plugins">,
-  scope: "all" | SkillSectionId,
-  query: string,
-): SkillSection[] {
-  const out: SkillSection[] = [];
-  for (const section of SKILL_SECTIONS) {
-    if (scope !== "all" && scope !== section.id) continue;
-    if (section.id === "plugins") {
-      const plugins = extras.plugins.flatMap((p) => matchPlugin(p, query) ?? []);
-      if (plugins.length) out.push({ ...section, skills: [], plugins, count: pluginSkillCount(plugins) });
-    } else {
-      const skills = extras.skills.filter((s) => s.group === section.id && skillMatches(s, query));
-      if (skills.length) out.push({ ...section, skills, plugins: [], count: skills.length });
-    }
-  }
-  return out;
-}
-
 function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+/** A plugin's second line on the Skills tab: "43 skills", or "3 of 43
+ *  skills" while a search lists only those that match. */
+export function pluginSkillsLine(match: Pick<PluginMatch, "plugin" | "skills">): string {
+  const all = match.plugin.skills.length;
+  return match.skills.length === all ? plural(all, "skill", "skills") : `${match.skills.length} of ${plural(all, "skill", "skills")}`;
 }
 
 /** A plugin row's second line: "43 skills · 1 MCP server · hooks". */
@@ -277,10 +353,11 @@ export function pluginSummary(plugin: Pick<ExtraPlugin, "skills" | "servers" | "
   return parts.length ? parts.join(" · ") : "No skills or servers";
 }
 
-/** The MCP servers tab's groups, in page order. */
+/** The MCP servers tab's groups, in page order. A plugin's server has no
+ *  switch of its own: it follows its plugin's. */
 export const SERVER_SECTIONS: readonly { id: ExtraServerGroup; label: string; note: string }[] = [
   { id: "own", label: "Your servers", note: "Set up in an agent's own config" },
-  { id: "plugin", label: "From plugins", note: "Follow their plugin's switch" },
+  { id: "plugin", label: "From plugins", note: "Switched with their plugin" },
   { id: "account", label: "From your Claude account", note: "Connectors your sign-in brings" },
 ];
 
@@ -291,9 +368,12 @@ export interface ServerSection {
   servers: ExtraServer[];
 }
 
-export function serverSections(servers: readonly ExtraServer[], query: string): ServerSection[] {
+export function serverSections(servers: readonly ExtraServer[], query: string, narrow?: Narrowing): ServerSection[] {
   return SERVER_SECTIONS.flatMap((section) => {
-    const list = servers.filter((s) => s.group === section.id && serverMatches(s, query));
+    const list = servers.filter(
+      (server) =>
+        server.group === section.id && serverMatches(server, query) && passesFilter({ kind: "server", server }, narrow),
+    );
     return list.length ? [{ ...section, servers: list }] : [];
   });
 }
@@ -399,18 +479,74 @@ export function groupAction(off: ExtrasOff, rows: readonly ExtraRow[]): "off" | 
   return switchable.some((r) => isOn(off, r)) ? "off" : "on";
 }
 
-/** Skills on for Oculus chats, a plugin counting as its skills: the "17" of
- *  "17 of 79 on". */
-export function skillsOn(extras: Pick<Extras, "skills" | "plugins" | "off">): number {
-  const skills = extras.skills.filter((skill) => isOn(extras.off, { kind: "skill", skill })).length;
-  const plugins = extras.plugins
-    .filter((plugin) => isOn(extras.off, { kind: "plugin", plugin }))
-    .reduce((n, p) => n + p.skills.length, 0);
-  return skills + plugins;
+/** A server's last chat as a filter value; "unused" is one no chat has reported. */
+export type LastChatFilter = LastChat | "unused";
+
+/** What the Filter menu narrows a tab to. An empty list narrows nothing. */
+export interface ExtrasFilter {
+  status: "any" | "on" | "off";
+  /** Rows that any of these agents loads. */
+  agents: Provider[];
+  /** Servers only. */
+  transports: ExtraServer["transport"][];
+  /** Servers only. */
+  lastChat: LastChatFilter[];
 }
 
+export const NO_FILTER: ExtrasFilter = { status: "any", agents: [], transports: [], lastChat: [] };
+
+/** A filter with the switches its status is judged by. */
+export interface Narrowing {
+  filter: ExtrasFilter;
+  off: ExtrasOff;
+}
+
+/** A row as the filter reads it. */
+export type FilterRow =
+  | { kind: "skill"; skill: Pick<ExtraSkill, "name" | "locked" | "agents"> }
+  | { kind: "plugin"; plugin: Pick<ExtraPlugin, "name" | "ids" | "agents"> }
+  | { kind: "server"; server: Pick<ExtraServer, "id" | "group" | "plugin" | "sources" | "agents" | "transport" | "lastChat"> };
+
+/** How many of the menu's sections narrow the list: the "(2)" on its button. */
+export function filterCount(filter: ExtrasFilter): number {
+  return (
+    Number(filter.status !== "any") +
+    Number(filter.agents.length > 0) +
+    Number(filter.transports.length > 0) +
+    Number(filter.lastChat.length > 0)
+  );
+}
+
+export function passesFilter(row: FilterRow, narrow: Narrowing | undefined): boolean {
+  if (!narrow) return true;
+  const { filter, off } = narrow;
+  if (filter.status !== "any" && isOn(off, row) !== (filter.status === "on")) return false;
+  const agents = row.kind === "skill" ? row.skill.agents : row.kind === "plugin" ? row.plugin.agents : row.server.agents;
+  if (filter.agents.length > 0 && !agents.some((a) => filter.agents.includes(a))) return false;
+  if (row.kind !== "server") return true;
+  if (filter.transports.length > 0 && !filter.transports.includes(row.server.transport)) return false;
+  return filter.lastChat.length === 0 || filter.lastChat.includes(row.server.lastChat ?? "unused");
+}
+
+/** `list` with `value` added, or dropped when it is there: a chip's toggle. */
+export function toggled<T>(list: readonly T[], value: T): T[] {
+  return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+}
+
+/** Skills on for Oculus chats, a plugin's counted while the plugin is on:
+ *  the "17" of "17 of 39 on". */
+export function skillsOn(extras: Pick<Extras, "skills" | "plugins" | "off">): number {
+  const own = extras.skills.filter((skill) => isOn(extras.off, { kind: "skill", skill })).length;
+  return own + pluginSkillCount(extras.plugins.filter((plugin) => isOn(extras.off, { kind: "plugin", plugin })));
+}
+
+/** Servers on for Oculus chats, a plugin's counted while the plugin is on. */
 export function serversOn(extras: Pick<Extras, "servers" | "off">): number {
   return extras.servers.filter((server) => isOn(extras.off, { kind: "server", server })).length;
+}
+
+export function pluginsOn(extras: Pick<Extras, "plugins" | "off">): number {
+  return extras.plugins.filter((plugin) => isOn(extras.off, { kind: "plugin", plugin })).length;
 }
 
 /** "Antigravity always loads this", "Antigravity and opencode always load

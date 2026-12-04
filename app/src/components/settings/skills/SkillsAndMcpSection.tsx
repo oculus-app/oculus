@@ -1,25 +1,32 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 
-import type { Extras } from "@/lib/harness/extras";
+import { siteHosts, type Extras } from "@/lib/harness/extras";
 import type { SettingsJump } from "@/lib/search/settings";
 import { useStoredState } from "@/hooks/ui/useStoredState";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { SkeletonRows } from "@/components/ui/layout/PageParts";
 import { ViewTabs } from "@/components/ui/table/ViewTabs";
+import { PluginsTab } from "./PluginsTab";
 import { ServersTab } from "./ServersTab";
 import { SkillsTab, type SkillScope } from "./SkillsTab";
+import { primeSiteIcons } from "./siteIcons";
 import { useExtras } from "./useExtras";
 import type { Installs, Switching } from "./parts";
 
-type View = "skills" | "mcp";
+type View = "skills" | "mcp" | "plugins";
 const VIEW_KEY = "oculus-settings-skills-view";
 
 const VIEWS = [
   { value: "skills", label: "Skills" },
   { value: "mcp", label: "MCP servers" },
+  { value: "plugins", label: "Plugins" },
 ] as const satisfies ReadonlyArray<{ value: View; label: string }>;
+
+function readView(stored: string | null): View {
+  return VIEWS.find((v) => v.value === stored)?.value ?? "skills";
+}
 
 /** The Settings search sections this page answers (`SETTINGS_ENTRIES`): a
  *  tab, or a Skills group as its pill. The page is full-bleed, so a jump
@@ -28,21 +35,26 @@ const JUMPS: Record<string, { view: View; scope?: SkillScope }> = {
   Skills: { view: "skills", scope: "all" },
   "Oculus skills": { view: "skills", scope: "oculus" },
   "Personal skills": { view: "skills", scope: "personal" },
-  Plugins: { view: "skills", scope: "plugins" },
+  Plugins: { view: "plugins" },
   "MCP servers": { view: "mcp" },
   "Your servers": { view: "mcp" },
-  "From plugins": { view: "mcp" },
   "From your Claude account": { view: "mcp" },
 };
 
 /**
  * Settings → Skills and MCP: what each installed agent loads into a chat, as
- * two tables over `harness_extras`, each row with a switch for Oculus chats
- * (`harness_extras_set`). The last answer shows at once on a return visit
+ * three tables over `harness_extras` (skills, MCP servers, and the plugins
+ * that bundle some of both), each row with a switch for Oculus chats
+ * (`harness_extras_set`), or, for what a plugin brings, a button to the
+ * plugin's own row. The last answer shows at once on a return visit
  * while a fresh one is read behind it.
  */
 export function SkillsAndMcpSection() {
   const { extras, error, loading, reload, setOff, changed, writeError, take, remove } = useExtras();
+  // The one network call of the page: each remote host's own icon, cached by Rust.
+  useEffect(() => {
+    if (extras) primeSiteIcons(siteHosts(extras));
+  }, [extras]);
   return (
     <SkillsAndMcpView
       extras={extras}
@@ -82,8 +94,19 @@ export function SkillsAndMcpView({
   const [view, setView] = useStoredState<View>(VIEW_KEY, (stored) => {
     if (jump) return jump.view;
     if (initialView) return initialView;
-    return stored === "mcp" ? "mcp" : "skills";
+    return readView(stored);
   });
+  // The plugin a row on another tab pointed at; each press opens Plugins
+  // afresh on it, and picking a tab by hand forgets it.
+  const [reveal, setReveal] = useState<{ plugin: string; n: number } | null>(null);
+  const openPlugin = (plugin: string) => {
+    setReveal((prev) => ({ plugin, n: (prev?.n ?? 0) + 1 }));
+    setView("plugins");
+  };
+  const pickView = (next: View) => {
+    setReveal(null);
+    setView(next);
+  };
 
   useEffect(() => {
     if (jump) setView(jump.view);
@@ -99,7 +122,7 @@ export function SkillsAndMcpView({
       </div>
 
       <div className="settings-actions flex shrink-0 items-end border-b border-border-subtle px-5 pt-3">
-        <ViewTabs tabs={VIEWS} value={view} onChange={setView} />
+        <ViewTabs tabs={VIEWS} value={view} onChange={pickView} />
       </div>
 
       {extras == null ? (
@@ -129,10 +152,28 @@ export function SkillsAndMcpView({
           onReload={onReload}
           switching={switching}
           installs={installs}
+          onPlugin={openPlugin}
           initialScope={jump?.scope ?? "all"}
         />
+      ) : view === "mcp" ? (
+        <ServersTab
+          extras={extras}
+          loading={loading}
+          error={error}
+          onReload={onReload}
+          switching={switching}
+          onPlugin={openPlugin}
+        />
       ) : (
-        <ServersTab extras={extras} loading={loading} error={error} onReload={onReload} switching={switching} />
+        <PluginsTab
+          key={reveal?.n ?? 0}
+          extras={extras}
+          loading={loading}
+          error={error}
+          onReload={onReload}
+          switching={switching}
+          reveal={reveal?.plugin}
+        />
       )}
     </div>
   );

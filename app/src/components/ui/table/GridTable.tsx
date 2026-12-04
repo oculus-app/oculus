@@ -21,6 +21,7 @@ export function GridTable({
   pagination,
   children,
   minWidth,
+  stickyGroups = false,
 }: {
   /** The `grid grid-cols-[…] … px-5` class every row also uses. */
   cols: string;
@@ -36,6 +37,9 @@ export function GridTable({
   children: ReactNode;
   /** Keep dense columns readable, scrolling header and rows together. */
   minWidth?: number;
+  /** The rows hold group headers that stick to the top, so that edge is
+   *  left unfaded: a fade would dim whichever header is pinned there. */
+  stickyGroups?: boolean;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const rowsRef = useRef<HTMLDivElement>(null);
@@ -47,7 +51,7 @@ export function GridTable({
     </div>
   );
   const rows = (
-    <div ref={rowsRef} className="flex-1 min-h-0 overflow-y-scroll">
+    <div ref={rowsRef} data-fade-start={stickyGroups ? "off" : undefined} className="flex-1 min-h-0 overflow-y-scroll">
       {typeof empty === "string" ? (
         <p className="px-5 py-16 text-center text-xs text-muted-foreground">{empty}</p>
       ) : empty}

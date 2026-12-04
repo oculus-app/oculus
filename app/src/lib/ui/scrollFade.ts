@@ -7,6 +7,8 @@ const SLACK = 1;
  * Write the per-edge fade vars (0/1) that `[data-scroll-fade]` in `index.css`
  * turns into a mask. On the element, not in state: this runs per scroll event.
  * Shared by `useScrollFade` and the CodeMirror maths palette, which has no React.
+ * `data-fade-start="off"` on the scroller keeps its top edge solid, for one
+ * with a header pinned there.
  */
 export function syncScrollFade(el: HTMLElement, axis: ScrollFadeAxis) {
   // Read all geometry before changing mask styles: interleaving the two can
@@ -16,7 +18,7 @@ export function syncScrollFade(el: HTMLElement, axis: ScrollFadeAxis) {
     end: el.scrollLeft < el.scrollWidth - el.clientWidth - SLACK,
   } : null;
   const y = axis !== "x" ? {
-    start: el.scrollTop > SLACK,
+    start: el.scrollTop > SLACK && el.dataset.fadeStart !== "off",
     end: el.scrollTop < el.scrollHeight - el.clientHeight - SLACK,
   } : null;
   const bar = axis === "y" ? `${el.offsetWidth - el.clientWidth}px` : null;

@@ -3652,11 +3652,13 @@ visit shows rows at once and reads again behind them; Refresh reads again on
 demand. The page is full-bleed: its header, tabs and toolbar stay put and
 `GridTable` scrolls the rows.
 
-- **Skills** groups rows as Oculus, Installed, Personal and Plugins; a pill
-  and a group appear only when that group has rows. Search matches a name or
-  a description, and a plugin also by its skills' names, opening on the ones
-  that matched. The toolbar says how many skills are on ("16 of 78 on"), a
-  plugin counting as its skills, as its group's count does. A row shows the
+- **Skills** lists every skill, grouped as Oculus, Installed, Personal and
+  Plugins (what plugins bring, `skillPlugins`); a pill and a group appear
+  only when that group has rows. Search matches a name or a description, and
+  a plugin's name matches all its skills. The header over the switches says
+  how many skills are on ("96 of 159 on", `skillsOn` of `skillTotal`), a
+  plugin's counted while the plugin is on. A row leads with a
+  glyph (below) and shows the
   description's first sentence (`firstSentence`: not ended by "e.g.", a dot
   in backticks or brackets, or a dot with no space after it), clamped to two
   lines; a row with a `SKILL.md` opens `SkillDialog`, and one without (a
@@ -3665,31 +3667,105 @@ demand. The page is full-bleed: its header, tabs and toolbar stay put and
   added 2 Dec", or "… · 9d0e4b1 · updated 3 Dec"), and a trash before its
   switch turns the row's end into an
   inline "Remove" / "Keep" (`harness_skill_remove`; a failure is a line on
-  the row). A plugin row counts what it brings ("43 skills · 1 MCP server ·
-  hooks") and opens in place, in a `Fold`, on its skills; it is the one
-  switch for them.
-- **MCP servers** groups rows as Your servers (an agent's own config), From
-  plugins and From your Claude account. A row says how the server runs (a
-  command's file name or a host, never more), where it is set up, and what
-  the last chat that reported its servers said (Connected, Needs sign-in,
-  Failed, Off, or Not used yet).
+  the row).
+- **MCP servers** lists every server, grouped as Your servers (an agent's
+  own config), From plugins and From your Claude account. A row
+  leads with its site's own icon, else how the server runs
+  (a terminal for a local command, a globe for a remote host; either way
+  named for how it runs in a tooltip, `ServerGlyph`) and says the command's file name or the host, never more, where
+  it is set up, and what the last chat that reported its servers said
+  (Connected, Needs sign-in, Failed, Off, each a badge with its glyph, or a
+  plain "Not used yet").
+- **Plugins** (`PluginsTab`, `PluginRow`) lists every plugin, one row each
+  with no groups: what it brings ("43 skills · 1 MCP server · hooks"), the
+  agents that load it and its switch, which is the one switch for its
+  skills, its servers and its hooks. A row opens in place, in a `Fold`, from
+  a caret in its left padding, on "Skills · 43" (name and first sentence)
+  and "MCP servers · 1" (how each runs and its last chat). Search matches a
+  plugin's name, its skills and its servers (`matchPlugin`), opening a row
+  on the parts that matched. The toolbar's "Turn all off" or "Turn all on"
+  sets every plugin shown.
+
+**What a plugin brings.** A plugin's skills and servers are on the Skills
+and MCP servers tabs too, in the plugin's on or off tone and counted with
+it. On Skills the Plugins group holds one row a plugin (`PluginSkillsRow`):
+its icon, its name and "43 skills", opening in place from a caret on those
+skills as its row on the Plugins tab does (`PluginSkillList`); a search that
+matches only some of them opens the row on those and says "3 of 43 skills"
+(`pluginSkillsLine`). On MCP servers a plugin's server is a row like any
+other. They follow the plugin's switch, so where another row has its switch
+these rows end in `PluginJump`: "View plugin →" as quiet text, the weight
+of a group's "Turn all", since the row already names the plugin. Pressing it
+opens the Plugins tab afresh on that plugin (`SkillsAndMcpView` remounts it
+with `reveal`): no search and no filter, the plugin's row scrolled to the
+middle of the table, tinted in the accent for a moment (`RevealHint`, the
+`reveal-hint` utility) and its switch focused. Picking a tab by hand forgets
+the plugin, so a later visit to Plugins starts at the top.
+
+**Groups.** On Skills and MCP servers each group is a `Group` (`parts.tsx`):
+a band on
+`surface-raised` that sticks to the top of the table while its rows scroll
+under it, so the group in view is always named. The band holds a fold caret
+in the left padding, the group's glyph (filled, `GroupGlyph`), its name in the display
+font, the count of rows it shows as a pill, what it holds, and at the right
+how many of those rows are on and its "Turn all". The band up to those is
+the fold's button; folded groups are remembered per tab (`useCollapsedGroups`).
+Rows keep one glyph column under the band's, with carets in the padding, so
+a row that opens and one that does not line up.
+
+**Glyphs.** A plugin or a skill whose folder ships an icon (`icon`, read by
+Rust: [below](#what-harness_extras-reads)) draws it (`ShippedIcon`): a
+coloured one as it is, and a drawing in black or white only, such as
+Vercel's triangle on its white tile, in the text colour through a mask, so
+it reads on any theme (`maskFor`, judged once per icon on a canvas). Without one, the glyph comes from
+the name (`glyphFor` in
+`glyphs.ts`): Oculus's own skills take the glyph of the part of the app they
+serve (`BUILT_IN`), a name with a vendor's as one of its whole words takes
+that vendor's mark (`VENDORS`: `stripe-docs` is Stripe's), and every other
+name keeps a lightning bolt, or a puzzle piece for a plugin. Nothing is
+guessed from what a name is about. A remote MCP server, and a plugin that
+ships no icon but names a website (`pluginSite`: its manifest's site, else
+its first remote server's host), draws that site's own icon instead once
+Rust has fetched it (`harness_site_icons`,
+[below](#what-harness_extras-reads)): the live page asks once for every
+such host (`siteHosts`, `primeSiteIcons`), keeps the answers for the session
+(`siteIcons.ts`, `useSiteIcon`), and a row stays on its glyph until its icon
+arrives or when there is none. This is the page's only network call, and it
+is free. Oculus's own
+group wears the app's owl
+in the text colour (`OculusIcon`) on its band. A row that is off draws its glyph
+and name muted.
+
+**Filter.** Each toolbar has a Filter button (`ExtrasFilterMenu`, the Tasks
+page's `FilterMenu`): Status (On, Off) and Agent chips, and for servers
+"Runs as" and "Last chat" too, every chip with the glyph its rows draw. It
+narrows together with search and the group pills (`passesFilter`, through
+`skillSections`, `serverSections` and `pluginMatches`); a plugin, and a
+skill it brings, passes by the plugin's switch and agents. On and Off are judged by the switches as they stood when the filter
+was last set (`useExtrasFilter`), so a row switched while it shows stays in
+place until the filter next changes. Nothing matching is "No skill matches
+these filters" with Clear filters.
 
 **Switches.** Each row ends in a switch named for it. A built-in skill the
 turn brief names is `locked`: its switch shows on, disabled, with the reason
-in a tooltip. A plugin's server has no switch of its own: it shows its
-plugin's state, disabled, "Follows the Vercel plugin". A muted hint on the
+in a tooltip and a lock before it. A plugin's skill or server has no switch
+of its own (above), and its group has no "Turn all". A muted hint on the
 name says what else depends on the row: `usedBy` ("Studio's New video uses
-this"), "Its hooks stop too" on a plugin that is off, and, on a row that is
+this") and, on a row that is
 off, the agents in `ignoresSwitch` ("Antigravity always loads this"). Each
-group header's quiet "Turn all off" or "Turn all on" names the turn it will
-make and sets every switchable row the group shows, skipping locked ones.
-The pure helpers (`isOn`, `setRow`, `setRows`, `groupAction`, `skillsOn`)
+group band's quiet "Turn all off" or "Turn all on" (the toolbar's, on
+Plugins) names the turn it will
+make and sets every switchable row it covers, skipping locked ones.
+The pure helpers (`isOn`, `setRow`, `setRows`, `groupAction`, `skillsOn`,
+`serversOn`, `pluginsOn`)
 build the next `ExtrasOff`; `useExtras.setOff` shows it at once and chains
 the `harness_extras_set` writes so they reach Rust one at a time. Once the
 last pending write lands the page takes what Rust stored and the composer's
 `/` catalogue (`skillStore`) reads again; a failed write re-reads the page
 and says so in a line under the toolbar. After the first change of a visit,
-"Applies from your next message" sits by the count; when opencode is
+"Applies from your next message" sits in the table's header, at the far end
+of the first column (`LeadHeader`), so the toolbar never wraps when it
+appears; when opencode is
 installed, an info mark beside it says opencode takes it when it next starts.
 
 **Add skill** (`add/`, at the right end of the Skills toolbar) installs from a
@@ -3805,6 +3881,32 @@ A plugin's display name, hooks and servers come from its own folder
 `hooks/hooks.json`, `.mcp.json`). A missing CLI, file or folder, or a
 malformed file, gives empty lists, never an error.
 
+A plugin row and a skill row carry their folder's shipped icon as a data URL
+when one is available. Plugins check `plugin.json` in `.codex-plugin/`,
+`.claude-plugin/`, `.plugin/` and `.cursor-plugin/` in that order, trying
+`interface.composerIcon`, `interface.logo`, `logo` and `icon` in each. A merged
+plugin takes the first available icon in provider order. Skills check
+`interface.icon_small` then `interface.icon_large` in `agents/openai.yaml`.
+The path must be relative, have no `..` segments and resolve inside the folder
+to a regular SVG, PNG, JPEG or WebP file at most 64 KB. Nothing is fetched.
+
+`ExtraPlugin.site` holds the host of the first HTTPS website in the same
+manifest order, checking `interface.websiteURL`, `homepage` and `author.url`
+in each manifest. The first provider with a site supplies the merged value.
+`harness_site_icons` accepts up to 40 distinct DNS hosts from remote MCP
+servers and plugins and returns an icon data URL or null for each input.
+It refuses IPs, single-label and local names, and inputs with ports, paths,
+credentials or invalid DNS characters. Hosts sharing the last two labels
+share a lookup, or the last three for suffixes such as `co.uk`. It tries the
+site's homepage icon, then `/favicon.ico`, then repeats for the original hosts
+if needed. It reads up to 1 MB of HTML, caps icons at 128 KB and sniffs
+downloaded images for PNG, JPEG, GIF, WebP, ICO or SVG. It sends plain HTTPS
+GETs with a generic `Oculus` user agent and no cookies or credentials, allows
+up to five HTTPS redirects, and sets an eight-second request timeout. The
+disk cache keeps hits for 30 days and reachable misses for seven days.
+Unreachable sites are retried on the next lookup. The icon lookup is free,
+and `harness_extras` itself fetches nothing.
+
 **Skill paths come from the folder scan.** `skill_folders` names each folder
 an agent scans and the agents that scan it. A skill a CLI reports takes the
 path of the scanned skill of the same name (Claude) or resolved path
@@ -3881,32 +3983,6 @@ is switched off), and recorded in `agents/skills-installed/lock.json`
 `updatedAt`, the `skills` CLI's names where they fit). The review folder
 goes on install, on `harness_skill_discard`, and once a day old, swept at
 startup and before each fetch. `harness_skill_remove` deletes the folder, its
-A plugin row and a skill row carry their folder's shipped icon as a data URL
-when one is available. Plugins check `plugin.json` in `.codex-plugin/`,
-`.claude-plugin/`, `.plugin/` and `.cursor-plugin/` in that order, trying
-`interface.composerIcon`, `interface.logo`, `logo` and `icon` in each. A merged
-plugin takes the first available icon in provider order. Skills check
-`interface.icon_small` then `interface.icon_large` in `agents/openai.yaml`.
-The path must be relative, have no `..` segments and resolve inside the folder
-to a regular SVG, PNG, JPEG or WebP file at most 64 KB. Nothing is fetched.
-
-`ExtraPlugin.site` holds the host of the first HTTPS website in the same
-manifest order, checking `interface.websiteURL`, `homepage` and `author.url`
-in each manifest. The first provider with a site supplies the merged value.
-`harness_site_icons` accepts up to 40 distinct DNS hosts from remote MCP
-servers and plugins and returns an icon data URL or null for each input.
-It refuses IPs, single-label and local names, and inputs with ports, paths,
-credentials or invalid DNS characters. Hosts sharing the last two labels
-share a lookup, or the last three for suffixes such as `co.uk`. It tries the
-site's homepage icon, then `/favicon.ico`, then repeats for the original hosts
-if needed. It reads up to 1 MB of HTML, caps icons at 128 KB and sniffs
-downloaded images for PNG, JPEG, GIF, WebP, ICO or SVG. It sends plain HTTPS
-GETs with a generic `Oculus` user agent and no cookies or credentials, allows
-up to five HTTPS redirects, and sets an eight-second request timeout. The
-disk cache keeps hits for 30 days and reachable misses for seven days.
-Unreachable sites are retried on the next lookup. The icon lookup is free,
-and `harness_extras` itself fetches nothing.
-
 links and its lock entry, and drops the name from `agent_extras`.
 
 `skills-installed` is one of `WORKSPACE_DIRS`, so every bridge's write

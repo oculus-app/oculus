@@ -466,7 +466,9 @@ themes are opt-in and keep the same structure.
 - **Icons are Phosphor.** One Phosphor lacks is drawn in
   `app/src/components/icons/` on its `IconBase`, so it takes the same `size`
   and `weight` props: opencode's mark, Groq's bolt (`GroqIcon`, the logo
-  without its wordmark) and Superwhisper's mark (`SuperwhisperIcon`). The drawing editor's tool rail is the one exception: its
+  without its wordmark), Superwhisper's mark (`SuperwhisperIcon`) and
+  Oculus's own owl without its tile (`OculusIcon`), for a spot that names
+  the app among other glyphs. The drawing editor's tool rail is the one exception: its
   tools are coloured drawings in `app/src/components/whiteboard/toolArt/`
   ([drawing-whiteboard.md](./drawing-whiteboard.md#the-bars-are-docked-beside-the-drawing)).
 - **A CLI agent's mark is in its vendor's colours** (`ProviderMark`, files in
@@ -678,6 +680,13 @@ themes are opt-in and keep the same structure.
 - **Tables are full-bleed in `GridTable`**, header outside the scroller (or the
   bar runs down it). Alternate views are sibling `ViewTabs`/`PillTabs`, not a
   dropdown, over a fixed-height toolbar so switching never jolts the rows.
+  A long grouped table whose rows are taller than its group headers pins
+  each header while its rows scroll (`sticky top-0` on an opaque band, as
+  `Group` in `app/src/components/settings/skills/parts.tsx` does) and passes
+  `stickyGroups`, which leaves the scroller's top edge unfaded
+  (`data-fade-start="off"`, read by `syncScrollFade`): a fade there would
+  dim the pinned band. Such a band is told from its rows by its fill, the
+  display font, a filled glyph and a count pill, not by size.
 - **Thumbnail grids are `MediaGrid` of `MediaTile`s**
   (`app/src/components/ui/layout/MediaGrid.tsx`): `auto-fill` columns of
   240px or more, gaps in `--media-gap-x`/`--media-gap-y`. A tile is one
@@ -702,6 +711,11 @@ themes are opt-in and keep the same structure.
   reserved) with `FilterFold` for a collapsed group such as Archived. Rows
   and fold triggers draw keyboard focus inside their bounds, so the list
   cannot clip the highlight when the popover focuses its first option.
+  Several filters behind one button are a `FilterMenu`: an outline "Filter"
+  pill with a funnel, brand-tinted with "(2)" for the sections that narrow,
+  over a 320px popover of `FilterSection`s of toggle chips ending in
+  `FilterReset`. Tasks and Settings → Skills and MCP use it; a chip there
+  carries the glyph its rows draw.
 - **Settings, subjects, Chat, Drive, Tasks and Studio share one nav column**, `SideNav`: a 208px column
   on the window's `background` beside the page, a pinned header, rows with a
   16px icon and the active row filled, never an underline strip, and
@@ -799,7 +813,9 @@ themes are opt-in and keep the same structure.
   inside a ring that drains clockwise over those 6 s and holds while the
   timer does (`toast-countdown`, a stroke animation, so no layer of its own).
   No placeholder UI, section-header icons or filler; stat cards only where
-  the figures are the point (Home's Activity).
+  the figures are the point (Home's Activity). The one section header with
+  a glyph is a pinned table group's band (Settings → Skills and MCP), where
+  it is part of what sets the band apart from the rows under it.
 - Slugs display through `humanizeSlug`, Canvas codes through `displayCode`
   ("MULT20015", not "MULT20015_2026_SM2"), both in `app/src/lib/format/format.ts`.
 
@@ -894,6 +910,11 @@ glyph; subject and project crumbs retain their custom identity icons.
 - **No native date/time inputs** — segmented hover, an OS picker in Buddhist-era
   years, and a half-typed value reads empty. Use
   `app/src/components/projects/fields/DateTimeField.tsx`; bare `type="time"` is fine.
+- **`scrollIntoView` scrolls the shell too** — every `overflow: hidden`
+  ancestor moves with the scroller, so a jump to a row slides the whole app up
+  under the window, toolbar and tabs gone. Set the scroller's own `scrollTop`:
+  `centreInScroller` (`app/src/lib/ui/scrollWithin.ts`) centres an element in
+  its nearest scroller. `block: "nearest"` on a row already in a list is safe.
 - **`scrollbar-gutter` is a no-op in WebKit** — reserve the gutter with
   `overflow-y: scroll` (`page-scroll`, `GridTable`, the lightbox, every chat
   timeline's scroller), or a fold that starts the overflow narrows the column.
@@ -910,11 +931,6 @@ glyph; subject and project crumbs retain their custom identity icons.
   `opacity` or `transform` — a hover-reveal button (`MessageActions` in
   `app/src/components/harness/timeline/`, `ThreadRow`'s delete), a caret that fades and rotates, the
   label fade `SIDE_NAV_FOLDS`, and a side nav's fold settling. All carry `will-change`, which keeps the layer on
-- **`scrollIntoView` scrolls the shell too** — every `overflow: hidden`
-  ancestor moves with the scroller, so a jump to a row slides the whole app up
-  under the window, toolbar and tabs gone. Set the scroller's own `scrollTop`:
-  `centreInScroller` (`app/src/lib/ui/scrollWithin.ts`) centres an element in
-  its nearest scroller. `block: "nearest"` on a row already in a list is safe.
   from the start. Whole-pixel row heights do not help. **Every new
   `transition-opacity` / `transition-transform` on an icon, or on a row holding
   one, gets `will-change-[opacity]` (or `[opacity,transform]`)** — grep for

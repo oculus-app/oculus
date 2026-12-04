@@ -286,3 +286,23 @@
     transform: translateY(-4px) scale(0.98);
   }
 }
+
+/* The row a jump landed on (`RevealHint`): a tint and an edge in the accent
+   that hold, then fade. Only opacity moves, so it runs under reduced motion
+   too. */
+@utility reveal-hint {
+  background: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  box-shadow: inset 2px 0 0 var(--color-primary);
+  opacity: 0;
+  animation: reveal-hint 1.8s ease-out;
+}
+
+@keyframes reveal-hint {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

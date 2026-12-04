@@ -162,10 +162,9 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   ...section("skills", "Skills", ["skill", "slash", "SKILL.md", "instructions", "commands", "turn off a skill", "disable skill", "enable skill"]),
   ...section("skills", "Oculus skills", ["built in", "app"]),
   ...section("skills", "Personal skills", ["home", "~/.claude/skills", "~/.agents/skills", "~/.codex/skills", "your own"]),
-  ...section("skills", "Plugins", ["plugin", "bundle", "marketplace", "hooks", "turn off a plugin", "disable plugin"]),
+  ...section("skills", "Plugins", ["plugin", "bundle", "marketplace", "hooks", "bundled skills", "bundled servers", "turn off a plugin", "disable plugin"]),
   ...section("skills", "MCP servers", ["mcp", "server", "model context protocol", "connector", "tools", "command", "remote", "turn off a server", "disable server", "enable server"]),
   ...section("skills", "Your servers", ["mcp", "config", "~/.claude.json", "config.toml", "opencode.json"]),
-  ...section("skills", "From plugins", ["mcp", "plugin", "server"]),
   ...section("skills", "From your Claude account", ["mcp", "connectors", "claude.ai", "account"]),
 
   page("opencode", ["ai", "models", "providers"]),
