@@ -244,7 +244,8 @@ Drive's rail section at `/drive/*` and the Files tab at
 - **The view.** The header holds the trail and nothing else. The toolbar
   under it (`DriveToolbar`) has the Type, From and Modified pills on the left
   and, on the right, a search scoped to the folder and everything below it
-  (`DriveSearch`), the grid/list switch, the details toggle and New (folder,
+  (`DriveSearch`), the grid/list switch and the details toggle (each named
+  by the app `Tooltip`) and New (folder,
   note, whiteboard, notebook, upload files or a folder), drawn only where the
   folder is `writable`, the top level included. The pills, like the search, switch to the flat recursive list,
   narrowed by `filterListing` (`lib/drive/filters.ts`); a search alone keeps

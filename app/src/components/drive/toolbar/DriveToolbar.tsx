@@ -3,6 +3,7 @@ import { Info, List, SquaresFour } from "@phosphor-icons/react";
 import { FilterChecklist } from "@/components/ui/filter/FilterChecklist";
 import { FilterChips, type FilterChip } from "@/components/ui/filter/FilterChips";
 import { FilterPopover, FilterRow } from "@/components/ui/filter/FilterPopover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   KIND_LABEL,
   KINDS,
@@ -101,29 +102,33 @@ export function DriveToolbar({ filters, onFilters, layout, onLayout, details, pl
         <span className="flex-1" />
         <DriveSearch query={filters.query} onQuery={(query) => set({ query })} placeholder={placeholder} />
         <div role="radiogroup" aria-label="View" className="flex shrink-0 items-center rounded-lg border border-border-subtle p-0.5">
-          <LayoutButton label="Grid" active={layout === "grid"} onClick={() => onLayout("grid")}>
+          <LayoutButton label="Grid view" active={layout === "grid"} onClick={() => onLayout("grid")}>
             <SquaresFour size={14} />
           </LayoutButton>
-          <LayoutButton label="List" active={layout === "list"} onClick={() => onLayout("list")}>
+          <LayoutButton label="List view" active={layout === "list"} onClick={() => onLayout("list")}>
             <List size={14} />
           </LayoutButton>
         </div>
         {details && (
-          <button
-            type="button"
-            aria-pressed={details.open}
-            aria-label={details.open ? "Hide details" : "Show details"}
-            title={details.open ? "Hide details" : "Show details"}
-            onClick={details.onToggle}
-            className={cn(
-              "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors",
-              details.open
-                ? "border-border-subtle bg-accent text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Info size={15} weight={details.open ? "fill" : "regular"} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-pressed={details.open}
+                aria-label={details.open ? "Hide details" : "Show details"}
+                onClick={details.onToggle}
+                className={cn(
+                  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors",
+                  details.open
+                    ? "border-border-subtle bg-accent text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Info size={15} weight={details.open ? "fill" : "regular"} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>{details.open ? "Hide details" : "Show details"}</TooltipContent>
+          </Tooltip>
         )}
         {action}
       </div>
@@ -145,19 +150,23 @@ function LayoutButton({ label, active, onClick, children }: {
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={active}
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className={cn(
-        "flex h-6 w-7 cursor-pointer items-center justify-center rounded-md transition-colors",
-        active ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {children}
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={active}
+          aria-label={label}
+          onClick={onClick}
+          className={cn(
+            "flex h-6 w-7 cursor-pointer items-center justify-center rounded-md transition-colors",
+            active ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
