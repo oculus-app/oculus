@@ -18,6 +18,7 @@ import { startEntryDrag } from "@/lib/drive/drop";
 import { isFlat, NO_FILTERS, type DriveFilters } from "@/lib/drive/filters";
 import { homeOf, isSubjectsFolder } from "@/lib/drive/home";
 import { isFixedFolder, itemEditable, itemZone, type DriveItem } from "@/lib/drive/items";
+import { isArrowKey, stepKey, type CardBox } from "@/lib/drive/keyStep";
 import { itemHref, openInNewTab, openItem, revealItem } from "@/lib/drive/open";
 import { baseName, parentRel } from "@/lib/drive/paths";
 import { boxSelect, clickSelect, EMPTY_SELECTION, pruneSelection, selectAll, type Selection } from "@/lib/drive/selection";
@@ -166,10 +167,14 @@ export function DriveBrowser({ root, folder, folderHref, rootLabel, leading }: D
   });
 
   const selectedItems = useCallback(() => order.filter((i) => selection.keys.has(i.key)), [order, selection]);
+  // The entry the arrow keys move from: the last one clicked or stepped to,
+  // which a ⇧ step moves while the anchor stays.
+  const lead = useRef<string | null>(null);
 
   const view: DriveView = {
     selected: selection.keys,
     click: (item, e) => {
+      lead.current = item.key;
       const toggle = isMac ? e.metaKey : e.ctrlKey;
       setSelection((sel) => clickSelect(sel, item.key, keys, { toggle, range: e.shiftKey }));
     },
@@ -257,6 +262,17 @@ export function DriveBrowser({ root, folder, folderHref, rootLabel, leading }: D
     } else if (mod && e.shiftKey && e.key.toLowerCase() === "n" && writable && home && !flat) {
       e.preventDefault();
       startNew("folder");
+    } else if (isArrowKey(e.key) && !mod && !e.altKey) {
+      const from = lead.current && selection.keys.has(lead.current) ? lead.current : selection.anchor;
+      const next = stepKey(e.key, from, keys, layout, () => cardBoxes(rootRef.current, keys));
+      if (!next) return;
+      e.preventDefault();
+      lead.current = next;
+      setSelection((sel) =>
+        e.shiftKey && sel.anchor != null
+          ? clickSelect(sel, next, keys, { toggle: false, range: true })
+          : { keys: new Set([next]), anchor: next });
+      rootRef.current?.querySelector(`[data-drive-item="${CSS.escape(next)}"]`)?.scrollIntoView({ block: "nearest" });
     } else if (e.key === "Escape" && selection.keys.size) {
       setSelection(EMPTY_SELECTION);
     } else if (e.key === "Enter" && picked.length === 1) {
@@ -372,4 +388,15 @@ export function DriveBrowser({ root, folder, folderHref, rootLabel, leading }: D
       )}
     </DriveViewProvider>
   );
+}
+
+/** Where each shown entry's card or row is drawn, for ↑/↓ in the grid. */
+function cardBoxes(root: HTMLElement | null, keys: readonly string[]): CardBox[] {
+  const shown = new Set(keys);
+  return [...(root?.querySelectorAll<HTMLElement>("[data-drive-item]") ?? [])].flatMap((el) => {
+    const key = el.dataset.driveItem;
+    if (!key || !shown.has(key)) return [];
+    const { left, top, width, height } = el.getBoundingClientRect();
+    return [{ key, left, top, width, height }];
+  });
 }

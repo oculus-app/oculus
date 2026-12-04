@@ -346,7 +346,12 @@ Drive's rail section at `/drive/*` and the Files tab at
   changes.
 - **Selection is Finder's** (`lib/drive/selection.ts`): a click picks one,
   ⌘-click toggles, ⇧-click takes the run from the anchor, ⌘A picks all,
-  Escape clears, a click in empty space clears. A drag from empty space draws
+  Escape clears, a click in empty space clears. The arrow keys move it
+  (`lib/drive/keyStep.ts`): ↑/↓ step through the list; in the grid ←/→ step
+  through the cards and ↑/↓ go to the nearest card across in the next row,
+  by where the cards are drawn, since folder and file cards have different
+  columns. ⇧ extends the run from the anchor, and the entry stepped to
+  scrolls into view. A drag from empty space draws
   a marquee (`useMarquee`) that picks every entry it touches, in the grid or
   the list (`boxSelect`: ⇧ adds to the selection, ⌘ toggles against it); it
   scrolls the entries when held near their top or bottom edge, and the click
