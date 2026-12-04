@@ -910,6 +910,11 @@ glyph; subject and project crumbs retain their custom identity icons.
   `opacity` or `transform` — a hover-reveal button (`MessageActions` in
   `app/src/components/harness/timeline/`, `ThreadRow`'s delete), a caret that fades and rotates, the
   label fade `SIDE_NAV_FOLDS`, and a side nav's fold settling. All carry `will-change`, which keeps the layer on
+- **`scrollIntoView` scrolls the shell too** — every `overflow: hidden`
+  ancestor moves with the scroller, so a jump to a row slides the whole app up
+  under the window, toolbar and tabs gone. Set the scroller's own `scrollTop`:
+  `centreInScroller` (`app/src/lib/ui/scrollWithin.ts`) centres an element in
+  its nearest scroller. `block: "nearest"` on a row already in a list is safe.
   from the start. Whole-pixel row heights do not help. **Every new
   `transition-opacity` / `transition-transform` on an icon, or on a row holding
   one, gets `will-change-[opacity]` (or `[opacity,transform]`)** — grep for
