@@ -1,10 +1,7 @@
-import type { ReactNode } from "react";
-import { FunnelSimple } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
-import { Button } from "@/components/ui/button";
 import { ChipRow, ToggleChip } from "@/components/ui/filter/ChipRow";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { FilterMenu, FilterReset, FilterSection as Section } from "@/components/ui/filter/FilterMenu";
 import type { DbTaskTag, ProjectColumn } from "@/lib/planning/projects";
 import { TagDot } from "../tags/TagDot";
 import { DueRangeFields } from "./DueRange";
@@ -26,18 +23,6 @@ const DUE_LABELS: Record<DueFilter, string> = {
   undated: "Undated",
   custom: "Custom",
 };
-
-function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="py-2">
-      <div className="mb-1.5 flex items-baseline justify-between px-0.5">
-        <span className="text-[11px] font-medium text-muted-foreground">{title}</span>
-        {action}
-      </div>
-      {children}
-    </div>
-  );
-}
 
 function SelectionAction({ changed, label, onClick, disabled = false }: {
   changed: boolean;
@@ -96,97 +81,69 @@ export function TaskFilters({
     });
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className={cn("shrink-0 gap-1.5 font-normal", count > 0 && "border-brand/40 text-brand")}
-        >
-          <FunnelSimple size={13} className={count > 0 ? undefined : "text-muted-foreground"} />
-          Filter
-          {count > 0 && (
-            <span className="tabular-nums">
-              ({count})
-            </span>
-          )}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
-        <div className="px-4 py-3">
-          {showArchived && <div className="flex min-h-9 items-center justify-between gap-3">
-            <span className="text-xs text-foreground">Show archived</span>
-            <Switch aria-label={target === "projects" ? "Show archived projects" : "Show tasks in archived projects"} checked={filter.showArchived} onCheckedChange={(showArchived) => onChange({ ...filter, showArchived })} />
-          </div>}
-          {target === "projects" && <p className="pb-1 text-[11px] text-muted-foreground">Status matches tasks in a project. Due and tags match the project.</p>}
-          <Section title="Status" action={
-            <SelectionAction
-              changed={filter.status.length > 0}
-              label="statuses"
-              onClick={() => onChange({
-                ...filter,
-                status: filter.status.length > 0 ? DEFAULT_FILTER.status : columns.map((c) => c.id),
-              })}
-            />
-          }>
-            <ChipRow>
-              {columns.map((c) => (
-                <ToggleChip key={c.id} selected={filter.status.includes(c.id)} onClick={() => toggleStatus(c.id)}>
-                  {c.name}
-                </ToggleChip>
-              ))}
-            </ChipRow>
-          </Section>
+    <FilterMenu count={count}>
+      {showArchived && <div className="flex min-h-9 items-center justify-between gap-3">
+        <span className="text-xs text-foreground">Show archived</span>
+        <Switch aria-label={target === "projects" ? "Show archived projects" : "Show tasks in archived projects"} checked={filter.showArchived} onCheckedChange={(showArchived) => onChange({ ...filter, showArchived })} />
+      </div>}
+      {target === "projects" && <p className="pb-1 text-[11px] text-muted-foreground">Status matches tasks in a project. Due and tags match the project.</p>}
+      <Section title="Status" action={
+        <SelectionAction
+          changed={filter.status.length > 0}
+          label="statuses"
+          onClick={() => onChange({
+            ...filter,
+            status: filter.status.length > 0 ? DEFAULT_FILTER.status : columns.map((c) => c.id),
+          })}
+        />
+      }>
+        <ChipRow>
+          {columns.map((c) => (
+            <ToggleChip key={c.id} selected={filter.status.includes(c.id)} onClick={() => toggleStatus(c.id)}>
+              {c.name}
+            </ToggleChip>
+          ))}
+        </ChipRow>
+      </Section>
 
-          <Section title="Due">
-            <ChipRow>
-              {(Object.keys(DUE_LABELS) as DueFilter[]).map((d) => (
-                <ToggleChip key={d} selected={filter.due === d} onClick={() => onChange({ ...filter, due: filter.due === d ? "any" : d })}>
-                  {DUE_LABELS[d]}
-                </ToggleChip>
-              ))}
-            </ChipRow>
-            {filter.due === "custom" && (
-              <DueRangeFields range={filter.dueRange} onChange={(dueRange) => onChange({ ...filter, dueRange })} />
-            )}
-          </Section>
+      <Section title="Due">
+        <ChipRow>
+          {(Object.keys(DUE_LABELS) as DueFilter[]).map((d) => (
+            <ToggleChip key={d} selected={filter.due === d} onClick={() => onChange({ ...filter, due: filter.due === d ? "any" : d })}>
+              {DUE_LABELS[d]}
+            </ToggleChip>
+          ))}
+        </ChipRow>
+        {filter.due === "custom" && (
+          <DueRangeFields range={filter.dueRange} onChange={(dueRange) => onChange({ ...filter, dueRange })} />
+        )}
+      </Section>
 
-          <Section title="Tags" action={
-            <SelectionAction
-              changed={filter.tags.length > 0}
-              label="tags"
-              disabled={tags.length === 0 && filter.tags.length === 0}
-              onClick={() => onChange({
-                ...filter,
-                tags: filter.tags.length > 0 ? DEFAULT_FILTER.tags : tags.map((tag) => tag.id),
-              })}
-            />
-          }>
-            {tags.length === 0 ? (
-              <span className="px-0.5 text-xs text-muted-foreground/70">No tags yet.</span>
-            ) : (
-              <ChipRow>
-                {tags.map((tag) => (
-                  <ToggleChip key={tag.id} selected={filter.tags.includes(tag.id)} onClick={() => toggleTag(tag.id)}>
-                    <TagDot color={tag.color} />
-                    {tag.name}
-                  </ToggleChip>
-                ))}
-              </ChipRow>
-            )}
-          </Section>
-          <div className="mt-1.5 border-t border-border-subtle pt-2 pl-0.5">
-            <button
-              type="button"
-              disabled={isDefaultFilter(filter)}
-              onClick={() => onChange(DEFAULT_FILTER)}
-              className="cursor-pointer rounded text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-50"
-            >
-              Reset defaults
-            </button>
-          </div>
-        </div>
-      </PopoverContent>
-    </Popover>
+      <Section title="Tags" action={
+        <SelectionAction
+          changed={filter.tags.length > 0}
+          label="tags"
+          disabled={tags.length === 0 && filter.tags.length === 0}
+          onClick={() => onChange({
+            ...filter,
+            tags: filter.tags.length > 0 ? DEFAULT_FILTER.tags : tags.map((tag) => tag.id),
+          })}
+        />
+      }>
+        {tags.length === 0 ? (
+          <span className="px-0.5 text-xs text-muted-foreground/70">No tags yet.</span>
+        ) : (
+          <ChipRow>
+            {tags.map((tag) => (
+              <ToggleChip key={tag.id} selected={filter.tags.includes(tag.id)} onClick={() => toggleTag(tag.id)}>
+                <TagDot color={tag.color} />
+                {tag.name}
+              </ToggleChip>
+            ))}
+          </ChipRow>
+        )}
+      </Section>
+      <FilterReset label="Reset defaults" disabled={isDefaultFilter(filter)} onReset={() => onChange(DEFAULT_FILTER)} />
+    </FilterMenu>
   );
 }
