@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowClockwise, Plus, PuzzlePiece } from "@phosphor-icons/react";
+import { ArrowClockwise, PuzzlePiece } from "@phosphor-icons/react";
 
 import {
   NO_FILTER,
@@ -17,7 +17,6 @@ import {
   skillSourceLabel,
   skillTotal,
   skillsOn,
-  takenSkillNames,
   allCurrent,
   type ExtraRow,
   type Extras,
@@ -46,7 +45,6 @@ import {
   type Installs,
   type Switching,
 } from "./parts";
-import { AddSkillDialog } from "./add/AddSkillDialog";
 import { UpdateDialog, type UpdateTarget } from "./update/UpdateDialog";
 import { useUpdates } from "./update/useUpdates";
 import { PluginSkillsRow } from "./PluginSkillsRow";
@@ -89,7 +87,6 @@ export function SkillsTab({
   const [scope, setScope] = useState<SkillScope>(initialScope);
   const [query, setQuery] = useState("");
   const [dialogSkill, setDialogSkill] = useState<SkillDialogSkill | null>(null);
-  const [adding, setAdding] = useState(false);
   const updates = useUpdates();
   const [updating, setUpdating] = useState<UpdateTarget | null>(null);
 
@@ -167,10 +164,6 @@ export function SkillsTab({
         <IconAction label="Refresh" disabled={loading} onClick={onReload}>
           <ArrowClockwise size={13} className={cn(loading && "animate-spin")} />
         </IconAction>
-        <Button size="sm" onClick={() => setAdding(true)}>
-          <Plus weight="bold" />
-          Add skill
-        </Button>
       </div>
 
       {switching.writeError && <InlineError message={`Couldn’t save that switch: ${switching.writeError}`} />}
@@ -294,12 +287,6 @@ export function SkillsTab({
           setUpdating(null);
         }}
         onUpdated={installs.take}
-      />
-      <AddSkillDialog
-        open={adding}
-        onOpenChange={setAdding}
-        taken={takenSkillNames(extras)}
-        onInstalled={installs.take}
       />
     </>
   );

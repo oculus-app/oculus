@@ -3768,8 +3768,9 @@ of the first column (`LeadHeader`), so the toolbar never wraps when it
 appears; when opencode is
 installed, an info mark beside it says opencode takes it when it next starts.
 
-**Add skill** (`add/`, at the right end of the Skills toolbar) installs from a
-pasted link. The link step's Continue waits for text `parseSkillSource` can
+**Add skill** (`add/`, `AddSkillDialog`) installs from a pasted link. The
+dialog is not mounted anywhere on the page, so nothing in the app opens it;
+what follows is what it does when mounted. The link step's Continue waits for text `parseSkillSource` can
 read (the forms `SKILL_LINK_FORMS` lists under the field); Rust parses it
 again on `harness_skill_fetch`, and its refusal (a private or missing
 repository, a size limit, no skills, the network) is said under the field.
@@ -3936,8 +3937,8 @@ needs sign-in, `disabled` as off, `pending` as nothing). Codex rows have no
 
 ### Installing a skill from a link
 
-Add skill on Settings → Skills and MCP takes a pasted link and installs
-nothing until the student has reviewed what it holds and pressed Install.
+The Add skill dialog ([above](#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it))
+takes a pasted link and installs nothing until the student has reviewed what it holds and pressed Install.
 The installer is Rust in core (`agents/installed/`); the commands are thin
 (`harness/app/extras/install.rs`). No `skills` CLI runs, no GitHub API is
 called, and nothing is reported to skills.sh.

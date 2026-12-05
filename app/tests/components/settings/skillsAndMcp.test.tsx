@@ -441,8 +441,8 @@ describe("installed skills", () => {
     expect(html).toContain('aria-label="Use pptx in Oculus chats"');
   });
 
-  test("the toolbar offers Add skill", () => {
-    expect(html).toMatch(/<button[^>]*>.*?Add skill<\/button>/);
+  test("the toolbar has no Add skill button", () => {
+    expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*Add skill(?:(?!<\/button>).)*<\/button>/);
   });
 });
 

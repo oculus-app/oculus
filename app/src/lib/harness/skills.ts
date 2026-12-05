@@ -2,8 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { scoreQueryMatch } from "@/lib/search/ranking";
 
 /** Where a skill was found: the library's own skills (`.claude/skills` and
- *  `.agents/skills` in `.oculus/agents/`), one installed from a link through
- *  Settings → Skills and MCP, or the student's home folders
+ *  `.agents/skills` in `.oculus/agents/`), one installed from a link
+ *  (`agents/skills-installed/`), or the student's home folders
  *  (`~/.claude/skills`, `~/.agents/skills`). */
 export type SkillSource = "oculus" | "installed" | "personal";
 
