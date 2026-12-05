@@ -19,7 +19,7 @@ mock.module("@tauri-apps/api/core", () => ({
   Channel: class {
     onmessage: ((message: unknown) => void) | null = null;
   },
-  convertFileSrc: (path: string) => `asset://${path}`,
+  convertFileSrc: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
 }));
 /** Every `libreoffice-progress` listener a mounted component holds. */
 const listeners = new Set<(e: { payload: unknown }) => void>();

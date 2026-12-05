@@ -18,7 +18,7 @@ mock.module("@tauri-apps/api/core", () => ({
   Channel: class {
     onmessage: ((message: unknown) => void) | null = null;
   },
-  convertFileSrc: (path: string) => `asset://${path}`,
+  convertFileSrc: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
 }));
 
 const dom = parseHTML("<!doctype html><html><body></body></html>");
