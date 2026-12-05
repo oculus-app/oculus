@@ -16,7 +16,7 @@
 
 mod approvals;
 mod grants;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(in crate::harness) mod live_switches;
 mod models;
 mod probe;

@@ -14,7 +14,7 @@ mod approvals;
 mod extras;
 mod inbound;
 mod lists;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod live_switches;
 mod questions;
 mod server;
