@@ -22,6 +22,8 @@ const globals = {
   MutationObserver: noopObserver,
   IntersectionObserver: noopObserver,
   ResizeObserver: noopObserver,
+  requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0) as unknown as number,
+  cancelAnimationFrame: (id: number) => clearTimeout(id),
   getComputedStyle: () => ({ getPropertyValue: () => "", overflowY: "visible" }),
   matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   IS_REACT_ACT_ENVIRONMENT: true,
