@@ -739,7 +739,8 @@ classes work even when there are no dollar delimiters.
     limit and CSS-scaled past it, since one layered page that size can take
     ~1 GB to render. A
     render for a size since replaced is dropped, and queued renders run
-    newest first.
+    newest first. A reply's slide figure renders behind them, one at a time
+    ([harness.md](./harness.md#a-reply-can-show-a-slide-or-a-lecture-clip)).
   - **The text layer is one transparent span per line**, `<br>` between
     lines, so its text nodes read the page in order (`textLayer.ts`). Each
     span is placed in points × `--pdf-unit`, so a zoom never rebuilds it or

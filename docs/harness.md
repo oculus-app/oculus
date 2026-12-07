@@ -826,8 +826,8 @@ chip, or the picture itself. `MD_COMPONENTS.p` hands the block to
 own, consecutive clips as one run. Each case is a component in a file of its
 own: `SlideCase` (a slide), `ClipCase` (one clip), `ClipNotDownloaded`
 (a clip whose lecture has no video on disk) and `ClipRun` (two or more
-clips). A slide and a clip whose folder no lecture has (for good) draw
-their chip (`CourseChip`: the chip
+clips). A slide draws `SlideFigure` (below). A clip whose folder no lecture
+has (for good) draws its chip (`CourseChip`: the chip
 `MdImage` draws, with its page or time, alone in a reply paragraph); a clip
 of a downloaded lecture
 draws `ClipFigure`; a run draws one `ClipSet` (below).
@@ -882,6 +882,34 @@ it.
 Every figure is keyed by its picture's target, so one keeps its state while
 the reply streams on below it.
 
+A slide is the PDF's page over a caption row (`SlideFigure`), as wide as a
+clip's frame. The page box takes the page's own shape, a 16:9 slide exactly
+the clip frame's box and a 4:3 one taller, and is never taller than 4:3: a
+portrait page is letterboxed on the figure's surface, never cropped. The
+caption row is the clip's: the PDF glyph in the chip's tone, the agent's
+caption (cut short first, the file's title in its place when there is
+none), then the file's title and "p. 40". The whole figure is one link
+(Enter from the keyboard) that opens the PDF beside the chat at the page,
+⌘-click a tab, by `openCitation`, which follows the library move. A copied
+reply keeps it as the `![caption](…#page=N)` the agent wrote.
+
+- **Sizes** come from `pdf_open`, read once per path for the session and
+  shared (`slidePages.ts`), following `path_moves` for a path the library
+  move changed. Until the first read of a path lands the box is 16:9, so a
+  4:3 or portrait page grows once, on its first figure of the session;
+  every later one is its final height on first paint.
+- **The page is drawn once, on screen.** Only within 200px of the view, as
+  the timeline draws rows, at the widest box (569px) × `devicePixelRatio`,
+  so a narrower column scales it down and never draws again; kept for the
+  session as a PNG blob URL keyed by path, page and pixel size
+  (`slidePicture.ts`, `PictureCache` as Drive's card pictures use it). Its
+  `pdf_render` waits behind every other render and takes one of the two
+  slots at most (`renderPage`'s `behind`), so a reply of five slides never
+  holds up a PDF open beside it.
+- **Fallbacks**: a PDF that can't be found or opened, a page past its end,
+  or a render that fails draws the slide's chip. While the PDF is read the
+  figure stands with an empty box, so a slide that is there never moves.
+
 **Several clips share one player.** `ClipRun` reads every clip's lecture
 (`useRecordings`, one hook for a run that grows while the reply streams) and
 draws a `ClipSet`: one frame, caption row and quote (`ClipStage`, which the
@@ -897,8 +925,9 @@ stretch and plays it. The `<video>` is keyed by its file, so a clip of the
 same recording re-seeks the same element and another recording's changes
 the source. A stretch that ends stops; the set never moves on by itself. A
 row whose lecture has no video on disk shows `ClipMissing` (above) in the
-frame, at its size, and is the clip at rest once its download lands. A clip whose folder no lecture has leaves the set and is its
-chip under it; with fewer than two clips left, each is drawn on its own.
+frame, at its size, and is the clip at rest once its download lands. A clip
+whose folder no lecture has leaves the set and is its chip under it; with
+fewer than two clips left, each is drawn on its own.
 
 The list goes beside the frame by a container query on the set (54rem: the
 571px frame, a 20px gap and a list whose rows read), and only while its rows

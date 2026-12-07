@@ -134,20 +134,22 @@ const render = (text: string) =>
   );
 
 describe("a reply paragraph of course pictures", () => {
-  test("drawn in order: the slide's chip, the two clips as one set, the slide's chip", async () => {
+  test("drawn in order: the slide's figure, the two clips as one set, the slide's figure", async () => {
     await known(L14, L15);
     const html = render([slide(40), clip(L14, 2601, 2770), clip(L15, 1484, 1546), slide(47)].join("\n"));
     const doc = parseHTML(`<div>${html}</div>`).document;
     const top = [...doc.querySelector("div.md-compact")!.children].map((el) =>
       el.matches("figure[data-clip-figure]")
         ? "figure"
-        : el.matches("div[data-clip-set]")
-          ? "set"
-          : el.tagName === "P" && el.querySelector("[data-path]")
-            ? "chip"
-            : el.tagName,
+        : el.matches("figure[data-slide-figure]")
+          ? "slide"
+          : el.matches("div[data-clip-set]")
+            ? "set"
+            : el.tagName === "P" && el.querySelector("[data-path]")
+              ? "chip"
+              : el.tagName,
     );
-    expect(top).toEqual(["chip", "set", "chip"]);
+    expect(top).toEqual(["slide", "set", "slide"]);
   });
 
   test("a clip of a downloaded lecture is a figure with its caption row and stretch", async () => {
@@ -195,10 +197,6 @@ describe("each fallback is the chip MdImage draws", () => {
     expect(html).toContain(`data-path="${path}#`);
     expect(html).toMatch(/^<div[^>]*><p class="text-sm text-foreground\/90 leading-relaxed my-3">/);
   };
-
-  test("a slide", () => {
-    chipOnly(render(slide(40)), PDF);
-  });
 
   test("a clip whose recording no lecture has", async () => {
     await known(GONE);
