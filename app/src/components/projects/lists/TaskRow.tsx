@@ -160,7 +160,8 @@ export function TaskRow({
       className={cn(
         cols,
         "group/row relative h-[38px] transition-colors",
-        selected ? "bg-brand/13" : focused ? "bg-surface" : "hover:bg-surface/60",
+        // An indigo chip's tint is the selected tint in the light theme: a ring keeps its edge.
+        selected ? "bg-brand/13 [&_[data-tag-chip]]:ring-1 [&_[data-tag-chip]]:ring-current/25 [&_[data-tag-chip]]:ring-inset" : focused ? "bg-surface" : "hover:bg-surface/60",
         focused && "shadow-[inset_2px_0_0_var(--color-brand)]",
       )}
     >

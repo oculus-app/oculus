@@ -645,7 +645,9 @@ selected in both; a task the filters, search or scope stop listing drops out
 of it, the rest stay.
 
 - **Selecting**: the row's checkbox shows on hover or while it is focused and
-  stays, filled, while it is selected; a selected row is `brand` at 13%.
+  stays, filled, while it is selected; a selected row is `brand` at 13%,
+  and its tag chips gain a ring in their own colour, since an indigo chip's
+  tint is that tint in the light theme.
   Clicking it, ⇧-clicking anywhere on the row (which opens nothing and picks
   nothing) and X on the focused row toggle it; ⌘-click still opens a tab. A
   context parent cannot be selected. There is no select-all, range or drag.

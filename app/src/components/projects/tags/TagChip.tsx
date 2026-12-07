@@ -21,6 +21,7 @@ export function TagChip({
   const color = tagColorClasses(tag.color);
   return (
     <span
+      data-tag-chip
       className={cn(
         "inline-flex h-5 max-w-full min-w-0 items-center gap-1.5 rounded-full px-2 text-[11px] leading-none font-medium",
         color.soft,
