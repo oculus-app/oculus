@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { watchSystemTheme } from "@/lib/ui/themes";
 import { applyZoom, storedZoom } from "@/lib/ui/pageZoom";
-import { getDb, reconcileStaleSyncRuns } from "@/lib/db";
+import { getDb, getSubjects, reconcileStaleSyncRuns } from "@/lib/db";
+import { useSubjectIconStore } from "@/stores/planning/subjectIconStore";
 import { useBackendEvents } from "@/hooks/backend/useBackendEvents";
 import { useQualitySweep } from "@/hooks/sync/useQualitySweep";
 import { useOnboardingGate } from "@/hooks/shell/useOnboardingGate";
@@ -45,6 +46,8 @@ export default function App() {
       .then(async () => {
         const n = await reconcileStaleSyncRuns();
         if (n) console.warn(`marked ${n} interrupted sync run(s) failed`);
+        const subjects = await getSubjects().catch(() => []);
+        useSubjectIconStore.getState().setSubjects(subjects);
       })
       .catch((e) => console.error("db init failed", e));
 

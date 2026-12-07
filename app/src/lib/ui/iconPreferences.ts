@@ -25,3 +25,6 @@ export const ICON_COLORS = [
   { name: "Purple", value: "#8e4ec6" },
   { name: "Pink", value: "#d6409f" },
 ] as const;
+
+/** Neutral grey for Personal projects and subject-less calendar items. */
+export const PERSONAL_COLOR: string = ICON_COLORS[0].value;

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { ICON_COLORS, mergeIconPreference, type IconPreference } from "@/lib/ui/iconPreferences";
-import { courseColor } from "./subjectIconStore";
+import { PERSONAL_COLOR, mergeIconPreference, type IconPreference } from "@/lib/ui/iconPreferences";
+import { resolveSubjectColor } from "./subjectIconStore";
 
 interface ProjectIconState {
   prefs: Record<string, IconPreference>;
@@ -11,7 +11,7 @@ interface ProjectIconState {
 
 /** Unset colours follow the subject's current colour; Personal defaults to grey. */
 export function projectDefaultColor(code: string | null | undefined, subjectColor?: string): string {
-  return code ? subjectColor ?? courseColor(code) : ICON_COLORS[0].value;
+  return code ? subjectColor ?? resolveSubjectColor(code) : PERSONAL_COLOR;
 }
 
 export const useProjectIconStore = create<ProjectIconState>()(persist(set => ({

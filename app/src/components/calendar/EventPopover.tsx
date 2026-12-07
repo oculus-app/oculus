@@ -7,6 +7,7 @@ import {
   PencilSimple,
   Play,
   Trash,
+  User,
 } from "@phosphor-icons/react";
 import {
   Popover,
@@ -21,9 +22,12 @@ import {
 import { CompactMd } from "@/components/markdown/MdComponents";
 import {
   CALENDAR_UPDATED_EVENT,
+  NO_SUBJECT,
   fmtEventTime,
   type CalEvent,
 } from "@/lib/planning/calendar";
+import { PERSONAL_COLOR } from "@/lib/ui/iconPreferences";
+import { SubjectIcon } from "@/components/subjects/SubjectIcon";
 import { deleteLocalEvent } from "@/lib/db";
 import { editEvent } from "@/stores/planning/eventEditorStore";
 import { projectHref } from "@/components/projects/nav/projectHref";
@@ -44,12 +48,10 @@ const KIND_LABEL: Record<CalEvent["kind"], string> = {
  */
 export function EventPopover({
   event,
-  color,
   tooltip,
   children,
 }: {
   event: CalEvent;
-  color: string;
   /** Optional tooltip for icon-only triggers (e.g. a rail chip). */
   tooltip?: string;
   children: ReactNode;
@@ -91,10 +93,11 @@ export function EventPopover({
       <PopoverContent side="right" align="start" className="w-80 p-0">
         <div className="px-3.5 pt-3 pb-2.5">
           <div className="flex items-center gap-1.5 mb-1">
-            <span
-              className="h-2 w-2 rounded-full shrink-0"
-              style={{ backgroundColor: color }}
-            />
+            {event.subjectId === NO_SUBJECT ? (
+              <User size={12} className="shrink-0" style={{ color: PERSONAL_COLOR }} />
+            ) : (
+              <SubjectIcon code={event.subjectCode} size={12} className="shrink-0" />
+            )}
             <span className="text-[11px] font-medium text-muted-foreground">
               {event.subjectCode}
             </span>

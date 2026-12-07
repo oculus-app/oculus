@@ -2,8 +2,10 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import {
   CHIP_PX,
+  calTone,
   fmtEventTime,
   isPast,
+  isSelfImposed,
   type CalEvent,
 } from "@/lib/planning/calendar";
 import { EventMark } from "@/components/calendar/EventMark";
@@ -19,7 +21,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { tintPct } from "@/components/calendar/week/constants";
 
 /**
  * One marker for every instant folded into a minute (or one day's strip cell).
@@ -54,8 +55,9 @@ export function InstantChip({
   const lead = events[0];
   const more = events.length - 1;
   const gone = events.every((e) => isPast(e, today));
-  const color = colors.get(lead.subjectId) ?? "";
-  const tone = gone ? "var(--color-chart-other)" : color;
+  const t = calTone(colors.get(lead.subjectId), gone);
+  // A note or task is self-set, so it takes a quieter fill than a deadline.
+  const fill = isSelfImposed(lead) ? "var(--tone-fill-quiet)" : "var(--tone-fill-strong)";
   const compact = !strip && rail && !wide;
   const showTime = strip || wide;
   const timeSuffix = lead.allDay ? "" : ` · ${fmtEventTime(lead)}`;
@@ -67,8 +69,10 @@ export function InstantChip({
       type="button"
       data-instant={lead.id}
       data-rail={rail ? "1" : undefined}
+      data-gone={t["data-gone"]}
       aria-label={label}
       className={cn(
+        t.className,
         "flex min-w-0 items-center gap-1 overflow-hidden text-left transition-colors hover:brightness-95 dark:hover:brightness-125",
         strip
           ? "w-full rounded-[4px] border-l-2 px-1.5 py-0.5"
@@ -76,6 +80,7 @@ export function InstantChip({
         !strip && (compact ? "justify-center px-1" : "border-l-2 px-1"),
       )}
       style={{
+        ...t.style,
         ...(strip
           ? {}
           : {
@@ -89,18 +94,14 @@ export function InstantChip({
                   }
                 : { left: 2 }),
             }),
-        borderLeftColor: compact ? undefined : tone,
+        borderLeftColor: compact ? undefined : "var(--tone-bar)",
         boxShadow: compact
-          ? `inset 0 0 0 1px color-mix(in srgb, ${tone} 55%, transparent)`
+          ? "inset 0 0 0 1px color-mix(in srgb, var(--tone-bar) 55%, transparent)"
           : undefined,
-        backgroundColor: `color-mix(in srgb, ${tone} ${tintPct(
-          lead,
-          gone,
-          strip ? 20 : 38,
-        )}%, var(--color-card))`,
+        backgroundColor: fill,
       }}
     >
-      <EventMark kind={lead.kind} color={tone} size={9} />
+      <EventMark kind={lead.kind} color="var(--tone-bar)" size={9} />
       {!compact && showTime && !lead.allDay && (
         <span className="shrink-0 text-[9.5px] tabular-nums leading-4 text-muted-foreground">
           {fmtEventTime(lead)}
@@ -132,7 +133,7 @@ export function InstantChip({
 
   if (more === 0) {
     return (
-      <EventPopover event={lead} color={color} tooltip={compact ? label : undefined}>
+      <EventPopover event={lead} tooltip={compact ? label : undefined}>
         {chip}
       </EventPopover>
     );

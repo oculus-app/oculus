@@ -5,11 +5,12 @@ import { EventRow } from "@/components/calendar/EventRow";
 import {
   CALENDAR_UPDATED_EVENT,
   loadCalendar,
-  subjectColors,
+  useCalendarColors,
   type CalEvent,
 } from "@/lib/planning/calendar";
 import { sameDay, startOfDay } from "@/lib/format/format";
 import { PROJECTS_UPDATED_EVENT } from "@/lib/planning/projects";
+import { useSubjects } from "@/hooks/data/useSubjects";
 import { useHomeSection } from "./useHomeSection";
 import { displayLocale } from "@/lib/format/locale";
 
@@ -44,8 +45,8 @@ export function UpcomingCard({ now }: { now: Date }) {
 
   useHomeSection(reload, EVENTS);
 
-  // Colours keyed off the whole set, matching the calendar page.
-  const colors = useMemo(() => subjectColors(events ?? []), [events]);
+  useSubjects();
+  const colors = useCalendarColors(events ?? []);
 
   const week = useMemo(() => {
     const from = startOfDay(now);

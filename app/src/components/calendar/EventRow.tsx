@@ -1,10 +1,14 @@
+import { User } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import {
+  NO_SUBJECT,
+  calTone,
   fmtEventTime,
   isPast,
   shortLocation,
   type CalEvent,
 } from "@/lib/planning/calendar";
+import { SubjectIcon } from "@/components/subjects/SubjectIcon";
 import { EventMark } from "./EventMark";
 import { EventPopover } from "./EventPopover";
 
@@ -31,17 +35,20 @@ export function EventRow({
 }) {
   // Classes already sat through are greyed, not dropped.
   const gone = isPast(event, now);
+  const t = calTone(color, gone);
   return (
-    <EventPopover event={event} color={color}>
+    <EventPopover event={event}>
       <button
         type="button"
         className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface"
       >
-        <EventMark
-          kind={event.kind}
-          color={gone ? "var(--color-chart-other)" : color}
-          size={12}
-        />
+        <span
+          data-gone={t["data-gone"]}
+          className={cn("inline-flex shrink-0", t.className)}
+          style={t.style}
+        >
+          <EventMark kind={event.kind} color="var(--tone-bar)" size={12} />
+        </span>
         <span className="w-28 shrink-0 text-[11px] tabular-nums text-muted-foreground">
           {fmtEventTime(event)}
         </span>
@@ -54,17 +61,24 @@ export function EventRow({
           >
             {event.title}
           </span>
-          <span className="block truncate text-[11px] text-muted-foreground">
-            {event.subjectCode}
-            {/* A task names its project. */}
-            {event.kind === "task" && event.projectName ? (
-              ` · task · ${event.projectName}`
-            ) : event.kind === "due" ? (
-              <span className="font-medium text-foreground/70"> · due</span>
+          <span className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
+            {event.subjectId === NO_SUBJECT ? (
+              <User size={11} className="shrink-0" />
             ) : (
-              ` · ${KIND_LABEL[event.kind]}`
+              <SubjectIcon code={event.subjectCode} size={11} className="shrink-0" />
             )}
-            {event.location ? ` · ${shortLocation(event.location)}` : ""}
+            <span className="truncate">
+              {event.subjectCode}
+              {/* A task names its project. */}
+              {event.kind === "task" && event.projectName ? (
+                ` · task · ${event.projectName}`
+              ) : event.kind === "due" ? (
+                <span className="font-medium text-foreground/70"> · due</span>
+              ) : (
+                ` · ${KIND_LABEL[event.kind]}`
+              )}
+              {event.location ? ` · ${shortLocation(event.location)}` : ""}
+            </span>
           </span>
         </span>
       </button>

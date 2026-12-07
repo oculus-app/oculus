@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowsClockwise, CaretLeft, CaretRight, Plus } from "@phosphor-icons/react";
+import { ArrowsClockwise, CaretLeft, CaretRight, Plus, User } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { getSubjects } from "@/lib/db";
 import {
   CALENDAR_UPDATED_EVENT,
+  NO_SUBJECT,
   addDays,
   addMonths,
   fmtMonth,
   fmtWeekRange,
   loadCalendar,
   startOfWeek,
-  subjectColors,
   syncCalendar,
+  useCalendarColors,
   type CalEvent,
 } from "@/lib/planning/calendar";
 import { PROJECTS_UPDATED_EVENT } from "@/lib/planning/projects";
@@ -21,6 +22,8 @@ import { newEvent } from "@/stores/planning/eventEditorStore";
 import { MonthView } from "@/components/calendar/MonthView";
 import { WeekView } from "@/components/calendar/WeekView";
 import { AgendaView } from "@/components/calendar/AgendaView";
+import { SubjectIcon } from "@/components/subjects/SubjectIcon";
+import { useSubjects } from "@/hooks/data/useSubjects";
 import { useWindowEvent } from "@/hooks/backend/useEvents";
 
 type View = "month" | "week" | "agenda";
@@ -58,9 +61,9 @@ export default function CalendarPage() {
   useEffect(reload, [reload]);
   useWindowEvent([CALENDAR_UPDATED_EVENT, PROJECTS_UPDATED_EVENT], reload);
 
-  // Colours are keyed off the full set, not the visible one, so hiding a
-  // subject never recolours the others.
-  const colors = useMemo(() => subjectColors(events ?? []), [events]);
+  // Seed term-distinct automatic colours even when Calendar opens directly.
+  useSubjects();
+  const colors = useCalendarColors(events ?? []);
   const subjects = useMemo(() => {
     const seen = new Map<number, string>();
     for (const e of events ?? []) seen.set(e.subjectId, e.subjectCode);
@@ -208,10 +211,11 @@ export default function CalendarPage() {
                       : "border-border text-foreground hover:bg-surface",
                   )}
                 >
-                  <span
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: off ? "transparent" : colors.get(id) }}
-                  />
+                  {id === NO_SUBJECT ? (
+                    <User size={12} className={cn("shrink-0 text-muted-foreground", off && "opacity-40")} />
+                  ) : (
+                    <SubjectIcon code={code} size={12} className={cn("shrink-0", off && "opacity-40")} />
+                  )}
                   {code}
                 </button>
               );

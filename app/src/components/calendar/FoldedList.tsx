@@ -1,6 +1,7 @@
 import { CaretRight, User } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import {
+  calTone,
   fmtEventTime,
   isPast,
   minutesFromMidnight,
@@ -100,15 +101,20 @@ export function FoldedList({
       <div className="max-h-72 overflow-y-auto p-1">
         {events.map((e) => {
           const gone = isPast(e, today);
-          const color = colors.get(e.subjectId) ?? "";
-          const tone = gone ? "var(--color-chart-other)" : color;
+          const t = calTone(colors.get(e.subjectId), gone);
           return (
-            <EventPopover key={e.id} event={e} color={color}>
+            <EventPopover key={e.id} event={e}>
               <button
                 type="button"
                 className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
               >
-                <EventMark kind={e.kind} color={tone} size={12} />
+                <span
+                  data-gone={t["data-gone"]}
+                  className={cn("inline-flex shrink-0", t.className)}
+                  style={t.style}
+                >
+                  <EventMark kind={e.kind} color="var(--tone-bar)" size={12} />
+                </span>
                 <span className="min-w-0 flex-1">
                   <span
                     className={cn(

@@ -45,7 +45,7 @@ import { useActivityData } from "@/components/home/activity/useActivityData";
 export function ActivityCard({ now }: { now: Date }) {
   const [hovered, setHovered] = useState<ChartDay | null>(null);
   const [view, setView] = useStoredState(VIEW_KEY, readView);
-  const { days, context, colors, subjects, today, range, prior } = useActivityData(now, view);
+  const { days, context, colors, subjects, today, range, prior } = useActivityData(now);
 
   const totals = days && rangeTotals(days, range);
   const priorTotals = days && rangeTotals(days, prior);

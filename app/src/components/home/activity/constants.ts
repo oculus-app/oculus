@@ -7,17 +7,11 @@ import {
   VideoCamera,
   type Icon,
 } from "@phosphor-icons/react";
-import { CALENDAR_UPDATED_EVENT } from "@/lib/planning/calendar";
-import { PROJECTS_UPDATED_EVENT } from "@/lib/planning/projects";
 import { CHART_DAYS, type TypeGroup } from "@/lib/activity/usage";
 
 /** The pings land in `usage_hours` with no event, so the card polls. */
 export const EVENTS: string[] = [];
 export const POLL_MS = 5 * 60_000;
-
-/** Subject colours come from the calendar's rows, which change on sync and on
- *  task writes — the same events `UpcomingCard` re-reads on. */
-export const COLOR_EVENTS = [CALENDAR_UPDATED_EVENT, PROJECTS_UPDATED_EVENT];
 
 export type View = "time" | "subject" | "type";
 

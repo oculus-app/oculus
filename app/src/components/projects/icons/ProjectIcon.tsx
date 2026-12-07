@@ -1,7 +1,7 @@
 import { Cube } from "@phosphor-icons/react";
 import { CatalogueIcon } from "@/components/ui/icon/CatalogueIcon";
 import { projectDefaultColor, useProjectIconStore } from "@/stores/planning/projectIconStore";
-import { useSubjectIconStore, iconKey } from "@/stores/planning/subjectIconStore";
+import { useSubjectColor } from "@/stores/planning/subjectIconStore";
 import { useProjectsStore } from "@/stores/planning/projectsStore";
 
 export interface ProjectIdentity {
@@ -12,7 +12,7 @@ export interface ProjectIdentity {
 export function useProjectIdentity(project: ProjectIdentity) {
   const storedCode = useProjectsStore(s => project.subject_code === undefined ? s.projects.find(p => p.id === project.id)?.subject_code : null);
   const code = project.subject_code === undefined ? storedCode : project.subject_code;
-  const subjectColor = useSubjectIconStore(s => code ? s.prefs[iconKey(code)]?.color : undefined);
+  const subjectColor = useSubjectColor(code);
   const pref = useProjectIconStore(s => s.prefs[project.id]);
   return { pref, defaultColor: projectDefaultColor(code, subjectColor) };
 }

@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { getSubjects, type Subject } from "@/lib/db";
 import { createPendingReader } from "@/lib/platform/pendingRead";
+import { useSubjectIconStore } from "@/stores/planning/subjectIconStore";
 
 const readSubjects = createPendingReader<null, Subject[]>(getSubjects);
 
@@ -14,6 +15,7 @@ export function useSubjects() {
     setLoading(true);
     try {
       const rows = await readSubjects(null, fresh);
+      useSubjectIconStore.getState().setSubjects(rows);
       if (token === run.current) setSubjects(rows);
       return rows;
     } finally {

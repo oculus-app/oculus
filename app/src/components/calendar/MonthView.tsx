@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { User } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/hooks/ui/useNow";
 import {
+  NO_SUBJECT,
+  calTone,
   fmtEventTime,
   groupEventsByDay,
   isInstant,
@@ -17,6 +20,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { SubjectIcon } from "@/components/subjects/SubjectIcon";
 import { EventMark } from "./EventMark";
 import { EventPopover } from "./EventPopover";
 import { displayLocale } from "@/lib/format/locale";
@@ -161,27 +165,31 @@ function Chip({
   gone: boolean;
 }) {
   // Instants are tinted to stand out among flat classes; self-set ones (notes,
-  // tasks) more faintly than a course deadline.
+  // tasks) take a quieter fill than a course deadline.
   const instant = isInstant(event);
-  const tone = gone ? "var(--color-chart-other)" : color;
-  const fill = isSelfImposed(event) ? (gone ? 8 : 12) : gone ? 12 : 20;
+  const t = calTone(color, gone);
   return (
-    <EventPopover event={event} color={color}>
+    <EventPopover event={event}>
       <button
         type="button"
+        data-gone={t["data-gone"]}
         className={cn(
+          t.className,
           "group flex w-full min-w-0 items-center gap-1 rounded-sm px-1 py-px text-left transition-colors",
           instant ? "font-medium" : "hover:bg-surface",
         )}
-        style={
-          instant
+        style={{
+          ...t.style,
+          ...(instant
             ? {
-                backgroundColor: `color-mix(in srgb, ${tone} ${fill}%, var(--color-card))`,
+                backgroundColor: isSelfImposed(event)
+                  ? "var(--tone-fill-quiet)"
+                  : "var(--tone-fill-strong)",
               }
-            : undefined
-        }
+            : undefined),
+        }}
       >
-        <EventMark kind={event.kind} color={tone} size={9} />
+        <EventMark kind={event.kind} color="var(--tone-bar)" size={9} />
         {!event.allDay && (
           <span
             className={cn(
@@ -235,32 +243,40 @@ function MoreLink({
           {day.toLocaleDateString(displayLocale, { weekday: "long", day: "numeric", month: "short" })}
         </p>
         <div className="px-1 pb-2">
-          {events.map((e) => (
-            <EventPopover key={e.id} event={e} color={colors.get(e.subjectId) ?? ""}>
-              <button
-                type="button"
-                className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface"
-              >
-                <EventMark
-                  kind={e.kind}
-                  color={
-                    isPast(e, now)
-                      ? "var(--color-chart-other)"
-                      : (colors.get(e.subjectId) ?? "")
-                  }
-                  size={10}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11.5px] text-foreground">
-                    {e.title}
+          {events.map((e) => {
+            const t = calTone(colors.get(e.subjectId), isPast(e, now));
+            return (
+              <EventPopover key={e.id} event={e}>
+                <button
+                  type="button"
+                  className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface"
+                >
+                  <span
+                    data-gone={t["data-gone"]}
+                    className={cn("inline-flex shrink-0", t.className)}
+                    style={t.style}
+                  >
+                    <EventMark kind={e.kind} color="var(--tone-bar)" size={10} />
                   </span>
-                  <span className="block text-[10.5px] text-muted-foreground">
-                    {e.subjectCode} · {fmtEventTime(e)}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[11.5px] text-foreground">
+                      {e.title}
+                    </span>
+                    <span className="flex min-w-0 items-center gap-1 text-[10.5px] text-muted-foreground">
+                      {e.subjectId === NO_SUBJECT ? (
+                        <User size={11} className="shrink-0" />
+                      ) : (
+                        <SubjectIcon code={e.subjectCode} size={11} className="shrink-0" />
+                      )}
+                      <span className="truncate">
+                        {e.subjectCode} · {fmtEventTime(e)}
+                      </span>
+                    </span>
                   </span>
-                </span>
-              </button>
-            </EventPopover>
-          ))}
+                </button>
+              </EventPopover>
+            );
+          })}
         </div>
       </PopoverContent>
     </Popover>

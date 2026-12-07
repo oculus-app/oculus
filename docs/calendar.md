@@ -13,7 +13,8 @@ database, so it works offline.
 | Headless writes (CLI) | `app/src-tauri/src/db/store/calendar.rs` |
 | Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts` |
 | Accepted chat proposals and reversible local-event writes | `app/src-tauri/src/db/proposals/` |
-| Event model, `loadCalendar`, colours, date maths, day layout | `app/src/lib/planning/calendar/` |
+| Event model, `loadCalendar`, colours (`useCalendarColors`, `calTone`), date maths, day layout | `app/src/lib/planning/calendar/` |
+| Theme-aware calendar tints (`cal-tone`) | `app/src/styles/calendar.css` |
 | The task layer's read | `getAllOpenTasks` in `app/src/lib/planning/projects/reads.ts` |
 | New/edit event dialog | `app/src/components/calendar/EventDialog.tsx`, `app/src/stores/planning/eventEditorStore.ts` |
 | Pinning a project to an event | `app/src/components/projects/page/EventLink.tsx` |
@@ -122,7 +123,8 @@ its download and progress events also reload the rows.
 - `local_events` is never touched by a sync and is merged by `loadCalendar`
   *after* Canvas and lectures, so a local `class` cannot suppress recordings.
   Its `subject_id` is nullable (`ON DELETE SET NULL`); subject-less rows file
-  under a "Personal" key kept out of the subject palette.
+  under a "Personal" key (`NO_SUBJECT`) that draws in neutral grey
+  (`PERSONAL_COLOR`), matching Personal projects.
 - Chat cards address these rows as `local_<id>`, the same ids printed by
   `oculus calendar` and `oculus project events`. Rust refuses other event ids
   for changes or deletes. A date-only start is all day; only `class` events
@@ -189,6 +191,25 @@ In `app/src/components/calendar/WeekView.tsx`, with `hourRange` in `app/src/lib/
 - Past hours carry a wash mixed from `muted-foreground`, finished events turn
   `chart-other`, and today gets a time line — all from `useNow` at the active
   hour height.
+
+## Subject colours and tints come from one resolver
+
+Every calendar view and Home's Upcoming card resolves subject colours through
+`useCalendarColors` (`app/src/lib/planning/calendar/colour.ts`), backed by the
+shared subject colour resolver in `app/src/lib/ui/subjectColors.ts`
+([ui.md](./ui.md#one-colour-two-fonts-and-a-floating-card)): a student's icon
+pick wins, otherwise each term's subjects take distinct automatic colours from
+`AUTO_PALETTE`, and Personal (`NO_SUBJECT`) takes neutral grey. Hiding a
+subject reads the same resolver and cannot recolour another.
+
+Tints are derived in one place: `calTone` puts the resolved hex into `--tone`
+on `.cal-tone` (`app/src/styles/calendar.css`), which keeps the hue and chroma
+and sets fixed OKLCH lightness per theme for `--tone-fill` (class blocks),
+`--tone-fill-strong` (deadlines), `--tone-fill-quiet` (notes and tasks) and
+`--tone-bar` (left bars and `EventMark`s). Setting `data-gone` switches all
+four to the muted `chart-other` wash. Filter pills, `EventPopover`, `EventRow`,
+`FoldedList` and Month's "+N more" list show `SubjectIcon` (`User` for
+Personal); Week blocks stay text-only.
 
 ## Dates follow the system locale; weeks and clocks do not
 

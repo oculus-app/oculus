@@ -30,7 +30,7 @@ Read this before any UI work.
 | Toolbar filters: pill popovers, checklists, applied-filter chips and sentence chips, the Filter button and its sections | `app/src/components/ui/filter/` |
 | Right-click menus: rows, a muted icon column, hints, and a note under greyed items saying why | `app/src/components/ui/context-menu.tsx` |
 | The colour control: a swatch that opens a pad, hue and opacity strips and hex text (`opaque` drops the opacity strip), or with a `palette` a grid of colours, their shades and the hex code with the pad behind Custom | `app/src/components/ui/color/`, `app/src/lib/ui/color.ts` |
-| Identity icons, shared picker and colour palette | `app/src/components/ui/icon/`, `app/src/lib/ui/iconPreferences.ts` |
+| Identity icons, shared picker, colour palette and subject colour resolver | `app/src/components/ui/icon/`, `app/src/lib/ui/iconPreferences.ts`, `app/src/lib/ui/subjectColors.ts` |
 | A titled block that folds, its state kept by the caller | `app/src/components/ui/CollapsibleSection.tsx` |
 | A disclosure's body easing open and shut, and a Show more easing between the height it had and the one it has | `app/src/components/ui/Fold.tsx`, `app/src/components/ui/collapsible.tsx`, `app/src/hooks/ui/useFoldMotion.ts`, `app/src/hooks/ui/useClipMotion.ts` |
 | Study widgets in markdown replies | `app/src/components/markdown/openui/components/` |
@@ -876,9 +876,15 @@ under `app/src/components/ui/icon/`. The catalogue loads only for a stored
 custom glyph or an opened picker; Book and Cube defaults stay in the startup
 bundle. `main.tsx` awaits that catalogue before its first render when either
 identity store has a custom icon. The grid mounts only while open and shares
-the same cache. Palette and partial-reset rules live in
+the same cache. Palette, `PERSONAL_COLOR` and partial-reset rules live in
 `app/src/lib/ui/iconPreferences.ts`; subject preferences keep their existing
-`oculus-subject-icons` key.
+`oculus-subject-icons` key. One colour resolver (`resolveSubjectColor` and
+`assignAutoColors` in `app/src/lib/ui/subjectColors.ts`, backed by
+`useSubjectIconStore`) drives `SubjectIcon`, `ProjectIcon`'s default, the
+calendar and Home's Activity chart: a student's pick wins, otherwise each
+term's subjects take distinct automatic colours from `AUTO_PALETTE` in stable
+order (falling back to the display-code hash past seven), keyed by `iconKey` so
+a course keeps one colour across terms, and Personal defaults to neutral grey.
 
 Every `BreadcrumbItem` requires an icon, shown both inline and in the parent
 popover, including side panels. Subject categories use their navigation row's

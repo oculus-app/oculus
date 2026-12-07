@@ -404,7 +404,7 @@ while Ctrl+Shift+Z is Redo.
   period before, then the streak and its highest), then one bar per day under
   remembered Time · Subject · Type tabs. Time stacks active time under idle
   open time; Subject and Type stack active time from `usage_context_hours` in
-  a fixed order — up to five subjects in their calendar colours (the rest fold
+  a fixed order — up to five subjects in their subject icon colours (the rest fold
   into Other subjects), or kinds folded into six groups in the chart tokens. Bars
   are solid — tints mix with the card, so gridlines stop behind them — and a
   hovered day opens a tooltip over its bar with each series' time. Narrow

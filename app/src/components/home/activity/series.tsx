@@ -20,9 +20,8 @@ export function typeSeries(key: string): Series {
 }
 
 /**
- * A subject's series: its code, in the calendar's colour for it, and its glyph
- * in the hover card. A subject with no calendar rows takes a chart colour by
- * id, which stays the same from day to day.
+ * A subject's series: its code, in its subject icon's colour, and its glyph in
+ * the hover card. A deleted subject with no row left falls back to neutral grey.
  */
 export function subjectSeries(
   key: string,
@@ -49,7 +48,7 @@ export function subjectSeries(
   }
   const id = Number(key);
   const subject = byId.get(id);
-  const color = colors.get(id) ?? `var(--color-chart-${(id % 5) + 1})`;
+  const color = colors.get(id) ?? OTHER_FILL;
   return {
     key,
     label: subject ? displayCode(subject.code) : "Unknown subject",

@@ -1,8 +1,4 @@
-import {
-  isSelfImposed,
-  type CalEvent,
-  type CalKind,
-} from "@/lib/planning/calendar";
+import type { CalKind } from "@/lib/planning/calendar";
 
 /** `Extract`, so a renamed {@link CalKind} breaks here too. */
 export type StripKind = Extract<CalKind, "due" | "note" | "task">;
@@ -22,10 +18,3 @@ export const MIN_GRID_PX = 724;
 export const FULL_DAY_KEY = "calendar-full-day";
 /** Right padding reserved on a block's text when a week rail chip sits over it. */
 export const RAIL_RESERVE = "28px";
-
-/** Subject-hue tint for an instant's pill: self-imposed items (notes, tasks)
- *  and past ones are washed out beside a real deadline. */
-export function tintPct(e: CalEvent, gone: boolean, full: number): number {
-  const base = isSelfImposed(e) ? full * 0.6 : full;
-  return Math.round(gone ? base * 0.6 : base);
-}

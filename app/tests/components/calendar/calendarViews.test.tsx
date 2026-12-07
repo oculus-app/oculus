@@ -11,6 +11,8 @@ mock.module("@/components/calendar/EventPopover", () => ({
 const { WeekView } = await import("@/components/calendar/WeekView");
 const { MonthView } = await import("@/components/calendar/MonthView");
 const { FoldedList, foldSummary } = await import("@/components/calendar/FoldedList");
+const { EventRow } = await import("@/components/calendar/EventRow");
+const { ClassBlock } = await import("@/components/calendar/week/ClassBlock");
 
 const day = new Date(2026, 9, 26);
 const at = (hour: number, minute = 0, dayOffset = 0) =>
@@ -152,5 +154,40 @@ describe("calendar view placement", () => {
     expect(html).toContain("+3 more");
     for (const e of events.slice(0, 3)) expect(occurrences(html, e.title)).toBe(1);
     for (const e of events.slice(3)) expect(occurrences(html, e.title)).toBe(0);
+  });
+
+  test("calendar items derive tints through cal-tone, keep Week blocks text-only, and allow Day block icons", () => {
+    const html = week([event("Lecture", 9, 10), event("Midday due", 12, undefined, "due")]);
+    expect(html).toContain("cal-tone");
+    expect(html).toContain("--tone:#5e6ad2");
+    // Week blocks stay text-only (no SVG icon inside the class block button).
+    expect(button(html, "Lecture")).not.toContain("<svg");
+
+    // Day view opts into subject icons on blocks.
+    const dayBlock = renderToStaticMarkup(
+      <ClassBlock
+        placed={{
+          event: event("Day lecture", 9, 10),
+          top: 0,
+          height: 46,
+          lane: 0,
+          span: 1,
+          of: 1,
+          railOverText: false,
+        }}
+        today={at(8, 0)}
+        colors={colors}
+        showIcon
+      />,
+    );
+    expect(dayBlock).toContain("cal-tone");
+    expect(dayBlock).toContain("<svg");
+
+    const rowHtml = renderToStaticMarkup(
+      <EventRow event={event("Upcoming class", 14, 15)} color="#12a594" now={at(9, 0)} />,
+    );
+    expect(rowHtml).toContain("cal-tone");
+    expect(rowHtml).toContain("--tone:#12a594");
+    expect(rowHtml).toContain("COMP30026");
   });
 });
