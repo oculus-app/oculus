@@ -1034,6 +1034,16 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   playing state lives in the figure and nowhere else. In a set of clips
   the player is shared: a new stretch of the same file re-seeks the same
   element, and one of another file changes its source.
+- **A clip of a lecture not downloaded draws the player's empty state**
+  (`MissingVideo` in `components/lectures/player/DownloadPrompt.tsx`, which
+  `DownloadPrompt` draws in the lecture player): in the clip's frame, named
+  for the clip, with Download video starting the same `downloadLecture` the
+  player's button does. Progress, compressing and a failure come from
+  `lectureDownloadStore`, whose `failed` keeps the reason of a lecture's last
+  failed download (not a cancel) until the next one starts, so the clip, the
+  player and any other clip of the lecture show one download. Once the file
+  lands the clip is the figure at rest; it does not play by itself
+  ([harness.md](./harness.md#a-reply-can-show-a-slide-or-a-lecture-clip)).
 - **A Studio render uses it two ways** (`VideoPlayer`, see
   [studio-page.md](./studio-page.md)): on a video's detail page with a dock
   (Script and Scenes in a `MediaDock`, sharing the dock size and open state

@@ -20,15 +20,29 @@ interface LectureDownloadsState {
   progress: Record<string, DlProgress>;
   /** `dlKey` -> true from the download call until it settles. */
   active: Record<string, boolean>;
+  /** `dlKey` -> why its last download failed, until the next one starts. A
+   *  cancel is not a failure. */
+  failed: Record<string, string>;
 }
 
 export const useLectureDownloads = create<LectureDownloadsState>(() => ({
   progress: {},
   active: {},
+  failed: {},
 }));
 
 /** Fired (detail: lecture id) after the video/transcript paths hit the DB. */
 export const LECTURE_DOWNLOADED_EVENT = "oculus:lecture-downloaded";
+
+function setFailed(key: string, reason: string | null) {
+  useLectureDownloads.setState((s) => {
+    if (reason == null && !(key in s.failed)) return s;
+    const failed = { ...s.failed };
+    if (reason == null) delete failed[key];
+    else failed[key] = reason;
+    return { failed };
+  });
+}
 
 function setActive(key: string, on: boolean) {
   useLectureDownloads.setState((s) => {
@@ -43,7 +57,8 @@ function setActive(key: string, on: boolean) {
  * Download one of a lecture's streams, and on the first one its transcript
  * alongside (a transcript failure is silent — not every lecture has one). The
  * camera stream shares the lecture's transcript, so source 2 never fetches it.
- * No-op if that source is already running. Throws on video download failure.
+ * No-op if that source is already running. Throws on video download failure,
+ * and keeps the reason in the store's `failed` for every view of the lecture.
  */
 export async function downloadLecture(
   lecture: Lecture,
@@ -52,6 +67,7 @@ export async function downloadLecture(
   const key = dlKey(lecture.id, source);
   if (useLectureDownloads.getState().active[key]) return;
   setActive(key, true);
+  setFailed(key, null);
   try {
     const path = await invoke<string>("echo360_download_video", {
       mediaId: lecture.id,
@@ -77,6 +93,9 @@ export async function downloadLecture(
     window.dispatchEvent(
       new CustomEvent(LECTURE_DOWNLOADED_EVENT, { detail: lecture.id }),
     );
+  } catch (e) {
+    if (!wasCancelled(e)) setFailed(key, String(e));
+    throw e;
   } finally {
     setActive(key, false);
   }

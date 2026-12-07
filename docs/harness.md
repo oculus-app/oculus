@@ -826,8 +826,8 @@ chip, or the picture itself. `MD_COMPONENTS.p` hands the block to
 own, consecutive clips as one run. Each case is a component in a file of its
 own: `SlideCase` (a slide), `ClipCase` (one clip), `ClipNotDownloaded`
 (a clip whose lecture has no video on disk) and `ClipRun` (two or more
-clips). A slide, a clip whose lecture has no video on disk, and a clip whose
-folder no lecture has (for good) draw their chip (`CourseChip`: the chip
+clips). A slide and a clip whose folder no lecture has (for good) draw
+their chip (`CourseChip`: the chip
 `MdImage` draws, with its page or time, alone in a reply paragraph); a clip
 of a downloaded lecture
 draws `ClipFigure`; a run draws one `ClipSet` (below).
@@ -859,6 +859,25 @@ timeline measures never changes height between rest and playing:
   transcript, which is in lecture time): at rest the first cue said inside
   the stretch and what follows, in quotes, with its time; while playing, the
   cue being said. A lecture with no transcript has no quote.
+
+A clip whose lecture has no video on disk is the same figure, the same size
+(`ClipNotDownloaded`), its frame holding `ClipMissing`: the lecture player's
+own empty state (`MissingVideo`, which `DownloadPrompt` draws), with the
+caption as its title over "Lecture 15 · Fri 23 Aug · 35:35–37:05" and
+Download video, which downloads the whole recording, source 1, through
+`downloadLecture`, as the player's button does. Its progress ("Downloading…
+38%", "Compressing…") and a failure ("Download failed: …", the button back)
+are read from `lectureDownloadStore`, so every clip of the lecture and its
+player show the one download. Which state draws is decided from the row's
+`video_path`, never from a media URL still resolving, so a downloaded
+lecture never shows Download video. Once the download's event has the row
+read again, `ClipCase` draws `ClipFigure` in its place, at rest; until then
+the frame keeps its progress line. The quote reads the transcript a sync
+brought, or, for a row with none, one fetched as the player's T key fetches
+it (`useTranscriptPath`, asked once per lecture for the session); its two
+lines are kept while that is asked, and go if the lecture has none.
+`ClipMissing` draws nothing around itself, so any 16:9 clip frame can hold
+it.
 
 Every figure is keyed by its picture's target, so one keeps its state while
 the reply streams on below it.

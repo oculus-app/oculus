@@ -163,6 +163,15 @@ describe("a reply paragraph of course pictures", () => {
     expect(html).toContain(">2:49<");
   });
 
+  test("a clip of a lecture with no video on disk is a figure offering Download video", async () => {
+    await known(L16);
+    const html = render(clip(L16, 10, 70, "Heaps"));
+    expect(html).toContain("data-clip-missing");
+    expect(html).toContain("Download video");
+    expect(html).toContain("0:10–1:10");
+    expect(html).not.toContain('aria-label="Play clip"');
+  });
+
   test("an image inside a sentence stays a chip", async () => {
     await known(L14);
     const html = render(`The trace is at ${clip(L14, 2601, 2770)} in Lecture 14.`);
@@ -189,11 +198,6 @@ describe("each fallback is the chip MdImage draws", () => {
 
   test("a slide", () => {
     chipOnly(render(slide(40)), PDF);
-  });
-
-  test("a clip of a lecture with no video on disk", async () => {
-    await known(L16);
-    chipOnly(render(clip(L16, 10, 70)), L16);
   });
 
   test("a clip whose recording no lecture has", async () => {
