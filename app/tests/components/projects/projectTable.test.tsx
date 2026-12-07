@@ -47,7 +47,7 @@ function render(expanded: Set<string>, query = "") {
   return renderToStaticMarkup(<MemoryRouter><ProjectsIndexTable branches={projectTableData([project], tasks, query, sort, tagName)}
     tasks={tasks} projects={[project]} projectById={new Map([[40, project]])} tags={[]} tagById={new Map()}
     expanded={expanded} onToggle={() => {}} query={query} sort={sort} onSort={() => {}}
-    actions={actions} taskActions={taskActions}/></MemoryRouter>);
+    group="subject" subjects={[{id: 1, code: "SUBJ101", name: "Reports"}]} actions={actions} taskActions={taskActions}/></MemoryRouter>);
 }
 
 test("expanding a project renders the shared editable task rows and their subtasks", () => {
@@ -97,4 +97,13 @@ test("project filters compose due, shared tags, subject, archive and task status
   const counts = projectSubjectCounts([branch, empty], {...DEFAULT_FILTER, subject: "SUBJ101", tags: [1]}, tags, byId, now);
   expect(counts.anySubject).toBe(2);
   expect(counts.subjects.get("SUBJ102")).toBe(1);
+});
+
+test("a project row shows its derived status, progress and a band naming its subject", () => {
+  const html = render(new Set());
+  expect(html).toContain('aria-label="Reports"');
+  expect(html).toContain('SUBJ101');
+  expect(html).toContain('Active');
+  expect(html).toContain('33%');
+  expect(html).toContain('1/3');
 });

@@ -23,7 +23,7 @@ repair a bad row.
 | Shared detail title and markdown field | `app/src/components/projects/detail/DetailTitle.tsx`, `app/src/components/projects/detail/DetailBody.tsx` |
 | A task page's parts | `app/src/components/projects/task/` (header, property pills, tags, related files, footer), `app/src/pages/work/task/` (title, body, checklist, mutations, data) |
 | Project appearance and picker | `app/src/components/projects/icons/`, `app/src/stores/planning/projectIconStore.ts` |
-| Project index table, rows and search tree | `app/src/components/projects/lists/ProjectsIndexTable.tsx`, `app/src/components/projects/lists/ProjectIndexRow.tsx`, `app/src/components/projects/lists/projectTableData.ts`, `app/src/components/projects/lists/projectFilters.ts` |
+| Project index table, rows, bands, Display and search tree | `app/src/components/projects/lists/ProjectsIndexTable.tsx`, `app/src/components/projects/lists/ProjectIndexRow.tsx`, `app/src/components/projects/lists/ProjectCells.tsx`, `app/src/components/projects/lists/ProjectGroupBand.tsx`, `app/src/components/projects/lists/ProjectTableHeaders.tsx`, `app/src/components/projects/lists/ProjectsDisplayMenu.tsx`, `app/src/components/projects/lists/projectColumns.ts`, `app/src/components/projects/lists/projectGroups.ts`, `app/src/components/projects/lists/projectsDisplay.ts`, `app/src/components/projects/lists/projectTableData.ts`, `app/src/components/projects/lists/projectFilters.ts` |
 | Subject Tasks link and scoped redirects | `app/src/components/subjects/nav/tabs.ts`, `app/src/pages/work/SubjectTasksRedirect.tsx`, `app/src/components/projects/tasks/useTaskFilterState.ts` |
 | Task and project search with responsive filter strip | `app/src/components/projects/tasks/TaskToolbar.tsx`, `app/src/styles/projects.css`, `app/src/components/projects/tasks/TaskSearch.tsx` |
 | The section's nav column and its fold | `app/src/layouts/TasksLayout.tsx`, `app/src/components/projects/nav/TasksNav.tsx`, `app/src/components/projects/nav/TagsGroup.tsx`, `app/src/components/projects/nav/panel.ts` |
@@ -255,23 +255,48 @@ whose parent is missing rather than dropping it.
   readable minimum search width; long filter selections scroll within their
   strip. The toolbar's `end` (a New button) sits after the strip, outside
   its scroll. The toolbar stays outside the table's horizontal scroller.
-- **The index is one `GridTable`**, with the Tasks page's Name, Tags,
-  Subject, Due and Updated columns and sortable headers. Projects open their
-  task rows in place; parents can open their subtasks. `TaskRow` owns the
-  same status and tag editors on both pages. A project's progress counts
-  all its tasks, including completed tasks and subtasks. Task and project
-  progress pills sit directly after the name and agent indicator.
-  Expanded projects persist under `oculus-projects-expanded`; archived projects
-  appear with Show archived enabled and sit in a collapsed group using the
-  shared `TableGroup`. The task-style Filter and Subject pills compose with
-  search. Due and tags match project properties; Status keeps projects with
-  any matching task (including subtasks), with empty projects matching Planning.
-  Status examines the full tree even when search hides rows. Subject option
-  counts count projects and exclude their own selection. Search matches
-  projects and tasks, retains a matching subtask's project and parent, and
-  opens matching branches. Search folds are local to the query and do not
-  change saved expansion. `NewProjectButton` creates projects in any subject
-  or Personal; its picker folds past subjects.
+- **The index is one `GridTable`** with Name, Status, Progress, Due, Tags
+  and Updated (`projectColumns.ts`); Name, Due and Updated sort from their
+  headers. Projects open their task rows in place and parents their
+  subtasks; a task row is the Tasks page's `TaskRow`, whose Name cell spans
+  Name, Status and Progress so its Due, Tags and Updated sit under the
+  project's. Expanded projects persist under `oculus-projects-expanded`.
+  - **Status is derived** (`projectStatus` in `projectGroups.ts`), since the
+    row stores only `active | archived`: Archived for an archived project,
+    Complete when it has tasks and every one (subtasks included) is done,
+    else Active. It draws in the task glyphs' language: in progress for
+    Active, the done check for Complete, an archive box for Archived.
+  - **Progress** counts every task and subtask, done or not, even when search
+    hides them: a 16px ring, the percentage and `done/total`; a project with
+    no tasks shows a dash.
+  - **Due** reads through `dueLabel` (`app/src/lib/format/dueLabel.ts`):
+    "Today", "Tomorrow", a weekday within a week ("Sun 6 Dec"), else the date,
+    with the clock time only when it is not the pickers' default 23:59. It is
+    red once past and amber from now to seven days out; a Complete or
+    Archived project's date stays muted.
+  - **Bands**: Display (`ProjectsDisplayMenu`) groups by Subject (the
+    default), Status, Due month or None, and sorts; both persist under
+    `oculus-projects-display` (`projectsDisplay.ts`). `groupProjects` orders
+    subject bands as the subjects list does, Personal after them and
+    "No due date" after the months. Archived projects are always the last
+    band whatever the grouping, shown only with Show archived and folded
+    until opened (`oculus-projects-archived-open`); other bands fold for the
+    visit only. A band (`ProjectGroupBand`) sticks to the top of the table
+    as Settings' `Group` does, naming its subject through `TaskSubject` and
+    the subject's name. Outside Subject grouping each row carries its
+    subject chip after the name.
+  - The task-style Filter and Subject pills compose with
+    search. Due and tags match project properties; Status keeps projects with
+    any matching task (including subtasks), with empty projects matching Planning.
+    Status examines the full tree even when search hides rows. Subject option
+    counts count projects and exclude their own selection. Search matches
+    projects and tasks, retains a matching subtask's project and parent, and
+    opens matching branches. Search folds are local to the query and do not
+    change saved expansion.
+  - `NewProjectButton`, the filled pill at the toolbar's end, creates projects
+    in any subject or Personal; its picker folds past subjects. With no
+    projects at all the table says in one line what a project is, beside the
+    same button.
 - **Project identities default to a cube**, in the subject's current colour
   (including its custom colour) or grey for Personal. The shared icon picker
   opens from the table glyph and Overview title. Overrides are keyed by
