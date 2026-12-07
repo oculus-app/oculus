@@ -5843,7 +5843,7 @@ which is also the consent for the one continuation turn its `then` asks for.
 
 The `oculus-revision` skill drafts course-style questions as unaccepted items and offers condensed `NewCheatNotes` proposals after concept explanations. The `revisionMarking` job marks a submitted written answer in one tool-less turn, with strict rubric JSON validation. State, scheduling and error behavior are in [revision.md](./revision.md).
 
-Live Task/TaskList, Deadline/Upcoming, Lecture, StudioVideo, CheatNote and ReviewDue widgets read current rows by CLI-supplied id. `Task(number)` is live; `Task(string, ...)` remains a proposed new task. Lecture citations accept a recording folder path with `#t=<seconds>` (`courses/<code>/Course/Recordings/<date>-<slug>#t=723`) and open the player at that moment.
+Live Task/TaskList, Deadline/Upcoming, Lecture, StudioVideo, CheatNote and ReviewDue widgets read current rows by CLI-supplied id. `Task(number)` is live; `Task(string, ...)` remains a proposed new task. Lecture citations accept a recording folder path with `#t=<seconds>` or a range `#t=<from>-<to>` (`courses/<code>/Course/Recordings/<date>-<slug>#t=723`, `#t=1484-1530`) and open the player at the start moment.
 
 ## Gotchas
 
