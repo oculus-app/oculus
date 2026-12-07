@@ -72,6 +72,9 @@ export function createProposalStore(api: ProposalApi = proposalApi, delay = 300)
         if (previous?.status !== row.status && (["created", "undone"].includes(row.status) || undone) && typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("oculus:projects-updated"));
           window.dispatchEvent(new CustomEvent("oculus:calendar-updated"));
+          if (row.kind === "NewEvents" || row.kind === "EventChanges" || row.kind === "DeleteEvents") {
+            window.dispatchEvent(new CustomEvent("oculus:local-event-written"));
+          }
           if (row.kind === "NewCheatNotes" || row.kind === "EditItems") window.dispatchEvent(new CustomEvent("oculus:revision-updated"));
           if (row.kind === "NewNote") window.dispatchEvent(new CustomEvent("oculus:documents-changed"));
         }

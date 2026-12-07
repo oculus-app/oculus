@@ -268,6 +268,14 @@ pub fn run() {
             sources::ics::command::calendar_link_set_url,
             sources::ics::command::calendar_link_delete_url,
             sources::ics::command::calendar_link_fetch,
+            #[cfg(target_os = "macos")]
+            sources::mac_calendar::export::command::mac_calendar_create_export,
+            #[cfg(target_os = "macos")]
+            sources::mac_calendar::export::command::mac_calendar_delete_export,
+            #[cfg(target_os = "macos")]
+            sources::mac_calendar::export::command::mac_calendar_export_read,
+            #[cfg(target_os = "macos")]
+            sources::mac_calendar::export::command::mac_calendar_export_apply,
             lectures::commands::echo360_sync_lectures,
             lectures::commands::echo360_download_video,
             lectures::commands::echo360_cancel_download,

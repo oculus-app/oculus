@@ -111,7 +111,7 @@ pub fn list_calendars_in_store(store: &EKEventStore) -> Vec<MacCalendarInfo> {
     out
 }
 
-fn read_calendar(cal: &EKCalendar) -> MacCalendarInfo {
+pub(super) fn read_calendar(cal: &EKCalendar) -> MacCalendarInfo {
     let identifier = unsafe { cal.calendarIdentifier() }.to_string();
     let title = unsafe { cal.title() }.to_string();
     let (source_title, source_type) = match unsafe { cal.source() } {

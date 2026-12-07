@@ -9,6 +9,7 @@ import {
   isMacOS,
   refreshLinkCalendars,
   refreshMacCalendars,
+  syncMacExport,
 } from "@/lib/planning/calendar";
 import { AddLinkDialog } from "./AddLinkDialog";
 
@@ -51,7 +52,11 @@ export const CALENDAR_SOURCES: Record<ExternalSource, CalendarSourceSpec> = {
     icon: AppleLogo,
     iconWeight: "fill",
     refresh: (calendars, scope) =>
-      scope === "row" ? fetchMacCalendarRows(calendars) : refreshMacCalendars(),
+      scope !== "row"
+        ? refreshMacCalendars().finally(syncMacExport)
+        : calendars.every((c) => c.role === "export")
+          ? syncMacExport()
+          : fetchMacCalendarRows(calendars),
     onDisconnect: disconnectMacCalendars,
     disconnectNote:
       "Removes Mac calendars and their events from Oculus. macOS access stays granted — revoke it in System Settings → Privacy & Security → Calendars.",

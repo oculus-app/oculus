@@ -40,7 +40,9 @@ function fromDbRow(r: DbCalendarEvent): CalEvent | null {
   };
 }
 
-function fromLocalRow(r: DbLocalEvent): CalEvent | null {
+/** A `local_events` row as the calendar draws it; export fingerprints notes
+ *  through it so a pulled note and its pushed event compare equal. */
+export function fromLocalRow(r: DbLocalEvent): CalEvent | null {
   const start = new Date(r.start_at);
   if (Number.isNaN(start.getTime())) return null;
   const end = r.end_at ? new Date(r.end_at) : null;

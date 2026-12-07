@@ -1,0 +1,147 @@
+use chrono::{DateTime, Local, TimeZone, Utc};
+
+use super::plan::{
+    belongs_to_calendar, export_write_bounds, pick_export_source, pick_owned_item,
+    ExportSourceCandidate, ItemRef,
+};
+use super::INSTANT_DURATION_SECS;
+use crate::sources::mac_calendar::mapping::normalize_event_times;
+use crate::sources::mac_calendar::MacSourceType;
+
+fn source(title: &str, source_type: MacSourceType, is_delegate: bool) -> ExportSourceCandidate {
+    ExportSourceCandidate {
+        title: title.into(),
+        source_type,
+        is_delegate,
+    }
+}
+
+fn local_iso(y: i32, m: u32, d: u32, h: u32, min: u32) -> String {
+    let dt: DateTime<Local> = Local
+        .with_ymd_and_hms(y, m, d, h, min, 0)
+        .earliest()
+        .unwrap();
+    dt.with_timezone(&Utc)
+        .format("%Y-%m-%dT%H:%M:%SZ")
+        .to_string()
+}
+
+#[test]
+fn icloud_is_chosen_before_on_my_mac_and_delegates_are_skipped() {
+    let sources = [
+        source("On My Mac", MacSourceType::Local, false),
+        source("iCloud", MacSourceType::Caldav, true),
+        source("iCloud", MacSourceType::Caldav, false),
+        source("Holidays", MacSourceType::Subscribed, false),
+    ];
+    assert_eq!(pick_export_source(&sources, Some(0)), Some(2));
+    let mobile_me = [
+        source("On My Mac", MacSourceType::Local, false),
+        source("Apple", MacSourceType::MobileMe, false),
+    ];
+    assert_eq!(pick_export_source(&mobile_me, None), Some(1));
+}
+
+#[test]
+fn without_icloud_on_my_mac_then_the_default_writable_account() {
+    let no_icloud = [
+        source("sam@gmail.com", MacSourceType::Caldav, false),
+        source("On My Mac", MacSourceType::Local, false),
+    ];
+    assert_eq!(pick_export_source(&no_icloud, Some(0)), Some(1));
+    let google_only = [
+        source("Birthdays", MacSourceType::Birthdays, false),
+        source("sam@gmail.com", MacSourceType::Caldav, false),
+    ];
+    assert_eq!(pick_export_source(&google_only, Some(0)), Some(1));
+    let read_only = [
+        source("Birthdays", MacSourceType::Birthdays, false),
+        source("Holidays", MacSourceType::Subscribed, false),
+    ];
+    assert_eq!(pick_export_source(&read_only, Some(0)), None);
+}
+
+#[test]
+fn all_day_bounds_round_trip_through_the_import_normaliser() {
+    let start = local_iso(2026, 10, 14, 0, 0);
+    for end in [local_iso(2026, 10, 15, 0, 0), local_iso(2026, 10, 17, 0, 0)] {
+        let (s, e) = export_write_bounds(&start, Some(&end), true).unwrap();
+        let (rs, re) = normalize_event_times(s, Some(e), true).unwrap();
+        assert_eq!(rs, start);
+        assert_eq!(re.as_deref(), Some(end.as_str()));
+    }
+    let (s, e) = export_write_bounds(&start, None, true).unwrap();
+    let (_, re) = normalize_event_times(s, Some(e), true).unwrap();
+    assert_eq!(re, Some(local_iso(2026, 10, 15, 0, 0)));
+}
+
+#[test]
+fn a_timed_instant_lasts_fifteen_minutes_and_stays_on_its_day() {
+    let (s, e) = export_write_bounds(&local_iso(2026, 10, 14, 14, 0), None, false).unwrap();
+    assert_eq!((e - s) as i64, INSTANT_DURATION_SECS);
+    let (s, e) = export_write_bounds(&local_iso(2026, 10, 14, 23, 59), None, false).unwrap();
+    assert_eq!((e - s) as i64, 59);
+    let start = local_iso(2026, 10, 14, 9, 0);
+    let end = local_iso(2026, 10, 14, 10, 30);
+    let (s, e) = export_write_bounds(&start, Some(&end), false).unwrap();
+    assert_eq!((e - s) as i64, 90 * 60);
+    assert!(export_write_bounds("not a time", None, false).is_err());
+}
+
+fn item(calendar: &str, id: &str, ext: Option<&str>) -> ItemRef {
+    ItemRef {
+        calendar_id: calendar.into(),
+        item_id: id.into(),
+        external_id: ext.map(Into::into),
+    }
+}
+
+#[test]
+fn only_the_export_calendar_is_ever_ours() {
+    assert!(belongs_to_calendar(Some("cal-oculus"), "cal-oculus"));
+    assert!(!belongs_to_calendar(Some("cal-personal"), "cal-oculus"));
+    assert!(!belongs_to_calendar(None, "cal-oculus"));
+    assert!(!belongs_to_calendar(Some(""), ""));
+}
+
+#[test]
+fn a_lookup_prefers_the_item_id_and_falls_back_to_the_external_id() {
+    let items = [
+        item("cal-oculus", "item-rotated", Some("uid-1")),
+        item("cal-oculus", "item-2", Some("uid-2")),
+    ];
+    assert_eq!(
+        pick_owned_item(&items, "item-2", Some("uid-2"), "cal-oculus"),
+        Some(1)
+    );
+    // A CalDAV sync changed the item id: the server UID still finds it.
+    assert_eq!(
+        pick_owned_item(&items, "item-old", Some("uid-1"), "cal-oculus"),
+        Some(0)
+    );
+    assert_eq!(
+        pick_owned_item(&items, "item-old", None, "cal-oculus"),
+        None
+    );
+}
+
+#[test]
+fn a_lookup_never_returns_another_calendars_event() {
+    let items = [
+        item("cal-personal", "item-1", Some("uid-shared")),
+        item("cal-personal", "item-2", Some("uid-2")),
+    ];
+    assert_eq!(
+        pick_owned_item(&items, "item-1", Some("uid-shared"), "cal-oculus"),
+        None
+    );
+    let mixed = [
+        item("cal-personal", "item-1", Some("uid-shared")),
+        item("cal-oculus", "item-9", Some("uid-shared")),
+    ];
+    assert_eq!(
+        pick_owned_item(&mixed, "item-1", Some("uid-shared"), "cal-oculus"),
+        Some(1)
+    );
+    assert_eq!(pick_owned_item(&mixed, "item-9", None, ""), None);
+}

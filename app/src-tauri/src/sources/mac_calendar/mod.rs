@@ -4,10 +4,10 @@
 //! System Settings (iCloud, Google, Exchange, On My Mac) through one lazily
 //! created `EKEventStore` kept for the app's life. All blocking EventKit calls
 //! run via `runtime::blocking::run`. Never used by the unbundled `oculus` CLI.
-//! Stage 4 builds calendar export and two-way notes on `with_store` and
-//! `authorization_status` here.
+//! `export` writes Oculus's own calendar through the same store.
 
 pub mod command;
+pub mod export;
 pub mod mapping;
 pub mod store;
 #[cfg(test)]
@@ -15,7 +15,7 @@ mod tests;
 
 use serde::{Deserialize, Serialize};
 
-/// EventKit's read/write window: 180 days back, 400 ahead.
+/// The import read window: 180 days back, 400 ahead.
 pub const WINDOW_DAYS_BACK: i64 = 180;
 pub const WINDOW_DAYS_AHEAD: i64 = 400;
 /// Maximum predicate span passed to EventKit per query (well under its 4-year cap).

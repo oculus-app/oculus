@@ -142,7 +142,11 @@ export function EventPopover({
             {localId != null && (
               <>
                 <span className="text-[11px] text-muted-foreground/70">
-                  {event.localSource === "manual" ? "Added by you" : "Added in Oculus"}
+                  {event.localSource === "manual"
+                    ? "Added by you"
+                    : event.localSource === "calendar"
+                      ? "Added in Calendar"
+                      : "Added in Oculus"}
                 </span>
                 <button
                   type="button"

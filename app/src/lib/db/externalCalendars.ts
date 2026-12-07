@@ -75,13 +75,16 @@ export async function insertExternalCalendar(input: NewExternalCalendar): Promis
   return res.lastInsertId;
 }
 
-/** What Settings can change on a calendar; a field left out keeps its value. */
+/** What Settings, or an export recreating its calendar, can change on a
+ *  calendar; a field left out keeps its value. */
 export interface ExternalCalendarPatch {
   name?: string;
   color?: string;
   role?: ExternalRole;
   agentVisible?: boolean;
   exportLayers?: string[] | null;
+  externalId?: string | null;
+  account?: string | null;
 }
 
 export async function updateExternalCalendar(id: number, patch: ExternalCalendarPatch): Promise<void> {
@@ -98,6 +101,8 @@ export async function updateExternalCalendar(id: number, patch: ExternalCalendar
   if (patch.exportLayers !== undefined) {
     set("export_layers", patch.exportLayers ? JSON.stringify(patch.exportLayers) : null);
   }
+  if (patch.externalId !== undefined) set("external_id", patch.externalId);
+  if (patch.account !== undefined) set("account", patch.account);
   if (sets.length === 0) return;
   const db = await getDb();
   values.push(id);
@@ -117,6 +122,18 @@ export async function deleteExternalCalendar(id: number): Promise<void> {
 export async function setExternalCalendarError(id: number, message: string): Promise<void> {
   const db = await getDb();
   await db.execute(`UPDATE external_calendars SET last_error = $1 WHERE id = $2`, [message, id]);
+}
+
+/** Stamp `synced_at` and set `last_error` (`null` clears it). */
+export async function markExternalCalendarSynced(
+  id: number,
+  error: string | null = null,
+): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    `UPDATE external_calendars SET synced_at = datetime('now'), last_error = $1 WHERE id = $2`,
+    [error, id],
+  );
 }
 
 /** One imported occurrence as a source hands it over; mirrors `ExternalEvent`

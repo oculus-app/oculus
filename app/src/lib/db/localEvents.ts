@@ -1,5 +1,19 @@
 import { getDb } from "./connection";
 
+/** Raised after an in-app write to `local_events` so calendar export can
+ *  debounce a push; skipped when export pull itself writes a pulled note. */
+export const LOCAL_EVENT_WRITTEN_EVENT = "oculus:local-event-written";
+
+function notifyLocalEventWritten(options?: LocalEventWriteOptions) {
+  if (options?.skipExportDebounce || typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(LOCAL_EVENT_WRITTEN_EVENT));
+}
+
+export interface LocalEventWriteOptions {
+  /** True when calendar export pull applies a remote change, avoiding a loop. */
+  skipExportDebounce?: boolean;
+}
+
 /** A calendar row the user wrote. Kept out of `calendar_events`, which every
  *  sync replaces. `subject_code` is NULL for a personal event. */
 export interface DbLocalEvent {
@@ -12,7 +26,7 @@ export interface DbLocalEvent {
   end_at: string | null;
   all_day: number;
   notes: string | null;
-  source: string;            // 'manual' (old rows may say 'automation')
+  source: string;            // 'manual' | 'agent' | 'calendar'
   created_at: string;
   /** Last edit; NULL on an older row never edited. */
   updated_at: string | null;
@@ -42,16 +56,21 @@ export interface LocalEventInput {
   endAt: string | null;
   allDay: boolean;
   notes: string | null;
+  /** Defaults to `'manual'`; export pull passes `'calendar'`. */
+  source?: string;
 }
 
 /** Write a local event and return its id (from `execute()`, for the pooled-
  *  connection reason in `startSyncRun`). */
-export async function createLocalEvent(input: LocalEventInput): Promise<number> {
+export async function createLocalEvent(
+  input: LocalEventInput,
+  options?: LocalEventWriteOptions,
+): Promise<number> {
   const db = await getDb();
   const res = await db.execute(
     `INSERT INTO local_events
        (subject_id, kind, title, start_at, end_at, all_day, notes, source, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual', datetime('now'))`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, datetime('now'))`,
     [
       input.subjectId,
       input.kind,
@@ -60,9 +79,11 @@ export async function createLocalEvent(input: LocalEventInput): Promise<number> 
       input.endAt,
       input.allDay ? 1 : 0,
       input.notes,
+      input.source ?? "manual",
     ],
   );
   if (res.lastInsertId == null) throw new Error("local event insert returned no id");
+  notifyLocalEventWritten(options);
   return res.lastInsertId;
 }
 
@@ -71,6 +92,7 @@ export async function createLocalEvent(input: LocalEventInput): Promise<number> 
 export async function updateLocalEvent(
   id: number,
   input: LocalEventInput,
+  options?: LocalEventWriteOptions,
 ): Promise<void> {
   const db = await getDb();
   await db.execute(
@@ -89,9 +111,14 @@ export async function updateLocalEvent(
       id,
     ],
   );
+  notifyLocalEventWritten(options);
 }
 
-export async function deleteLocalEvent(id: number): Promise<void> {
+export async function deleteLocalEvent(
+  id: number,
+  options?: LocalEventWriteOptions,
+): Promise<void> {
   const db = await getDb();
   await db.execute(`DELETE FROM local_events WHERE id = $1`, [id]);
+  notifyLocalEventWritten(options);
 }

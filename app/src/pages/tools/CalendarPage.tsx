@@ -23,6 +23,7 @@ import {
   readCalDisplay,
   refreshLinkCalendars,
   refreshMacCalendars,
+  syncMacExport,
   subjectKey,
   syncCalendar,
   useCalendarColors,
@@ -141,6 +142,11 @@ export default function CalendarPage() {
         await refreshMacCalendars();
       } catch (e) {
         failures.push(`Mac Calendar: ${e}`);
+      }
+      try {
+        await syncMacExport();
+      } catch (e) {
+        failures.push(`Oculus calendar: ${e}`);
       }
       if (failures.length > 0) setError(failures[0]);
       reload();

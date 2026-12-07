@@ -20,4 +20,5 @@ export * from "./calendar";
 export * from "./recency";
 export * from "./localEvents";
 export * from "./externalCalendars";
+export * from "./calendarExports";
 export * from "./chatSaves";

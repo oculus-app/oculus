@@ -21,6 +21,8 @@ import { BrowserDownloadDialog } from "@/pages/tools/browser/downloads/BrowserDo
 import { DrivePickerHost } from "@/components/drive/picker/DrivePickerHost";
 import { DeleteToast } from "@/components/drive/toast/DeleteToast";
 import { useTauriEvent, useWindowEvent } from "@/hooks/backend/useEvents";
+import { LOCAL_EVENT_WRITTEN_EVENT } from "@/lib/db";
+import { cancelScheduledMacExport, scheduleMacExport } from "@/lib/planning/calendar";
 import { routeEdit, routeSelectAll } from "@/lib/menu/editRouting";
 import { routeFind } from "@/lib/menu/find";
 import { containSelection } from "@/lib/ui/selectScope";
@@ -69,6 +71,10 @@ export default function AppLayout() {
   useJobAudit();
 
   useEffect(() => containSelection(), []);
+
+  // The Oculus calendar catches up 2 s after the last note written here.
+  useWindowEvent(LOCAL_EVENT_WRITTEN_EVENT, scheduleMacExport);
+  useEffect(() => cancelScheduledMacExport, []);
 
   // Capture-phase net: every external `<a href>` opens as an in-app page in
   // the side panel; ⌘-click opens it as a tab of its own (`openLink`).

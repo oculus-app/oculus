@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { CalendarX } from "@phosphor-icons/react";
 import { settingsSectionId } from "@/components/settings/shared/section";
+import { Toast, ToastClose } from "@/components/ui/Toast";
 import { useWindowEvent } from "@/hooks/backend/useEvents";
 import {
   deleteExternalCalendar,
@@ -12,15 +14,21 @@ import {
   CALENDAR_UPDATED_EVENT,
   MAC_CALENDAR_STATUS_EVENT,
   connectMacCalendar,
+  disableMacExport,
+  enableMacExport,
   getMacCalendarStatus,
   isMacAccessDenied,
   isMacOS,
   refreshMacCalendars,
+  setMacExportLayers,
+  syncMacExport,
+  type ExportLayer,
   type MacCalendarStatus,
 } from "@/lib/planning/calendar";
 import { AddCalendarMenu } from "./AddCalendarMenu";
 import { CalendarGroup } from "./CalendarGroup";
 import { CALENDAR_COLUMNS } from "./CalendarRow";
+import { ExportEnableRow } from "./ExportEnableRow";
 import { MacCalendarDenied } from "./MacCalendarDenied";
 import { ADD_CALENDAR_ITEMS, CALENDAR_SOURCES, SOURCE_ORDER } from "./sources";
 
@@ -37,6 +45,8 @@ export function CalendarsSection() {
   const [calendars, setCalendars] = useState<DbExternalCalendar[] | null>(null);
   const [macStatus, setMacStatus] = useState<MacCalendarStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** After Turn off: whether the calendar left Calendar too (`null`: no toast). */
+  const [turnedOff, setTurnedOff] = useState<boolean | null>(null);
 
   const reload = useCallback(() => {
     listExternalCalendars()
@@ -75,8 +85,8 @@ export function CalendarsSection() {
         setMacStatus(next);
         if (next === "full") {
           const hasMac = (calendars ?? []).some((c) => c.source === "mac");
-          void (hasMac ? refreshMacCalendars() : connectMacCalendar()).catch((e) =>
-            setError(String(e)),
+          void (hasMac ? refreshMacCalendars().finally(syncMacExport) : connectMacCalendar()).catch(
+            (e) => setError(String(e)),
           );
         }
       });
@@ -105,6 +115,22 @@ export function CalendarsSection() {
     setCalendars((list) => list?.filter((x) => x.id !== c.id) ?? list);
     const before = CALENDAR_SOURCES[c.source].onRemove;
     write((before ? before(c) : Promise.resolve()).then(() => deleteExternalCalendar(c.id)));
+  };
+  const enableExport = () => {
+    setError(null);
+    return enableMacExport();
+  };
+  const changeExportLayers = (c: DbExternalCalendar, layers: ExportLayer[]) => {
+    const export_layers = JSON.stringify(layers);
+    setCalendars((list) => list?.map((x) => (x.id === c.id ? { ...x, export_layers } : x)) ?? list);
+    write(setMacExportLayers(c, layers));
+  };
+  const turnOffExport = (c: DbExternalCalendar) => {
+    setCalendars((list) => list?.filter((x) => x.id !== c.id) ?? list);
+    setError(null);
+    disableMacExport(c)
+      .then(setTurnedOff)
+      .catch((e) => setError(String(e)));
   };
 
   const macDenied = isMacOS() && isMacAccessDenied(macStatus);
@@ -148,21 +174,34 @@ export function CalendarsSection() {
             </div>
           )}
           <div className={!hasRows ? "mt-4 border-t border-border-subtle" : undefined}>
-            {groups.map((g) => (
-              <CalendarGroup
-                key={g.source}
-                spec={CALENDAR_SOURCES[g.source]}
-                calendars={g.rows}
-                banner={
-                  g.source === "mac" && macDenied && macStatus ? (
-                    <MacCalendarDenied status={macStatus} onError={setError} />
-                  ) : undefined
-                }
-                onChange={change}
-                onRemove={remove}
-                onError={setError}
-              />
-            ))}
+            {groups.map((g) => {
+              const showEnableExport =
+                g.source === "mac" &&
+                !macDenied &&
+                !g.rows.some((c) => c.role === "export");
+              return (
+                <CalendarGroup
+                  key={g.source}
+                  spec={CALENDAR_SOURCES[g.source]}
+                  calendars={g.rows}
+                  banner={
+                    g.source === "mac" && macDenied && macStatus ? (
+                      <MacCalendarDenied status={macStatus} onError={setError} />
+                    ) : undefined
+                  }
+                  footer={
+                    showEnableExport ? (
+                      <ExportEnableRow onEnable={enableExport} onError={setError} />
+                    ) : undefined
+                  }
+                  onChange={change}
+                  onRemove={remove}
+                  onChangeLayers={g.source === "mac" ? changeExportLayers : undefined}
+                  onTurnOffExport={g.source === "mac" ? turnOffExport : undefined}
+                  onError={setError}
+                />
+              );
+            })}
           </div>
           {hasRows && (
             <p className="mt-2.5 text-[11.5px] text-muted-foreground">
@@ -173,6 +212,18 @@ export function CalendarsSection() {
       )}
 
       {error && <p className="mt-2 text-[11.5px] text-destructive">{error}</p>}
+
+      <Toast open={turnedOff != null} onClose={() => setTurnedOff(null)} className="w-auto max-w-full rounded-2xl">
+        <div className="flex items-center gap-2.5 py-1.5 pr-1.5 pl-2.5 text-[13px]">
+          <CalendarX size={14} className="shrink-0 text-muted-foreground" />
+          <span className="text-foreground">
+            {turnedOff
+              ? "Removed the Oculus calendar from Calendar. Nothing in Oculus changed."
+              : "Export is off. Delete the Oculus calendar in Calendar."}
+          </span>
+          <ToastClose label="Dismiss" />
+        </div>
+      </Toast>
     </section>
   );
 }

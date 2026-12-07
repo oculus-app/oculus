@@ -1,0 +1,76 @@
+//! Tauri commands for the export calendar. Each needs full access and
+//! returns an error without it; none of them asks for access.
+
+use chrono::Utc;
+
+use super::store::{
+    apply_export_batch_in_store, create_export_calendar_in_store, delete_export_calendar_in_store,
+    read_export_calendar_in_store,
+};
+use super::{
+    MacExportApplyResult, MacExportBatch, MacExportKnownRef, MacExportReadResult,
+    EXPORT_CALENDAR_TITLE, EXPORT_DAYS_AHEAD, EXPORT_DAYS_BACK,
+};
+use crate::sources::mac_calendar::store::{authorization_status, with_store};
+use crate::sources::mac_calendar::{MacCalendarInfo, MacCalendarStatus};
+
+fn require_full_access() -> Result<(), String> {
+    if authorization_status() == MacCalendarStatus::Full {
+        Ok(())
+    } else {
+        Err("Oculus doesn't have full access to Calendar".into())
+    }
+}
+
+/// Creates the "Oculus" calendar.
+#[tauri::command]
+pub async fn mac_calendar_create_export() -> Result<MacCalendarInfo, String> {
+    crate::runtime::blocking::run(|| {
+        require_full_access()?;
+        with_store(|store| create_export_calendar_in_store(store, EXPORT_CALENDAR_TITLE))
+    })
+    .await
+}
+
+/// Deletes the "Oculus" calendar and its events.
+#[tauri::command]
+pub async fn mac_calendar_delete_export(calendar_identifier: String) -> Result<bool, String> {
+    crate::runtime::blocking::run(move || {
+        require_full_access()?;
+        with_store(|store| delete_export_calendar_in_store(store, &calendar_identifier))
+    })
+    .await
+}
+
+/// Reads the export calendar over its window plus every mapped event.
+#[tauri::command]
+pub async fn mac_calendar_export_read(
+    calendar_identifier: String,
+    known: Vec<MacExportKnownRef>,
+) -> Result<MacExportReadResult, String> {
+    crate::runtime::blocking::run(move || {
+        require_full_access()?;
+        let now = Utc::now().timestamp();
+        let (start, end) = (
+            now - EXPORT_DAYS_BACK * 86_400,
+            now + EXPORT_DAYS_AHEAD * 86_400,
+        );
+        Ok(with_store(|store| {
+            read_export_calendar_in_store(store, &calendar_identifier, &known, start, end)
+        }))
+    })
+    .await
+}
+
+/// Writes one batch to the export calendar with a single commit.
+#[tauri::command]
+pub async fn mac_calendar_export_apply(
+    calendar_identifier: String,
+    batch: MacExportBatch,
+) -> Result<MacExportApplyResult, String> {
+    crate::runtime::blocking::run(move || {
+        require_full_access()?;
+        with_store(|store| apply_export_batch_in_store(store, &calendar_identifier, &batch))
+    })
+    .await
+}

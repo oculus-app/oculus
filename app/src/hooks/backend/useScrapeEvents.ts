@@ -11,6 +11,7 @@ import {
   CALENDAR_UPDATED_EVENT,
   refreshLinkCalendars,
   refreshMacCalendars,
+  syncMacExport,
   syncCalendar,
 } from "@/lib/planning/calendar";
 import { FILE_SCRAPED_EVENT, type FileScraped } from "@/lib/pipeline/syncRunner";
@@ -163,6 +164,11 @@ export function useScrapeEvents() {
           await refreshMacCalendars();
         } catch (err) {
           addLog(`calendar Mac Calendar: ${err}`, "warning").catch(() => {});
+        }
+        try {
+          await syncMacExport();
+        } catch (err) {
+          addLog(`calendar Oculus calendar: ${err}`, "warning").catch(() => {});
         }
         window.dispatchEvent(new CustomEvent(CALENDAR_UPDATED_EVENT));
       }

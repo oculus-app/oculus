@@ -4,19 +4,33 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { DbExternalCalendar, ExternalCalendarPatch } from "@/lib/db";
+import type { ExportLayer } from "@/lib/planning/calendar";
 import { CalendarGroupMenu } from "./CalendarGroupMenu";
 import { CalendarRow } from "./CalendarRow";
 import type { CalendarSourceSpec } from "./sources";
 
 /** One source's calendars under its name and what it reads, with a Refresh
  *  for the whole group once the source can refresh and a ⋯ menu when it can
- *  disconnect. */
-export function CalendarGroup({ spec, calendars, banner, onChange, onRemove, onError }: {
+ *  disconnect. Export rows render last inside their group. */
+export function CalendarGroup({
+  spec,
+  calendars,
+  banner,
+  footer,
+  onChange,
+  onRemove,
+  onChangeLayers,
+  onTurnOffExport,
+  onError,
+}: {
   spec: CalendarSourceSpec;
   calendars: DbExternalCalendar[];
   banner?: ReactNode;
+  footer?: ReactNode;
   onChange: (calendar: DbExternalCalendar, patch: ExternalCalendarPatch) => void;
   onRemove: (calendar: DbExternalCalendar) => void;
+  onChangeLayers?: (calendar: DbExternalCalendar, layers: ExportLayer[]) => void;
+  onTurnOffExport?: (calendar: DbExternalCalendar) => void;
   onError: (message: string) => void;
 }) {
   const [refreshing, setRefreshing] = useState(false);
@@ -32,6 +46,11 @@ export function CalendarGroup({ spec, calendars, banner, onChange, onRemove, onE
     if (!onDisconnect) return;
     onDisconnect(calendars).catch((e) => onError(String(e)));
   };
+  const ordered = [
+    ...calendars.filter((c) => c.role !== "export"),
+    ...calendars.filter((c) => c.role === "export"),
+  ];
+  const hasDisconnectable = calendars.some((c) => c.role !== "export");
   return (
     <div className="border-b border-border-subtle py-2">
       <div className="flex items-center gap-2.5 py-1.5">
@@ -59,7 +78,7 @@ export function CalendarGroup({ spec, calendars, banner, onChange, onRemove, onE
             <TooltipContent>Refresh now</TooltipContent>
           </Tooltip>
         )}
-        {onDisconnect && calendars.length > 0 && (
+        {onDisconnect && hasDisconnectable && (
           <CalendarGroupMenu
             label={spec.label}
             disconnectNote={spec.disconnectNote}
@@ -68,15 +87,30 @@ export function CalendarGroup({ spec, calendars, banner, onChange, onRemove, onE
         )}
       </div>
       {banner}
-      {calendars.map((c) => (
+      {ordered.map((c) => (
         <CalendarRow
           key={c.id}
           calendar={c}
           onChange={(patch) => onChange(c, patch)}
-          onRefresh={refresh && c.role === "import" ? () => run([c], "row") : undefined}
-          onRemove={spec.removableRows === false ? undefined : () => onRemove(c)}
+          onRefresh={
+            refresh && (c.role === "import" || c.role === "export")
+              ? () => run([c], "row")
+              : undefined
+          }
+          onRemove={
+            c.role === "export" || spec.removableRows === false ? undefined : () => onRemove(c)
+          }
+          onChangeLayers={
+            c.role === "export" && onChangeLayers
+              ? (layers) => onChangeLayers(c, layers)
+              : undefined
+          }
+          onTurnOffExport={
+            c.role === "export" && onTurnOffExport ? () => onTurnOffExport(c) : undefined
+          }
         />
       ))}
+      {footer}
     </div>
   );
 }
