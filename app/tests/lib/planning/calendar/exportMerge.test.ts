@@ -68,7 +68,7 @@ function mapped(row: DbLocalEvent, remote = pushed(row)): DbCalendarExport {
 
 /** A pull with every note going out, unless `desired` says what does. */
 function pull(rows: DbLocalEvent[], mappings: DbCalendarExport[], remote: MacExportEvent[], desired?: DesiredEvent[]) {
-  return planPull({
+  const plan = planPull({
     calendarId: 1,
     calendarIdentifier: CAL,
     mappings,
@@ -76,6 +76,8 @@ function pull(rows: DbLocalEvent[], mappings: DbCalendarExport[], remote: MacExp
     localEvents: rows,
     desired: desired ?? rows.map((r) => toDesired(fromLocalRow(r)!)),
   });
+  for (const d of plan.deletes) expect(d.seen.id).toBe(d.localId);
+  return { ...plan, deletes: plan.deletes.map(({ localId, oculusId }) => ({ localId, oculusId })) };
 }
 
 function cls(over: Partial<CalEvent> = {}): CalEvent {

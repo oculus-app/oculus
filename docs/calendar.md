@@ -292,7 +292,10 @@ needs full access already and fails without it.
     deleted. An unmatched event in the Oculus calendar becomes a note with
     `source = 'calendar'` ("Added in Calendar" on its card). Pulled notes are
     written through `localEvents.ts`, so `updated_at` is set and the
-    calendar reloads, without scheduling another run.
+    calendar reloads, without scheduling another run. A pulled update or
+    delete is a compare-and-set against the note as the run read it
+    (`updateLocalEventIfUnchanged`, `deleteLocalEventIfUnchanged`): a note
+    edited in Oculus during the run keeps that edit, and the push sends it.
   - **Push.** Desired events are diffed against `calendar_exports` by
     fingerprint: new ones are created, one whose fingerprint moved or whose
     event no longer matches it (an edit made in Calendar) is written again,

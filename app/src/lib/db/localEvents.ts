@@ -114,6 +114,75 @@ export async function updateLocalEvent(
   notifyLocalEventWritten(options);
 }
 
+/** The columns a note shows, plus `updated_at`, as `WHERE` terms matching
+ *  `seen` from `$from`: a compare-and-set that sees an edit made since. */
+function unchangedSince(seen: DbLocalEvent, from: number): { clause: string; values: unknown[] } {
+  const columns: [string, unknown][] = [
+    ["updated_at", seen.updated_at],
+    ["subject_id", seen.subject_id],
+    ["kind", seen.kind],
+    ["title", seen.title],
+    ["start_at", seen.start_at],
+    ["end_at", seen.end_at],
+    ["all_day", seen.all_day],
+    ["notes", seen.notes],
+  ];
+  return {
+    clause: columns.map(([column], i) => `${column} IS $${from + i}`).join(" AND "),
+    values: columns.map(([, value]) => value),
+  };
+}
+
+/** `updateLocalEvent` only while the row is still as `seen`, so a pulled
+ *  Calendar edit never overwrites one made in Oculus meanwhile. Says
+ *  whether it wrote. */
+export async function updateLocalEventIfUnchanged(
+  id: number,
+  input: LocalEventInput,
+  seen: DbLocalEvent,
+  options?: LocalEventWriteOptions,
+): Promise<boolean> {
+  const db = await getDb();
+  const unchanged = unchangedSince(seen, 9);
+  const res = await db.execute(
+    `UPDATE local_events
+        SET subject_id = $1, kind = $2, title = $3, start_at = $4,
+            end_at = $5, all_day = $6, notes = $7, updated_at = datetime('now')
+      WHERE id = $8 AND ${unchanged.clause}`,
+    [
+      input.subjectId,
+      input.kind,
+      input.title,
+      input.startAt,
+      input.endAt,
+      input.allDay ? 1 : 0,
+      input.notes,
+      id,
+      ...unchanged.values,
+    ],
+  );
+  if (res.rowsAffected === 0) return false;
+  notifyLocalEventWritten(options);
+  return true;
+}
+
+/** `deleteLocalEvent` only while the row is still as `seen`. */
+export async function deleteLocalEventIfUnchanged(
+  id: number,
+  seen: DbLocalEvent,
+  options?: LocalEventWriteOptions,
+): Promise<boolean> {
+  const db = await getDb();
+  const unchanged = unchangedSince(seen, 2);
+  const res = await db.execute(`DELETE FROM local_events WHERE id = $1 AND ${unchanged.clause}`, [
+    id,
+    ...unchanged.values,
+  ]);
+  if (res.rowsAffected === 0) return false;
+  notifyLocalEventWritten(options);
+  return true;
+}
+
 export async function deleteLocalEvent(
   id: number,
   options?: LocalEventWriteOptions,

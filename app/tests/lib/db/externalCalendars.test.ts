@@ -111,3 +111,23 @@ test("a note is stamped when written and on every edit", async () => {
   await updateLocalEvent(id, { ...input, title: "Call back" });
   expect(stamp()).not.toBeNull();
 });
+
+test("a pulled write lands only while the note is as it was read", async () => {
+  const { getLocalEvents, updateLocalEventIfUnchanged, deleteLocalEventIfUnchanged } = await import("@/lib/db/localEvents");
+  const input = { subjectId: null, kind: "note", title: "Revise", startAt: "2026-10-16T01:00:00Z", endAt: null, allDay: false, notes: null };
+  const id = await createLocalEvent(input);
+  const read = async () => (await getLocalEvents()).find((r) => r.id === id)!;
+  const title = () => (sqlite.query("SELECT title FROM local_events WHERE id = ?").get(id) as { title: string } | null)?.title;
+
+  const seen = await read();
+  await updateLocalEvent(id, { ...input, title: "Edited in Oculus" });
+  expect(await updateLocalEventIfUnchanged(id, { ...input, title: "From Calendar" }, seen)).toBe(false);
+  expect(await deleteLocalEventIfUnchanged(id, seen)).toBe(false);
+  expect(title()).toBe("Edited in Oculus");
+
+  const fresh = await read();
+  expect(await updateLocalEventIfUnchanged(id, { ...input, title: "From Calendar" }, fresh)).toBe(true);
+  expect(title()).toBe("From Calendar");
+  expect(await deleteLocalEventIfUnchanged(id, await read())).toBe(true);
+  expect(title()).toBeUndefined();
+});

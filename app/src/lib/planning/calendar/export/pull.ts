@@ -28,8 +28,9 @@ export interface PullPlan {
   /** Too many mapped notes went missing at once: nothing is deleted or
    *  created, and the row says so. */
   paused: boolean;
-  updates: { localId: number; input: LocalEventInput; mapping: DbCalendarExport }[];
-  deletes: { localId: number; oculusId: string }[];
+  /** `seen` is the note as read, for a compare-and-set write. */
+  updates: { localId: number; seen: DbLocalEvent; input: LocalEventInput; mapping: DbCalendarExport }[];
+  deletes: { localId: number; seen: DbLocalEvent; oculusId: string }[];
   /** New notes; each mapping's `oculus_id` is set once the note exists. */
   creates: { input: LocalEventInput; mapping: DbCalendarExport }[];
   /** Mappings whose identifiers or modified time moved, with nothing to apply. */
@@ -86,7 +87,10 @@ export function planPull(input: PullInput): PullPlan {
 
   const plan: PullPlan = { paused, updates: [], deletes: [], creates: [], refreshes: [] };
   if (!paused) {
-    for (const m of missing) plan.deletes.push({ localId: notes.get(m.oculus_id)!.id, oculusId: m.oculus_id });
+    for (const m of missing) {
+      const seen = notes.get(m.oculus_id)!;
+      plan.deletes.push({ localId: seen.id, seen, oculusId: m.oculus_id });
+    }
   }
 
   for (const m of mappedNotes) {
@@ -102,6 +106,7 @@ export function planPull(input: PullInput): PullPlan {
       const code = row.subject_code ? displayCode(row.subject_code) : null;
       plan.updates.push({
         localId: row.id,
+        seen: row,
         input: { subjectId: row.subject_id, kind: row.kind, ...noteFields(r, code) },
         mapping: mappingFor(input.calendarId, m.oculus_id, r, remoteFp),
       });

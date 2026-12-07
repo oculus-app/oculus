@@ -127,13 +127,17 @@ function world(opts: { status?: MacCalendarStatus; layers?: string[] } = {}) {
       notes.set(id, writeNote(id, input));
       return id;
     },
-    updateNote: async (id, input) => {
+    updateNote: async (id, input, seen) => {
+      if (notes.get(id)?.updated_at !== seen.updated_at) return false;
       log.push(`updateNote ${id}`);
       notes.set(id, writeNote(id, input, notes.get(id)));
+      return true;
     },
-    deleteNote: async (id) => {
+    deleteNote: async (id, seen) => {
+      if (notes.get(id)?.updated_at !== seen.updated_at) return false;
       log.push(`deleteNote ${id}`);
       notes.delete(id);
+      return true;
     },
     loadCalendar: async () => [classEvent, ...[...notes.values()].map((n) => fromLocalRow(n)!)],
     changed: () => {},
@@ -149,7 +153,12 @@ function world(opts: { status?: MacCalendarStatus; layers?: string[] } = {}) {
     return calendars.get(row.external_id!)!.get(m.external_id.split("\t")[0])!;
   };
   const run = () => runExport(io, NOW);
-  return { row, notes, mappings, calendars, log, io, found, classEvent, addNote, remoteOf, run };
+  /** An edit made in Oculus, as the note's editor writes it. */
+  const editNote = (id: number, title: string) => {
+    const prev = notes.get(id)!;
+    notes.set(id, writeNote(id, { subjectId: prev.subject_id, kind: prev.kind, title, startAt: prev.start_at, endAt: prev.end_at, allDay: !!prev.all_day, notes: prev.notes }, prev));
+  };
+  return { row, notes, mappings, calendars, log, io, found, classEvent, addNote, editNote, remoteOf, run };
 }
 
 describe("an export run", () => {
@@ -199,6 +208,39 @@ describe("an export run", () => {
     await w.run();
     expect([...w.notes.values()].map((n) => [n.title, n.source])).toEqual([["Shift", "calendar"]]);
     expect(w.calendars.get("cal-oculus")!.size).toBe(2);
+  });
+
+  test("an edit made in Oculus during the run outlives the Calendar edit it pulled", async () => {
+    const w = world();
+    const id = w.addNote("Revise", "2026-10-16T01:00:00Z");
+    await w.run();
+    const r = w.remoteOf(`local_${id}`);
+    w.calendars.get("cal-oculus")!.set(r.itemId, { ...r, title: "Calendar's", lastModifiedAt: "2026-10-12T00:00:00Z" });
+    const read = w.io.localEvents;
+    w.io.localEvents = async () => {
+      const seen = await read();
+      w.editNote(id, "Oculus's");
+      return seen.map((n) => ({ ...n }));
+    };
+    await w.run();
+    expect(w.notes.get(id)!.title).toBe("Oculus's");
+    expect(w.remoteOf(`local_${id}`).title).toBe("Oculus's");
+  });
+
+  test("a note edited in Oculus while Calendar deleted it is kept and sent again", async () => {
+    const w = world();
+    const id = w.addNote("Revise", "2026-10-16T01:00:00Z");
+    await w.run();
+    w.calendars.get("cal-oculus")!.delete(w.remoteOf(`local_${id}`).itemId);
+    const read = w.io.localEvents;
+    w.io.localEvents = async () => {
+      const seen = await read();
+      w.editNote(id, "Revise ch. 5");
+      return seen.map((n) => ({ ...n }));
+    };
+    await w.run();
+    expect(w.notes.get(id)!.title).toBe("Revise ch. 5");
+    expect(w.remoteOf(`local_${id}`).title).toBe("Revise ch. 5");
   });
 
   test("a note deleted in Calendar is deleted in Oculus", async () => {

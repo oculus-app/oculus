@@ -32,8 +32,9 @@ export interface ExportIo {
   clearMappings(calendarId: number): Promise<void>;
   localEvents(): Promise<DbLocalEvent[]>;
   createNote(input: LocalEventInput): Promise<number>;
-  updateNote(id: number, input: LocalEventInput): Promise<void>;
-  deleteNote(id: number): Promise<void>;
+  /** Compare-and-set against `seen`; false when the note changed meanwhile. */
+  updateNote(id: number, input: LocalEventInput, seen: DbLocalEvent): Promise<boolean>;
+  deleteNote(id: number, seen: DbLocalEvent): Promise<boolean>;
   loadCalendar(): Promise<CalEvent[]>;
   /** Tell the calendar its rows changed. */
   changed(): void;
@@ -123,16 +124,19 @@ async function sync(io: ExportIo, row: DbExternalCalendar, nowMs: number): Promi
       });
       paused = pull.paused;
       const writes: DbCalendarExport[] = [...pull.refreshes];
+      // A note edited in Oculus since it was read keeps that edit: the pull
+      // skips it, and the push sends the newer Oculus side.
+      const gone: string[] = [];
       for (const u of pull.updates) {
-        await io.updateNote(u.localId, u.input);
-        writes.push(u.mapping);
+        if (await io.updateNote(u.localId, u.input, u.seen)) writes.push(u.mapping);
       }
       for (const c of pull.creates) {
         const id = await io.createNote(c.input);
         writes.push({ ...c.mapping, oculus_id: `local_${id}` });
       }
-      for (const d of pull.deletes) await io.deleteNote(d.localId);
-      const gone = pull.deletes.map((d) => d.oculusId);
+      for (const d of pull.deletes) {
+        if (await io.deleteNote(d.localId, d.seen)) gone.push(d.oculusId);
+      }
       await io.writeMappings(row.id, writes, gone);
       mappings = withMappings(mappings, writes, gone);
       if (pull.updates.length + pull.creates.length + pull.deletes.length > 0) io.changed();
