@@ -18,7 +18,7 @@ import type { TaskSort } from "../tasks/taskSort";
 import type { TaskActions } from "../tasks/useTaskActions";
 import { deleteTargets } from "./bulkEdit";
 import { DeleteTasksDialog } from "./DeleteTasksDialog";
-import { bandStop, focusMark, listStops, resolveFocus, rowStop, stepFocus, type FocusMark, type ListStop, type StopSection } from "./listFocus";
+import { bandStop, focusMark, listStops, resolveFocus, rowStop, rowTaskId, stepFocus, type FocusMark, type ListStop, type StopSection } from "./listFocus";
 import { NO_SELECTION, selectionReducer } from "./selection";
 import { BAR_CLEARANCE, SelectionBar, type BarPicker } from "./SelectionBar";
 import type { PickerKind } from "./TaskCells";
@@ -147,6 +147,15 @@ export function TasksTable({
     setMark(stop && focusMark(stop));
   };
   const [picker, setPicker] = useState<{ key: string; kind: PickerKind; onRow: boolean } | null>(null);
+  // An edit can move the picker's row to another band (its tag unticked under
+  // Tag grouping): the picker follows the task, and goes with one that leaves.
+  useEffect(() => {
+    if (!picker || stops.some((s) => s.key === picker.key)) return;
+    const id = rowTaskId(picker.key);
+    const now = stops.find((s) => s.kind === "row" && !s.context && s.task.id === id);
+    setPicker(now ? { ...picker, key: now.key } : null);
+    if (!now) rootRef.current?.focus({ preventScroll: true });
+  }, [stops, picker]);
 
   const element = (key: string) =>
     [...(rootRef.current?.querySelectorAll<HTMLElement>("[data-list-key]") ?? [])].find((el) => el.dataset.listKey === key);

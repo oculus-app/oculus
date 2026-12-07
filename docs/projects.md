@@ -620,7 +620,9 @@ project's Tasks tab, so the keys work there too.
 - **A picker opened by key sits by its cell** (the status glyph, the Due
   cell); a column hidden by Display or by the narrow grid places it by the
   row. When it closes the list takes focus back at once, so the next key is
-  not lost in the picker fading out.
+  not lost in the picker fading out. An edit that moves the row to another
+  band (its tag unticked under Tag grouping) takes the open picker with it;
+  a task that leaves the list closes it.
 - **A context parent takes Enter and Space only**; a subtask's ⇧P does nothing,
   since its project is its parent's.
 - **Space keeps the list focused**: the side panel takes focus as it opens,

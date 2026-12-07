@@ -22,6 +22,11 @@ export interface StopSection<T extends DbProjectTask> {
 
 export const bandStop = (group: string) => `band:${group}`;
 export const rowStop = (group: string, id: number, context = false) => `${group}/${context ? "c" : "t"}${id}`;
+/** The task a row key names, or null for a band's or a context parent's. */
+export const rowTaskId = (key: string) => {
+  const id = /\/t(\d+)$/.exec(key)?.[1];
+  return id == null ? null : Number(id);
+};
 
 /** `childrenOpen` says whether a non-context parent's subtasks are drawn. */
 export function listStops<T extends DbProjectTask>(

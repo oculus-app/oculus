@@ -233,3 +233,18 @@ test("a row no list drives (the Projects list's) opens its pickers from their ow
   await settle();
   expect(field()?.getAttribute("placeholder")).toBe("Change status…");
 });
+
+test("an open picker follows its task to another band and goes when the task leaves the list", async () => {
+  const soon = new Date(Date.now() + 3_600_000).toISOString().replace("T", " ").slice(0, 19);
+  const dated = task({ id: 910, title: "Dated", column_id: "todo", due_at: soon });
+  await mount([dated], { group: "due" });
+  await press("j");
+  await press("D", { shiftKey: true });
+  expect(field()).not.toBeNull();
+  await mount([{ ...dated, due_at: null }], { group: "due" });
+  await settle();
+  expect(field()).not.toBeNull();
+  await mount([], { group: "due" });
+  await settle();
+  expect(field()).toBeNull();
+});
