@@ -9,6 +9,14 @@ export function fmtClockSecs(secs: number, forceHours = false): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+/** `24:05–25:30`, showing hours on both sides when either reaches the hour. */
+export function fmtRange(from: number, to: number): string {
+  const a = Math.max(0, from);
+  const b = Math.max(0, to);
+  const hours = a >= 3600 || b >= 3600;
+  return `${fmtClockSecs(a, hours)}–${fmtClockSecs(b, hours)}`;
+}
+
 /** Index of the span `t` falls in over ordered `starts` (cues or chapters),
  *  or -1 before the first. */
 export function spanAt(starts: number[], t: number): number {

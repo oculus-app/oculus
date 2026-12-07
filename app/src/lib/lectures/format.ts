@@ -16,3 +16,11 @@ export function fmtLectureDate(iso: string): string {
     month: "short",
   });
 }
+
+const LECTURE_NUMBER = /(?:^|[^A-Za-z0-9])(?:lecture\s*#?|lec\.?\s*#?|L)(\d{1,3})(?![A-Za-z0-9])/i;
+
+/** `Lecture 15` when the title carries a lecture number, otherwise `title`. */
+export function lectureShortLabel(title: string): string {
+  const match = LECTURE_NUMBER.exec(title);
+  return match ? `Lecture ${Number(match[1])}` : title;
+}
