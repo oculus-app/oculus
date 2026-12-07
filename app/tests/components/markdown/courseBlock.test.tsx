@@ -161,7 +161,8 @@ describe("a reply paragraph of course pictures", () => {
     await known(L14);
     const html = render(`The trace is at ${clip(L14, 2601, 2770)} in Lecture 14.`);
     expect(html).not.toContain("data-clip-figure");
-    expect(html).toContain(`data-path="${L14}"`);
+    expect(html).toContain(`data-path="${L14}#t=2601-2770"`);
+    expect(html).toContain(" · 43:21");
   });
 
   test("while the lecture row is unknown the clip already draws its figure", () => {
@@ -175,7 +176,8 @@ describe("a reply paragraph of course pictures", () => {
 describe("each fallback is the chip MdImage draws", () => {
   const chipOnly = (html: string, path: string) => {
     expect(html).not.toContain("data-clip-figure");
-    expect(html).toContain(`data-path="${path}"`);
+    // The chip carries the whole citation, so it shows its page or time.
+    expect(html).toContain(`data-path="${path}#`);
     expect(html).toMatch(/^<div[^>]*><p class="text-sm text-foreground\/90 leading-relaxed my-3">/);
   };
 

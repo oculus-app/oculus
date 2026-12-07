@@ -138,7 +138,14 @@ function MdImage({ src, alt, ...p }: any) {
   const cite = fullCitation(raw);
   const path = attachmentPath(pathname) ?? cite?.path;
   if (path && embedKind(path)) return <OutputEmbed key={raw} path={path} alt={alt} suffix={query + hash} />;
-  if (path) return <FileChip path={path} onClick={(newTab) => openCitation(cite ?? { path }, newTab)} />;
+  if (path)
+    return (
+      <FileChip
+        path={path}
+        cite={cite?.path === path ? cite : undefined}
+        onClick={(newTab) => openCitation(cite ?? { path }, newTab)}
+      />
+    );
   if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^file:/i.test(raw))
     return (
       <img className="max-w-full max-h-80 rounded-lg my-3 border border-border" src={raw} alt={alt} {...p} />

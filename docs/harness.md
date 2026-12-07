@@ -733,8 +733,8 @@ still update the picker.
   opens its `/preview` page in a new tab. Unmatched schemeless links render
   as text. A chip naming a recording folder is labelled by its lecture's
   short label once `useRecording` has the row ("Lecture 15 · 24:44",
-  `lectureShortLabel`), by the folder's name until then; any other chip is
-  as it was.
+  `lectureShortLabel`), by the folder's name until then; any other chip
+  keeps its file's title.
 - **What an agent makes, it shows.** The brief sends pictures and HTML pages
   to `agents/outputs/` and has `![alt](outputs/x.html)` embed them;
   `OutputEmbed.tsx` draws a picture inline and a page in an
@@ -828,7 +828,8 @@ own: `SlideCase` (a slide), `ClipCase` (one clip), `ClipNotDownloaded`
 (a clip whose lecture has no video on disk) and `ClipRun` (two or more
 clips). A slide, a clip whose lecture has no video on disk, and a clip whose
 folder no lecture has (for good) draw their chip (`CourseChip`: the chip
-`MdImage` draws, alone in a reply paragraph); a clip of a downloaded lecture
+`MdImage` draws, with its page or time, alone in a reply paragraph); a clip
+of a downloaded lecture
 draws `ClipFigure`; a run draws its figures one under another.
 
 `ClipCase` reads the lecture by its folder through `useRecording`: one query
