@@ -1,5 +1,5 @@
 import { useNow } from "@/hooks/ui/useNow";
-import { upcomingDay, upcomingEvents, type CalEvent } from "@/lib/planning/calendar";
+import { eventColor, upcomingDay, upcomingEvents, type CalEvent } from "@/lib/planning/calendar";
 import { sameDay } from "@/lib/format/format";
 import { EventRow } from "./EventRow";
 import { ListCard } from "@/components/ui/layout/PageParts";
@@ -50,7 +50,7 @@ export function AgendaView({
                 <EventRow
                   key={e.id}
                   event={e}
-                  color={colors.get(e.subjectId) ?? ""}
+                  color={eventColor(e, colors) ?? ""}
                   now={now}
                 />
               ))}

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   foldMonthDay,
+  eventColor,
   instantFill,
   isPast,
   isUpcoming,
@@ -37,6 +38,9 @@ function makeEvent(
     taskId: null,
     projectId: null,
     projectName: null,
+    calendarId: null,
+    calendarName: null,
+    calendarColor: null,
     ...overrides,
   };
 }
@@ -46,6 +50,16 @@ describe("instantFill", () => {
     expect(instantFill({ kind: "due" })).toBe("var(--tone-fill-strong)");
     expect(instantFill({ kind: "note" })).toBe("var(--tone-fill-quiet)");
     expect(instantFill({ kind: "task" })).toBe("var(--tone-fill-quiet)");
+    expect(instantFill({ kind: "external" })).toBe("var(--tone-fill-ext)");
+  });
+});
+
+describe("eventColor", () => {
+  test("an imported event takes its calendar's tag colour, any other its subject's", () => {
+    const colors = new Map([[1, "#5e6ad2"]]);
+    expect(eventColor({ subjectId: 1, calendarColor: null }, colors)).toBe("#5e6ad2");
+    expect(eventColor({ subjectId: -2, calendarColor: "teal" }, colors)).toBe("var(--color-tag-teal)");
+    expect(eventColor({ subjectId: -2, calendarColor: "chartreuse" }, colors)).toBe("var(--color-tag-slate)");
   });
 });
 

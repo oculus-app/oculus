@@ -13,7 +13,7 @@ function event(id: string, kind: CalEvent["kind"], start: Date, extra: Partial<C
   return {
     id, kind, subjectId: 1, subjectCode: "COMP30027", title: id, start, end: null, allDay: false,
     location: null, url: null, description: null, lectureId: null, localId: null, localSource: null,
-    taskId: null, projectId: null, projectName: null, ...extra,
+    taskId: null, projectId: null, projectName: null, calendarId: null, calendarName: null, calendarColor: null, ...extra,
   };
 }
 const cls = (id: string, start: Date, end: Date) => event(id, "class", start, { end });
@@ -112,5 +112,15 @@ describe("the Day view's navigation", () => {
 
   test("its range is the day, midnight to midnight", () => {
     expect(nav.range(at(15, 30), at(8))).toEqual([thursday.getTime(), at(0, 0, 1).getTime()]);
+  });
+});
+
+describe("imported events in the side column", () => {
+  test("are listed on their own and are never a class or Up next", () => {
+    const shift = event("Shift", "external", at(17), { end: at(21), subjectId: -2, calendarId: 1, calendarName: "Work", calendarColor: "amber" });
+    const lists = dayLists(thursday, [cls("Lab", at(14), at(16)), shift], at(15));
+    expect(ids(lists.classes)).toEqual(["Lab"]);
+    expect(ids(lists.external)).toEqual(["Shift"]);
+    expect(lists.upNext).toBeNull();
   });
 });

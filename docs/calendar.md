@@ -1,17 +1,20 @@
 # Calendar
 
-Class times, deadlines, lecture recordings, your own notes and dated tasks on
-one grid. Canvas rows are fetched during a sync; the page only reads the
-database, so it works offline.
+Class times, deadlines, lecture recordings, your own notes, dated tasks and
+events from your other calendars on one grid. Canvas rows are fetched during
+a sync; the page only reads the database, so it works offline.
 
 ## Where
 
 | Piece | Location |
 | --- | --- |
 | Canvas calendar fetch + Tauri command | `app/src-tauri/src/sources/calendar/` |
-| `calendar_events` (migration 19), `local_events` (22), `projects.event_id` (33) | `app/src-tauri/src/db/migrations.rs` |
-| Headless writes (CLI) | `app/src-tauri/src/db/store/calendar.rs` |
-| Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts` |
+| `calendar_events` (migration 19), `local_events` (22), `projects.event_id` (33), `external_calendars`, `external_events`, `calendar_exports` and `local_events.updated_at` (78) | `app/src-tauri/src/db/migrations.rs` |
+| Headless writes (CLI) | `app/src-tauri/src/db/store/calendar.rs`, `app/src-tauri/src/db/store/external_calendars.rs` |
+| Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts`, `app/src/lib/db/externalCalendars.ts` |
+| The app's imported-event writer (`external_events_replace`) | `app/src-tauri/src/sources/calendar/command.rs` |
+| Settings → Calendars, and the slots its sources fill | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` (`sources.tsx`) |
+| The subject, Personal or calendar mark before an event's subject line | `app/src/components/calendar/EventSubjectIcon.tsx` |
 | Accepted chat proposals and reversible local-event writes | `app/src-tauri/src/db/proposals/` |
 | Event model, `loadCalendar`, colours (`useCalendarColors`, `calTone`, `instantFill`), date maths, day layout | `app/src/lib/planning/calendar/` |
 | Theme-aware calendar tints (`cal-tone`) | `app/src/styles/calendar.css` |
@@ -29,7 +32,7 @@ database, so it works offline.
 | Lectures tab's week groups and rows | `app/src/lib/lectures/weeks.ts`, `app/src/pages/subject/content/LecturesPage.tsx` |
 | Post-sync refresh (`CALENDAR_UPDATED_EVENT`) | `app/src/hooks/backend/useBackendEvents.ts` |
 
-## Five layers, three owners
+## Six layers, four owners
 
 | Layer | Source | Why it exists |
 | --- | --- | --- |
@@ -38,11 +41,14 @@ database, so it works offline.
 | `lecture` | The `lectures` table synced from Echo360 | The fallback timetable for a subject Canvas is silent about |
 | `note` | `local_events` | Rows the user writes in Oculus |
 | `task` | `project_tasks`, read live | A dated, unfinished task, on a board or unfiled ([projects.md](./projects.md)) |
+| `external` | `external_events` of calendars set to Import | The student's other calendars (shifts, a timetable link), so work is planned around them ([below](#imported-calendars-are-read-only-and-replaced-per-calendar)) |
 
 - **Canvas rows are neither editable nor deletable** — a sync writes them
   straight back. **Notes are both**, because nothing else will clean them up.
   **Tasks are neither** here: the calendar only reads `project_tasks`, so the
   card links to the task's project, and an unfiled task links nowhere.
+  **Imported events are neither**: the card names their calendar and says
+  to change them there.
 - `EventDialog` writes notes with `source = 'manual'`; accepted chat cards
   write `source = 'agent'`. An edit leaves `source` alone.
 - The dialog is mounted once in `app/src/layouts/AppLayout.tsx` and raised
@@ -73,6 +79,62 @@ database, so it works offline.
 - A subject with any `class` rows suppresses its `lecture` layer, or a class
   and its recording draw twice. Many subjects (most at UniMelb) publish
   nothing, so the recordings are the timetable.
+
+## Imported calendars are read-only and replaced per calendar
+
+`external_calendars` holds each connected calendar: its `source` (`link` for
+a pasted `.ics` address, `mac` for one of the Mac's calendars, keyed by
+`external_id`), name, account, colour (a tag palette key), `role` and
+whether the agent sees it (`agent_visible`, off by default).
+`role = 'import'` draws its events, `off` lists it in Settings and nothing
+more, and `export` is the calendar Oculus writes into (`export_layers`,
+`calendar_exports`). Every note writer sets `local_events.updated_at` on
+insert, on each edit and when Undo puts a note back; NULL is an older row
+never edited.
+
+- **Two writers, one transaction.** `store::replace_external_events` deletes
+  a calendar's events and inserts the new ones in one transaction, then
+  stamps `synced_at` and clears `last_error`. The CLI calls it directly; the
+  frontend's `replaceExternalEvents` reaches it through the
+  `external_events_replace` command, because the SQL plugin pools its
+  connections and cannot hold a transaction. Ids must carry the calendar's
+  `ext_<id>_` prefix; a repeated id keeps its first row.
+  `setExternalCalendarError` records a failed refresh and keeps the old
+  events.
+- **Times follow `calendar_events`**: UTC `Z` instants; an all-day event
+  starts at the instant its local day begins, as Canvas sends one, with an
+  exclusive end or none.
+- **The cascades need `foreign_keys`**, which a connection may lack, so
+  `deleteExternalCalendar` removes the calendar's events and export rows
+  before the calendar.
+- **`loadCalendar` reads them last** (`getImportedEvents`, calendars with
+  `role = 'import'`) as `kind: "external"`, `subjectId = EXTERNAL_SUBJECT`,
+  with `calendarId`, `calendarName` and `calendarColor`. They are never
+  part of `timetabled`, so they suppress no recordings; a timetable link that
+  repeats Canvas is hidden with its own Display chip. `subjectCode` carries
+  the calendar's name, which their subject line shows after a dot in the
+  calendar's colour (`EventSubjectIcon`), never under Personal.
+- **Drawn quieter than classes.** A timed one is a block packed with classes
+  by `layoutDay`: a dashed outline in its calendar's colour over
+  `--tone-fill-ext`, a regular-weight muted title, and its calendar's name
+  after the time. An all-day one is a dashed chip in the strip. Its
+  `EventMark` is Phosphor's `CalendarBlank`. Month, Upcoming, Home's
+  Upcoming card and Day's side column list them too.
+- **The agent's read.** `oculus calendar` with no subject and no `--due`
+  adds the events of calendars with `role = 'import' AND agent_visible = 1`,
+  kind `external`, naming the calendar where the subject goes (`calendar`
+  in `--json`). A calendar the student keeps from the agent never appears.
+- **Settings → Calendars** (`CalendarsSection`) groups calendars by source,
+  each row with its colour, name and account (or event count), its
+  direction (a link is "Import only", a Mac calendar a `Select` of Import or
+  Off, the export calendar "Export only"), the agent switch, the synced time,
+  the last error under the name, and a ⋯ popover to rename, recolour or
+  remove it. Remove deletes the row and its events without asking, since
+  the source still has them. Every write raises `CALENDAR_UPDATED_EVENT`,
+  which the page reloads on too. Sources plug in through `sources.tsx`: a
+  group's Refresh (and the row's Refresh now) appear once its source has a
+  `refresh`, `onRemove` runs before a row goes, and the Add calendar button
+  appears once `ADD_CALENDAR_ITEMS` offers an item.
 
 ## Teaching weeks are shared across a term
 
@@ -150,8 +212,9 @@ its download and progress events also reload the rows.
 model: a deadline, note or task is a point in time, and a note or task is one
 *you* set, drawn in a quieter register. `app/src/components/calendar/EventMark.tsx`
 is the shared vocabulary — filled flag for a Canvas deadline, filled pin for a
-note, outline checkbox for a task, dot for anything with duration — so a
-task's date never reads as a submission cutoff.
+note, outline checkbox for a task, a calendar page for an imported event, dot
+for anything else with duration — so a task's date never reads as a
+submission cutoff.
 
 ## The hour grid fits its hours and hides nothing
 
@@ -217,7 +280,8 @@ previous and next arrows step one day; the period is the full date.
   an all-day class is a notice in the strip); **Up next**, today only, the
   day's next timed class to start after now, with when and where, or "No more
   classes today"; **Due**, the day's deadlines and tasks, all day first then by
-  time; **Notes**; and **After this day**, the next `AFTER_COUNT` (four)
+  time; **Notes**; **Other calendars**, the day's imported events, which are
+  never a class or Up next; and **After this day**, the next `AFTER_COUNT` (four)
   deadlines and tasks from the next midnight. An event belongs to the day it
   starts, so a class running past midnight is never "next" the day after.
   Each row (`DaySideRow`) opens the same `EventPopover` as its chip.
@@ -269,12 +333,17 @@ menu has a key, because the calendar has no list keys.
   of that default. A subject the subjects table does not know shows.
 - **Display holds the view, the layers and 24 hours**: the five layers are
   toggle chips with the marks the grid draws them with (Recordings a play
-  glyph), and "Show all 24 hours" shows on Week and Day. Reset puts these back
-  and leaves the subject filter alone.
+  glyph); under them, once a calendar is set to Import, a "Calendars" group
+  with one chip per imported calendar in its colour; and "Show all 24 hours"
+  shows on Week and Day. Reset puts these back and leaves the subject filter
+  alone.
+- **The subject filter ignores imported events** (`eventSubjectShown`): they
+  have no subject, so only their calendar's chip hides them, and they are
+  never counted or listed in Filter.
 - **Layers filter after `loadCalendar`**, so switching Classes off never
   brings a timetabled subject's recordings back.
-- **What persists**: the view, the hidden layers, 24 hours and the subject
-  filter, one JSON object in `localStorage` (`oculus-calendar-display-v1`),
+- **What persists**: the view, the hidden layers, the hidden calendars
+  (`hiddenCalendars`, by id), 24 hours and the subject filter, one JSON object in `localStorage` (`oculus-calendar-display-v1`),
   read field by field (`readCalDisplay`): an unknown field is dropped and a
   missing or spoiled one takes its default. The anchor date does not persist.
 
@@ -296,7 +365,9 @@ dark; `--tone-fill` (class blocks), `--tone-fill-strong` (deadlines) and
 `--color-card`, so on any theme they stay apart from the card and in that
 order. Week and Month both pick the instant
 fill through `instantFill`. Setting `data-gone` switches all four to the muted
-`chart-other` wash. Filter's rows and chip, `EventPopover`, `EventRow` and
+`chart-other` wash. An imported event has no subject: `eventColor` gives it
+its calendar's tag colour instead (`calendarTone`, `var(--color-tag-<key>)`,
+slate for a key outside the palette), and `--tone-fill-ext` is its fill. Filter's rows and chip, `EventPopover`, `EventRow` and
 `FoldedList` (which Month's "+N more" opens) show `SubjectIcon` (`User` for
 Personal); Week blocks stay text-only, Day blocks show the icon.
 

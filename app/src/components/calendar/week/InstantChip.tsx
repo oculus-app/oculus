@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import {
   CHIP_PX,
   calTone,
+  eventColor,
   fmtEventTime,
   instantFill,
   isPast,
@@ -55,9 +56,11 @@ export function InstantChip({
   const lead = events[0];
   const more = events.length - 1;
   const gone = events.every((e) => isPast(e, today));
-  const t = calTone(colors.get(lead.subjectId), gone);
+  const t = calTone(eventColor(lead, colors), gone);
   const fill = instantFill(lead);
   const compact = !strip && rail && !wide;
+  // An all-day imported event in the strip keeps the grid's dashed outline.
+  const external = lead.kind === "external" && !compact;
   const showTime = strip || wide;
   const timeSuffix = lead.allDay ? "" : ` · ${fmtEventTime(lead)}`;
   const label =
@@ -93,7 +96,9 @@ export function InstantChip({
                   }
                 : { left: 2 }),
             }),
-        borderLeftColor: compact ? undefined : "var(--tone-bar)",
+        ...(external
+          ? { border: "1px dashed color-mix(in srgb, var(--tone-bar) 60%, transparent)" }
+          : { borderLeftColor: compact ? undefined : "var(--tone-bar)" }),
         boxShadow: compact
           ? "inset 0 0 0 1px color-mix(in srgb, var(--tone-bar) 55%, transparent)"
           : undefined,
@@ -109,9 +114,10 @@ export function InstantChip({
       {!compact && (
         <span
           className={cn(
-            "min-w-0 truncate font-medium leading-4",
+            "min-w-0 truncate leading-4",
             strip ? "text-[10.5px]" : "text-[10px]",
-            gone ? "text-muted-foreground" : "text-foreground",
+            external ? "font-normal" : "font-medium",
+            gone || external ? "text-muted-foreground" : "text-foreground",
           )}
         >
           {lead.title}

@@ -1,9 +1,8 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { CaretDown, MapPin, User } from "@phosphor-icons/react";
+import { CaretDown, MapPin } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { useScrollFade } from "@/hooks/ui/useScrollFade";
 import {
-  NO_SUBJECT,
   dayLists,
   fmtEventTime,
   fmtUntil,
@@ -14,17 +13,18 @@ import {
 import { displayLocale } from "@/lib/format/locale";
 import { sameDay } from "@/lib/format/format";
 import { Button } from "@/components/ui/button";
-import { SubjectIcon } from "@/components/subjects/SubjectIcon";
 import { EventPopover } from "@/components/calendar/EventPopover";
+import { EventSubjectIcon } from "@/components/calendar/EventSubjectIcon";
 import { foldSummary } from "@/components/calendar/FoldedList";
 import { DaySideRow } from "./DaySideRow";
 
 /** The count line names classes first, then what is due, then notes. */
-const COUNT_ORDER: readonly CalKind[] = ["class", "lecture", "due", "task", "note"];
+const COUNT_ORDER: readonly CalKind[] = ["class", "lecture", "due", "task", "note", "external"];
 
 /**
  * What one day holds, in words: Up next (today only), the day's deadlines and
- * tasks and its notes with full titles, then the next few deadlines after it.
+ * tasks, its notes and its events from other calendars with full titles, then
+ * the next few deadlines after it.
  * A plain `day` + `events` (the calendar as filtered on screen) so the planner
  * can place or share it. Narrow, it sits under the grid folded to its header
  * (`.cal-day` in `styles/calendar.css`); the caret shows only there.
@@ -49,7 +49,7 @@ export function DaySide({ day, events, colors, now }: {
             {day.toLocaleDateString(displayLocale, { weekday: "long", day: "numeric", month: "long" })}
           </p>
           <p className="mt-0.5 text-[11.5px] tabular-nums text-muted-foreground">
-            {foldSummary([...lists.classes, ...lists.due, ...lists.notes], COUNT_ORDER) || "Nothing on"}
+            {foldSummary([...lists.classes, ...lists.due, ...lists.notes, ...lists.external], COUNT_ORDER) || "Nothing on"}
           </p>
         </div>
         <Button
@@ -81,6 +81,14 @@ export function DaySide({ day, events, colors, now }: {
           <Section title="Notes">
             {lists.notes.map((e) => (
               <DaySideRow key={e.id} event={e} colors={colors} now={now} when={fmtEventTime(e)} />
+            ))}
+          </Section>
+        )}
+        {lists.external.length > 0 && (
+          <Section title="Other calendars">
+            {/* The start alone: a range wraps in the time column. */}
+            {lists.external.map((e) => (
+              <DaySideRow key={e.id} event={e} colors={colors} now={now} when={fmtEventTime(e).split("–")[0]} />
             ))}
           </Section>
         )}
@@ -125,11 +133,7 @@ function UpNext({ event: e, now }: { event: CalEvent; now: Date }) {
         className="w-full rounded-lg border border-border-subtle bg-surface/50 px-2.5 py-2 text-left transition-colors hover:bg-surface"
       >
         <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-medium text-foreground">
-          {e.subjectId === NO_SUBJECT ? (
-            <User size={12} className="shrink-0 text-muted-foreground" />
-          ) : (
-            <SubjectIcon code={e.subjectCode} size={12} className="shrink-0" />
-          )}
+          <EventSubjectIcon event={e} size={12} personalClassName="text-muted-foreground" />
           <span className="min-w-0 truncate">{e.title}</span>
         </span>
         <span className="mt-0.5 block text-[11.5px] tabular-nums text-muted-foreground">

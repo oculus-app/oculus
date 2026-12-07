@@ -12,6 +12,8 @@
     --tone-fill: color-mix(in oklab, var(--tone-bar) 14%, var(--color-card));
     --tone-fill-quiet: color-mix(in oklab, var(--tone-bar) 8%, var(--color-card));
     --tone-fill-strong: color-mix(in oklab, var(--tone-bar) 22%, var(--color-card));
+    /* An imported event's: the quiet fill half-mixed with the card again. */
+    --tone-fill-ext: color-mix(in oklab, var(--tone-fill-quiet) 50%, var(--color-card));
   }
 
   .dark .cal-tone {

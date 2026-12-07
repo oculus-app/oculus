@@ -1,4 +1,5 @@
 import {
+  CalendarDots,
   FilePdf,
   Globe,
   GraduationCap,
@@ -28,6 +29,7 @@ import { isMac } from "@/lib/platform";
 
 export type SettingsPageId =
   | "canvas"
+  | "calendars"
   | "appearance"
   | "browser"
   | "device-sharing"
@@ -58,6 +60,7 @@ export const SETTINGS_GROUPS = ["General", "AI", "Library", "Studio"] as const;
 /** In nav order within each group. */
 export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "canvas", label: "Canvas", icon: GraduationCap, group: "General" },
+  { id: "calendars", label: "Calendars", icon: CalendarDots, group: "General" },
   { id: "appearance", label: "Appearance", icon: PaintBrush, group: "General" },
   { id: "browser", label: "Browser", icon: Globe, group: "General" },
   { id: "device-sharing", label: "Device sharing", icon: ShareNetwork, group: "General" },
@@ -124,6 +127,8 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   ...section("canvas", "Setup", ["onboarding", "first run", "welcome"], [
     ["Run setup again", ["onboarding", "start over"]],
   ]),
+
+  page("calendars", ["calendar", "sync", "import", "export", "ics", "ical", "webcal", "subscribe", "link", "timetable", "google calendar", "outlook", "icloud", "shifts", "agent"]),
 
   page("appearance"),
   ...rows("appearance", "Appearance", [

@@ -43,6 +43,9 @@ const event = (
   taskId: null,
   projectId: null,
   projectName: null,
+  calendarId: null,
+  calendarName: null,
+  calendarColor: null,
 });
 
 function week(events: CalEvent[], fullDay = false) {
@@ -300,5 +303,51 @@ describe("the Day view", () => {
     );
     expect(html.match(/<button[^>]*data-open-day=/g)).toHaveLength(7);
     expect(html).toContain('data-open-day="26"');
+  });
+});
+
+describe("imported calendars", () => {
+  const shift = (id: string, hour: number, endHour: number, allDay = false): CalEvent => ({
+    ...event(id, hour, endHour, "external"),
+    subjectId: -2,
+    subjectCode: "Work shifts",
+    allDay,
+    location: "Cafe",
+    calendarId: 4,
+    calendarName: "Work shifts",
+    calendarColor: "amber",
+  });
+
+  test("a timed event is a dashed block in its calendar's colour, packed with classes", () => {
+    const html = week([event("Lecture", 12, 13), shift("Team meeting", 12, 13)]);
+    const block = button(html, "Team meeting");
+    expect(block).toContain("border-dashed");
+    expect(block).toContain("--tone:var(--color-tag-amber)");
+    expect(block).toContain("var(--tone-fill-ext)");
+    expect(block).toContain("font-normal");
+    expect(block).toContain("Work shifts");
+    expect(block).not.toContain("Cafe");
+    expect(button(html, "Lecture")).toContain("width:calc(50% - 4px)");
+  });
+
+  test("an all-day event goes in the strip, and Day lists them under Other calendars", () => {
+    const strip = week([shift("Holiday", 0, 0, true)]);
+    expect(occurrences(strip, "Holiday")).toBe(1);
+    expect(strip).toContain("data-instant=\"Holiday\"");
+    const html = renderToStaticMarkup(
+      <TooltipProvider>
+        <DayView day={day} events={[event("Lecture", 9, 10), shift("Shift", 17, 21)]} colors={colors} />
+      </TooltipProvider>,
+    );
+    expect(html).toContain("1 class · 1 calendar event");
+    expect(html).toContain(">Other calendars</h3>");
+    expect(html).toContain('data-side-row="Shift"');
+  });
+
+  test("rows name the calendar, never a subject or Personal", () => {
+    const row = renderToStaticMarkup(<EventRow event={shift("Shift", 17, 21)} color="var(--color-tag-amber)" now={at(9)} />);
+    expect(row).toContain("Work shifts");
+    expect(row).not.toContain("Personal");
+    expect(foldSummary([shift("A", 9, 10), shift("B", 10, 11)])).toBe("2 calendar events");
   });
 });

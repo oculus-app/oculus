@@ -1,21 +1,21 @@
-import { CaretRight, User } from "@phosphor-icons/react";
+import { CaretRight } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import {
   calTone,
+  eventColor,
   fmtEventTime,
   isPast,
   minutesFromMidnight,
-  NO_SUBJECT,
   type CalEvent,
   type CalKind,
 } from "@/lib/planning/calendar";
 import { sameDay } from "@/lib/format/format";
 import { displayLocale } from "@/lib/format/locale";
-import { SubjectIcon } from "@/components/subjects/SubjectIcon";
 import { EventMark } from "./EventMark";
+import { EventSubjectIcon } from "./EventSubjectIcon";
 import { EventPopover } from "./EventPopover";
 
-const NOUN_ORDER: CalKind[] = ["due", "task", "note", "class", "lecture"];
+const NOUN_ORDER: CalKind[] = ["due", "task", "note", "class", "lecture", "external"];
 
 const NOUN: Record<CalKind, [string, string]> = {
   due: ["deadline", "deadlines"],
@@ -23,6 +23,7 @@ const NOUN: Record<CalKind, [string, string]> = {
   note: ["note", "notes"],
   class: ["class", "classes"],
   lecture: ["recording", "recordings"],
+  external: ["calendar event", "calendar events"],
 };
 
 /** Where an item comes from: "Canvas deadline", the task's project, "Note"… */
@@ -31,6 +32,7 @@ export function sourceLabel(e: CalEvent): string {
   if (e.kind === "task") return e.projectName ?? "Task";
   if (e.kind === "note") return "Note";
   if (e.kind === "lecture") return "Recording";
+  if (e.kind === "external") return "Imported";
   return "Class";
 }
 
@@ -105,7 +107,7 @@ export function FoldedList({
       <div className="max-h-72 overflow-y-auto p-1">
         {events.map((e) => {
           const gone = isPast(e, today);
-          const t = calTone(colors.get(e.subjectId), gone);
+          const t = calTone(eventColor(e, colors), gone);
           return (
             <EventPopover key={e.id} event={e}>
               <button
@@ -130,11 +132,7 @@ export function FoldedList({
                     {e.title}
                   </span>
                   <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-                    {e.subjectId === NO_SUBJECT ? (
-                      <User size={11} className="shrink-0" />
-                    ) : (
-                      <SubjectIcon code={e.subjectCode} size={11} className="shrink-0" />
-                    )}
+                    <EventSubjectIcon event={e} size={11} />
                     <span className="min-w-0 truncate">
                       {e.subjectCode} · {sourceLabel(e)}
                     </span>

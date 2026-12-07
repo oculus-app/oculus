@@ -4,6 +4,7 @@ import { useNow } from "@/hooks/ui/useNow";
 import {
   byLoudness,
   calTone,
+  eventColor,
   foldMonthDay,
   groupEventsByDay,
   instantFill,
@@ -184,7 +185,7 @@ function Chip({
   // Instants share Week's tinted chip treatment; spans stay flat so deadlines stand out.
   const instant = isInstant(lead);
   const gone = events.every((e) => isPast(e, today));
-  const t = calTone(colors.get(lead.subjectId), gone);
+  const t = calTone(eventColor(lead, colors), gone);
 
   const chip = (
     <button

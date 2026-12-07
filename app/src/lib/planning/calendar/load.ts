@@ -1,13 +1,18 @@
 import {
   getCalendarEvents,
   getAllLectures,
+  getImportedEvents,
   getLocalEvents,
   type DbCalendarEvent,
+  type DbImportedEvent,
   type DbLocalEvent,
 } from "@/lib/db";
 import { getAllOpenTasks } from "@/lib/planning/projects";
 import { displayCode, sqliteUtcToMs } from "@/lib/format/format";
-import { NO_SUBJECT, NO_SUBJECT_LABEL, type CalEvent } from "./model";
+import { EXTERNAL_SUBJECT, NO_SUBJECT, NO_SUBJECT_LABEL, type CalEvent } from "./model";
+
+/** The calendar fields of every row not imported. */
+const NO_CALENDAR = { calendarId: null, calendarName: null, calendarColor: null } as const;
 
 function fromDbRow(r: DbCalendarEvent): CalEvent | null {
   const start = new Date(r.start_at);
@@ -31,6 +36,7 @@ function fromDbRow(r: DbCalendarEvent): CalEvent | null {
     taskId: null,
     projectId: null,
     projectName: null,
+    ...NO_CALENDAR,
   };
 }
 
@@ -56,17 +62,49 @@ function fromLocalRow(r: DbLocalEvent): CalEvent | null {
     taskId: null,
     projectId: null,
     projectName: null,
+    ...NO_CALENDAR,
+  };
+}
+
+/** An imported calendar's event: no subject, never editable, drawn in its
+ *  calendar's colour. */
+function fromImportedRow(r: DbImportedEvent): CalEvent | null {
+  const start = new Date(r.start_at);
+  if (Number.isNaN(start.getTime())) return null;
+  const end = r.end_at ? new Date(r.end_at) : null;
+  return {
+    id: r.id,
+    kind: "external",
+    subjectId: EXTERNAL_SUBJECT,
+    subjectCode: r.calendar_name,
+    title: r.title,
+    start,
+    end: end && !Number.isNaN(end.getTime()) ? end : null,
+    allDay: r.all_day === 1,
+    location: r.location,
+    url: r.url,
+    description: r.description,
+    lectureId: null,
+    localId: null,
+    localSource: null,
+    taskId: null,
+    projectId: null,
+    projectName: null,
+    calendarId: r.calendar_id,
+    calendarName: r.calendar_name,
+    calendarColor: r.calendar_color,
   };
 }
 
 /** Every dated item across every subject, loaded at once so paging months is
  *  pure arithmetic. */
 export async function loadCalendar(): Promise<CalEvent[]> {
-  const [rows, lectures, local, tasks] = await Promise.all([
+  const [rows, lectures, local, tasks, imported] = await Promise.all([
     getCalendarEvents(),
     getAllLectures(),
     getLocalEvents(),
     getAllOpenTasks(),
+    getImportedEvents(),
   ]);
 
   const out: CalEvent[] = [];
@@ -106,6 +144,7 @@ export async function loadCalendar(): Promise<CalEvent[]> {
       taskId: null,
       projectId: null,
       projectName: null,
+      ...NO_CALENDAR,
     });
   }
 
@@ -143,7 +182,15 @@ export async function loadCalendar(): Promise<CalEvent[]> {
       taskId: t.id,
       projectId: t.project_id,
       projectName: t.project_name,
+      ...NO_CALENDAR,
     });
+  }
+
+  // Never part of `timetabled`: a timetable link that repeats Canvas is
+  // hidden with its own Display toggle, not by suppressing anything.
+  for (const r of imported) {
+    const e = fromImportedRow(r);
+    if (e) out.push(e);
   }
 
   out.sort((a, b) => a.start.getTime() - b.start.getTime());

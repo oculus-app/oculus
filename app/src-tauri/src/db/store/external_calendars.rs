@@ -1,0 +1,96 @@
+//! Imported calendars' events (`external_events`, migration 78). The app writes
+//! them through the `external_events_replace` command
+//! (`sources/calendar/command.rs`) and the CLI calls this directly, so both
+//! make the same rows. See `docs/calendar.md`.
+
+use sqlx::SqlitePool;
+
+/// One imported occurrence. Times follow `calendar_events`: UTC `Z` instants.
+/// All day, as Canvas sends one, `start_at` is the instant the local day
+/// begins and `end_at` the next day's (exclusive), or NULL for one day.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+pub struct ExternalEvent {
+    /// `ext_<calendar id>_<hash of uid + occurrence start>`, stable across refreshes.
+    pub id: String,
+    pub title: String,
+    pub start_at: String,
+    pub end_at: Option<String>,
+    pub all_day: bool,
+    pub location: Option<String>,
+    pub description: Option<String>,
+    pub url: Option<String>,
+}
+
+/// Replace a calendar's events with what its source just returned, in one
+/// transaction, then stamp `synced_at` and clear `last_error`. Every id must
+/// carry the calendar's `ext_<id>_` prefix; a repeated id keeps its first row.
+pub async fn replace_external_events(
+    pool: &SqlitePool,
+    calendar_id: i64,
+    events: &[ExternalEvent],
+) -> Result<(), String> {
+    let prefix = format!("ext_{calendar_id}_");
+    if let Some(e) = events.iter().find(|e| !e.id.starts_with(&prefix)) {
+        return Err(format!(
+            "event id {} is not in calendar {calendar_id}",
+            e.id
+        ));
+    }
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let found: Option<i64> = sqlx::query_scalar("SELECT id FROM external_calendars WHERE id = ?1")
+        .bind(calendar_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    if found.is_none() {
+        return Err(format!("no calendar {calendar_id}"));
+    }
+    sqlx::query("DELETE FROM external_events WHERE calendar_id = ?1")
+        .bind(calendar_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    for e in events {
+        sqlx::query(
+            "INSERT INTO external_events
+               (id, calendar_id, title, start_at, end_at, all_day, location, description, url)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(id) DO NOTHING",
+        )
+        .bind(&e.id)
+        .bind(calendar_id)
+        .bind(&e.title)
+        .bind(&e.start_at)
+        .bind(&e.end_at)
+        .bind(i64::from(e.all_day))
+        .bind(&e.location)
+        .bind(&e.description)
+        .bind(&e.url)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    sqlx::query(
+        "UPDATE external_calendars SET synced_at = datetime('now'), last_error = NULL WHERE id = ?1",
+    )
+    .bind(calendar_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
+    tx.commit().await.map_err(|e| e.to_string())
+}
+
+/// Record a failed refresh, keeping the calendar's last good events.
+pub async fn set_external_calendar_error(
+    pool: &SqlitePool,
+    calendar_id: i64,
+    message: &str,
+) -> Result<(), String> {
+    sqlx::query("UPDATE external_calendars SET last_error = ?2 WHERE id = ?1")
+        .bind(calendar_id)
+        .bind(message)
+        .execute(pool)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}

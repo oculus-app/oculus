@@ -10,6 +10,8 @@ export const AFTER_COUNT = 4;
 export interface DayLists {
   /** Timed classes and recordings; an all-day class is a notice in the strip. */
   classes: CalEvent[];
+  /** Events from imported calendars, all day first, then by time. */
+  external: CalEvent[];
   /** Deadlines and tasks on the day: all-day first, then by time, loudest first on a tie. */
   due: CalEvent[];
   notes: CalEvent[];
@@ -36,12 +38,13 @@ export function dayLists(day: Date, events: CalEvent[], now: Date): DayLists {
   const from = startOfDay(day).getTime();
   const to = addDays(startOfDay(day), 1).getTime();
   const all = events.filter((e) => e.start.getTime() >= from && e.start.getTime() < to);
-  const classes = all.filter((e) => !isInstant(e) && !e.allDay).sort(byTime);
+  const classes = all.filter((e) => !isInstant(e) && !e.allDay && e.kind !== "external").sort(byTime);
   const upNext = sameDay(day, now)
     ? (classes.find((e) => e.start.getTime() > now.getTime()) ?? null)
     : null;
   return {
     classes,
+    external: all.filter((e) => e.kind === "external").sort(byTime),
     due: all.filter(isDue).sort(byTime),
     notes: all.filter((e) => e.kind === "note").sort(byTime),
     upNext,

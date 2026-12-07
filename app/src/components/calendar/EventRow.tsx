@@ -1,15 +1,13 @@
-import { User } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import {
-  NO_SUBJECT,
   calTone,
   fmtEventTime,
   isPast,
   shortLocation,
   type CalEvent,
 } from "@/lib/planning/calendar";
-import { SubjectIcon } from "@/components/subjects/SubjectIcon";
 import { EventMark } from "./EventMark";
+import { EventSubjectIcon } from "./EventSubjectIcon";
 import { EventPopover } from "./EventPopover";
 
 const KIND_LABEL: Record<CalEvent["kind"], string> = {
@@ -18,6 +16,7 @@ const KIND_LABEL: Record<CalEvent["kind"], string> = {
   lecture: "recording",
   note: "note",
   task: "task",
+  external: "event",
 };
 
 /**
@@ -62,11 +61,7 @@ export function EventRow({
             {event.title}
           </span>
           <span className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
-            {event.subjectId === NO_SUBJECT ? (
-              <User size={11} className="shrink-0" />
-            ) : (
-              <SubjectIcon code={event.subjectCode} size={11} className="shrink-0" />
-            )}
+            <EventSubjectIcon event={event} size={11} />
             <span className="truncate">
               {event.subjectCode}
               {/* A task names its project. */}

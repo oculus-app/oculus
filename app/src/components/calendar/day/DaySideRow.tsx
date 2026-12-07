@@ -1,14 +1,13 @@
-import { User } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
-import { NO_SUBJECT, calTone, isPast, type CalEvent } from "@/lib/planning/calendar";
-import { SubjectIcon } from "@/components/subjects/SubjectIcon";
+import { calTone, eventColor, isPast, type CalEvent } from "@/lib/planning/calendar";
 import { EventMark } from "@/components/calendar/EventMark";
+import { EventSubjectIcon } from "@/components/calendar/EventSubjectIcon";
 import { EventPopover } from "@/components/calendar/EventPopover";
 import { sourceLabel } from "@/components/calendar/FoldedList";
 
 /**
- * One deadline, task or note in the Day view's side column: its mark in the
- * subject's colour, `when`, the full title wrapping, then the subject and
+ * One deadline, task, note or imported event in the Day view's side column:
+ * its mark in the subject's (or calendar's) colour, `when`, the full title wrapping, then the subject and
  * where it comes from. Opens the same card as the grid's chip.
  */
 export function DaySideRow({ event: e, colors, now, when }: {
@@ -18,7 +17,7 @@ export function DaySideRow({ event: e, colors, now, when }: {
   when: string;
 }) {
   const gone = isPast(e, now);
-  const t = calTone(colors.get(e.subjectId), gone);
+  const t = calTone(eventColor(e, colors), gone);
   return (
     <EventPopover event={e}>
       <button
@@ -41,11 +40,7 @@ export function DaySideRow({ event: e, colors, now, when }: {
             {e.title}
           </span>
           <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
-            {e.subjectId === NO_SUBJECT ? (
-              <User size={11} className="shrink-0" />
-            ) : (
-              <SubjectIcon code={e.subjectCode} size={11} className="shrink-0" />
-            )}
+            <EventSubjectIcon event={e} size={11} />
             <span className="truncate">
               {e.subjectCode} · {sourceLabel(e)}
             </span>

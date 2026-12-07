@@ -1,9 +1,10 @@
-import { CheckSquare, Flag, PushPin } from "@phosphor-icons/react";
+import { CalendarBlank, CheckSquare, Flag, PushPin } from "@phosphor-icons/react";
 import type { CalKind } from "@/lib/planning/calendar";
 
 /**
  * The mark leading every event in every view: flag for a deadline, pin for a
- * note, checkbox for a task, dot for anything that occupies time.
+ * note, checkbox for a task, a calendar page for an event imported from
+ * another calendar, dot for anything else that occupies time.
  */
 export function EventMark({
   kind,
@@ -25,6 +26,9 @@ export function EventMark({
   // a Canvas cutoff at a glance.
   if (kind === "task") {
     return <CheckSquare size={size} className="shrink-0" style={{ color }} />;
+  }
+  if (kind === "external") {
+    return <CalendarBlank size={size} className="shrink-0" style={{ color }} />;
   }
   const dot = Math.round(size * 0.7);
   return (

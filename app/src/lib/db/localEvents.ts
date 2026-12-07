@@ -14,6 +14,8 @@ export interface DbLocalEvent {
   notes: string | null;
   source: string;            // 'manual' (old rows may say 'automation')
   created_at: string;
+  /** Last edit; NULL on an older row never edited. */
+  updated_at: string | null;
 }
 
 /** Every local event, oldest first (unwindowed, like `getCalendarEvents`). */
@@ -21,7 +23,8 @@ export async function getLocalEvents(): Promise<DbLocalEvent[]> {
   const db = await getDb();
   return db.select<DbLocalEvent[]>(
     `SELECT le.id, le.subject_id, s.code AS subject_code, le.kind, le.title,
-            le.start_at, le.end_at, le.all_day, le.notes, le.source, le.created_at
+            le.start_at, le.end_at, le.all_day, le.notes, le.source, le.created_at,
+            le.updated_at
        FROM local_events le
        LEFT JOIN subjects s ON s.id = le.subject_id
       ORDER BY le.start_at ASC`,
@@ -47,8 +50,8 @@ export async function createLocalEvent(input: LocalEventInput): Promise<number> 
   const db = await getDb();
   const res = await db.execute(
     `INSERT INTO local_events
-       (subject_id, kind, title, start_at, end_at, all_day, notes, source)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual')`,
+       (subject_id, kind, title, start_at, end_at, all_day, notes, source, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'manual', datetime('now'))`,
     [
       input.subjectId,
       input.kind,
@@ -63,7 +66,8 @@ export async function createLocalEvent(input: LocalEventInput): Promise<number> 
   return res.lastInsertId;
 }
 
-/** Rewrite every editable column. `source` is left as it was. */
+/** Rewrite every editable column and stamp `updated_at`, which an export
+ *  reads to tell which side changed a note. `source` is left as it was. */
 export async function updateLocalEvent(
   id: number,
   input: LocalEventInput,
@@ -72,7 +76,7 @@ export async function updateLocalEvent(
   await db.execute(
     `UPDATE local_events
         SET subject_id = $1, kind = $2, title = $3, start_at = $4,
-            end_at = $5, all_day = $6, notes = $7
+            end_at = $5, all_day = $6, notes = $7, updated_at = datetime('now')
       WHERE id = $8`,
     [
       input.subjectId,

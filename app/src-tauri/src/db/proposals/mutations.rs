@@ -252,5 +252,5 @@ pub(super) async fn event_fields(
 }
 async fn create_event(conn: &mut SqliteConnection, v: &Value) -> Result<i64, String> {
     let (subject, kind, title, start, end, all_day, notes) = event_fields(conn, v).await?;
-    Ok(sqlx::query("INSERT INTO local_events (subject_id,kind,title,start_at,end_at,all_day,notes,source) VALUES (?1,?2,?3,?4,?5,?6,?7,'agent')").bind(subject).bind(kind).bind(title).bind(start).bind(end).bind(i64::from(all_day)).bind(notes).execute(&mut *conn).await.map_err(|e|e.to_string())?.last_insert_rowid())
+    Ok(sqlx::query("INSERT INTO local_events (subject_id,kind,title,start_at,end_at,all_day,notes,source,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,'agent',datetime('now'))").bind(subject).bind(kind).bind(title).bind(start).bind(end).bind(i64::from(all_day)).bind(notes).execute(&mut *conn).await.map_err(|e|e.to_string())?.last_insert_rowid())
 }

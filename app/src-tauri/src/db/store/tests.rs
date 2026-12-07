@@ -993,3 +993,97 @@ async fn a_changed_intro_moves_the_chapters_the_end_and_the_position_with_it() {
     set_intro_secs(&pool, "cut", 4.07).await.unwrap();
     assert_eq!(position(&pool, "cut").await, 0);
 }
+
+async fn calendar(pool: &SqlitePool, name: &str) -> i64 {
+    sqlx::query("INSERT INTO external_calendars (source, name, color, role) VALUES ('link', ?1, 'indigo', 'import')")
+        .bind(name)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_rowid()
+}
+
+fn ext(calendar: i64, n: u32, title: &str) -> ExternalEvent {
+    ExternalEvent {
+        id: format!("ext_{calendar}_{n}"),
+        title: title.into(),
+        start_at: format!("2026-10-{:02}T01:00:00Z", n),
+        end_at: Some(format!("2026-10-{:02}T02:00:00Z", n)),
+        all_day: false,
+        location: Some("Room".into()),
+        description: None,
+        url: None,
+    }
+}
+
+#[tokio::test]
+async fn replacing_external_events_swaps_one_calendar_and_stamps_it() {
+    let pool = migrated_pool().await;
+    let (a, b) = (calendar(&pool, "A").await, calendar(&pool, "B").await);
+    replace_external_events(&pool, a, &[ext(a, 1, "old"), ext(a, 2, "kept")])
+        .await
+        .unwrap();
+    replace_external_events(&pool, b, &[ext(b, 1, "other")])
+        .await
+        .unwrap();
+    set_external_calendar_error(&pool, a, "offline")
+        .await
+        .unwrap();
+    let (error, events): (Option<String>, i64) = sqlx::query_as(
+        "SELECT last_error, (SELECT COUNT(*) FROM external_events WHERE calendar_id = ?1) FROM external_calendars WHERE id = ?1",
+    )
+    .bind(a)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (error.as_deref(), events),
+        (Some("offline"), 2),
+        "an error keeps the events"
+    );
+
+    let mut again = ext(a, 2, "kept");
+    again.title = "first wins".into();
+    replace_external_events(&pool, a, &[again, ext(a, 2, "duplicate"), ext(a, 3, "new")])
+        .await
+        .unwrap();
+    let rows = sqlx::query("SELECT id, title FROM external_events ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    let rows: Vec<(String, String)> = rows.iter().map(|r| (r.get("id"), r.get("title"))).collect();
+    assert_eq!(
+        rows,
+        vec![
+            (format!("ext_{a}_2"), "first wins".into()),
+            (format!("ext_{a}_3"), "new".into()),
+            (format!("ext_{b}_1"), "other".into()),
+        ]
+    );
+    let (synced, error): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT synced_at, last_error FROM external_calendars WHERE id = ?1")
+            .bind(a)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(synced.is_some());
+    assert_eq!(error, None, "a good refresh clears the error");
+}
+
+#[tokio::test]
+async fn replacing_external_events_refuses_another_calendars_ids_and_unknown_calendars() {
+    let pool = migrated_pool().await;
+    let (a, b) = (calendar(&pool, "A").await, calendar(&pool, "B").await);
+    replace_external_events(&pool, a, &[ext(a, 1, "mine")])
+        .await
+        .unwrap();
+    assert!(replace_external_events(&pool, a, &[ext(b, 1, "theirs")])
+        .await
+        .is_err());
+    assert!(replace_external_events(&pool, 99, &[]).await.is_err());
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM external_events")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1, "a refused replace leaves the old rows");
+}

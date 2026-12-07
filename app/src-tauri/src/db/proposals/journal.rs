@@ -236,6 +236,14 @@ pub(super) async fn restore(
         };
     }
     query.execute(&mut *conn).await.map_err(|e| e.to_string())?;
+    // Putting a note back is an edit too, or an export would miss it.
+    if entity == "event" {
+        sqlx::query("UPDATE local_events SET updated_at = datetime('now') WHERE id = ?1")
+            .bind(n)
+            .execute(&mut *conn)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
     if let Some(kind) = super::inspect::revision_entity(entity) {
         let ids = before["topic_ids"]
             .as_array()

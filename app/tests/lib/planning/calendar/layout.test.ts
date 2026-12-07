@@ -41,6 +41,9 @@ function makeEvent(
     taskId: null,
     projectId: null,
     projectName: null,
+    calendarId: null,
+    calendarName: null,
+    calendarColor: null,
     ...overrides,
   };
 }

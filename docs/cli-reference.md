@@ -612,8 +612,11 @@ Options:
 ```
 Class times and assignment due dates.
 
-Sourced from each subject's Canvas calendar, refreshed by `oculus run -s`. Times are
-shown in this machine's local timezone; `--json` also carries the raw UTC timestamp.
+Sourced from each subject's Canvas calendar, refreshed by `oculus run -s`, and your own
+notes. With no subject and no `--due`, it also lists the imported calendars the student
+lets the agent see: kind `external`, with the calendar's name where the subject goes
+(`calendar` in `--json`). Times are shown in this machine's local timezone; `--json`
+also carries the raw UTC timestamp.
 
 Usage: oculus calendar [OPTIONS] [SUBJECT_CODE]...
 

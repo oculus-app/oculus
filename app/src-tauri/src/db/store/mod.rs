@@ -6,6 +6,7 @@
 mod calendar;
 mod content_end;
 mod echo_embeds;
+mod external_calendars;
 mod files;
 mod lectures;
 mod pool;
@@ -19,6 +20,7 @@ mod tests;
 pub use calendar::*;
 pub use content_end::*;
 pub use echo_embeds::*;
+pub use external_calendars::*;
 pub use files::*;
 pub use lectures::*;
 pub use pool::*;

@@ -4,6 +4,7 @@ import { CaretRight } from "@phosphor-icons/react";
 import { EventRow } from "@/components/calendar/EventRow";
 import {
   CALENDAR_UPDATED_EVENT,
+  eventColor,
   isUpcoming,
   upcomingDay,
   loadCalendar,
@@ -90,7 +91,7 @@ export function UpcomingCard({ now }: { now: Date }) {
           </p>
           <div className="divide-y divide-border-subtle">
             {g.items.map((e) => (
-              <EventRow key={e.id} event={e} color={colors.get(e.subjectId) ?? ""} now={now} />
+              <EventRow key={e.id} event={e} color={eventColor(e, colors) ?? ""} now={now} />
             ))}
           </div>
         </div>

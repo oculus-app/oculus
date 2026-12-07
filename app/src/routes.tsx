@@ -135,6 +135,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <Navigate to="canvas" replace /> },
           { path: "canvas", lazy: page(() => import("@/pages/settings/integrations/CanvasPage")) },
+          { path: "calendars", lazy: page(() => import("@/pages/settings/integrations/CalendarsPage")) },
           { path: "appearance", lazy: page(() => import("@/pages/settings/AppearancePage")) },
           { path: "browser", lazy: page(() => import("@/pages/settings/integrations/BrowserPage")) },
           { path: "device-sharing", lazy: page(() => import("@/pages/settings/integrations/DeviceSharingPage")) },

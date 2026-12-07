@@ -1217,6 +1217,55 @@ UPDATE projects
                         "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 78,
+            description: "calendar: other calendars in, Oculus out",
+            // The whole sync plan's schema (`docs/calendar.md`). A calendar's
+            // events are replaced on each refresh, as Canvas rows are; the
+            // cascades need `foreign_keys`, so the writers delete children too.
+            // `local_events.updated_at` is when a note last changed (NULL: an
+            // older row never edited), so an export can tell which side moved.
+            sql: r#"
+CREATE TABLE external_calendars (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    source        TEXT    NOT NULL CHECK (source IN ('link', 'mac')),
+    external_id   TEXT,
+    name          TEXT    NOT NULL,
+    account       TEXT,
+    color         TEXT    NOT NULL,
+    role          TEXT    NOT NULL CHECK (role IN ('import', 'off', 'export')),
+    agent_visible INTEGER NOT NULL DEFAULT 0,
+    export_layers TEXT,
+    synced_at     TEXT,
+    last_error    TEXT,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (source, external_id)
+);
+CREATE TABLE external_events (
+    id          TEXT    PRIMARY KEY,
+    calendar_id INTEGER NOT NULL REFERENCES external_calendars(id) ON DELETE CASCADE,
+    title       TEXT    NOT NULL,
+    start_at    TEXT    NOT NULL,
+    end_at      TEXT,
+    all_day     INTEGER NOT NULL DEFAULT 0,
+    location    TEXT,
+    description TEXT,
+    url         TEXT
+);
+CREATE INDEX idx_external_events_start ON external_events(start_at);
+CREATE INDEX idx_external_events_calendar ON external_events(calendar_id);
+CREATE TABLE calendar_exports (
+    calendar_id        INTEGER NOT NULL REFERENCES external_calendars(id) ON DELETE CASCADE,
+    oculus_id          TEXT    NOT NULL,
+    external_id        TEXT    NOT NULL,
+    fingerprint        TEXT    NOT NULL,
+    remote_modified_at TEXT,
+    PRIMARY KEY (calendar_id, oculus_id)
+);
+ALTER TABLE local_events ADD COLUMN updated_at TEXT;
+                        "#,
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

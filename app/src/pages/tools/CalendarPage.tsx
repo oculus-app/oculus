@@ -7,19 +7,21 @@ import { PillTabs } from "@/components/ui/table/PillTabs";
 import { PageToolbar } from "@/components/ui/layout/PageToolbar";
 import { PageHeader, PaneTrail } from "@/components/tabs/PaneHeader";
 import { cn } from "@/lib/utils";
-import { getSubjects } from "@/lib/db";
+import { getSubjects, listExternalCalendars } from "@/lib/db";
 import {
   CALENDAR_UPDATED_EVENT,
   CAL_DISPLAY_KEY,
   CAL_VIEWS,
+  EXTERNAL_SUBJECT,
   VIEW_NAV,
+  calendarTagColor,
+  eventSubjectShown,
   filterSubjects,
   layerShown,
   loadCalendar,
   pastCodes,
   readCalDisplay,
   subjectKey,
-  subjectShown,
   syncCalendar,
   useCalendarColors,
   writeCalDisplay,
@@ -34,7 +36,7 @@ import { DayView } from "@/components/calendar/DayView";
 import { AgendaView } from "@/components/calendar/AgendaView";
 import { CalendarPeriod } from "@/components/calendar/toolbar/CalendarPeriod";
 import { CalendarFilterChips, CalendarFilterMenu, type CalFilterScope } from "@/components/calendar/toolbar/CalendarFilter";
-import { CalendarDisplayMenu } from "@/components/calendar/toolbar/CalendarDisplay";
+import { CalendarDisplayMenu, type DisplayCalendar } from "@/components/calendar/toolbar/CalendarDisplay";
 import { useToolbarMenus } from "@/components/projects/tasks/useToolbarMenus";
 import { useSubjects } from "@/hooks/data/useSubjects";
 import { useWindowEvent } from "@/hooks/backend/useEvents";
@@ -54,6 +56,7 @@ export default function CalendarPage() {
   const menus = useToolbarMenus();
   const [anchor, setAnchor] = useState(() => new Date());
   const [events, setEvents] = useState<CalEvent[] | null>(null);
+  const [calendars, setCalendars] = useState<DisplayCalendar[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const today = useNow();
@@ -65,6 +68,16 @@ export default function CalendarPage() {
         console.error(e);
         setEvents([]);
       });
+    // Display lists every imported calendar, including one with no events yet.
+    listExternalCalendars()
+      .then((rows) =>
+        setCalendars(
+          rows
+            .filter((c) => c.role === "import")
+            .map((c) => ({ id: c.id, name: c.name, color: calendarTagColor(c.color) })),
+        ),
+      )
+      .catch(console.error);
   }, []);
 
   // A sync raises CALENDAR_UPDATED_EVENT; tasks are read live from
@@ -82,7 +95,7 @@ export default function CalendarPage() {
 
   const layered = useMemo(() => (events ?? []).filter((e) => layerShown(e, display)), [events, display]);
   const shown = useMemo(
-    () => layered.filter((e) => subjectShown(subjectKey(e, codeById), display.filter, past)),
+    () => layered.filter((e) => eventSubjectShown(e, display.filter, past, codeById)),
     [layered, codeById, display.filter, past],
   );
 
@@ -95,7 +108,7 @@ export default function CalendarPage() {
     const counts = new Map<string, number>();
     for (const e of layered) {
       const t = e.start.getTime();
-      if (t < from || (to != null && t >= to)) continue;
+      if (t < from || (to != null && t >= to) || e.subjectId === EXTERNAL_SUBJECT) continue;
       const key = subjectKey(e, codeById);
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
@@ -182,7 +195,7 @@ export default function CalendarPage() {
       >
         <PillTabs tabs={CAL_VIEWS} value={display.view} onChange={(view) => setDisplay((d) => ({ ...d, view }))} />
         <CalendarFilterMenu filter={display.filter} onChange={setFilter} scope={scope} {...menus.filter} />
-        <CalendarDisplayMenu display={display} onChange={setDisplay} {...menus.display} />
+        <CalendarDisplayMenu display={display} calendars={calendars} onChange={setDisplay} {...menus.display} />
       </PageToolbar>
 
       <div className="min-h-0 flex-1 border-t border-border-subtle">

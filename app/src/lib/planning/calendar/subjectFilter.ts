@@ -1,5 +1,5 @@
 import type { CalSubjectFilter } from "./display";
-import { NO_SUBJECT, type CalEvent } from "./model";
+import { EXTERNAL_SUBJECT, NO_SUBJECT, type CalEvent } from "./model";
 
 /** A subject filter's id for no subject (Tasks' and Calendar's). */
 export const PERSONAL_KEY = "personal";
@@ -32,6 +32,17 @@ export function subjectShown(key: string, filter: CalSubjectFilter, past: Readon
   if (filter.subjects.length === 0) return !past.has(key);
   const picked = filter.subjects.includes(key);
   return filter.not ? !picked && !past.has(key) : picked;
+}
+
+/** Whether `e` passes the subject filter. An imported event has no subject,
+ *  so only its calendar's Display toggle hides it. */
+export function eventSubjectShown(
+  e: CalEvent,
+  filter: CalSubjectFilter,
+  past: ReadonlySet<string>,
+  codeById: ReadonlyMap<number, string>,
+): boolean {
+  return e.subjectId === EXTERNAL_SUBJECT || subjectShown(subjectKey(e, codeById), filter, past);
 }
 
 /**

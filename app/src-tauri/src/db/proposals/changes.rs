@@ -101,7 +101,7 @@ pub(super) async fn run(
                 }
                 let (subject, kind, title, start, end, all_day, notes) =
                     super::mutations::event_fields(conn, &Value::Object(next)).await?;
-                sqlx::query("UPDATE local_events SET subject_id=?1,kind=?2,title=?3,start_at=?4,end_at=?5,all_day=?6,notes=?7 WHERE id=?8").bind(subject).bind(kind).bind(title).bind(start).bind(end).bind(i64::from(all_day)).bind(notes).bind(n).execute(&mut *conn).await.map_err(|e|e.to_string())?;
+                sqlx::query("UPDATE local_events SET subject_id=?1,kind=?2,title=?3,start_at=?4,end_at=?5,all_day=?6,notes=?7,updated_at=datetime('now') WHERE id=?8").bind(subject).bind(kind).bind(title).bind(start).bind(end).bind(i64::from(all_day)).bind(notes).bind(n).execute(&mut *conn).await.map_err(|e|e.to_string())?;
             }
             _ => unreachable!(),
         }

@@ -7,7 +7,6 @@ import {
   PencilSimple,
   Play,
   Trash,
-  User,
 } from "@phosphor-icons/react";
 import {
   Popover,
@@ -22,12 +21,11 @@ import {
 import { CompactMd } from "@/components/markdown/MdComponents";
 import {
   CALENDAR_UPDATED_EVENT,
-  NO_SUBJECT,
   fmtEventTime,
   type CalEvent,
 } from "@/lib/planning/calendar";
 import { PERSONAL_COLOR } from "@/lib/ui/iconPreferences";
-import { SubjectIcon } from "@/components/subjects/SubjectIcon";
+import { EventSubjectIcon } from "@/components/calendar/EventSubjectIcon";
 import { deleteLocalEvent } from "@/lib/db";
 import { editEvent } from "@/stores/planning/eventEditorStore";
 import { projectHref } from "@/components/projects/nav/projectHref";
@@ -39,12 +37,14 @@ const KIND_LABEL: Record<CalEvent["kind"], string> = {
   lecture: "Recording",
   note: "Note",
   task: "Task",
+  external: "Imported",
 };
 
 /**
  * The detail card behind every chip in every view. Only local events get Edit
- * and Remove: a Canvas row would be written straight back by the next sync, and
- * a task is edited on its board, which the card links to.
+ * and Remove: a Canvas row would be written straight back by the next sync, a
+ * task is edited on its board, which the card links to, and an imported event
+ * belongs to its own calendar, which the card names.
  */
 export function EventPopover({
   event,
@@ -60,6 +60,7 @@ export function EventPopover({
   // focus traps leave the page unclickable.
   const [open, setOpen] = useState(false);
   const localId = event.localId;
+  const external = event.kind === "external";
   const project =
     event.projectId != null && event.projectName != null
       ? { id: event.projectId, name: event.projectName }
@@ -93,11 +94,7 @@ export function EventPopover({
       <PopoverContent side="right" align="start" className="w-80 p-0">
         <div className="px-3.5 pt-3 pb-2.5">
           <div className="flex items-center gap-1.5 mb-1">
-            {event.subjectId === NO_SUBJECT ? (
-              <User size={12} className="shrink-0" style={{ color: PERSONAL_COLOR }} />
-            ) : (
-              <SubjectIcon code={event.subjectCode} size={12} className="shrink-0" />
-            )}
+            <EventSubjectIcon event={event} size={12} personalStyle={{ color: PERSONAL_COLOR }} />
             <span className="text-[11px] font-medium text-muted-foreground">
               {event.subjectCode}
             </span>
@@ -135,8 +132,13 @@ export function EventPopover({
           </div>
         )}
 
-        {(event.url || event.lectureId || project || localId != null) && (
+        {(event.url || event.lectureId || project || localId != null || external) && (
           <div className="border-t border-border-subtle px-3.5 py-2 flex items-center gap-3">
+            {external && (
+              <span className="min-w-0 truncate text-[11px] text-muted-foreground/70">
+                From {event.calendarName}; change it there
+              </span>
+            )}
             {localId != null && (
               <>
                 <span className="text-[11px] text-muted-foreground/70">
@@ -184,7 +186,7 @@ export function EventPopover({
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 text-[11px] text-brand hover:underline"
               >
-                <ArrowSquareOut size={11} /> Open in Canvas
+                <ArrowSquareOut size={11} /> {external ? "Open link" : "Open in Canvas"}
               </a>
             )}
           </div>

@@ -4,15 +4,20 @@ import { replaceCalendarEvents, type CalendarEventData } from "@/lib/db";
 /**
  * `class`/`due` come from Canvas (or `local_events`, drawn the same way);
  * `lecture` from Echo360 recordings; `note` is a user reminder; `task` is a
- * dated open project task, read live. See `docs/calendar.md`.
+ * dated open project task, read live; `external` is an event in one of the
+ * student's other calendars, read-only. See `docs/calendar.md`.
  */
-export type CalKind = "class" | "due" | "lecture" | "note" | "task";
+export type CalKind = "class" | "due" | "lecture" | "note" | "task" | "external";
 
 /** Subject id for rows with no subject; negative, so it never collides with a
  *  Canvas course id. */
 export const NO_SUBJECT = -1;
 
 export const NO_SUBJECT_LABEL = "Personal";
+
+/** Subject id for an imported calendar's events: they have no subject, and
+ *  must not file under Personal or take its colour. */
+export const EXTERNAL_SUBJECT = -2;
 
 /** Fired after a sync refreshes the calendar rows. */
 export const CALENDAR_UPDATED_EVENT = "oculus:calendar-updated";
@@ -50,6 +55,12 @@ export interface CalEvent {
    *  on an unfiled task. */
   projectId: number | null;
   projectName: string | null;
+  /** `external_calendars.id` for an `external` row; `null` on every other layer. */
+  calendarId: number | null;
+  /** That calendar's name, which an `external` row shows where a subject goes. */
+  calendarName: string | null;
+  /** That calendar's tag palette key (`TAG_COLORS`), its colour on the grid. */
+  calendarColor: string | null;
 }
 
 /** An instant rather than a span: drawn as a marker over the week grid, not a

@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import {
   CAL_VIEWS,
   DEFAULT_CAL_DISPLAY,
+  EXTERNAL_SUBJECT,
   NO_SUBJECT,
   VIEW_NAV,
+  eventSubjectShown,
   filterSubjects,
   isDefaultCalDisplay,
   layerShown,
@@ -26,6 +28,7 @@ describe("the stored Display object", () => {
     const display = {
       view: "month" as const,
       hidden: ["lecture" as const, "note" as const],
+      hiddenCalendars: [3, 7],
       fullDay: true,
       filter: { subjects: ["COMP30027_2026_SM2", "personal"], not: true },
     };
@@ -34,11 +37,12 @@ describe("the stored Display object", () => {
 
   test("an unknown field is dropped and a bad field costs only itself", () => {
     const read = readCalDisplay(
-      JSON.stringify({ view: "fortnight", hidden: ["class", "class", "imported", 3], fullDay: "yes", weekStart: "sunday", filter: { subjects: ["MAST20004_2026_SM2", "", 7] } }),
+      JSON.stringify({ view: "fortnight", hidden: ["class", "class", "imported", "external", 3], hiddenCalendars: [2, 2, "4", -1, 1.5, 0], fullDay: "yes", weekStart: "sunday", filter: { subjects: ["MAST20004_2026_SM2", "", 7] } }),
     );
     expect(read).toEqual({
       view: "week",
       hidden: ["class"],
+      hiddenCalendars: [2],
       fullDay: false,
       filter: { subjects: ["MAST20004_2026_SM2"], not: false },
     });
@@ -52,7 +56,7 @@ describe("the stored Display object", () => {
 
   test("Reset puts Display's choices back and keeps the subject filter", () => {
     const filter = { subjects: ["COMP30027_2026_SM2"], not: false };
-    const changed = { view: "month" as const, hidden: ["due" as const], fullDay: true, filter };
+    const changed = { view: "month" as const, hidden: ["due" as const], hiddenCalendars: [4], fullDay: true, filter };
     expect(isDefaultCalDisplay(changed)).toBe(false);
     const reset = resetCalDisplay(changed);
     expect(reset).toEqual({ ...DEFAULT_CAL_DISPLAY, filter });
@@ -75,7 +79,14 @@ function event(subjectId: number, kind: CalEvent["kind"] = "class", subjectCode 
   return {
     id: `${subjectId}-${kind}`, kind, subjectId, subjectCode, title: "t", start: new Date(2026, 9, 14, 10), end: null,
     allDay: false, location: null, url: null, description: null, lectureId: null, localId: null, localSource: null,
-    taskId: null, projectId: null, projectName: null,
+    taskId: null, projectId: null, projectName: null, calendarId: null, calendarName: null, calendarColor: null,
+  };
+}
+
+function imported(calendarId: number): CalEvent {
+  return {
+    ...event(EXTERNAL_SUBJECT, "external", "Work shifts"),
+    id: `ext_${calendarId}_a`, calendarId, calendarName: "Work shifts", calendarColor: "amber",
   };
 }
 
@@ -119,6 +130,16 @@ describe("which subjects show", () => {
     expect(picked.current.map((s) => s.id)).toEqual([1, 2]);
     expect(picked.personal).toBe(false);
   });
+
+  test("an imported event is neither a subject nor Personal, and no subject filter hides it", () => {
+    const listed = filterSubjects([imported(1)], subjects, none);
+    expect([...listed.current, ...listed.past]).toEqual([]);
+    expect(listed.personal).toBe(false);
+    for (const f of [none, { subjects: ["COMP30027_2026_SM2"], not: false }, { subjects: ["personal"], not: true }]) {
+      expect(eventSubjectShown(imported(1), f, past, codeById)).toBe(true);
+    }
+    expect(eventSubjectShown(event(1), { subjects: ["MAST20004_2026_SM2"], not: false }, past, codeById)).toBe(false);
+  });
 });
 
 describe("layers", () => {
@@ -126,5 +147,11 @@ describe("layers", () => {
     const d = { ...DEFAULT_CAL_DISPLAY, hidden: ["class" as const] };
     expect(layerShown(event(1, "class"), d)).toBe(false);
     expect(layerShown(event(1, "lecture"), d)).toBe(true);
+  });
+
+  test("an imported calendar hides on its own toggle, not with any layer", () => {
+    const d = { ...DEFAULT_CAL_DISPLAY, hidden: ["class" as const, "note" as const, "due" as const], hiddenCalendars: [2] };
+    expect(layerShown(imported(1), d)).toBe(true);
+    expect(layerShown(imported(2), d)).toBe(false);
   });
 });

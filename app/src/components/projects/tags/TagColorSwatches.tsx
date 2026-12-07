@@ -2,18 +2,21 @@ import { cn } from "@/lib/utils";
 import { TAG_COLORS, type TagColor } from "@/lib/planning/projects";
 import { tagColorClasses, tagColorLabel } from "./tagColors";
 
-/** The tag palette as a row of dot buttons; the chosen one is ringed. */
+/** The tag palette as a row of dot buttons; the chosen one is ringed. Also
+ *  an imported calendar's colour picker. */
 export function TagColorSwatches({
   value,
   onChange,
   className,
+  label = "Tag colour",
 }: {
   value: TagColor;
   onChange: (color: TagColor) => void;
   className?: string;
+  label?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label="Tag colour" className={cn("flex items-center gap-0.5", className)}>
+    <div role="radiogroup" aria-label={label} className={cn("flex items-center gap-0.5", className)}>
       {TAG_COLORS.map((color) => {
         const selected = color === value;
         return (

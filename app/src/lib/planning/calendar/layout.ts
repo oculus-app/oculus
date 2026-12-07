@@ -51,6 +51,7 @@ const LOUDNESS: Record<CalKind, number> = {
   note: 2,
   class: 3,
   lecture: 3,
+  external: 4,
 };
 
 /** Orders folded items loudest first: Canvas deadlines, then tasks, then notes. */

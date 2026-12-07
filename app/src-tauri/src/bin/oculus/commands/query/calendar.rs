@@ -22,6 +22,9 @@ impl Ctx {
             starts_local: String,
             location: Option<String>,
             url: Option<String>,
+            /// An imported calendar's name, on its `external` events only.
+            #[serde(skip_serializing_if = "Option::is_none")]
+            calendar: Option<String>,
         }
         let events: Vec<Event> = self.rt.block_on(async {
             let rows = sqlx::query(&sql)
@@ -42,6 +45,7 @@ impl Ctx {
                         starts_local: r.try_get("local_at").unwrap_or_default(),
                         location: r.try_get("location").ok().flatten(),
                         url: r.try_get("url").ok().flatten(),
+                        calendar: r.try_get("calendar").ok().flatten(),
                     })
                     .collect(),
             )
@@ -70,7 +74,13 @@ impl Ctx {
                 } else {
                     paint(&format!("{:<5}", e.kind), DIM)
                 },
-                truncate(e.subject.as_deref().unwrap_or("Personal"), 20),
+                truncate(
+                    e.calendar
+                        .as_deref()
+                        .or(e.subject.as_deref())
+                        .unwrap_or("Personal"),
+                    20
+                ),
                 truncate(&e.title, 44),
                 match e.location.as_deref().filter(|l| !l.is_empty()) {
                     Some(l) => paint(&format!("  {}", truncate(l, 34)), DIM),
@@ -99,14 +109,25 @@ fn calendar_sql(ids: &[i64], due: bool, past: bool, days: i64) -> String {
         "julianday(e.start_at) < julianday('now','+{} days')",
         days.max(0)
     ));
+    // Imported calendars have no subject, so a subject filter leaves them out,
+    // as does `--due`; only those the student lets the agent see are read.
+    let imported = if ids.is_empty() && !due {
+        "UNION ALL
+            SELECT x.id, NULL, 'external', x.title, x.start_at, x.end_at, x.all_day, x.description, x.location, x.url, c.name
+              FROM external_events x JOIN external_calendars c ON c.id = x.calendar_id
+             WHERE c.role = 'import' AND c.agent_visible = 1"
+    } else {
+        ""
+    };
     format!(
         r#"WITH events AS (
-            SELECT id, subject_id, kind, title, start_at, end_at, all_day, NULL AS notes, location, url FROM calendar_events
+            SELECT id, subject_id, kind, title, start_at, end_at, all_day, NULL AS notes, location, url, NULL AS calendar FROM calendar_events
             UNION ALL
-            SELECT 'local_' || id, subject_id, kind, title, start_at, end_at, all_day, notes, NULL, NULL FROM local_events
+            SELECT 'local_' || id, subject_id, kind, title, start_at, end_at, all_day, notes, NULL, NULL, NULL FROM local_events
+            {imported}
         )
         SELECT e.id AS id, s.code AS code, e.kind AS kind, e.title AS title,
-              e.start_at AS start_at, e.end_at, e.all_day, e.notes, e.location AS location, e.url AS url,
+              e.start_at AS start_at, e.end_at, e.all_day, e.notes, e.location AS location, e.url AS url, e.calendar AS calendar,
               CASE WHEN length(e.start_at)=10 THEN e.start_at ELSE strftime('%Y-%m-%d %H:%M', e.start_at, 'localtime') END AS local_at
            FROM events e LEFT JOIN subjects s ON s.id = e.subject_id
            WHERE {}
@@ -125,7 +146,9 @@ mod tests {
             .connect("sqlite::memory:")
             .await
             .unwrap();
-        sqlx::raw_sql("CREATE TABLE subjects(id INTEGER,code TEXT); CREATE TABLE calendar_events(id TEXT,subject_id INTEGER,kind TEXT,title TEXT,start_at TEXT,end_at TEXT,all_day INTEGER,location TEXT,url TEXT); CREATE TABLE local_events(id INTEGER,subject_id INTEGER,kind TEXT,title TEXT,start_at TEXT,end_at TEXT,all_day INTEGER,notes TEXT); INSERT INTO subjects VALUES(1,'TEST10001');
+        sqlx::raw_sql("CREATE TABLE subjects(id INTEGER,code TEXT); CREATE TABLE calendar_events(id TEXT,subject_id INTEGER,kind TEXT,title TEXT,start_at TEXT,end_at TEXT,all_day INTEGER,location TEXT,url TEXT); CREATE TABLE local_events(id INTEGER,subject_id INTEGER,kind TEXT,title TEXT,start_at TEXT,end_at TEXT,all_day INTEGER,notes TEXT); CREATE TABLE external_calendars(id INTEGER,name TEXT,role TEXT,agent_visible INTEGER); CREATE TABLE external_events(id TEXT,calendar_id INTEGER,title TEXT,start_at TEXT,end_at TEXT,all_day INTEGER,location TEXT,description TEXT,url TEXT); INSERT INTO subjects VALUES(1,'TEST10001');
+        INSERT INTO external_calendars VALUES(1,'Work shifts','import',1),(2,'Private','import',0),(3,'Unused','off',1);
+        INSERT INTO external_events VALUES('ext_1_a',1,'Shift',date('now','+1 days')||'T08:00:00Z',date('now','+1 days')||'T12:00:00Z',0,'Cafe','Bring apron',NULL),('ext_2_a',2,'Hidden',date('now','+1 days')||'T08:00:00Z',NULL,0,NULL,NULL,NULL),('ext_3_a',3,'Off',date('now','+1 days')||'T08:00:00Z',NULL,0,NULL,NULL,NULL);
         INSERT INTO local_events VALUES(1,NULL,'note','All day',date('now','localtime'),NULL,1,'Read chapter 3'),(2,NULL,'class','Past',strftime('%Y-%m-%dT%H:%M:%SZ','now','-1 hour'),NULL,0,NULL),(3,1,'due','Offset first',date('now','+2 days')||'T01:00:00+11:00',date('now','+2 days')||'T02:00:00+11:00',0,'Bring notes');
         INSERT INTO calendar_events VALUES('canvas',1,'due','UTC second',date('now','+2 days')||'T00:30:00Z',NULL,0,NULL,NULL);").execute(&pool).await.unwrap();
         let rows = sqlx::query(&calendar_sql(&[], false, false, 7))
@@ -163,10 +186,38 @@ mod tests {
             .await
             .unwrap();
         assert!(rows.iter().any(|r| r.get::<String, _>("id") == "local_2"));
+        let shift = rows
+            .iter()
+            .find(|r| r.get::<String, _>("id") == "ext_1_a")
+            .unwrap();
+        assert_eq!(shift.get::<String, _>("kind"), "external");
+        assert_eq!(
+            shift.get::<Option<String>, _>("calendar").as_deref(),
+            Some("Work shifts")
+        );
+        assert_eq!(shift.get::<String, _>("notes"), "Bring apron");
+        assert!(
+            !rows
+                .iter()
+                .any(|r| ["ext_2_a", "ext_3_a"].contains(&r.get::<String, _>("id").as_str())),
+            "only imported calendars the agent may see"
+        );
         let rows = sqlx::query(&calendar_sql(&[1], true, false, 7))
             .fetch_all(&pool)
             .await
             .unwrap();
         assert_eq!(rows.len(), 2);
+        for (ids, due) in [(&[1][..], false), (&[][..], true)] {
+            let rows = sqlx::query(&calendar_sql(ids, due, false, 7))
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+            assert!(
+                !rows
+                    .iter()
+                    .any(|r| r.get::<String, _>("kind") == "external"),
+                "a subject filter or --due leaves imported calendars out"
+            );
+        }
     }
 }

@@ -4,7 +4,8 @@ import {
   resolveSubjectColor,
   useSubjectIconStore,
 } from "@/stores/planning/subjectIconStore";
-import { NO_SUBJECT, isSelfImposed, type CalEvent } from "./model";
+import { isTagColor, type TagColor } from "@/lib/planning/projects/tags";
+import { EXTERNAL_SUBJECT, NO_SUBJECT, isSelfImposed, type CalEvent } from "./model";
 
 export interface CalToneProps {
   className: string;
@@ -24,7 +25,7 @@ export function calendarColors(
 ): Map<number, string> {
   const colors = new Map<number, string>([[NO_SUBJECT, PERSONAL_COLOR]]);
   for (const e of events) {
-    if (e.subjectId === NO_SUBJECT || colors.has(e.subjectId)) continue;
+    if (e.subjectId === NO_SUBJECT || e.subjectId === EXTERNAL_SUBJECT || colors.has(e.subjectId)) continue;
     colors.set(e.subjectId, resolveSubjectColor(e.subjectCode, prefs, autoColors));
   }
   return colors;
@@ -45,6 +46,22 @@ export function useCalendarColors(
   );
 }
 
+/** An imported calendar's stored colour as a tag palette key; one outside
+ *  the palette draws as slate, as a tag's does. */
+export function calendarTagColor(color: string): TagColor {
+  return isTagColor(color) ? color : "slate";
+}
+
+/** An imported calendar's colour as `calTone` takes it. */
+export function calendarTone(color: string): string {
+  return `var(--color-tag-${calendarTagColor(color)})`;
+}
+
+/** The colour an event is drawn in: its imported calendar's, else its subject's. */
+export function eventColor(e: Pick<CalEvent, "subjectId" | "calendarColor">, colors: ReadonlyMap<number, string>): string | undefined {
+  return e.calendarColor != null ? calendarTone(e.calendarColor) : colors.get(e.subjectId);
+}
+
 /** Props that feed a resolved icon colour into `app/src/styles/calendar.css`. */
 export function calTone(color: string | undefined, gone: boolean): CalToneProps {
   return {
@@ -56,8 +73,10 @@ export function calTone(color: string | undefined, gone: boolean): CalToneProps 
 
 /**
  * Fill token for an instant chip (shared by Week and Month): quieter for
- * self-set notes and tasks, stronger for course deadlines.
+ * self-set notes and tasks, stronger for course deadlines, and the near-card
+ * fill for an all-day imported event in the strip.
  */
 export function instantFill(event: Pick<CalEvent, "kind">): string {
+  if (event.kind === "external") return "var(--tone-fill-ext)";
   return isSelfImposed(event) ? "var(--tone-fill-quiet)" : "var(--tone-fill-strong)";
 }
