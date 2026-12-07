@@ -182,8 +182,8 @@ describe("the subject in the URL", () => {
 
   test("round-trips a subject, Personal and Any", () => {
     for (const subject of ["MULT20015", "personal", "any"]) {
-      const params = withSubjectParam(new URLSearchParams("view=agent&subject=6"), subject, subjects);
-      expect(params.get("view")).toBe("agent");
+      const params = withSubjectParam(new URLSearchParams("tag=3&subject=6"), subject, subjects);
+      expect(params.get("tag")).toBe("3");
       expect(subjectOfParam(params.get("subject"), subjects)).toBe(subject);
     }
     expect(withSubjectParam(new URLSearchParams(), "MULT20015", subjects).toString()).toBe("subject=5");

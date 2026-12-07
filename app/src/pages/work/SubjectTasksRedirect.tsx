@@ -4,5 +4,5 @@ import { parseSubjectParam, tasksHref } from "@/components/projects/tasks/taskVi
 /** Saved subject planning URLs open the central Tasks page in that subject. */
 export default function SubjectTasksRedirect() {
   const { subjectId } = useParams();
-  return <Navigate to={tasksHref("all", null, parseSubjectParam(subjectId ?? null))} replace />;
+  return <Navigate to={tasksHref(null, parseSubjectParam(subjectId ?? null))} replace />;
 }

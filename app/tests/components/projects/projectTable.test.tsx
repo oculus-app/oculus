@@ -70,13 +70,13 @@ test("search opens matching branches without requiring saved expansion", () => {
   expect(html).not.toContain('Review the bibliography');
 });
 
-test("subject navigation goes straight to scoped Tasks and preserves scope when changing view or tag", () => {
+test("subject navigation goes straight to scoped Tasks and preserves scope when changing tag", () => {
   expect(TABS.some(t => t.to === "tasks")).toBe(true);
   expect(TABS.some(t => (t.to as string) === "projects")).toBe(false);
   expect(subjectTabHref("tasks", 7)).toBe("/tasks?subject=7");
   expect(subjectTabHref("modules", 7)).toBe("modules");
-  expect(tasksHref("agent", 3, 7)).toBe("/tasks?view=agent&tag=3&subject=7");
-  expect(tasksHref("all", null, "personal")).toBe("/tasks?subject=personal");
+  expect(tasksHref(3, 7)).toBe("/tasks?tag=3&subject=7");
+  expect(tasksHref(null, "personal")).toBe("/tasks?subject=personal");
   for (const raw of ["", "0", "-1", "7.5", "abc"]) expect(parseSubjectParam(raw)).toBeNull();
   expect(parseSubjectParam("7")).toBe(7);
 });

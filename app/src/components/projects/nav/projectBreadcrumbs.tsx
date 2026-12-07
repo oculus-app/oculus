@@ -9,7 +9,7 @@ export function projectParents(project: DbProject): BreadcrumbItem[] {
   return [
     { label: "Projects", href: "/projects", icon: <Kanban size={12} /> },
     project.subject_id != null && project.subject_code
-      ? { label: displayCode(project.subject_code), href: tasksHref("all", null, project.subject_id), icon: <SubjectIcon code={project.subject_code} size={12} /> }
-      : { label: "Personal", href: tasksHref("all", null, "personal"), icon: <User size={12} /> },
+      ? { label: displayCode(project.subject_code), href: tasksHref(null, project.subject_id), icon: <SubjectIcon code={project.subject_code} size={12} /> }
+      : { label: "Personal", href: tasksHref(null, "personal"), icon: <User size={12} /> },
   ];
 }

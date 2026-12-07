@@ -12,9 +12,7 @@ import { dueBucket, groupTasks } from "@/components/projects/tasks/taskGroups";
 import { sortTasks } from "@/components/projects/tasks/taskSort";
 import {
   matchesSearch,
-  matchesView,
   parseTagParam,
-  parseView,
   tasksHref,
 } from "@/components/projects/tasks/taskViews";
 import { DEFAULT_COLUMNS, type DbProject } from "@/lib/planning/projects";
@@ -26,13 +24,6 @@ const NOW = new Date(2026, 9, 14, 12).getTime();
 const at = (day: number, hour = 9) => new Date(2026, 9, day, hour).toISOString();
 
 describe("the nav column's URL state", () => {
-  test("an unknown view is All tasks", () => {
-    expect(parseView("agent")).toBe("agent");
-    expect(parseView("week")).toBe("all");
-    expect(parseView("nonsense")).toBe("all");
-    expect(parseView(null)).toBe("all");
-  });
-
   test("a tag param is a whole positive id", () => {
     expect(parseTagParam("3")).toBe(3);
     expect(parseTagParam("0")).toBeNull();
@@ -43,26 +34,9 @@ describe("the nav column's URL state", () => {
   });
 
   test("a link names only what is off the default", () => {
-    expect(tasksHref("all", null)).toBe("/tasks");
-    expect(tasksHref("agent", null)).toBe("/tasks?view=agent");
-    expect(tasksHref("all", 4)).toBe("/tasks?tag=4");
-    expect(tasksHref("agent", 4)).toBe("/tasks?view=agent&tag=4");
-  });
-});
-
-describe("the views", () => {
-  const dated = task({ due_at: at(15) });
-  const undated = task();
-  const agent = task({ source: "agent" });
-
-  test("All tasks keeps everything, including finished ones", () => {
-    const done = task({ done_at: "2026-10-10 00:00:00" });
-    expect([dated, undated, done].every((t) => matchesView(t, "all"))).toBe(true);
-  });
-
-  test("Added by the agent", () => {
-    expect(matchesView(agent, "agent")).toBe(true);
-    expect(matchesView(undated, "agent")).toBe(false);
+    expect(tasksHref()).toBe("/tasks");
+    expect(tasksHref(4)).toBe("/tasks?tag=4");
+    expect(tasksHref(4, 7)).toBe("/tasks?tag=4&subject=7");
   });
 });
 

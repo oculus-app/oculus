@@ -20,10 +20,7 @@ import { useToolbarMenus } from "@/components/projects/tasks/useToolbarMenus";
 import { sortTasks } from "@/components/projects/tasks/taskSort";
 import {
   matchesSearch,
-  matchesView,
   parseTagParam,
-  parseView,
-  viewLabel,
 } from "@/components/projects/tasks/taskViews";
 import { useTaskActions } from "@/components/projects/tasks/useTaskActions";
 import { useTaskList } from "@/hooks/data/useTaskList";
@@ -37,7 +34,7 @@ import { type DbTaskTag } from "@/lib/planning/projects";
 /**
  * Every task across every project, plus unfiled ones.
  *
- * What is listed is the nav column's view and tag (`?view=`, `?tag=`), the
+ * What is listed is the nav column's tag (`?tag=`), the
  * search, and Filter (its chips under the toolbar), ANDed; how it is drawn is
  * the Display menu (`app/src/components/projects/display/`). Spanning projects costs manual
  * order: `position` is only comparable inside one project's column, so lists
@@ -46,7 +43,6 @@ import { type DbTaskTag } from "@/lib/planning/projects";
  */
 export default function TasksPage() {
   const [params] = useSearchParams();
-  const view = parseView(params.get("view"));
   const tagParam = parseTagParam(params.get("tag"));
 
   const [display, setDisplay] = useStoredState(DISPLAY_KEY, readDisplay, writeDisplay);
@@ -56,7 +52,7 @@ export default function TasksPage() {
   const menus = useToolbarMenus();
 
   // Not `projectsStore`, which holds one open project. One read of everything;
-  // the view, search and filter are predicates over it. Refreshes on
+  // the tag, search and filter are predicates over it. Refreshes on
   // `PROJECTS_UPDATED_EVENT`.
   const { tasks, projects, projectById, loaded } = useTaskList("all");
   const { tags, byId: tagById, loaded: tagsLoaded } = useTaskTags();
@@ -86,11 +82,10 @@ export default function TasksPage() {
     const tagName = (id: number) => tagById.get(id)?.name;
     return tasks.filter((t) =>
       (display.showCompleted || t.done_at == null) &&
-      matchesView(t, view) &&
       (tagId == null || t.tag_ids.includes(tagId)) &&
       matchesSearch(t, query, tagName),
     );
-  }, [tasks, display.showCompleted, view, tagId, query, tagById]);
+  }, [tasks, display.showCompleted, tagId, query, tagById]);
 
   const { shown, counts } = useMemo(() => {
     const now = Date.now();
@@ -106,12 +101,12 @@ export default function TasksPage() {
     columns: UNIVERSAL_COLUMNS, tags, projects, subjects, counts,
   }), [tags, projects, subjects, counts]);
 
-  const title = tag ? (view === "all" ? tag.name : `${tag.name} · ${viewLabel(view)}`) : viewLabel(view);
+  const title = tag ? tag.name : "All tasks";
   const empty =
     tasks.length === 0
       ? "No tasks yet — add one with New task, or break a project down on its board."
-      : isFiltered(filter) || query.trim() || tagId != null || view !== "all" || !display.showCompleted
-        ? "Nothing matches — change the view, the search or the filters."
+      : isFiltered(filter) || query.trim() || tagId != null || !display.showCompleted
+        ? "Nothing matches — change the tag, the search or the filters."
         : "Nothing to show.";
 
   return (

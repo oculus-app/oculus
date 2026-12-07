@@ -11,7 +11,7 @@ import {
 /**
  * A nav row that is a plain `Link`: unlike `SideNavLink`, whose `NavLink`
  * ignores the query string, it takes `active` from the caller, since the
- * views are `/tasks?view=…`. The anchor's `href` is what ⌘-click opens.
+ * scope is `/tasks?tag=…`. The anchor's `href` is what ⌘-click opens.
  */
 export function TasksNavRow({
   to,

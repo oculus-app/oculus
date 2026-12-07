@@ -32,5 +32,5 @@ export function subjectTabIcon(path: string) {
 
 /** Tasks lives in the planning section; the rest stay within the subject. */
 export function subjectTabHref(tab: string, subjectId: number): string {
-  return tab === "tasks" ? tasksHref("all", null, subjectId) : tab;
+  return tab === "tasks" ? tasksHref(null, subjectId) : tab;
 }

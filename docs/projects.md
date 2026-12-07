@@ -31,7 +31,7 @@ repair a bad row.
 | Overview, its property buttons, pinned calendar event | `app/src/components/projects/page/ProjectOverview.tsx`, `app/src/components/projects/page/ProjectProperties.tsx` (`ProjectStatusPicker.tsx`, `ProjectDateButton.tsx`), `app/src/components/projects/fields/SubjectPicker.tsx`, `app/src/components/projects/fields/TagEditor.tsx`, `app/src/components/projects/page/EventLink.tsx` |
 | Task tags: registry hook, chips, picker, palette | `app/src/hooks/data/useTaskTags.ts`, `app/src/components/projects/tags/`, `--color-tag-*` in `app/src/styles/colors.css` |
 | Shared task views and the project scope | `app/src/components/projects/tasks/TasksView.tsx`, `app/src/components/projects/page/ProjectTasks.tsx`, `app/src/components/projects/board/TaskCard.tsx`, `app/src/components/projects/timeline/ProjectTimeline.tsx`, `app/src/components/projects/tasks/taskTree.ts` |
-| The universal view: hook, views, filters, sort, groups, shared rules | `app/src/hooks/data/useTaskList.ts`, `app/src/components/projects/tasks/` (`taskViews.ts`, `filterRules.ts`, `filterCounts.ts`, `filterFields.ts`, `filterItems.tsx`, `TaskFilters.tsx`, `useToolbarMenus.ts`, `taskSort.ts`, `taskGroups.ts`, `universalTasks.ts`) |
+| The universal view: hook, URL scope and search, filters, sort, groups, shared rules | `app/src/hooks/data/useTaskList.ts`, `app/src/components/projects/tasks/` (`taskViews.ts`, `filterRules.ts`, `filterCounts.ts`, `filterFields.ts`, `filterItems.tsx`, `TaskFilters.tsx`, `useToolbarMenus.ts`, `taskSort.ts`, `taskGroups.ts`, `universalTasks.ts`) |
 | Shared task rows, bands, headers, mutations and the Display menu | `app/src/components/projects/lists/` (`TasksTable.tsx`, `TaskRow.tsx`, `TaskCells.tsx`, `listFocus.ts`, `openTask.ts`, `TaskGroupMark.tsx`, `TaskTableHeaders.tsx`, `tasksColumns.ts`; selection: `selection.ts`, `bulkEdit.ts`, `SelectionBar.tsx`, `BulkPickers.tsx`, `TaskRowMenu.tsx`, `DeleteTasksDialog.tsx`), the band `app/src/components/ui/table/TableGroup.tsx`, the grid's width break in `app/src/styles/projects.css`, `app/src/components/projects/tasks/useTaskActions.ts`, `app/src/components/projects/display/`, `app/src/components/projects/board/TasksBoard.tsx` |
 | Card drag and board chrome | `app/src/hooks/gestures/useCardDrag.ts` (on `app/src/hooks/gestures/usePointerDrag.ts`), `app/src/components/projects/board/BoardParts.tsx` |
 | Subject chips, subtask expansion, status and progress marks | `app/src/components/projects/tasks/TaskMarks.tsx` |
@@ -422,11 +422,12 @@ click, not an anchor or button, because it contains controls; it carries
 (`app/src/pages/work/TasksPage.tsx`), beside `TasksNav`. What it shows is three
 independent layers, all predicates and orderings over one `getAllTasks`.
 
-- **View, tag and subject scope are URL state** —
-  `/tasks?view=all|agent&tag=<id>&subject=<id|personal>` (`taskViews.ts`).
-  They compose, and nav links preserve all three; an unknown value, or a tag id missing from
-  the registry, means none. They are real links so ⌘-click and restored tabs carry
-  the scope. Off `/tasks` no view or tag is selected.
+- **Tag and subject scope are URL state** —
+  `/tasks?tag=<id>&subject=<id|personal>` (`taskViews.ts`). They compose, and
+  nav links keep the subject; an unknown value, or a tag id missing from the
+  registry, means none. They are real links so ⌘-click and restored tabs carry
+  the scope. The nav's All tasks row clears the tag and is lit while none is
+  picked; off `/tasks` nothing is selected.
 - **Search and Filter narrow further.** Search matches title, project name and
   tag names. Filter (`TaskFilters.tsx`) is a `PropertyMenu` of fields: Status,
   Tags, Project, Subject, Due and Archived projects (`filterRules.ts`); a

@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Kanban, ListChecks, Sparkle, type Icon } from "@phosphor-icons/react";
+import { Kanban, ListChecks } from "@phosphor-icons/react";
 import { NewTaskButton } from "@/components/projects/nav/NewTaskButton";
 import { TagsGroup } from "@/components/projects/nav/TagsGroup";
 import { TasksNavRow } from "@/components/projects/nav/TasksNavRow";
 import { useCreateTask } from "@/components/projects/nav/useCreateTask";
-import { parseSubjectParam, parseTagParam, parseView, tasksHref, TASK_VIEWS, type TaskViewId } from "@/components/projects/tasks/taskViews";
+import { parseSubjectParam, parseTagParam, tasksHref } from "@/components/projects/tasks/taskViews";
 import { ResizeHandle } from "@/components/ui/layout/ResizeHandle";
 import { SIDE_NAV_FOLDS, SideNav, SideNavHeading } from "@/components/ui/layout/SideNav";
 import { useTaskList } from "@/hooks/data/useTaskList";
@@ -13,15 +13,10 @@ import { useTaskTags } from "@/hooks/data/useTaskTags";
 import type { useSideNavPanel } from "@/hooks/ui/useSideNavPanel";
 import { cn } from "@/lib/utils";
 
-const VIEW_ICONS: Record<TaskViewId, Icon> = {
-  all: ListChecks,
-  agent: Sparkle,
-};
-
 /**
- * The Tasks section's nav column: New task, the views, Projects and the tag
- * registry. View, tag and subject scope are URL state on `/tasks`, each link
- * keeping the others, so ⌘-click and tab restore carry both. ⌘⌥B folds it.
+ * The Tasks section's nav column: New task, All tasks, Projects and the tag
+ * registry. Tag and subject scope are URL state on `/tasks`, and every link
+ * keeps the subject, so ⌘-click and tab restore carry both. ⌘⌥B folds it.
  */
 export function TasksNav({ panel }: { panel: ReturnType<typeof useSideNavPanel> }) {
   const { pathname, search } = useLocation();
@@ -33,8 +28,7 @@ export function TasksNav({ panel }: { panel: ReturnType<typeof useSideNavPanel> 
 
   const onTasks = pathname === "/tasks";
   const params = new URLSearchParams(search);
-  // Off the Tasks page neither is selected, and a link starts clean.
-  const view = onTasks ? parseView(params.get("view")) : null;
+  // Off the Tasks page nothing is selected, and a link starts clean.
   const tag = onTasks ? parseTagParam(params.get("tag")) : null;
   const subject = onTasks ? parseSubjectParam(params.get("subject")) : null;
 
@@ -65,15 +59,7 @@ export function TasksNav({ panel }: { panel: ReturnType<typeof useSideNavPanel> 
         }
       >
         <div className="flex flex-col gap-0.5">
-          {TASK_VIEWS.map((v) => (
-            <TasksNavRow
-              key={v.id}
-              to={tasksHref(v.id, tag, subject)}
-              active={view === v.id}
-              icon={VIEW_ICONS[v.id]}
-              label={v.label}
-            />
-          ))}
+          <TasksNavRow to={tasksHref(null, subject)} active={onTasks && tag == null} icon={ListChecks} label="All tasks" />
           <TasksNavRow
             to="/projects"
             active={pathname === "/projects" || pathname.startsWith("/projects/")}
@@ -85,11 +71,10 @@ export function TasksNav({ panel }: { panel: ReturnType<typeof useSideNavPanel> 
         <TagsGroup
           tags={tags}
           counts={counts}
-          view={view ?? "all"}
           selected={tag}
           subject={subject}
           onDeleted={(id) => {
-            if (id === tag && view) navigate(tasksHref(view, null, subject), { replace: true });
+            if (id === tag) navigate(tasksHref(null, subject), { replace: true });
           }}
         />
       </SideNav>

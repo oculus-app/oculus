@@ -10,7 +10,7 @@ import {
   type DbTaskTag,
 } from "@/lib/planning/projects";
 import { TagDot } from "../tags/TagDot";
-import { tasksHref, type TaskSubjectScope, type TaskViewId } from "../tasks/taskViews";
+import { tasksHref, type TaskSubjectScope } from "../tasks/taskViews";
 import { TagNavRow } from "./TagNavRow";
 
 /**
@@ -22,7 +22,6 @@ import { TagNavRow } from "./TagNavRow";
 export function TagsGroup({
   tags,
   counts,
-  view,
   selected,
   subject = null,
   onDeleted,
@@ -30,8 +29,6 @@ export function TagsGroup({
   tags: DbTaskTag[];
   /** Tasks per tag id. */
   counts: Map<number, number>;
-  /** The view a tag link keeps. */
-  view: TaskViewId;
   selected: number | null;
   subject?: TaskSubjectScope;
   /** The tag is gone; `id` lets the caller leave a page that was showing it. */
@@ -128,7 +125,7 @@ export function TagsGroup({
           <TagNavRow
             key={tag.id}
             tag={tag}
-            to={tasksHref(view, selected === tag.id ? null : tag.id, subject)}
+            to={tasksHref(selected === tag.id ? null : tag.id, subject)}
             active={selected === tag.id}
             count={counts.get(tag.id) ?? 0}
             onDeleted={() => onDeleted(tag.id)}
