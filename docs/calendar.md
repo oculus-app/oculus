@@ -254,9 +254,12 @@ needs full access already and fails without it.
   with `role = 'export'`, its identifier as `external_id` and
   `export_layers = ["class","due","note","task"]`, and runs. The row's ⋯
   (`ExportRowMenu`) holds a checkbox per layer, Refresh now and Turn off,
-  which deletes the calendar Oculus made, its row and its `calendar_exports`
-  rows, changes nothing in Oculus, and says so in a toast (or, without full
-  access, that the calendar is still in Calendar to delete there).
+  which deletes the row and its `calendar_exports` rows, then the calendar
+  Oculus made, changes nothing in Oculus, and says so in a toast (or, without
+  full access, that the calendar is still in Calendar to delete there). Turn
+  off waits out a run in flight and starts none until it is done
+  (`runQueue`'s `whilePaused`), and the row goes first, so no run can make
+  the calendar again.
 - **What goes out** (`desiredEvents`): `loadCalendar`'s events in the chosen
   layers from 30 days back to 400 ahead, never an `external` one. The title
   leads with the subject's `displayCode` ("MULT20015 · Tutorial") unless it
@@ -301,6 +304,11 @@ needs full access already and fails without it.
     can't write to your calendars".
   - If the Oculus calendar is gone (the student deleted it), the run makes
     it again, drops every mapping and pushes everything; no note is deleted.
+    It first re-reads its row and makes nothing if export was turned off
+    meanwhile. Making the calendar and saving its identifier on the row run
+    under `exclusiveMacRows`, as do the import's listing steps, so a refresh
+    never adds the new calendar as an Off row with the export row's
+    identifier.
   - If more than half the mapped notes, and at least two, are missing at
     once, nothing is deleted and no event becomes a note; edits still come
     back, missing notes are not pushed again, and the row says "Oculus
@@ -318,7 +326,8 @@ needs full access already and fails without it.
   on, changing its layers, and 2 s after the last write to `local_events` in
   the app (`LOCAL_EVENT_WRITTEN_EVENT`, raised by `localEvents.ts` and by an
   accepted or undone chat proposal, debounced in `AppLayout`). Never on a
-  timer. Runs never overlap: a call during one queues one more after it.
+  timer. Runs never overlap (`runQueue`): a call during one queues one more
+  after it.
 
 ## Teaching weeks are shared across a term
 

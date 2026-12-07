@@ -101,4 +101,21 @@ describe("the Mac import", () => {
     expect(rows().map((r) => (r as { external_id: string }).external_id)).toEqual(["EK-oculus", "EK-home", "EK-work"]);
     expect(items.find((i) => i.id === "mac")!.offered!(await list())).toBe(false);
   });
+
+  test("a refresh never lists the Oculus calendar between its making and its row claiming it", async () => {
+    sqlite.exec(`INSERT INTO external_calendars (id, source, external_id, name, color, role) VALUES
+      (5, 'mac', 'EK-gone', 'Oculus', 'indigo', 'export'), (6, 'mac', 'EK-home', 'Home', 'green', 'off')`);
+    remote = [info("EK-home", "Home")];
+    const { updateExternalCalendar } = await import("@/lib/db");
+    const made = mac.exclusiveMacRows(async () => {
+      remote = [...remote, info("EK-new", "Oculus")];
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await updateExternalCalendar(5, { externalId: "EK-new" });
+    });
+    await Promise.all([made, mac.refreshMacCalendars()]);
+    expect(rows()).toEqual([
+      { id: 5, external_id: "EK-new", role: "export", last_error: null },
+      { id: 6, external_id: "EK-home", role: "off", last_error: null },
+    ]);
+  });
 });

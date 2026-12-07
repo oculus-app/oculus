@@ -118,6 +118,7 @@ function world(opts: { status?: MacCalendarStatus; layers?: string[] } = {}) {
     },
     loadCalendar: async () => [classEvent, ...[...notes.values()].map((n) => fromLocalRow(n)!)],
     changed: () => {},
+    exclusive: (step) => step(),
   };
   const addNote = (title: string, startAt: string) => {
     const id = nextNote++;
@@ -238,6 +239,18 @@ describe("run guards", () => {
     expect([...w.notes.keys()]).toEqual([a, b]);
     expect(w.calendars.get("cal-new")!.size).toBe(3);
     expect(w.mappings.size).toBe(3);
+  });
+
+  test("a run that finds its row turned off meanwhile doesn't make the calendar again", async () => {
+    const w = world();
+    await w.run();
+    w.calendars.delete("cal-oculus");
+    let listed = 0;
+    w.io.listCalendars = async () => (listed++ === 0 ? [w.row] : []);
+    w.log.length = 0;
+    await w.run();
+    expect(w.log).toEqual(["read cal-oculus"]);
+    expect(w.calendars.has("cal-new")).toBe(false);
   });
 
   test("many notes vanishing pauses, and the next run that finds them clears it", async () => {

@@ -200,20 +200,36 @@ export async function getMacCalendarStatus(): Promise<MacCalendarStatus | null> 
   }
 }
 
+let macRowsTurn: Promise<unknown> = Promise.resolve();
+
+/**
+ * Runs `step` alone among the steps that list Mac calendars and write `mac`
+ * rows from it, and the export's making and claiming of its calendar: a
+ * listing between EventKit making the Oculus calendar and its identifier
+ * reaching the export row would add it as an Off row with the same identifier.
+ */
+export function exclusiveMacRows<T>(step: () => Promise<T>): Promise<T> {
+  const turn = macRowsTurn.then(step, step);
+  macRowsTurn = turn.catch(() => {});
+  return turn;
+}
+
 /** Prompts for macOS Calendar access and seeds all visible calendars as Off. */
 export async function connectMacCalendar(): Promise<MacCalendarStatus> {
   const status = await invoke<MacCalendarStatus>("mac_calendar_connect");
   notifyStatus(status);
   if (status !== "full") return status;
 
-  const [existing, remote] = await Promise.all([
-    listExternalCalendars(),
-    invoke<MacCalendarInfo[]>("mac_calendar_list"),
-  ]);
-  const plan = planMacCalendarSync(existing, remote);
-  for (const item of plan.toAdd) {
-    await insertExternalCalendar(item);
-  }
+  await exclusiveMacRows(async () => {
+    const [existing, remote] = await Promise.all([
+      listExternalCalendars(),
+      invoke<MacCalendarInfo[]>("mac_calendar_list"),
+    ]);
+    const plan = planMacCalendarSync(existing, remote);
+    for (const item of plan.toAdd) {
+      await insertExternalCalendar(item);
+    }
+  });
   notifyUpdated();
   return status;
 }
@@ -279,30 +295,32 @@ export function isMacImportConnected(calendars: readonly DbExternalCalendar[]): 
  */
 export async function refreshMacCalendars(): Promise<void> {
   if (!isMacOS()) return;
-  const existing = await listExternalCalendars();
-  const macRows = existing.filter((c) => c.source === "mac");
-  if (!isMacImportConnected(macRows)) return;
+  const toImport = await exclusiveMacRows(async () => {
+    const existing = await listExternalCalendars();
+    const macRows = existing.filter((c) => c.source === "mac");
+    if (!isMacImportConnected(macRows)) return null;
 
-  const status = await invoke<MacCalendarStatus>("mac_calendar_status");
-  if (status !== "full") {
-    for (const cal of macRows.filter((c) => c.role === "import")) {
-      await setExternalCalendarError(cal.id, MAC_DENIED_MESSAGE);
+    const status = await invoke<MacCalendarStatus>("mac_calendar_status");
+    if (status !== "full") {
+      for (const cal of macRows.filter((c) => c.role === "import")) {
+        await setExternalCalendarError(cal.id, MAC_DENIED_MESSAGE);
+      }
+      return [];
     }
-    notifyUpdated();
-    return;
-  }
 
-  const remote = await invoke<MacCalendarInfo[]>("mac_calendar_list");
-  const plan = planMacCalendarSync(macRows, remote);
-
-  for (const gone of plan.toRemove) {
-    await deleteExternalCalendar(gone.id);
-  }
-  for (const added of plan.toAdd) {
-    await insertExternalCalendar(added);
-  }
-  if (plan.toImport.length > 0) {
-    await fetchMacCalendarRows(plan.toImport);
+    const remote = await invoke<MacCalendarInfo[]>("mac_calendar_list");
+    const plan = planMacCalendarSync(macRows, remote);
+    for (const gone of plan.toRemove) {
+      await deleteExternalCalendar(gone.id);
+    }
+    for (const added of plan.toAdd) {
+      await insertExternalCalendar(added);
+    }
+    return plan.toImport;
+  });
+  if (toImport === null) return;
+  if (toImport.length > 0) {
+    await fetchMacCalendarRows(toImport);
   } else {
     notifyUpdated();
   }

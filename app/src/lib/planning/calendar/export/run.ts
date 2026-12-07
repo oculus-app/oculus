@@ -34,6 +34,8 @@ export interface ExportIo {
   loadCalendar(): Promise<CalEvent[]>;
   /** Tell the calendar its rows changed. */
   changed(): void;
+  /** Runs `step` while nothing lists Mac calendars into rows (`exclusiveMacRows`). */
+  exclusive<T>(step: () => Promise<T>): Promise<T>;
 }
 
 export const EXPORT_DENIED_MESSAGE = "Oculus can't write to your calendars";
@@ -75,9 +77,15 @@ async function sync(io: ExportIo, row: DbExternalCalendar, nowMs: number): Promi
 
   let paused = false;
   if (!remote.calendarExists) {
-    const made = await io.createCalendar();
+    const made = await io.exclusive(async () => {
+      // Turned off since this run read its row: a new calendar would bring it back.
+      if (findExportRow(await io.listCalendars())?.id !== row.id) return null;
+      const made = await io.createCalendar();
+      await io.updateCalendar(row.id, { externalId: made.identifier, account: made.account.trim() || null });
+      return made;
+    });
+    if (!made) return;
     identifier = made.identifier;
-    await io.updateCalendar(row.id, { externalId: made.identifier, account: made.account.trim() || null });
     await io.clearMappings(row.id);
     mappings = [];
     remote = { calendarExists: true, events: [] };
