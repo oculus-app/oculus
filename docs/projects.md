@@ -486,8 +486,8 @@ independent layers, all predicates and orderings over one `getAllTasks`.
     date** (Overdue, Today, This week, Later, Earlier, No date: `dueBucket`)
     and None, which draws no band.
   - **Show empty groups** keeps every band the grouping can have: each column,
-    live project (only the scoped one in a project's tab), current subject,
-    tag and date bucket.
+    live project and No project, current subject, tag and date bucket. A
+    project's tab keeps only its own project's band and no subject bands.
   - **`+`** adds a task with the band's value through an `InlineAdd` field at
     the top of the band (`GroupPreset`): the column, the project (No project
     unfiles), the tag, or a date inside the bucket at 23:59 (`bucketDue`). A

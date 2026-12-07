@@ -3,7 +3,7 @@ import { bucketDue, dueBucket, groupTasks } from "@/components/projects/tasks/ta
 import { listEntries } from "@/components/projects/tasks/taskTree";
 import { sortTasks } from "@/components/projects/tasks/taskSort";
 import { DEFAULT_COLUMNS, type DbProject, type DbTaskWithProject } from "@/lib/planning/projects";
-import { NO_PROJECTS, tag, task } from "./fixtures";
+import { NO_PROJECTS, project, tag, task } from "./fixtures";
 
 // Wednesday 14 Oct 2026, noon: the calendar week runs Mon 12 to Sun 18.
 const NOW = new Date(2026, 9, 14, 12).getTime();
@@ -65,6 +65,14 @@ describe("groups", () => {
     expect(groups.map((g) => g.preset)).toEqual([{ columnId: "backlog" }, { columnId: "done" }]);
     const all = groupTasks([task({ column_id: "done" })], "status", { ...ctx, showEmpty: true });
     expect(all.map((g) => [g.label, g.tasks.length])).toEqual([["In progress", 0], ["Todo", 0], ["Planning", 0], ["Done", 1]]);
+  });
+
+  test("a project's own list keeps no empty band for No project or for subjects", () => {
+    const report = project(7, "Report");
+    const scoped = { ...ctx, projectById: new Map([[7, report]]), showEmpty: true, emptyProjects: [report] };
+    expect(groupTasks([], "project", scoped).map((g) => g.label)).toEqual(["Report"]);
+    expect(groupTasks([], "subject", { ...scoped, subjects: [{ id: 1, code: "ABC10001_2026_SM2", name: "Abc", current: true }] })).toEqual([]);
+    expect(groupTasks([], "project", { ...ctx, showEmpty: true }).map((g) => g.label)).toEqual(["No project"]);
   });
 
   test("a custom board's tasks share the universal bands by kind", () => {

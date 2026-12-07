@@ -88,7 +88,8 @@ export interface GroupContext {
   subjects?: readonly GroupSubject[];
   /** Keep every band the grouping can have, with no tasks. */
   showEmpty?: boolean;
-  /** The projects an empty Project band may name; every live one when unset. */
+  /** A scoped list's projects (a project's Tasks tab): the only empty Project
+   *  bands, with none for No project or for subjects. Every live one when unset. */
   emptyProjects?: readonly DbProject[];
 }
 
@@ -182,12 +183,13 @@ export function groupTasks(tasks: readonly DbTaskWithProject[], by: GroupBy, ctx
     switch (by) {
       case "status": for (const c of columns) statusGroup(c); break;
       case "project":
-        projectGroup(null, "", null);
+        if (!ctx.emptyProjects) projectGroup(null, "", null);
         for (const p of ctx.emptyProjects ?? [...ctx.projectById.values()].filter((p) => p.status !== "archived")) {
           projectGroup(p.id, p.name, p.subject_code);
         }
         break;
       case "subject":
+        if (ctx.emptyProjects) break;
         for (const s of ctx.subjects ?? []) if (s.current) subjectGroup(`s${s.id}`, s.id, s.code);
         subjectGroup("personal", null, null);
         subjectGroup("unfiled", null, null);
