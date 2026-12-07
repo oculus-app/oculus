@@ -2,7 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 
 /**
  * Rasterising a page (`pdf_render`): sizes clamped to what Rust accepts, and
- * a queue that keeps two renders in flight, newest request first.
+ * a queue that keeps two renders in flight, newest request first. A
+ * `behind` render (a reply's slide) waits for every other one and takes one
+ * slot at most, so a viewer's pages never wait behind a reply's pictures.
  */
 
 /** Rust refuses a raster past these (`pdf_render`'s "too-large"). Past them
@@ -28,15 +30,27 @@ interface Job {
  *  fast scroll lands on beat the ones it passed. */
 const RENDER_SLOTS = 2;
 const queue: Job[] = [];
+const behindQueue: Job[] = [];
 let running = 0;
+let runningBehind = 0;
+
+function next(): { job: Job; behind: boolean } | null {
+  if (queue.length) return { job: queue.pop()!, behind: false };
+  if (runningBehind < 1 && behindQueue.length) return { job: behindQueue.pop()!, behind: true };
+  return null;
+}
 
 function pump() {
-  while (running < RENDER_SLOTS && queue.length) {
-    const job = queue.pop()!;
+  while (running < RENDER_SLOTS) {
+    const picked = next();
+    if (!picked) return;
+    const { job, behind } = picked;
     if (!job.live()) continue;
     running += 1;
+    if (behind) runningBehind += 1;
     job.run().finally(() => {
       running -= 1;
+      if (behind) runningBehind -= 1;
       pump();
     });
   }
@@ -49,9 +63,10 @@ export function renderPage(
   width: number,
   height: number,
   live: () => boolean,
+  { behind = false }: { behind?: boolean } = {},
 ): Promise<ImageData | null> {
   return new Promise((resolve, reject) => {
-    queue.push({
+    (behind ? behindQueue : queue).push({
       live: () => {
         const on = live();
         if (!on) resolve(null);
