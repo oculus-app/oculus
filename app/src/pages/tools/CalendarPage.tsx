@@ -21,6 +21,7 @@ import {
   loadCalendar,
   pastCodes,
   readCalDisplay,
+  refreshMacCalendars,
   subjectKey,
   syncCalendar,
   useCalendarColors,
@@ -133,6 +134,11 @@ export default function CalendarPage() {
         }
       } catch (e) {
         failures.push(String(e));
+      }
+      try {
+        await refreshMacCalendars();
+      } catch (e) {
+        failures.push(`Mac Calendar: ${e}`);
       }
       if (failures.length > 0) setError(failures[0]);
       reload();

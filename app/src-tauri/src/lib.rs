@@ -256,6 +256,14 @@ pub fn run() {
             library::pdf_view::commands::pdf_close,
             sources::calendar::command::calendar_sync_events,
             sources::calendar::command::external_events_replace,
+            #[cfg(target_os = "macos")]
+            sources::mac_calendar::command::mac_calendar_status,
+            #[cfg(target_os = "macos")]
+            sources::mac_calendar::command::mac_calendar_connect,
+            #[cfg(target_os = "macos")]
+            sources::mac_calendar::command::mac_calendar_list,
+            #[cfg(target_os = "macos")]
+            sources::mac_calendar::command::mac_calendar_events,
             lectures::commands::echo360_sync_lectures,
             lectures::commands::echo360_download_video,
             lectures::commands::echo360_cancel_download,

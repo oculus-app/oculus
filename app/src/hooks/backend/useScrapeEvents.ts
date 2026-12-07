@@ -7,7 +7,7 @@ import {
 import { useSyncStore } from "@/stores/sync/syncStore";
 import type { SyncProgress } from "@/stores/sync/syncStore";
 import { isPdfBacked, isPipelineFile } from "@/lib/files/fileTypes";
-import { CALENDAR_UPDATED_EVENT, syncCalendar } from "@/lib/planning/calendar";
+import { CALENDAR_UPDATED_EVENT, refreshMacCalendars, syncCalendar } from "@/lib/planning/calendar";
 import { FILE_SCRAPED_EVENT, type FileScraped } from "@/lib/pipeline/syncRunner";
 import { forgetPageSnapshots } from "@/lib/whiteboard/snapshots";
 import { useTauriEvent } from "@/hooks/backend/useEvents";
@@ -150,6 +150,11 @@ export function useScrapeEvents() {
           } catch (err) {
             addLog(`calendar ${s.code}: ${err}`, "warning").catch(() => {});
           }
+        }
+        try {
+          await refreshMacCalendars();
+        } catch (err) {
+          addLog(`calendar Mac Calendar: ${err}`, "warning").catch(() => {});
         }
         window.dispatchEvent(new CustomEvent(CALENDAR_UPDATED_EVENT));
       }

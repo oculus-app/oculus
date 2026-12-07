@@ -13,6 +13,8 @@ a sync; the page only reads the database, so it works offline.
 | Headless writes (CLI) | `app/src-tauri/src/db/store/calendar.rs`, `app/src-tauri/src/db/store/external_calendars.rs` |
 | Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts`, `app/src/lib/db/externalCalendars.ts` |
 | The app's imported-event writer (`external_events_replace`) | `app/src-tauri/src/sources/calendar/command.rs` |
+| macOS Calendar bridge over EventKit (`mac_calendar_*`, macOS only) | `app/src-tauri/src/sources/mac_calendar/` |
+| Mac Calendar sync planner, EventKit colour mapping and Settings UI | `app/src/lib/planning/calendar/macCalendar.ts`, `macColor.ts`, `app/src/components/settings/calendars/` (`MacCalendarDenied.tsx`, `CalendarGroupMenu.tsx`) |
 | Settings → Calendars, and the slots its sources fill | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` (`sources.tsx`) |
 | The subject, Personal or calendar mark before an event's subject line | `app/src/components/calendar/EventSubjectIcon.tsx` |
 | Accepted chat proposals and reversible local-event writes | `app/src-tauri/src/db/proposals/` |
@@ -128,13 +130,60 @@ never edited.
   each row with its colour, name and account (or event count), its
   direction (a link is "Import only", a Mac calendar a `Select` of Import or
   Off, the export calendar "Export only"), the agent switch, the synced time,
-  the last error under the name, and a ⋯ popover to rename, recolour or
-  remove it. Remove deletes the row and its events without asking, since
-  the source still has them. Every write raises `CALENDAR_UPDATED_EVENT`,
+  the last error under the name, and a ⋯ popover to rename, recolour, refresh
+  now (when importing) or remove it (links only; Mac Calendar disconnects as a
+  group from its ⋯ menu). Remove deletes the row and its events without asking,
+  since the source still has them. Every write raises `CALENDAR_UPDATED_EVENT`,
   which the page reloads on too. Sources plug in through `sources.tsx`: a
   group's Refresh (and the row's Refresh now) appear once its source has a
-  `refresh`, `onRemove` runs before a row goes, and the Add calendar button
-  appears once `ADD_CALENDAR_ITEMS` offers an item.
+  `refresh`, `onRemove` runs before a row goes, `onDisconnect` adds the group's
+  ⋯ menu, and the Add calendar button appears once `ADD_CALENDAR_ITEMS` offers
+  an item.
+
+## The Mac's Calendar
+
+On macOS, `app/src-tauri/src/sources/mac_calendar/` reads every account added in
+System Settings → Internet Accounts (iCloud, Google, Exchange, On My Mac)
+through `objc2-event-kit`. The module compiles out on other platforms, and
+neither the Mac Calendar group nor its Add calendar item renders on Windows.
+
+- **Permission and entitlements.** `app/src-tauri/Info.plist` supplies
+  `NSCalendarsFullAccessUsageDescription` and `NSCalendarsUsageDescription`;
+  `app/src-tauri/Entitlements.plist` grants
+  `com.apple.security.personal-information.calendars` to the hardened release
+  bundle. `mac_calendar_status` reads `authorizationStatusForEntityType` without
+  prompting or creating a store; `mac_calendar_connect` requests full access
+  through `requestFullAccessToEventsWithCompletion:` (macOS 14+) with a
+  `requestAccessToEntityType:completion:` fallback before 14. Denied, restricted
+  or write-only access renders the Mac Calendar group with "Oculus can't read
+  your calendars" and an "Open Privacy settings" button opening
+  `x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars`
+  through the opener (allowed in `app/src-tauri/capabilities/default.json`).
+  Returning to the window re-checks the status without prompting.
+- **One lazy store, off the main thread.** `store::with_store` keeps one
+  process-wide `EKEventStore` behind a mutex, created lazily on first use and
+  accessed through `runtime::blocking::run`.
+- **Listing and colour mapping.** `mac_calendar_list` returns each calendar's
+  identifier, title, source title and type, formatted account label, `CGColor`
+  converted to sRGB `#rrggbb`, and `allowsContentModifications`. Connecting
+  inserts every visible calendar as `role = 'off'` with its colour mapped to the
+  nearest `TAG_COLORS` entry in OKLab (`nearestTagColor`); switching a row to
+  Import fetches its events immediately. Any calendar owned by a `role = 'export'`
+  row is skipped so Oculus's own export calendar is never imported back.
+- **Window, spans and stable ids.** `mac_calendar_events` reads 180 days back
+  and 400 days ahead in 180-day EventKit predicates, lets EventKit expand
+  repeats, converts EventKit's inclusive all-day ends (`23:59:59` local) to
+  exclusive next local midnight UTC, deduplicates occurrences crossing span
+  boundaries, and hashes `calendarItemExternalIdentifier` + occurrence start
+  into `ext_<calendar_id>_<24-hex>`.
+- **Refresh and disconnect.** Post-sync (`useScrapeEvents`), the calendar page's
+  Refresh and the group's Refresh call `refreshMacCalendars`, which re-lists
+  calendars (new ones arrive as Off, vanished ones are removed with their
+  events) and re-imports every `import` row through `replaceExternalEvents`.
+  Disconnect in the group's ⋯ removes all Mac rows and cached events; macOS
+  access stays granted until revoked in System Settings → Privacy & Security →
+  Calendars. The unbundled `oculus` CLI never touches EventKit and reads the
+  last import from SQLite.
 
 ## Teaching weeks are shared across a term
 

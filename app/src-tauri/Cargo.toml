@@ -232,6 +232,9 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 # back/forward list and find-in-page have no Tauri API, so they are read
 # and driven on the WKWebView directly (see `src/shell/browser/page.rs`).
 objc2-web-kit = { version = "0.3", features = ["block2", "WKHTTPCookieStore", "WKWebsiteDataStore", "WKWebView", "WKNavigation", "WKFindConfiguration", "WKFindResult", "WKScriptMessage", "WKScriptMessageHandler", "WKUserContentController"] }
+# Mac Calendar import and export through EventKit (`src/sources/mac_calendar/`).
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGColor", "CGColorSpace"] }
+objc2-event-kit = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "objc2-core-graphics", "EKCalendar", "EKCalendarItem", "EKError", "EKEvent", "EKEventStore", "EKObject", "EKSource", "EKTypes"] }
 
 # Windows only.
 dunce = "1"

@@ -408,12 +408,18 @@ the draft is a manual step on GitHub.
   identity, which is how a Developer ID certificate would come in). Tauri
   signs inside-out, each sidecar then the app; keyd's helper app it copies in
   as `bundle.macOS.files` and never re-signs, so the app's seal records it as
-  nested code under the helper's own signature. There are no entitlements, so
-  library validation stays on: every executable links only system libraries,
-  and an ad-hoc signature has no team identifier that a bundled dylib could
-  match. A dylib in the bundle would need
-  `com.apple.security.cs.disable-library-validation`, which Tauri would put on
-  every sidecar. A downloaded copy
+  nested code under the helper's own signature. `Entitlements.plist` (named in
+  `tauri.macos.conf.json`) requests only privacy hardware/data access
+  (`audio-input` and `personal-information.calendars`), never
+  `com.apple.security.cs.disable-library-validation`, so library validation
+  stays on: every executable links only system libraries, and an ad-hoc
+  signature has no team identifier that a bundled dylib could match. A dylib in
+  the bundle would need `disable-library-validation`, which Tauri would put on
+  every sidecar. `tauri dev` embeds `app/src-tauri/Info.plist` into its
+  unbundled binary (`__TEXT,__info_plist`), so permission prompts work in dev,
+  but macOS TCC attributes them to the launching terminal rather than Oculus;
+  use `bun run tauri build` to test microphone or Calendar permission under
+  Oculus's own bundle identity. A downloaded copy
   is quarantined — `xattr -dr com.apple.quarantine /Applications/Oculus.app` —
   and, having no team identifier, re-prompts for keychain items whenever
   keyd's own bytes change (an app update that leaves keyd alone does not). A

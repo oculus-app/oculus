@@ -73,8 +73,11 @@ trash.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { workspace = true, features = ["apple-native"] }
 # The Trash, through `NSFileManager`, which says where an item went
-# (`src/runtime/trash.rs`).
+# (`src/runtime/trash.rs`), and EventKit (`src/sources/mac_calendar/`).
+block2.workspace = true
 objc2.workspace = true
+objc2-core-graphics.workspace = true
+objc2-event-kit.workspace = true
 objc2-foundation.workspace = true
 # The app the system would open a file with (`library::open_outside`).
 objc2-app-kit = { workspace = true, features = ["NSWorkspace"] }

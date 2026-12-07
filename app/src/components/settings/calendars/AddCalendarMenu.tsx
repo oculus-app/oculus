@@ -36,7 +36,7 @@ export function AddCalendarMenu({ items, onError }: {
                 }}
               >
                 <span className={ICON}>
-                  <item.icon size={14} />
+                  <item.icon size={14} weight={item.iconWeight} />
                 </span>
                 <span className="min-w-0">
                   <span className="block">{item.label}</span>

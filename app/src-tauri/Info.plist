@@ -3,4 +3,8 @@
 <plist version="1.0"><dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Oculus uses your microphone to turn dictated messages into text.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Oculus shows your other calendars beside your classes, and puts your classes and notes in a calendar of its own.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Oculus shows your other calendars beside your classes, and puts your classes and notes in a calendar of its own.</string>
 </dict></plist>

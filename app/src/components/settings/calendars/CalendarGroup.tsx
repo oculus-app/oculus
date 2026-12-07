@@ -1,29 +1,36 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowsClockwise } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { DbExternalCalendar, ExternalCalendarPatch } from "@/lib/db";
+import { CalendarGroupMenu } from "./CalendarGroupMenu";
 import { CalendarRow } from "./CalendarRow";
 import type { CalendarSourceSpec } from "./sources";
 
 /** One source's calendars under its name and what it reads, with a Refresh
- *  for the whole group once the source can refresh. */
-export function CalendarGroup({ spec, calendars, onChange, onRemove, onError }: {
+ *  for the whole group once the source can refresh and a ⋯ menu when it can
+ *  disconnect. */
+export function CalendarGroup({ spec, calendars, banner, onChange, onRemove, onError }: {
   spec: CalendarSourceSpec;
   calendars: DbExternalCalendar[];
+  banner?: ReactNode;
   onChange: (calendar: DbExternalCalendar, patch: ExternalCalendarPatch) => void;
   onRemove: (calendar: DbExternalCalendar) => void;
   onError: (message: string) => void;
 }) {
   const [refreshing, setRefreshing] = useState(false);
-  const { refresh } = spec;
-  const run = (list: DbExternalCalendar[]) => {
+  const { refresh, onDisconnect } = spec;
+  const run = (list: DbExternalCalendar[], scope: "group" | "row") => {
     if (!refresh) return;
     setRefreshing(true);
-    refresh(list)
+    refresh(list, scope)
       .catch((e) => onError(String(e)))
       .finally(() => setRefreshing(false));
+  };
+  const disconnect = () => {
+    if (!onDisconnect) return;
+    onDisconnect(calendars).catch((e) => onError(String(e)));
   };
   return (
     <div className="border-b border-border-subtle py-2">
@@ -35,7 +42,7 @@ export function CalendarGroup({ spec, calendars, onChange, onRemove, onError }: 
           <span className="block text-[13px] font-medium text-foreground">{spec.label}</span>
           <span className="block truncate text-[11.5px] text-muted-foreground">{spec.detail}</span>
         </span>
-        {refresh && (
+        {refresh && calendars.length > 0 && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -43,7 +50,7 @@ export function CalendarGroup({ spec, calendars, onChange, onRemove, onError }: 
                 size="icon-xs"
                 aria-label={`Refresh ${spec.label}`}
                 disabled={refreshing}
-                onClick={() => run(calendars)}
+                onClick={() => run(calendars, "group")}
                 className="text-muted-foreground"
               >
                 <ArrowsClockwise size={13} className={cn(refreshing && "animate-spin")} />
@@ -52,14 +59,22 @@ export function CalendarGroup({ spec, calendars, onChange, onRemove, onError }: 
             <TooltipContent>Refresh now</TooltipContent>
           </Tooltip>
         )}
+        {onDisconnect && calendars.length > 0 && (
+          <CalendarGroupMenu
+            label={spec.label}
+            disconnectNote={spec.disconnectNote}
+            onDisconnect={disconnect}
+          />
+        )}
       </div>
+      {banner}
       {calendars.map((c) => (
         <CalendarRow
           key={c.id}
           calendar={c}
           onChange={(patch) => onChange(c, patch)}
-          onRefresh={refresh && (() => run([c]))}
-          onRemove={() => onRemove(c)}
+          onRefresh={refresh && c.role === "import" ? () => run([c], "row") : undefined}
+          onRemove={spec.removableRows === false ? undefined : () => onRemove(c)}
         />
       ))}
     </div>

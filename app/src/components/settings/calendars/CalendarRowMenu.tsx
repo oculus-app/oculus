@@ -18,7 +18,7 @@ export function CalendarRowMenu({ calendar, onRename, onRecolor, onRefresh, onRe
   onRename: (name: string) => void;
   onRecolor: (color: string) => void;
   onRefresh?: () => void;
-  onRemove: () => void;
+  onRemove?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(calendar.name);
@@ -61,34 +61,38 @@ export function CalendarRowMenu({ calendar, onRename, onRecolor, onRefresh, onRe
           label="Calendar colour"
           className="mt-2.5 -ml-1 flex-wrap"
         />
-        <div className="mt-2 -mb-1 flex flex-col">
-          {onRefresh && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setOpen(false);
-                onRefresh();
-              }}
-              className="w-full justify-start"
-            >
-              <ArrowsClockwise size={13} />
-              Refresh now
-            </Button>
+          {(onRefresh || onRemove) && (
+            <div className="mt-2 -mb-1 flex flex-col">
+              {onRefresh && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setOpen(false);
+                    onRefresh();
+                  }}
+                  className="w-full justify-start"
+                >
+                  <ArrowsClockwise size={13} />
+                  Refresh now
+                </Button>
+              )}
+              {onRemove && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setOpen(false);
+                    onRemove();
+                  }}
+                  className="w-full justify-start text-destructive hover:bg-destructive/10 hover:text-destructive"
+                >
+                  <Trash size={13} />
+                  Remove
+                </Button>
+              )}
+            </div>
           )}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setOpen(false);
-              onRemove();
-            }}
-            className="w-full justify-start text-destructive hover:bg-destructive/10 hover:text-destructive"
-          >
-            <Trash size={13} />
-            Remove
-          </Button>
-        </div>
       </PopoverContent>
     </Popover>
   );

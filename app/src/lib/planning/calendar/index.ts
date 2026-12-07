@@ -8,3 +8,5 @@ export * from "./views";
 export * from "./display";
 export * from "./subjectFilter";
 export * from "./day";
+export * from "./macColor";
+export * from "./macCalendar";

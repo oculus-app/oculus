@@ -29,7 +29,7 @@ export function CalendarRow({ calendar: c, onChange, onRefresh, onRemove }: {
   calendar: DbExternalCalendar;
   onChange: (patch: ExternalCalendarPatch) => void;
   onRefresh?: () => void;
-  onRemove: () => void;
+  onRemove?: () => void;
 }) {
   const synced = sqliteUtcToMs(c.synced_at);
   return (

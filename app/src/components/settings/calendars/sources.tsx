@@ -1,6 +1,13 @@
 import type { ComponentType } from "react";
 import { AppleLogo, LinkSimple, type Icon, type IconWeight } from "@phosphor-icons/react";
 import type { DbExternalCalendar, ExternalSource } from "@/lib/db";
+import {
+  connectMacCalendar,
+  disconnectMacCalendars,
+  fetchMacCalendarRows,
+  isMacOS,
+  refreshMacCalendars,
+} from "@/lib/planning/calendar";
 
 /**
  * What Settings → Calendars knows about each source, and the slots the
@@ -14,9 +21,15 @@ export interface CalendarSourceSpec {
   icon: Icon;
   iconWeight?: IconWeight;
   /** Re-read these calendars and write their events (`replaceExternalEvents`). */
-  refresh?: (calendars: DbExternalCalendar[]) => Promise<void>;
+  refresh?: (calendars: DbExternalCalendar[], scope?: "group" | "row") => Promise<void>;
   /** Clean up what the source keeps outside the table before a row goes. */
   onRemove?: (calendar: DbExternalCalendar) => Promise<void>;
+  /** Remove the whole source connection from its group ⋯ menu. */
+  onDisconnect?: (calendars: DbExternalCalendar[]) => Promise<void>;
+  /** Shown under Disconnect in the group ⋯ menu. */
+  disconnectNote?: string;
+  /** Whether individual rows offer Remove in their ⋯ menu (default true). */
+  removableRows?: boolean;
 }
 
 export const CALENDAR_SOURCES: Record<ExternalSource, CalendarSourceSpec> = {
@@ -30,6 +43,12 @@ export const CALENDAR_SOURCES: Record<ExternalSource, CalendarSourceSpec> = {
     detail: "The accounts in System Settings → Internet Accounts",
     icon: AppleLogo,
     iconWeight: "fill",
+    refresh: (calendars, scope) =>
+      scope === "row" ? fetchMacCalendarRows(calendars) : refreshMacCalendars(),
+    onDisconnect: disconnectMacCalendars,
+    disconnectNote:
+      "Removes Mac calendars and their events from Oculus. macOS access stays granted — revoke it in System Settings → Privacy & Security → Calendars.",
+    removableRows: false,
   },
 };
 
@@ -51,11 +70,24 @@ export interface AddCalendarItem {
   label: string;
   hint: string;
   icon: Icon;
+  iconWeight?: IconWeight;
   /** Whether to offer it, given what is connected (the Mac item once only). */
   offered?: (calendars: readonly DbExternalCalendar[]) => boolean;
   Dialog?: ComponentType<AddCalendarDialogProps>;
   onSelect?: () => Promise<void>;
 }
 
-/** Filled by the sources: "Calendar link…" and "Mac Calendar…". */
-export const ADD_CALENDAR_ITEMS: readonly AddCalendarItem[] = [];
+/** Filled by the sources: "Calendar link…" and "Mac Calendar". */
+export const ADD_CALENDAR_ITEMS: readonly AddCalendarItem[] = [
+  {
+    id: "mac",
+    label: "Mac Calendar",
+    hint: "Choose calendars from your Mac accounts",
+    icon: AppleLogo,
+    iconWeight: "fill",
+    offered: (calendars) => isMacOS() && !calendars.some((c) => c.source === "mac"),
+    onSelect: async () => {
+      await connectMacCalendar();
+    },
+  },
+];

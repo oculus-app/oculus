@@ -116,11 +116,46 @@ const text = () => host.textContent ?? "";
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
 
 describe("Settings → Calendars", () => {
-  test("with nothing connected it says what the page is for and offers no Add calendar yet", async () => {
+  test("with nothing connected on macOS it says what the page is for and offers Add calendar", async () => {
     await mount(<CalendarsSection />);
     expect(text()).toContain("Nothing connected yet");
-    expect(text()).not.toContain("Add calendar");
+    expect(text()).toContain("Add calendar");
     expect(text()).not.toContain("Agent sees it");
+  });
+
+  test("on Windows neither the Mac Calendar menu item nor the Mac Calendar group renders", async () => {
+    Object.defineProperty(globalThis, "navigator", {
+      value: { platform: "Win32", userAgent: "test" },
+      configurable: true,
+      writable: true,
+    });
+    sqlite.exec(`INSERT INTO external_calendars (id, source, external_id, name, account, color, role, agent_visible) VALUES
+      (99, 'mac', 'EK-win', 'Personal', 'iCloud', 'green', 'import', 0)`);
+    try {
+      await mount(<CalendarsSection />);
+      expect(text()).toContain("Nothing connected yet");
+      expect(text()).not.toContain("Mac Calendar");
+      expect(text()).not.toContain("Add calendar");
+    } finally {
+      sqlite.exec("DELETE FROM external_calendars WHERE id = 99");
+      Object.defineProperty(globalThis, "navigator", {
+        value: { platform: "MacIntel", userAgent: "test" },
+        configurable: true,
+        writable: true,
+      });
+    }
+  });
+
+  test("when Mac Calendar access is denied it shows the denied notice and Open Privacy settings", async () => {
+    await mount(<CalendarsSection />);
+    await act(async () => {
+      window.dispatchEvent(new dom.window.CustomEvent("oculus:mac-calendar-status", { detail: "denied" }));
+    });
+    await settle();
+    expect(text()).toContain("Mac Calendar");
+    expect(text()).toContain("Oculus can't read your calendars");
+    expect(text()).toContain("Open Privacy settings");
+    expect(text()).not.toContain("Add calendar");
   });
 
   test("lists calendars under their source with direction, agent switch and synced time", async () => {
@@ -141,6 +176,8 @@ describe("Settings → Calendars", () => {
     expect(host.querySelector('[aria-label="University timetable direction"]')).toBeNull();
     expect(host.querySelector('[aria-label="The agent sees Work shifts"]')?.getAttribute("aria-checked")).toBe("true");
     expect(host.querySelector('[aria-label="Refresh Calendar link"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Refresh Mac Calendar"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Mac Calendar options"]')).not.toBeNull();
   });
 
   test("the agent switch writes through and tells the calendar views", async () => {
@@ -156,6 +193,29 @@ describe("Settings → Calendars", () => {
     expect(sqlite.query("SELECT agent_visible FROM external_calendars WHERE id = 2").get()).toEqual({ agent_visible: 1 });
     expect(told).toBeGreaterThan(0);
     window.removeEventListener("oculus:calendar-updated", listen);
+  });
+
+  test("Disconnect in the Mac Calendar group menu removes Mac rows and events and keeps links", async () => {
+    sqlite.exec(`INSERT INTO external_events (id, calendar_id, title, start_at) VALUES ('ext_2_a', 2, 'Dentist', '2026-10-15T01:00:00Z')`);
+    await mount(<CalendarsSection />);
+    const trigger = host.querySelector('[aria-label="Mac Calendar options"]')!;
+    await act(async () => {
+      trigger.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
+    });
+    await settle();
+    expect(document.body.textContent).toContain("System Settings → Privacy & Security → Calendars");
+    const disconnectBtn = [...document.body.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Disconnect"),
+    );
+    expect(disconnectBtn).toBeDefined();
+    await act(async () => {
+      disconnectBtn!.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
+    });
+    await settle();
+    const remaining = sqlite.query("SELECT id, source FROM external_calendars ORDER BY id").all();
+    expect(remaining).toEqual([{ id: 1, source: "link" }]);
+    const macEvents = sqlite.query("SELECT id FROM external_events WHERE calendar_id = 2").all();
+    expect(macEvents).toEqual([]);
   });
 });
 

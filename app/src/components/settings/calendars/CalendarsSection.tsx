@@ -8,10 +8,20 @@ import {
   type DbExternalCalendar,
   type ExternalCalendarPatch,
 } from "@/lib/db";
-import { CALENDAR_UPDATED_EVENT } from "@/lib/planning/calendar";
+import {
+  CALENDAR_UPDATED_EVENT,
+  MAC_CALENDAR_STATUS_EVENT,
+  connectMacCalendar,
+  getMacCalendarStatus,
+  isMacAccessDenied,
+  isMacOS,
+  refreshMacCalendars,
+  type MacCalendarStatus,
+} from "@/lib/planning/calendar";
 import { AddCalendarMenu } from "./AddCalendarMenu";
 import { CalendarGroup } from "./CalendarGroup";
 import { CALENDAR_COLUMNS } from "./CalendarRow";
+import { MacCalendarDenied } from "./MacCalendarDenied";
 import { ADD_CALENDAR_ITEMS, CALENDAR_SOURCES, SOURCE_ORDER } from "./sources";
 
 /** Tell every calendar view (and this page) to read again. */
@@ -25,6 +35,7 @@ const changed = () => window.dispatchEvent(new CustomEvent(CALENDAR_UPDATED_EVEN
  */
 export function CalendarsSection() {
   const [calendars, setCalendars] = useState<DbExternalCalendar[] | null>(null);
+  const [macStatus, setMacStatus] = useState<MacCalendarStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(() => {
@@ -38,14 +49,57 @@ export function CalendarsSection() {
   useEffect(reload, [reload]);
   useWindowEvent(CALENDAR_UPDATED_EVENT, reload);
 
+  useEffect(() => {
+    if (!isMacOS()) return;
+    let active = true;
+    getMacCalendarStatus().then((s) => {
+      if (active && s) setMacStatus(s);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useWindowEvent(MAC_CALENDAR_STATUS_EVENT, (ev) => {
+    const status = (ev as CustomEvent<MacCalendarStatus>).detail;
+    if (status) setMacStatus(status);
+  });
+
+  // If the student enables Calendar access in System Settings and switches back,
+  // re-check without prompting and finish connecting or refreshing.
+  useEffect(() => {
+    if (!isMacOS() || !isMacAccessDenied(macStatus)) return;
+    const onFocus = () => {
+      void getMacCalendarStatus().then((next) => {
+        if (!next || next === macStatus) return;
+        setMacStatus(next);
+        if (next === "full") {
+          const hasMac = (calendars ?? []).some((c) => c.source === "mac");
+          void (hasMac ? refreshMacCalendars() : connectMacCalendar()).catch((e) =>
+            setError(String(e)),
+          );
+        }
+      });
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [macStatus, calendars]);
+
   const write = (job: Promise<unknown>) => {
     setError(null);
     job.then(changed).catch((e) => setError(String(e)));
   };
   const change = (c: DbExternalCalendar, patch: ExternalCalendarPatch) => {
+    const updated = { ...c, ...rowPatch(patch) };
     // Shown at once; the reload after the write confirms it.
-    setCalendars((list) => list?.map((x) => (x.id === c.id ? { ...x, ...rowPatch(patch) } : x)) ?? list);
-    write(updateExternalCalendar(c.id, patch));
+    setCalendars((list) => list?.map((x) => (x.id === c.id ? updated : x)) ?? list);
+    const shouldFetch =
+      patch.role === "import" && c.role !== "import" && CALENDAR_SOURCES[c.source].refresh;
+    write(
+      updateExternalCalendar(c.id, patch).then(() =>
+        shouldFetch ? CALENDAR_SOURCES[c.source].refresh!([updated], "row") : undefined,
+      ),
+    );
   };
   const remove = (c: DbExternalCalendar) => {
     setCalendars((list) => list?.filter((x) => x.id !== c.id) ?? list);
@@ -53,11 +107,18 @@ export function CalendarsSection() {
     write((before ? before(c) : Promise.resolve()).then(() => deleteExternalCalendar(c.id)));
   };
 
-  const offered = ADD_CALENDAR_ITEMS.filter((item) => !item.offered || item.offered(calendars ?? []));
-  const groups = SOURCE_ORDER.map((source) => ({
-    source,
-    rows: (calendars ?? []).filter((c) => c.source === source),
-  })).filter((g) => g.rows.length > 0);
+  const macDenied = isMacOS() && isMacAccessDenied(macStatus);
+  const offered = ADD_CALENDAR_ITEMS.filter(
+    (item) =>
+      (!item.offered || item.offered(calendars ?? [])) && !(item.id === "mac" && macDenied),
+  );
+  const groups = SOURCE_ORDER.filter((source) => source !== "mac" || isMacOS())
+    .map((source) => ({
+      source,
+      rows: (calendars ?? []).filter((c) => c.source === source),
+    }))
+    .filter((g) => g.rows.length > 0 || (g.source === "mac" && macDenied));
+  const hasRows = groups.some((g) => g.rows.length > 0);
 
   return (
     <section id={settingsSectionId("Calendars")}>
@@ -77,26 +138,37 @@ export function CalendarsSection() {
 
       {groups.length > 0 && (
         <>
-          <div className={`${CALENDAR_COLUMNS} mt-4 border-b border-border-subtle pb-1.5 text-[11px] text-muted-foreground`}>
-            <span>Calendar</span>
-            <span>Direction</span>
-            <span>Agent sees it</span>
-            <span className="text-right">Synced</span>
-            <span />
+          {hasRows && (
+            <div className={`${CALENDAR_COLUMNS} mt-4 border-b border-border-subtle pb-1.5 text-[11px] text-muted-foreground`}>
+              <span>Calendar</span>
+              <span>Direction</span>
+              <span>Agent sees it</span>
+              <span className="text-right">Synced</span>
+              <span />
+            </div>
+          )}
+          <div className={!hasRows ? "mt-4 border-t border-border-subtle" : undefined}>
+            {groups.map((g) => (
+              <CalendarGroup
+                key={g.source}
+                spec={CALENDAR_SOURCES[g.source]}
+                calendars={g.rows}
+                banner={
+                  g.source === "mac" && macDenied && macStatus ? (
+                    <MacCalendarDenied status={macStatus} onError={setError} />
+                  ) : undefined
+                }
+                onChange={change}
+                onRemove={remove}
+                onError={setError}
+              />
+            ))}
           </div>
-          {groups.map((g) => (
-            <CalendarGroup
-              key={g.source}
-              spec={CALENDAR_SOURCES[g.source]}
-              calendars={g.rows}
-              onChange={change}
-              onRemove={remove}
-              onError={setError}
-            />
-          ))}
-          <p className="mt-2.5 text-[11.5px] text-muted-foreground">
-            Imports refresh with each sync and from the calendar page's Refresh. Oculus never changes an event in a calendar it did not create.
-          </p>
+          {hasRows && (
+            <p className="mt-2.5 text-[11.5px] text-muted-foreground">
+              Imports refresh with each sync and from the calendar page's Refresh. Oculus never changes an event in a calendar it did not create.
+            </p>
+          )}
         </>
       )}
 
