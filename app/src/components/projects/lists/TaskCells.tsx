@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { fmtFullStamp, fmtRelativeDay, sqliteUtcToMs } from "@/lib/format/format";
 import type { DbProject, DbTaskTag, DbTaskWithProject } from "@/lib/planning/projects";
 import { PropertyButton } from "@/components/ui/picker/PropertyButton";
+import type { PropertyMenuPlacement } from "@/components/ui/picker/PropertyMenu";
 import { ProjectPicker } from "../nav/ProjectPicker";
 import { ProjectIcon } from "../icons/ProjectIcon";
 import { TagList } from "../tags/TagList";
@@ -15,6 +16,9 @@ import { projectLabel } from "../tasks/universalTasks";
 /** A cell's `PropertyButton` fills its column, pulled left by its own padding
  *  so its text lines up under the header; above the row's stretched link. */
 const CELL = "relative z-[1] -ml-1.5 w-[calc(100%+0.375rem)] max-w-none";
+
+/** A row's pickers, each opened by its key on the focused row (`TasksTable`). */
+export type PickerKind = "status" | "tags" | "project" | "due";
 
 export interface CellActions {
   /** A column id from the task's own board. */
@@ -33,14 +37,16 @@ export function TagsCell({
   tagById,
   onTags,
   onCreateTag,
+  placement,
 }: {
   task: DbTaskWithProject;
   tags: DbTaskTag[];
   tagById: Map<number, DbTaskTag>;
+  placement?: PropertyMenuPlacement;
 } & Pick<CellActions, "onTags" | "onCreateTag">) {
   const empty = !task.tag_ids.some((id) => tagById.has(id));
   return (
-    <TagPicker tags={tags} value={task.tag_ids} onChange={(ids) => onTags(task, ids)} onCreate={onCreateTag}>
+    <TagPicker {...placement} tags={tags} value={task.tag_ids} onChange={(ids) => onTags(task, ids)} onCreate={onCreateTag}>
       <PropertyButton aria-label="Change tags" empty={empty} placeholder="+ Tag" className={CELL}>
         <TagList tagIds={task.tag_ids} byId={tagById} max={2} />
       </PropertyButton>
@@ -52,9 +58,11 @@ export function ProjectCell({
   task,
   projects,
   onRefile,
+  placement,
 }: {
   task: DbTaskWithProject;
   projects: DbProject[];
+  placement?: PropertyMenuPlacement;
 } & Pick<CellActions, "onRefile">) {
   const filed = task.project_id != null;
   const icon = filed ? (
@@ -71,7 +79,7 @@ export function ProjectCell({
     );
   }
   return (
-    <ProjectPicker projects={projects} value={task.project_id} onPick={(projectId) => onRefile(task, projectId)}>
+    <ProjectPicker {...placement} projects={projects} value={task.project_id} onPick={(projectId) => onRefile(task, projectId)}>
       <PropertyButton aria-label="Change project" empty={!filed} placeholder="No project" icon={icon} className={CELL}>
         {projectLabel(task)}
       </PropertyButton>
@@ -88,13 +96,23 @@ export function SubjectCell({ task }: { task: DbTaskWithProject }) {
   );
 }
 
-/** Through `dueLabel`: red past due, amber within a week; a done task's date is muted. */
-export function DueCell({ task, now, onDue }: { task: DbTaskWithProject; now: Date } & Pick<CellActions, "onDue">) {
+/**
+ * Through `dueLabel`: red past due, amber within a week; a done task's date
+ * is muted. The narrow grid (under 46rem of table) drops the clock time,
+ * which the `title` keeps.
+ */
+export function DueCell({ task, now, onDue, placement }: {
+  task: DbTaskWithProject;
+  now: Date;
+  placement?: PropertyMenuPlacement;
+} & Pick<CellActions, "onDue">) {
   const ms = sqliteUtcToMs(task.due_at);
   const label = ms == null ? null : dueLabel(ms, now);
+  const short = ms == null ? null : dueLabel(ms, now, { time: false }).text;
   const tone = label ? (task.done_at ? "text-muted-foreground" : DUE_TONE[label.tone]) : undefined;
   return (
     <DatePicker
+      {...placement}
       kind="due"
       value={task.due_at}
       other={task.starts_at}
@@ -102,12 +120,18 @@ export function DueCell({ task, now, onDue }: { task: DbTaskWithProject; now: Da
       trigger={
         <PropertyButton
           aria-label={`Due date: ${label?.text ?? "not set"}`}
+          title={ms == null ? undefined : fmtFullStamp(ms)}
           empty={label == null}
           placeholder="Set due"
           icon={<CalendarBlank size={14} className={tone ?? "text-muted-foreground"} />}
           className={cn(CELL, tone)}
         >
-          {label?.text}
+          {label && short !== label.text ? (
+            <>
+              <span className="@max-[46rem]/task-table:hidden">{label.text}</span>
+              <span className="hidden @max-[46rem]/task-table:inline">{short}</span>
+            </>
+          ) : label?.text}
         </PropertyButton>
       }
     />

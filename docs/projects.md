@@ -32,7 +32,7 @@ repair a bad row.
 | Task tags: registry hook, chips, picker, palette | `app/src/hooks/data/useTaskTags.ts`, `app/src/components/projects/tags/`, `--color-tag-*` in `app/src/styles/colors.css` |
 | Shared task views and the project scope | `app/src/components/projects/tasks/TasksView.tsx`, `app/src/components/projects/page/ProjectTasks.tsx`, `app/src/components/projects/board/TaskCard.tsx`, `app/src/components/projects/timeline/ProjectTimeline.tsx`, `app/src/components/projects/tasks/taskTree.ts` |
 | The universal view: hook, views, filters, sort, groups, shared rules | `app/src/hooks/data/useTaskList.ts`, `app/src/components/projects/tasks/` (`taskViews.ts`, `filterRules.ts`, `filterCounts.ts`, `taskSort.ts`, `taskGroups.ts`, `universalTasks.ts`, `TaskFilters.tsx`, `ProjectFilter.tsx`, `SubjectFilter.tsx`) |
-| Shared task rows, bands, headers, mutations and the Display menu | `app/src/components/projects/lists/` (`TasksTable.tsx`, `TaskRow.tsx`, `TaskCells.tsx`, `TaskGroupMark.tsx`, `TaskTableHeaders.tsx`, `tasksColumns.ts`), the band `app/src/components/ui/table/TableGroup.tsx`, the grid's width break in `app/src/styles/projects.css`, `app/src/components/projects/tasks/useTaskActions.ts`, `app/src/components/projects/display/`, `app/src/components/projects/board/TasksBoard.tsx` |
+| Shared task rows, bands, headers, mutations and the Display menu | `app/src/components/projects/lists/` (`TasksTable.tsx`, `TaskRow.tsx`, `TaskCells.tsx`, `listFocus.ts`, `openTask.ts`, `TaskGroupMark.tsx`, `TaskTableHeaders.tsx`, `tasksColumns.ts`), the band `app/src/components/ui/table/TableGroup.tsx`, the grid's width break in `app/src/styles/projects.css`, `app/src/components/projects/tasks/useTaskActions.ts`, `app/src/components/projects/display/`, `app/src/components/projects/board/TasksBoard.tsx` |
 | Card drag and board chrome | `app/src/hooks/gestures/useCardDrag.ts` (on `app/src/hooks/gestures/usePointerDrag.ts`), `app/src/components/projects/board/BoardParts.tsx` |
 | Subject chips, subtask expansion, status and progress marks | `app/src/components/projects/tasks/TaskMarks.tsx` |
 | A card's title | `app/src/components/projects/board/CardTitle.tsx` |
@@ -553,8 +553,10 @@ independent layers, all predicates and orderings over one `getAllTasks`.
   compact `PropertyButton`s beside the link, never inside it, opening
   `TagPicker`, `ProjectPicker` and `DatePicker`; an empty one is blank until
   hover or focus shows "+ Tag", "No project" or "Set due". A subtask's
-  Project is text, since `refileTask` refuses subtasks. Updated and Created
-  read SQLite's naive UTC through `sqliteUtcToMs`.
+  Project is text, since `refileTask` refuses subtasks. Due drops its clock
+  time in the narrow grid (`dueLabel`'s `time: false`; the `title` keeps the
+  full stamp). Updated and Created read SQLite's naive UTC through
+  `sqliteUtcToMs`.
 - **There is no manual order here.** `position` is a slot inside one project's
   column, so positions across projects are unrelated numbers. Rows and cards
   sort by the Display sort, whose default (due, nulls last; then project, unfiled
@@ -571,6 +573,45 @@ independent layers, all predicates and orderings over one `getAllTasks`.
   - carries the task's subtasks, each by its own kind; refiling a subtask
     alone is refused;
   - appends at the destination column's end, then places via `moveTask`.
+
+## The Tasks list answers keys
+
+The table (`TasksTable`) holds one focused row or band, as state: its root
+element holds DOM focus, so the keys arrive there (`useListKeys`,
+[ui.md](./ui.md#a-list-answers-single-keys)) and only while focus is in that
+list. Nothing is focused when the page opens; a click on a row's blank area
+or a cell focuses that row, a click on a band that band. The focus is drawn
+as an inset 2px brand bar and a `surface` fill. The same table is a
+project's Tasks tab, so the keys work there too.
+
+| Key | Does |
+| --- | --- |
+| ↓/↑, J/K | Move through bands and rows in visual order (context parents and unfolded subtasks included), stopping at the ends; from nothing, the first row |
+| ←/→ | Fold or unfold the focused band, or a parent's subtasks |
+| Enter | Open the task in this pane (a band: fold or unfold it) |
+| ⌘-Enter | Open the task in a new tab |
+| Space | Open the task beside (`openBeside`); again on the same task closes it |
+| S, L, ⇧P, ⇧D | The Status, Tags, Project, Due picker of the focused row |
+| C | A new task in the focused row's band (the band's `+`), else the first band's |
+| Esc | Clear the focus |
+
+- **The order is `listStops`** (`app/src/components/projects/lists/listFocus.ts`):
+  each band, then while it is open its rows, a parent's subtasks only while
+  unfolded. The focus is remembered as a stop and its task, so a row whose
+  status moves it to another band keeps the focus there, and one folded away
+  hands it to its band.
+- **A key's move scrolls the focused stop into view** within the list's own
+  scroller (`revealInScroller`, clear of the band stuck over the rows); a
+  click's does not.
+- **A picker opened by key sits by its cell** (the status glyph, the Due
+  cell); a column hidden by Display or by the narrow grid places it by the
+  row. When it closes the list takes focus back at once, so the next key is
+  not lost in the picker fading out.
+- **A context parent takes Enter and Space only**; a subtask's ⇧P does nothing,
+  since its project is its parent's.
+- **Space keeps the list focused**: the side panel takes focus as it opens,
+  and the table hands it back. `openTask.ts` is loaded on first use because
+  the shell's stores touch `window` as they load.
 
 ## Task views share their cards, rows and display controls
 

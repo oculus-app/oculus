@@ -15,9 +15,14 @@ function dayOffset(d: Date, now: Date): number {
  * A due date as a list reads it: "Today", "Tomorrow", "Yesterday", a weekday
  * and date within a week ("Sun 6 Dec"), else the date ("13 Dec", with the year
  * when not this one). The clock time is added only when it is not the pickers'
- * default 23:59. Tone: overdue once past, soon from now to 7 days out.
+ * default 23:59, and never with `time: false` (a cell too narrow for it).
+ * Tone: overdue once past, soon from now to 7 days out.
  */
-export function dueLabel(ms: number, now: Date = new Date()): { text: string; tone: DueTone } {
+export function dueLabel(
+  ms: number,
+  now: Date = new Date(),
+  { time = true }: { time?: boolean } = {},
+): { text: string; tone: DueTone } {
   const d = new Date(ms);
   const days = dayOffset(d, now);
   let text: string;
@@ -31,7 +36,7 @@ export function dueLabel(ms: number, now: Date = new Date()): { text: string; to
     if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
     text = d.toLocaleDateString(displayLocale, opts);
   }
-  if (d.getHours() !== 23 || d.getMinutes() !== 59) text += `, ${fmtTime(ms)}`;
+  if (time && (d.getHours() !== 23 || d.getMinutes() !== 59)) text += `, ${fmtTime(ms)}`;
   const tone: DueTone = ms < now.getTime() ? "overdue" : days <= 7 ? "soon" : "later";
   return { text, tone };
 }

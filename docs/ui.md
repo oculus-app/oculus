@@ -16,6 +16,7 @@ Read this before any UI work.
 | Toast shell (see below) | `app/src/components/ui/Toast.tsx` |
 | Composites built on them | `app/src/components/ui/layout/`, `app/src/components/ui/table/`, `app/src/components/ui/search/`, `app/src/components/ui/lightbox/` |
 | Persisted view state and collapsed groups | `app/src/hooks/ui/useStoredState.ts` |
+| Single keys on a list (J/K, S, Enter…) and its focused row | `app/src/hooks/ui/useListKeys.ts`, `revealInScroller` in `app/src/lib/ui/scrollWithin.ts` |
 | Subject page width, loading rows and empty views | `app/src/components/subjects/SubjectPage.tsx`, `app/src/components/ui/layout/PageParts.tsx` |
 | Page headers, titles and breadcrumb parent popovers; the slim toolbar row under a header and the floating corner button | `app/src/components/tabs/PaneHeader.tsx` (`PageHeader`, `PaneTrail`, `PaneBreadcrumb`, `PaneToolbar`, `PaneCornerAction`), `app/src/components/ui/Breadcrumb.tsx` |
 | Zoom and pan for a picture or a diagram: one engine (`useZoomPan`), its arithmetic (`zoomMath.ts`) and the − / % / + control (`ZoomSteps`) | `app/src/components/ui/lightbox/` |
@@ -891,6 +892,32 @@ Status and Subject. Use it for a property
 with more than a handful of values, or whenever keys and search matter. A form field with a few fixed choices stays a `Select`
 (`select.tsx`); narrowing a list stays a `FilterPopover` of toggle chips.
 
+## A list answers single keys
+
+`useListKeys` (`app/src/hooks/ui/useListKeys.ts`) binds keys such as J/K, S
+or Enter on a list's own element, never the window. Only events from inside
+that element arrive, so two lists on screen (a page and the side panel) each
+answer for themselves, and a portalled picker's keys never reach the list.
+A binding names `key` (`KeyboardEvent.key`, letters in either case, `Space`),
+and `shift` or `mod` (⌘ on macOS, ⌃ elsewhere) when they must be held; a
+`run` returning `false` lets the key go on to the browser. The match
+(`matchListKey`, `keyTarget`) is pure and unit tested. It never takes:
+
+- typing: an input, textarea, select, contenteditable or CodeMirror target;
+- a key inside an open popover, menu or dialog;
+- a key held with ⌘/⌃/⌥ that its binding does not ask for, or one an IME is
+  composing;
+- Enter and Space on a button or link inside the list, which keep their own
+  click.
+
+The list holds which row is focused as state and draws it as an inset 2px
+`brand` bar on the left with a `surface` fill (`shadow-[inset_2px_0_0_var(--color-brand)]`),
+which moves nothing; a focused `TableGroup` band (`focused`) takes the same
+bar. A key's move scrolls the row into view with `revealInScroller`
+(`app/src/lib/ui/scrollWithin.ts`), which moves the list's scroller only and
+clears a sticky band over the rows. The Tasks list's keys are in
+[projects.md](./projects.md#the-tasks-list-answers-keys).
+
 ## Gotchas
 
 - **Drag in-window on pointer events via `usePointerDrag`** (tab strip,
@@ -975,7 +1002,7 @@ with more than a handful of values, or whenever keys and search matter. A form f
   ancestor moves with the scroller, so a jump to a row slides the whole app up
   under the window, toolbar and tabs gone. Set the scroller's own `scrollTop`:
   `centreInScroller` (`app/src/lib/ui/scrollWithin.ts`) centres an element in
-  its nearest scroller. `block: "nearest"` on a row already in a list is safe.
+  its nearest scroller; `revealInScroller` scrolls it the least to show it. `block: "nearest"` on a row already in a list is safe.
 - **`scrollbar-gutter` is a no-op in WebKit** — reserve the gutter with
   `overflow-y: scroll` (`page-scroll`, `GridTable`, the lightbox, every chat
   timeline's scroller), or a fold that starts the overflow narrows the column.

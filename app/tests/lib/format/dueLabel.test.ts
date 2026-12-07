@@ -31,3 +31,9 @@ test("overdue once past, soon from now to seven days out, later after", () => {
   expect(dueLabel(at(12), now).tone).toBe("soon");
   expect(dueLabel(at(13), now).tone).toBe("later");
 });
+
+test("time: false leaves the clock off, for a cell too narrow for it", () => {
+  expect(dueLabel(at(6, 12, 0), now, { time: false }).text).toBe("Tomorrow");
+  expect(dueLabel(at(13, 9, 30), now, { time: false }).text).not.toMatch(/9:30/);
+  expect(dueLabel(at(6, 12, 0), now, { time: false }).tone).toBe("soon");
+});

@@ -1,9 +1,12 @@
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import type { DbProject, DbTaskTag, DbTaskWithProject } from "@/lib/planning/projects";
 import { taskHref } from "../nav/taskHref";
 import { StatusPill } from "../board/StatusPill";
+import { DatePicker } from "../fields/DatePicker";
+import { ProjectPicker } from "../nav/ProjectPicker";
+import { TagPicker } from "../tags/TagPicker";
 import { taskVariant } from "../tasks/columnVariant";
 import { SubtaskProgressIndicator } from "../tasks/SubtaskProgressIndicator";
 import type { SubtaskProgress } from "../tasks/taskTree";
@@ -18,6 +21,7 @@ import {
   SubjectCell,
   TagsCell,
   type CellActions,
+  type PickerKind,
 } from "./TaskCells";
 
 /** A subtask's connector: a hairline down from its parent's glyph and across
@@ -39,9 +43,18 @@ function TreeLine({ last }: { last: boolean }) {
  * link and stretches over it; the glyph and cells are buttons beside it,
  * never inside. A `context` row is a parent shown only to place its
  * children: faded, its cells empty, still a link.
+ *
+ * `focused` draws the list's focus: an inset brand bar and a `surface` fill,
+ * neither moving the content. Its pickers are opened by the table (`picker`),
+ * by a click or a key; one whose column is hidden is placed by the row.
  */
 export function TaskRow({
   task,
+  listKey,
+  focused = false,
+  onFocusRow,
+  picker,
+  onPicker,
   context = false,
   indent = 0,
   tree,
@@ -58,6 +71,14 @@ export function TaskRow({
   actions,
 }: {
   task: DbTaskWithProject;
+  /** The row's `data-list-key`, by which the table finds it. */
+  listKey?: string;
+  focused?: boolean;
+  /** A click on the row: its blank area or a cell. */
+  onFocusRow?: () => void;
+  /** The picker open on this row; `onRow` places it by the row. */
+  picker?: { kind: PickerKind; onRow: boolean } | null;
+  onPicker?: (kind: PickerKind | null) => void;
   context?: boolean;
   /** The Name cell's left inset, px. */
   indent?: number;
@@ -77,7 +98,13 @@ export function TaskRow({
   tagById: Map<number, DbTaskTag>;
   actions: CellActions;
 }) {
+  const rowRef = useRef<HTMLDivElement>(null);
   const project = projectOf(task, projectById);
+  const placement = (kind: PickerKind) => ({
+    open: picker?.kind === kind,
+    onOpenChange: (open: boolean) => onPicker?.(open ? kind : null),
+    anchor: picker?.kind === kind && picker.onRow ? rowRef : undefined,
+  });
   const done = task.done_at != null;
   const ring = progress && progress.total > 0 && (
     fold ? (
@@ -98,7 +125,17 @@ export function TaskRow({
   );
 
   return (
-    <div style={colsStyle} className={cn(cols, "relative h-[38px] transition-colors hover:bg-surface/60")}>
+    <div
+      ref={rowRef}
+      data-list-key={listKey}
+      onClick={onFocusRow}
+      style={colsStyle}
+      className={cn(
+        cols,
+        "relative h-[38px] transition-colors",
+        focused ? "bg-surface shadow-[inset_2px_0_0_var(--color-brand)]" : "hover:bg-surface/60",
+      )}
+    >
       <div style={indent ? { paddingLeft: indent } : undefined} className="flex h-full min-w-0 items-center gap-2">
         {tree && <TreeLine last={tree === "last"} />}
         {context ? (
@@ -106,7 +143,14 @@ export function TaskRow({
             <TaskGlyph variant={taskVariant(project, task.column_id)} size={15} />
           </span>
         ) : (
-          <StatusPill project={project} columnId={task.column_id} onPick={(id) => actions.onMove(task, id)} glyphOnly className="relative z-[1]" />
+          <StatusPill
+            {...placement("status")}
+            project={project}
+            columnId={task.column_id}
+            onPick={(id) => actions.onMove(task, id)}
+            glyphOnly
+            className="relative z-[1]"
+          />
         )}
         <Link
           to={taskHref(task.project_id, task)}
@@ -128,22 +172,22 @@ export function TaskRow({
         switch (id) {
           case "tags":
             return (
-              <div key={id} className={cn("flex min-w-0", wide)}>
-                <TagsCell task={task} tags={tags} tagById={tagById} onTags={actions.onTags} onCreateTag={actions.onCreateTag} />
+              <div key={id} data-cell="tags" className={cn("flex min-w-0", wide)}>
+                <TagsCell task={task} tags={tags} tagById={tagById} onTags={actions.onTags} onCreateTag={actions.onCreateTag} placement={placement("tags")} />
               </div>
             );
           case "project":
             return (
-              <div key={id} className={cn("flex min-w-0", wide)}>
-                <ProjectCell task={task} projects={projects} onRefile={actions.onRefile} />
+              <div key={id} data-cell="project" className={cn("flex min-w-0", wide)}>
+                <ProjectCell task={task} projects={projects} onRefile={actions.onRefile} placement={placement("project")} />
               </div>
             );
           case "subject":
             return <div key={id} className={wide}><SubjectCell task={task} /></div>;
           case "due":
             return (
-              <div key={id} className={cn("flex min-w-0", wide)}>
-                <DueCell task={task} now={now} onDue={actions.onDue} />
+              <div key={id} data-cell="due" className={cn("flex min-w-0", wide)}>
+                <DueCell task={task} now={now} onDue={actions.onDue} placement={placement("due")} />
               </div>
             );
           case "updated":
@@ -152,6 +196,17 @@ export function TaskRow({
             return <StampCell key={id} value={task.created_at} now={now} className={wide} />;
         }
       })}
+
+      {/* A key's picker for a column Display hides, placed by the row. */}
+      {picker?.kind === "tags" && !properties.includes("tags") && (
+        <TagPicker {...placement("tags")} tags={tags} value={task.tag_ids} onChange={(ids) => actions.onTags(task, ids)} onCreate={actions.onCreateTag} />
+      )}
+      {picker?.kind === "project" && !properties.includes("project") && (
+        <ProjectPicker {...placement("project")} projects={projects} value={task.project_id} onPick={(id) => actions.onRefile(task, id)} />
+      )}
+      {picker?.kind === "due" && !properties.includes("due") && (
+        <DatePicker {...placement("due")} kind="due" value={task.due_at} other={task.starts_at} onCommit={(dueAt) => actions.onDue(task, dueAt)} />
+      )}
     </div>
   );
 }
