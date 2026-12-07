@@ -68,8 +68,6 @@ export function TaskProperties({
         <ProjectPicker
           projects={projects}
           value={task.project_id}
-          label="Move to"
-          unfiledHint="Take it out of every project"
           onPick={onRefile}
         >
           <button

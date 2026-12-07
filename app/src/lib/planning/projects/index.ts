@@ -24,6 +24,7 @@ export {
   TAG_COLORS,
   createTaskTag,
   deleteTaskTag,
+  getTagTaskCounts,
   getTaskTags,
   isTagColor,
   setTaskTags,

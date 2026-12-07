@@ -1,177 +1,139 @@
-import { useMemo, useState } from "react";
-import { CaretRight, Check, Circle } from "@phosphor-icons/react";
-import { cn } from "@/lib/utils";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ProjectIcon } from "../icons/ProjectIcon";
+import { useEffect, useState, type ReactElement } from "react";
+import { FolderSimpleDashed } from "@phosphor-icons/react";
+import { PropertyMenu, type PropertyMenuPlacement } from "@/components/ui/picker/PropertyMenu";
+import type { PickerItem } from "@/components/ui/picker/usePickerList";
+import { getSubjects } from "@/lib/db";
 import { displayCode } from "@/lib/format/format";
 import type { DbProject } from "@/lib/planning/projects";
+import { ProjectIcon } from "../icons/ProjectIcon";
+
+/** A subject as the Project picker names and orders its sections. */
+export interface PickerSubject {
+  id: number;
+  code: string;
+  name: string;
+}
+
+/** The "No project" row's id; every other row's is the project id. */
+export const NO_PROJECT = "none";
+export const ARCHIVED_SECTION = "Archived";
+const PERSONAL = "Personal";
 
 /**
- * Where a task lives: no project or one project, archived ones behind a fold.
- * A plain list, not a `Select` — that would be a portal inside the popover.
+ * Project picker rows: "No project", then the live projects of the current
+ * project's subject, then the other subjects' in `subjects` order (unknown
+ * ones by code) and Personal last, each under its subject's code; archived
+ * projects in one `ARCHIVED_SECTION` at the end, hinted with their subject's
+ * code. A project matches its subject's code and name too.
  */
-export function ProjectDestinations({
+export function projectItems(
+  projects: readonly DbProject[],
+  subjects: readonly PickerSubject[],
+  currentId: number | null,
+): PickerItem[] {
+  const subjectById = new Map(subjects.map((s) => [s.id, s]));
+  const rank = new Map(subjects.map((s, i) => [s.id, i]));
+  const keyOf = (p: DbProject) => (p.subject_id != null && p.subject_code ? p.subject_id : null);
+  const current = currentId == null ? undefined : projects.find((p) => p.id === currentId);
+  const own = current && current.status !== "archived" ? keyOf(current) : undefined;
+
+  const item = (p: DbProject, section: string): PickerItem => {
+    const subject = p.subject_id == null ? undefined : subjectById.get(p.subject_id);
+    const code = subject?.code ?? p.subject_code;
+    return {
+      id: String(p.id),
+      label: p.name,
+      icon: <ProjectIcon project={p} size={14} />,
+      // A section names the subject; Archived mixes them, so its rows say theirs.
+      hint: section === ARCHIVED_SECTION && code ? displayCode(code) : undefined,
+      keywords: code ? [code, ...(subject ? [subject.name] : [])] : [PERSONAL],
+      section,
+    };
+  };
+
+  const groups = new Map<number | null, DbProject[]>();
+  for (const p of projects) {
+    if (p.status === "archived") continue;
+    const key = keyOf(p);
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  const order = (key: number | null): [number, number | string] => {
+    if (key === own) return [0, 0];
+    if (key == null) return [3, 0];
+    if (rank.has(key)) return [1, rank.get(key)!];
+    return [2, groups.get(key)![0].subject_code ?? ""];
+  };
+  const keys = [...groups.keys()].sort((a, b) => {
+    const [ra, sa] = order(a), [rb, sb] = order(b);
+    return ra - rb || (sa < sb ? -1 : sa > sb ? 1 : 0);
+  });
+
+  const items: PickerItem[] = [{ id: NO_PROJECT, label: "No project", icon: <FolderSimpleDashed size={14} className="text-muted-foreground" /> }];
+  for (const key of keys) {
+    const members = groups.get(key)!;
+    const code = key == null ? null : (subjectById.get(key)?.code ?? members[0].subject_code);
+    const section = code ? displayCode(code) : PERSONAL;
+    for (const p of members) items.push(item(p, section));
+  }
+  for (const p of projects) if (p.status === "archived") items.push(item(p, ARCHIVED_SECTION));
+  return items;
+}
+
+/**
+ * The Project picker (`⇧P`): where a task lives, `children` being the
+ * trigger. Picking closes and calls `onPick` (`null` is No project); the
+ * current value only closes. Subject names load while it is open, for search.
+ */
+export function ProjectPicker({
   projects,
   value,
   onPick,
-  unfiledHint,
-  className,
+  placeholder = "Move to project…",
+  children,
+  ...placement
 }: {
   /** Archived ones included (`status: "all"`). */
   projects: DbProject[];
   /** `null` is unfiled. */
   value: number | null;
   onPick: (projectId: number | null) => void;
-  unfiledHint?: string;
-  className?: string;
-}) {
-  const { active, archived } = useMemo(
-    () => ({
-      active: projects.filter((p) => p.status !== "archived"),
-      archived: projects.filter((p) => p.status === "archived"),
-    }),
-    [projects],
-  );
-  const [archivedOpen, setArchivedOpen] = useState(() => archived.some((p) => p.id === value));
+  placeholder?: string;
+  /** The trigger; optional when `open` is controlled. */
+  children?: ReactElement;
+} & PropertyMenuPlacement) {
+  const [own, setOwn] = useState(false);
+  const open = placement.open ?? own;
+  const [subjects, setSubjects] = useState<PickerSubject[]>([]);
+  const loaded = subjects.length > 0;
+
+  useEffect(() => {
+    if (!open || loaded) return;
+    let live = true;
+    getSubjects()
+      .then((rows) => {
+        if (live) setSubjects(rows.map(({ id, code, name }) => ({ id, code, name })));
+      })
+      .catch((e) => console.error("read subjects failed", e));
+    return () => {
+      live = false;
+    };
+  }, [open, loaded]);
 
   return (
-    <div className={cn("-mx-1 max-h-52 overflow-y-auto px-1", className)}>
-      <DestinationRow
-        label="No project"
-        hint={unfiledHint ?? "Not part of any project"}
-        project={null}
-        selected={value == null}
-        onPick={() => onPick(null)}
-      />
-      {active.map((p) => (
-        <DestinationRow
-          key={p.id}
-          label={p.name}
-          project={p}
-          selected={p.id === value}
-          onPick={() => onPick(p.id)}
-        />
-      ))}
-
-      {archived.length > 0 && (
-        <Collapsible
-          open={archivedOpen}
-          onOpenChange={setArchivedOpen}
-          className="mt-1"
-        >
-          <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground">
-            <CaretRight
-              size={9}
-              className={cn(
-                "shrink-0 transition-transform will-change-transform",
-                (archivedOpen) && "rotate-90",
-              )}
-            />
-            Archived ({archived.length})
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            {archived.map((p) => (
-              <DestinationRow
-                key={p.id}
-                label={p.name}
-                project={p}
-                selected={p.id === value}
-                onPick={() => onPick(p.id)}
-              />
-            ))}
-          </CollapsibleContent>
-        </Collapsible>
-      )}
-    </div>
-  );
-}
-
-/** {@link ProjectDestinations} in a popover; picking closes it and writes. */
-export function ProjectPicker({
-  projects,
-  value,
-  onPick,
-  label,
-  unfiledHint,
-  align = "start",
-  children,
-}: {
-  projects: DbProject[];
-  value: number | null;
-  onPick: (projectId: number | null) => void;
-  label?: string;
-  unfiledHint?: string;
-  align?: "start" | "center" | "end";
-  children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align={align} className="w-64 p-2">
-        {label && (
-          <p className="mt-1 mb-1 px-1 text-[11px] font-medium tracking-wide text-muted-foreground">
-            {label}
-          </p>
-        )}
-        <ProjectDestinations
-          projects={projects}
-          value={value}
-          unfiledHint={unfiledHint}
-          onPick={(projectId) => {
-            setOpen(false);
-            if (projectId !== value) onPick(projectId);
-          }}
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function DestinationRow({
-  label,
-  hint,
-  project,
-  selected,
-  onPick,
-}: {
-  label: string;
-  hint?: string;
-  /** `null` is the unfiled row. */
-  project: DbProject | null;
-  selected: boolean;
-  onPick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      title={hint ?? label}
-      onClick={onPick}
-      className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] transition-colors",
-        selected
-          ? "bg-accent text-foreground"
-          : "text-muted-foreground hover:bg-accent hover:text-foreground",
-      )}
-    >
-      {project == null ? (
-        <Circle size={13} className="shrink-0" />
-      ) : (
-        <ProjectIcon project={project} size={13} />
-      )}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {project?.subject_code && (
-        <span className="shrink-0 text-[11px] text-muted-foreground/70">
-          {displayCode(project.subject_code)}
-        </span>
-      )}
-      {selected && <Check size={12} weight="bold" className="shrink-0 text-brand" />}
-    </button>
+    <PropertyMenu
+      {...placement}
+      onOpenChange={(next) => {
+        setOwn(next);
+        placement.onOpenChange?.(next);
+      }}
+      trigger={children}
+      placeholder={placeholder}
+      label="Projects"
+      shortcut="⇧P"
+      foldable={[ARCHIVED_SECTION]}
+      items={projectItems(projects, subjects, value)}
+      value={value == null ? NO_PROJECT : String(value)}
+      onPick={(id) => onPick(id === NO_PROJECT ? null : Number(id))}
+    />
   );
 }

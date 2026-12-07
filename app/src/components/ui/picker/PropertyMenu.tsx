@@ -67,6 +67,9 @@ type Multi = {
 
 export type PropertyMenuProps = Common & (Single | Multi);
 
+/** What a picker built on this hands through: open it from a key, place it by another element. */
+export type PropertyMenuPlacement = Pick<Common, "open" | "onOpenChange" | "anchor" | "side" | "align">;
+
 /**
  * The one picker for a property: a search field over a list, on a portalled
  * popover of fixed width. Typing ranks the items, ↑/↓ (⌃N/⌃P, Tab) move and

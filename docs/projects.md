@@ -418,11 +418,25 @@ independent layers, all predicates and orderings over one `getAllTasks`.
 - **A column's look is its variant** (`columnVariant.ts`: backlog, todo, doing,
   done): backlog and done by kind, a default `todo` / `doing` id by id, any
   other active column by rank (the last is in flight, earlier ones queued).
-  `TaskGlyph` (dashed circle, empty, half-filled brand, check) and `StatusPill`'s
-  tint, including the picker's row glyphs, both read it, so they cannot disagree.
-  Status editing opens a compact list: arrows and Enter choose a column, and
-  1–9 choose the numbered columns. Every choice writes
-  through `moveTask` on the task's own board.
+  `TaskGlyph` (dashed circle, empty, half-filled brand, check; also the Status
+  picker's row glyph) and `StatusPill`'s tint both read it, so they cannot disagree.
+- **Status, tags and project are picked from a `PropertyMenu`**
+  ([ui.md](./ui.md#a-property-is-picked-from-a-propertymenu)) wherever they are
+  edited. Each picker exports the function that builds its rows and passes
+  `open`, `onOpenChange`, `anchor`, `side` and `align` through, so a key or
+  another trigger can open the same list.
+  - **Status** (`StatusPill`, `statusItems`, key `S`): the task's own board's
+    columns, numbered, by variant glyph. Every choice writes through
+    `moveTask` on that board.
+  - **Tags** (`TagPicker`, `tagItems`, key `L`): every tag with its dot and,
+    while the menu is open, how many tasks carry it (`useTagCounts` over
+    `getTagTaskCounts`, effective tags, subtasks included); checkboxes, and
+    `Create "…"` when no tag has that name, a failure said inside the menu.
+  - **Project** (`ProjectPicker`, `projectItems`, key `⇧P`): No project, then
+    the live projects of the current project's subject, the other subjects'
+    under their codes, Personal, and Archived folded. A project matches its
+    subject's code and name (names load while the menu is open). New task's
+    **In** row opens the same picker.
 - **No project is a value of the project filter**, and filtering is a predicate
   over one `getAllTasks`, not a query per question.
   - The status set decides which columns the board draws; clearing its last pick restores all columns.

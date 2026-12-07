@@ -17,7 +17,7 @@ import type { DbProject } from "@/lib/planning/projects";
 /**
  * Rename / archive / delete. Makes no store calls — callers act through the
  * callbacks — but owns the rename and delete-confirm dialogs so no caller can
- * skip them. Row styling matches `StatusPill`'s picker.
+ * skip them.
  */
 export function ProjectMenu({
   project,

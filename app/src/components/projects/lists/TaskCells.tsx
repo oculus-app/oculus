@@ -86,8 +86,6 @@ export function ProjectCell({
     <ProjectPicker
       projects={projects}
       value={task.project_id}
-      label="Move to"
-      unfiledHint="Take it out of every project"
       onPick={(projectId) => onRefile(task, projectId)}
     >
       <button

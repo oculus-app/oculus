@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Plus } from "@phosphor-icons/react";
+import { FolderSimpleDashed, Plus } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { SIDE_NAV_ROW, SIDE_NAV_ROW_IDLE } from "@/components/ui/layout/SideNav";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ProjectDestinations } from "./ProjectPicker";
+import { PropertyButton } from "@/components/ui/picker/PropertyButton";
+import { ProjectIcon } from "../icons/ProjectIcon";
+import { ProjectPicker } from "./ProjectPicker";
 import type { DbProject } from "@/lib/planning/projects";
 
 /**
@@ -33,6 +35,7 @@ export function NewTaskButton({
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [projectId, setProjectId] = useState<number | null>(null);
+  const destination = projects.find((p) => p.id === projectId) ?? null;
 
   const commit = () => {
     const text = title.trim();
@@ -75,10 +78,11 @@ export function NewTaskButton({
           className="h-8 rounded-lg text-[13px]"
         />
 
-        <p className="mt-3 mb-1 px-1 text-[11px] font-medium tracking-wide text-muted-foreground">
-          In
-        </p>
-        <ProjectDestinations projects={projects} value={projectId} onPick={setProjectId} />
+        <ProjectPicker projects={projects} value={projectId} onPick={setProjectId} placeholder="Create in…">
+          <PropertyButton size="row" label="In" icon={destination ? <ProjectIcon project={destination} size={14} /> : <FolderSimpleDashed size={14} className="text-muted-foreground" />} className="mt-2">
+            {destination?.name ?? "No project"}
+          </PropertyButton>
+        </ProjectPicker>
 
         <Button
           size="sm"

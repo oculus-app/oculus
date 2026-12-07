@@ -1,6 +1,6 @@
 import { getDb } from "@/lib/db";
 import { notifyProjectsUpdated } from "./events";
-import { normaliseTagName } from "./rows";
+import { normaliseTagName, TASK_TAG_IDS_SQL } from "./rows";
 import { touchTask } from "./touch";
 
 /** The only colours a tag takes — the Rust writer in
@@ -52,6 +52,18 @@ export async function getTaskTags(): Promise<DbTaskTag[]> {
     `SELECT ${TAG_COLUMNS} FROM task_tags ORDER BY position ASC, id ASC`,
   );
   return rows.map(toTag);
+}
+
+/** How many tasks (subtasks included) carry each tag, by tag id, counting a
+ *  task's effective tags: its own links, else its project's. */
+export async function getTagTaskCounts(): Promise<Map<number, number>> {
+  const db = await getDb();
+  const rows = await db.select<{ tag_id: number; n: number }[]>(
+    `SELECT j.value AS tag_id, COUNT(*) AS n
+       FROM (SELECT ${TASK_TAG_IDS_SQL} FROM project_tasks t) x, json_each(x.tag_ids) j
+      GROUP BY j.value`,
+  );
+  return new Map(rows.map((r) => [Number(r.tag_id), Number(r.n)]));
 }
 
 async function tagByName(name: string): Promise<DbTaskTag | null> {
