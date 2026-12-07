@@ -347,7 +347,7 @@ needs full access already and fails without it.
   the app (`LOCAL_EVENT_WRITTEN_EVENT`, raised by `localEvents.ts` and by an
   accepted or undone chat proposal, debounced in `AppLayout`). Never on a
   timer. Runs never overlap (`runQueue`): a call during one queues one more
-  after it.
+  after it, which runs even if that one fails.
 
 ## Teaching weeks are shared across a term
 

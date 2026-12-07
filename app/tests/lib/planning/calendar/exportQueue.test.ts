@@ -47,4 +47,21 @@ describe("the export's run queue", () => {
     await off;
     expect(g.log).toEqual(["start 1", "end 1", "step", "step done"]);
   });
+
+  test("a run asked for during one that fails still happens", async () => {
+    const log: string[] = [];
+    let n = 0;
+    let failing = (id: number) => id === 1;
+    const q: ReturnType<typeof runQueue> = runQueue(async () => {
+      const id = ++n;
+      log.push(`run ${id}`);
+      await Promise.resolve();
+      if (id === 1) void q.sync();
+      if (failing(id)) throw new Error("Couldn't save to Calendar");
+    });
+    await q.sync();
+    expect(log).toEqual(["run 1", "run 2"]);
+    failing = () => true;
+    await expect(q.sync()).rejects.toThrow("Couldn't save to Calendar");
+  });
 });

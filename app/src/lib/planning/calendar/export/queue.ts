@@ -18,14 +18,23 @@ export function runQueue(run: () => Promise<void>): RunQueue {
       return running;
     }
     running = (async () => {
+      // A run asked for during a failed one still happens; the last run's
+      // error is the one raised.
+      let failure: { error: unknown } | null = null;
       try {
         do {
           again = false;
-          await run();
+          try {
+            await run();
+            failure = null;
+          } catch (error) {
+            failure = { error };
+          }
         } while (again && paused === 0);
       } finally {
         running = null;
       }
+      if (failure) throw failure.error;
     })();
     return running;
   };
