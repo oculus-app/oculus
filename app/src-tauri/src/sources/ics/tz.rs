@@ -268,7 +268,8 @@ pub fn parse_utc_offset(raw: &str) -> Option<i32> {
     } else {
         (-1, s.strip_prefix('-')?)
     };
-    if rest.len() != 4 && rest.len() != 6 {
+    // ASCII digits only, so the byte slices below can't split a character.
+    if (rest.len() != 4 && rest.len() != 6) || !rest.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let hours: i32 = rest[0..2].parse().ok()?;

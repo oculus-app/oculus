@@ -75,10 +75,13 @@ fn parse_initial(raw: &str, label: &str, allow_loopback: bool) -> Result<Url, Li
     if trimmed.is_empty() {
         return Err(LinkError::Invalid(format!("{label}: address is empty")));
     }
-    let rewritten = if trimmed.len() >= 9 && trimmed[..9].eq_ignore_ascii_case("webcal://") {
-        format!("https://{}", &trimmed[9..])
-    } else {
-        trimmed.to_string()
+    // `get` rather than slicing: index 9 can fall inside a non-ASCII
+    // character, and a slicing panic would quote the address.
+    let rewritten = match (trimmed.get(..9), trimmed.get(9..)) {
+        (Some(scheme), Some(rest)) if scheme.eq_ignore_ascii_case("webcal://") => {
+            format!("https://{rest}")
+        }
+        _ => trimmed.to_string(),
     };
     let parsed = Url::parse(&rewritten)
         .map_err(|_| LinkError::Invalid(format!("{label}: invalid calendar address")))?;
@@ -250,6 +253,30 @@ mod tests {
             assert!(!err.to_string().contains("secret-token"), "{err}");
             assert!(!err.to_string().contains("passwd"), "{err}");
         }
+    }
+
+    #[test]
+    fn non_ascii_addresses_never_panic() {
+        for raw in [
+            "https://é.example/secret-token.ics",
+            "webcal://é.example/secret-token.ics",
+            "é",
+            "https:/é",
+            "webcal:/éé",
+            "ééééé",
+        ] {
+            let got = std::panic::catch_unwind(|| normalize_url(raw));
+            let Ok(result) = got else {
+                panic!("normalize_url panicked on a non-ASCII address");
+            };
+            if let Err(e) = result {
+                assert!(!e.to_string().contains("secret-token"), "{e}");
+            }
+        }
+        assert_eq!(
+            normalize_url("webcal://é.example/a.ics").unwrap(),
+            "https://xn--9ca.example/a.ics"
+        );
     }
 
     #[test]

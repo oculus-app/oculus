@@ -284,3 +284,15 @@ fn non_icalendar_input_is_rejected() {
     .is_err());
     assert!(parse_at(b"", pinned_now(), LocalZone::Fixed(Melbourne)).is_err());
 }
+
+#[test]
+fn utc_offsets_with_non_ascii_bytes_are_refused_not_panicked() {
+    for raw in ["+1é2", "-é123", "+12é", "+1234é"] {
+        assert_eq!(super::tz::parse_utc_offset(raw), None, "{raw}");
+    }
+    assert_eq!(super::tz::parse_utc_offset("+1100"), Some(11 * 3600));
+    assert_eq!(
+        super::tz::parse_utc_offset("-053030"),
+        Some(-(5 * 3600 + 30 * 60 + 30))
+    );
+}
