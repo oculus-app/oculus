@@ -44,7 +44,7 @@ export interface Harness {
   resize: (size: { width: number; height: number }) => void;
   /** Runs the pending animation frame callbacks and returns how many ran. */
   frame: () => number;
-  options: { eraserAutoReturn: boolean; eraserMode?: EraserMode; eraserSize?: EraserSize; localViewport: boolean; kind?: WhiteboardKind; size?: { width: number; height: number }; onInsertImage?: () => void };
+  options: { eraserAutoReturn: boolean; eraserMode?: EraserMode; eraserSize?: EraserSize; localViewport: boolean; kind?: WhiteboardKind; size?: { width: number; height: number }; cameraKey?: string; onInsertImage?: () => void };
 }
 
 /** Runs `effect` with a stand-in `window` when the test runtime has none, so DOM-sizing code can read it. */
@@ -90,6 +90,7 @@ export function createHarness(options: Partial<Harness['options']> = {}, initial
           eraserMode: harness.options.eraserMode,
           eraserSize: harness.options.eraserSize,
           kind: harness.options.kind,
+          cameraKey: harness.options.cameraKey,
           onInsertImage: harness.options.onInsertImage,
         });
       } finally { rendering = false; }

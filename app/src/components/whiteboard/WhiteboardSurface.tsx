@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowsInSimpleIcon, ArrowSquareOutIcon, DownloadSimpleIcon, FileImageIcon, FilePdfIcon, FileSvgIcon, GridFourIcon, MinusIcon, PlusIcon, QuestionIcon, SpinnerGapIcon } from '@phosphor-icons/react';
+import { ArrowDownIcon, ArrowDownLeftIcon, ArrowDownRightIcon, ArrowLeftIcon, ArrowRightIcon, ArrowSquareOutIcon, ArrowUpIcon, ArrowUpLeftIcon, ArrowUpRightIcon, DownloadSimpleIcon, FileImageIcon, FilePdfIcon, FileSvgIcon, FrameCornersIcon, GridFourIcon, MinusIcon, PlusIcon, QuestionIcon, SpinnerGapIcon } from '@phosphor-icons/react';
 import { WHITEBOARD_DEFAULTS, textAlignOf, type WhiteboardDocument } from '@/lib/whiteboard/model';
+import type { OffscreenDirection } from '@/lib/whiteboard/contentView';
 import { loadWhiteboardEngine } from '@/lib/whiteboard/engine';
 import { installBrowserSelectionGuard } from '@/lib/whiteboard/browserSelectionGuard';
 import { loadWhiteboardToolPreferences, saveWhiteboardToolPreferences, type WhiteboardToolPreferences } from '@/lib/whiteboard/toolPreferences';
@@ -73,6 +74,22 @@ function WhiteboardEmpty({ onStart }: { onStart: () => void }) {
       <p className="mt-2 max-w-60 text-[13px] leading-relaxed text-muted-foreground">Sketch an idea, connect the pieces, or make space for something new.</p>
       <Button variant="outline" size="sm" className="pointer-events-auto mt-5 bg-card" onClick={onStart}>Start drawing<span className="ml-2 text-[11px] text-muted-foreground">P</span></Button>
     </div>
+  </div>;
+}
+
+const OFFSCREEN_ARROWS: Record<OffscreenDirection, typeof ArrowUpIcon> = {
+  n: ArrowUpIcon, ne: ArrowUpRightIcon, e: ArrowRightIcon, se: ArrowDownRightIcon,
+  s: ArrowDownIcon, sw: ArrowDownLeftIcon, w: ArrowLeftIcon, nw: ArrowUpLeftIcon,
+};
+
+function WhiteboardBackToContent({ direction, onFit }: { direction: OffscreenDirection; onFit: () => void }) {
+  const Arrow = OFFSCREEN_ARROWS[direction];
+  return <div className="absolute bottom-(--whiteboard-bottom-edge) left-1/2 z-10 -translate-x-1/2">
+    <button type="button" onClick={onFit} className="whiteboard-chrome flex cursor-pointer items-center gap-2 rounded-full border border-border-subtle px-3.5 py-2 text-[12px] font-medium text-foreground shadow-xs focus-visible:outline-2 focus-visible:outline-brand">
+      <Arrow size={14} aria-hidden="true" className="shrink-0 text-brand" />
+      <span>Back to content</span>
+      <span className="text-[11px] font-normal text-muted-foreground">1</span>
+    </button>
   </div>;
 }
 
@@ -170,7 +187,7 @@ export function WhiteboardSurface({ document, onChange, onViewportChange, onPage
             <WhiteboardIconButton label="Zoom out (−)" onClick={() => editor.zoom(1 / 1.2)} disabled={!editor.canZoomOut}><MinusIcon size={15} /></WhiteboardIconButton>
             <Tooltip><TooltipTrigger asChild><button type="button" className="whiteboard-bar-zoom min-w-12 cursor-pointer rounded-md px-1 py-1.5 text-[12px] tabular-nums text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-brand" aria-label={`Zoom ${editor.zoomPercent} percent; reset to 100 percent`} onClick={editor.resetZoom}>{editor.zoomPercent}%</button></TooltipTrigger><TooltipContent side="bottom" sideOffset={8}>Reset zoom (0)</TooltipContent></Tooltip>
             <WhiteboardIconButton label="Zoom in (+)" onClick={() => editor.zoom(1.2)} disabled={!editor.canZoomIn}><PlusIcon size={15} /></WhiteboardIconButton>
-            <WhiteboardIconButton label={editor.notebook ? 'Fit page width (1)' : 'Fit drawing (1)'} onClick={editor.fit} className="whiteboard-bar-zoom"><ArrowsInSimpleIcon size={17} /></WhiteboardIconButton>
+            <WhiteboardIconButton label={editor.notebook ? 'Fit page width (1)' : 'Fit drawing (1)'} onClick={() => { editor.fit(); focusEditor(); }}><FrameCornersIcon size={17} /></WhiteboardIconButton>
           </div>
           {divider}
           <div className="flex shrink-0 items-center gap-0.5">
@@ -208,7 +225,8 @@ export function WhiteboardSurface({ document, onChange, onViewportChange, onPage
         {editor.captureHold ? <WhiteboardCaptureHold hold={editor.captureHold} viewport={current.viewport} /> : null}
         {editor.textDraft ? <WhiteboardTextInput key={editor.textDraft.element.id} draft={editor.textDraft} viewport={current.viewport} kind={kind} onInput={editor.editText} onCommit={editor.commitText} /> : null}
         {editor.pages ? <div className="whiteboard-pages absolute left-1/2 z-10 -translate-x-1/2"><NotebookPageBar pages={editor.pages} sidebarOpen={pagesOpen} onToggleSidebar={() => setPagesOpen(open => !open)} /></div> : null}
-        <div key={hint} className={cn('whiteboard-short-hint pointer-events-none absolute right-0 left-0 text-center text-[11px] text-muted-foreground/65', editor.pages ? 'bottom-[calc(var(--whiteboard-bottom-edge)+3.4rem)]' : 'bottom-(--whiteboard-bottom-edge)')}>{hint}</div>
+        {!editor.pages && editor.offscreen ? <WhiteboardBackToContent direction={editor.offscreen} onFit={() => { editor.fit(); focusEditor(); }} /> : null}
+        <div key={hint} className={cn('whiteboard-short-hint pointer-events-none absolute right-0 left-0 text-center text-[11px] text-muted-foreground/65', editor.pages || editor.offscreen ? 'bottom-[calc(var(--whiteboard-bottom-edge)+3.4rem)]' : 'bottom-(--whiteboard-bottom-edge)')}>{hint}</div>
         {engineError || exportError || editor.historyError || media.error ? <div role="alert" className="absolute top-3 right-3 z-30 max-w-80 rounded-xl border border-destructive/20 bg-card p-3 text-xs text-destructive shadow-sm">{engineError ?? exportError ?? editor.historyError ?? media.error}<button type="button" className="mt-2 block cursor-pointer text-foreground underline" onClick={() => { setEngineError(null); setExportError(null); editor.clearHistoryError(); media.clearError(); }}>Dismiss</button></div> : null}
       </div>
     </div>

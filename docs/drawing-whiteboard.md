@@ -26,6 +26,7 @@ page.
 | Which drags pan the camera at the canvas edge, and how fast | `app/src/lib/whiteboard/edgePan.ts` |
 | What a reload resumes on this device: tool, drawing style, each drawing's camera | `app/src/lib/whiteboard/viewState.ts` |
 | Zoom ranges | `app/src/lib/whiteboard/zoom.ts` |
+| Whiteboard content framing and off-screen direction | `app/src/lib/whiteboard/contentView.ts` |
 | Content transactions (undo steps and shared edits) and rebasing | `app/src/lib/whiteboard/collaboration.ts`, `app/src/lib/whiteboard/clientReconciliation.ts` |
 | Device-local drawing preferences (the eraser's settings) | `app/src/lib/whiteboard/toolPreferences.ts` |
 | Eraser controls and cuts along the pointer sweep | `app/src/components/whiteboard/inspector/EraserControls.tsx`, `app/src/lib/whiteboard/erase.ts` |
@@ -896,14 +897,20 @@ to the root.
   ([below](#the-inspector-shows-what-applies-to-the-selection)) and, on the
   right, undo and redo, zoom (out, the percentage, in, fit), the grid on a
   whiteboard, export and the shortcuts list.
-- **The drawing area** holds the scene, live ink, overlays and the
-  notebook's bottom page bar. The scene canvas's box sets the dimensions
-  and coordinates for painting, pointer events and image drops.
+- **The drawing area** holds the scene, live ink, overlays, the
+  notebook's bottom page bar, and a whiteboard's floating **Back to content**
+  pill (`contentView.ts`): whenever a non-empty whiteboard's viewport sees no
+  elements (and nothing is being drawn or typed), the pill sits at the bottom
+  centre with an arrow toward the nearest content and runs Fit (`1`). Opening a
+  non-empty whiteboard whose file or saved camera sees nothing fits its content
+  automatically. The scene canvas's box sets the dimensions and coordinates for
+  painting, pointer events and image drops.
 - **Narrow panes give up parts of the top bar** by the editor root's width
-  (`whiteboard.css`): the zoom percentage and fit at 1180px or less, the pen's
-  name at 1100px, the sixth colour pick and the hint at 1000px, every pick but
-  the current-colour button at 860px, the exact font-size field and the
-  shortcuts at 760px. The style half then scrolls sideways with faded edges.
+  (`whiteboard.css`): the zoom percentage at 1180px or less (Fit stays
+  visible), the pen's name at 1100px, the sixth colour pick and the hint at
+  1000px, every pick but the current-colour button at 860px, the exact
+  font-size field and the shortcuts at 760px. The style half then scrolls
+  sideways with faded edges.
 - **The companion** keeps 100px at the bar's right end for its expand and
   debug buttons; expanded, the rail and the bar start below the status bar
   and the page bar clears the home indicator (`--whiteboard-bottom-edge`,

@@ -37,6 +37,7 @@ import {
   clampCamera, isLocked, keepOnPage, notebookPaper, pageContaining, pageInView, pageView, selectableElements, templateOf, visiblePageCentre, zoomLimits, type WhiteboardKind, type PaperTemplate,
 } from '@/lib/whiteboard/paper';
 import { WHITEBOARD_ZOOM_LIMITS } from '@/lib/whiteboard/zoom';
+import { fitContentViewport, offscreenContent, type OffscreenDirection } from '@/lib/whiteboard/contentView';
 import {
   addPage as addNotebookPage, duplicatePage, insertPage, insertPdfPages, movePage, removePage as removeNotebookPage, setAllPageTemplates, setPageSize, setPageTemplate, type PageSize,
 } from '@/lib/whiteboard/pages';
@@ -418,15 +419,27 @@ export function useWhiteboardInteraction(document: WhiteboardDocument, onChange:
     publish(next);
   }, [choose, publish]);
 
+  /** Compass direction to off-screen content on a whiteboard, or null when empty, in view, a notebook or actively drawing. */
+  const computeOffscreen = (): OffscreenDirection | null => {
+    if (boundPaper() || draftRef.current || gesture.current?.mode === 'draw') return null;
+    return offscreenContent(documentRef.current.elements, documentRef.current.viewport, size.current);
+  };
+  const offscreenRef = useRef<OffscreenDirection | null>(null);
+  const syncOffscreen = useCallback(() => {
+    const next = computeOffscreen();
+    if (next !== offscreenRef.current) { offscreenRef.current = next; setRevision(value => value + 1); }
+  }, []);
+
   /** Moves the camera without a render, for every pointer sample of a pan. The one writer: a notebook's camera is clamped here. */
   const setView = useCallback((requested: WhiteboardViewport, cause: CameraCause = 'other') => {
     const viewport = clampView(requested);
     traceJump(documentRef.current.viewport, viewport, cause, viewport !== requested);
     documentRef.current = { ...documentRef.current, viewport };
     refreshInk();
+    syncOffscreen();
     optionsRef.current.onViewportChange?.(viewport);
     if (optionsRef.current.cameraKey && !cameraSave.current) cameraSave.current = setTimeout(storeCamera, 400);
-  }, []);
+  }, [syncOffscreen]);
   /** Stops a glide where it is; returns whether one was running. */
   const haltGlide = useCallback((cause = 'other') => {
     if (!glideFrame.current) return false;
@@ -536,19 +549,30 @@ export function useWhiteboardInteraction(document: WhiteboardDocument, onChange:
       for (const layer of [element, inkCanvas.current, tailCanvas.current]) {
         if (layer) { layer.width = width; layer.height = height; }
       }
+      const ready = rect.width > 0 && rect.height > 0;
+      const first = !restored.current && ready;
       // The first real size is when this device's saved camera comes back, which also stands in for a notebook's first fit.
-      const saved = !restored.current && rect.width > 0 && optionsRef.current.cameraKey ? loadCamera(optionsRef.current.cameraKey) : null;
-      if (rect.width > 0) restored.current = true;
-      if (saved) { fitted.current = true; setView(saved, 'restore'); setRevision(value => value + 1); }
-      const paper = boundPaper(), { viewport } = documentRef.current;
-      if (paper && !fitted.current && rect.width > 0) {
+      const saved = first && optionsRef.current.cameraKey ? loadCamera(optionsRef.current.cameraKey) : null;
+      if (ready) restored.current = true;
+      const paper = boundPaper(), { elements } = documentRef.current;
+      const candidate = saved ?? documentRef.current.viewport;
+      if (!paper && first && offscreenContent(elements, candidate, rect)) {
+        // A whiteboard whose saved or file camera sees nothing opens on its content instead of empty space.
         fitted.current = true;
-        if (viewport.x === 0 && viewport.y === 0 && viewport.zoom === 1) { setView(pageView(paper, rect), 'first-fit'); setRevision(value => value + 1); }
+        setView(fitContentViewport(elements, rect), 'first-fit');
+        setRevision(value => value + 1);
+      } else {
+        if (saved) { fitted.current = true; setView(saved, 'restore'); setRevision(value => value + 1); }
+        if (paper && !fitted.current && ready) {
+          fitted.current = true;
+          if (candidate.x === 0 && candidate.y === 0 && candidate.zoom === 1) { setView(pageView(paper, rect), 'first-fit'); setRevision(value => value + 1); }
+        }
       }
       // A notebook's saved camera, or one a resize has left off the pages, comes back onto them.
       const settled = documentRef.current.viewport;
-      if (rect.width > 0 && clampView(settled) !== settled) { setView(settled, 'resize'); setRevision(value => value + 1); }
+      if (ready && clampView(settled) !== settled) { setView(settled, 'resize'); setRevision(value => value + 1); }
       else refreshInk();
+      syncOffscreen();
       redraw();
     };
     const observer = new ResizeObserver(resize);
@@ -952,6 +976,7 @@ export function useWhiteboardInteraction(document: WhiteboardDocument, onChange:
     }
     gesture.current = initial;
     clearCaptureHold(); armCaptureHold(initial);
+    syncOffscreen();
     redraw();
   };
 
@@ -1201,7 +1226,7 @@ export function useWhiteboardInteraction(document: WhiteboardDocument, onChange:
     const active = gesture.current;
     if (active?.mode === 'pan') setView(active.original.viewport, 'cancel');
     if (active && activeStroke()) refusedPointer.current = active.pointerId;
-    dropGesture(); marquee.current = regionRef.current?.bounds; redraw();
+    dropGesture(); marquee.current = regionRef.current?.bounds; syncOffscreen(); redraw();
   };
   const pointerCancel = (event: PointerEvent<HTMLCanvasElement>) => {
     traceWhiteboard('gesture.cancel', { tool, pointerId: event.pointerId, gesture: gesture.current?.mode ?? 'none' });
@@ -1330,10 +1355,7 @@ export function useWhiteboardInteraction(document: WhiteboardDocument, onChange:
   const fit = () => {
     const paper = boundPaper();
     if (paper) { updateViewport(pageView(paper, size.current, currentPageIndex()), true, 'fit'); return; }
-    const bounds = selectionBounds(documentRef.current.elements);
-    if (!bounds) { updateViewport({ x: 0, y: 0, zoom: 1 }, true, 'fit'); return; }
-    const zoom = Math.min(2, Math.max(WHITEBOARD_ZOOM_LIMITS.min, Math.min((size.current.width - 160) / Math.max(bounds.width, 1), (size.current.height - 180) / Math.max(bounds.height, 1))));
-    updateViewport({ x: (size.current.width - bounds.width * zoom) / 2 - bounds.x * zoom, y: (size.current.height - bounds.height * zoom) / 2 - bounds.y * zoom, zoom }, true, 'fit');
+    updateViewport(fitContentViewport(documentRef.current.elements, size.current), true, 'fit');
   };
   const zoomTo = (zoom: number) => updateViewport(zoomAt(documentRef.current.viewport, { x: size.current.width / 2, y: size.current.height / 2 }, zoom, zoomRange()), true, 'zoom');
   const zoom = (factor: number) => zoomTo(documentRef.current.viewport.zoom * factor);
@@ -1430,6 +1452,8 @@ export function useWhiteboardInteraction(document: WhiteboardDocument, onChange:
   const inspector = { sections: inspectorSections(targets), values: inspectorValues(targets, !textDraft && !selection.length ? toolStyle(tool) : style), colorLabel: colorLabel(targets) };
   const ink = inkTool(tool);
   const zoomPercent = Math.round(documentRef.current.viewport.zoom * 100), range = zoomRange(), paper = boundPaper();
+  const offscreen = computeOffscreen();
+  offscreenRef.current = offscreen;
   const layerMoves = (['front', 'forward', 'backward', 'back'] as const).filter(move => canReorder(documentRef.current.elements, selected.current, move));
   return {
     root, canvas, inkLayer, inkCanvas, tailCanvas, documentRef, tool, setTool: chooseTool, inspector, changeStyle, previewStyle, grid, setGrid, selection,
@@ -1451,7 +1475,7 @@ export function useWhiteboardInteraction(document: WhiteboardDocument, onChange:
     deleteSelected, insertImages, insertTemplate, reorder, layerMoves, fit, zoom, resetZoom: () => zoomTo(1), redraw,
     /** The pen's or highlighter's presets while it is chosen with nothing selected or being written; otherwise null. */
     inkPresets: ink && !selection.length && !textDraft ? { ...toolPresets(presets, ink), select: (at: number) => changePresets(current => selectPreset(current, ink, at)) } : null,
-    zoomPercent, canZoomOut: zoomPercent > Math.round(range.min * 100), canZoomIn: zoomPercent < Math.round(range.max * 100), notebook,
+    zoomPercent, canZoomOut: zoomPercent > Math.round(range.min * 100), canZoomIn: zoomPercent < Math.round(range.max * 100), notebook, offscreen,
     /** A notebook's page controls and the page at the centre of the view; null on a whiteboard. */
     pages: paper ? {
       paper, count: paper.pages.length, index: currentPageIndex(), go: goToPage, add: addPage, remove: removePage, ...pageControls,
