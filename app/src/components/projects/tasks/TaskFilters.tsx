@@ -9,6 +9,7 @@ import { displayCode } from "@/lib/format/format";
 import { ProjectIcon } from "../icons/ProjectIcon";
 import { TagChip } from "../tags/TagChip";
 import { TaskGlyph } from "./TaskMarks";
+import { ToolbarKey } from "./TaskToolbar";
 import { columnVariant } from "./columnVariant";
 import { chipOp, dueText, FIELD_LABELS, nextOp, parseValueKey, valuesText } from "./filterFields";
 import { applyTypedValue, fieldIcon, fieldListItems, useValuesMenu, type FilterScope } from "./filterItems";
@@ -24,9 +25,11 @@ type Props = { filter: TaskFilter; onChange: (next: TaskFilter) => void; scope: 
  * Typing matches values too ("todo", a tag's name), and picking one applies
  * it at once. `open` + `onOpenChange` let a key open it from outside.
  */
-export function TaskFilterMenu({ filter, onChange, scope, open, onOpenChange }: Props & {
+export function TaskFilterMenu({ filter, onChange, scope, open, onOpenChange, shortcut }: Props & {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** The list key that opens it, drawn on the pill; only where it is bound. */
+  shortcut?: string;
 }) {
   const [own, setOwn] = useState(false);
   const [field, setField] = useState<FilterField | null>(null);
@@ -43,7 +46,7 @@ export function TaskFilterMenu({ filter, onChange, scope, open, onOpenChange }: 
     setField(null);
     resetValues();
   };
-  const placement = { trigger: <FilterButton count={activeFilterCount(filter)} />, open: open ?? own, onOpenChange: setOpen, align: "end" as const };
+  const placement = { trigger: <FilterButton count={activeFilterCount(filter)} end={shortcut && <ToolbarKey>{shortcut}</ToolbarKey>} />, open: open ?? own, onOpenChange: setOpen, align: "end" as const };
 
   if (field) {
     return (

@@ -6,10 +6,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 
 /**
  * A toolbar's outline "Filter" pill with its funnel. `count` is how many
- * filters narrow the list: it tints the pill and shows beside the word. The
- * trigger of a {@link FilterMenu}, or of Tasks' field menu.
+ * filters narrow the list: it tints the pill and shows beside the word;
+ * `end` (a key cap) follows it. The trigger of a {@link FilterMenu}, or of
+ * Tasks' field menu.
  */
-export function FilterButton({ count, className, ...rest }: ComponentProps<typeof Button> & { count: number }) {
+export function FilterButton({ count, end, className, ...rest }: ComponentProps<typeof Button> & { count: number; end?: ReactNode }) {
   return (
     <Button
       variant="outline"
@@ -20,6 +21,7 @@ export function FilterButton({ count, className, ...rest }: ComponentProps<typeo
       <FunnelSimple size={13} className={count > 0 ? undefined : "text-muted-foreground"} />
       Filter
       {count > 0 && <span className="tabular-nums">({count})</span>}
+      {end}
     </Button>
   );
 }

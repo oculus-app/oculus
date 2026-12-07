@@ -459,7 +459,11 @@ independent layers, all predicates and orderings over one `getAllTasks`.
   `withSubjectParam`), so a subject page's link lands filtered; other
   filters are local to the page. A subject change clears the projects,
   including navigation from another subject. The page holds which toolbar
-  menu is open (`useToolbarMenus`), so a key can open Filter or Display.
+  menu is open (`useToolbarMenus`), so the list's F and ⇧V open Filter and
+  Display; while the table is shown the pills draw those keys as `KeyCap`s
+  (`ToolbarKey`, gone from a toolbar under 30rem). The Projects list's pills
+  draw none: no key opens them there. There is no ⌘F cap in the search
+  field, because ⌘F is the pane's find (`lib/menu/find.ts`), not this field.
 - **Display shapes the result** (`components/projects/display/`): view,
   grouping, Show empty groups, subtasks (Nested or Flat), sort, show completed
   and which task properties show, in what order — one JSON object under
@@ -607,6 +611,7 @@ project's Tasks tab, so the keys work there too.
 | S, L, ⇧P, ⇧D | The Status, Tags, Project, Due picker of the focused row; with a selection, the bar's picker for all of it |
 | X | Select or unselect the focused row |
 | C | A new task in the focused row's band (the band's `+`), else the first band's |
+| F, ⇧V | Open the toolbar's Filter or Display menu; closing it gives the list focus back |
 | Esc | Clear the selection; with none, the focus |
 
 - **The order is `listStops`** (`app/src/components/projects/lists/listFocus.ts`):

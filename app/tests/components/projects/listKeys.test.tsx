@@ -110,7 +110,7 @@ const parent = task({ id: 900, title: "Parent", column_id: "doing" });
 const child = task({ id: 901, parent_id: 900, title: "Child", column_id: "todo" });
 const other = task({ id: 902, title: "Other", column_id: "todo", project_id: null });
 
-async function mount(tasks: DbTaskWithProject[], display: Partial<TasksDisplay> = {}, onAdd?: () => void) {
+async function mount(tasks: DbTaskWithProject[], display: Partial<TasksDisplay> = {}, onAdd?: () => void, onMenu?: (menu: string) => void) {
   const actions = { onMove: () => {}, onTags: () => {}, onDue: () => {}, onRefile: () => {}, onCreateTag: async (name: string) => tag(1, name) };
   await act(async () => root.render(
     <TooltipProvider>
@@ -118,7 +118,7 @@ async function mount(tasks: DbTaskWithProject[], display: Partial<TasksDisplay> 
         <Where />
         <TasksTable tasks={tasks} allTasks={tasks} projects={[]} projectById={NO_PROJECTS} tags={[]} tagById={new Map()}
           display={{ ...DEFAULT_DISPLAY, ...display }} onSort={() => {}} empty="Nothing" actions={actions}
-          onAdd={onAdd} bandsKey="test-bands" />
+          onAdd={onAdd} onMenu={onMenu} bandsKey="test-bands" />
       </Router.MemoryRouter>
     </TooltipProvider>,
   ));
@@ -247,4 +247,13 @@ test("an open picker follows its task to another band and goes when the task lea
   await mount([], { group: "due" });
   await settle();
   expect(field()).toBeNull();
+});
+
+test("F and ⇧V open the toolbar's Filter and Display menus, with or without a focused row", async () => {
+  const menus: string[] = [];
+  await mount([other], {}, undefined, (menu) => menus.push(menu));
+  await press("f");
+  await press("j");
+  await press("V", { shiftKey: true });
+  expect(menus).toEqual(["filter", "display"]);
 });

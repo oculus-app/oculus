@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from "react";
+import { KeyCap } from "@/components/ui/KeyCap";
 import { useScrollFade } from "@/hooks/ui/useScrollFade";
 import { TaskSearch } from "./TaskSearch";
 
@@ -32,4 +33,10 @@ export function TaskToolbar({ value, onChange, placeholder, children, end, chips
       {chips}
     </div>
   );
+}
+
+/** A toolbar pill's key cap (Filter's `F`, Display's `⇧V`). It drops out of a
+ *  narrow toolbar first, so the pills keep their words. */
+export function ToolbarKey({ children }: { children: ReactNode }) {
+  return <KeyCap className="ml-0.5 @max-[30rem]/task-toolbar:hidden">{children}</KeyCap>;
 }

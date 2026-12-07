@@ -53,14 +53,14 @@ export function ProjectTasks({ project, tasks, projects, projectById, view, onVi
   const nodes = useMemo(() => taskTree(shown), [shown]);
   return <div className="flex h-full min-h-0 flex-col">
     <TaskToolbar value={query} onChange={setQuery} chips={<TaskFilterChips filter={filter} onChange={setFilter} scope={scope} />}>
-      <TaskFilterMenu filter={filter} onChange={setFilter} scope={scope} {...menus.filter} />
-      {view !== "timeline" && <DisplayMenu display={display} onChange={onDisplay} defaults={defaults} showLayout={false} {...menus.display} />}
+      <TaskFilterMenu filter={filter} onChange={setFilter} scope={scope} shortcut={view === "table" ? "F" : undefined} {...menus.filter} />
+      {view !== "timeline" && <DisplayMenu display={display} onChange={onDisplay} defaults={defaults} showLayout={false} shortcut={view === "table" ? "⇧V" : undefined} {...menus.display} />}
     </TaskToolbar>
     <div className="min-h-0 flex-1">
       {view === "timeline" ? <ProjectTimeline project={project} nodes={nodes} zoom={zoom} /> : (
         <TasksView tasks={shown} allTasks={tasks} projects={projects} projectById={projectById}
           tags={tags} tagById={tagById} display={display} onSort={(sort) => onDisplay({ ...display, sort })}
-          columns={columns} project={project} onCreate={onCreate} actions={actions} bandsKey="oculus-project-tasks-bands"
+          columns={columns} project={project} onCreate={onCreate} actions={actions} bandsKey="oculus-project-tasks-bands" onMenu={menus.open}
           empty={tasks.length === 0 ? "No tasks yet — add the first task below." : "No tasks match — change the search, filters or Display options."} />
       )}
     </div>

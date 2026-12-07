@@ -125,8 +125,8 @@ export default function TasksPage() {
         end={panel?.collapsed && <NewTaskButton projects={projects} onCreate={create} />}
         chips={<TaskFilterChips filter={filter} onChange={setFilter} scope={scope} />}
       >
-        <TaskFilterMenu filter={filter} onChange={setFilter} scope={scope} {...menus.filter} />
-        <DisplayMenu display={display} onChange={setDisplay} {...menus.display} />
+        <TaskFilterMenu filter={filter} onChange={setFilter} scope={scope} shortcut={display.view === "table" ? "F" : undefined} {...menus.filter} />
+        <DisplayMenu display={display} onChange={setDisplay} shortcut={display.view === "table" ? "⇧V" : undefined} {...menus.display} />
       </TaskToolbar>
 
       <div className="min-h-0 flex-1">
@@ -150,6 +150,7 @@ export default function TasksPage() {
             actions={actions}
             onAdd={({ title, projectId = null, ...preset }) => create(projectId, title, preset)}
             bandsKey="oculus-tasks-bands"
+            onMenu={menus.open}
           />
         )}
       </div>

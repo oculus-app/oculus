@@ -16,6 +16,7 @@ import { listEntries, subtaskProgress, taskTree, type ListEntry } from "../tasks
 import { groupTasks, type GroupSubject, type NewTaskInput, type TaskGroup } from "../tasks/taskGroups";
 import type { TaskSort } from "../tasks/taskSort";
 import type { TaskActions } from "../tasks/useTaskActions";
+import type { ToolbarMenu } from "../tasks/useToolbarMenus";
 import { deleteTargets } from "./bulkEdit";
 import { DeleteTasksDialog } from "./DeleteTasksDialog";
 import { bandStop, focusMark, listStops, resolveFocus, rowStop, rowTaskId, stepFocus, type FocusMark, type ListStop, type StopSection } from "./listFocus";
@@ -62,6 +63,7 @@ export function TasksTable({
   subjects,
   onAdd,
   bandsKey,
+  onMenu,
 }: {
   tasks: DbTaskWithProject[];
   footer?: ReactNode;
@@ -86,6 +88,8 @@ export function TasksTable({
   onAdd?: (input: NewTaskInput) => void;
   /** Where the bands folded against their default are kept. */
   bandsKey: string;
+  /** F and ⇧V: open the toolbar's Filter or Display menu. */
+  onMenu?: (menu: ToolbarMenu) => void;
 }) {
   const columns = useMemo(() => columnIds(display.properties), [display.properties]);
   const colsStyle = useMemo(() => gridStyle(columns), [columns]);
@@ -304,6 +308,7 @@ export function TasksTable({
       if (!banded || !onAdd || !group?.preset) return false;
       setAdding(group.key);
     },
+    menu: onMenu,
     clear: () => {
       if (selection.size > 0) return select({ type: "clear" });
       if (!mark) return false;
@@ -448,6 +453,7 @@ function listKeys(on: {
   pick: (stop: Extract<Stop, { kind: "row" }>, kind: PickerKind) => void;
   add: () => Act;
   clear: () => Act;
+  menu?: (menu: ToolbarMenu) => void;
 }): ListKey[] {
   const { focused } = on;
   const row = focused?.kind === "row" ? focused : null;
@@ -480,6 +486,8 @@ function listKeys(on: {
     { key: "d", shift: true, run: pick("due") },
     { key: "x", run: () => (editable ? on.toggle(editable) : false) },
     { key: "c", run: () => on.add() },
+    { key: "f", run: () => (on.menu ? on.menu("filter") : false) },
+    { key: "v", shift: true, run: () => (on.menu ? on.menu("display") : false) },
     { key: "Escape", run: () => on.clear() },
   ];
 }
