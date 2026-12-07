@@ -544,7 +544,9 @@ its item.
 ## Calendar links live in keyd under `calendar.link.<id>`
 
 A calendar link's secret `.ics` address is held as a credential and never
-stored in SQLite, logged or returned to the UI.
+stored in SQLite, logged or returned to the UI. `normalize_url` reads the
+`webcal://` prefix with `str::get`, never a byte slice, so a non-ASCII address
+can't panic and put itself in a panic message.
 
 - **Name family**: `calendar.link.<id>` (`<id>` = `external_calendars.id`,
   1–20 ASCII digits) in `app/keyd/core/src/names.rs` (`is_calendar_link`),
@@ -562,6 +564,10 @@ stored in SQLite, logged or returned to the UI.
   `app/src-tauri/src/sources/ics/store.rs` stores the address in keychain
   service `com.tchan.oculus.calendar` under account `calendar.link.<id>` and
   fetches it in-process through the same `keyd_core::link::fetch_url` policy.
+  `Absent` also covers keyd restarting, so a link added then lands in the
+  keychain: a fetch that keyd answers `missing` reads that item, stores it in
+  keyd, deletes it from the keychain and fetches through keyd; Remove deletes
+  the keychain item as well as keyd's entry.
 
 ## A rejected Canvas request signs in once and is sent once more
 
