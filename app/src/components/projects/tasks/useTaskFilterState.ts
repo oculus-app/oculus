@@ -33,7 +33,9 @@ export function useTaskFilterState(): [TaskFilter, (next: TaskFilter) => void] {
   const scope = params.get("subject");
   const [picked, setPicked] = useState({ value: DEFAULT_FILTER, scope });
   const subject = subjectOfParam(scope, subjects);
-  // Another subject (by navigation too) clears the projects, which were the old one's.
+  // Another subject (by navigation too) clears the projects, which were the
+  // old one's, and they stay cleared when history returns to it.
+  if (picked.scope !== scope) setPicked({ value: { ...picked.value, projects: [], projectNot: false }, scope });
   const filter = useMemo<TaskFilter>(() => (picked.scope === scope ? { ...picked.value, subject }
     : { ...picked.value, projects: [], projectNot: false, subject }), [picked, scope, subject]);
   const change = useCallback((next: TaskFilter) => {
