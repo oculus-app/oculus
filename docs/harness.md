@@ -729,7 +729,10 @@ still update the picker.
   In chat replies, clicking a picture under `.oculus/agents/` opens
   `ImageLightbox` (`app/src/components/markdown/Citation.tsx`), while ⌘-click
   opens its `/preview` page in a new tab. Unmatched schemeless links render
-  as text.
+  as text. A chip naming a recording folder is labelled by its lecture's
+  short label once `useRecording` has the row ("Lecture 15 · 24:44",
+  `lectureShortLabel`), by the folder's name until then; any other chip is
+  as it was.
 - **What an agent makes, it shows.** The brief sends pictures and HTML pages
   to `agents/outputs/` and has `![alt](outputs/x.html)` embed them;
   `OutputEmbed.tsx` draws a picture inline and a page in an

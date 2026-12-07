@@ -223,3 +223,30 @@ describe("a figure survives the reply streaming on below it", () => {
     }
   });
 });
+
+describe("the lecture chip", () => {
+  test("names a known recording by its short label, with its time", async () => {
+    await known(L15);
+    const html = render(`It is at \`${L15}#t=1484\`.`);
+    expect(html).toContain(`data-path="${L15}#t=1484"`);
+    expect(html).toContain("Lecture 15<span class=\"tabular-nums\"> · 24:44</span>");
+  });
+
+  test("keeps the folder's name until the row arrives, and for a folder no lecture has", async () => {
+    const before = render(`It is at \`${L15}#t=1484\`.`);
+    expect(before).not.toContain("Lecture 15<");
+    await known(GONE);
+    const gone = render(`It is at \`${GONE}#t=10\`.`);
+    expect(gone).toContain(`data-path="${GONE}#t=10"`);
+    expect(gone).not.toContain("Lecture 17<");
+  });
+
+  test("leaves a chip for anything that is not a recording folder as it was", async () => {
+    await known(L14);
+    const html = render(`See \`${PDF}#page=40\` and \`${L14}/source1.mp4\`.`);
+    expect(html).toContain("lec05.pdf");
+    expect(html).toContain("source1.mp4");
+    expect(html).not.toContain("Lecture 14");
+    expect(lookups.mock.calls.every(([f]) => String(f).startsWith(REC) && !String(f).endsWith(".mp4"))).toBe(true);
+  });
+});

@@ -11,6 +11,9 @@ import { fileReferenceDetails } from "./referenceDetails";
 import { SaveToDriveAction } from "@/components/harness/save/SaveToDriveAction";
 import { inAgentsDir } from "@/lib/files/statePaths";
 import { LeavesOculus } from "@/components/files/LeavesOculus";
+import { recordingOf } from "@/lib/files/libraryLayout";
+import { lectureShortLabel } from "@/lib/lectures/format";
+import { useRecording } from "./course/useRecording";
 
 /** The chip's location suffix: a page, a line range, or a lecture time. */
 export function locationLabel(cite: Citation | undefined, page: number | null): string {
@@ -62,8 +65,12 @@ export function FileChip({
   const { Icon, tone, kind } = fileReferenceAppearance(file, path);
   const page = useCitedPage(cite);
   const full = cite ? citationText(cite) : path;
-  const title = path.endsWith("/") ? folderTitle(path) : fileTitle(file);
-  const label = children ?? title;
+  // A recording folder is named by its lecture ("Lecture 15") once the row
+  // is read, its folder's name until then.
+  const folder = recordingOf(path);
+  const lecture = useRecording(folder === path ? folder : null);
+  const title = lecture ? lecture.title : path.endsWith("/") ? folderTitle(path) : fileTitle(file);
+  const label = children ?? (lecture ? lectureShortLabel(lecture.title) : title);
   const loc = !children ? locationLabel(cite, page) : "";
   const load = useCallback(() => fileReferenceDetails(path), [path]);
   const icon = <Icon size="1.15em" aria-hidden className={cn("mr-[0.35em] inline align-[-0.18em]", tone)} />;
