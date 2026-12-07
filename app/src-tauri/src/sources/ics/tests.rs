@@ -355,3 +355,30 @@ fn utc_offsets_with_non_ascii_bytes_are_refused_not_panicked() {
         Some(-(5 * 3600 + 30 * 60 + 30))
     );
 }
+
+#[test]
+fn an_event_without_a_uid_keeps_its_id_when_the_feed_is_reordered() {
+    let event = |title: &str, start: &str| {
+        format!("BEGIN:VEVENT\r\nSUMMARY:{title}\r\nDTSTART:{start}\r\nEND:VEVENT\r\n")
+    };
+    let feed = |events: &[String]| {
+        let ics = format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{}END:VCALENDAR\r\n",
+            events.concat()
+        );
+        let mut keys: Vec<(String, String)> =
+            parse_at(ics.as_bytes(), pinned_now(), LocalZone::Fixed(Melbourne))
+                .unwrap()
+                .events
+                .into_iter()
+                .map(|e| (e.title, e.key))
+                .collect();
+        keys.sort();
+        keys
+    };
+    let a = event("Shift", "20261016T090000Z");
+    let b = event("Tutoring", "20261017T090000Z");
+    let first = feed(&[a.clone(), b.clone()]);
+    assert_eq!(first.len(), 2);
+    assert_eq!(first, feed(&[b, a]));
+}

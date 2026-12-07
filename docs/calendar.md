@@ -169,7 +169,8 @@ errors.
   capped at **5,000 occurrences** per calendar (hitting the cap keeps those
   5,000 rows and sets a notice on the calendar row). Each occurrence id is
   `ext_<calendar_id>_<16-char sha256 hex of UID + start_at>`, stable across
-  refreshes. RFC 5545 text escapes (`\,`, `\;`, `\n`, `\\`) are unescaped, an
+  refreshes; an event with no `UID` stands in its title and `DTSTART`, so
+  reordering the feed keeps its ids. RFC 5545 text escapes (`\,`, `\;`, `\n`, `\\`) are unescaped, an
   empty `SUMMARY` becomes `"(No title)"`, and `LOCATION`, `DESCRIPTION` and
   `URL` are kept.
 - **Add and change address**: **Add calendar → Calendar link…**

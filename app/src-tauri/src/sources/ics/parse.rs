@@ -89,13 +89,13 @@ pub fn parse_raw(bytes: &[u8]) -> Result<RawCalendar, String> {
 
     let mut zones = ZoneMap::default();
     let mut events = Vec::new();
-    for (idx, comp) in cal.components.iter().enumerate() {
+    for comp in &cal.components {
         if comp.name.as_str().eq_ignore_ascii_case("VTIMEZONE") {
             if let Some(tz) = parse_vtimezone(comp) {
                 zones.insert(tz);
             }
         } else if comp.name.as_str().eq_ignore_ascii_case("VEVENT") {
-            if let Some(ev) = parse_vevent(comp, idx) {
+            if let Some(ev) = parse_vevent(comp) {
                 events.push(ev);
             }
         }
@@ -113,8 +113,9 @@ fn contains_vcalendar(text: &str) -> bool {
         .any(|line| line.trim().eq_ignore_ascii_case("BEGIN:VCALENDAR"))
 }
 
-fn parse_vevent(comp: &Component<'_>, index: usize) -> Option<RawEvent> {
+fn parse_vevent(comp: &Component<'_>) -> Option<RawEvent> {
     let mut uid = None;
+    let mut start_text = String::new();
     let mut summary = None;
     let mut location = None;
     let mut description = None;
@@ -157,6 +158,7 @@ fn parse_vevent(comp: &Component<'_>, index: usize) -> Option<RawEvent> {
             cancelled = pval.trim().eq_ignore_ascii_case("CANCELLED");
         } else if pname.eq_ignore_ascii_case("DTSTART") {
             dtstart = parse_ics_time(pval, prop);
+            start_text = format!("{};{}", param(prop, "TZID").unwrap_or(""), pval.trim());
         } else if pname.eq_ignore_ascii_case("DTEND") {
             dtend = parse_ics_time(pval, prop);
         } else if pname.eq_ignore_ascii_case("DURATION") {
@@ -187,7 +189,9 @@ fn parse_vevent(comp: &Component<'_>, index: usize) -> Option<RawEvent> {
     let summary = summary
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "(No title)".into());
-    let uid = uid.unwrap_or_else(|| format!("nouid-{index}-{summary}"));
+    // What the event says, not where it sits, so reordering the feed keeps
+    // its occurrence ids (each is a hash of this and the start).
+    let uid = uid.unwrap_or_else(|| format!("nouid\0{summary}\0{start_text}"));
 
     Some(RawEvent {
         uid,
