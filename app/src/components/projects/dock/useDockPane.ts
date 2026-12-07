@@ -33,6 +33,12 @@ export function useDockPane(layer: HTMLElement | null, on: boolean): DockPane | 
       const box = el.getBoundingClientRect();
       const zoom = box.width / el.offsetWidth || 1;
       let top = 0;
+      // A page left behind takes its toolbar with it: stop watching it.
+      for (const mark of watched) {
+        if (mark.isConnected) continue;
+        resize.unobserve(mark);
+        watched.delete(mark);
+      }
       for (const mark of column.querySelectorAll("[data-dock-top]")) {
         if (!watched.has(mark)) {
           watched.add(mark);

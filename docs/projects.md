@@ -810,7 +810,8 @@ pending card, so unticking a row in the card clears its mark at once.
   The tooltip reads "Waiting for you to apply it in the chat".
 - **Changed since:** a waiting change whose `from` no longer matches the
   task the list holds (title, description, dates, estimate, status, project,
-  tags as a set) marks nothing, since Apply would refuse it.
+  tags in Apply's order: tag position, then id) marks nothing, since Apply
+  would refuse it.
 - **Applied** (`created`): the pill turns solid (`brand-muted`) with a check,
   "✓ 16 Dec", while the task holds the card's `to` (or its `from` until the
   list reloads), until the next send in the thread (it starts a turn,

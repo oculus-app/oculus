@@ -14,9 +14,15 @@ export function useDockPage(page: DockPage | null): void {
   const own = useRef<DockPage | null>(null);
 
   useEffect(() => {
-    if (side !== "main" || !page) return;
-    own.current = page;
-    useDockStore.getState().setPage(pane, page);
+    if (side !== "main") return;
+    if (page) {
+      own.current = page;
+      useDockStore.getState().setPage(pane, page);
+    } else if (own.current && useDockStore.getState().page[pane] === own.current) {
+      // The page has nothing to show (a task that is gone): say nothing stale.
+      own.current = null;
+      useDockStore.getState().setPage(pane, null);
+    }
   }, [pane, side, page]);
 
   useEffect(() => {

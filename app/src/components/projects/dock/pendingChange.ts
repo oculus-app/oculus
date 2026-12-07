@@ -45,15 +45,13 @@ function current({ task, tags }: MarkedTask, key: string): unknown {
   }
 }
 
-const sameTags = (a: unknown, b: unknown) =>
-  Array.isArray(a) && Array.isArray(b) && equal(a.map((t) => String(t).toLowerCase()).sort(), b.map((t) => String(t).toLowerCase()).sort());
-
 /** Whether every field of `values` the list holds matches the task. */
 function matches(values: Row, task: MarkedTask): boolean {
   return Object.entries(values).every(([key, value]) => {
     const now = current(task, key);
     if (now === undefined) return true;
-    return key === "tags" ? sameTags(value, now) : equal(value, now);
+    // Exactly, tags included: Apply refuses a card whose `from` differs at all.
+    return equal(value, now);
   });
 }
 

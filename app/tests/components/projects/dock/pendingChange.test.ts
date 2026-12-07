@@ -42,8 +42,9 @@ describe("pendingChange", () => {
     expect(pendingChange(rows, {}, 1, {}, task({ due_at: "2026-12-10 12:59:00" }))).toBeNull();
     const tagged = of([card({ state: { changes: [{ id: 7, from: { tags: ["Study"] }, to: { tags: ["Study", "Assignment"] } }] } })]);
     expect(pendingChange(tagged, {}, 1, {}, task({}, ["Exam"]))).toBeNull();
-    // Tags compare as a set, whatever their order or case.
-    expect(pendingChange(tagged, {}, 1, {}, task({}, ["study"]))).toMatchObject({ added: ["Assignment"] });
+    // Tags compare exactly, as Apply compares them: another case is a change.
+    expect(pendingChange(tagged, {}, 1, {}, task({}, ["study"]))).toBeNull();
+    expect(pendingChange(tagged, {}, 1, {}, task({}, ["Study"]))).toMatchObject({ added: ["Assignment"] });
     // A task whose tags the list can't name is not compared on them.
     expect(pendingChange(tagged, {}, 1, {}, task({}, null))).toMatchObject({ added: ["Assignment"] });
   });

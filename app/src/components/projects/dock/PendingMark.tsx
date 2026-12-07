@@ -45,8 +45,12 @@ export function PendingMark({ task, project, tagById, now, className }: {
   now: Date;
   className?: string;
 }) {
-  const names = task.tag_ids.map((id) => tagById.get(id)?.name);
-  const tags = names.every((name): name is string => name != null) ? names : null;
+  // In the order Apply reads them (tag position, then id), so a card's `from`
+  // compares as Apply will compare it.
+  const known = task.tag_ids.map((id) => tagById.get(id));
+  const tags = known.every((tag): tag is DbTaskTag => tag != null)
+    ? known.sort((a, b) => a.position - b.position || a.id - b.id).map((tag) => tag.name)
+    : null;
   const change = usePendingChange({ task, tags });
   if (!change) return null;
   const parts = markParts(change, boardOf(project), now);
