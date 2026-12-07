@@ -25,6 +25,8 @@ import { useDataDir } from "@/hooks/backend/useDataDir";
 import { fullCitation, parseCitation, remarkProsePaths, splitLibraryHref } from "@/lib/citations";
 import { openCitation, openLibraryPath } from "@/lib/files/openFile";
 import { cn } from "@/lib/utils";
+import { CourseBlock, courseRefsOf } from "@/components/markdown/course/CourseBlock";
+import { PARAGRAPH } from "@/components/markdown/paragraph";
 
 // Imported here so every markdown renderer gets it; unlayered, so `.katex`
 // keeps its own metrics over Tailwind's layers.
@@ -192,9 +194,13 @@ export const MD_COMPONENTS: Components = {
   h4: (p: any) => (
     <h4 className="text-sm font-semibold text-foreground mt-4 mb-2" {...p} />
   ),
-  p: (p: any) => (
-    <p className="text-sm text-foreground/90 leading-relaxed my-3" {...p} />
-  ),
+  // A paragraph of nothing but slide and clip pictures is drawn as a course
+  // block (`course/CourseBlock.tsx`); a picture beside any word stays a chip.
+  p: (p: any) => {
+    const items = courseRefsOf(p.children);
+    if (items) return <CourseBlock items={items} />;
+    return <p className={PARAGRAPH} {...p} />;
+  },
   a: ({ href, children }: any) => <ReferenceLink href={href}>{children}</ReferenceLink>,
   // remark-gfm marks a task list `contains-task-list`, its items
   // `task-list-item`; merged, not spread over, so the list keeps its styles.

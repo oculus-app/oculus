@@ -49,6 +49,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Seeded simulation and maths functions | `app/src/components/markdown/openui/functions/` |
 | Interactive reply fences, study widgets and their persisted progress | `app/src/components/markdown/openui/`, `app/src/stores/chat/widgetStore.ts` |
 | Generative UI (` ```ui ` fences: repair, sanitise, morph, maths, vocabulary CSS) | `app/src/components/markdown/genui/` |
+| Slides and lecture clips in a reply: the references, the block's cases, the clip figure | `app/src/components/markdown/course/` |
 | Model picker and its catalogue hook | `app/src/components/harness/composer/ModelPicker.tsx`, `app/src/components/harness/composer/model/` (the menu, its rows, `modelSummary`), `app/src/hooks/agents/useProviderModels.ts` |
 | Settings → opencode: the provider and model tables, the connect flow, the offered-model gate | `app/src/pages/settings/integrations/OpencodePage.tsx`, `app/src/components/settings/agents/opencode/`, `app/src/components/settings/agents/OpencodeConnectDialog.tsx`, `app/src/lib/harness/opencodeCatalogue.ts` |
 | Per-job models | `app/src-tauri/src/harness/jobs.rs`, `JOBS` in `app/src/lib/db/jobModels.ts`, `app/src/components/settings/jobs/`, `app/src/hooks/agents/useJobAudit.ts` |
@@ -801,6 +802,60 @@ still update the picker.
 and a failure never retries; `clean_title` rejects prose and maths markup. Until
 the name arrives, the title is the first message's first line (`title_from`),
 with each maths span shown as "…", or "New thread" if a command is left.
+
+## A reply can show a slide or a lecture clip
+
+A paragraph of a reply that is nothing but course pictures, one per line,
+is drawn as a block rather than as chips (`courseRefsOf` in
+`app/src/components/markdown/course/refs.ts`, read through the citation
+grammar, so a path is spelled one way everywhere):
+
+- a slide: `![caption](courses/<CODE>/…/file.pdf#page=N)`;
+- a clip: `![caption](courses/<CODE>/Course/Recordings/<folder>#t=<from>-<to>)`,
+  the stretch in lecture seconds, the clock the student's player shows.
+
+A picture beside any word, a recording moment with no `-<to>`, a range that
+does not end after it starts, or any other picture stays what it was: a
+chip, or the picture itself. `MD_COMPONENTS.p` hands the block to
+`CourseBlock`, which decides the layout, never the agent: each slide on its
+own, consecutive clips as one run. Each case is a component in a file of its
+own: `SlideCase` (a slide), `ClipCase` (one clip), `ClipNotDownloaded`
+(a clip whose lecture has no video on disk) and `ClipRun` (two or more
+clips). A slide, a clip whose lecture has no video on disk, and a clip whose
+folder no lecture has (for good) draw their chip (`CourseChip`: the chip
+`MdImage` draws, alone in a reply paragraph); a clip of a downloaded lecture
+draws `ClipFigure`; a run draws its figures one under another.
+
+`ClipCase` reads the lecture by its folder through `useRecording`: one query
+per folder for the session, shared by every figure and lecture chip that
+names it, and read again on `LECTURES_CHANGED_EVENT` and
+`LECTURE_DOWNLOADED_EVENT`. While the row is unknown the clip draws its
+figure, with the caption and stretch it knows and a black frame, so a clip
+of a downloaded lecture is its final height on first paint and never jumps
+when the row arrives; only a clip that ends as a chip changes size.
+
+The figure is a 16:9 frame 571px wide at most (320px tall, the height a
+reply's picture may take) and never wider than the column, a 40px caption
+row, and two lines of transcript under them, all sized in CSS so the row the
+timeline measures never changes height between rest and playing:
+
+- **At rest** the frame is the recording at the stretch's start (the
+  poster, `lecture_clip_poster`), a Play button and the stretch's length.
+  Play runs the stretch in the same frame
+  ([viewers.md](./viewers.md#one-media-player-plays-lectures-and-library-videos)).
+- **The caption row** has the lecture glyph in the lecture chip's tone, the
+  agent's caption (cut short first), "Lecture 14 · Wed 21 Aug · 43:21–46:10"
+  (`lectureShortLabel`, the date only in a figure 30rem wide or more,
+  `fmtRange`), Open beside (the whole recording beside the chat at the
+  stretch's start, ⌘-click a tab) and ⋯: Open lecture, with that start as its
+  hint, and Copy link, which copies `<folder>#t=<from>-<to>`.
+- **The quote** is the stretch's cues (`cuesBetween` over the lecture's
+  transcript, which is in lecture time): at rest the first cue said inside
+  the stretch and what follows, in quotes, with its time; while playing, the
+  cue being said. A lecture with no transcript has no quote.
+
+Every figure is keyed by its picture's target, so one keeps its state while
+the reply streams on below it.
 
 ## OpenUI fences draw interactive study widgets
 
