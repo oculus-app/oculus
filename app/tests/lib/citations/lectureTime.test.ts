@@ -135,7 +135,10 @@ describe("lecture time ranges", () => {
         CustomEvent: dom.window.CustomEvent,
       });
       ({ useTabStore } = await import("@/stores/shell/tabStore"));
-      ({ openCitation } = await import("@/lib/files/openFile"));
+      // A copy of its own: another test file replaces `openCitation` on the
+      // shared module for the whole run (`saveToDriveAction.test.tsx`).
+      const own: string = "../../../src/lib/files/openFile.ts?lectureTime";
+      ({ openCitation } = await import(own));
     });
 
     afterAll(() => {
