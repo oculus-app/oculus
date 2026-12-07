@@ -896,8 +896,8 @@ poster, caption row and quote; picking while the player is out swaps the
 stretch and plays it. The `<video>` is keyed by its file, so a clip of the
 same recording re-seeks the same element and another recording's changes
 the source. A stretch that ends stops; the set never moves on by itself. A
-row whose lecture has no video on disk shows `ClipSetMissing` in the frame,
-at its size. A clip whose folder no lecture has leaves the set and is its
+row whose lecture has no video on disk shows `ClipMissing` (above) in the
+frame, at its size, and is the clip at rest once its download lands. A clip whose folder no lecture has leaves the set and is its
 chip under it; with fewer than two clips left, each is drawn on its own.
 
 The list goes beside the frame by a container query on the set (54rem: the

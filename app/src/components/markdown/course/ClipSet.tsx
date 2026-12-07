@@ -3,8 +3,8 @@ import { useOneInlinePlayer } from "@/components/harness/video/useOneInlinePlaye
 import type { Lecture } from "@/lib/db";
 import { cn } from "@/lib/utils";
 import { usePlayerPrefs } from "@/stores/lectures/playerPrefsStore";
+import { ClipMissing } from "./ClipMissing";
 import { ClipSetList, LIST_BESIDE_ROWS, type SetRow } from "./ClipSetList";
-import { ClipSetMissing } from "./ClipSetMissing";
 import { ClipStage } from "./ClipStage";
 import { CourseChip } from "./CourseChip";
 import type { ClipItem } from "./refs";
@@ -47,7 +47,7 @@ export function ClipSet({ items, lectures }: { items: ClipItem[]; lectures: (Lec
     if (!onDisk(row)) setPlaying(false);
   };
   const missing =
-    current.lecture && !onDisk(current) ? <ClipSetMissing item={current.item} lecture={current.lecture} /> : undefined;
+    current.lecture && !onDisk(current) ? <ClipMissing clip={current.item.ref} lecture={current.lecture} /> : undefined;
   const beside = rows.length <= LIST_BESIDE_ROWS;
 
   return (

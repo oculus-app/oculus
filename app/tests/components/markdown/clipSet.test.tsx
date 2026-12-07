@@ -274,7 +274,7 @@ describe("picking a row", () => {
     }
   });
 
-  test("a clip whose lecture has no video on disk shows ClipSetMissing in the frame and stops the player", async () => {
+  test("a clip whose lecture has no video on disk shows Download video in the frame and stops the player", async () => {
     await known(L14, L16);
     const r = await mounted([THREE[0], clip(L16, 600, 660, "Heaps")].join("\n"));
     try {
@@ -283,9 +283,10 @@ describe("picking a row", () => {
       expect(r.q("video")).not.toBeNull();
       await r.click(r.rows()[1]);
       expect(r.q("video")).toBeNull();
-      const missing = r.q("[data-clip-frame] [data-clip-missing]");
-      expect(missing).not.toBeNull();
-      expect(missing!.querySelector(`[data-path="${L16}#t=600-660"]`)).not.toBeNull();
+      const frame = r.q("[data-clip-frame]")!;
+      expect(frame.textContent).toContain("Heaps");
+      expect(frame.textContent).toContain("Download video");
+      expect(r.q('button[aria-label="Play clip"]')).toBeNull();
       // Picked back, the first clip is at rest.
       await r.click(r.rows()[0]);
       expect(r.q('button[aria-label="Play clip"]')).not.toBeNull();
