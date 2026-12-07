@@ -17,13 +17,22 @@ export function groupEventsByDay(events: CalEvent[]): Map<number, CalEvent[]> {
 }
 
 /**
+ * When an all-day event stops: its end when that is past the midnight after
+ * its first day (an ICS end is the exclusive next midnight), else that
+ * midnight, so an end at or before the start still covers the day.
+ */
+function allDayEnd(e: CalEvent): number {
+  const next = startOfDay(e.start);
+  next.setDate(next.getDate() + 1);
+  return Math.max(next.getTime(), e.end?.getTime() ?? 0);
+}
+
+/**
  * Its end (or instant) is behind `now` — what the calendar greys out. All-day
  * events stay active until the end of their day.
  */
 export function isPast(e: CalEvent, now: Date): boolean {
-  if (e.allDay) {
-    return startOfDay(e.end ?? e.start).getTime() < startOfDay(now).getTime();
-  }
+  if (e.allDay) return allDayEnd(e) <= now.getTime();
   return (e.end ?? e.start).getTime() < now.getTime();
 }
 
@@ -34,9 +43,7 @@ export function isPast(e: CalEvent, now: Date): boolean {
  */
 export function isUpcoming(e: CalEvent, now: Date): boolean {
   const todayStart = startOfDay(now).getTime();
-  if (e.allDay) {
-    return startOfDay(e.end ?? e.start).getTime() >= todayStart;
-  }
+  if (e.allDay) return allDayEnd(e) > now.getTime();
   if (e.start.getTime() >= todayStart) return true;
   return e.end != null && e.end.getTime() > now.getTime();
 }

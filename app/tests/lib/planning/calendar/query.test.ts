@@ -71,7 +71,11 @@ describe("isPast and upcomingEvents", () => {
     const allDayYesterday = makeEvent("Yesterday notice", "note", at(-1, 0, 0), null, {
       allDay: true,
     });
-    const multiDayAllDay = makeEvent("Conference", "note", at(-1, 0, 0), at(0, 0, 0), {
+    // Yesterday and today: the end is the exclusive midnight after its last day.
+    const multiDayAllDay = makeEvent("Conference", "note", at(-1, 0, 0), at(1, 0, 0), {
+      allDay: true,
+    });
+    const endedLastNight = makeEvent("Workshop", "note", at(-1, 0, 0), at(0, 0, 0), {
       allDay: true,
     });
 
@@ -84,6 +88,9 @@ describe("isPast and upcomingEvents", () => {
 
     expect(isUpcoming(allDayYesterday, afternoon)).toBe(false);
     expect(isPast(allDayYesterday, afternoon)).toBe(true);
+
+    expect(isUpcoming(endedLastNight, afternoon)).toBe(false);
+    expect(isPast(endedLastNight, afternoon)).toBe(true);
   });
 
   test("filters a mixed day consistently with today's completed events kept", () => {
