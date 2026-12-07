@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { parseHTML } from "linkedom";
 import { act } from "react";
 import type { Root } from "react-dom/client";
@@ -6,6 +6,16 @@ import * as db from "@/lib/db";
 import type { Lecture } from "@/lib/db";
 
 const REC = "courses/COMP10002/Course/Recordings";
+
+// Other test files replace `invoke` for the run; this one answers through the
+// window's Tauri internals, as the real one does, and puts the module back
+// as it found it when it ends.
+const tauri = { ...(await import("@tauri-apps/api/core")) };
+mock.module("@tauri-apps/api/core", () => ({
+  ...tauri,
+  invoke: (cmd: string, args?: Record<string, unknown>) =>
+    (globalThis.window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__.invoke(cmd, args),
+}));
 
 /** A lecture row; each test names its own folder, as the transcript fetch
  *  is remembered per lecture for the session. */
@@ -117,6 +127,7 @@ afterEach(() => {
 });
 
 afterAll(() => {
+  mock.module("@tauri-apps/api/core", () => tauri);
   lookups.mockRestore();
   savePath.mockRestore();
   for (const key of Object.keys(globals)) {
