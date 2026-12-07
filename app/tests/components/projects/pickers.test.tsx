@@ -112,7 +112,7 @@ describe("item builders", () => {
   test("statusItems lists the board's columns in order", () => {
     const board: ProjectColumn[] = [...DEFAULT_COLUMNS, { id: "review", name: "Review", kind: "active" }];
     expect(status.statusItems(board).map((i) => [i.id, i.label])).toEqual([
-      ["backlog", "Planning"], ["todo", "Todo"], ["doing", "In progress"], ["done", "Done"], ["review", "Review"],
+      ["backlog", "Planning"], ["todo", "Todo"], ["doing", "In progress"], ["done", "Done"], ["canceled", "Canceled"], ["review", "Review"],
     ]);
   });
 
@@ -146,7 +146,7 @@ describe("StatusPill", () => {
     const picks: string[] = [];
     await act(async () => root.render(<status.StatusPill project={null} columnId="todo" onPick={(id) => picks.push(id)} />));
     await open("Change status");
-    expect(options()).toEqual(["Planning1", "Todo2", "In progress3", "Done4"]);
+    expect(options()).toEqual(["Planning1", "Todo2", "In progress3", "Done4", "Canceled5"]);
     expect(field()?.placeholder).toBe("Change status…");
     expect(document.querySelector("kbd")?.textContent).toBe("S");
     await press("3");

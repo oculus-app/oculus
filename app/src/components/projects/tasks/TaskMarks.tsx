@@ -1,4 +1,4 @@
-import { CaretRight, CheckCircle, Circle, CircleDashed, CircleHalf, Sparkle } from "@phosphor-icons/react";
+import { CaretRight, CheckCircle, Circle, CircleDashed, CircleHalf, Sparkle, XCircle } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
 import { displayCode, fmtClock, sqliteUtcToMs } from "@/lib/format/format";
@@ -9,9 +9,10 @@ import type { ColumnVariant } from "./columnVariant";
 
 /**
  * A column's status glyph: dashed circle (backlog), empty (todo), half-filled
- * brand (in progress), filled check (done). `variant` is the precise one
- * ({@link columnVariant}); a caller that only knows the column's *kind* passes
- * `kind`, where every active column reads as todo. Never the user-editable name.
+ * brand (in progress), filled check (done), filled cross (canceled). `variant`
+ * is the precise one ({@link columnVariant}); a caller that only knows the
+ * column's *kind* passes `kind`, where every active column reads as todo. Never
+ * the user-editable name.
  */
 export function TaskGlyph({
   variant,
@@ -25,9 +26,21 @@ export function TaskGlyph({
   className?: string;
 }) {
   const v: ColumnVariant | null =
-    variant ?? (kind === "done" ? "done" : kind === "backlog" ? "backlog" : kind === "active" ? "todo" : null);
+    variant ??
+    (kind === "done"
+      ? "done"
+      : kind === "canceled"
+        ? "canceled"
+        : kind === "backlog"
+          ? "backlog"
+          : kind === "active"
+            ? "todo"
+            : null);
   if (v === "done") {
     return <CheckCircle size={size} weight="fill" className={cn("shrink-0 text-success", className)} />;
+  }
+  if (v === "canceled") {
+    return <XCircle size={size} weight="fill" className={cn("shrink-0 text-muted-foreground/60", className)} />;
   }
   if (v === "doing") {
     return <CircleHalf size={size} className={cn("shrink-0 text-brand", className)} />;

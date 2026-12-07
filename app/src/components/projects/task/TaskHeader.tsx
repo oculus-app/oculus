@@ -1,14 +1,11 @@
 import { useState } from "react";
-import { ArrowLeft, DotsThree, TrashSimple } from "@phosphor-icons/react";
-import { projectHref } from "@/components/projects/nav/projectHref";
-import { PageHeader, PaneBreadcrumb, useInSidePanel } from "@/components/tabs/PaneHeader";
+import { DotsThree, TrashSimple } from "@phosphor-icons/react";
+import { PageHeader, PaneBreadcrumb } from "@/components/tabs/PaneHeader";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SideNavCollapseToggle } from "@/components/ui/layout/SideNav";
 import { useTasksPanel } from "@/layouts/TasksLayout";
-import { navigateActive } from "@/lib/shell/tabRouters";
 import type { DbProject, DbProjectTask } from "@/lib/planning/projects";
 import { taskBreadcrumbs } from "@/components/projects/nav/taskBreadcrumbs";
-import { taskHref } from "@/components/projects/nav/taskHref";
 
 /** The task path includes its parent immediately before a subtask. The
  *  task's menu is not here: with no row under the header, the page floats it
@@ -23,30 +20,13 @@ export function TaskHeader({
   project: DbProject | null;
   parent: DbProjectTask | null;
 }) {
-  const inSide = useInSidePanel();
   const panel = useTasksPanel();
-  const back = parent ? taskHref(task.project_id, parent) : project ? projectHref(project) : "/tasks";
   const items = taskBreadcrumbs(task, project, parent);
 
   return (
     <PageHeader>
       <PaneBreadcrumb
-        lead={
-          <>
-            {panel && <SideNavCollapseToggle panel={panel} />}
-            {!inSide && (
-              <button
-                type="button"
-                aria-label="Back"
-                data-tab-href={back}
-                onClick={() => navigateActive(back)}
-                className="-mr-1 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              >
-                <ArrowLeft size={15} />
-              </button>
-            )}
-          </>
-        }
+        lead={panel && <SideNavCollapseToggle panel={panel} />}
         items={items}
       />
     </PageHeader>

@@ -237,6 +237,15 @@ async fn an_unfiled_task_round_trips() {
         done.done_at.is_some(),
         "landing in a done column stamps done_at"
     );
+    move_task(&pool, ids[0], "canceled", None, None)
+        .await
+        .expect("cancel");
+    let canceled = task(&pool, ids[0]).await.unwrap().unwrap();
+    assert_eq!(canceled.column_id, "canceled");
+    assert!(
+        canceled.done_at.is_some(),
+        "landing in a canceled column stamps done_at"
+    );
     move_task(&pool, ids[0], "doing", None, None)
         .await
         .expect("move back");

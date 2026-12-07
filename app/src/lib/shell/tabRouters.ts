@@ -78,27 +78,29 @@ export function swapPanes(a: number, b: number): void {
  */
 function track(entry: Entry): () => void {
   const { router } = entry;
-  let stack = [router.state.location.key];
+  const full = (loc: { pathname: string; search: string }) => loc.pathname + loc.search;
+  let stack = [{ key: router.state.location.key, path: full(router.state.location) }];
   let at = 0;
-  let seen = stack[0];
+  let seen = stack[0].key;
   return router.subscribe((state) => {
     // `subscribe` also fires for navigation state; only a new key is a move.
     const key = state.location.key;
     if (key === seen) return;
     seen = key;
+    const path = full(state.location);
     if (state.historyAction === "PUSH") {
-      stack = [...stack.slice(0, at + 1), key];
+      stack = [...stack.slice(0, at + 1), { key, path }];
       at = stack.length - 1;
     } else if (state.historyAction === "POP") {
-      const i = stack.indexOf(key);
+      const i = stack.findIndex((s) => s.key === key);
       if (i !== -1) at = i;
     } else {
-      stack[at] = key;
+      stack[at] = { key, path };
     }
-    const path = state.location.pathname + state.location.search;
     useTabStore.getState().setPath(entry.pane, path, {
       canBack: at > 0,
       canForward: at < stack.length - 1,
+      backPath: at > 0 ? stack[at - 1].path : null,
     });
     // Keyed by pane id so a page this pane only passed through is dropped.
     recordRecentTab(entry.pane, path);
@@ -244,7 +246,7 @@ export async function openUrlInFocusedPane(url: string): Promise<void> {
   navigateInTab(pane.id, path);
   // Claim the page before the lazy route commits, so native snapshots cannot
   // adopt it again while this pane still renders its new-tab page.
-  useTabStore.getState().setPath(pane.id, path, { canBack: true, canForward: false });
+  useTabStore.getState().setPath(pane.id, path, { canBack: true, canForward: false, backPath: pane.path });
   dropStrayTab(pageId, tab.id);
 }
 

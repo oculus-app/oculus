@@ -1,6 +1,6 @@
 use sqlx::{SqliteConnection, SqlitePool};
 
-use crate::db::projects::columns::board_of;
+use crate::db::projects::columns::{board_of, is_closed_kind};
 use crate::db::projects::read::project_on;
 use crate::db::projects::rows::{to_task, Task, TASK_SELECT};
 
@@ -97,7 +97,7 @@ pub async fn refile_task_on(
                     known.join(", ")
                 )
             })?;
-        let done = column.kind == "done";
+        let done = is_closed_kind(&column.kind);
         let next: f64 = sqlx::query_scalar(
             "SELECT CAST(COALESCE(MAX(position), -1) + 1 AS REAL) FROM project_tasks
               WHERE project_id IS ?1 AND column_id = ?2",

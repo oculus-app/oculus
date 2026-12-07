@@ -13,6 +13,8 @@ export interface PaneState {
   /** Reported by the pane — a memory router has no `window.history`. */
   canBack: boolean;
   canForward: boolean;
+  /** Where stepping back in this pane's history lands, or null at its start. */
+  backPath?: string | null;
 }
 
 export interface AppTab extends PaneState {

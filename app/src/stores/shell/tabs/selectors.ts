@@ -28,3 +28,19 @@ export function useActivePath(): string {
     return tab ? focusedPane(tab).path : "";
   });
 }
+
+function paneById(tabs: readonly AppTab[], id: number): PaneState | undefined {
+  for (const tab of tabs) {
+    if (tab.id === id) return tab;
+    const item = tab.side?.items.find((i) => i.id === id);
+    if (item) return item;
+  }
+  return undefined;
+}
+
+/** Whether pane `paneId` can step back in its own history, and where that lands. */
+export function usePaneBack(paneId: number): { canBack: boolean; backPath: string | null } {
+  const canBack = useTabStore((s) => paneById(s.tabs, paneId)?.canBack ?? false);
+  const backPath = useTabStore((s) => paneById(s.tabs, paneId)?.backPath ?? null);
+  return { canBack, backPath };
+}

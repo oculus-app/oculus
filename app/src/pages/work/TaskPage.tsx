@@ -1,14 +1,19 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import { ArrowLeft } from "@phosphor-icons/react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { projectHref } from "@/components/projects/nav/projectHref";
 import { taskHref } from "@/components/projects/nav/taskHref";
 import { TaskFiles } from "@/components/projects/task/TaskFiles";
 import { TaskHeader, TaskMenu } from "@/components/projects/task/TaskHeader";
 import { PaneCornerAction } from "@/components/tabs/PaneHeader";
+import { useTabId } from "@/components/tabs/TabContext";
+import { useTabInfo } from "@/components/tabs/tabInfo";
 import { TaskMeta } from "@/components/projects/task/TaskMeta";
 import { TaskProperties, type PropertiesLayout } from "@/components/projects/task/TaskProperties";
 import { useTaskTags } from "@/hooks/data/useTaskTags";
+import { cn } from "@/lib/utils";
+import { usePaneBack } from "@/stores/shell/tabStore";
 import { Subtasks } from "./task/Subtasks";
 import { TaskBody } from "./task/TaskBody";
 import { TaskTitle } from "./task/TaskTitle";
@@ -35,6 +40,9 @@ import { useTaskPageData } from "./task/useTaskPageData";
  */
 export default function TaskPage() {
   const navigate = useNavigate();
+  const paneId = useTabId();
+  const { canBack, backPath } = usePaneBack(paneId);
+  const infoOf = useTabInfo();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const { filed, id, tid, project, projects, ready, task, parent, children, nodes } =
@@ -66,6 +74,12 @@ export default function TaskPage() {
 
   // Subtasks are one level deep, so a subtask has none of its own.
   const isSubtask = task.parent_id != null;
+  const backTitle = backPath ? infoOf(backPath).title : "";
+  const backLabel = canBack
+    ? backTitle && backTitle !== "Oculus"
+      ? `Back to ${backTitle}`
+      : "Back"
+    : null;
 
   const properties = (layout: PropertiesLayout) => (
     <TaskProperties
@@ -87,8 +101,18 @@ export default function TaskPage() {
       <div className="@container/task-page relative min-h-0 flex-1">
         <div className="page-scroll">
           <div className="flex min-h-full">
-            <div className="min-w-0 flex-1 px-6 pt-8 pb-16 @min-[44rem]/task-page:pr-8">
+            <div className={cn("min-w-0 flex-1 px-6 pb-16 @min-[44rem]/task-page:pr-8", backLabel ? "pt-5" : "pt-8")}>
               <div className="mx-auto max-w-3xl">
+                {backLabel && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(-1)}
+                    className="mb-2.5 -ml-1.5 inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  >
+                    <ArrowLeft size={13} className="shrink-0" />
+                    <span className="truncate">{backLabel}</span>
+                  </button>
+                )}
                 <TaskTitle task={task} onRename={(title) => patch({ title })} />
 
                 {parent && (

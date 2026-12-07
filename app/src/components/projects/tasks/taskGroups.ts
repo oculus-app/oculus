@@ -82,7 +82,7 @@ export interface GroupContext {
   projectById: Map<number, DbProject>;
   tags: readonly DbTaskTag[];
   now: number;
-  /** One board's columns (a project's Tasks tab); otherwise the universal four. */
+  /** One board's columns (a project's Tasks tab); otherwise the universal five. */
   columns?: readonly ProjectColumn[];
   /** For Subject's labels and order. */
   subjects?: readonly GroupSubject[];
@@ -132,10 +132,10 @@ export function bucketDue(bucket: DueBucket, now: number): string | null | undef
 }
 
 /** Status bands put the work furthest along first: active columns from the
- *  board's last to its first, then the backlog, then done. */
+ *  board's last to its first, then the backlog, then done and canceled. */
 export function statusBandOrder(columns: readonly ProjectColumn[]): string[] {
   const of = (kind: ProjectColumn["kind"]) => columns.filter((c) => c.kind === kind).map((c) => c.id);
-  return [...of("active").reverse(), ...of("backlog"), ...of("done")];
+  return [...of("active").reverse(), ...of("backlog"), ...of("done"), ...of("canceled")];
 }
 
 function subjectKey(task: DbTaskWithProject): string {

@@ -29,6 +29,7 @@ const HOME_OF_KIND: Record<ColumnKind, string> = {
   backlog: "backlog",
   active: "doing",
   done: "done",
+  canceled: "canceled",
 };
 
 /** The task's project, or `null` when unfiled (the default board). */

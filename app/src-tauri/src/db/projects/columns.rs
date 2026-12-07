@@ -10,7 +10,7 @@ use super::rows::Project;
 pub struct Column {
     pub id: String,
     pub name: String,
-    /// `backlog` | `active` | `done`.
+    /// `backlog` | `active` | `done` | `canceled`.
     pub kind: String,
 }
 
@@ -21,6 +21,7 @@ pub fn default_columns() -> Vec<Column> {
         ("todo", "Todo", "active"),
         ("doing", "In progress", "active"),
         ("done", "Done", "done"),
+        ("canceled", "Canceled", "canceled"),
     ]
     .iter()
     .map(|(id, name, kind)| Column {
@@ -29,6 +30,11 @@ pub fn default_columns() -> Vec<Column> {
         kind: (*kind).to_string(),
     })
     .collect()
+}
+
+/// Whether landing in a column of this kind closes the task and stamps `done_at`.
+pub(super) fn is_closed_kind(kind: &str) -> bool {
+    matches!(kind, "done" | "canceled")
 }
 
 /// The project's own board, or the default one for an unfiled task

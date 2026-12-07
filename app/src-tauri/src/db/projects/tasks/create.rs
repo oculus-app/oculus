@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use sqlx::{Row, SqliteConnection, SqlitePool};
 
-use crate::db::projects::columns::{board_of, require_column};
+use crate::db::projects::columns::{board_of, is_closed_kind, require_column};
 use crate::db::projects::read::project_on;
 use crate::db::projects::tags::{ensure_tags_on, replace_task_tags_on};
 
@@ -122,7 +122,7 @@ pub async fn create_tasks_on(
                 .or_else(|| board.first())
                 .ok_or("project has no columns")?,
         };
-        let done = column.kind == "done";
+        let done = is_closed_kind(&column.kind);
 
         // `IS`, not `=`: `project_id = NULL` matches nothing.
         let next: f64 = sqlx::query_scalar(

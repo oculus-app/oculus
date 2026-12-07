@@ -120,12 +120,12 @@ describe("the Filter menu", () => {
     proto.focus = function (this: unknown) { focused = this; };
     await click(option("Status"));
     proto.focus = focus;
-    expect(options()).toEqual(["Planning", "Todo", "In progress", "Done"]);
+    expect(options()).toEqual(["Planning", "Todo", "In progress", "Done", "Canceled"]);
     expect(focused).toBe(field());
     await click(option("Todo"));
     expect(current.status).toEqual(["todo"]);
     // A multi field stays open on its values.
-    expect(options()).toHaveLength(4);
+    expect(options()).toHaveLength(5);
     await press("Escape");
     expect(options()).toEqual(["Status", "Tags", "Due"]);
     expect(host.querySelector("button")?.textContent).toContain("(1)");

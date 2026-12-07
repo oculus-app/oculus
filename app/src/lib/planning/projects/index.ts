@@ -7,7 +7,7 @@
  * A task with `project_id` NULL is *unfiled* — it belongs to no project; its
  * board is {@link boardOf}'s default.
  */
-export { DEFAULT_COLUMNS, boardOf } from "./columns";
+export { DEFAULT_COLUMNS, boardOf, isClosedKind } from "./columns";
 export type { ColumnKind, ProjectColumn } from "./columns";
 export { MAX_TAG_NAME, normaliseTagName, normaliseTags, parseTagIds, taskBodyEdit } from "./rows";
 export type {

@@ -190,6 +190,7 @@ export function swapItem(
     path: main.path,
     canBack: main.canBack,
     canForward: main.canForward,
+    backPath: main.backPath,
     entryState: main.entryState,
     viewed: nextStamp(side.items),
   };

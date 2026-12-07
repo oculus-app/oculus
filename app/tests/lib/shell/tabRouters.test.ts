@@ -186,11 +186,15 @@ describe("expanding a side item", () => {
 
   test("each page reports as the pane it moved to, with its own history", async () => {
     const { main, item } = await open("/chat/7", [file(1)]);
+    expect(tab()).toMatchObject({ backPath: "/start" });
+    expect(sideFront(tab())).toMatchObject({ backPath: "/side-start" });
     expandSide(mainId, false);
+    expect(tab()).toMatchObject({ backPath: "/side-start" });
+    expect(sideFront(tab())).toMatchObject({ backPath: "/start" });
     await item.navigate(-1);
-    expect(tab()).toMatchObject({ path: "/side-start", canBack: false, canForward: true });
+    expect(tab()).toMatchObject({ path: "/side-start", canBack: false, canForward: true, backPath: null });
     await main.navigate("/chat/8");
-    expect(sideFront(tab())).toMatchObject({ path: "/chat/8", canBack: true });
+    expect(sideFront(tab())).toMatchObject({ path: "/chat/8", canBack: true, backPath: "/chat/7" });
   });
 
   test("expanding the page that was swapped out puts both back", async () => {

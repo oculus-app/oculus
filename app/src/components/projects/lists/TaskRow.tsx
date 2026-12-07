@@ -1,6 +1,7 @@
 import { useRef, type CSSProperties, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { CheckSquare, Square } from "@phosphor-icons/react";
+import { isMac } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import type { DbProject, DbTaskTag, DbTaskWithProject } from "@/lib/planning/projects";
 import { taskHref } from "../nav/taskHref";
@@ -49,10 +50,12 @@ function TreeLine({ last }: { last: boolean }) {
  * neither moving the content. Its pickers are opened by the table (`picker`),
  * by a click or a key; one whose column is hidden is placed by the row.
  *
- * With `select` the row starts with an 18px checkbox slot (the Tasks list):
- * the box shows on hover or focus and stays, filled, while selected, which
- * also tints the row `brand`. ⇧-click anywhere on the row toggles it instead
- * of opening or picking. A context row's slot is empty.
+ * With `select` the row starts with a full-height left selection zone (the
+ * Tasks list) spanning from the row's left edge up to the status glyph: the
+ * box shows on hover or focus and stays, filled, while selected, which also
+ * tints the row `brand`. ⇧-click anywhere on the row selects the range from
+ * the anchor, and ⌘-click (Ctrl elsewhere) toggles the row without opening it
+ * or opening a picker. Context parent rows are selectable the same way.
  */
 export function TaskRow({
   task,
@@ -104,8 +107,8 @@ export function TaskRow({
   tags: DbTaskTag[];
   tagById: Map<number, DbTaskTag>;
   actions: CellActions;
-  /** The selection's slot; `onToggle` is absent on a row that cannot be selected. */
-  select?: { selected: boolean; onToggle?: () => void };
+  /** The selection's slot; `onToggle` and `onRange` are absent on a row that cannot be selected. */
+  select?: { selected: boolean; onToggle?: () => void; onRange?: () => void };
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const project = projectOf(task, projectById);
@@ -139,13 +142,23 @@ export function TaskRow({
   );
 
   const selected = select?.selected ?? false;
-  // Capture, so the title's link and the cells' pickers never see a ⇧-click.
-  const shiftClick = (e: MouseEvent) => {
-    if (!select || !e.shiftKey || e.metaKey || e.ctrlKey) return;
-    e.preventDefault();
-    e.stopPropagation();
-    select.onToggle?.();
-    onFocusRow?.();
+  // Capture, so the title's link and the cells' pickers never see a ⇧-click or ⌘-click.
+  const selectClick = (e: MouseEvent) => {
+    if (!select || (e.button != null && e.button !== 0)) return;
+    const mod = isMac ? e.metaKey : e.ctrlKey;
+    if (e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      select.onRange?.();
+      onFocusRow?.();
+      return;
+    }
+    if (mod && select.onToggle) {
+      e.preventDefault();
+      e.stopPropagation();
+      select.onToggle();
+      onFocusRow?.();
+    }
   };
 
   return (
@@ -153,7 +166,7 @@ export function TaskRow({
       ref={rowRef}
       data-list-key={listKey}
       onClick={onFocusRow}
-      onClickCapture={shiftClick}
+      onClickCapture={selectClick}
       // Keeps a ⇧-click from extending a text selection.
       onMouseDown={select ? (e) => e.shiftKey && e.preventDefault() : undefined}
       style={colsStyle}
@@ -166,22 +179,35 @@ export function TaskRow({
       )}
     >
       {select && (
-        <span className="flex items-center">
+        <span className="relative h-full">
           {select.onToggle && (
             <button
               type="button"
               role="checkbox"
               aria-checked={selected}
               aria-label={`Select ${task.title}`}
-              onClick={select.onToggle}
+              onClick={(e) => {
+                e.stopPropagation();
+                select.onToggle?.();
+                onFocusRow?.();
+              }}
               className={cn(
-                "relative z-[1] flex size-[18px] cursor-pointer items-center justify-center rounded outline-none focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                // Spans the full row height from the left edge right up to the status glyph
+                // (covering the tree connector on subtasks too) so clicking anywhere on the
+                // left side selects instead of hitting the row link.
+                "group/check absolute inset-y-0 -left-2 z-[1] flex cursor-pointer items-center pl-2 outline-none focus-visible:opacity-100",
+                tree ? "-right-[41px]" : "-right-3",
                 selected || focused ? "opacity-100" : "opacity-0 group-hover/row:opacity-100",
               )}
             >
-              {selected
-                ? <CheckSquare size={16} weight="fill" className="text-brand" />
-                : <Square size={16} className="text-muted-foreground" />}
+              <span className={cn(
+                "flex size-[18px] items-center justify-center rounded group-focus-visible/check:ring-[3px] group-focus-visible/check:ring-ring/50",
+                context && "opacity-70",
+              )}>
+                {selected
+                  ? <CheckSquare size={16} weight="fill" className="text-brand" />
+                  : <Square size={16} className="text-muted-foreground transition-colors group-hover/check:text-foreground" />}
+              </span>
             </button>
           )}
         </span>
@@ -204,6 +230,7 @@ export function TaskRow({
         )}
         <Link
           to={taskHref(task.project_id, task)}
+          data-tab-skip={select?.onToggle ? "" : undefined}
           className={cn(
             "min-w-0 truncate text-[13px] outline-none after:absolute after:inset-0 focus-visible:underline",
             context && "opacity-45",

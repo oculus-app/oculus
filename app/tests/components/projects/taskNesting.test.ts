@@ -64,7 +64,7 @@ describe("groups", () => {
     expect(groups.map((g) => g.label)).toEqual(["Planning", "Done"]);
     expect(groups.map((g) => g.preset)).toEqual([{ columnId: "backlog" }, { columnId: "done" }]);
     const all = groupTasks([task({ column_id: "done" })], "status", { ...ctx, showEmpty: true });
-    expect(all.map((g) => [g.label, g.tasks.length])).toEqual([["In progress", 0], ["Todo", 0], ["Planning", 0], ["Done", 1]]);
+    expect(all.map((g) => [g.label, g.tasks.length])).toEqual([["In progress", 0], ["Todo", 0], ["Planning", 0], ["Done", 1], ["Canceled", 0]]);
   });
 
   test("a project's own list keeps no empty band for No project or for subjects", () => {

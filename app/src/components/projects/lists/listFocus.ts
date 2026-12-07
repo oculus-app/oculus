@@ -22,9 +22,15 @@ export interface StopSection<T extends DbProjectTask> {
 
 export const bandStop = (group: string) => `band:${group}`;
 export const rowStop = (group: string, id: number, context = false) => `${group}/${context ? "c" : "t"}${id}`;
-/** The task a row key names, or null for a band's or a context parent's. */
+/** The task a non-context row key names, or null for a band's or a context parent's. */
 export const rowTaskId = (key: string) => {
   const id = /\/t(\d+)$/.exec(key)?.[1];
+  return id == null ? null : Number(id);
+};
+
+/** The task any row key names (context parents included), or null for a band. */
+export const anyRowTaskId = (key: string) => {
+  const id = /\/[tc](\d+)$/.exec(key)?.[1];
   return id == null ? null : Number(id);
 };
 

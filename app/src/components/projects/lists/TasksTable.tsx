@@ -109,10 +109,11 @@ export function TasksTable({
     [tasks, display.group, display.showEmptyGroups, projectById, tags, subjects, now, project],
   );
 
-  // Bands whose fold differs from their default; Done starts folded.
+  // Bands whose fold differs from their default; Done and Canceled start folded.
   const [flipped, setFlipped] = useStoredSet(bandsKey);
   const bandKey = (group: TaskGroup) => `${display.group}:${group.key}`;
-  const foldedByDefault = (group: TaskGroup) => group.mark.kind === "status" && group.mark.variant === "done";
+  const foldedByDefault = (group: TaskGroup) =>
+    group.mark.kind === "status" && (group.mark.variant === "done" || group.mark.variant === "canceled");
   const bandOpen = (group: TaskGroup) => foldedByDefault(group) === flipped.has(bandKey(group));
   const flip = (group: TaskGroup) => setFlipped((prev) => {
     const next = new Set(prev);
@@ -175,12 +176,25 @@ export function TasksTable({
     revealInScroller(el, band instanceof HTMLElement ? band.offsetHeight : 0);
   });
 
-  // By task id: a task under two tag bands is selected in both. A task the
-  // filters, search or scope stop listing leaves the selection.
-  const [selection, select] = useReducer(selectionReducer, NO_SELECTION);
-  const listed = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
+  // By task id: a task under two tag bands or shown as a context parent is
+  // selected in every copy. A task the filters, search or scope stop showing
+  // (neither listed nor a context parent) leaves the selection.
+  const [selectionState, select] = useReducer(selectionReducer, NO_SELECTION);
+  const selection = selectionState.ids;
+  const listed = useMemo(() => {
+    const map = new Map(tasks.map((t) => [t.id, t]));
+    for (const section of sections) {
+      for (const entry of section.entries) {
+        if (entry.context && !map.has(entry.task.id)) map.set(entry.task.id, entry.task);
+      }
+    }
+    return map;
+  }, [tasks, sections]);
   useEffect(() => select({ type: "keep", ids: new Set(listed.keys()) }), [listed]);
   const selected = useMemo(() => [...selection].flatMap((id) => listed.get(id) ?? []), [selection, listed]);
+  const selectableRows = stops.flatMap((s) => (s.kind === "row" ? [{ key: s.key, id: s.task.id }] : []));
+  const fallbackAnchor = focused?.kind === "row" ? focused.key : null;
+  const rangeTo = (key: string) => select({ type: "range", target: key, rows: selectableRows, fallbackAnchor });
   const [barPicker, setBarPicker] = useState<BarPicker | null>(null);
   const [deleting, setDeleting] = useState<{ tasks: DbTaskWithProject[]; selection: boolean } | null>(null);
   const [menu, setMenu] = useState<{ stop: Extract<ListStop<DbTaskWithProject>, { kind: "row" }>; el: HTMLElement } | null>(null);
@@ -221,7 +235,8 @@ export function TasksTable({
         }}
         select={{
           selected: selection.has(task.id),
-          onToggle: extra.context ? undefined : () => select({ type: "toggle", id: task.id }),
+          onToggle: () => select({ type: "toggle", id: task.id, key }),
+          onRange: () => rangeTo(key),
         }}
         task={task}
         progress={progressById.get(task.id)}
@@ -283,6 +298,18 @@ export function TasksTable({
       if (!next) return false;
       focus(next);
     },
+    extend: (delta) => {
+      const from = focused?.key ?? null;
+      let next = stepFocus(stops, from, delta);
+      while (next && next.kind !== "row") {
+        const after = stepFocus(stops, next.key, delta);
+        if (!after || after.key === next.key) return false;
+        next = after;
+      }
+      if (!next || next.key === from) return false;
+      focus(next);
+      rangeTo(next.key);
+    },
     fold: (open) => {
       if (focused?.kind === "band") {
         const group = groupByKey.get(focused.group);
@@ -295,7 +322,7 @@ export function TasksTable({
     open,
     beside,
     selected: selected.length,
-    toggle: (stop) => select({ type: "toggle", id: stop.task.id }),
+    toggle: (stop) => select({ type: "toggle", id: stop.task.id, key: stop.key }),
     pickSelection: (kind) => {
       if (kind === "project" && selected.every((t) => t.parent_id != null)) return false;
       setBarPicker({ kind });
@@ -330,12 +357,12 @@ export function TasksTable({
     focus(stop, false);
     setMenu({ stop, el });
   };
-  const inSelection = !!menu && !menu.stop.context && selection.has(menu.stop.task.id);
+  const inSelection = !!menu && selection.has(menu.stop.task.id);
   const menuTasks = inSelection ? selected : menu ? [menu.stop.task] : [];
   const menuTarget: RowMenuTarget = {
     count: menuTasks.length,
     selection: inSelection,
-    context: menu?.stop.context ?? false,
+    context: !inSelection && (menu?.stop.context ?? false),
     noProject: menuTasks.every((t) => t.parent_id != null),
   };
   // After the menu has closed, so its focus handling is done with.
@@ -449,6 +476,7 @@ type Act = false | void;
 function listKeys(on: {
   focused: Stop | null;
   move: (delta: 1 | -1) => Act;
+  extend: (delta: 1 | -1) => Act;
   fold: (open: boolean) => Act;
   open: (task: DbTaskWithProject, newTab: boolean) => void;
   beside: (task: DbTaskWithProject) => void;
@@ -474,6 +502,10 @@ function listKeys(on: {
     { key: "j", run: () => on.move(1) },
     { key: "ArrowUp", run: () => on.move(-1) },
     { key: "k", run: () => on.move(-1) },
+    { key: "ArrowDown", shift: true, run: () => on.extend(1) },
+    { key: "j", shift: true, run: () => on.extend(1) },
+    { key: "ArrowUp", shift: true, run: () => on.extend(-1) },
+    { key: "k", shift: true, run: () => on.extend(-1) },
     { key: "ArrowLeft", run: () => on.fold(false) },
     { key: "ArrowRight", run: () => on.fold(true) },
     {
@@ -490,7 +522,7 @@ function listKeys(on: {
     { key: "l", run: pick("tags") },
     { key: "p", shift: true, run: pick("project") },
     { key: "d", shift: true, run: pick("due") },
-    { key: "x", run: () => (editable ? on.toggle(editable) : false) },
+    { key: "x", run: () => (row ? on.toggle(row) : false) },
     { key: "c", run: () => on.add() },
     { key: "f", run: () => (on.menu ? on.menu("filter") : false) },
     { key: "v", shift: true, run: () => (on.menu ? on.menu("display") : false) },

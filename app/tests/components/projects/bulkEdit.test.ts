@@ -27,11 +27,11 @@ test("one board: its own columns, the shared column checked", () => {
   expect(statusChoices([tasks[0], task({ project_id: 3, column_id: "q" })], BY_ID).value).toBeNull();
 });
 
-test("several boards: the universal four, checked only when every task resolves to the same one", () => {
+test("several boards: the universal five, checked only when every task resolves to the same one", () => {
   const tasks = [task({ project_id: 1, column_id: "doing" }), task({ project_id: 3, column_id: "w" })];
   const choices = statusChoices(tasks, BY_ID);
   expect(choices.sameBoard).toBe(false);
-  expect(choices.columns.map((c) => c.id)).toEqual(["backlog", "todo", "doing", "done"]);
+  expect(choices.columns.map((c) => c.id)).toEqual(["backlog", "todo", "doing", "done", "canceled"]);
   // Project 3's last active column is In progress's kind home.
   expect(choices.value).toBe("doing");
   expect(statusChoices([...tasks, task({ project_id: null, column_id: "todo" })], BY_ID).value).toBeNull();

@@ -154,7 +154,7 @@ describe("TaskProperties", () => {
       expect(host.textContent).toContain("Exam");
 
       await open("Status");
-      expect(options()).toEqual(["Planning1", "Todo2", "In progress3", "Done4"]);
+      expect(options()).toEqual(["Planning1", "Todo2", "In progress3", "Done4", "Canceled5"]);
       await press("3");
       expect(calls.moves).toEqual(["doing"]);
 
@@ -243,7 +243,7 @@ describe("Subtasks", () => {
     const moves: [number, string][] = [];
     await render(<List list={items} moves={moves} adds={[]} />);
     await open("Status of Plot the spectrum");
-    expect(options()).toEqual(["Planning1", "Todo2", "In progress3", "Done4"]);
+    expect(options()).toEqual(["Planning1", "Todo2", "In progress3", "Done4", "Canceled5"]);
     await press("3");
     expect(moves).toEqual([[4, "doing"]]);
   });

@@ -1,6 +1,6 @@
 use sqlx::{Row, SqliteConnection, SqlitePool};
 
-use crate::db::projects::columns::{board_of, require_column};
+use crate::db::projects::columns::{board_of, is_closed_kind, require_column};
 use crate::db::projects::read::project_on;
 use crate::db::projects::rows::Project;
 
@@ -79,7 +79,7 @@ pub async fn move_task_on(
         ),
         None => None,
     };
-    let done = require_column(project.as_ref(), column_id)?.kind == "done";
+    let done = is_closed_kind(&require_column(project.as_ref(), column_id)?.kind);
 
     for neighbour in [above, below].into_iter().flatten() {
         let row = task_on(conn, neighbour)

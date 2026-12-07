@@ -70,6 +70,10 @@ function headline(kind: string, state: Row, total: number, project: Row | null, 
     const title = changes.length === 1 ? live[String(rowId(changes[0]))]?.title : null;
     return title ? `Mark “${title}” done?` : `Mark ${plural(total, "task")} done?`;
   }
+  if (kind === "TaskChanges" && changes.length && changes.every((item) => Object.keys(object(item.to)).length === 1 && columns(live[String(rowId(item))]).some((column) => column.id === object(item.to).column && column.kind === "canceled"))) {
+    const title = changes.length === 1 ? live[String(rowId(changes[0]))]?.title : null;
+    return title ? `Cancel “${title}”?` : `Cancel ${plural(total, "task")}?`;
+  }
   if (changes.length === 1) {
     const change = changes[0], fields = Object.keys(object(change.to)), liveRow = live[String(rowId(change))];
     if (fields.length === 1 && liveRow) {

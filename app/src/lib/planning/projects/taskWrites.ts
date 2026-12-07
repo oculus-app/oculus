@@ -1,6 +1,6 @@
 import { getDb } from "@/lib/db";
 import { patchColumns } from "@/lib/planning/sqlPatch";
-import { boardOf, type ColumnKind, type ProjectColumn } from "./columns";
+import { boardOf, isClosedKind, type ColumnKind, type ProjectColumn } from "./columns";
 import { notifyProjectsUpdated } from "./events";
 import { getProject } from "./reads";
 import type { DbProject } from "./rows";
@@ -128,7 +128,7 @@ export async function createTask(input: CreateTaskInput): Promise<number> {
       input.startsAt ?? null,
       input.dueAt ?? null,
       input.estimateMinutes ?? null,
-      column.kind === "done" ? 1 : 0,
+      isClosedKind(column.kind) ? 1 : 0,
       input.source ?? "manual",
     ],
   );
@@ -248,7 +248,7 @@ export async function moveTask(
   if (projectId != null && !project) {
     throw new Error(`project ${projectId} does not exist`);
   }
-  const done = requireColumn(project, columnId).kind === "done";
+  const done = isClosedKind(requireColumn(project, columnId).kind);
 
   const midpoint = async (): Promise<number | null> => {
     const lo = beforeId != null ? await positionOf(beforeId) : null;
@@ -353,7 +353,7 @@ export async function refileTask(id: number, projectId: number | null): Promise<
               done_at    = CASE WHEN $4 THEN COALESCE(done_at, datetime('now')) ELSE NULL END,
               updated_at = datetime('now')
         WHERE id = $5`,
-      [projectId, column.id, next, column.kind === "done" ? 1 : 0, row.id],
+      [projectId, column.id, next, isClosedKind(column.kind) ? 1 : 0, row.id],
     );
   }
 

@@ -35,7 +35,7 @@ describe("filter operators", () => {
     const not = { ...is, statusNot: true };
     expect(hit(not, { column_id: "todo" })).toBe(false);
     expect(hit(not, { column_id: "backlog" })).toBe(true);
-    expect(filteredColumns(not).map((c) => c.id)).toEqual(["backlog", "done"]);
+    expect(filteredColumns(not).map((c) => c.id)).toEqual(["backlog", "done", "canceled"]);
   });
 
   test("project is any of, is not, and No project is a value", () => {

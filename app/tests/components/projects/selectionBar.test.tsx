@@ -4,6 +4,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import type { DbTaskWithProject } from "@/lib/planning/projects";
 import type { TasksDisplay } from "@/components/projects/display/settings";
+import { isMac } from "@/lib/platform";
 import { NO_PROJECTS, tag, task } from "./fixtures";
 import { restoreGlobals } from "../restoreGlobals";
 
@@ -254,16 +255,67 @@ test("right-click on a selected row acts on the selection; on another row, on th
   expect(checked()).toEqual(["todo/t801", "todo/t802"]);
 });
 
-test("a context parent has no checkbox, and X and ⇧-click pass over it", async () => {
+test("a context parent has a checkbox and can be selected by click, X, ⌘-click and ⇧-click", async () => {
   const parent = task({ id: 810, title: "Parent", column_id: "doing" });
   const kid = task({ id: 811, parent_id: 810, title: "Kid", column_id: "todo" });
   await mount([parent, kid]);
-  expect(rowEl("todo/c810").querySelector('[role="checkbox"]')).toBeNull();
-  await fire(rowEl("todo/c810"), "click", { shiftKey: true });
+  const box = rowEl("todo/c810").querySelector('[role="checkbox"]');
+  expect(box).not.toBeNull();
+  // Clicking the context parent's checkbox selects it across both copies without navigating.
+  await fire(box!, "click");
   await settle();
-  // The ⇧-click focused it, as a plain click would.
-  expect(focusedKey()).toBe("todo/c810");
+  expect(checked()).toEqual(["doing/t810", "todo/c810"]);
+  expect(where).toBe("/tasks");
+  // ⇧-click onto its subtask selects the subtask too.
+  await fire(rowEl("todo/t811"), "click", { shiftKey: true, button: 0 });
+  await settle();
+  expect(checked()).toEqual(["doing/t810", "todo/c810", "todo/t811"]);
+  // X on the focused context parent toggles it back off.
+  await fire(rowEl("todo/c810"), "click", { shiftKey: false });
+  await press("Escape");
+  await fire(rowEl("todo/c810").querySelector('[role="checkbox"]')!, "click");
   await press("x");
   expect(checked()).toEqual([]);
+});
+
+test("⇧-click selects every visible selectable row between anchor and target, skipping context parents", async () => {
+  const d = task({ id: 804, title: "Delta", column_id: "todo" });
+  await mount([a, b, c, d]);
+  // Visual order: doing/t803, todo/t801, todo/t802, todo/t804.
+  await fire(rowEl("doing/t803").querySelector('[role="checkbox"]')!, "click");
+  await fire(rowEl("todo/t804"), "click", { shiftKey: true, button: 0 });
+  await settle();
+  expect(checked()).toEqual(["doing/t803", "todo/t801", "todo/t802", "todo/t804"]);
+  // Adjusting the shift-click end shrinks the range back.
+  await fire(rowEl("todo/t801"), "click", { shiftKey: true, button: 0 });
+  await settle();
+  expect(checked()).toEqual(["doing/t803", "todo/t801"]);
   expect(where).toBe("/tasks");
+});
+
+test("⌘-click toggles individual rows without navigating and marks the link data-tab-skip", async () => {
+  const mod = isMac ? { metaKey: true } : { ctrlKey: true };
+  await mount([a, b, c]);
+  const link = rowEl("doing/t803").querySelector("a")!;
+  expect(link.hasAttribute("data-tab-skip")).toBe(true);
+  await fire(link, "click", { ...mod, button: 0 });
+  await fire(rowEl("todo/t802").querySelector("a")!, "click", { ...mod, button: 0 });
+  await settle();
+  expect(checked()).toEqual(["doing/t803", "todo/t802"]);
+  expect(where).toBe("/tasks");
+  // Clicking again removes it.
+  await fire(link, "click", { ...mod, button: 0 });
+  await settle();
+  expect(checked()).toEqual(["todo/t802"]);
+});
+
+test("⇧↓ and ⇧↑ extend and shrink the selection across bands", async () => {
+  await mount([a, b, c]);
+  await press("j");
+  await press("ArrowDown", { shiftKey: true });
+  expect(checked()).toEqual(["doing/t803", "todo/t801"]);
+  await press("ArrowDown", { shiftKey: true });
+  expect(checked()).toEqual(["doing/t803", "todo/t801", "todo/t802"]);
+  await press("ArrowUp", { shiftKey: true });
+  expect(checked()).toEqual(["doing/t803", "todo/t801"]);
 });

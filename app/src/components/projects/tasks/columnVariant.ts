@@ -2,18 +2,19 @@ import { boardOf, type DbProject, type ProjectColumn } from "@/lib/planning/proj
 
 /** What a column looks like: its glyph and its pill. Todo and In progress are
  *  both `active`, so the kind alone cannot tell them apart. */
-export type ColumnVariant = "backlog" | "todo" | "doing" | "done";
+export type ColumnVariant = "backlog" | "todo" | "doing" | "done" | "canceled";
 
 /**
- * A column's variant. Kind first for backlog and done; among the active
- * columns a default id (`todo`, `doing`) names its own variant, otherwise the
- * last active column is in flight and the earlier ones are queued. Null when
- * the board has no such column.
+ * A column's variant. Kind first for backlog, done and canceled; among the
+ * active columns a default id (`todo`, `doing`) names its own variant,
+ * otherwise the last active column is in flight and the earlier ones are
+ * queued. Null when the board has no such column.
  */
 export function columnVariant(columns: readonly ProjectColumn[], columnId: string): ColumnVariant | null {
   const column = columns.find((c) => c.id === columnId);
   if (!column) return null;
   if (column.kind === "done") return "done";
+  if (column.kind === "canceled") return "canceled";
   if (column.kind === "backlog") return "backlog";
   if (column.id === "todo" || column.id === "doing") return column.id;
 

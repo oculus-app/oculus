@@ -5,12 +5,13 @@ import { DEFAULT_COLUMNS, type ProjectColumn } from "@/lib/planning/projects";
 const col = (id: string, kind: ProjectColumn["kind"]): ProjectColumn => ({ id, name: id, kind });
 
 describe("columnVariant", () => {
-  test("the default board has four distinct variants", () => {
+  test("the default board has five distinct variants", () => {
     expect(DEFAULT_COLUMNS.map((c) => columnVariant(DEFAULT_COLUMNS, c.id))).toEqual([
       "backlog",
       "todo",
       "doing",
       "done",
+      "canceled",
     ]);
   });
 

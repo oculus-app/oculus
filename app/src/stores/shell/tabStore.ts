@@ -21,7 +21,7 @@ import { followClosed, type RouteFollower } from "./tabs/follow";
 
 export type { AppTab, PaneSide, PaneState } from "./tabs/panes";
 export { focusedPane, keyboardSide, panesOf, sideFront } from "./tabs/panes";
-export { activePane, activeTab, useActivePaneId, useActivePath } from "./tabs/selectors";
+export { activePane, activeTab, useActivePaneId, useActivePath, usePaneBack } from "./tabs/selectors";
 
 /**
  * The top tab strip. Each tab is a navigation context of its own (a router
@@ -42,6 +42,7 @@ export { activePane, activeTab, useActivePaneId, useActivePath } from "./tabs/se
 interface TabHistory {
   canBack: boolean;
   canForward: boolean;
+  backPath?: string | null;
 }
 
 /** The new-tab page: where the last closed tab and a fresh side panel land. */
@@ -143,7 +144,8 @@ export const useTabStore = create<TabState>((set, get) => ({
       const same = (p: PaneState) =>
         p.path === path &&
         p.canBack === history.canBack &&
-        p.canForward === history.canForward;
+        p.canForward === history.canForward &&
+        (p.backPath ?? null) === (history.backPath ?? null);
       const tab = s.tabs.find((t) => panesOf(t).some((p) => p.id === paneId));
       if (!tab) return s;
       const target = panesOf(tab).find((p) => p.id === paneId)!;
@@ -256,9 +258,9 @@ export const useTabStore = create<TabState>((set, get) => ({
     if (!tab?.side || !item) return;
     const { side, dropped } = swapItem(tab.side, itemId, tab);
     for (const gone of dropped) releaseItem(gone);
-    const { path, canBack, canForward, entryState } = item;
+    const { path, canBack, canForward, backPath, entryState } = item;
     set((s) => withTab(s, tabId, (t) => ({
-      ...t, path, canBack, canForward, entryState, side, focus: "main",
+      ...t, path, canBack, canForward, backPath, entryState, side, focus: "main",
     })));
   },
 

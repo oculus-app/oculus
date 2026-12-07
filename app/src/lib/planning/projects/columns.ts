@@ -1,8 +1,8 @@
 import type { DbProject } from "./rows";
 
-/** What a board column means (the name is the user's): `done` stamps
- *  `done_at`, `backlog` is the one the board can leave out. */
-export type ColumnKind = "backlog" | "active" | "done";
+/** What a board column means (the name is the user's): `done` and `canceled`
+ *  stamp `done_at`, `backlog` is the one the board can leave out. */
+export type ColumnKind = "backlog" | "active" | "done" | "canceled";
 
 export interface ProjectColumn {
   id: string;
@@ -17,7 +17,13 @@ export const DEFAULT_COLUMNS: readonly ProjectColumn[] = Object.freeze([
   Object.freeze({ id: "todo", name: "Todo", kind: "active" }),
   Object.freeze({ id: "doing", name: "In progress", kind: "active" }),
   Object.freeze({ id: "done", name: "Done", kind: "done" }),
+  Object.freeze({ id: "canceled", name: "Canceled", kind: "canceled" }),
 ] as ProjectColumn[]);
+
+/** Whether landing in a column of this kind closes the task and stamps `done_at`. */
+export function isClosedKind(kind: ColumnKind): boolean {
+  return kind === "done" || kind === "canceled";
+}
 
 export function freshColumns(): ProjectColumn[] {
   return DEFAULT_COLUMNS.map((c) => ({ ...c }));

@@ -50,7 +50,7 @@ repair a bad row.
   it. Project → tasks and task → subtask *do* cascade.
 - **A board's columns are JSON on the project.** They are renamed per project,
   so the app reasons only about a column's `kind` (`backlog` | `active` |
-  `done`), never its name or id.
+  `done` | `canceled`), never its name or id.
 - **`position` is `REAL`**, so a drop writes one row at the midpoint of its
   neighbours; both writers renumber the column to whole numbers when the gap
   underflows.
@@ -182,15 +182,17 @@ whose parent is missing rather than dropping it.
   `boardOf`'s default board and `useTaskList` rows for an unfiled task.
 - **The task page is a header, its properties and four blocks.** The header holds
   the nav fold toggle (only inside `TasksLayout`; `useTasksPanel()` is null in
-  the side panel), back and the shared breadcrumb; the page has no row under
-  it, so its `…` menu with Delete floats over the body's top right corner
+  the side panel) and the shared breadcrumb; the page has no row under it, so
+  its `…` menu with Delete floats over the body's top right corner
   (`PaneCornerAction`, [ui.md](./ui.md#one-colour-two-fonts-and-a-floating-card)). A subtask
-  shows `… › parent task › subtask`; its back arrow opens the parent. Root
-  tasks show `… › project › task` or `Tasks › task` while unfiled. The
-  breadcrumb popover lists hidden ancestors in path order. When the header
-  cannot fit both labels, the current task keeps the space and its parent
-  joins the popover. Below: the description, the subtasks, **Related files**
-  and a created/updated footer. There is no comment box.
+  shows `… › parent task › subtask`. Root tasks show `… › project › task` or
+  `Tasks › task` while unfiled. The breadcrumb popover lists hidden ancestors
+  in path order. When the header cannot fit both labels, the current task keeps
+  the space and its parent joins the popover. Above the title, when this pane
+  has history to step back to (`usePaneBack`), a back button names the previous
+  page (`useTabInfo`) and steps back (`navigate(-1)`). Below: the description,
+  the subtasks, **Related files** and a created/updated footer. There is no
+  comment box.
 - **The properties are one `TaskProperties` in two layouts**
   (`app/src/components/projects/task/`), each a `PropertyButton` opening its
   picker ([ui.md](./ui.md#a-property-is-picked-from-a-propertymenu)): Status
@@ -416,7 +418,7 @@ click, not an anchor or button, because it contains controls; it carries
 
 ## The universal view
 
-`/tasks` shows every task, filed or not, as a table or a four-column board
+`/tasks` shows every task, filed or not, as a table or a five-column board
 (`app/src/pages/work/TasksPage.tsx`), beside `TasksNav`. What it shows is three
 independent layers, all predicates and orderings over one `getAllTasks`.
 
@@ -479,11 +481,11 @@ independent layers, all predicates and orderings over one `getAllTasks`.
 - **The table is in bands** (`groupTasks` in `taskGroups.ts`), each a 34px
   sticky `TableGroup`: a caret, the group's mark (`TaskGroupMark`), the name in
   the display font, a count pill and a `+`. Groupings:
-  - **Status** bands by the universal four (`universalColumnOf`), so tasks
+  - **Status** bands by the universal five (`universalColumnOf`), so tasks
     from different boards share them; a project's Tasks tab uses its own
     board's columns. The work furthest along comes first: active columns from
-    the board's last to its first, then the backlog, then done
-    (`statusBandOrder`). Done starts folded.
+    the board's last to its first, then the backlog, then done and canceled
+    (`statusBandOrder`). Done and Canceled start folded.
   - **Project** (No project first, then by name), **Subject** (the subjects
     list's order, then Personal, then No project; a task's subject is its
     project's), **Tag** (a task under each of its tags, No tag last), **Due
@@ -517,8 +519,10 @@ independent layers, all predicates and orderings over one `getAllTasks`.
   `getUnfiledTasks` resolves an unfiled task's page. Project pages use the
   same hook with a project id (`getTasks`), so each pane owns its task list
   and a response for an earlier scope cannot replace the current one.
-- **Its columns are `DEFAULT_COLUMNS`** (Planning / Todo / In progress / Done),
-  aliased as `UNIVERSAL_COLUMNS`.
+- **Its columns are `DEFAULT_COLUMNS`** (Planning / Todo / In progress / Done / Canceled),
+  aliased as `UNIVERSAL_COLUMNS`. Both `done` and `canceled` columns stamp
+  `done_at` (`isClosedKind` / `is_closed_kind`), so finished and canceled tasks
+  leave the calendar and follow Show completed.
   - `universalColumnOf` places a card **id first, kind second**: its own
     column if that is a default id, else the kind's home (`active` → In
     progress); a column missing from its board falls to Planning.
@@ -526,9 +530,9 @@ independent layers, all predicates and orderings over one `getAllTasks`.
     the column with id X, else the first of X's kind, else nothing. A drop
     resolving to the current column writes nothing.
 - **A column's look is its variant** (`columnVariant.ts`: backlog, todo, doing,
-  done): backlog and done by kind, a default `todo` / `doing` id by id, any
+  done, canceled): backlog, done and canceled by kind, a default `todo` / `doing` id by id, any
   other active column by rank (the last is in flight, earlier ones queued).
-  `TaskGlyph` (dashed circle, empty, half-filled brand, check; also the Status
+  `TaskGlyph` (dashed circle, empty, half-filled brand, check, cross; also the Status
   picker's row glyph) and `StatusPill`'s tint both read it, so they cannot disagree.
 - **Status, tags and project are picked from a `PropertyMenu`**
   ([ui.md](./ui.md#a-property-is-picked-from-a-propertymenu)) wherever they are
@@ -566,9 +570,12 @@ independent layers, all predicates and orderings over one `getAllTasks`.
   whole; narrow, Due is 120px with the time gone. It has no pagination.
 - **A row is 38px** (`TaskRow`): an 18px selection slot leads (its own grid
   track, the header's too, so the columns stay aligned; the Projects list's
-  task rows have none), then the status glyph is `StatusPill`'s button,
-  then the title, which is the row's link stretched over it (⌘-click opens a
-  tab), the agent mark and the progress ring. Tags, Project and Due are
+  task rows have none), whose hit area spans the full row height from the left
+  edge up to the status glyph (covering a subtask's tree connector too), then
+  the status glyph is `StatusPill`'s button, then the title, which is the row's
+  link stretched over it (with `data-tab-skip` on selectable rows so ⌘-click
+  toggles selection rather than opening a tab), the agent mark and the progress
+  ring. Tags, Project and Due are
   compact `PropertyButton`s beside the link, never inside it, opening
   `TagPicker`, `ProjectPicker` and `DatePicker`; an empty one is blank until
   hover or focus shows "+ Tag", "No project" or "Set due". A subtask's
@@ -606,6 +613,7 @@ project's Tasks tab, so the keys work there too.
 | Key | Does |
 | --- | --- |
 | ↓/↑, J/K | Move through bands and rows in visual order (context parents and unfolded subtasks included), stopping at the ends; from nothing, the first row |
+| ⇧↓/⇧↑, ⇧J/⇧K | Extend or adjust the selected range to the next or previous selectable row |
 | ←/→ | Fold or unfold the focused band, or a parent's subtasks |
 | Enter | Open the task in this pane (a band: fold or unfold it) |
 | ⌘-Enter | Open the task in a new tab |
@@ -630,7 +638,8 @@ project's Tasks tab, so the keys work there too.
   not lost in the picker fading out. An edit that moves the row to another
   band (its tag unticked under Tag grouping) takes the open picker with it;
   a task that leaves the list closes it.
-- **A context parent takes Enter and Space only**; a subtask's ⇧P does nothing,
+- **A context parent takes Enter, Space and X** (and can be selected by click,
+  ⌘-click or ⇧-click like any other row); a subtask's ⇧P does nothing,
   since its project is its parent's.
 - **Space keeps the list focused**: the side panel takes focus as it opens,
   and the table hands it back. `openTask.ts` is loaded on first use because
@@ -645,13 +654,20 @@ selected in both; a task the filters, search or scope stop listing drops out
 of it, the rest stay.
 
 - **Selecting**: the row's checkbox shows on hover or while it is focused and
-  stays, filled, while it is selected; a selected row is `brand` at 13%,
-  and its tag chips gain a ring in their own colour, since an indigo chip's
-  tint is that tint in the light theme.
-  Clicking it, ⇧-clicking anywhere on the row (which opens nothing and picks
-  nothing) and X on the focused row toggle it; ⌘-click still opens a tab. A
-  context parent cannot be selected. There is no select-all, range or drag.
-  Esc clears the selection before the focus; so does the bar's ×.
+  stays, filled, while it is selected, with a full-height hit zone across the
+  left gutter up to the status glyph so clicks around the left edge select
+  instead of opening the task; a selected row is `brand` at 13%, and its tag
+  chips gain a ring in their own colour, since an indigo chip's tint is that
+  tint in the light theme. Clicking the left zone, ⌘-clicking (Ctrl elsewhere)
+  anywhere on the row, and X on the focused row toggle the row and anchor the
+  range there; ⇧-clicking anywhere on the row (or ⇧↓/⇧↑, ⇧J/⇧K) selects the
+  contiguous range of visible selectable rows from the anchor while preserving
+  earlier disjoint picks. Both modifiers open nothing and pick nothing;
+  ⌘-Enter and the right-click menu still open a task in a new tab. Context
+  parent rows are selectable the same way (their checkbox sits at 70% opacity
+  to match the faded row), and selecting one keeps it in the selection across
+  every copy of that task. There is no select-all or drag. Esc clears the
+  selection before the focus; so does the bar's ×.
 - **The bar** (`SelectionBar`): while anything is selected a 44px pill floats
   at the bottom centre of the list's own pane, `3 selected ×`, then Status,
   Tags, Project and Due as compact `PropertyButton`s opening their pickers
@@ -662,7 +678,7 @@ of it, the rest stay.
   through the same store calls as a row's cells (`useTaskActions`' bulk half),
   in one `batchProjectsUpdates`, and the selection stays:
   - **Status** lists the selection's board when every task is on one, else
-    the universal four, each task resolving the pick on its own board by
+    the universal five, each task resolving the pick on its own board by
     `columnForUniversal`; a task whose board has no column of that kind is
     skipped. Several tasks into one column stack in the order selected.
   - **Tags**: a tag every task has is checked, one only some have is a dash;
@@ -680,8 +696,9 @@ of it, the rest stay.
   new tab, then Status…, Tags…, Project…, Due date… (the same pickers, placed
   by the row) and Delete…. On a row that is part of the selection it acts on
   the whole selection, without the Open items; on any other row it acts on
-  that row alone and leaves the selection as it was. A context parent gets
-  only the Open items. There is no Copy link: the app has no link to a task
+  that row alone and leaves the selection as it was. An unselected context
+  parent gets only the Open items; a selected one opens the selection menu.
+  There is no Copy link: the app has no link to a task
   that works outside it.
 
 ## Task views share their cards, rows and display controls

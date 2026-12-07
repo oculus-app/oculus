@@ -10,6 +10,7 @@ const PILL_CLASS: Record<ColumnVariant, string> = {
   todo: "border-border bg-secondary text-foreground",
   doing: "border-brand/25 bg-brand-muted text-brand",
   done: "border-success/20 bg-success/15 text-success",
+  canceled: "border-border bg-secondary/60 text-muted-foreground",
 };
 
 /** A column pill's tint, by {@link columnVariant}, so it agrees with the glyph.

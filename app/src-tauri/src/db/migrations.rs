@@ -1201,6 +1201,22 @@ CREATE INDEX idx_tutor_side_messages_chat
                         "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 77,
+            description: "projects: add Canceled column to existing boards",
+            sql: r#"
+UPDATE projects
+   SET columns = json_insert(columns, '$[#]', json('{"id":"canceled","name":"Canceled","kind":"canceled"}'))
+ WHERE json_valid(columns)
+   AND json_type(columns) = 'array'
+   AND NOT EXISTS (
+       SELECT 1 FROM json_each(columns)
+        WHERE json_extract(value, '$.kind') = 'canceled'
+           OR json_extract(value, '$.id') = 'canceled'
+   );
+                        "#,
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -1592,5 +1608,51 @@ mod tests {
         let update = &reading.sql[reading.sql.find("UPDATE settings").unwrap()..];
         sqlx::raw_sql(update).execute(&pool).await.unwrap();
         assert_eq!(value("job_models").await, "not json");
+    }
+
+    /// 77 appends the Canceled column to existing boards without duplicating it
+    /// or tripping over malformed JSON.
+    #[tokio::test]
+    async fn existing_projects_get_the_canceled_column() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let (before, after): (Vec<_>, Vec<_>) = super::all()
+            .into_iter()
+            .partition(|migration| migration.version < 77);
+        for migration in before {
+            sqlx::raw_sql(migration.sql).execute(&pool).await.unwrap();
+        }
+        let four = r#"[{"id":"backlog","name":"Planning","kind":"backlog"},{"id":"todo","name":"Todo","kind":"active"},{"id":"doing","name":"In progress","kind":"active"},{"id":"done","name":"Done","kind":"done"}]"#;
+        let custom = r#"[{"id":"todo","name":"Todo","kind":"active"},{"id":"canceled","name":"Dropped","kind":"canceled"}]"#;
+        sqlx::query(
+            "INSERT INTO projects (id, name, columns) VALUES (1, 'Standard', ?1), (2, 'Custom', ?2), (3, 'Broken', 'not json')",
+        )
+        .bind(four)
+        .bind(custom)
+        .execute(&pool)
+        .await
+        .unwrap();
+        for migration in after {
+            sqlx::raw_sql(migration.sql).execute(&pool).await.unwrap();
+        }
+        let cols = |id: i64| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_scalar::<_, String>("SELECT columns FROM projects WHERE id = ?1")
+                    .bind(id)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+            }
+        };
+        let std_cols: Vec<serde_json::Value> = serde_json::from_str(&cols(1).await).unwrap();
+        assert_eq!(std_cols.len(), 5);
+        assert_eq!(std_cols[4]["id"], "canceled");
+        assert_eq!(std_cols[4]["kind"], "canceled");
+        assert_eq!(cols(2).await, custom, "already has a canceled column");
+        assert_eq!(cols(3).await, "not json", "malformed JSON passes through");
     }
 }

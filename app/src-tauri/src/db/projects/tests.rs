@@ -32,9 +32,10 @@ fn refuses_what_is_not_a_date() {
 #[test]
 fn a_new_board_is_the_apps_board() {
     let columns = default_columns();
-    assert_eq!(columns.len(), 4);
+    assert_eq!(columns.len(), 5);
     assert_eq!(columns[0].id, "backlog");
-    assert_eq!(columns.last().unwrap().kind, "done");
+    assert_eq!(columns[3].kind, "done");
+    assert_eq!(columns.last().unwrap().kind, "canceled");
 }
 
 #[test]
