@@ -1,5 +1,6 @@
 import { weekdayDate } from "@/components/ui/picker/datePicks";
-import { normaliseRange, pickProject, type DueFilter, type FilterField, type TagMode, type TaskFilter } from "./filterRules";
+import type { ProjectColumn } from "@/lib/planning/projects";
+import { normaliseRange, pickProject, toggleStatusFilter, type DueFilter, type FilterField, type TagMode, type TaskFilter } from "./filterRules";
 import { pickSubjectFilter } from "./filterCounts";
 
 /**
@@ -100,10 +101,11 @@ export function parseValueKey(key: string): { field: FilterField; id: string } |
  * the list of fields does: added to a multi field, set on a single one. A
  * project id or subject code arrives as the string the picker row carries.
  */
-export function addValue(filter: TaskFilter, field: FilterField, id: string, archivedProjects: ReadonlySet<number> = new Set()): TaskFilter {
+export function addValue(filter: TaskFilter, field: FilterField, id: string, archivedProjects: ReadonlySet<number> = new Set(),
+  columns?: readonly ProjectColumn[]): TaskFilter {
   switch (field) {
     case "status":
-      return filter.status.includes(id) ? filter : { ...filter, status: [...filter.status, id] };
+      return filter.status.includes(id) ? filter : { ...filter, status: toggleStatusFilter(filter.status, id, columns) };
     case "tags": {
       const tag = Number(id);
       return filter.tags.includes(tag) ? filter : { ...filter, tags: [...filter.tags, tag] };

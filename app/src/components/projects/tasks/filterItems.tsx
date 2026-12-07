@@ -118,7 +118,7 @@ export function fieldListItems(scope: FilterScope, filter: TaskFilter): PickerIt
 
 /** Picking a typed value in the field list: the filter with it added. */
 export function applyTypedValue(filter: TaskFilter, field: FilterField, id: string, scope: FilterScope): TaskFilter {
-  return addValue(filter, field, field === "project" ? String(projectChoice(id)) : id, archivedIds(scope.projects));
+  return addValue(filter, field, field === "project" ? String(projectChoice(id)) : id, archivedIds(scope.projects), scope.columns);
 }
 
 /** Due's typed rows: "On", "On or before", "On or after" the day the query names. */
