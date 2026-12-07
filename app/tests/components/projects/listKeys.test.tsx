@@ -46,6 +46,7 @@ let createRoot: typeof import("react-dom/client").createRoot;
 let React: typeof import("react");
 let Router: typeof import("react-router-dom");
 let TasksTable: typeof import("@/components/projects/lists/TasksTable").TasksTable;
+let TaskRow: typeof import("@/components/projects/lists/TaskRow").TaskRow;
 let DEFAULT_DISPLAY: TasksDisplay;
 let TooltipProvider: typeof import("@/components/ui/tooltip").TooltipProvider;
 let root: Root;
@@ -61,6 +62,7 @@ beforeAll(async () => {
   React = await import("react");
   Router = await import("react-router-dom");
   ({ TasksTable } = await import("@/components/projects/lists/TasksTable"));
+  ({ TaskRow } = await import("@/components/projects/lists/TaskRow"));
   ({ DEFAULT_DISPLAY } = await import("@/components/projects/display/settings"));
   ({ TooltipProvider } = await import("@/components/ui/tooltip"));
 });
@@ -213,4 +215,21 @@ test("keys from a text field in the list are typing, not commands", async () => 
   await fire(input!, "keydown", { key: "s" });
   await settle();
   expect(field()).toBeNull();
+});
+
+test("a row no list drives (the Projects list's) opens its pickers from their own triggers", async () => {
+  const actions = { onMove: () => {}, onTags: () => {}, onDue: () => {}, onRefile: () => {}, onCreateTag: async (name: string) => tag(1, name) };
+  await act(async () => root.render(
+    <TooltipProvider>
+      <Router.MemoryRouter initialEntries={["/projects"]}>
+        <TaskRow task={other} properties={["tags", "due"]} cols="grid" colsStyle={{}} now={new Date()} projects={[]}
+          projectById={NO_PROJECTS} tags={[]} tagById={new Map()} actions={actions} />
+      </Router.MemoryRouter>
+    </TooltipProvider>,
+  ));
+  await settle();
+  expect(field()).toBeNull();
+  await fire(host.querySelector('[aria-label="Change status"]')!, "click");
+  await settle();
+  expect(field()?.getAttribute("placeholder")).toBe("Change status…");
 });

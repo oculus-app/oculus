@@ -109,11 +109,16 @@ export function TaskRow({
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const project = projectOf(task, projectById);
-  const placement = (kind: PickerKind) => ({
-    open: picker?.kind === kind,
-    onOpenChange: (open: boolean) => onPicker?.(open ? kind : null),
-    anchor: picker?.kind === kind && picker.onRow ? rowRef : undefined,
-  });
+  // Without `onPicker` no list drives the pickers (the Projects list), so
+  // each opens from its own trigger.
+  const placement = (kind: PickerKind) =>
+    onPicker
+      ? {
+          open: picker?.kind === kind,
+          onOpenChange: (open: boolean) => onPicker(open ? kind : null),
+          anchor: picker?.kind === kind && picker.onRow ? rowRef : undefined,
+        }
+      : {};
   const done = task.done_at != null;
   const ring = progress && progress.total > 0 && (
     fold ? (
