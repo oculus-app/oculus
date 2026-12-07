@@ -89,6 +89,28 @@ pub fn pick_owned_item(
         .position(|c| owned(c) && c.external_id.as_deref() == Some(ext))
 }
 
+/// A calendar that may be the Oculus calendar under a new identifier.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AdoptCandidate {
+    pub title: String,
+    pub writable: bool,
+    /// How many of the mapped events it holds.
+    pub mapped_events: usize,
+}
+
+/// Which calendar to adopt when the stored identifier finds none: a writable
+/// one titled `title`, the one holding most mapped events first. A full
+/// CalDAV resync or an account switched off and on gives the calendar a new
+/// identifier; making another would show every event twice.
+pub fn pick_adoptable(candidates: &[AdoptCandidate], title: &str) -> Option<usize> {
+    candidates
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.writable && c.title.trim() == title)
+        .max_by(|(ia, a), (ib, b)| a.mapped_events.cmp(&b.mapped_events).then(ib.cmp(ia)))
+        .map(|(i, _)| i)
+}
+
 fn local_at(date: NaiveDate, time: NaiveTime) -> Result<DateTime<Local>, String> {
     let mapped = Local.from_local_datetime(&date.and_time(time));
     mapped

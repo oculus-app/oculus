@@ -302,13 +302,19 @@ needs full access already and fails without it.
 - **Guards.**
   - Without full access a run reads and writes nothing; the row says "Oculus
     can't write to your calendars".
-  - If the Oculus calendar is gone (the student deleted it), the run makes
-    it again, drops every mapping and pushes everything; no note is deleted.
-    It first re-reads its row and makes nothing if export was turned off
-    meanwhile. Making the calendar and saving its identifier on the row run
-    under `exclusiveMacRows`, as do the import's listing steps, so a refresh
-    never adds the new calendar as an Off row with the export row's
-    identifier.
+  - If the stored identifier finds no calendar, the run first looks for
+    Oculus's own under a new identifier (a full CalDAV resync, or an account
+    switched off and on, changes it): `mac_calendar_find_export` picks a
+    writable calendar titled Oculus, the one holding most mapped events first
+    (`pick_adoptable`), and the run adopts it with its mappings, removing an
+    Off row the import listed for it. Only when there is none (the student
+    deleted it) does it make the calendar again, drop every mapping and push
+    everything; no note is deleted, and the row says "Oculus made its calendar
+    again: it was gone from Calendar" until the next run. It first re-reads
+    its row and makes nothing if export was turned off meanwhile. Finding or
+    making the calendar and saving its identifier on the row run under
+    `exclusiveMacRows`, as do the import's listing steps, so a refresh never
+    adds the new calendar as an Off row with the export row's identifier.
   - If more than half the mapped notes, and at least two, are missing at
     once, nothing is deleted and no event becomes a note; edits still come
     back, missing notes are not pushed again, and the row says "Oculus

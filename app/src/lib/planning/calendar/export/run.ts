@@ -17,10 +17,13 @@ import { planPush } from "./push";
 export interface ExportIo {
   status(): Promise<MacCalendarStatus>;
   createCalendar(): Promise<MacCalendarInfo>;
+  /** Oculus's calendar under a new identifier (`mac_calendar_find_export`). */
+  findCalendar(known: MacExportKnownRef[]): Promise<MacCalendarInfo | null>;
   read(calendarIdentifier: string, known: MacExportKnownRef[]): Promise<MacExportReadResult>;
   apply(calendarIdentifier: string, batch: MacExportBatch): Promise<MacExportApplyResult>;
   listCalendars(): Promise<DbExternalCalendar[]>;
   updateCalendar(id: number, patch: ExternalCalendarPatch): Promise<void>;
+  deleteCalendar(id: number): Promise<void>;
   markSynced(id: number, message: string | null): Promise<void>;
   setError(id: number, message: string): Promise<void>;
   listMappings(calendarId: number): Promise<DbCalendarExport[]>;
@@ -40,15 +43,19 @@ export interface ExportIo {
 
 export const EXPORT_DENIED_MESSAGE = "Oculus can't write to your calendars";
 
+/** The row's note after a run made the calendar again. */
+export const EXPORT_RECREATED_MESSAGE = "Oculus made its calendar again: it was gone from Calendar";
+
 export function findExportRow(calendars: readonly DbExternalCalendar[]): DbExternalCalendar | undefined {
   return calendars.find((c) => c.source === "mac" && c.role === "export");
 }
 
 /**
  * One export run: pull notes back from the Oculus calendar, then push the
- * chosen layers to it. Without full access nothing is read or written. A
- * calendar the student deleted is made again and everything pushed, and no
- * note is deleted on its account.
+ * chosen layers to it. Without full access nothing is read or written. When
+ * the stored identifier finds no calendar, Oculus's own under a new
+ * identifier is adopted; failing that (the student deleted it) one is made
+ * again and everything pushed, and no note is deleted on its account.
  */
 export async function runExport(io: ExportIo, nowMs = Date.now()): Promise<void> {
   const row = findExportRow(await io.listCalendars());
@@ -71,25 +78,26 @@ async function sync(io: ExportIo, row: DbExternalCalendar, nowMs: number): Promi
   const layers = parseExportLayers(row.export_layers);
   let identifier = row.external_id ?? "";
   let mappings = await io.listMappings(row.id);
-  let remote = identifier
-    ? await io.read(identifier, mappings.map((m) => decodeRemoteIds(m.external_id)))
-    : { calendarExists: false, events: [] };
+  const known = () => mappings.map((m) => decodeRemoteIds(m.external_id));
+  let remote = identifier ? await io.read(identifier, known()) : { calendarExists: false, events: [] };
+
+  let recreated = false;
+  if (!remote.calendarExists) {
+    const claimed = await claimCalendar(io, row, known());
+    if (!claimed) return;
+    identifier = claimed.calendar.identifier;
+    if (claimed.adopted) {
+      remote = await io.read(identifier, known());
+    } else {
+      recreated = true;
+      await io.clearMappings(row.id);
+      mappings = [];
+      remote = { calendarExists: true, events: [] };
+    }
+  }
 
   let paused = false;
-  if (!remote.calendarExists) {
-    const made = await io.exclusive(async () => {
-      // Turned off since this run read its row: a new calendar would bring it back.
-      if (findExportRow(await io.listCalendars())?.id !== row.id) return null;
-      const made = await io.createCalendar();
-      await io.updateCalendar(row.id, { externalId: made.identifier, account: made.account.trim() || null });
-      return made;
-    });
-    if (!made) return;
-    identifier = made.identifier;
-    await io.clearMappings(row.id);
-    mappings = [];
-    remote = { calendarExists: true, events: [] };
-  } else {
+  if (!recreated) {
     const owned = ownEvents(remote.events, identifier);
     const locals = await io.localEvents();
     const twoWay = new Set(locals.filter(isTwoWayRow).map((r) => `local_${r.id}`));
@@ -145,6 +153,32 @@ async function sync(io: ExportIo, row: DbExternalCalendar, nowMs: number): Promi
   }
   await io.upsertMappings(writes);
   await io.deleteMappings(row.id, push.dropped);
-  await io.markSynced(row.id, paused ? NOTES_PAUSED_MESSAGE : null);
+  await io.markSynced(row.id, paused ? NOTES_PAUSED_MESSAGE : recreated ? EXPORT_RECREATED_MESSAGE : null);
   io.changed();
+}
+
+/**
+ * The calendar a run writes to when its identifier finds none: Oculus's own
+ * under a new identifier, else a new one, saved on the row. Null when export
+ * was turned off since the run read its row, so nothing is brought back.
+ */
+async function claimCalendar(
+  io: ExportIo,
+  row: DbExternalCalendar,
+  known: MacExportKnownRef[],
+): Promise<{ calendar: MacCalendarInfo; adopted: boolean } | null> {
+  return io.exclusive(async () => {
+    const rows = await io.listCalendars();
+    if (findExportRow(rows)?.id !== row.id) return null;
+    const found = await io.findCalendar(known);
+    const calendar = found ?? (await io.createCalendar());
+    // The import lists a calendar under a new identifier as an Off row.
+    for (const r of rows) {
+      if (r.source === "mac" && r.role !== "export" && r.external_id === calendar.identifier) {
+        await io.deleteCalendar(r.id);
+      }
+    }
+    await io.updateCalendar(row.id, { externalId: calendar.identifier, account: calendar.account.trim() || null });
+    return { calendar, adopted: found != null };
+  });
 }

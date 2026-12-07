@@ -5,7 +5,7 @@ use chrono::Utc;
 
 use super::store::{
     apply_export_batch_in_store, create_export_calendar_in_store, delete_export_calendar_in_store,
-    read_export_calendar_in_store,
+    find_export_calendar_in_store, read_export_calendar_in_store,
 };
 use super::{
     MacExportApplyResult, MacExportBatch, MacExportKnownRef, MacExportReadResult,
@@ -28,6 +28,20 @@ pub async fn mac_calendar_create_export() -> Result<MacCalendarInfo, String> {
     crate::runtime::blocking::run(|| {
         require_full_access()?;
         with_store(|store| create_export_calendar_in_store(store, EXPORT_CALENDAR_TITLE))
+    })
+    .await
+}
+
+/// Finds the "Oculus" calendar under a new identifier, if there is one.
+#[tauri::command]
+pub async fn mac_calendar_find_export(
+    known: Vec<MacExportKnownRef>,
+) -> Result<Option<MacCalendarInfo>, String> {
+    crate::runtime::blocking::run(move || {
+        require_full_access()?;
+        Ok(with_store(|store| {
+            find_export_calendar_in_store(store, EXPORT_CALENDAR_TITLE, &known)
+        }))
     })
     .await
 }

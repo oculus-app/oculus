@@ -42,10 +42,12 @@ const status = () => invoke<MacCalendarStatus>("mac_calendar_status");
 const io: ExportIo = {
   status,
   createCalendar: () => invoke<MacCalendarInfo>("mac_calendar_create_export"),
+  findCalendar: (known) => invoke<MacCalendarInfo | null>("mac_calendar_find_export", { known }),
   read: (calendarIdentifier, known) => invoke("mac_calendar_export_read", { calendarIdentifier, known }),
   apply: (calendarIdentifier, batch) => invoke("mac_calendar_export_apply", { calendarIdentifier, batch }),
   listCalendars: listExternalCalendars,
   updateCalendar: updateExternalCalendar,
+  deleteCalendar: deleteExternalCalendar,
   markSynced: markExternalCalendarSynced,
   setError: setExternalCalendarError,
   listMappings: listCalendarExports,

@@ -12,8 +12,8 @@ use objc2_event_kit::{
 use objc2_foundation::{NSArray, NSDate, NSError, NSString, NSURL};
 
 use super::plan::{
-    belongs_to_calendar, export_write_bounds, pick_export_source, pick_owned_item,
-    ExportSourceCandidate, ItemRef,
+    belongs_to_calendar, export_write_bounds, pick_adoptable, pick_export_source, pick_owned_item,
+    AdoptCandidate, ExportSourceCandidate, ItemRef,
 };
 use super::{
     MacExportApplyResult, MacExportBatch, MacExportEvent, MacExportKnownRef, MacExportReadResult,
@@ -68,6 +68,44 @@ pub fn create_export_calendar_in_store(
     }
     .map_err(|e| format!("Couldn't create the Oculus calendar: {}", describe(e)))?;
     Ok(read_calendar(&calendar))
+}
+
+/// The calendar to adopt when the export row's identifier finds none
+/// (`pick_adoptable`): a writable one titled `title`, preferring the one
+/// holding the most `known` events.
+pub fn find_export_calendar_in_store(
+    store: &EKEventStore,
+    title: &str,
+    known: &[MacExportKnownRef],
+) -> Option<MacCalendarInfo> {
+    let calendars: Vec<Retained<EKCalendar>> =
+        unsafe { store.calendarsForEntityType(EKEntityType::Event) }
+            .iter()
+            .collect();
+    let candidates: Vec<AdoptCandidate> = calendars
+        .iter()
+        .map(|cal| {
+            let cal_title = unsafe { cal.title() }.to_string();
+            let writable = unsafe { cal.allowsContentModifications() };
+            let mapped_events = if writable && cal_title.trim() == title {
+                let id = unsafe { cal.calendarIdentifier() }.to_string();
+                known
+                    .iter()
+                    .filter(|k| {
+                        find_owned_event(store, &id, &k.item_id, k.external_id.as_deref()).is_some()
+                    })
+                    .count()
+            } else {
+                0
+            };
+            AdoptCandidate {
+                title: cal_title,
+                writable,
+                mapped_events,
+            }
+        })
+        .collect();
+    pick_adoptable(&candidates, title).map(|i| read_calendar(&calendars[i]))
 }
 
 /// Deletes the calendar; `Ok(false)` when it was already gone.

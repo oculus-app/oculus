@@ -271,6 +271,8 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             sources::mac_calendar::export::command::mac_calendar_create_export,
             #[cfg(target_os = "macos")]
+            sources::mac_calendar::export::command::mac_calendar_find_export,
+            #[cfg(target_os = "macos")]
             sources::mac_calendar::export::command::mac_calendar_delete_export,
             #[cfg(target_os = "macos")]
             sources::mac_calendar::export::command::mac_calendar_export_read,

@@ -4,7 +4,12 @@ import { fromLocalRow, type CalEvent, type MacCalendarStatus } from "@/lib/plann
 import type { MacExportBatch, MacExportEvent } from "@/lib/planning/calendar/export/bridge";
 import { exportTimes } from "@/lib/planning/calendar/export/desired";
 import { NOTES_PAUSED_MESSAGE } from "@/lib/planning/calendar/export/pull";
-import { EXPORT_DENIED_MESSAGE, runExport, type ExportIo } from "@/lib/planning/calendar/export/run";
+import {
+  EXPORT_DENIED_MESSAGE,
+  EXPORT_RECREATED_MESSAGE,
+  runExport,
+  type ExportIo,
+} from "@/lib/planning/calendar/export/run";
 
 const NOW = Date.parse("2026-10-14T00:00:00Z");
 
@@ -36,6 +41,8 @@ function world(opts: { status?: MacCalendarStatus; layers?: string[] } = {}) {
     ["cal-personal", new Map()],
   ]);
   const log: string[] = [];
+  /** The calendar `findCalendar` answers with: Oculus's under a new identifier. */
+  const found: { identifier: string | null } = { identifier: null };
   const stamp = () => `2026-10-10 00:00:${String(tick++).padStart(2, "0")}`;
   const classEvent: CalEvent = {
     id: "evt_1", kind: "class", subjectId: 7, subjectCode: "MULT20015", title: "Tutorial",
@@ -61,6 +68,13 @@ function world(opts: { status?: MacCalendarStatus; layers?: string[] } = {}) {
       log.push("createCalendar");
       calendars.set("cal-new", new Map());
       return { identifier: "cal-new", title: "Oculus", sourceTitle: "iCloud", sourceType: "caldav", account: "iCloud", color: null, allowsContentModifications: true };
+    },
+    findCalendar: async () => {
+      log.push("findCalendar");
+      const id = found.identifier;
+      return id && calendars.has(id)
+        ? { identifier: id, title: "Oculus", sourceTitle: "iCloud", sourceType: "caldav", account: "iCloud", color: null, allowsContentModifications: true }
+        : null;
     },
     read: async (id) => {
       log.push(`read ${id}`);
@@ -89,6 +103,9 @@ function world(opts: { status?: MacCalendarStatus; layers?: string[] } = {}) {
     listCalendars: async () => [row],
     updateCalendar: async (_, patch) => {
       if (patch.externalId !== undefined) row.external_id = patch.externalId;
+    },
+    deleteCalendar: async (id) => {
+      log.push(`deleteCalendar ${id}`);
     },
     markSynced: async (_, message) => {
       row.last_error = message;
@@ -130,7 +147,7 @@ function world(opts: { status?: MacCalendarStatus; layers?: string[] } = {}) {
     return calendars.get(row.external_id!)!.get(m.external_id.split("\t")[0])!;
   };
   const run = () => runExport(io, NOW);
-  return { row, notes, mappings, calendars, log, io, addNote, remoteOf, run };
+  return { row, notes, mappings, calendars, log, io, found, addNote, remoteOf, run };
 }
 
 describe("an export run", () => {
@@ -234,11 +251,34 @@ describe("run guards", () => {
     w.calendars.delete("cal-oculus");
     w.log.length = 0;
     await w.run();
-    expect(w.log).toEqual(["read cal-oculus", "createCalendar", "apply cal-new"]);
+    expect(w.log).toEqual(["read cal-oculus", "findCalendar", "createCalendar", "apply cal-new"]);
     expect(w.row.external_id).toBe("cal-new");
     expect([...w.notes.keys()]).toEqual([a, b]);
     expect(w.calendars.get("cal-new")!.size).toBe(3);
     expect(w.mappings.size).toBe(3);
+    expect(w.row.last_error).toBe(EXPORT_RECREATED_MESSAGE);
+    await w.run();
+    expect(w.row.last_error).toBeNull();
+  });
+
+  test("the Oculus calendar under a new identifier is adopted, not made twice", async () => {
+    const w = world();
+    const a = w.addNote("A", "2026-10-16T01:00:00Z");
+    await w.run();
+    const moved = new Map([...w.calendars.get("cal-oculus")!].map(([k, e]) => [k, { ...e, calendarIdentifier: "cal-moved" }]));
+    w.calendars.delete("cal-oculus");
+    w.calendars.set("cal-moved", moved);
+    w.found.identifier = "cal-moved";
+    const listedByImport = { ...w.row, id: 9, role: "off" as const, external_id: "cal-moved" };
+    w.io.listCalendars = async () => [w.row, listedByImport];
+    w.log.length = 0;
+    await w.run();
+    expect(w.log).toEqual(["read cal-oculus", "findCalendar", "deleteCalendar 9", "read cal-moved"]);
+    expect(w.row.external_id).toBe("cal-moved");
+    expect(w.calendars.get("cal-moved")!.size).toBe(2);
+    expect([...w.notes.keys()]).toEqual([a]);
+    expect(w.mappings.size).toBe(2);
+    expect(w.row.last_error).toBeNull();
   });
 
   test("a run that finds its row turned off meanwhile doesn't make the calendar again", async () => {

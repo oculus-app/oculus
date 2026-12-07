@@ -1,8 +1,8 @@
 use chrono::{DateTime, Local, TimeZone, Utc};
 
 use super::plan::{
-    belongs_to_calendar, export_write_bounds, pick_export_source, pick_owned_item,
-    ExportSourceCandidate, ItemRef,
+    belongs_to_calendar, export_write_bounds, pick_adoptable, pick_export_source, pick_owned_item,
+    AdoptCandidate, ExportSourceCandidate, ItemRef,
 };
 use super::INSTANT_DURATION_SECS;
 use crate::sources::mac_calendar::mapping::normalize_event_times;
@@ -144,4 +144,27 @@ fn a_lookup_never_returns_another_calendars_event() {
         Some(1)
     );
     assert_eq!(pick_owned_item(&mixed, "item-9", None, ""), None);
+}
+
+fn candidate(title: &str, writable: bool, mapped_events: usize) -> AdoptCandidate {
+    AdoptCandidate {
+        title: title.into(),
+        writable,
+        mapped_events,
+    }
+}
+
+#[test]
+fn a_calendar_with_a_new_identifier_is_adopted_by_title_and_mapped_events() {
+    let cands = [
+        candidate("Work", true, 9),
+        candidate("Oculus", false, 7),
+        candidate("Oculus", true, 0),
+        candidate("Oculus", true, 3),
+    ];
+    assert_eq!(pick_adoptable(&cands, "Oculus"), Some(3));
+    assert_eq!(pick_adoptable(&cands[..3], "Oculus"), Some(2));
+    let ties = [candidate("Oculus", true, 0), candidate(" Oculus ", true, 0)];
+    assert_eq!(pick_adoptable(&ties, "Oculus"), Some(0));
+    assert_eq!(pick_adoptable(&cands[..2], "Oculus"), None);
 }
