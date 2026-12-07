@@ -107,6 +107,30 @@ describe("the dock's box and panes", () => {
     store.getState().setOpen(1, false);
     expect(store.getState()).toBe(before);
   });
+
+  test("page context and selection are tracked per pane with reference stability", () => {
+    const store = rig(new Set());
+    const page1 = { kind: "tasks" as const, tag: null };
+    const page2 = { kind: "task" as const, task: { id: 9, title: "Write report" } };
+    store.getState().setPage(1, page1);
+    store.getState().setPage(2, page2);
+    expect(store.getState().page).toEqual({ 1: page1, 2: page2 });
+
+    const sel = [
+      { id: 12, title: "Implement kNN" },
+      { id: 13, title: "Write report" },
+    ];
+    store.getState().setSelected(1, sel);
+    const snap = store.getState();
+    // Same ids and titles in the same order is a no-op.
+    store.getState().setSelected(1, sel.map((t) => ({ ...t })));
+    expect(store.getState()).toBe(snap);
+    // Clearing pane 1 leaves pane 2 untouched.
+    store.getState().setSelected(1, []);
+    store.getState().setPage(1, null);
+    expect(store.getState().selected).toEqual({});
+    expect(store.getState().page).toEqual({ 2: page2 });
+  });
 });
 
 describe("the applied marks", () => {

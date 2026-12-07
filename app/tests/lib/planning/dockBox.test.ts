@@ -1,5 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { DOCK_MIN, defaultDockBox, dockBounds, drawnDockBox } from "@/lib/planning/dockBox";
+import {
+  BAR_CLEAR_RIGHT,
+  DOCK_FOOT,
+  DOCK_FOOT_WITH_BAR,
+  DOCK_MIN,
+  NARROW_DOCK_PANE,
+  SELECTION_DOCK_PANE,
+  defaultDockBox,
+  dockBounds,
+  dockClosedLayout,
+  drawnDockBox,
+} from "@/lib/planning/dockBox";
 import { dragBox } from "@/lib/ui/floatingBox";
 
 // A 1440 × 900 window with the nav open: the Tasks column, its toolbar ending at 104.
@@ -41,5 +52,61 @@ describe("the Tasks dock's box", () => {
     expect(dragBox(box, "n", 0, -900, bounds, DOCK_MIN)).toMatchObject({ y: 104, h: box.h });
     expect(dragBox(box, "n", 0, 900, bounds, DOCK_MIN)).toMatchObject({ h: DOCK_MIN.h, y: box.y + box.h - DOCK_MIN.h });
     expect(dragBox(box, "w", 900, 0, bounds, DOCK_MIN)).toMatchObject({ w: DOCK_MIN.w, x: box.x + box.w - DOCK_MIN.w });
+  });
+
+  test("rises above SelectionBar while rows are selected, and returns when the selection clears", () => {
+    const withBar = { ...wide, hasBar: true };
+    expect(dockBounds(wide).bottom).toBe(wide.height - DOCK_FOOT);
+    expect(dockBounds(withBar).bottom).toBe(wide.height - DOCK_FOOT_WITH_BAR);
+    expect(defaultDockBox(withBar)).toEqual({
+      x: 1080 - 16 - 380,
+      y: 104,
+      w: 380,
+      h: 840 - DOCK_FOOT_WITH_BAR - 104,
+    });
+    // A saved full-height box shrinks to clear the bar, then restores unchanged once cleared.
+    const saved = { x: 684, y: 104, w: 380, h: 720 };
+    const lifted = drawnDockBox(saved, withBar);
+    expect(lifted.y + lifted.h).toBe(wide.height - DOCK_FOOT_WITH_BAR);
+    expect(drawnDockBox(saved, wide)).toEqual(saved);
+  });
+});
+
+describe("the closed dock and selection bar at the two breakpoints", () => {
+  test("without a selection, the dock turns round below 46rem (736px)", () => {
+    expect(dockClosedLayout(NARROW_DOCK_PANE, false)).toEqual({ round: false, inset: 16, barPaddingRight: 16 });
+    expect(dockClosedLayout(NARROW_DOCK_PANE - 1, false)).toEqual({ round: true, inset: 12, barPaddingRight: 16 });
+  });
+
+  test("with a selection, the dock turns round and SelectionBar reserves 68px below 64rem (1024px)", () => {
+    expect(dockClosedLayout(SELECTION_DOCK_PANE, true)).toEqual({ round: false, inset: 16, barPaddingRight: 16 });
+    expect(dockClosedLayout(SELECTION_DOCK_PANE - 1, true)).toEqual({
+      round: true,
+      inset: 16,
+      barPaddingRight: BAR_CLEAR_RIGHT,
+    });
+    expect(dockClosedLayout(NARROW_DOCK_PANE - 1, true)).toEqual({
+      round: true,
+      inset: 12,
+      barPaddingRight: BAR_CLEAR_RIGHT,
+    });
+  });
+
+  test("bar and closed dock never overlap at 64rem (pill) or narrow pane (round button)", () => {
+    // At 64rem (1024px), a full bar (~550px centred) leaves >230px on the right, clearing a ~200px pill + 16px inset.
+    const barW = 550;
+    const pillW = 200;
+    const wideLayout = dockClosedLayout(SELECTION_DOCK_PANE, true);
+    const barRightWide = (SELECTION_DOCK_PANE + barW) / 2;
+    const pillLeftWide = SELECTION_DOCK_PANE - wideLayout.inset - pillW;
+    expect(pillLeftWide).toBeGreaterThan(barRightWide);
+
+    // At 660px (50/50 split), the round button (44px, 12px in) sits at x=604;
+    // the bar's 68px right padding bounds its right edge to <= 592px.
+    const narrow = 660;
+    const narrowLayout = dockClosedLayout(narrow, true);
+    const roundLeft = narrow - narrowLayout.inset - 44;
+    const barMaxRight = narrow - narrowLayout.barPaddingRight;
+    expect(roundLeft).toBeGreaterThan(barMaxRight);
   });
 });

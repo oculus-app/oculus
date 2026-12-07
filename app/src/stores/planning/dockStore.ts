@@ -1,7 +1,11 @@
 import { create } from "zustand";
 import { getThreadsByIds } from "@/lib/harness/reads";
 import type { HarnessThread } from "@/lib/harness/types";
+import type { DockPage, DockSelectedTask } from "@/lib/planning/dockContext";
 import { isBox, type Box } from "@/lib/ui/floatingBox";
+
+/** Shared empty selection so Zustand selectors keep reference equality. */
+export const EMPTY_SELECTED: readonly DockSelectedTask[] = [];
 
 /** Where the student left the open panel, for the whole Tasks section. */
 const BOX_KEY = "oculus-tasks-dock-box";
@@ -29,6 +33,10 @@ interface DockState {
   /** Applied cards whose row marks are spent, by id with the `updated_at`
    *  they were settled at (`components/projects/dock/pendingChange.ts`). */
   settled: Readonly<Record<string, string>>;
+  /** What each main Tasks pane is showing, for the dock's context and header. */
+  page: Readonly<Record<number, DockPage>>;
+  /** Selected tasks (id + title) per main Tasks pane, published from `TasksTable`. */
+  selected: Readonly<Record<number, readonly DockSelectedTask[]>>;
   setOpen: (pane: number, open: boolean) => void;
   /** Switch to one of `threads`, or to a new chat (null). */
   setThread: (id: number | null) => void;
@@ -40,6 +48,17 @@ interface DockState {
   setBox: (box: Box | null) => void;
   /** The next send or a minimise: these applied cards' marks go. */
   settle: (cards: Readonly<Record<string, string>>) => void;
+  setPage: (pane: number, page: DockPage | null) => void;
+  setSelected: (pane: number, tasks: readonly DockSelectedTask[]) => void;
+}
+
+function sameSelection(a: readonly DockSelectedTask[] | undefined, b: readonly DockSelectedTask[]): boolean {
+  if (!a) return b.length === 0;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].id !== b[i].id || a[i].title !== b[i].title) return false;
+  }
+  return true;
 }
 
 /** `list` with `id` first and nothing past the cap. */
@@ -74,6 +93,8 @@ export const createDockStore = (read: (ids: number[]) => Promise<HarnessThread[]
     threads: stored(THREADS_KEY, isIds, []).slice(0, DOCK_THREADS_KEPT),
     box: stored(BOX_KEY, isBox, null),
     settled: {},
+    page: {},
+    selected: {},
     setOpen: (pane, open) =>
       set((s) => {
         if (!!s.open[pane] === open) return s;
@@ -109,6 +130,22 @@ export const createDockStore = (read: (ids: number[]) => Promise<HarnessThread[]
     },
     settle: (cards) =>
       set((s) => (Object.entries(cards).every(([id, at]) => s.settled[id] === at) ? s : { settled: { ...s.settled, ...cards } })),
+    setPage: (pane, page) =>
+      set((s) => {
+        if (s.page[pane] === page || (!s.page[pane] && !page)) return s;
+        const next = { ...s.page };
+        if (page) next[pane] = page;
+        else delete next[pane];
+        return { page: next };
+      }),
+    setSelected: (pane, tasks) =>
+      set((s) => {
+        if (sameSelection(s.selected[pane], tasks)) return s;
+        const next = { ...s.selected };
+        if (tasks.length > 0) next[pane] = tasks;
+        else delete next[pane];
+        return { selected: next };
+      }),
   }));
 
 export const useDockStore = createDockStore();

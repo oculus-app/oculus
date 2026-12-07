@@ -70,7 +70,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Study sources: the saved setting and list, the prompt section, and their page and picker in the chat settings | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
-| The Tasks chat dock: a thread in a floating panel over the Tasks section, its foot the `compact` composer ([projects.md](./projects.md#the-chat-dock)) | `app/src/components/projects/dock/`, `app/src/stores/planning/dockStore.ts` |
+| The Tasks chat dock: a thread in a floating panel over the Tasks section, its foot the `compact` composer, sending page scope and selection via `SendOptions.context` ([projects.md](./projects.md#the-chat-dock)) | `app/src/components/projects/dock/`, `app/src/stores/planning/dockStore.ts`, `app/src/lib/planning/dockContext.ts` |
 | Voice dictation and microphone capture (cleanup: [viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)) | `app/src/components/harness/dictation/`, `app/src/lib/dictation/recording.ts`, `app/src/lib/dictation/cleanup.ts`, `app/src/lib/dictation/groqUsage.ts` |
 | Send, queue, stop and resume controls shared by both composers, the rule that picks them, and the held-queue notice | `app/src/components/harness/composer/SendControls.tsx`, `app/src/lib/harness/runControls.ts`, `app/src/components/harness/composer/useRunControls.ts`, `app/src/components/harness/composer/ThreadBanners.tsx` |
 | Steer or queue into a running turn: the send mode, ⌘⇧↩, "Send now", the steer row | `app/src/lib/harness/sendMode.ts`, `app/src/components/harness/composer/useSendMode.ts`, `app/src/hooks/agents/useSteerKind.ts`, `app/src/components/harness/timeline/SteerRow.tsx` |
@@ -5312,11 +5312,19 @@ to `SendOptions.context` whenever a notebook is open in the editor
 (`app/src/lib/whiteboard/openNotebooks.ts`, registered by `WhiteboardEditor`): each
 notebook's title, the page in view and the `oculus read` command that lists its
 page pictures, most recently touched first, at most three. So "is my working on
-page 2 right?" needs no `@`, in any thread. Like the lecture's moment it rides
-the prompt under "What the student had open when this was sent" and never the
-row. The `oculus-library` skill tells the agent what to do with it: open the
-page's picture, comment on the student's own working, not rewrite it, and not
-open the `.notebook` file itself ([drawing-whiteboard.md](./drawing-whiteboard.md#what-a-chat-agent-sees)).
+page 2 right?" needs no `@`, in any thread. Other surfaces produce their own
+`SendOptions.context` at send time — `buildMoment` for the lecture dock,
+`studioStyleContext` for Studio, and `buildDockContext`
+(`app/src/lib/planning/dockContext.ts`) for the Tasks dock's active page,
+filters, search text and selected task ids with titles — and `harnessSend`
+joins them with any open notebooks. All of them ride the prompt under "What
+the student had open when this was sent" (`app/src-tauri/src/harness/app/send.rs`),
+uniformly across every provider, and never land on the stored user row. The
+`oculus-library` skill tells the agent what to do with an open notebook (open
+the page's picture, comment on the student's own working, not rewrite it, and
+not open the `.notebook` file itself,
+[drawing-whiteboard.md](./drawing-whiteboard.md#what-a-chat-agent-sees));
+`app/src-tauri/templates/AGENTS.template.md` explains the Tasks dock block.
 
 ## A Studio thread carries its video
 

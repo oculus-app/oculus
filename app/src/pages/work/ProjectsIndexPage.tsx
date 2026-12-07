@@ -1,6 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { useDockPage } from "@/components/projects/dock/useDockPage";
+import { parseSubjectParam } from "@/components/projects/tasks/taskViews";
+import type { DockPage } from "@/lib/planning/dockContext";
 import { NewProjectButton } from "@/components/projects/nav/NewProjectButton";
 import { SectionHeader } from "@/components/projects/page/SectionHeader";
 import { ProjectsIndexTable } from "@/components/projects/lists/ProjectsIndexTable";
@@ -27,6 +30,7 @@ import { useProjectsStore } from "@/stores/planning/projectsStore";
 /** Projects and their expandable task trees share one full-width table. */
 export default function ProjectsIndexPage() {
   const { subjects } = useSubjects();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const { tasks, projects, projectById, loaded } = useTaskList("all");
   const { tags, byId: tagById, loaded: tagsLoaded } = useTaskTags();
@@ -56,6 +60,16 @@ export default function ProjectsIndexPage() {
     fields: ["status", "tags", "subject", "due", "archived"], columns: UNIVERSAL_COLUMNS, tags, subjects, counts,
     note: "Status matches a project's tasks; tags and due match the project.",
   }), [tags, subjects, counts]);
+  const subjectParam = parseSubjectParam(params.get("subject"));
+  const subjectId = typeof subjectParam === "number" && subjects.some(s => s.id === subjectParam) ? subjectParam : null;
+  const dockPage = useMemo<DockPage>(() => ({
+    kind: "projects",
+    subjectScope: filter.subject === "any" ? null : filter.subject,
+    subjectId,
+    filters: { filter, fields: scope.fields, columns: UNIVERSAL_COLUMNS, tags, projects },
+    query,
+  }), [filter, subjectId, scope.fields, tags, projects, query]);
+  useDockPage(dockPage);
   const actions = useProjectActions();
   const taskActions = useTaskActions(tasks);
   const toggle = (id: number) => setExpanded(prev => {

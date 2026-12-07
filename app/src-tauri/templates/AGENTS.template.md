@@ -254,6 +254,18 @@ embeds the query through the embedding provider configured in the app, so it
 needs that key to be set; when it can't run it fails loudly and points at
 `grep`. Add `--json` to any command for machine-readable output.
 
+### Tasks dock
+
+A message from the Tasks dock carries a "What the student had open when this
+was sent" block naming the page (All tasks, a tag, Projects, a project or a
+task), the applied filters and search text, and the ids and titles of any
+selected tasks. When the student says "these", "them" or "this", they mean
+the selected tasks — or the open task or project when nothing is selected.
+The block names tasks by id and title only; read full fields with
+`oculus task show <ID>` or `oculus task list` before editing. Every change to
+tasks, projects or tags goes through a proposal card (`oculus-plan`), never
+direct writes.
+
 ## Further reading
 
 Open these when you need them, not before every task. Paths are relative to

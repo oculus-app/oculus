@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { usePaneTab } from "@/components/tabs/TabContext";
+import { usePaneTab, useTabId } from "@/components/tabs/TabContext";
+import { useDockStore } from "@/stores/planning/dockStore";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Fold } from "@/components/ui/Fold";
 import { GridTable } from "@/components/ui/table/GridTable";
@@ -200,7 +201,16 @@ export function TasksTable({
   const [menu, setMenu] = useState<{ stop: Extract<ListStop<DbTaskWithProject>, { kind: "row" }>; el: HTMLElement } | null>(null);
 
   const navigate = useNavigate();
-  const { tabId } = usePaneTab();
+  const { tabId, side } = usePaneTab();
+  const pane = useTabId();
+  useEffect(() => {
+    if (side !== "main") return;
+    useDockStore.getState().setSelected(pane, selected.map((t) => ({ id: t.id, title: t.title })));
+  }, [pane, side, selected]);
+  useEffect(() => {
+    if (side !== "main") return;
+    return () => useDockStore.getState().setSelected(pane, []);
+  }, [pane, side]);
   const open = (task: DbTaskWithProject, newTab: boolean) => {
     const href = taskHref(task.project_id, task);
     if (newTab) void import("./openTask").then((m) => m.openInNewTab(href));
@@ -411,7 +421,7 @@ export function TasksTable({
               ))
             )}
             {footer}
-            {selected.length > 0 && <div aria-hidden className={BAR_CLEARANCE} />}
+            {groups.length > 0 && <div aria-hidden className={selected.length > 0 ? BAR_CLEARANCE : "h-16"} />}
           </GridTable>
           <SelectionBar
             tasks={selected}

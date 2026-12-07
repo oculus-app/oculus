@@ -82,7 +82,7 @@ export function SelectionBar({
   const common = { tasks: shown, actions, run, footer: <PickerKeys pick={`set for ${n} ${n === 1 ? "task" : "tasks"}`} /> };
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-4">
+    <div className="pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-4 @max-[64rem]/dockpane:pr-[68px]">
       <div
         data-state={state}
         style={{ "--popup-origin": "bottom center" } as CSSProperties}

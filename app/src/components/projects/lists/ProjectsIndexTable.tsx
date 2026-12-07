@@ -100,5 +100,6 @@ export function ProjectsIndexTable({ branches, tasks, projects, projectById, tag
       ? <TableGroup key={g.key} label={g.label} icon={<ProjectGroupMark mark={g.mark} />} count={g.branches.length}
           open={bandOpen(g.key)} onToggle={() => toggleBand(g.key)}>{rows(g.branches)}</TableGroup>
       : <div key={g.key} className="divide-y divide-border-subtle border-b border-border-subtle">{rows(g.branches)}</div>)}
+    {branches.length > 0 && <div aria-hidden className="h-16" />}
   </GridTable>;
 }

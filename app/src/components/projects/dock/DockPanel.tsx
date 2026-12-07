@@ -9,6 +9,7 @@ import { useComposerSelection } from "@/components/harness/threads/useComposerSe
 import { useThreadActions } from "@/components/harness/threads/useThreadActions";
 import { ProviderMark } from "@/components/icons/ProviderMark";
 import { parseSubjectParam } from "@/components/projects/tasks/taskViews";
+import { useTabId } from "@/components/tabs/TabContext";
 import { FloatingFrame, FRAME_BUTTON } from "@/components/ui/layout/FloatingFrame";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useRateLimits } from "@/hooks/agents/useRateLimits";
@@ -16,10 +17,16 @@ import { useScrollFade } from "@/hooks/ui/useScrollFade";
 import { useStickToBottom } from "@/hooks/ui/useStickToBottom";
 import { chatHref, parseUsage, type ChatScope } from "@/lib/harness";
 import { DOCK_MIN, dockBounds, drawnDockBox } from "@/lib/planning/dockBox";
+import {
+  buildDockContext,
+  dockPageSubjectId,
+  dockPlaceholder,
+  dockSeesLine,
+} from "@/lib/planning/dockContext";
 import { shortcut } from "@/lib/platform";
 import { draftKey } from "@/stores/chat/draftStore";
 import { itemsFor, useHarnessStore } from "@/stores/chat/harnessStore";
-import { useDockStore } from "@/stores/planning/dockStore";
+import { EMPTY_SELECTED, useDockStore } from "@/stores/planning/dockStore";
 import { DockThreadMenu } from "./DockThreadMenu";
 import { useDockPane } from "./useDockPane";
 
@@ -45,8 +52,11 @@ export function DockPanel({
   onMinimise: () => void;
 }) {
   const store = useHarnessStore;
+  const paneId = useTabId();
   const threadId = useDockStore((s) => s.threadId);
   const saved = useDockStore((s) => s.box);
+  const page = useDockStore((s) => s.page[paneId] ?? null);
+  const selected = useDockStore((s) => s.selected[paneId] ?? EMPTY_SELECTED);
   const threadIdRef = useRef(threadId);
   threadIdRef.current = threadId;
   const panelRef = useRef<HTMLDivElement>(null);
@@ -62,10 +72,12 @@ export function DockPanel({
   const [error, setError] = useState<string | null>(null);
   const handBack = useCallback((text: string) => setRestore((r) => ({ text, n: (r?.n ?? 0) + 1 })), []);
 
-  // The page's subject, which a new thread is filed under.
+  // The page's subject (`?subject=`, or the open project/task's), which a new thread is filed under.
   const [params] = useSearchParams();
   const scoped = parseSubjectParam(params.get("subject"));
-  const subjectId = typeof scoped === "number" && subjects.some((s) => s.id === scoped) ? scoped : null;
+  const candidateSubjectId = typeof scoped === "number" ? scoped : dockPageSubjectId(page);
+  const subjectId =
+    candidateSubjectId != null && subjects.some((s) => s.id === candidateSubjectId) ? candidateSubjectId : null;
   const chatScope: ChatScope = subjectId ?? "general";
 
   // `touchThread` only patches a thread the store's list holds; a deleted
@@ -96,14 +108,19 @@ export function DockPanel({
     (text: string) => {
       setError(null);
       const fresh = threadIdRef.current == null;
-      void send(text, () => ({ chatScope })).then((refused) => {
+      void send(text, () => {
+        // Read live at send time so filters and selections made mid-thread apply.
+        const s = useDockStore.getState();
+        const context = buildDockContext(s.page[paneId] ?? null, s.selected[paneId] ?? EMPTY_SELECTED);
+        return { chatScope, context };
+      }).then((refused) => {
         // On a thread the refusal is a row in its timeline; a new chat has none.
         if (refused == null || !fresh) return;
         setError(refused);
         handBack(text);
       });
     },
-    [send, chatScope, handBack],
+    [send, paneId, chatScope, handBack],
   );
 
   const empty = items.length === 0 && !running;
@@ -111,7 +128,9 @@ export function DockPanel({
   useScrollFade(scroll.outer, "y", !empty);
 
   const pane = useDockPane(layer, true);
-  const box = pane && drawnDockBox(saved, pane);
+  const hasBar = selected.length > 0;
+  const dockPane = useMemo(() => (pane ? { ...pane, hasBar } : null), [pane, hasBar]);
+  const box = dockPane && drawnDockBox(saved, dockPane);
   // The box takes the keyboard once the panel is first drawn: hidden until
   // its pane is measured, it can hold no focus at mount.
   const focusOnce = useRef(autoFocus);
@@ -123,6 +142,8 @@ export function DockPanel({
   }, [drawn]);
   const key = shortcut("mod+J");
   const title = thread?.title || "New chat";
+  const sees = useMemo(() => dockSeesLine(page, selected.length), [page, selected.length]);
+  const placeholder = dockPlaceholder(page, selected.length, threadId != null);
 
   return (
     <FloatingFrame
@@ -132,7 +153,7 @@ export function DockPanel({
       data-dock="open"
       data-state="open"
       box={box ?? { x: 0, y: 0, w: 0, h: 0 }}
-      bounds={pane ? dockBounds(pane) : { width: 0, height: 0, top: 0, bottom: 0 }}
+      bounds={dockPane ? dockBounds(dockPane) : { width: 0, height: 0, top: 0, bottom: 0 }}
       min={DOCK_MIN}
       onPlace={(to) => useDockStore.getState().setBox(to)}
       onReset={() => useDockStore.getState().setBox(null)}
@@ -143,6 +164,11 @@ export function DockPanel({
         <>
           <div className="min-w-0 flex-1">
             <DockThreadMenu title={title} onClosed={() => focusTextBox(panelRef.current)} />
+            {sees && (
+              <p data-dock-sees title={sees.title} className="truncate text-[11px] leading-tight text-muted-foreground">
+                {sees.text}
+              </p>
+            )}
           </div>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -214,7 +240,7 @@ export function DockPanel({
           onResume={onResume}
           onForceStop={onForceStop}
           threadId={threadId}
-          placeholder={threadId == null ? "Ask about your tasks" : "Reply…"}
+          placeholder={placeholder}
         />
         {error && (
           <p role="alert" className="px-0.5 text-[11px] text-destructive">

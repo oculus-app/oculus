@@ -47,6 +47,7 @@ let Router: typeof import("react-router-dom");
 let TasksTable: typeof import("@/components/projects/lists/TasksTable").TasksTable;
 let useTaskActions: typeof import("@/components/projects/tasks/useTaskActions").useTaskActions;
 let useProjectsStore: typeof import("@/stores/planning/projectsStore").useProjectsStore;
+let useDockStore: typeof import("@/stores/planning/dockStore").useDockStore;
 let DEFAULT_DISPLAY: TasksDisplay;
 let TooltipProvider: typeof import("@/components/ui/tooltip").TooltipProvider;
 let root: Root;
@@ -64,6 +65,7 @@ beforeAll(async () => {
   ({ TasksTable } = await import("@/components/projects/lists/TasksTable"));
   ({ useTaskActions } = await import("@/components/projects/tasks/useTaskActions"));
   ({ useProjectsStore } = await import("@/stores/planning/projectsStore"));
+  ({ useDockStore } = await import("@/stores/planning/dockStore"));
   ({ DEFAULT_DISPLAY } = await import("@/components/projects/display/settings"));
   ({ TooltipProvider } = await import("@/components/ui/tooltip"));
   const s = useProjectsStore.getState();
@@ -318,4 +320,24 @@ test("⇧↓ and ⇧↑ extend and shrink the selection across bands", async () 
   expect(checked()).toEqual(["doing/t803", "todo/t801", "todo/t802"]);
   await press("ArrowUp", { shiftKey: true });
   expect(checked()).toEqual(["doing/t803", "todo/t801"]);
+});
+
+test("selection publishes unique ids with titles to dockStore, drops filtered-out tasks, and clears on unmount", async () => {
+  await mount([a, b], { group: "tag" });
+  const exam = [...host.querySelectorAll<HTMLElement>("[data-list-key]")].find((el) => el.dataset.listKey?.endsWith("/t801"))!;
+  await fire(exam.querySelector('[role="checkbox"]')!, "click");
+  await settle();
+  // Shown under two tag bands, published once by id with title.
+  expect(useDockStore.getState().selected[0]).toEqual([{ id: 801, title: "Alpha" }]);
+
+  // Dropping 801 from the listed tasks drops it from dockStore too.
+  await mount([b], { group: "tag" });
+  expect(useDockStore.getState().selected[0]).toBeUndefined();
+
+  await fire(host.querySelector('[role="checkbox"]')!, "click");
+  await settle();
+  expect(useDockStore.getState().selected[0]).toEqual([{ id: 802, title: "Beta" }]);
+
+  await act(async () => root.unmount());
+  expect(useDockStore.getState().selected[0]).toBeUndefined();
 });

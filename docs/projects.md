@@ -26,7 +26,7 @@ repair a bad row.
 | Project index table, rows, bands, Display and search tree | `app/src/components/projects/lists/ProjectsIndexTable.tsx`, `app/src/components/projects/lists/ProjectIndexRow.tsx`, `app/src/components/projects/lists/ProjectCells.tsx`, `app/src/components/projects/lists/ProjectTableHeaders.tsx`, `app/src/components/projects/lists/ProjectsDisplayMenu.tsx`, `app/src/components/projects/lists/projectColumns.ts`, `app/src/components/projects/lists/projectGroups.ts`, `app/src/components/projects/lists/projectsDisplay.ts`, `app/src/components/projects/lists/projectTableData.ts`, `app/src/components/projects/lists/projectFilters.ts` |
 | Subject Tasks link and scoped redirects | `app/src/components/subjects/nav/tabs.ts`, `app/src/pages/work/SubjectTasksRedirect.tsx`, `app/src/components/projects/tasks/useTaskFilterState.ts` |
 | Task and project toolbar: search, Filter, Display, the chips row | `app/src/components/projects/tasks/TaskToolbar.tsx`, `app/src/styles/projects.css`, `app/src/components/projects/tasks/TaskSearch.tsx` |
-| The chat dock: pill, floating panel, thread switcher, its pane, store and box, and the marks on the rows its cards change | `app/src/components/projects/dock/` (`PageChatDock.tsx`, `DockPill.tsx`, `DockPanel.tsx`, `DockThreadMenu.tsx`, `useDockPane.ts`, `pendingChange.ts`, `usePendingChange.ts`, `PendingMark.tsx`), `app/src/stores/planning/dockStore.ts`, `app/src/lib/planning/dockBox.ts`, the ⌘J item in `app/src-tauri/src/shell/menu.rs` |
+| The chat dock: pill, floating panel, thread switcher, page and context builders, its pane, store and box, and the marks on the rows its cards change | `app/src/components/projects/dock/` (`PageChatDock.tsx`, `DockPill.tsx`, `DockPanel.tsx`, `DockThreadMenu.tsx`, `useDockPane.ts`, `useDockPage.ts`, `pendingChange.ts`, `usePendingChange.ts`, `PendingMark.tsx`), `app/src/stores/planning/dockStore.ts`, `app/src/lib/planning/dockBox.ts`, `app/src/lib/planning/dockContext.ts`, the ⌘J item in `app/src-tauri/src/shell/menu.rs` |
 | The section's nav column and its fold | `app/src/layouts/TasksLayout.tsx`, `app/src/components/projects/nav/TasksNav.tsx`, `app/src/components/projects/nav/TagsGroup.tsx`, `app/src/components/projects/nav/panel.ts` |
 | The page header row; the rail item | `app/src/components/projects/page/SectionHeader.tsx`, `app/src/components/sidebar/Sidebar.tsx` |
 | Overview, its property buttons, pinned calendar event | `app/src/components/projects/page/ProjectOverview.tsx`, `app/src/components/projects/page/ProjectProperties.tsx` (`ProjectStatusPicker.tsx`, `ProjectDateButton.tsx`), `app/src/components/projects/fields/SubjectPicker.tsx`, `app/src/components/projects/fields/TagEditor.tsx`, `app/src/components/projects/page/EventLink.tsx` |
@@ -654,7 +654,8 @@ Rows of the Tasks list (and a project's Tasks tab, the same table) can be
 selected and edited together. The selection is a set of task ids in
 `TasksTable` (`lists/selection.ts`), so a task drawn under two tag bands is
 selected in both; a task the filters, search or scope stop listing drops out
-of it, the rest stay.
+of it, the rest stay. On a main pane, `TasksTable` publishes the selected ids
+and titles to `dockStore` for the chat dock and clears them on unmount.
 
 - **Selecting**: the row's checkbox shows on hover or while it is focused and
   stays, filled, while it is selected, with a full-height hit zone across the
@@ -675,8 +676,11 @@ of it, the rest stay.
   at the bottom centre of the list's own pane, `3 selected ×`, then Status,
   Tags, Project and Due as compact `PropertyButton`s opening their pickers
   above it (footer "↵ set for 3 tasks"), then `···` with Delete. It springs in
-  and out with `popup-motion`; the list keeps room under its last row while it
-  shows. Under 40rem of pane its key caps go, under 34rem its labels.
+  and out with `popup-motion`; the list keeps 84px under its last row while it
+  shows (64px otherwise, clear of the closed dock pill; `ProjectsIndexTable`
+  keeps 64px too). Under 64rem of pane (`@container/dockpane`) the bar adds
+  68px of right padding so it re-centres clear of the round dock button. Under
+  40rem of pane its key caps go, under 34rem its labels.
 - **What a pick writes** is decided in `lists/bulkEdit.ts`, task by task
   through the same store calls as a row's cells (`useTaskActions`' bulk half),
   in one `batchProjectsUpdates`, and the selection stays:
@@ -712,25 +716,42 @@ Every page of the Tasks section has a chat dock at the pane's bottom right
 between the list, a project and a task, and never covers the nav column or
 another pane. Only a tab's main pane has one; a task opened beside has none.
 
-- **Closed** (`DockPill`): a 44px pill 16px in from the corner, the Chat
-  glyph, "Ask about your tasks" and a `⌘J` key cap, on `popover` with a
-  hairline border and `shadow-lg`. Under 46rem of pane it is a 44px round
-  button with the glyph alone. It stays at the corner wherever the panel was
+- **Closed** (`DockPill`): a 44px pill 16px in from the corner (12px under
+  46rem), the Chat glyph, "Ask about your tasks" and a `⌘J` key cap, on
+  `popover` with a hairline border and `shadow-lg`. With rows selected it reads
+  "Ask about 3 tasks" with a filled `brand` glyph and a `brand/50` border. It
+  turns into a 44px round button under 46rem of pane, or under 64rem while rows
+  are selected — carrying the count as a `brand` corner badge so the pill and
+  `SelectionBar` never meet. It stays at the corner wherever the panel was
   left. While a card waits in its thread, the glyph carries a brand dot and
   the tooltip reads "A card is waiting in the chat".
 - **Open** (`DockPanel`): a `FloatingFrame`
   ([ui.md](./ui.md#a-floating-panel-moves-and-resizes-inside-its-pane)) at
   `z-30`. Its header is the thread title with a caret, which opens the
   switcher (`DockThreadMenu`: New chat, then the threads the dock started,
-  newest first), then Open in Chat and Minimise. Its body is the chat
-  `Timeline` in its own scroller with `JumpToLatest`; an empty thread shows
-  the agent's mark and "It moves, tags and plans tasks as cards you apply."
-  Its foot is Chat's `Composer` in `compact`, sending through
+  newest first), under it the muted `Sees …` line (`dockSeesLine`: "Sees All
+  tasks", "Sees All tasks · 3 selected", "Sees <task title>"), then Open in
+  Chat and Minimise. Its body is the chat `Timeline` in its own scroller with
+  `JumpToLatest`; an empty thread shows the agent's mark and "It moves, tags
+  and plans tasks as cards you apply." Its foot is Chat's `Composer` in
+  `compact`, whose placeholder follows the selection or page ("Ask about the 3
+  selected tasks", "Ask about your tasks", "Reply…"), sending through
   `useThreadActions` as the Overview's ask bar does, so the model and level
   are the composer's and every CLI works. A refused first send gives the
   words back with the reason under the box.
+- **Context sent per message.** Each Tasks-section page publishes its active
+  scope (`useDockPage`), and `TasksTable` publishes selected task ids and
+  titles, per main pane in `dockStore`. At send time `buildDockContext`
+  (`app/src/lib/planning/dockContext.ts`) formats the page, scope, applied
+  filters in their chip wording (`filterFields.ts`), search text and selected
+  ids with titles into `SendOptions.context`, appended to the prompt and never
+  stored on the user row ([harness.md](./harness.md#a-notebook-the-student-has-open-rides-the-prompt)).
+  Tasks are named by id and title only; `AGENTS.template.md` tells the agent
+  that "these" means the selection, to inspect full fields with `oculus task`,
+  and to propose writes through cards.
 - **The thread** is a real Chat thread. A send with none starts one filed
-  under the page's `?subject=` when that is a subject, else general. The
+  under the page's `?subject=` or the open project or task's subject when
+  present, else general. The
   dock stays on it for the session (`dockStore.threadId`, one for every
   pane) and keeps the ids it started, newest first, at most 12, in
   `oculus-tasks-dock-threads`. Opening the panel or the switcher reads them
@@ -738,17 +759,19 @@ another pane. Only a tab's main pane has one; a task opened beside has none.
   a new chat.
 - **The box**: the panel opens at the pane's bottom right, 380px wide (16px
   in, 12px under 46rem of pane), from 2px under the page's toolbar to 16px
-  above the pane's foot (`defaultDockBox`). The toolbar is whatever marks
+  above the pane's foot (`defaultDockBox`), rising to 72px above the foot while
+  `SelectionBar` shows (`hasBar` in `dockBounds`). The toolbar is whatever marks
   itself `data-dock-top` (`TaskToolbar`; a page without one uses its 48px
   header); no box rises above it. It moves by its header and resizes from
   any edge or corner, to no less than 320 × 260, and is saved once, when a
   drag ends, for the whole section in `oculus-tasks-dock-box`. A
   double-click on the header returns it to the default. A pane that shrinks
-  (a task opened beside, page zoom up) draws the saved box squeezed inside
-  it (`drawnDockBox`) and saves nothing, so the panel is back where it was
-  when the pane grows. `useDockPane` reads the pane in layout pixels and the
-  mark's rectangle divided by the page zoom, and watches the pane, the
-  marks and the page that arrives after a navigation.
+  (a task opened beside, page zoom up) or gains a selection bar draws the saved
+  box squeezed inside it (`drawnDockBox`) and saves nothing, so the panel is
+  back where it was when the pane grows or the selection clears. `useDockPane`
+  reads the pane in layout pixels and the mark's rectangle divided by the page
+  zoom, and watches the pane, the marks and the page that arrives after a
+  navigation.
 - **Open, minimise, ⌘J.** Which panes have their panel open is per pane
   (`dockStore.open`). The pill or ⌘J opens it and its box takes the
   keyboard, only then: a panel that mounts on its own never takes focus.

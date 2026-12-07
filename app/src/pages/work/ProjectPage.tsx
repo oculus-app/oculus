@@ -20,6 +20,8 @@ import { useProjectActions } from "@/components/projects/lists/useProjectActions
 import { PageHeader, PaneBreadcrumb } from "@/components/tabs/PaneHeader";
 import { SideNavCollapseToggle } from "@/components/ui/layout/SideNav";
 import { useTasksPanel } from "@/layouts/TasksLayout";
+import { useDockPage } from "@/components/projects/dock/useDockPage";
+import type { DockPage } from "@/lib/planning/dockContext";
 import { useProjectsStore } from "@/stores/planning/projectsStore";
 
 /** Overview ("what was this again") and Tasks ("what now"). */
@@ -102,6 +104,20 @@ export default function ProjectPage() {
     },
     [updateProject, id],
   );
+
+  // Tasks tab publishes its own context (with filters and search) from ProjectTasks.
+  const dockPage = useMemo<DockPage | null>(
+    () =>
+      project && tab === "overview"
+        ? {
+            kind: "project",
+            project: { id: project.id, name: project.name, subjectCode: project.subject_code, subjectId: project.subject_id },
+            tab: "overview",
+          }
+        : null,
+    [project, tab],
+  );
+  useDockPage(dockPage);
 
   if (!Number.isFinite(id)) return <Navigate to="/projects" replace />;
 

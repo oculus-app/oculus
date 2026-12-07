@@ -15,6 +15,8 @@ import { TaskToolbar } from "../tasks/TaskToolbar";
 import { useToolbarMenus } from "../tasks/useToolbarMenus";
 import { TasksView } from "../tasks/TasksView";
 import { useTaskActions } from "../tasks/useTaskActions";
+import { useDockPage } from "../dock/useDockPage";
+import type { DockPage } from "@/lib/planning/dockContext";
 import { ProjectTimeline, type TimelineZoom } from "../timeline/ProjectTimeline";
 
 /** A project supplies the scope and statuses to the shared task views. */
@@ -50,6 +52,14 @@ export function ProjectTasks({ project, tasks, projects, projectById, view, onVi
   }, [tasks, display.showCompleted, display.sort, query, tagById, filter, projectById, project, ownColumns]);
   // Scoped to the project: no Project or Subject field, and its archive is the page's own.
   const scope = useMemo<FilterScope>(() => ({ fields: ["status", "tags", "due"], columns: ownColumns, tags, counts }), [ownColumns, tags, counts]);
+  const dockPage = useMemo<DockPage>(() => ({
+    kind: "project",
+    project: { id: project.id, name: project.name, subjectCode: project.subject_code, subjectId: project.subject_id },
+    tab: "tasks",
+    filters: { filter, fields: scope.fields, columns: ownColumns, tags },
+    query,
+  }), [project.id, project.name, project.subject_code, project.subject_id, filter, scope.fields, ownColumns, tags, query]);
+  useDockPage(dockPage);
   const nodes = useMemo(() => taskTree(shown), [shown]);
   return <div className="flex h-full min-h-0 flex-col">
     <TaskToolbar value={query} onChange={setQuery} chips={<TaskFilterChips filter={filter} onChange={setFilter} scope={scope} />}>

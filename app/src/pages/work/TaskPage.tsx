@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ArrowLeft } from "@phosphor-icons/react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { useDockPage } from "@/components/projects/dock/useDockPage";
+import type { DockPage } from "@/lib/planning/dockContext";
 import { projectHref } from "@/components/projects/nav/projectHref";
 import { taskHref } from "@/components/projects/nav/taskHref";
 import { TaskFiles } from "@/components/projects/task/TaskFiles";
@@ -49,6 +51,22 @@ export default function TaskPage() {
     useTaskPageData();
   const { patch, patchTask, move, refile, createTask, deleteTask } = useTaskMutations(task, nodes);
   const tags = useTaskTags();
+
+  const dockPage = useMemo<DockPage | null>(
+    () =>
+      task && (!filed || project)
+        ? {
+            kind: "task",
+            task: { id: task.id, title: task.title },
+            project: project
+              ? { id: project.id, name: project.name, subjectCode: project.subject_code, subjectId: project.subject_id }
+              : null,
+            parent: parent ? { id: parent.id, title: parent.title } : null,
+          }
+        : null,
+    [task, filed, project, parent],
+  );
+  useDockPage(dockPage);
 
   if (!Number.isFinite(tid) || (filed && !Number.isFinite(id))) {
     return <Navigate to={filed ? "/projects" : "/tasks"} replace />;

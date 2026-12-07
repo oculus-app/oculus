@@ -20,8 +20,11 @@ import { useToolbarMenus } from "@/components/projects/tasks/useToolbarMenus";
 import { sortTasks } from "@/components/projects/tasks/taskSort";
 import {
   matchesSearch,
+  parseSubjectParam,
   parseTagParam,
 } from "@/components/projects/tasks/taskViews";
+import { useDockPage } from "@/components/projects/dock/useDockPage";
+import type { DockPage } from "@/lib/planning/dockContext";
 import { useTaskActions } from "@/components/projects/tasks/useTaskActions";
 import { useTaskList } from "@/hooks/data/useTaskList";
 import { useTaskTags } from "@/hooks/data/useTaskTags";
@@ -100,6 +103,18 @@ export default function TasksPage() {
     fields: ["status", "tags", "project", "subject", "due", "archived"],
     columns: UNIVERSAL_COLUMNS, tags, projects, subjects, counts,
   }), [tags, projects, subjects, counts]);
+
+  const subjectParam = parseSubjectParam(params.get("subject"));
+  const subjectId = typeof subjectParam === "number" && subjects.some((s) => s.id === subjectParam) ? subjectParam : null;
+  const dockPage = useMemo<DockPage>(() => ({
+    kind: "tasks",
+    tag: tag ? { id: tag.id, name: tag.name } : null,
+    subjectScope: filter.subject === "any" ? null : filter.subject,
+    subjectId,
+    filters: { filter, fields: scope.fields, columns: UNIVERSAL_COLUMNS, tags, projects },
+    query,
+  }), [tag, filter, subjectId, scope.fields, tags, projects, query]);
+  useDockPage(dockPage);
 
   const title = tag ? tag.name : "All tasks";
   const empty =
