@@ -12,7 +12,7 @@ agent queries and plans through. Flags are in
 | The binary (`main.rs` dispatches, `args/` is the clap tree, `commands/` the handlers) | `app/src-tauri/src/bin/oculus/` |
 | Query commands, category filter, file lookup | `app/src-tauri/src/bin/oculus/commands/query/` (`subjects.rs` for scope and `filter_categories`, `files.rs`), `app/src-tauri/src/bin/oculus/args/query.rs` |
 | `project`, `task` and `tag` | `app/src-tauri/src/bin/oculus/commands/planning/`, `app/src-tauri/src/bin/oculus/args/planning.rs`, `app/src-tauri/src/db/projects/` |
-| `lecture` | `app/src-tauri/src/bin/oculus/commands/lecture.rs`, `app/src-tauri/src/bin/oculus/args/lecture.rs`; `search` in `commands/lecture_text.rs` over `app/src-tauri/src/lectures/search/` |
+| `lecture` | `app/src-tauri/src/bin/oculus/commands/lecture.rs`, `app/src-tauri/src/bin/oculus/args/lecture.rs`; `search` and `read` in `commands/lecture_text.rs` over `app/src-tauri/src/lectures/search/` |
 | `transcribe` | `app/src-tauri/src/bin/oculus/commands/transcribe.rs`, `app/src-tauri/src/transcribe/` |
 | `studio` | `app/src-tauri/src/bin/oculus/commands/studio/` (`mod.rs` resolves a slug and dispatches; `videos.rs` for `new` and `list`, `lint.rs`, `brief.rs`, `beats.rs`, `components.rs`, `themes.rs`, `gallery.rs`, `render.rs`, `narrate.rs` for `narrate` and `tts`, `aligner.rs`, `slide.rs` for `slide` and `blocks`), `app/src-tauri/src/bin/oculus/args/studio.rs`, `app/studio-core/`, `app/src-tauri/src/studio/` (`videos/`, `libraries/`, `brief/`) |
 | `widget check` | `app/src-tauri/src/bin/oculus/commands/widget.rs`, `app/src-tauri/src/bin/oculus/args/widget.rs`, `app/src-tauri/src/widgets/check/` ([widgets.md](./widgets.md#checking-a-widget-before-it-is-sent)) |
@@ -50,7 +50,7 @@ reports it and carries on. How chat uses the registry is in
 | `search`, `grep`, `read`, `files`, `calendar`, `list`, `status` | Nothing | Safe for any caller |
 | `project`, `task`, `tag` | The student's own plans | No upstream copy: unknown columns are refused, batches are one transaction, `task rm` and `tag rm` say in `--help` there is no undo |
 | `memory` | Agents' notes in `.oculus/agents/memories/` | A bucket keeps 12 pages. `write` protects existing text, and `append` and `fold` let agents work within the cap ([harness.md](./harness.md#memory)) |
-| `lecture search` | Nothing | Reads the transcripts on disk and ranks them in memory, every call |
+| `lecture search`, `lecture read` | Nothing | Read the transcripts on disk; `search` ranks them in memory, every call |
 | `lecture chapters`, `lecture end` | Derived rows, regenerable from the recording | They spend model quota, so an existing result is kept unless `--force` |
 | `transcribe` | `<video>.vtt` beside a library video, nothing in the database | Tries the engines in the order set in Settings → Transcription (Groq, local Whisper, on-device speech by default); Groq spends the free-tier audio allowance, the other two run on this Mac. An existing `.vtt` is kept unless `--force` ([viewers.md](./viewers.md#videos-without-captions-are-transcribed)) |
 | `studio new` | A video folder, `<app data>/studio/videos/<slug>/` | Takes `--theme NAME`, otherwise the subject default; refuses an existing slug, or unconfigured narration unless `--scratch` (a scratch video, never linked to a chat) ([studio.md](./studio.md#videos-live-in-the-data-directory)) |
@@ -241,6 +241,13 @@ rewriting itself in place is how a long run is told from a stuck one.
   subject that records each lecture twice returns both recordings. A query
   with no word left after the stop list, and a scope with no transcript on
   disk, exit 1; no matching passage is an empty result.
+- `lecture read <id> [--from T] [--to T]` prints the cues that overlap the
+  stretch as `[mm:ss] text`, in the same lecture time; `T` is seconds or a
+  clock (`24:05`, `1:02:10`, `search::parse_clock`), and neither flag prints
+  the whole transcript. It ends by naming the recording's `#t=` reference.
+  A lecture with no transcript, a file gone from disk, `--to` before
+  `--from`, and a stretch past the transcript's end exit 1, each saying why
+  (the first, that a lecture sync fetches it).
 - Read commands share subject-ID resolution in `commands/query/subjects.rs`: an omitted scope
   means every subject, while a prefix keeps every matching term and an unknown
   code fails before querying files.

@@ -121,6 +121,7 @@ fn main() {
         Some(Command::Lecture { action }) => match action {
             LectureAction::List(a) => ctx.lecture_list(&a),
             LectureAction::Search(a) => ctx.lecture_search(&a),
+            LectureAction::Read(a) => ctx.lecture_read(&a),
             LectureAction::Candidates(a) => ctx.lecture_candidates(&a),
             LectureAction::Chapters(a) => ctx.lecture_chapters(&a),
             LectureAction::End(a) => ctx.lecture_end(&a),

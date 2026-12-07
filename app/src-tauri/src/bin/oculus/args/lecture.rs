@@ -6,6 +6,7 @@ use crate::*;
 pub(crate) enum LectureAction {
     List(LectureListArgs),
     Search(LectureSearchArgs),
+    Read(LectureReadArgs),
     Candidates(LectureCandidatesArgs),
     Chapters(LectureChaptersArgs),
     End(LectureEndArgs),
@@ -46,6 +47,30 @@ pub(crate) struct LectureSearchArgs {
     /// How many passages to print
     #[arg(short = 'n', long, value_name = "N", default_value_t = 8)]
     pub(crate) limit: usize,
+}
+
+/// Print what a lecture says between two times
+///
+/// One line per transcript cue, `[mm:ss] text`, in lecture time (the
+/// player's clock, as `lecture search` prints it). With neither `--from` nor
+/// `--to` it prints the whole transcript, about 2500 cues for an hour: read
+/// around a search hit instead.
+#[derive(Args)]
+pub(crate) struct LectureReadArgs {
+    /// Lecture id, as `oculus list -l` or `lecture search` prints it; a unique
+    /// prefix is enough
+    #[arg(value_name = "LECTURE_ID")]
+    pub(crate) id: String,
+    /// From this time: seconds (1445) or a clock (24:05, 1:02:10)
+    #[arg(long, value_name = "TIME", value_parser = time_arg)]
+    pub(crate) from: Option<f64>,
+    /// Up to this time: seconds or a clock
+    #[arg(long, value_name = "TIME", value_parser = time_arg)]
+    pub(crate) to: Option<f64>,
+}
+
+fn time_arg(text: &str) -> Result<f64, String> {
+    app_lib::lectures::search::parse_clock(text)
 }
 
 /// Find where a recording plausibly changes topic

@@ -19,6 +19,10 @@ const scene: Emphasis = a => join(file(a), flag(a, "--scene"));
 const member: Emphasis = a => a.pos[1];
 const voices: Emphasis = a => a.flags.has("--all") ? "all voices" : a.pos.join(", ") || undefined;
 const query: Emphasis = a => join(a.pos[0] && `"${a.pos[0]}"`, subject(a));
+const stretch: Emphasis = a => {
+  const [from, to] = [flag(a, "--from"), flag(a, "--to")];
+  return join(first(a), from || to ? `${from ?? "start"}–${to ?? "end"}` : undefined);
+};
 const libraryFile: Emphasis = a => {
   const pages = flag(a, "-p", "--pages");
   return join(file(a), pages && `p. ${pages}`, code(pathCourse(first(a) ?? "")) ?? subject(a));
@@ -83,6 +87,7 @@ export const cliRegistry: CliEntry[] = [
   group("lecture", "lecture"),
   row("lecture list", "lecture", words("Listing", "Listed", "recordings"), subject),
   row("lecture search", "search", words("Searching", "Searched", "lectures for", "lectures {} times"), query),
+  row("lecture read", "lecture", words("Reading", "Read", "a lecture transcript", "{} lecture transcripts"), stretch),
   row("lecture candidates", "lecture", words("Checking", "Checked", "chapter boundaries"), first),
   row("lecture chapters", "lecture", words("Checking", "Checked", "lecture chapters"), first, true),
   row("lecture end", "lecture", a => a.flags.has("--print-prompt") ? words("Reading", "Read", "lecture end prompt") : words("Checking", "Checked", "lecture endings"), a => a.flags.has("--all") ? "all lectures" : a.pos.join(", "), true),

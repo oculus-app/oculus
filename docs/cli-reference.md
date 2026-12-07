@@ -1649,6 +1649,7 @@ Usage: oculus lecture <COMMAND>
 Commands:
   list        List real lecture ids for citations and live widgets, across every subject
   search      Find where lectures say something, across every recording's transcript
+  read        Print what a lecture says between two times
   candidates  Find where a recording plausibly changes topic
   chapters    Name a recording's chapters with a CLI agent, and store them
   end         Find where a recording's lecture ends, before its Q&A and dead air
@@ -1708,6 +1709,33 @@ Options:
           How many passages to print
 
           [default: 8]
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+### `oculus lecture read`
+
+```
+Print what a lecture says between two times
+
+One line per transcript cue, `[mm:ss] text`, in lecture time (the player's clock, as
+`lecture search` prints it). With neither `--from` nor `--to` it prints the whole
+transcript, about 2500 cues for an hour: read around a search hit instead.
+
+Usage: oculus lecture read [OPTIONS] <LECTURE_ID>
+
+Arguments:
+  <LECTURE_ID>
+          Lecture id, as `oculus list -l` or `lecture search` prints it; a unique prefix
+          is enough
+
+Options:
+      --from <TIME>
+          From this time: seconds (1445) or a clock (24:05, 1:02:10)
+
+      --to <TIME>
+          Up to this time: seconds or a clock
 
   -h, --help
           Print help (see a summary with '-h')
