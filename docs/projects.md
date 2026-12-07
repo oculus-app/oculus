@@ -32,7 +32,7 @@ repair a bad row.
 | Task tags: registry hook, chips, picker, palette | `app/src/hooks/data/useTaskTags.ts`, `app/src/components/projects/tags/`, `--color-tag-*` in `app/src/styles/colors.css` |
 | Shared task views and the project scope | `app/src/components/projects/tasks/TasksView.tsx`, `app/src/components/projects/page/ProjectTasks.tsx`, `app/src/components/projects/board/TaskCard.tsx`, `app/src/components/projects/timeline/ProjectTimeline.tsx`, `app/src/components/projects/tasks/taskTree.ts` |
 | The universal view: hook, views, filters, sort, groups, shared rules | `app/src/hooks/data/useTaskList.ts`, `app/src/components/projects/tasks/` (`taskViews.ts`, `filterRules.ts`, `filterCounts.ts`, `filterFields.ts`, `filterItems.tsx`, `TaskFilters.tsx`, `useToolbarMenus.ts`, `taskSort.ts`, `taskGroups.ts`, `universalTasks.ts`) |
-| Shared task rows, bands, headers, mutations and the Display menu | `app/src/components/projects/lists/` (`TasksTable.tsx`, `TaskRow.tsx`, `TaskCells.tsx`, `listFocus.ts`, `openTask.ts`, `TaskGroupMark.tsx`, `TaskTableHeaders.tsx`, `tasksColumns.ts`), the band `app/src/components/ui/table/TableGroup.tsx`, the grid's width break in `app/src/styles/projects.css`, `app/src/components/projects/tasks/useTaskActions.ts`, `app/src/components/projects/display/`, `app/src/components/projects/board/TasksBoard.tsx` |
+| Shared task rows, bands, headers, mutations and the Display menu | `app/src/components/projects/lists/` (`TasksTable.tsx`, `TaskRow.tsx`, `TaskCells.tsx`, `listFocus.ts`, `openTask.ts`, `TaskGroupMark.tsx`, `TaskTableHeaders.tsx`, `tasksColumns.ts`; selection: `selection.ts`, `bulkEdit.ts`, `SelectionBar.tsx`, `BulkPickers.tsx`, `TaskRowMenu.tsx`, `DeleteTasksDialog.tsx`), the band `app/src/components/ui/table/TableGroup.tsx`, the grid's width break in `app/src/styles/projects.css`, `app/src/components/projects/tasks/useTaskActions.ts`, `app/src/components/projects/display/`, `app/src/components/projects/board/TasksBoard.tsx` |
 | Card drag and board chrome | `app/src/hooks/gestures/useCardDrag.ts` (on `app/src/hooks/gestures/usePointerDrag.ts`), `app/src/components/projects/board/BoardParts.tsx` |
 | Subject chips, subtask expansion, status and progress marks | `app/src/components/projects/tasks/TaskMarks.tsx` |
 | A card's title | `app/src/components/projects/board/CardTitle.tsx` |
@@ -153,7 +153,9 @@ rewind and deletion; those actions remove only the proposal cards.
 Each write in `app/src/lib/planning/projects/` fires `PROJECTS_UPDATED_EVENT`, and
 components showing project data reload on it. The store's write wrappers
 deliberately do not re-read: a second refresh path doubled a drag's reads and
-could land out of order.
+could land out of order. Several writes in a row (the Tasks list's bar) run
+inside `batchProjectsUpdates` (`events.ts`), which holds the event until the
+last write and then fires it once.
 
 Accepted proposals broadcast their committed row over the harness bus and
 refresh the same planning views. For CLI tool writes,
@@ -242,8 +244,8 @@ whose parent is missing rather than dropping it.
   user's text stands.
 - **Due and Start are picked from `DatePicker`**, a `PropertyMenu`
   ([ui.md](./ui.md#a-property-is-picked-from-a-propertymenu)) used by the task
-  page's Due and Start, each subtask row's due, the table's Due cell and the project page; it takes `trigger`, `anchor` and
-  `open`, and the same stored value as `DateTimeField`. Typing reads an English
+  page's Due and Start, each subtask row's due, the table's Due cell, the selection bar and the project page; it takes `trigger`, `anchor`,
+  `open` and a `footer` in place of its typing hint, and the same stored value as `DateTimeField`. Typing reads an English
   date against now (`parseDate` in `datePicks.ts`): today, tomorrow/tmr, a
   weekday ("fri", "this thu", "next mon"), a day and month either way round
   with an optional year ("12 dec", "dec 12", "12/12" day first), "in 3 days",
@@ -539,8 +541,9 @@ independent layers, all predicates and orderings over one `getAllTasks`.
   - **Project** (`ProjectPicker`, `projectItems`, key `⇧P`): No project, then
     the live projects of the current project's subject, the other subjects'
     under their codes, Personal, and Archived folded. A project matches its
-    subject's code and name (names load while the menu is open). New task's
-    **In** row opens the same picker.
+    subject's code and name (names load while the menu is open); an
+    `undefined` value checks nothing, for tasks in different projects. New
+    task's **In** row opens the same picker.
 - **No project is a value of the project filter**, and filtering is a predicate
   over one `getAllTasks`, not a query per question.
   - The status set decides which columns the board draws (with `is not`, the ones left out); clearing its last pick restores all columns.
@@ -555,7 +558,9 @@ independent layers, all predicates and orderings over one `getAllTasks`.
   46rem of pane Project and Updated drop out, the other columns hold their
   least width and Name may shrink to nothing, so the list never scrolls
   sideways. It has no pagination.
-- **A row is 38px** (`TaskRow`): the status glyph is `StatusPill`'s button,
+- **A row is 38px** (`TaskRow`): an 18px selection slot leads (its own grid
+  track, the header's too, so the columns stay aligned; the Projects list's
+  task rows have none), then the status glyph is `StatusPill`'s button,
   then the title, which is the row's link stretched over it (⌘-click opens a
   tab), the agent mark and the progress ring. Tags, Project and Due are
   compact `PropertyButton`s beside the link, never inside it, opening
@@ -599,9 +604,10 @@ project's Tasks tab, so the keys work there too.
 | Enter | Open the task in this pane (a band: fold or unfold it) |
 | ⌘-Enter | Open the task in a new tab |
 | Space | Open the task beside (`openBeside`); again on the same task closes it |
-| S, L, ⇧P, ⇧D | The Status, Tags, Project, Due picker of the focused row |
+| S, L, ⇧P, ⇧D | The Status, Tags, Project, Due picker of the focused row; with a selection, the bar's picker for all of it |
+| X | Select or unselect the focused row |
 | C | A new task in the focused row's band (the band's `+`), else the first band's |
-| Esc | Clear the focus |
+| Esc | Clear the selection; with none, the focus |
 
 - **The order is `listStops`** (`app/src/components/projects/lists/listFocus.ts`):
   each band, then while it is open its rows, a parent's subtasks only while
@@ -620,6 +626,52 @@ project's Tasks tab, so the keys work there too.
 - **Space keeps the list focused**: the side panel takes focus as it opens,
   and the table hands it back. `openTask.ts` is loaded on first use because
   the shell's stores touch `window` as they load.
+
+## Selection and the bar
+
+Rows of the Tasks list (and a project's Tasks tab, the same table) can be
+selected and edited together. The selection is a set of task ids in
+`TasksTable` (`lists/selection.ts`), so a task drawn under two tag bands is
+selected in both; a task the filters, search or scope stop listing drops out
+of it, the rest stay.
+
+- **Selecting**: the row's checkbox shows on hover or while it is focused and
+  stays, filled, while it is selected; a selected row is `brand` at 13%.
+  Clicking it, ⇧-clicking anywhere on the row (which opens nothing and picks
+  nothing) and X on the focused row toggle it; ⌘-click still opens a tab. A
+  context parent cannot be selected. There is no select-all, range or drag.
+  Esc clears the selection before the focus; so does the bar's ×.
+- **The bar** (`SelectionBar`): while anything is selected a 44px pill floats
+  at the bottom centre of the list's own pane, `3 selected ×`, then Status,
+  Tags, Project and Due as compact `PropertyButton`s opening their pickers
+  above it (footer "↵ set for 3 tasks"), then `···` with Delete. It springs in
+  and out with `popup-motion`; the list keeps room under its last row while it
+  shows. Under 40rem of pane its key caps go, under 34rem its labels.
+- **What a pick writes** is decided in `lists/bulkEdit.ts`, task by task
+  through the same store calls as a row's cells (`useTaskActions`' bulk half),
+  in one `batchProjectsUpdates`, and the selection stays:
+  - **Status** lists the selection's board when every task is on one, else
+    the universal four, each task resolving the pick on its own board by
+    `columnForUniversal`; a task whose board has no column of that kind is
+    skipped. Several tasks into one column stack in the order selected.
+  - **Tags**: a tag every task has is checked, one only some have is a dash;
+    a toggle adds it to all or removes it from all, and Create adds the new
+    tag to all.
+  - **Project** skips sub-tasks (they live in their parent's project) and is
+    disabled for a selection of only sub-tasks.
+  - **Due** skips a task whose start is on or after the date.
+  - The tasks skipped are said on a line inside the bar ("2 tasks have no
+    such column"), and so is a failed write, with its reason; never a toast.
+- **Delete** asks once (`DeleteTasksDialog` on `ConfirmDialog`), naming the
+  count and, when any has some, that sub-tasks go with their parents; then
+  the selection clears.
+- **A right-click on a row** opens `TaskRowMenu`: Open, Open beside, Open in
+  new tab, then Status…, Tags…, Project…, Due date… (the same pickers, placed
+  by the row) and Delete…. On a row that is part of the selection it acts on
+  the whole selection, without the Open items; on any other row it acts on
+  that row alone and leaves the selection as it was. A context parent gets
+  only the Open items. There is no Copy link: the app has no link to a task
+  that works outside it.
 
 ## Task views share their cards, rows and display controls
 

@@ -4,13 +4,14 @@ import { sortByHeader } from "../display/settings";
 import type { TaskSort } from "../tasks/taskSort";
 import { COLUMNS, type ColumnId } from "./tasksColumns";
 
-/** The Tasks table's column labels; a sortable one sets Display's sort. */
+/** The Tasks table's column labels, after the selection slot's empty cell; a
+ *  sortable one sets Display's sort. */
 export function TaskTableHeaders({ columns, sort: selectedSort, onSort }: {
   columns: readonly ColumnId[];
   sort: TaskSort;
   onSort: (sort: TaskSort) => void;
 }) {
-  return <>{columns.map((id) => {
+  return <><span aria-hidden />{columns.map((id) => {
     const { label, sort, wide } = COLUMNS[id];
     const hides = wide && "task-col-wide";
     if (sort == null) {

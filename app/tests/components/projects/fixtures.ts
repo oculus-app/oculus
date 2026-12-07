@@ -33,3 +33,18 @@ export function tag(id: number, name: string): DbTaskTag {
 }
 
 export const NO_PROJECTS = new Map<number, DbProject>();
+
+/** A live project on the default board unless `over` says otherwise. */
+export function project(id: number, name: string, over: Partial<DbProject> = {}): DbProject {
+  return {
+    id, name, subject_id: null, subject_code: null, brief: null, status: "active", starts_at: null, due_at: null,
+    columns: [
+      { id: "backlog", name: "Planning", kind: "backlog" },
+      { id: "todo", name: "Todo", kind: "active" },
+      { id: "doing", name: "In progress", kind: "active" },
+      { id: "done", name: "Done", kind: "done" },
+    ],
+    tags: [], event_id: null, position: id, source: "manual",
+    created_at: "2026-10-01 00:00:00", updated_at: "2026-10-01 00:00:00", ...over,
+  };
+}

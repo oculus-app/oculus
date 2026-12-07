@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { FolderSimpleDashed } from "@phosphor-icons/react";
 import { PropertyMenu, type PropertyMenuPlacement } from "@/components/ui/picker/PropertyMenu";
 import type { PickerItem } from "@/components/ui/picker/usePickerList";
@@ -83,21 +83,24 @@ export function projectItems(
  * The Project picker (`⇧P`): where a task lives, `children` being the
  * trigger. Picking closes and calls `onPick` (`null` is No project); the
  * current value only closes. Subject names load while it is open, for search.
+ * `undefined` checks nothing: several tasks in different projects.
  */
 export function ProjectPicker({
   projects,
   value,
   onPick,
   placeholder = "Move to project…",
+  footer,
   children,
   ...placement
 }: {
   /** Archived ones included (`status: "all"`). */
   projects: DbProject[];
-  /** `null` is unfiled. */
-  value: number | null;
+  /** `null` is unfiled; `undefined` is a mix. */
+  value: number | null | undefined;
   onPick: (projectId: number | null) => void;
   placeholder?: string;
+  footer?: ReactNode;
   /** The trigger; optional when `open` is controlled. */
   children?: ReactElement;
 } & PropertyMenuPlacement) {
@@ -131,8 +134,9 @@ export function ProjectPicker({
       label="Projects"
       shortcut="⇧P"
       foldable={[ARCHIVED_SECTION]}
-      items={projectItems(projects, subjects, value)}
-      value={value == null ? NO_PROJECT : String(value)}
+      footer={footer}
+      items={projectItems(projects, subjects, value ?? null)}
+      value={value === undefined ? null : value === null ? NO_PROJECT : String(value)}
       onPick={(id) => onPick(id === NO_PROJECT ? null : Number(id))}
     />
   );

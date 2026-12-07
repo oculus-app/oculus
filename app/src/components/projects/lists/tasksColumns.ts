@@ -28,7 +28,10 @@ export const COLUMNS: Record<ColumnId, ColumnSpec> = {
 
 /** Name's least width while the pane is wide; a narrow one lets it go to nothing
  *  rather than scroll sideways. */
-const NAME_MIN = 150;
+const NAME_MIN = 140;
+
+/** The selection checkbox's track, before Name, in every row and the header. */
+export const SELECT_SLOT = 18;
 
 /** Name, then the shown properties in order. */
 export function columnIds(properties: readonly PropertyId[]): ColumnId[] {
@@ -41,16 +44,16 @@ export function narrowColumns(columns: readonly ColumnId[]): ColumnId[] {
 }
 
 /** A `gridTemplateColumns`, built at run time because the columns are the
- *  user's choice. Wide, a ranged track grows to its max before Name takes the
- *  rest; narrow, it stays at its min. */
+ *  user's choice: the selection slot, then the columns. Wide, a ranged track
+ *  grows to its max before Name takes the rest; narrow, it stays at its min. */
 export function gridTemplate(columns: readonly ColumnId[], narrow = false): string {
-  return (narrow ? narrowColumns(columns) : columns)
+  return [`${SELECT_SLOT}px`, ...(narrow ? narrowColumns(columns) : columns)
     .map((id) => {
       const width = COLUMNS[id].width;
       if (width == null) return `minmax(${narrow ? 0 : NAME_MIN}px,1fr)`;
       // Narrow, every other column holds its least width so Name keeps the rest.
       return narrow || width.min === width.max ? `${width.min}px` : `minmax(${width.min}px,${width.max}px)`;
-    })
+    })]
     .join(" ");
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactElement, type RefObject } from "react";
+import { useCallback, useMemo, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import { CalendarBlank, CalendarCheck, CalendarDots, CaretLeft, XCircle } from "@phosphor-icons/react";
 import { PropertyMenu } from "@/components/ui/picker/PropertyMenu";
 import type { PickerItem } from "@/components/ui/picker/usePickerList";
@@ -25,7 +25,8 @@ const withIcon = (icon: ReactElement) => (item: PickerItem): PickerItem => ({ ..
  * ("fri 5pm", parsed by `datePicks.ts`) leads, then the quick picks, Pick a
  * date… (the calendar and time of {@link DateTimePanel} in the same popover)
  * and Remove. A due date must come after `other` (the start) and a start
- * before it; a pick that breaks that is disabled with its reason.
+ * before it; a pick that breaks that is disabled with its reason. `footer`
+ * replaces the typing hint under the list.
  */
 export function DatePicker({
   kind,
@@ -38,6 +39,7 @@ export function DatePicker({
   anchor,
   side,
   align,
+  footer,
 }: {
   kind: DateKind;
   /** As stored: a date-only day, SQLite's naive UTC, or an ISO instant. */
@@ -52,6 +54,7 @@ export function DatePicker({
   anchor?: RefObject<HTMLElement | null>;
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
+  footer?: ReactNode;
 }) {
   const [own, setOwn] = useState(false);
   const [calendar, setCalendar] = useState(false);
@@ -102,7 +105,7 @@ export function DatePicker({
       label={name}
       shortcut={kind === "due" ? "⇧D" : undefined}
       fieldIcon={<CalendarBlank size={14} />}
-      footer={<span className="truncate">Try “fri 5pm”, “12 dec”, “in 3 days”</span>}
+      footer={footer ?? <span className="truncate">Try “fri 5pm”, “12 dec”, “in 3 days”</span>}
       onBack={() => setCalendar(false)}
       view={
         calendar ? (

@@ -1,5 +1,6 @@
-import { useRef, type CSSProperties } from "react";
+import { useRef, type CSSProperties, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
+import { CheckSquare, Square } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import type { DbProject, DbTaskTag, DbTaskWithProject } from "@/lib/planning/projects";
 import { taskHref } from "../nav/taskHref";
@@ -47,6 +48,11 @@ function TreeLine({ last }: { last: boolean }) {
  * `focused` draws the list's focus: an inset brand bar and a `surface` fill,
  * neither moving the content. Its pickers are opened by the table (`picker`),
  * by a click or a key; one whose column is hidden is placed by the row.
+ *
+ * With `select` the row starts with an 18px checkbox slot (the Tasks list):
+ * the box shows on hover or focus and stays, filled, while selected, which
+ * also tints the row `brand`. ⇧-click anywhere on the row toggles it instead
+ * of opening or picking. A context row's slot is empty.
  */
 export function TaskRow({
   task,
@@ -69,6 +75,7 @@ export function TaskRow({
   tags,
   tagById,
   actions,
+  select,
 }: {
   task: DbTaskWithProject;
   /** The row's `data-list-key`, by which the table finds it. */
@@ -97,6 +104,8 @@ export function TaskRow({
   tags: DbTaskTag[];
   tagById: Map<number, DbTaskTag>;
   actions: CellActions;
+  /** The selection's slot; `onToggle` is absent on a row that cannot be selected. */
+  select?: { selected: boolean; onToggle?: () => void };
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const project = projectOf(task, projectById);
@@ -124,18 +133,53 @@ export function TaskRow({
     )
   );
 
+  const selected = select?.selected ?? false;
+  // Capture, so the title's link and the cells' pickers never see a ⇧-click.
+  const shiftClick = (e: MouseEvent) => {
+    if (!select || !e.shiftKey || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    select.onToggle?.();
+    onFocusRow?.();
+  };
+
   return (
     <div
       ref={rowRef}
       data-list-key={listKey}
       onClick={onFocusRow}
+      onClickCapture={shiftClick}
+      // Keeps a ⇧-click from extending a text selection.
+      onMouseDown={select ? (e) => e.shiftKey && e.preventDefault() : undefined}
       style={colsStyle}
       className={cn(
         cols,
-        "relative h-[38px] transition-colors",
-        focused ? "bg-surface shadow-[inset_2px_0_0_var(--color-brand)]" : "hover:bg-surface/60",
+        "group/row relative h-[38px] transition-colors",
+        selected ? "bg-brand/13" : focused ? "bg-surface" : "hover:bg-surface/60",
+        focused && "shadow-[inset_2px_0_0_var(--color-brand)]",
       )}
     >
+      {select && (
+        <span className="flex items-center">
+          {select.onToggle && (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={selected}
+              aria-label={`Select ${task.title}`}
+              onClick={select.onToggle}
+              className={cn(
+                "relative z-[1] flex size-[18px] cursor-pointer items-center justify-center rounded outline-none focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                selected || focused ? "opacity-100" : "opacity-0 group-hover/row:opacity-100",
+              )}
+            >
+              {selected
+                ? <CheckSquare size={16} weight="fill" className="text-brand" />
+                : <Square size={16} className="text-muted-foreground" />}
+            </button>
+          )}
+        </span>
+      )}
       <div style={indent ? { paddingLeft: indent } : undefined} className="flex h-full min-w-0 items-center gap-2">
         {tree && <TreeLine last={tree === "last"} />}
         {context ? (

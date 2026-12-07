@@ -1,6 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { usePaneTab } from "@/components/tabs/TabContext";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Fold } from "@/components/ui/Fold";
 import { GridTable } from "@/components/ui/table/GridTable";
 import { TableGroup } from "@/components/ui/table/TableGroup";
@@ -14,10 +15,16 @@ import { taskHref } from "../nav/taskHref";
 import { listEntries, subtaskProgress, taskTree, type ListEntry } from "../tasks/taskTree";
 import { groupTasks, type GroupSubject, type NewTaskInput, type TaskGroup } from "../tasks/taskGroups";
 import type { TaskSort } from "../tasks/taskSort";
+import type { TaskActions } from "../tasks/useTaskActions";
+import { deleteTargets } from "./bulkEdit";
+import { DeleteTasksDialog } from "./DeleteTasksDialog";
 import { bandStop, focusMark, listStops, resolveFocus, rowStop, stepFocus, type FocusMark, type ListStop, type StopSection } from "./listFocus";
-import type { CellActions, PickerKind } from "./TaskCells";
+import { NO_SELECTION, selectionReducer } from "./selection";
+import { BAR_CLEARANCE, SelectionBar, type BarPicker } from "./SelectionBar";
+import type { PickerKind } from "./TaskCells";
 import { TaskGroupMark } from "./TaskGroupMark";
 import { TaskRow } from "./TaskRow";
+import { TaskRowMenu, type RowMenuTarget } from "./TaskRowMenu";
 import { TaskTableHeaders } from "./TaskTableHeaders";
 import { columnIds, gridStyle } from "./tasksColumns";
 
@@ -31,10 +38,13 @@ import { columnIds, gridStyle } from "./tasksColumns";
  *
  * One row or band at a time holds the list's focus (state here, not DOM
  * focus: the list's root holds that, so its keys arrive); the keys act on it
- * (`useListKeys`, docs/projects.md#the-tasks-list-answers-keys).
+ * (`useListKeys`, docs/projects.md#the-tasks-list-answers-keys). Rows can be
+ * selected by task id and edited together from `SelectionBar`; a right-click
+ * opens `TaskRowMenu` on the row, or on the selection it is part of
+ * (docs/projects.md#selection-and-the-bar).
  */
 
-const COLS = "task-grid grid items-center gap-3 px-5";
+const COLS = "task-grid grid items-center gap-3 pr-5 pl-2";
 
 export function TasksTable({
   tasks,
@@ -71,7 +81,7 @@ export function TasksTable({
   /** A click on a sortable header. */
   onSort: (sort: TaskSort) => void;
   empty: string | false;
-  actions: CellActions;
+  actions: TaskActions;
   /** A band's `+`: a task with that band's value. */
   onAdd?: (input: NewTaskInput) => void;
   /** Where the bands folded against their default are kept. */
@@ -150,8 +160,35 @@ export function TasksTable({
     revealInScroller(el, band instanceof HTMLElement ? band.offsetHeight : 0);
   });
 
+  // By task id: a task under two tag bands is selected in both. A task the
+  // filters, search or scope stop listing leaves the selection.
+  const [selection, select] = useReducer(selectionReducer, NO_SELECTION);
+  const listed = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
+  useEffect(() => select({ type: "keep", ids: new Set(listed.keys()) }), [listed]);
+  const selected = useMemo(() => [...selection].flatMap((id) => listed.get(id) ?? []), [selection, listed]);
+  const [barPicker, setBarPicker] = useState<BarPicker | null>(null);
+  const [deleting, setDeleting] = useState<{ tasks: DbTaskWithProject[]; selection: boolean } | null>(null);
+  const [menu, setMenu] = useState<{ stop: Extract<ListStop<DbTaskWithProject>, { kind: "row" }>; el: HTMLElement } | null>(null);
+
   const navigate = useNavigate();
   const { tabId } = usePaneTab();
+  const open = (task: DbTaskWithProject, newTab: boolean) => {
+    const href = taskHref(task.project_id, task);
+    if (newTab) void import("./openTask").then((m) => m.openInNewTab(href));
+    else navigate(href);
+  };
+  const beside = (task: DbTaskWithProject) => {
+    const href = taskHref(task.project_id, task);
+    void import("./openTask").then((m) => {
+      // The panel takes focus; the list keeps it, so J/K and Space go on working.
+      if (m.toggleBeside(tabId, href)) requestAnimationFrame(() => rootRef.current?.focus({ preventScroll: true }));
+    });
+  };
+  // A closing picker keeps focus while it fades out; the list takes it back
+  // now, so a key pressed straight after is not lost in it.
+  const reclaimFocus = () => {
+    if (document.activeElement?.closest("[data-radix-popper-content-wrapper]")) rootRef.current?.focus({ preventScroll: true });
+  };
   const row = (task: DbTaskWithProject, group: string, extra: Partial<Parameters<typeof TaskRow>[0]> = {}) => {
     const key = rowStop(group, task.id, extra.context);
     const own = picker?.key === key ? picker : null;
@@ -165,9 +202,11 @@ export function TasksTable({
         onPicker={(kind) => {
           setPicker(kind ? { key, kind, onRow: false } : null);
           if (kind) focus(stops.find((s) => s.key === key) ?? null, false);
-          // The closing picker keeps focus while it fades out; the list takes it
-          // back now, so a key pressed straight after is not lost in it.
-          else if (document.activeElement?.closest("[data-radix-popper-content-wrapper]")) rootRef.current?.focus({ preventScroll: true });
+          else reclaimFocus();
+        }}
+        select={{
+          selected: selection.has(task.id),
+          onToggle: extra.context ? undefined : () => select({ type: "toggle", id: task.id }),
         }}
         task={task}
         progress={progressById.get(task.id)}
@@ -204,6 +243,7 @@ export function TasksTable({
 
   const addRow = (group: TaskGroup) => (
     <div key="adding" style={colsStyle} className={`${COLS} h-[38px]`}>
+      <span />
       {/* The field's text starts where titles do: past the glyph and gap, less its own padding. */}
       <div className="flex min-w-0 pl-[18px]">
         <InlineAdd
@@ -237,17 +277,13 @@ export function TasksTable({
         toggleParent(focused.task.id);
       } else return false;
     },
-    open: (task, newTab) => {
-      const href = taskHref(task.project_id, task);
-      if (newTab) void import("./openTask").then((m) => m.openInNewTab(href));
-      else navigate(href);
-    },
-    beside: (task) => {
-      const href = taskHref(task.project_id, task);
-      void import("./openTask").then((m) => {
-        // The panel takes focus; the list keeps it, so J/K and Space go on working.
-        if (m.toggleBeside(tabId, href)) requestAnimationFrame(() => rootRef.current?.focus({ preventScroll: true }));
-      });
+    open,
+    beside,
+    selected: selected.length,
+    toggle: (stop) => select({ type: "toggle", id: stop.task.id }),
+    pickSelection: (kind) => {
+      if (kind === "project" && selected.every((t) => t.parent_id != null)) return false;
+      setBarPicker({ kind });
     },
     pick: (stop, kind) => {
       // A column hidden by Display or the narrow grid places the picker by the row.
@@ -260,50 +296,123 @@ export function TasksTable({
       setAdding(group.key);
     },
     clear: () => {
+      if (selection.size > 0) return select({ type: "clear" });
       if (!mark) return false;
       setMark(null);
     },
   });
   useListKeys(rootRef, keys);
 
+  // A right-click on a row opens its menu; anywhere else, none.
+  const onContextMenu = (e: MouseEvent) => {
+    const el = (e.target as Element).closest<HTMLElement>("[data-list-key]");
+    const stop = el ? stops.find((s) => s.key === el.dataset.listKey) : undefined;
+    if (!el || stop?.kind !== "row") return e.preventDefault();
+    focus(stop, false);
+    setMenu({ stop, el });
+  };
+  const inSelection = !!menu && !menu.stop.context && selection.has(menu.stop.task.id);
+  const menuTasks = inSelection ? selected : menu ? [menu.stop.task] : [];
+  const menuTarget: RowMenuTarget = {
+    count: menuTasks.length,
+    selection: inSelection,
+    context: menu?.stop.context ?? false,
+    noProject: menuTasks.every((t) => t.parent_id != null),
+  };
+  // After the menu has closed, so its focus handling is done with.
+  const pickFromMenu = (kind: PickerKind) => requestAnimationFrame(() => {
+    if (!menu) return;
+    if (inSelection) setBarPicker({ kind, anchor: menu.el });
+    else setPicker({ key: menu.stop.key, kind, onRow: true });
+  });
+
   return (
-    <div ref={rootRef} tabIndex={0} className="task-table outline-none">
-      <GridTable
-        cols={COLS}
-        colsStyle={colsStyle}
-        stickyGroups={banded}
-        header={<TaskTableHeaders columns={columns} sort={display.sort} onSort={onSort} />}
-        empty={groups.length === 0 && empty}
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div ref={rootRef} tabIndex={0} onContextMenu={onContextMenu} className="task-table relative outline-none">
+          <GridTable
+            cols={COLS}
+            colsStyle={colsStyle}
+            stickyGroups={banded}
+            header={<TaskTableHeaders columns={columns} sort={display.sort} onSort={onSort} />}
+            empty={groups.length === 0 && empty}
+          >
+            {!banded ? (
+              <div className="divide-y divide-border-subtle border-b border-border-subtle">
+                {shown.flatMap((section) => section.entries.flatMap(entryRows(section.key)))}
+              </div>
+            ) : (
+              shown.map(({ group, entries, open }) => (
+                <TableGroup
+                  key={group.key}
+                  listKey={bandStop(group.key)}
+                  focused={focused?.key === bandStop(group.key)}
+                  label={group.label}
+                  count={group.tasks.length}
+                  icon={<TaskGroupMark mark={group.mark} />}
+                  open={open}
+                  onToggle={() => {
+                    focus(stops.find((s) => s.key === bandStop(group.key)) ?? null, false);
+                    toggleBand(group);
+                  }}
+                  onAdd={onAdd && group.preset ? () => setAdding(group.key) : undefined}
+                  addLabel={`New task in ${group.label}`}
+                >
+                  {adding === group.key && addRow(group)}
+                  {entries.flatMap(entryRows(group.key))}
+                </TableGroup>
+              ))
+            )}
+            {footer}
+            {selected.length > 0 && <div aria-hidden className={BAR_CLEARANCE} />}
+          </GridTable>
+          <SelectionBar
+            tasks={selected}
+            projects={projects}
+            projectById={projectById}
+            tags={tags}
+            actions={actions}
+            picker={selected.length > 0 ? barPicker : null}
+            onPicker={(next) => {
+              setBarPicker(next);
+              if (!next) reclaimFocus();
+            }}
+            onClear={() => {
+              select({ type: "clear" });
+              rootRef.current?.focus({ preventScroll: true });
+            }}
+            onDelete={() => setDeleting({ tasks: selected, selection: true })}
+          />
+          <DeleteTasksDialog
+            tasks={deleting?.tasks ?? null}
+            allTasks={allTasks}
+            onCancel={() => setDeleting(null)}
+            onDelete={(list) => actions.deleteAll(deleteTargets(list))}
+            onDone={() => {
+              if (deleting?.selection) select({ type: "clear" });
+              setDeleting(null);
+            }}
+          />
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          rootRef.current?.focus({ preventScroll: true });
+        }}
       >
-        {!banded ? (
-          <div className="divide-y divide-border-subtle border-b border-border-subtle">
-            {shown.flatMap((section) => section.entries.flatMap(entryRows(section.key)))}
-          </div>
-        ) : (
-          shown.map(({ group, entries, open }) => (
-            <TableGroup
-              key={group.key}
-              listKey={bandStop(group.key)}
-              focused={focused?.key === bandStop(group.key)}
-              label={group.label}
-              count={group.tasks.length}
-              icon={<TaskGroupMark mark={group.mark} />}
-              open={open}
-              onToggle={() => {
-                focus(stops.find((s) => s.key === bandStop(group.key)) ?? null, false);
-                toggleBand(group);
-              }}
-              onAdd={onAdd && group.preset ? () => setAdding(group.key) : undefined}
-              addLabel={`New task in ${group.label}`}
-            >
-              {adding === group.key && addRow(group)}
-              {entries.flatMap(entryRows(group.key))}
-            </TableGroup>
-          ))
+        {menu && (
+          <TaskRowMenu
+            target={menuTarget}
+            onOpen={() => open(menu.stop.task, false)}
+            onBeside={() => beside(menu.stop.task)}
+            onNewTab={() => open(menu.stop.task, true)}
+            onPick={pickFromMenu}
+            onDelete={() => setDeleting({ tasks: menuTasks, selection: inSelection })}
+          />
         )}
-        {footer}
-      </GridTable>
-    </div>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -313,8 +422,9 @@ type Act = false | void;
 /**
  * The list's key table (docs/projects.md#the-tasks-list-answers-keys). A
  * context parent takes only Enter and Space; a subtask's project is its
- * parent's, so ⇧P passes over it. An action returning `false` did nothing,
- * and the key goes on to the browser.
+ * parent's, so ⇧P passes over it. With a selection, S, L, ⇧P and ⇧D open
+ * the bar's pickers instead. An action returning `false` did nothing, and
+ * the key goes on to the browser.
  */
 function listKeys(on: {
   focused: Stop | null;
@@ -322,6 +432,10 @@ function listKeys(on: {
   fold: (open: boolean) => Act;
   open: (task: DbTaskWithProject, newTab: boolean) => void;
   beside: (task: DbTaskWithProject) => void;
+  /** How many tasks are selected; with any, the property keys act on them. */
+  selected: number;
+  toggle: (stop: Extract<Stop, { kind: "row" }>) => void;
+  pickSelection: (kind: PickerKind) => Act;
   pick: (stop: Extract<Stop, { kind: "row" }>, kind: PickerKind) => void;
   add: () => Act;
   clear: () => Act;
@@ -330,6 +444,7 @@ function listKeys(on: {
   const row = focused?.kind === "row" ? focused : null;
   const editable = row && !row.context ? row : null;
   const pick = (kind: PickerKind) => (): Act => {
+    if (on.selected > 0) return on.pickSelection(kind);
     if (!editable || (kind === "project" && editable.task.parent_id != null)) return false;
     on.pick(editable, kind);
   };
@@ -354,6 +469,7 @@ function listKeys(on: {
     { key: "l", run: pick("tags") },
     { key: "p", shift: true, run: pick("project") },
     { key: "d", shift: true, run: pick("due") },
+    { key: "x", run: () => (editable ? on.toggle(editable) : false) },
     { key: "c", run: () => on.add() },
     { key: "Escape", run: () => on.clear() },
   ];
