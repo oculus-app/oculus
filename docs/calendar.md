@@ -223,7 +223,9 @@ neither the Mac Calendar group nor its Add calendar item renders on Windows.
   repeats, converts EventKit's inclusive all-day ends (`23:59:59` local) to
   exclusive next local midnight UTC, deduplicates occurrences crossing span
   boundaries, and hashes `calendarItemExternalIdentifier` + occurrence start
-  into `ext_<calendar_id>_<24-hex>`.
+  into `ext_<calendar_id>_<24-hex>`. An identifier EventKit can't resolve
+  comes back in `missing` (`MacCalendarEvents`), and `planMacImport` gives
+  that row `Calendar can't find "<name>"` and keeps its events.
 - **Refresh and disconnect.** Post-sync (`useScrapeEvents`), the calendar page's
   Refresh and the group's Refresh call `refreshMacCalendars`, which re-lists
   calendars (new ones arrive as Off, vanished ones are removed with their

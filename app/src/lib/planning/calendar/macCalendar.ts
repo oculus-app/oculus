@@ -65,6 +65,13 @@ export interface MacCalendarEvent {
   url: string | null;
 }
 
+/** Mirrors `MacCalendarEvents`: `missing` lists asked-for calendars EventKit
+ *  has no calendar for. */
+export interface MacCalendarEvents {
+  events: MacCalendarEvent[];
+  missing: string[];
+}
+
 export interface MacCalendarSyncPlan {
   toAdd: NewExternalCalendar[];
   toRemove: DbExternalCalendar[];
@@ -146,6 +153,30 @@ export function toExternalEvents(
   }));
 }
 
+/** What one import writes: a row's events, or an error when Calendar no
+ *  longer finds its calendar, so its cached events stay. */
+export type MacImportOutcome =
+  | { calendar: DbExternalCalendar; events: ExternalEventData[] }
+  | { calendar: DbExternalCalendar; error: string };
+
+export function planMacImport(
+  targets: readonly DbExternalCalendar[],
+  result: MacCalendarEvents,
+): MacImportOutcome[] {
+  const missing = new Set(result.missing);
+  const byCalendar = new Map<string, MacCalendarEvent[]>();
+  for (const ev of result.events) {
+    const list = byCalendar.get(ev.calendarIdentifier);
+    if (list) list.push(ev);
+    else byCalendar.set(ev.calendarIdentifier, [ev]);
+  }
+  return targets.map((calendar) =>
+    missing.has(calendar.external_id!)
+      ? { calendar, error: `Calendar can't find "${calendar.name}"` }
+      : { calendar, events: toExternalEvents(calendar.id, byCalendar.get(calendar.external_id!) ?? []) },
+  );
+}
+
 function notifyUpdated() {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(CALENDAR_UPDATED_EVENT));
@@ -207,9 +238,9 @@ export async function fetchMacCalendarRows(
   }
 
   const identifiers = targets.map((c) => c.external_id!);
-  let allEvents: MacCalendarEvent[];
+  let result: MacCalendarEvents;
   try {
-    allEvents = await invoke<MacCalendarEvent[]>("mac_calendar_events", { identifiers });
+    result = await invoke<MacCalendarEvents>("mac_calendar_events", { identifiers });
   } catch (err) {
     const msg = String(err);
     for (const cal of targets) {
@@ -219,19 +250,15 @@ export async function fetchMacCalendarRows(
     throw err;
   }
 
-  const byCalendar = new Map<string, MacCalendarEvent[]>();
-  for (const ev of allEvents) {
-    const list = byCalendar.get(ev.calendarIdentifier);
-    if (list) list.push(ev);
-    else byCalendar.set(ev.calendarIdentifier, [ev]);
-  }
-
-  for (const cal of targets) {
-    const events = toExternalEvents(cal.id, byCalendar.get(cal.external_id!) ?? []);
+  for (const outcome of planMacImport(targets, result)) {
+    if ("error" in outcome) {
+      await setExternalCalendarError(outcome.calendar.id, outcome.error);
+      continue;
+    }
     try {
-      await replaceExternalEvents(cal.id, events);
+      await replaceExternalEvents(outcome.calendar.id, outcome.events);
     } catch (err) {
-      await setExternalCalendarError(cal.id, String(err));
+      await setExternalCalendarError(outcome.calendar.id, String(err));
     }
   }
   notifyUpdated();

@@ -13,9 +13,13 @@ use objc2_foundation::{NSArray, NSDate, NSError, NSString};
 
 use super::mapping::{
     cg_color_to_srgb_hex, dedupe_events, format_account, non_empty_trimmed, normalize_event_times,
-    occurrence_key, source_type_from_ek, split_spans, status_from_ek, unix_to_utc_rfc3339,
+    occurrence_key, resolve_each, source_type_from_ek, split_spans, status_from_ek,
+    unix_to_utc_rfc3339,
 };
-use super::{MacCalendarEvent, MacCalendarInfo, MacCalendarStatus, MAX_PREDICATE_SPAN_DAYS};
+use super::{
+    MacCalendarEvent, MacCalendarEvents, MacCalendarInfo, MacCalendarStatus,
+    MAX_PREDICATE_SPAN_DAYS,
+};
 
 /// Wraps the process-wide `EKEventStore`. Access is always serialized through
 /// `STORE`'s mutex, off the main thread.
@@ -138,21 +142,23 @@ pub(super) fn read_calendar(cal: &EKCalendar) -> MacCalendarInfo {
 
 /// Fetches expanded occurrences for `identifiers` across `[start_unix, end_unix]`,
 /// splitting into EventKit-safe spans and deduplicating boundary crossings.
+/// An identifier EventKit can't resolve is listed in `missing`, not read as
+/// a calendar with no events.
 pub fn fetch_events_in_store(
     store: &EKEventStore,
     identifiers: &[String],
     start_unix: i64,
     end_unix: i64,
-) -> Vec<MacCalendarEvent> {
-    let resolved: Vec<Retained<EKCalendar>> = identifiers
-        .iter()
-        .filter_map(|id| {
-            let ns_id = NSString::from_str(id);
-            unsafe { store.calendarWithIdentifier(&ns_id) }
-        })
-        .collect();
+) -> MacCalendarEvents {
+    let (resolved, missing): (Vec<Retained<EKCalendar>>, _) =
+        resolve_each(identifiers, |id| unsafe {
+            store.calendarWithIdentifier(&NSString::from_str(id))
+        });
     if resolved.is_empty() {
-        return Vec::new();
+        return MacCalendarEvents {
+            events: Vec::new(),
+            missing,
+        };
     }
 
     let cal_array = NSArray::from_retained_slice(&resolved);
@@ -218,5 +224,8 @@ pub fn fetch_events_in_store(
         }
     }
 
-    dedupe_events(collected)
+    MacCalendarEvents {
+        events: dedupe_events(collected),
+        missing,
+    }
 }

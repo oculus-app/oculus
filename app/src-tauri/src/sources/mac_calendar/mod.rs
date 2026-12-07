@@ -60,6 +60,15 @@ pub struct MacCalendarInfo {
     pub allows_content_modifications: bool,
 }
 
+/// `mac_calendar_events`' answer: the occurrences, and each asked-for
+/// calendar EventKit has no calendar for, whose cached events must stay.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacCalendarEvents {
+    pub events: Vec<MacCalendarEvent>,
+    pub missing: Vec<String>,
+}
+
 /// One expanded event occurrence returned by `mac_calendar_events`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

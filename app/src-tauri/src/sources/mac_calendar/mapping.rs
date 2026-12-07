@@ -219,3 +219,19 @@ pub fn dedupe_events(events: Vec<MacCalendarEvent>) -> Vec<MacCalendarEvent> {
 pub fn non_empty_trimmed(value: Option<String>) -> Option<String> {
     value.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
 }
+
+/// Splits `identifiers` into what `resolve` found and the ones it didn't.
+pub fn resolve_each<T>(
+    identifiers: &[String],
+    resolve: impl Fn(&str) -> Option<T>,
+) -> (Vec<T>, Vec<String>) {
+    let mut found = Vec::new();
+    let mut missing = Vec::new();
+    for id in identifiers {
+        match resolve(id) {
+            Some(t) => found.push(t),
+            None => missing.push(id.clone()),
+        }
+    }
+    (found, missing)
+}

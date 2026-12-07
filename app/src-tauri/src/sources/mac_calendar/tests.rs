@@ -4,8 +4,8 @@ use objc2_event_kit::{EKAuthorizationStatus, EKSourceType};
 
 use super::mapping::{
     cg_color_to_srgb_hex, dedupe_events, external_event_id, format_account, normalize_event_times,
-    occurrence_key, source_type_from_ek, split_spans, status_from_ek, status_from_raw,
-    window_bounds,
+    occurrence_key, resolve_each, source_type_from_ek, split_spans, status_from_ek,
+    status_from_raw, window_bounds,
 };
 use super::store::{
     authorization_status, fetch_events_in_store, list_calendars_in_store, with_store,
@@ -246,5 +246,13 @@ fn live_list_and_read_events_if_authorized() {
     let ids: Vec<String> = calendars.iter().map(|c| c.identifier.clone()).collect();
     let (start, end) = window_bounds(Utc::now().timestamp());
     let events = with_store(|s| fetch_events_in_store(s, &ids, start, end));
-    eprintln!("found {} occurrences in window", events.len());
+    eprintln!("found {} occurrences in window", events.events.len());
+}
+
+#[test]
+fn a_calendar_eventkit_cannot_find_is_named_not_read_as_empty() {
+    let ids = ["cal-a", "cal-gone", "cal-b"].map(String::from);
+    let (found, missing) = resolve_each(&ids, |id| (id != "cal-gone").then_some(id.len()));
+    assert_eq!(found, [5, 5]);
+    assert_eq!(missing, ["cal-gone"]);
 }
