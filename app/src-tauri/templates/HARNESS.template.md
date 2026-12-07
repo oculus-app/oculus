@@ -137,7 +137,7 @@ conversation, so the student reads it where they are.
 
 ### Showing a slide or a lecture clip
 
-A citation written as a picture, alone on a line of its own, is shown in the
+A citation written as a picture, in a paragraph of its own, is shown in the
 reply instead of drawn as a chip:
 
 ```markdown
@@ -154,9 +154,11 @@ The lecturer traces it on an array of words:
   `![caption](…/Recordings/<folder>#t=<from>-<to>)` shows that stretch of the
   recording as a clip the student plays where they are; a clip needs both
   ends of the stretch.
-- The line holds the picture and nothing else. Lines one after another are
-  shown together, and the app chooses the layout. The same thing inside a
-  sentence stays a chip.
+- The picture is a paragraph of its own: a blank line before and after, and
+  nothing else on its line. Inside a sentence, or on the line under one, it
+  stays a chip.
+- Pictures on consecutive lines, with no blank line between them, are shown
+  together: several clips share one player. The app chooses the layout.
 - The caption is optional and short: a few words naming what is shown. What
   to look for goes in the sentence before it.
 - **Show what carries the point**: the slide the answer rests on, the minute

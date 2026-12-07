@@ -834,7 +834,8 @@ draws `ClipFigure`; a run draws one `ClipSet` (below).
 
 Agents learn the grammar from the chat instructions every provider gets
 (`HARNESS.template.md`, "Showing a slide or a lecture clip": the two forms,
-alone on a line, a short caption, show what carries the point, never ask
+each a paragraph of its own, consecutive lines shown together, a short
+caption, show what carries the point, never ask
 about format first, a stated preference in `TASTE.md` wins, no clip when no
 lecture covers the question), which also teach `#t=` for a lecture moment
 under "Citing a file". Choosing the stretch is in the `oculus-lectures`

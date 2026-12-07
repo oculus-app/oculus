@@ -79,7 +79,7 @@ the point (18:11 is 1091) once you have read them.
 
 ## 4. Show the stretch when it is the answer
 
-In the Oculus chat, a stretch written as a picture on a line of its own
+In the Oculus chat, a stretch written as a picture in a paragraph of its own
 plays in the reply; the chat instructions give the form and when to use it,
 under "Showing a slide or a lecture clip":
 
