@@ -38,7 +38,7 @@ const NAME_MIN = 96;
 const RANGE_SHARE = 16;
 
 /** The selection checkbox's track, before Name, in every row and the header. */
-export const SELECT_SLOT = 18;
+const SELECT_SLOT = 18;
 
 /** Name, then the shown properties in order. */
 export function columnIds(properties: readonly PropertyId[]): ColumnId[] {

@@ -4,9 +4,8 @@ import { Progress } from "@/components/ui/progress";
 import { displayCode, fmtClock, sqliteUtcToMs } from "@/lib/format/format";
 import { SubjectIcon } from "@/components/subjects/SubjectIcon";
 import type { DueTone } from "@/lib/format/dueLabel";
-import type { ColumnKind, ProjectTaskCounts } from "@/lib/planning/projects";
+import type { ColumnKind } from "@/lib/planning/projects";
 import type { ColumnVariant } from "./columnVariant";
-import type { SubtaskProgress } from "./taskTree";
 
 /**
  * A column's status glyph: dashed circle (backlog), empty (todo), half-filled
@@ -108,47 +107,6 @@ export function ProgressMeter({
         <span className="text-[11px] tabular-nums text-muted-foreground/70">{pct}%</span>
       )}
     </span>
-  );
-}
-
-export function SubtaskProgressBar({
-  progress,
-  className,
-}: {
-  progress: SubtaskProgress;
-  className?: string;
-}) {
-  if (progress.total === 0) {
-    return <span className={cn("text-[11px] text-muted-foreground/50", className)}>—</span>;
-  }
-  return (
-    <ProgressMeter done={progress.done} total={progress.total} className={className} />
-  );
-}
-
-/** A project's tasks (subtasks included, via `getTaskCounts`) on a list row. */
-export function ProjectProgress({
-  counts,
-  className,
-}: {
-  counts: ProjectTaskCounts | undefined;
-  className?: string;
-}) {
-  if (!counts || counts.total === 0) {
-    return (
-      <span className={cn("shrink-0 text-[11px] text-muted-foreground/60", className)}>
-        Nothing planned yet
-      </span>
-    );
-  }
-  return (
-    <ProgressMeter
-      done={counts.done}
-      total={counts.total}
-      showPercent={false}
-      barClassName="w-16"
-      className={cn("shrink-0", className)}
-    />
   );
 }
 

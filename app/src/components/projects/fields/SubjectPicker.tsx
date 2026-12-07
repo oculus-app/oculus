@@ -10,7 +10,7 @@ import { displayCode, displayName } from "@/lib/format/format";
 export type PickableSubject = Pick<Subject, "id" | "code" | "name" | "is_current">;
 
 /** The Personal row's id (no subject); every other row's is the subject id. */
-export const PERSONAL_SUBJECT = "personal";
+const PERSONAL_SUBJECT = "personal";
 export const PAST_SUBJECTS = "Past subjects";
 
 /**

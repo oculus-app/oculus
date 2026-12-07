@@ -60,7 +60,7 @@ const projectChoice = (id: string) => (id === NO_PROJECT ? ("unfiled" as const) 
  * the due presets, archived projects shown. Ids are what the filter stores,
  * a subject's being its code.
  */
-export function valueItems(field: FilterField, scope: FilterScope, filter: TaskFilter): PickerItem[] {
+function valueItems(field: FilterField, scope: FilterScope, filter: TaskFilter): PickerItem[] {
   const { counts } = scope;
   switch (field) {
     case "status":
