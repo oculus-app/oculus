@@ -19,11 +19,12 @@ sqlite.exec(migration(78));
 
 const previous = Object.getOwnPropertyDescriptors(globalThis);
 const calls: string[] = [];
-const remote: MacCalendarInfo[] = [];
+let remote: MacCalendarInfo[] = [];
 let events: unknown = { events: [], missing: [] };
 const restores: (() => void)[] = [];
 let mac: typeof import("@/lib/planning/calendar");
 let list: typeof import("@/lib/db").listExternalCalendars;
+let items: typeof import("@/components/settings/calendars/sources").ADD_CALENDAR_ITEMS;
 
 beforeAll(async () => {
   Object.defineProperty(globalThis, "navigator", { value: { platform: "MacIntel" }, configurable: true, writable: true });
@@ -49,6 +50,7 @@ beforeAll(async () => {
   restores.push(() => db.mockRestore(), () => invoke.mockRestore());
   mac = await import("@/lib/planning/calendar");
   ({ listExternalCalendars: list } = await import("@/lib/db"));
+  ({ ADD_CALENDAR_ITEMS: items } = await import("@/components/settings/calendars/sources"));
 });
 
 beforeEach(() => {
@@ -78,5 +80,25 @@ describe("the Mac import", () => {
     expect(sqlite.query("SELECT COUNT(*) AS n FROM external_events").get()).toEqual({ n: 1 });
     expect(rows()).toEqual([{ id: 1, external_id: "EK-1", role: "import", last_error: `Calendar can't find "Work"` }]);
     expect(calls).not.toContain("external_events_replace");
+  });
+
+  test("with only the export calendar, a refresh lists nothing and Add still offers Mac Calendar", async () => {
+    sqlite.exec(`INSERT INTO external_calendars (id, source, external_id, name, color, role) VALUES (5, 'mac', 'EK-oculus', 'Oculus', 'indigo', 'export')`);
+    remote = [info("EK-oculus", "Oculus"), info("EK-home", "Home")];
+    await mac.refreshMacCalendars();
+    expect(calls).not.toContain("mac_calendar_list");
+    expect(rows()).toEqual([{ id: 5, external_id: "EK-oculus", role: "export", last_error: null }]);
+    const offered = items.find((i) => i.id === "mac")!.offered!;
+    expect(offered(await list())).toBe(true);
+  });
+
+  test("once connected for import, a refresh lists calendars and Add stops offering Mac Calendar", async () => {
+    sqlite.exec(`INSERT INTO external_calendars (id, source, external_id, name, color, role) VALUES
+      (5, 'mac', 'EK-oculus', 'Oculus', 'indigo', 'export'), (6, 'mac', 'EK-home', 'Home', 'green', 'off')`);
+    remote = [info("EK-oculus", "Oculus"), info("EK-home", "Home"), info("EK-work", "Work")];
+    await mac.refreshMacCalendars();
+    expect(calls).toContain("mac_calendar_list");
+    expect(rows().map((r) => (r as { external_id: string }).external_id)).toEqual(["EK-oculus", "EK-home", "EK-work"]);
+    expect(items.find((i) => i.id === "mac")!.offered!(await list())).toBe(false);
   });
 });

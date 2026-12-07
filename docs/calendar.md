@@ -230,7 +230,10 @@ neither the Mac Calendar group nor its Add calendar item renders on Windows.
   Refresh and the group's Refresh call `refreshMacCalendars`, which re-lists
   calendars (new ones arrive as Off, vanished ones are removed with their
   events, unless the list comes back empty) and re-imports every `import` row through `replaceExternalEvents`.
-  Disconnect in the group's ⋯ removes all Mac rows and cached events; macOS
+  It lists only while Mac Calendar is connected for import, meaning an Import or
+  Off row exists (`isMacImportConnected`); the export row alone is not a
+  connection, and the Add calendar menu offers Mac Calendar until there is one.
+  Disconnect in the group's ⋯ removes all Mac rows but the export row, and their cached events; macOS
   access stays granted until revoked in System Settings → Privacy & Security →
   Calendars. The unbundled `oculus` CLI never touches EventKit and reads the
   last import from SQLite.

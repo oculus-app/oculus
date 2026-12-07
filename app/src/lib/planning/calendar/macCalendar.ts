@@ -264,17 +264,24 @@ export async function fetchMacCalendarRows(
   notifyUpdated();
 }
 
+/** Whether the student connected Mac Calendar for import: an Import or Off
+ *  row exists. The export row alone is not a connection, or Disconnect
+ *  would undo itself on the next refresh. */
+export function isMacImportConnected(calendars: readonly DbExternalCalendar[]): boolean {
+  return calendars.some((c) => c.source === "mac" && c.role !== "export");
+}
+
 /**
  * Full Mac Calendar refresh (post-sync, calendar page Refresh, group Refresh):
  * re-lists calendars (new ones arrive as Off, vanished ones are removed with
  * their events) and re-imports every `import` row. No-op off macOS or while
- * no Mac calendars are connected.
+ * Mac Calendar isn't connected for import.
  */
 export async function refreshMacCalendars(): Promise<void> {
   if (!isMacOS()) return;
   const existing = await listExternalCalendars();
   const macRows = existing.filter((c) => c.source === "mac");
-  if (macRows.length === 0) return;
+  if (!isMacImportConnected(macRows)) return;
 
   const status = await invoke<MacCalendarStatus>("mac_calendar_status");
   if (status !== "full") {

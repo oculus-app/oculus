@@ -6,6 +6,7 @@ import {
   deleteCalendarLinkUrl,
   disconnectMacCalendars,
   fetchMacCalendarRows,
+  isMacImportConnected,
   isMacOS,
   refreshLinkCalendars,
   refreshMacCalendars,
@@ -83,7 +84,8 @@ export interface AddCalendarItem {
   hint: string;
   icon: Icon;
   iconWeight?: IconWeight;
-  /** Whether to offer it, given what is connected (the Mac item once only). */
+  /** Whether to offer it, given what is connected (the Mac item until
+   *  Mac Calendar is connected for import). */
   offered?: (calendars: readonly DbExternalCalendar[]) => boolean;
   Dialog?: ComponentType<AddCalendarDialogProps>;
   onSelect?: () => Promise<void>;
@@ -104,7 +106,7 @@ export const ADD_CALENDAR_ITEMS: readonly AddCalendarItem[] = [
     hint: "Choose calendars from your Mac accounts",
     icon: AppleLogo,
     iconWeight: "fill",
-    offered: (calendars) => isMacOS() && !calendars.some((c) => c.source === "mac"),
+    offered: (calendars) => isMacOS() && !isMacImportConnected(calendars),
     onSelect: async () => {
       await connectMacCalendar();
     },
