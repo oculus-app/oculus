@@ -9,6 +9,7 @@ mock.module("@/components/calendar/EventPopover", () => ({
   EventPopover: ({ children }: { children: ReactNode }) => children,
 }));
 const { WeekView } = await import("@/components/calendar/WeekView");
+const { DayView } = await import("@/components/calendar/DayView");
 const { MonthView } = await import("@/components/calendar/MonthView");
 const { AgendaView } = await import("@/components/calendar/AgendaView");
 const { FoldedList, foldSummary } = await import("@/components/calendar/FoldedList");
@@ -244,5 +245,60 @@ describe("calendar view placement", () => {
     expect(rowHtml).toContain("cal-tone");
     expect(rowHtml).toContain("--tone:#12a594");
     expect(rowHtml).toContain("COMP30026");
+  });
+});
+
+describe("the Day view", () => {
+  const dayView = (events: CalEvent[]) =>
+    renderToStaticMarkup(
+      <TooltipProvider>
+        <DayView day={day} events={events} colors={colors} />
+      </TooltipProvider>,
+    );
+
+  test("draws one column with no day-name row, and icons on its blocks", () => {
+    const html = dayView([event("Lecture", 9, 10)]);
+    expect(html.match(/data-day="/g)).toHaveLength(1);
+    expect(html).not.toContain(">Mon</div>");
+    expect(button(html, "Lecture")).toContain("<svg");
+  });
+
+  test("a rail chip takes its own lane with time and title instead of covering the class", () => {
+    const html = dayView([event("Lecture", 12, 13), event("Noon task", 12, undefined, "task")]);
+    expect(html).toContain("data-rail-lane");
+    expect(button(html, "Lecture")).not.toContain("padding-right:28px");
+    const chip = html.match(/<button[^>]*data-instant="Noon task"[\s\S]*?<\/button>/)![0];
+    expect(chip).toContain('data-rail="1"');
+    expect(chip).toContain(">Noon task</span>");
+    expect(chip).toContain("12:00");
+  });
+
+  test("the side column counts the day and lists what is due with full titles", () => {
+    const html = dayView([
+      event("Lecture", 9, 10),
+      event("A deadline with a long title that wraps", 14, undefined, "due"),
+      event("Remember", 18, undefined, "note"),
+    ]);
+    expect(html).toContain('aria-label="This day"');
+    expect(html).toContain("1 class · 1 deadline · 1 note");
+    expect(html).toContain('data-side-row="A deadline with a long title that wraps"');
+    expect(html).toContain("Canvas deadline");
+    expect(html).toContain(">Notes</h3>");
+  });
+
+  test("an empty day says so", () => {
+    const html = dayView([]);
+    expect(html).toContain("Nothing on");
+    expect(html).toContain("Nothing due");
+  });
+
+  test("Week's day numbers open the day when the page passes a handler", () => {
+    const html = renderToStaticMarkup(
+      <TooltipProvider>
+        <WeekView anchor={day} events={[]} colors={colors} onOpenDay={() => {}} />
+      </TooltipProvider>,
+    );
+    expect(html.match(/<button[^>]*data-open-day=/g)).toHaveLength(7);
+    expect(html).toContain('data-open-day="26"');
   });
 });

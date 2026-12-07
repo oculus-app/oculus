@@ -30,6 +30,7 @@ import { PROJECTS_UPDATED_EVENT } from "@/lib/planning/projects";
 import { newEvent } from "@/stores/planning/eventEditorStore";
 import { MonthView } from "@/components/calendar/MonthView";
 import { WeekView } from "@/components/calendar/WeekView";
+import { DayView } from "@/components/calendar/DayView";
 import { AgendaView } from "@/components/calendar/AgendaView";
 import { CalendarPeriod } from "@/components/calendar/toolbar/CalendarPeriod";
 import { CalendarFilterChips, CalendarFilterMenu, type CalFilterScope } from "@/components/calendar/toolbar/CalendarFilter";
@@ -127,6 +128,10 @@ export default function CalendarPage() {
   };
 
   const setFilter = (filter: CalSubjectFilter) => setDisplay((d) => ({ ...d, filter }));
+  const openDay = (day: Date) => {
+    setAnchor(day);
+    setDisplay((d) => ({ ...d, view: "day" }));
+  };
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -190,9 +195,11 @@ export default function CalendarPage() {
         ) : events.length === 0 ? (
           <Empty refreshing={refreshing} onRefresh={refresh} />
         ) : display.view === "month" ? (
-          <MonthView month={anchor} events={shown} colors={colors} />
+          <MonthView month={anchor} events={shown} colors={colors} onOpenDay={openDay} />
         ) : display.view === "week" ? (
-          <WeekView anchor={anchor} events={shown} colors={colors} fullDay={display.fullDay} />
+          <WeekView anchor={anchor} events={shown} colors={colors} fullDay={display.fullDay} onOpenDay={openDay} />
+        ) : display.view === "day" ? (
+          <DayView day={anchor} events={shown} colors={colors} fullDay={display.fullDay} />
         ) : (
           <AgendaView events={shown} colors={colors} />
         )}

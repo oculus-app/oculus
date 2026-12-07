@@ -40,10 +40,13 @@ export function MonthView({
   month,
   events,
   colors,
+  onOpenDay,
 }: {
   month: Date;
   events: CalEvent[];
   colors: Map<number, string>;
+  /** Opens a day in the Day view from its number. */
+  onOpenDay?: (day: Date) => void;
 }) {
   const weeks = useMemo(() => monthGrid(month), [month]);
   const eventsByDay = useMemo(() => {
@@ -109,19 +112,25 @@ export function MonthView({
                     !inMonth && "bg-surface/40",
                   )}
                 >
-                  <div className="flex items-center px-1">
-                    <span
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      data-open-day={day.getDate()}
+                      disabled={!onOpenDay}
+                      aria-label={`Open ${day.toLocaleDateString(displayLocale, { weekday: "long", day: "numeric", month: "long" })}`}
+                      onClick={() => onOpenDay?.(day)}
                       className={cn(
-                        "text-[11px] leading-5 tabular-nums",
+                        "flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] leading-5 tabular-nums transition-colors",
                         isToday
-                          ? "flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 font-semibold text-primary-foreground"
-                          : inMonth
-                            ? "text-foreground"
-                            : "text-muted-foreground/50",
+                          ? "bg-primary font-semibold text-primary-foreground"
+                          : cn(
+                              "enabled:hover:bg-accent",
+                              inMonth ? "text-foreground" : "text-muted-foreground/50",
+                            ),
                       )}
                     >
                       {day.getDate()}
-                    </span>
+                    </button>
                   </div>
 
                   {/* "+N more" takes one chip's slot; it is shorter, so it fits. */}

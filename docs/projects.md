@@ -385,9 +385,8 @@ whose parent is missing rather than dropping it.
   `/subjects/:subjectId/tasks` redirect there outside `SubjectLayout`.
 - **Rename has two doors** — `ProjectMenu`'s dialog (a list row is a `Link`)
   and the Overview title's in-place edit — both through `useProjectActions`.
-- **The timeline** packs overlapping bars with `packLanes`, shared with
-  `app/src/components/calendar/WeekView.tsx` and generic over how a span is
-  measured. Range and axis geometry follow the calendar day rather than each
+- **The timeline** packs overlapping bars with `packLanes`
+  (`app/src/lib/planning/lanes.ts`), generic over how a span is measured. Range and axis geometry follow the calendar day rather than each
   minute; row lane layouts are cached by their placed items, while the current
   time line, elapsed wash and overdue colours still refresh each minute.
 

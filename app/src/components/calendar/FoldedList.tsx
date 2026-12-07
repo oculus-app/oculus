@@ -25,7 +25,8 @@ const NOUN: Record<CalKind, [string, string]> = {
   lecture: ["recording", "recordings"],
 };
 
-function sourceLabel(e: CalEvent): string {
+/** Where an item comes from: "Canvas deadline", the task's project, "Note"… */
+export function sourceLabel(e: CalEvent): string {
   if (e.kind === "due") return e.localId != null ? "Deadline" : "Canvas deadline";
   if (e.kind === "task") return e.projectName ?? "Task";
   if (e.kind === "note") return "Note";
@@ -33,11 +34,12 @@ function sourceLabel(e: CalEvent): string {
   return "Class";
 }
 
-/** "1 deadline · 4 tasks": what a folded list holds, loudest first. */
-export function foldSummary(events: CalEvent[]): string {
+/** "1 deadline · 4 tasks": what a folded list holds, loudest first, or in
+ *  `order` (the Day view counts classes first). */
+export function foldSummary(events: CalEvent[], order: readonly CalKind[] = NOUN_ORDER): string {
   const counts = new Map<CalKind, number>();
   for (const e of events) counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
-  return NOUN_ORDER.filter((k) => counts.has(k))
+  return order.filter((k) => counts.has(k))
     .map((kind) => {
       const n = counts.get(kind)!;
       return `${n} ${NOUN[kind][n === 1 ? 0 : 1]}`;

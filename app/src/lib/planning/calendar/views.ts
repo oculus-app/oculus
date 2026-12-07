@@ -1,6 +1,6 @@
 import { startOfDay } from "@/lib/format/format";
 import { addDays, addMonths, monthGrid, startOfWeek } from "./dates";
-import { fmtMonth, fmtWeekRange } from "./query";
+import { fmtFullDate, fmtMonth, fmtWeekRange } from "./query";
 
 /**
  * The calendar's views, in the order the toolbar and Display list them. A
@@ -10,6 +10,7 @@ import { fmtMonth, fmtWeekRange } from "./query";
 export const CAL_VIEWS = [
   { value: "month", label: "Month" },
   { value: "week", label: "Week" },
+  { value: "day", label: "Day" },
   { value: "agenda", label: "Upcoming" },
 ] as const;
 
@@ -43,6 +44,14 @@ export const VIEW_NAV: Record<CalView, ViewNav> = {
     range: (a) => {
       const from = startOfWeek(a);
       return [from.getTime(), addDays(from, 7).getTime()];
+    },
+  },
+  day: {
+    step: (a, dir) => addDays(startOfDay(a), dir),
+    period: fmtFullDate,
+    range: (a) => {
+      const from = startOfDay(a);
+      return [from.getTime(), addDays(from, 1).getTime()];
     },
   },
   agenda: {

@@ -26,3 +26,62 @@
     --tone-bar: var(--color-chart-other);
   }
 }
+
+/*
+ * The Day view: the grid capped at 900px including its gutter, and the side
+ * column beside it, 340px until the grid has its 900px, then up to 440px;
+ * a wider pane leaves the rest empty on the right. Under 760px of pane the column moves under the grid and folds to
+ * its header, which then shows a caret (`DaySide`). Two-class selectors win
+ * over the elements' own utilities.
+ */
+@layer utilities {
+  .cal-day-pane {
+    container: cal-day / inline-size;
+  }
+
+  .cal-day-pane .cal-day {
+    display: flex;
+  }
+
+  .cal-day .cal-day-grid {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 900px;
+  }
+
+  .cal-day .cal-day-side {
+    flex: none;
+    width: clamp(340px, calc(100% - 900px), 440px);
+    border-left: 1px solid var(--color-border-subtle);
+  }
+
+  .cal-day-side .cal-day-fold {
+    display: none;
+  }
+
+  @container cal-day (width < 760px) {
+    .cal-day-pane .cal-day {
+      flex-direction: column;
+    }
+
+    .cal-day .cal-day-grid {
+      min-height: 0;
+      max-width: none;
+    }
+
+    .cal-day .cal-day-side {
+      width: auto;
+      max-height: 50%;
+      border-left: 0;
+      border-top: 1px solid var(--color-border-subtle);
+    }
+
+    .cal-day-side .cal-day-fold {
+      display: inline-flex;
+    }
+
+    .cal-day-side:not([data-open]) .cal-day-lists {
+      display: none;
+    }
+  }
+}

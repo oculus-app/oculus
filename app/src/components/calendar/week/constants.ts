@@ -17,3 +17,7 @@ export const GUTTER = "3.25rem";
 export const MIN_GRID_PX = 724;
 /** Right padding reserved on a block's text when a week rail chip sits over it. */
 export const RAIL_RESERVE = "28px";
+/** Day's rail lane: chips there show time and title, so the classes give it room. */
+export const DAY_RAIL = "min(34%, 240px)";
+/** A block's own right padding when the rail has a lane and never covers it. */
+export const LANE_RESERVE = "6px";

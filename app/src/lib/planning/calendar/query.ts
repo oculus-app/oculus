@@ -119,6 +119,11 @@ export function fmtMonth(d: Date): string {
   return d.toLocaleDateString(displayLocale, { month: "long", year: "numeric" });
 }
 
+/** "Thursday 15 October 2026": the Day view's period. */
+export function fmtFullDate(d: Date): string {
+  return d.toLocaleDateString(displayLocale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
 /** "11 – 17 Aug 2026", collapsing the month or year when both ends share it. */
 export function fmtWeekRange(anchor: Date): string {
   const days = weekDays(anchor);

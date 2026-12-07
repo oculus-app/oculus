@@ -18,7 +18,9 @@ database, so it works offline.
 | The task layer's read | `getAllOpenTasks` in `app/src/lib/planning/projects/reads.ts` |
 | New/edit event dialog | `app/src/components/calendar/EventDialog.tsx`, `app/src/stores/planning/eventEditorStore.ts` |
 | Pinning a project to an event | `app/src/components/projects/page/EventLink.tsx` |
-| Page + views (week, month, agenda, card, folded list, mark, row) | `app/src/pages/tools/CalendarPage.tsx`, `app/src/components/calendar/` |
+| Page + views (week, day, month, agenda, card, folded list, mark, row) | `app/src/pages/tools/CalendarPage.tsx`, `app/src/components/calendar/` |
+| The hour grid Week and Day share, and its parts | `app/src/components/calendar/week/` (`TimeGrid.tsx`) |
+| Day's side column and its lists | `app/src/components/calendar/day/`, `app/src/lib/planning/calendar/day.ts` |
 | Toolbar: period, Filter, Display | `app/src/components/calendar/toolbar/` |
 | Views and their navigation, the stored Display object, the subject filter rule | `app/src/lib/planning/calendar/views.ts`, `display.ts`, `subjectFilter.ts` |
 | Minute clock for "now" | `app/src/hooks/ui/useNow.ts` |
@@ -151,12 +153,12 @@ is the shared vocabulary — filled flag for a Canvas deadline, filled pin for a
 note, outline checkbox for a task, dot for anything with duration — so a
 task's date never reads as a submission cutoff.
 
-## The week grid fits its hours and hides nothing
+## The hour grid fits its hours and hides nothing
 
-In `app/src/components/calendar/WeekView.tsx`, with `hourRange` in `app/src/lib/planning/calendar/query.ts` and `layoutDay` in `app/src/lib/planning/calendar/layout.ts`:
+Week and Day draw the same grid, `TimeGrid` (`app/src/components/calendar/week/TimeGrid.tsx`), with seven columns or one; with `hourRange` in `app/src/lib/planning/calendar/query.ts` and `layoutDay` in `app/src/lib/planning/calendar/layout.ts`:
 
 - `hourRange` covers the timed events in view plus an hour either side, a
-  floor of 8am–6pm, and on the current week the current hour. An event past
+  floor of 8am–6pm, and when today is on screen the current hour. An event past
   midnight counts as ending at 24:00.
 - The split is exhaustive: a timed event is inside `hourRange` by
   construction; an instant or all-day event sits on the grid when the hours
@@ -183,16 +185,48 @@ In `app/src/components/calendar/WeekView.tsx`, with `hourRange` in `app/src/lib/
   layout pixels (`clientHeight` / `offsetHeight`), so page zoom cannot skew
   positions; the first hour line skips its label so it never clips under the
   sticky header. Display's "Show all 24 hours" opens the whole day at
-  `HOUR_PX` (`WeekView`'s `fullDay`).
+  `HOUR_PX` (`TimeGrid`'s `fullDay`).
 - Below `MIN_GRID_PX` the week scrolls sideways. One scroller carries both
   axes with headers, strip and hour gutter sticky inside it, because `sticky`
   resolves against the nearest scrollport.
-- `layoutDay` results are cached until the events, week, displayed hours or
+- Week's day numbers open that day in Day (`onOpenDay`), as Month's do.
+- `layoutDay` results are cached until the events, days, displayed hours or
   hour height change; minute ticks only update time styling. Month overflow
   lists share the grid clock.
 - Past hours carry a wash mixed from `muted-foreground`, finished events turn
   `chart-other` (`isPast`, keeping all-day events active through their day), and
   today gets a time line — all from `useNow` at the active hour height.
+
+## Day is one column of the grid and a column that says the day
+
+`DayView` (`app/src/components/calendar/DayView.tsx`) is `TimeGrid` with one
+day, capped at 900px including the hour gutter, and `DaySide` beside it. The
+previous and next arrows step one day; the period is the full date.
+
+- **No day-name row**: the toolbar and the side column name the day. The
+  strip above the grid stays for all-day items and instants outside the hours.
+- **Blocks show their `SubjectIcon`** (`ClassBlock`'s `showIcon`), and rail
+  chips show time and title (`InstantChip`'s `wide`). Because such a chip
+  would cover the right third of a class, a day with any rail chip gives the
+  rail its own lane (`DAY_RAIL`, `min(34%, 240px)`) and narrows the blocks to
+  its left; Week keeps the mark-only rail over the blocks.
+- **The side column** (`DaySide`, `app/src/components/calendar/day/`) takes a
+  plain `day`, the events as filtered on screen, colours and `now`, so the
+  planner can place or share it. `dayLists` (`day.ts`) sorts what it shows: the
+  count ("2 classes · 2 deadlines · 1 task · 1 note", timed classes only, since
+  an all-day class is a notice in the strip); **Up next**, today only, the
+  day's next timed class to start after now, with when and where, or "No more
+  classes today"; **Due**, the day's deadlines and tasks, all day first then by
+  time; **Notes**; and **After this day**, the next `AFTER_COUNT` (four)
+  deadlines and tasks from the next midnight. An event belongs to the day it
+  starts, so a class running past midnight is never "next" the day after.
+  Each row (`DaySideRow`) opens the same `EventPopover` as its chip.
+- **Width**: the column is 340px until the grid has its 900px, then grows to
+  440px; a wider pane leaves the rest empty on the right. Under 760px of pane
+  (a container query on `.cal-day-pane`, `styles/calendar.css`) it moves under
+  the grid, folded to its header with a caret, and unfolds to at most half the
+  height. Its lists scroll only when they overflow, beside or under the
+  grid's scroller, never inside it.
 
 ## Month and Upcoming agree with Week
 
@@ -202,6 +236,7 @@ In `app/src/components/calendar/WeekView.tsx`, with `hourRange` in `app/src/lib/
   non-all-day instants fold via `foldMonthDay` (`layout.ts`) loudest first with
   `+N` opening `FoldedList`; overflowing cells measure their chip capacity from
   the grid height and open the same `FoldedList` from `+N more`.
+  A cell's number opens that day in Day (`onOpenDay`).
 - Upcoming (`app/src/components/calendar/AgendaView.tsx`) and Home's Upcoming
   card (`app/src/components/home/UpcomingCard.tsx`) filter through `isUpcoming`
   / `upcomingEvents` (`query.ts`): every event starting today or later, plus any
@@ -233,7 +268,7 @@ menu has a key, because the calendar has no list keys.
   of that default. A subject the subjects table does not know shows.
 - **Display holds the view, the layers and 24 hours**: the five layers are
   toggle chips with the marks the grid draws them with (Recordings a play
-  glyph), and "Show all 24 hours" shows on the week. Reset puts these back
+  glyph), and "Show all 24 hours" shows on Week and Day. Reset puts these back
   and leaves the subject filter alone.
 - **Layers filter after `loadCalendar`**, so switching Classes off never
   brings a timetabled subject's recordings back.
@@ -260,7 +295,7 @@ and sets fixed OKLCH lightness per theme for `--tone-fill` (class blocks),
 fill through `instantFill`. Setting `data-gone` switches all four to the muted
 `chart-other` wash. Filter's rows and chip, `EventPopover`, `EventRow` and
 `FoldedList` (which Month's "+N more" opens) show `SubjectIcon` (`User` for
-Personal); Week blocks stay text-only.
+Personal); Week blocks stay text-only, Day blocks show the icon.
 
 ## Dates follow the system locale; weeks and clocks do not
 
@@ -281,7 +316,7 @@ the month view's day names follow.
 - Never add a date window to the Canvas fetch — the write deletes the subject's rows, so a window would erase everything outside it.
 - Never make `projects.event_id` a foreign key — the sync's delete-and-reinsert would cascade every pin to NULL even though the ids come back identical.
 - Never copy tasks into `local_events` — nothing cleans that table up.
-- `EventRow` takes `now` as a prop; a row calling `useNow()` puts a timer behind every line of Agenda and Home's Upcoming card.
+- `EventRow` and `DaySideRow` take `now` as a prop; a row calling `useNow()` puts a timer behind every line of Agenda, Home's Upcoming card and Day's side column.
 - `MonthView` measures its chip capacity from the grid height; a constant clips the last chip with no "+N more".
 - The toolbar stacks rather than clipping under the page's `overflow-hidden` (`stack="wide"`, below 56rem of pane).
 - A wash mixed from `surface` is invisible — it is within a few percent of the background.

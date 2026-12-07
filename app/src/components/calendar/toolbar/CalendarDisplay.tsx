@@ -13,7 +13,7 @@ import {
 } from "@/lib/planning/calendar";
 
 /** Views that draw the hour grid, where 24 hours means something. */
-const GRID_VIEWS: ReadonlySet<CalDisplay["view"]> = new Set(["week"]);
+const GRID_VIEWS: ReadonlySet<CalDisplay["view"]> = new Set(["week", "day"]);
 
 /**
  * The Display pill: the view, the layers (each a toggle chip with the mark
