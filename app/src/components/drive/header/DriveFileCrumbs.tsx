@@ -11,7 +11,13 @@ import { DRIVE_LABEL } from "@/lib/drive/trail";
  * data-dir-relative; `""` at the top level), each opening that folder in
  * Drive, then the file's `title` and its muted `meta`.
  */
-export function DriveFileTrail({ folder, title, meta }: { folder: string; title: string; meta?: ReactNode }) {
+export function DriveFileTrail({ folder, title, meta, onRename, renameLabel }: {
+  folder: string;
+  title: string;
+  meta?: ReactNode;
+  onRename?: (next: string) => void;
+  renameLabel?: string;
+}) {
   const size = useInSidePanel() ? 14 : 12;
   const items: BreadcrumbItem[] = [{ label: DRIVE_LABEL, href: driveFolderHref(""), icon: <Folder size={size} /> }];
   let rel = "";
@@ -19,5 +25,5 @@ export function DriveFileTrail({ folder, title, meta }: { folder: string; title:
     rel = rel ? `${rel}/${name}` : name;
     items.push({ label: name, href: driveFolderHref(rel), icon: <FolderSimple size={size} /> });
   }
-  return <PaneTrail parents={items} title={title} meta={meta} />;
+  return <PaneTrail parents={items} title={title} meta={meta} onRename={onRename} renameLabel={renameLabel} />;
 }

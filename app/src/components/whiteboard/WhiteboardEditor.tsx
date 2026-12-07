@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject } from "react";
 import { ShareNetworkIcon } from "@phosphor-icons/react";
 import type { DbFile } from "@/lib/db";
 import { fileTitle } from "@/lib/files/openFile";
@@ -11,6 +11,8 @@ import { errorMessage } from "@/lib/whiteboard/authority";
 import type { WhiteboardSnapshot } from "@/lib/whiteboard/sessions";
 import { LoadingFill } from "@/components/ui/layout/PageParts";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { useSharing } from "@/lib/sharing/store";
 import { devices } from "@/lib/sharing/view";
 import { WhiteboardShareDialog } from "./WhiteboardShareDialog";
@@ -27,20 +29,24 @@ const keepCameraLocal = () => {};
 /**
  * `kind` is the file's. A `.notebook` gets its pages (`WhiteboardSurface`), page pictures for chat agents and the open-notebook
  * chat context; a `.whiteboard` is an infinite board, and any `paper` in it is saved back untouched and otherwise ignored.
+ * Renaming rides on the host page's breadcrumb title (`renameRef`), and save status + Share sit in the surface's top bar.
  */
-export default function WhiteboardEditor({ file, kind = "whiteboard" }: { file: DbFile; kind?: WhiteboardKind }) {
+export default function WhiteboardEditor({ file, kind = "whiteboard", renameRef }: {
+  file: DbFile;
+  kind?: WhiteboardKind;
+  renameRef?: MutableRefObject<((title: string) => void) | null>;
+}) {
   const session = useMemo(() => whiteboardSessions.open(file), [file.id]);
   const snapshot = useSyncExternalStore(session.subscribe, session.snapshot);
   const lastDocument = useRef<{ text: string; document: WhiteboardDocument } | null>(null);
-  const [title, setTitle] = useState(() => fileTitle(file));
   const [renaming, setRenaming] = useState(false);
+  const renamingRef = useRef(false);
   const [renameError, setRenameError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   // Mounted on first use, then kept so closing animates; sharing outlives the dialog.
   const [shareMounted, setShareMounted] = useState(false);
   const { share } = useSharing(file.id);
-  useEffect(() => { setTitle(fileTitle(session.file)); }, [session, file.filename]);
   useEffect(() => {
     void session.load().catch(() => {});
     const flush = () => { void session.flush().catch(() => {}); };
@@ -59,14 +65,22 @@ export default function WhiteboardEditor({ file, kind = "whiteboard" }: { file: 
     catch (error) { return { error: String(error) }; }
   }, [snapshot.text]);
 
-  const rename = async () => {
-    if (renaming || title === fileTitle(session.file)) return;
+  const rename = useCallback(async (nextTitle: string) => {
+    if (renamingRef.current || nextTitle === fileTitle(session.file)) return;
+    renamingRef.current = true;
     setRenaming(true);
     setRenameError(null);
-    try { await session.rename(title); setTitle(fileTitle(session.file)); }
+    try { await session.rename(nextTitle); }
     catch (error) { setRenameError(errorMessage(error)); }
-    finally { setRenaming(false); }
-  };
+    finally { renamingRef.current = false; setRenaming(false); }
+  }, [session]);
+
+  useEffect(() => {
+    if (!renameRef) return;
+    renameRef.current = (next) => { void rename(next); };
+    return () => { renameRef.current = null; };
+  }, [renameRef, rename]);
+
   const act = (action: () => Promise<unknown>) => { setNotice(null); void action().catch((error) => setNotice({ text: errorMessage(error), failed: true })); };
   const keepDraftCopy = () => act(async () => {
     const copy = await saveWhiteboardCopy(session.file, `${fileTitle(session.file)} (draft)`, snapshot.text!);
@@ -96,21 +110,42 @@ export default function WhiteboardEditor({ file, kind = "whiteboard" }: { file: 
   );
   if (snapshot.status === "deleted") return <div className="p-6 text-xs text-muted-foreground">This {noun} was deleted.</div>;
 
+  const calmSaved = !sharing && !renaming && snapshot.status === "saved";
+  const barEnd = (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <span
+        role="status"
+        className={cn(
+          "shrink-0 px-1 text-[11px]",
+          snapshot.status === "error" ? "text-destructive" : "text-muted-foreground",
+          calmSaved && "whiteboard-bar-saved",
+        )}
+      >
+        {sharing && `${sharing} · `}{renaming ? "Renaming…" : saveLabel(snapshot.status)}
+      </span>
+      {snapshot.status === "error" && !blocked && snapshot.authority !== "paused" && (
+        <Button size="xs" variant="outline" onClick={() => void session.flush().catch(() => {})}>Retry save</Button>
+      )}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="Share"
+            onClick={() => { setShareMounted(true); setShareOpen(true); }}
+            className="h-8 gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <ShareNetworkIcon size={15} />
+            <span className="whiteboard-bar-share-label">Share</span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={8}>Share</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-3 border-b border-border-subtle px-4 py-2">
-        <input
-          aria-label={`${kindTitle(kind)} title`} value={title} disabled={renaming}
-          onChange={(event) => setTitle(event.target.value)} onBlur={() => void rename()}
-          onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { setTitle(fileTitle(session.file)); event.preventDefault(); } }}
-          className="min-w-0 flex-1 bg-transparent text-xs font-medium outline-none"
-        />
-        <span role="status" className="shrink-0 text-[11px] text-muted-foreground">
-          {sharing && `${sharing} · `}{renaming ? "Renaming…" : saveLabel(snapshot.status)}
-        </span>
-        {snapshot.status === "error" && !blocked && snapshot.authority !== "paused" && <Button size="sm" variant="outline" onClick={() => void session.flush().catch(() => {})}>Retry save</Button>}
-        <Button size="sm" variant="ghost" onClick={() => { setShareMounted(true); setShareOpen(true); }}><ShareNetworkIcon />Share</Button>
-      </div>
       {shareMounted && <WhiteboardShareDialog session={session} kind={kind} open={shareOpen} onOpenChange={setShareOpen} />}
       {(snapshot.error || renameError) && <p role="alert" className="shrink-0 border-b border-border-subtle px-4 py-2 text-xs text-destructive">{renameError ?? snapshot.error}</p>}
       {snapshotError && <p role="alert" className="shrink-0 border-b border-border-subtle px-4 py-2 text-xs text-destructive">The page pictures a chat agent reads could not be updated: {snapshotError}</p>}
@@ -129,7 +164,7 @@ export default function WhiteboardEditor({ file, kind = "whiteboard" }: { file: 
       </div>}
       <div className="relative min-h-0 flex-1">
         {snapshot.recoveryError && <p role="status" className="absolute right-3 bottom-16 left-3 z-30 rounded-xl border border-border-subtle bg-card px-3 py-2 text-xs text-muted-foreground">{snapshot.recoveryError}</p>}
-        <div inert={blocked} className="h-full"><WhiteboardSurface document={parsed.document} title={openTitle} kind={kind} onPageChange={(index) => { pageInView.current = index; noteNotebookPage(file.id, index + 1); }} onViewportChange={keepCameraLocal} cameraKey={`file:${file.id}`} onChange={(document) => { const text = serializeWhiteboardDocument(document); lastDocument.current = { text, document }; session.update(text); }} /></div>
+        <div inert={blocked} className="h-full"><WhiteboardSurface document={parsed.document} title={openTitle} kind={kind} barEnd={barEnd} onPageChange={(index) => { pageInView.current = index; noteNotebookPage(file.id, index + 1); }} onViewportChange={keepCameraLocal} cameraKey={`file:${file.id}`} onChange={(document) => { const text = serializeWhiteboardDocument(document); lastDocument.current = { text, document }; session.update(text); }} /></div>
       </div>
     </div>
   );

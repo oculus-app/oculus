@@ -5,6 +5,7 @@ import { edThreadId } from "@/lib/ed/links";
 import { OpenOriginal } from "@/components/files/OpenOriginal";
 import { DrawOnCopy } from "@/components/whiteboard/DrawOnCopy";
 import { drawingKindOf } from "@/lib/whiteboard/drawingKinds";
+import { kindTitle } from "@/lib/whiteboard/kindWords";
 import { markEdViewed } from "@/lib/ed/views";
 import {
   DocumentControls,
@@ -123,6 +124,8 @@ export default function SubjectFilePage() {
   const [history, setHistory] = useState(false);
   /** The mounted editor's, for the toolbar's Save version. */
   const documentActions = useRef<DocumentActions | null>(null);
+  /** The mounted whiteboard/notebook's rename handler, wired to the breadcrumb title. */
+  const drawingRename = useRef<((title: string) => void) | null>(null);
   const saveVersion = (label?: string) =>
     documentActions.current
       ? documentActions.current.saveVersion(label)
@@ -180,12 +183,15 @@ export default function SubjectFilePage() {
     </>
   ) : null;
 
+  const onRenameDrawing = drawingKind ? (next: string) => drawingRename.current?.(next) : undefined;
+  const renameDrawingLabel = drawingKind ? `${kindTitle(drawingKind)} title` : undefined;
+
   return (
     <div className="h-full flex flex-col overflow-hidden">
       <PaneHeaderRow className="h-11 shrink-0 flex items-center gap-2.5 px-5 border-b border-border-subtle">
         {topLevel
-          ? <DriveFileTrail folder={fileCrumbFolder(file)} title={fileTitle(file)} meta={meta} />
-          : <SubjectTrail subjectId={id} folder={fileCrumbFolder(file)} title={fileTitle(file)} meta={meta} />}
+          ? <DriveFileTrail folder={fileCrumbFolder(file)} title={fileTitle(file)} meta={meta} onRename={onRenameDrawing} renameLabel={renameDrawingLabel} />
+          : <SubjectTrail subjectId={id} folder={fileCrumbFolder(file)} title={fileTitle(file)} meta={meta} onRename={onRenameDrawing} renameLabel={renameDrawingLabel} />}
       </PaneHeaderRow>
       {isDocument && (
         <DocumentControls
@@ -200,7 +206,7 @@ export default function SubjectFilePage() {
       {faces && <FacesToolbar value={face} onChange={setFace} end={original} tools={toolsRef} />}
       <div ref={setBody} className="relative flex-1 min-h-0 overflow-hidden flex flex-col">
         {drawingKind ? (
-          <Suspense fallback={<LoadingFill />}><WhiteboardEditor key={file.id} file={file} kind={drawingKind} /></Suspense>
+          <Suspense fallback={<LoadingFill />}><WhiteboardEditor key={file.id} file={file} kind={drawingKind} renameRef={drawingRename} /></Suspense>
         ) : isDocument ? (
           <Suspense fallback={<LoadingFill />}>
             <DocumentEditor

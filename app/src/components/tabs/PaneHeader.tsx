@@ -10,7 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { AppWindow } from "@phosphor-icons/react";
 import { useTabInfo } from "@/components/tabs/tabInfo";
-import { Breadcrumb, BreadcrumbItems, type BreadcrumbItem } from "@/components/ui/Breadcrumb";
+import { Breadcrumb, BreadcrumbItems, EditableTrailTitle, type BreadcrumbItem } from "@/components/ui/Breadcrumb";
 import { frontOf, type SidePanel } from "@/lib/shell/sideStack";
 import { cn } from "@/lib/utils";
 
@@ -144,13 +144,15 @@ interface TrailProps {
  * the item's own icon. `shrinkParents` lets long parents truncate before the
  * title does.
  */
-export function PaneTrail({ lead, meta, parents = [], title, shrinkParents }: TrailProps & {
+export function PaneTrail({ lead, meta, parents = [], title, shrinkParents, onRename, renameLabel }: TrailProps & {
   parents?: BreadcrumbItem[];
   title: string;
   shrinkParents?: boolean;
+  onRename?: (next: string) => void;
+  renameLabel?: string;
 }) {
   const slot = useContext(SideSlotContext);
-  if (slot) return <SideTitleTrail slot={slot} lead={lead} meta={meta} parents={parents} title={title} />;
+  if (slot) return <SideTitleTrail slot={slot} lead={lead} meta={meta} parents={parents} title={title} onRename={onRename} renameLabel={renameLabel} />;
   return (
     <>
       {lead}
@@ -165,10 +167,17 @@ export function PaneTrail({ lead, meta, parents = [], title, shrinkParents }: Tr
           <BreadcrumbItems items={parents} trailing />
         </nav>
       )}
-      <h1 className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">
-        {title}
-        {meta ? <span className="ml-2 font-normal text-muted-foreground tabular-nums">{meta}</span> : null}
-      </h1>
+      {onRename ? (
+        <h1 className="flex min-w-0 flex-1 items-center text-[13px] font-semibold text-foreground">
+          <EditableTrailTitle title={title} label={renameLabel} onRename={onRename} />
+          {meta ? <span className="ml-2 shrink-0 font-normal text-muted-foreground tabular-nums">{meta}</span> : null}
+        </h1>
+      ) : (
+        <h1 className="min-w-0 flex-1 truncate text-[13px] font-semibold text-foreground">
+          {title}
+          {meta ? <span className="ml-2 font-normal text-muted-foreground tabular-nums">{meta}</span> : null}
+        </h1>
+      )}
     </>
   );
 }
@@ -189,14 +198,16 @@ export function PaneBreadcrumb({ lead, meta, items }: TrailProps & { items: Brea
 /** `PaneTrail` in the side panel: the title joins the crumbs under the icon
  *  its item has in the switcher, or under none where a parent already shows
  *  that icon (a subject's page after the subject). */
-function SideTitleTrail({ slot, lead, meta, parents, title }: TrailProps & {
+function SideTitleTrail({ slot, lead, meta, parents, title, onRename, renameLabel }: TrailProps & {
   slot: SideSlot;
   parents: BreadcrumbItem[];
   title: string;
+  onRename?: (next: string) => void;
+  renameLabel?: string;
 }) {
   const icon = useTabInfo()(frontOf(slot.side).path, 14).icon ?? <AppWindow size={14} />;
   const repeated = parents.some((parent) => sameIcon(parent.icon, icon));
-  return <SideTrail header={slot.header} lead={lead} meta={meta} items={[...parents, { label: title, icon: repeated ? undefined : <>{icon}</> }]} />;
+  return <SideTrail header={slot.header} lead={lead} meta={meta} items={[...parents, { label: title, icon: repeated ? undefined : <>{icon}</>, onRename, renameLabel }]} />;
 }
 
 /** Whether two icons draw the same thing: one component, equal props. */

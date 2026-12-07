@@ -17,7 +17,7 @@ page.
 | Shared ordered saves and the shared-drawing adapter | `app/src/lib/whiteboard/sessions.ts`, `app/src/lib/whiteboard/sessionRuntime.ts`, `app/src/lib/whiteboard/authority.ts` |
 | Desktop recovery drafts | `app/src/lib/whiteboard/drafts.ts`, `app/src-tauri/src/library/files/whiteboards/drafts.rs` |
 | Authority command wrappers and event listeners | `app/src/lib/whiteboard/files.ts` (`whiteboardAuthority`) |
-| Title, save state, recovery, conflict and pause controls, the Share button and editor host | `app/src/components/whiteboard/WhiteboardEditor.tsx` |
+| Save status, rename handler, recovery, conflict and pause controls, the Share button and editor host | `app/src/components/whiteboard/WhiteboardEditor.tsx` |
 | Drawing surface and its layout, label text overlay, the tool rail and the top bar's style controls | `app/src/components/whiteboard/WhiteboardSurface.tsx`, `app/src/components/whiteboard/WhiteboardToolbar.tsx`, `app/src/components/whiteboard/WhiteboardStyleBar.tsx`, `app/src/components/whiteboard/whiteboard.css` |
 | The rail's tool drawings (an outline at rest, flat colour when chosen) | `app/src/components/whiteboard/toolArt/` (`ToolArt.tsx` renders the parts in `pointer.ts`, `ink.ts`, `insert.ts`, `shapes.ts` and `graphs.ts`) |
 | Pointer gestures, history, keyboard commands and the notebook's page rules | `app/src/hooks/whiteboard/useWhiteboardInteraction.ts` |
@@ -896,7 +896,11 @@ to the root.
 - **The top bar** holds the style controls on the left
   ([below](#the-inspector-shows-what-applies-to-the-selection)) and, on the
   right, undo and redo, zoom (out, the percentage, in, fit), the grid on a
-  whiteboard, export and the shortcuts list.
+  whiteboard, export, the shortcuts list and, on desktop (`barEnd` from
+  `WhiteboardEditor`), the save/sharing status and Share button. Renaming a
+  drawing edits its leaf title inline in the host page's breadcrumb
+  (`EditableTrailTitle` in `app/src/components/ui/Breadcrumb.tsx`, wired by
+  `FilePage`).
 - **The drawing area** holds the scene, live ink, overlays, the
   notebook's bottom page bar, and a whiteboard's floating **Back to content**
   pill (`contentView.ts`): whenever a non-empty whiteboard's viewport sees no
@@ -907,10 +911,11 @@ to the root.
   painting, pointer events and image drops.
 - **Narrow panes give up parts of the top bar** by the editor root's width
   (`whiteboard.css`): the zoom percentage at 1180px or less (Fit stays
-  visible), the pen's name at 1100px, the sixth colour pick and the hint at
-  1000px, every pick but the current-colour button at 860px, the exact
-  font-size field and the shortcuts at 760px. The style half then scrolls
-  sideways with faded edges.
+  visible), the pen's name at 1100px, the sixth colour pick, the hint and the
+  resting "Saved" word at 1000px (active saving, errors and sharing stay
+  visible), every pick but the current-colour button and the Share button's
+  label at 860px, the exact font-size field and the shortcuts at 760px. The
+  style half then scrolls sideways with faded edges.
 - **The companion** keeps 100px at the bar's right end for its expand and
   debug buttons; expanded, the rail and the bar start below the status bar
   and the page bar clears the home indicator (`--whiteboard-bottom-edge`,

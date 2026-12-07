@@ -23,10 +23,10 @@
   .whiteboard-bar-pen-name { display: none; }
 }
 @container (max-width: 1000px) {
-  .whiteboard-style-pick-extra, .whiteboard-short-hint { display: none; }
+  .whiteboard-style-pick-extra, .whiteboard-short-hint, .whiteboard-bar-saved { display: none; }
 }
 @container (max-width: 860px) {
-  .whiteboard-style-picks { display: none; }
+  .whiteboard-style-picks, .whiteboard-bar-share-label { display: none; }
 }
 @container (max-width: 760px) {
   .whiteboard-style-size-field, .whiteboard-bar-help { display: none; }

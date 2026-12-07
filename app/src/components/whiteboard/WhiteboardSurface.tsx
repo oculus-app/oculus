@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownIcon, ArrowDownLeftIcon, ArrowDownRightIcon, ArrowLeftIcon, ArrowRightIcon, ArrowSquareOutIcon, ArrowUpIcon, ArrowUpLeftIcon, ArrowUpRightIcon, DownloadSimpleIcon, FileImageIcon, FilePdfIcon, FileSvgIcon, FrameCornersIcon, GridFourIcon, MinusIcon, PlusIcon, QuestionIcon, SpinnerGapIcon } from '@phosphor-icons/react';
 import { WHITEBOARD_DEFAULTS, textAlignOf, type WhiteboardDocument } from '@/lib/whiteboard/model';
 import type { OffscreenDirection } from '@/lib/whiteboard/contentView';
@@ -113,7 +113,7 @@ const hints: Record<string, string> = {
  * `onViewportChange` keeps pan and zoom with the host instead of saving them in the document. `kind="notebook"` binds the
  * document to its pages (`useWhiteboardInteraction`) and adds the page tools; a `whiteboard` ignores any `paper` it holds.
  */
-export function WhiteboardSurface({ document, onChange, onViewportChange, onPageChange, title, kind = 'whiteboard', suppressNativeGestures = false, cameraKey }: { document: WhiteboardDocument; onChange: (document: WhiteboardDocument) => void; onViewportChange?: (viewport: WhiteboardDocument['viewport']) => void; onPageChange?: (index: number) => void; title?: string; kind?: WhiteboardKind; suppressNativeGestures?: boolean; cameraKey?: string }) {
+export function WhiteboardSurface({ document, onChange, onViewportChange, onPageChange, title, kind = 'whiteboard', suppressNativeGestures = false, cameraKey, barEnd }: { document: WhiteboardDocument; onChange: (document: WhiteboardDocument) => void; onViewportChange?: (viewport: WhiteboardDocument['viewport']) => void; onPageChange?: (index: number) => void; title?: string; kind?: WhiteboardKind; suppressNativeGestures?: boolean; cameraKey?: string; barEnd?: ReactNode }) {
   const platform = useWhiteboardPlatform();
   const [toolPreferences, setToolPreferences] = useState(loadWhiteboardToolPreferences);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
@@ -206,6 +206,7 @@ export function WhiteboardSurface({ document, onChange, onViewportChange, onPage
               </dl></PopoverContent>
             </Popover>
           </div>
+          {barEnd ? <>{divider}{barEnd}</> : null}
         </div>
       </div>
       <div className="whiteboard-stage relative min-h-0 flex-1 overflow-hidden">
