@@ -1,9 +1,11 @@
+import { invoke } from "@tauri-apps/api/core";
 import { getDb } from "./connection";
 
 /** One exported item's mapping in `calendar_exports` (migration 78). */
 export interface DbCalendarExport {
   calendar_id: number;
   oculus_id: string;
+  /** Empty while planned: written before its Calendar save (`runExport`). */
   external_id: string;
   fingerprint: string;
   remote_modified_at: string | null;
@@ -19,38 +21,15 @@ export async function listCalendarExports(calendarId: number): Promise<DbCalenda
   );
 }
 
-export async function upsertCalendarExport(row: DbCalendarExport): Promise<void> {
-  const db = await getDb();
-  await db.execute(
-    `INSERT INTO calendar_exports
-       (calendar_id, oculus_id, external_id, fingerprint, remote_modified_at)
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT(calendar_id, oculus_id) DO UPDATE SET
-       external_id = excluded.external_id,
-       fingerprint = excluded.fingerprint,
-       remote_modified_at = excluded.remote_modified_at`,
-    [
-      row.calendar_id,
-      row.oculus_id,
-      row.external_id,
-      row.fingerprint,
-      row.remote_modified_at,
-    ],
-  );
-}
-
-export async function deleteCalendarExports(
+/** Upserts `rows` and deletes `deletes` in one transaction
+ *  (`calendar_exports_write`), so a quit never keeps half a step's writes. */
+export async function writeCalendarExports(
   calendarId: number,
-  oculusIds: readonly string[],
+  rows: readonly DbCalendarExport[],
+  deletes: readonly string[],
 ): Promise<void> {
-  if (oculusIds.length === 0) return;
-  const db = await getDb();
-  for (const oculusId of oculusIds) {
-    await db.execute(
-      `DELETE FROM calendar_exports WHERE calendar_id = $1 AND oculus_id = $2`,
-      [calendarId, oculusId],
-    );
-  }
+  if (rows.length === 0 && deletes.length === 0) return;
+  await invoke("calendar_exports_write", { calendarId, rows, deletes });
 }
 
 export async function clearCalendarExports(calendarId: number): Promise<void> {

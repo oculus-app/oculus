@@ -8,7 +8,7 @@ import {
   type MacExportKnownRef,
   type MacExportReadResult,
 } from "./bridge";
-import { desiredEvents, parseExportLayers } from "./desired";
+import { desiredEvents, parseExportLayers, type DesiredEvent } from "./desired";
 import { adoptByFingerprint, mappingFor, ownEvents, withMappings } from "./match";
 import { isTwoWayRow, NOTES_PAUSED_MESSAGE, planPull } from "./pull";
 import { planPush } from "./push";
@@ -27,8 +27,8 @@ export interface ExportIo {
   markSynced(id: number, message: string | null): Promise<void>;
   setError(id: number, message: string): Promise<void>;
   listMappings(calendarId: number): Promise<DbCalendarExport[]>;
-  upsertMappings(rows: DbCalendarExport[]): Promise<void>;
-  deleteMappings(calendarId: number, oculusIds: string[]): Promise<void>;
+  /** Upserts and deletes in one transaction (`writeCalendarExports`). */
+  writeMappings(calendarId: number, rows: DbCalendarExport[], deletes: string[]): Promise<void>;
   clearMappings(calendarId: number): Promise<void>;
   localEvents(): Promise<DbLocalEvent[]>;
   createNote(input: LocalEventInput): Promise<number>;
@@ -101,18 +101,26 @@ async function sync(io: ExportIo, row: DbExternalCalendar, nowMs: number): Promi
     const owned = ownEvents(remote.events, identifier);
     const locals = await io.localEvents();
     const twoWay = new Set(locals.filter(isTwoWayRow).map((r) => `local_${r.id}`));
+    const before = desiredEvents(await io.loadCalendar(), layers, nowMs);
     const adopted = adoptByFingerprint({
       calendarId: row.id,
       mappings,
       owned,
-      desired: desiredEvents(await io.loadCalendar(), layers, nowMs),
+      desired: before,
       isTwoWay: (id) => twoWay.has(id),
     });
-    await io.upsertMappings(adopted);
+    await io.writeMappings(row.id, adopted, []);
     mappings = withMappings(mappings, adopted);
 
     if (layers.includes("note")) {
-      const pull = planPull({ calendarId: row.id, calendarIdentifier: identifier, mappings, remote: owned, localEvents: locals });
+      const pull = planPull({
+        calendarId: row.id,
+        calendarIdentifier: identifier,
+        mappings,
+        remote: owned,
+        localEvents: locals,
+        desired: before,
+      });
       paused = pull.paused;
       const writes: DbCalendarExport[] = [...pull.refreshes];
       for (const u of pull.updates) {
@@ -125,8 +133,7 @@ async function sync(io: ExportIo, row: DbExternalCalendar, nowMs: number): Promi
       }
       for (const d of pull.deletes) await io.deleteNote(d.localId);
       const gone = pull.deletes.map((d) => d.oculusId);
-      await io.upsertMappings(writes);
-      await io.deleteMappings(row.id, gone);
+      await io.writeMappings(row.id, writes, gone);
       mappings = withMappings(mappings, writes, gone);
       if (pull.updates.length + pull.creates.length + pull.deletes.length > 0) io.changed();
     }
@@ -144,17 +151,48 @@ async function sync(io: ExportIo, row: DbExternalCalendar, nowMs: number): Promi
   const { creates, updates, deletes } = push.batch;
   const writes: DbCalendarExport[] = [...push.refreshes];
   if (creates.length + updates.length + deletes.length > 0) {
-    const applied = await io.apply(identifier, push.batch);
     const byId = new Map(desired.map((d) => [d.oculusId, d]));
+    const applied = await applyJournaled(io, row.id, identifier, push.batch, mappings, byId);
     for (const s of applied.saved) {
       const d = byId.get(s.oculusId);
       if (d) writes.push(mappingFor(row.id, s.oculusId, s, d.fingerprint));
     }
   }
-  await io.upsertMappings(writes);
-  await io.deleteMappings(row.id, push.dropped);
+  await io.writeMappings(row.id, writes, push.dropped);
   await io.markSynced(row.id, paused ? NOTES_PAUSED_MESSAGE : recreated ? EXPORT_RECREATED_MESSAGE : null);
   io.changed();
+}
+
+/**
+ * Applies a batch with each create planned in `calendar_exports` first (no
+ * identifiers, the fingerprint it is written with): Calendar commits before
+ * the mappings are saved, and after a quit in between the next run adopts the
+ * event by that fingerprint instead of pulling a copy as a new note. A failed
+ * batch wrote nothing, so the plans are taken back.
+ */
+async function applyJournaled(
+  io: ExportIo,
+  calendarId: number,
+  identifier: string,
+  batch: MacExportBatch,
+  mappings: readonly DbCalendarExport[],
+  byId: ReadonlyMap<string, DesiredEvent>,
+): Promise<MacExportApplyResult> {
+  const previous = new Map(mappings.map((m) => [m.oculus_id, m]));
+  const planned = batch.creates.flatMap((c) => {
+    const d = byId.get(c.oculusId);
+    const unsaved = { itemId: "", externalId: null, lastModifiedAt: null };
+    return d ? [mappingFor(calendarId, c.oculusId, unsaved, d.fingerprint)] : [];
+  });
+  await io.writeMappings(calendarId, planned, []);
+  try {
+    return await io.apply(identifier, batch);
+  } catch (err) {
+    const restore = planned.flatMap((p) => previous.get(p.oculus_id) ?? []);
+    const unplanned = planned.filter((p) => !previous.has(p.oculus_id)).map((p) => p.oculus_id);
+    await io.writeMappings(calendarId, restore, unplanned);
+    throw err;
+  }
 }
 
 /**

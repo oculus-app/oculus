@@ -26,3 +26,15 @@ pub async fn external_events_replace(
     let pool = crate::db::store::open_pool().await?;
     crate::db::store::replace_external_events(&pool, calendar_id, &events).await
 }
+
+/// The frontend's `writeCalendarExports`: one export step's mapping writes in
+/// one transaction, which the pooled SQL plugin can't hold.
+#[tauri::command]
+pub async fn calendar_exports_write(
+    calendar_id: i64,
+    rows: Vec<crate::db::store::CalendarExport>,
+    deletes: Vec<String>,
+) -> Result<(), String> {
+    let pool = crate::db::store::open_pool().await?;
+    crate::db::store::write_calendar_exports(&pool, calendar_id, &rows, &deletes).await
+}

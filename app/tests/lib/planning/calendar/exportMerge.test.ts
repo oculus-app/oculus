@@ -10,6 +10,7 @@ import {
   remoteFingerprint,
   stripExportTitle,
   toDesired,
+  type DesiredEvent,
 } from "@/lib/planning/calendar/export/desired";
 import { adoptByFingerprint } from "@/lib/planning/calendar/export/match";
 import { planPull } from "@/lib/planning/calendar/export/pull";
@@ -65,8 +66,16 @@ function mapped(row: DbLocalEvent, remote = pushed(row)): DbCalendarExport {
   };
 }
 
-function pull(rows: DbLocalEvent[], mappings: DbCalendarExport[], remote: MacExportEvent[]) {
-  return planPull({ calendarId: 1, calendarIdentifier: CAL, mappings, remote, localEvents: rows });
+/** A pull with every note going out, unless `desired` says what does. */
+function pull(rows: DbLocalEvent[], mappings: DbCalendarExport[], remote: MacExportEvent[], desired?: DesiredEvent[]) {
+  return planPull({
+    calendarId: 1,
+    calendarIdentifier: CAL,
+    mappings,
+    remote,
+    localEvents: rows,
+    desired: desired ?? rows.map((r) => toDesired(fromLocalRow(r)!)),
+  });
 }
 
 function cls(over: Partial<CalEvent> = {}): CalEvent {
@@ -256,6 +265,31 @@ describe("guards", () => {
     expect(plan.deletes).toEqual([]);
     const mappedRow = note(3);
     expect(pull([...unmapped, mappedRow], [mapped(mappedRow)], []).deletes).toEqual([{ localId: 3, oculusId: "local_3" }]);
+  });
+
+  test("a mapped note that left the export set is not deleted when its event is gone", () => {
+    const rows = [note(1), note(2)];
+    const plan = pull(rows, rows.map((r) => mapped(r)), [pushed(rows[0])], [toDesired(fromLocalRow(rows[0])!)]);
+    expect(plan.deletes).toEqual([]);
+    expect(plan.paused).toBe(false);
+  });
+
+  test("a note whose event was only planned, never saved, is not gone", () => {
+    const row = note(1);
+    const planned = { ...mapped(row), external_id: "" };
+    const plan = pull([row], [planned], []);
+    expect(plan.deletes).toEqual([]);
+    expect(plan.paused).toBe(false);
+  });
+
+  test("an unmapped event that reads exactly as a class going out is not made a note", () => {
+    const d = toDesired(cls());
+    const copy: MacExportEvent = {
+      calendarIdentifier: CAL, itemId: "item-copy", externalId: "uid-copy", title: d.title, startAt: d.startAt,
+      endAt: d.endAt, allDay: false, location: d.location, description: d.description, url: d.url, lastModifiedAt: null,
+    };
+    expect(pull([], [], [copy], [d]).creates).toEqual([]);
+    expect(pull([], [], [copy], []).creates).toHaveLength(1);
   });
 
   test("events in another calendar are never read, matched or made into notes", () => {

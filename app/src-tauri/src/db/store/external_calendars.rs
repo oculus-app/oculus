@@ -80,6 +80,65 @@ pub async fn replace_external_events(
     tx.commit().await.map_err(|e| e.to_string())
 }
 
+/// One `calendar_exports` row (migration 78): an exported Oculus item and the
+/// Calendar event it was written to.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+pub struct CalendarExport {
+    pub oculus_id: String,
+    /// `calendarItemIdentifier`, tab, `calendarItemExternalIdentifier`; empty
+    /// while the event is only planned (written before its Calendar save).
+    pub external_id: String,
+    pub fingerprint: String,
+    pub remote_modified_at: Option<String>,
+}
+
+/// Upserts `rows` and deletes `deletes` from an export calendar's mappings in
+/// one transaction, so a quit never keeps half of what a step decided.
+pub async fn write_calendar_exports(
+    pool: &SqlitePool,
+    calendar_id: i64,
+    rows: &[CalendarExport],
+    deletes: &[String],
+) -> Result<(), String> {
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let found: Option<i64> = sqlx::query_scalar("SELECT id FROM external_calendars WHERE id = ?1")
+        .bind(calendar_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    if found.is_none() {
+        return Err(format!("no calendar {calendar_id}"));
+    }
+    for r in rows {
+        sqlx::query(
+            "INSERT INTO calendar_exports
+               (calendar_id, oculus_id, external_id, fingerprint, remote_modified_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(calendar_id, oculus_id) DO UPDATE SET
+               external_id = excluded.external_id,
+               fingerprint = excluded.fingerprint,
+               remote_modified_at = excluded.remote_modified_at",
+        )
+        .bind(calendar_id)
+        .bind(&r.oculus_id)
+        .bind(&r.external_id)
+        .bind(&r.fingerprint)
+        .bind(&r.remote_modified_at)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+    for id in deletes {
+        sqlx::query("DELETE FROM calendar_exports WHERE calendar_id = ?1 AND oculus_id = ?2")
+            .bind(calendar_id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    tx.commit().await.map_err(|e| e.to_string())
+}
+
 /// One connected calendar's id and display name, for headless refreshes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExternalCalendarRef {

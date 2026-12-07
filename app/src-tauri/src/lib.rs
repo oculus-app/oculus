@@ -256,6 +256,7 @@ pub fn run() {
             library::pdf_view::commands::pdf_close,
             sources::calendar::command::calendar_sync_events,
             sources::calendar::command::external_events_replace,
+            sources::calendar::command::calendar_exports_write,
             #[cfg(target_os = "macos")]
             sources::mac_calendar::command::mac_calendar_status,
             #[cfg(target_os = "macos")]

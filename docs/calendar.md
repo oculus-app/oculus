@@ -13,7 +13,7 @@ a sync; the page only reads the database, so it works offline.
 | `calendar_events` (migration 19), `local_events` (22), `projects.event_id` (33), `external_calendars`, `external_events`, `calendar_exports` and `local_events.updated_at` (78) | `app/src-tauri/src/db/migrations.rs` |
 | Headless writes (CLI) | `app/src-tauri/src/db/store/calendar.rs`, `app/src-tauri/src/db/store/external_calendars.rs` |
 | Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts`, `app/src/lib/db/externalCalendars.ts` |
-| The app's imported-event writer (`external_events_replace`) | `app/src-tauri/src/sources/calendar/command.rs` |
+| The app's transactional writers: imported events (`external_events_replace`) and export mappings (`calendar_exports_write`) | `app/src-tauri/src/sources/calendar/command.rs` |
 | macOS Calendar bridge over EventKit (`mac_calendar_*`, macOS only) | `app/src-tauri/src/sources/mac_calendar/` |
 | Mac Calendar sync planner, EventKit colour mapping and Settings UI | `app/src/lib/planning/calendar/macCalendar.ts`, `macColor.ts`, `app/src/components/settings/calendars/` (`MacCalendarDenied.tsx`, `CalendarGroupMenu.tsx`) |
 | Export into the Oculus calendar: EventKit writes (`mac_calendar_*_export`, `mac_calendar_export_*`), the merge, the run and its triggers, the Settings rows | `app/src-tauri/src/sources/mac_calendar/export/`, `app/src/lib/planning/calendar/export/`, `app/src/lib/db/calendarExports.ts`, `app/src/components/settings/calendars/` (`ExportEnableRow.tsx`, `ExportRowMenu.tsx`) |
@@ -322,7 +322,18 @@ needs full access already and fails without it.
     until a run finds them or export is turned off and on. One note deleted
     on its own is deleted.
   - A pull deletes only mapped notes, never one created before export or
-    whose push failed.
+    whose push failed, and only one still going out (in the window, with
+    the Notes layer on) whose event was saved: a mapping left behind for a
+    note whose event the push removed never deletes the note.
+  - Calendar commits before Oculus saves the mappings, so a push first
+    writes each create as a planned mapping (no identifiers, the fingerprint
+    it is written with) and takes the plans back if the batch fails. After a
+    quit between the commit and the mappings, the next run adopts the event
+    by that fingerprint even if the item changed since. An unmatched event
+    that reads exactly as a one-way event going out (a class's copy) is never
+    made a note. Each step's mapping writes (adoptions, the pull's, the
+    push's upserts and drops) land in one transaction
+    (`calendar_exports_write`).
   - Every read, lookup and write is confined to the export row's calendar
     identifier, in TypeScript (`ownEvents`) and in Rust (`pick_owned_item`).
   - A failed batch resets the `EKEventStore`, so nothing staged is committed

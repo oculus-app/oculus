@@ -1109,3 +1109,43 @@ async fn link_calendars_returns_only_imported_links() {
         }]
     );
 }
+
+#[tokio::test]
+async fn export_mapping_writes_land_together_or_not_at_all() {
+    let pool = migrated_pool().await;
+    sqlx::query(
+        "INSERT INTO external_calendars (id, source, external_id, name, color, role)
+         VALUES (1, 'mac', 'cal', 'Oculus', 'indigo', 'export')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let row = |id: &str, ext: &str| CalendarExport {
+        oculus_id: id.into(),
+        external_id: ext.into(),
+        fingerprint: format!("fp-{id}"),
+        remote_modified_at: None,
+    };
+    let ids = |pool: SqlitePool| async move {
+        sqlx::query("SELECT oculus_id, external_id FROM calendar_exports ORDER BY oculus_id")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.get::<String, _>(0), r.get::<String, _>(1)))
+            .collect::<Vec<_>>()
+    };
+    write_calendar_exports(&pool, 1, &[row("a", "item-a"), row("b", "")], &[])
+        .await
+        .unwrap();
+    write_calendar_exports(&pool, 1, &[row("b", "item-b")], &["a".into()])
+        .await
+        .unwrap();
+    assert_eq!(ids(pool.clone()).await, [("b".into(), "item-b".into())]);
+    assert!(
+        write_calendar_exports(&pool, 2, &[row("c", "item-c")], &["b".into()])
+            .await
+            .is_err()
+    );
+    assert_eq!(ids(pool.clone()).await, [("b".into(), "item-b".into())]);
+}

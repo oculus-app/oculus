@@ -2,7 +2,6 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   clearCalendarExports,
   createLocalEvent,
-  deleteCalendarExports,
   deleteExternalCalendar,
   deleteLocalEvent,
   getLocalEvents,
@@ -13,7 +12,7 @@ import {
   setExternalCalendarError,
   updateExternalCalendar,
   updateLocalEvent,
-  upsertCalendarExport,
+  writeCalendarExports,
   type DbExternalCalendar,
 } from "@/lib/db";
 import { loadCalendar } from "../load";
@@ -51,10 +50,7 @@ const io: ExportIo = {
   markSynced: markExternalCalendarSynced,
   setError: setExternalCalendarError,
   listMappings: listCalendarExports,
-  upsertMappings: async (rows) => {
-    for (const row of rows) await upsertCalendarExport(row);
-  },
-  deleteMappings: deleteCalendarExports,
+  writeMappings: writeCalendarExports,
   clearMappings: clearCalendarExports,
   localEvents: getLocalEvents,
   createNote: (input) => createLocalEvent(input, quiet),

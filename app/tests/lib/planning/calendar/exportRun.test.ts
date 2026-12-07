@@ -115,8 +115,10 @@ function world(opts: { status?: MacCalendarStatus; layers?: string[] } = {}) {
       row.last_error = message;
     },
     listMappings: async () => [...mappings.values()],
-    upsertMappings: async (rows) => rows.forEach((m) => mappings.set(m.oculus_id, m)),
-    deleteMappings: async (_, ids) => ids.forEach((id) => mappings.delete(id)),
+    writeMappings: async (_, rows, ids) => {
+      rows.forEach((m) => mappings.set(m.oculus_id, m));
+      ids.forEach((id) => mappings.delete(id));
+    },
     clearMappings: async () => mappings.clear(),
     localEvents: async () => [...notes.values()],
     createNote: async (input) => {
@@ -147,7 +149,7 @@ function world(opts: { status?: MacCalendarStatus; layers?: string[] } = {}) {
     return calendars.get(row.external_id!)!.get(m.external_id.split("\t")[0])!;
   };
   const run = () => runExport(io, NOW);
-  return { row, notes, mappings, calendars, log, io, found, addNote, remoteOf, run };
+  return { row, notes, mappings, calendars, log, io, found, classEvent, addNote, remoteOf, run };
 }
 
 describe("an export run", () => {
@@ -227,6 +229,56 @@ describe("an export run", () => {
     });
     await w.run();
     expect(w.notes.size).toBe(0);
+  });
+});
+
+describe("a quit between the Calendar save and the mappings", () => {
+  /** Fails the run's last mapping write once, as a quit there would. */
+  const quitAfterSave = (w: ReturnType<typeof world>) => {
+    const write = w.io.writeMappings;
+    let calls = 0;
+    w.io.writeMappings = async (id, rows, deletes) => {
+      calls++;
+      if (w.log.at(-1)?.startsWith("apply") && calls > 1 && rows.every((r) => r.external_id !== "")) {
+        w.io.writeMappings = write;
+        throw new Error("quit");
+      }
+      return write(id, rows, deletes);
+    };
+  };
+
+  test("a note that left the window keeps living after its event was deleted", async () => {
+    const w = world();
+    const id = w.addNote("Revise", "2026-10-16T01:00:00Z");
+    await w.run();
+    const later = NOW + 60 * 86_400_000;
+    quitAfterSave(w);
+    await expect(runExport(w.io, later)).rejects.toThrow("quit");
+    expect(w.mappings.has(`local_${id}`)).toBe(true);
+    await runExport(w.io, later);
+    expect(w.notes.has(id)).toBe(true);
+    expect(w.mappings.has(`local_${id}`)).toBe(false);
+  });
+
+  test("a class saved without its mapping, then changed, is updated, not pulled as a note", async () => {
+    const w = world();
+    quitAfterSave(w);
+    await expect(w.run()).rejects.toThrow("quit");
+    expect(w.mappings.get("evt_1")?.external_id).toBe("");
+    w.classEvent.title = "Tutorial (moved room)";
+    await w.run();
+    expect(w.notes.size).toBe(0);
+    const events = [...w.calendars.get("cal-oculus")!.values()].map((e) => e.title);
+    expect(events).toEqual(["MULT20015 · Tutorial (moved room)"]);
+  });
+
+  test("a failed Calendar write takes its planned mappings back", async () => {
+    const w = world();
+    w.io.apply = async () => {
+      throw new Error("Couldn't save to Calendar");
+    };
+    await expect(w.run()).rejects.toThrow("Couldn't save to Calendar");
+    expect(w.mappings.size).toBe(0);
   });
 });
 
