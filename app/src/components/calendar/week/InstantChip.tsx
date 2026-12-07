@@ -4,8 +4,8 @@ import {
   CHIP_PX,
   calTone,
   fmtEventTime,
+  instantFill,
   isPast,
-  isSelfImposed,
   type CalEvent,
 } from "@/lib/planning/calendar";
 import { EventMark } from "@/components/calendar/EventMark";
@@ -56,8 +56,7 @@ export function InstantChip({
   const more = events.length - 1;
   const gone = events.every((e) => isPast(e, today));
   const t = calTone(colors.get(lead.subjectId), gone);
-  // A note or task is self-set, so it takes a quieter fill than a deadline.
-  const fill = isSelfImposed(lead) ? "var(--tone-fill-quiet)" : "var(--tone-fill-strong)";
+  const fill = instantFill(lead);
   const compact = !strip && rail && !wide;
   const showTime = strip || wide;
   const timeSuffix = lead.allDay ? "" : ` · ${fmtEventTime(lead)}`;

@@ -59,6 +59,6 @@ export function isInstant(e: CalEvent): boolean {
 }
 
 /** An instant the user set themselves, drawn quieter than a course deadline. */
-export function isSelfImposed(e: CalEvent): boolean {
+export function isSelfImposed(e: Pick<CalEvent, "kind">): boolean {
   return e.kind === "note" || e.kind === "task";
 }

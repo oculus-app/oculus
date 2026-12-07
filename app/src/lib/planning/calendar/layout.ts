@@ -84,6 +84,48 @@ export function foldStripDay(events: CalEvent[]): CalEvent[] {
   );
 }
 
+/** One chip row in a month cell: a single event or same-minute instants folded together. */
+export interface MonthChip {
+  key: string;
+  events: CalEvent[];
+}
+
+/**
+ * Folds non-all-day instants sharing a clock minute into one chip ordered
+ * loudest first (matching `layoutDay` in Week), while keeping spans, all-day
+ * items and distinct-minute instants as individual chips in chronological order.
+ */
+export function foldMonthDay(events: CalEvent[]): MonthChip[] {
+  const out: MonthChip[] = [];
+  const folds = new Map<number, MonthChip>();
+
+  for (const e of events) {
+    if (!isInstant(e) || e.allDay) {
+      out.push({ key: e.id, events: [e] });
+      continue;
+    }
+    const minute = minutesFromMidnight(e.start);
+    const existing = folds.get(minute);
+    if (existing) {
+      existing.events.push(e);
+    } else {
+      const chip: MonthChip = { key: `fold:${minute}`, events: [e] };
+      folds.set(minute, chip);
+      out.push(chip);
+    }
+  }
+
+  for (const chip of folds.values()) {
+    if (chip.events.length === 1) {
+      chip.key = chip.events[0].id;
+    } else {
+      chip.events.sort(byLoudness);
+    }
+  }
+
+  return out;
+}
+
 function overlaps(aTop: number, aH: number, bTop: number, bH: number): boolean {
   return aTop < bTop + bH - EPS && bTop < aTop + aH - EPS;
 }

@@ -1,11 +1,11 @@
 import { useNow } from "@/hooks/ui/useNow";
-import type { CalEvent } from "@/lib/planning/calendar";
-import { sameDay, startOfDay } from "@/lib/format/format";
+import { upcomingEvents, type CalEvent } from "@/lib/planning/calendar";
+import { sameDay } from "@/lib/format/format";
 import { EventRow } from "./EventRow";
 import { ListCard } from "@/components/ui/layout/PageParts";
 import { displayLocale } from "@/lib/format/locale";
 
-/** Everything ahead, grouped by day. Past events are left to month and week. */
+/** Everything in progress or ahead, grouped by day. Past events are left to month and week. */
 export function AgendaView({
   events,
   colors,
@@ -14,8 +14,7 @@ export function AgendaView({
   colors: Map<number, string>;
 }) {
   const now = useNow();
-  const from = startOfDay(now).getTime();
-  const upcoming = events.filter((e) => e.start.getTime() >= from);
+  const upcoming = upcomingEvents(events, now);
 
   if (upcoming.length === 0) {
     return (

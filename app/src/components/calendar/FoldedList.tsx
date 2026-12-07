@@ -73,10 +73,12 @@ export function FoldedList({
         minutesFromMidnight(e.start) === leadMin,
     );
 
+  const showSharedTime = sameMinute && !title;
+
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3 border-b border-border-subtle px-3.5 pt-3 pb-2.5">
-        <p className="text-[13px] font-medium text-foreground">
+        <p className="shrink-0 text-[13px] font-medium text-foreground">
           {title ?? (
             <>
               {lead.start.toLocaleDateString(displayLocale, {
@@ -93,7 +95,7 @@ export function FoldedList({
             </>
           )}
         </p>
-        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+        <span className="text-right text-[11px] tabular-nums text-muted-foreground">
           {foldSummary(events)}
         </span>
       </div>
@@ -131,12 +133,12 @@ export function FoldedList({
                     ) : (
                       <SubjectIcon code={e.subjectCode} size={11} className="shrink-0" />
                     )}
-                    <span className="truncate">
+                    <span className="min-w-0 truncate">
                       {e.subjectCode} · {sourceLabel(e)}
-                      {!sameMinute && (
-                        <span className="tabular-nums"> · {fmtEventTime(e)}</span>
-                      )}
                     </span>
+                    {!showSharedTime && (
+                      <span className="shrink-0 tabular-nums">· {fmtEventTime(e)}</span>
+                    )}
                   </span>
                 </span>
                 <CaretRight size={11} className="shrink-0 text-muted-foreground" />

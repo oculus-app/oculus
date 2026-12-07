@@ -13,7 +13,7 @@ database, so it works offline.
 | Headless writes (CLI) | `app/src-tauri/src/db/store/calendar.rs` |
 | Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts` |
 | Accepted chat proposals and reversible local-event writes | `app/src-tauri/src/db/proposals/` |
-| Event model, `loadCalendar`, colours (`useCalendarColors`, `calTone`), date maths, day layout | `app/src/lib/planning/calendar/` |
+| Event model, `loadCalendar`, colours (`useCalendarColors`, `calTone`, `instantFill`), date maths, day layout | `app/src/lib/planning/calendar/` |
 | Theme-aware calendar tints (`cal-tone`) | `app/src/styles/calendar.css` |
 | The task layer's read | `getAllOpenTasks` in `app/src/lib/planning/projects/reads.ts` |
 | New/edit event dialog | `app/src/components/calendar/EventDialog.tsx`, `app/src/stores/planning/eventEditorStore.ts` |
@@ -191,8 +191,23 @@ In `app/src/components/calendar/WeekView.tsx`, with `hourRange` in `app/src/lib/
   hour height change; minute ticks only update time styling. Month overflow
   lists share the grid clock.
 - Past hours carry a wash mixed from `muted-foreground`, finished events turn
-  `chart-other`, and today gets a time line — all from `useNow` at the active
-  hour height.
+  `chart-other` (`isPast`, keeping all-day events active through their day), and
+  today gets a time line — all from `useNow` at the active hour height.
+
+## Month and Upcoming agree with Week
+
+- In `app/src/components/calendar/MonthView.tsx`, instant chips share Week's
+  `instantFill` (`--tone-fill-strong` for deadlines, `--tone-fill-quiet` for
+  notes and tasks) and `--tone-bar` left bar, while spans stay flat. Same-minute
+  non-all-day instants fold via `foldMonthDay` (`layout.ts`) loudest first with
+  `+N` opening `FoldedList`; overflowing cells measure their chip capacity from
+  the grid height and open the same `FoldedList` from `+N more`.
+- Upcoming (`app/src/components/calendar/AgendaView.tsx`) and Home's Upcoming
+  card (`app/src/components/home/UpcomingCard.tsx`) filter through `isUpcoming`
+  / `upcomingEvents` (`query.ts`): every event starting today or later, plus any
+  event that started earlier and has not yet ended (such as one running across
+  midnight or a multi-day all-day event). Each row is `EventRow`, which takes
+  `now` as a prop so the list runs one timer.
 
 ## One toolbar: Filter for subjects, Display for the rest
 
@@ -241,10 +256,11 @@ Tints are derived in one place: `calTone` puts the resolved hex into `--tone`
 on `.cal-tone` (`app/src/styles/calendar.css`), which keeps the hue and chroma
 and sets fixed OKLCH lightness per theme for `--tone-fill` (class blocks),
 `--tone-fill-strong` (deadlines), `--tone-fill-quiet` (notes and tasks) and
-`--tone-bar` (left bars and `EventMark`s). Setting `data-gone` switches all
-four to the muted `chart-other` wash. Filter's rows and chip, `EventPopover`,
-`EventRow`, `FoldedList` and Month's "+N more" list show
-`SubjectIcon` (`User` for Personal); Week blocks stay text-only.
+`--tone-bar` (left bars and `EventMark`s); Week and Month both pick the instant
+fill through `instantFill`. Setting `data-gone` switches all four to the muted
+`chart-other` wash. Filter's rows and chip, `EventPopover`, `EventRow` and
+`FoldedList` (which Month's "+N more" opens) show `SubjectIcon` (`User` for
+Personal); Week blocks stay text-only.
 
 ## Dates follow the system locale; weeks and clocks do not
 

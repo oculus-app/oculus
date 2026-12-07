@@ -10,6 +10,7 @@ mock.module("@/components/calendar/EventPopover", () => ({
 }));
 const { WeekView } = await import("@/components/calendar/WeekView");
 const { MonthView } = await import("@/components/calendar/MonthView");
+const { AgendaView } = await import("@/components/calendar/AgendaView");
 const { FoldedList, foldSummary } = await import("@/components/calendar/FoldedList");
 const { EventRow } = await import("@/components/calendar/EventRow");
 const { ClassBlock } = await import("@/components/calendar/week/ClassBlock");
@@ -144,6 +145,70 @@ describe("calendar view placement", () => {
     expect(html).toContain("+3 more");
     for (const e of events.slice(0, 3)) expect(occurrences(html, e.title)).toBe(1);
     for (const e of events.slice(3)) expect(occurrences(html, e.title)).toBe(0);
+  });
+
+  test("month instant chips share Week's fill and bar, and fold same-minute instants", () => {
+    const due = { ...event("Project 2: report", 23, undefined, "due"), start: at(23, 59) };
+    const tasks = ["Q3", "Report", "Q5-8", "Transcript"].map((id) => ({
+      ...event(id, 23, undefined, "task"),
+      start: at(23, 59),
+    }));
+    const note = event("Office hours", 13, undefined, "note");
+    const html = renderToStaticMarkup(
+      <MonthView month={day} events={[note, ...tasks, due]} colors={colors} />,
+    );
+    const dueChip = button(html, "Project 2: report");
+    expect(dueChip).toContain("background-color:var(--tone-fill-strong)");
+    expect(dueChip).toContain("border-left-color:var(--tone-bar)");
+    expect(dueChip).toContain(">+4</span>");
+    expect(occurrences(html, "Q3")).toBe(0);
+
+    const noteChip = button(html, "Office hours");
+    expect(noteChip).toContain("background-color:var(--tone-fill-quiet)");
+    expect(noteChip).toContain("border-left-color:var(--tone-bar)");
+  });
+
+  test("AgendaView keeps an event running across midnight and an all-day event today", () => {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const yesterday = (h: number, m = 0) =>
+      new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, h, m);
+    const futureToday = new Date(now.getTime() + 60 * 60_000);
+
+    const finishedYesterday = {
+      ...event("Finished yesterday", 10, 11),
+      start: yesterday(10),
+      end: yesterday(11),
+    };
+    const overnight = {
+      ...event("Overnight session", 23, 1),
+      start: yesterday(23),
+      end: futureToday,
+    };
+    const allDayToday = {
+      ...event("All-day today", 0, undefined, "note"),
+      start: todayStart,
+      allDay: true,
+    };
+
+    const html = renderToStaticMarkup(
+      <AgendaView events={[finishedYesterday, overnight, allDayToday]} colors={colors} />,
+    );
+    expect(html).not.toContain("Finished yesterday");
+    expect(html).toContain("Overnight session");
+    expect(html).toContain("All-day today");
+  });
+
+  test("FoldedList keeps per-row times when a custom title is passed", () => {
+    const items = [
+      { ...event("Project 2: report", 23, undefined, "due"), start: at(23, 59) },
+      { ...event("Write summary", 23, undefined, "task"), start: at(23, 59) },
+    ];
+    const html = renderToStaticMarkup(
+      <FoldedList events={items} today={at(9, 0)} colors={colors} title="Friday 26 Oct" />,
+    );
+    expect(html).toContain("Friday 26 Oct");
+    expect(html).toContain("11:59");
   });
 
   test("calendar items derive tints through cal-tone, keep Week blocks text-only, and allow Day block icons", () => {

@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { User } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/hooks/ui/useNow";
 import {
-  NO_SUBJECT,
+  byLoudness,
   calTone,
-  fmtEventTime,
+  foldMonthDay,
   groupEventsByDay,
+  instantFill,
   isInstant,
   isPast,
-  isSelfImposed,
   monthGrid,
   weekDays,
   type CalEvent,
@@ -20,9 +19,9 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { SubjectIcon } from "@/components/subjects/SubjectIcon";
 import { EventMark } from "./EventMark";
 import { EventPopover } from "./EventPopover";
+import { FoldedList } from "./FoldedList";
 import { displayLocale } from "@/lib/format/locale";
 
 /** Short day names in week order, from Monday (`WEEK_START`). */
@@ -47,9 +46,14 @@ export function MonthView({
   colors: Map<number, string>;
 }) {
   const weeks = useMemo(() => monthGrid(month), [month]);
-  const eventsByDay = useMemo(() => groupEventsByDay(events), [events]);
+  const eventsByDay = useMemo(() => {
+    const map = groupEventsByDay(events);
+    for (const list of map.values()) {
+      list.sort((a, b) => a.start.getTime() - b.start.getTime() || byLoudness(a, b));
+    }
+    return map;
+  }, [events]);
   const today = useNow();
-  const todayStart = startOfDay(today).getTime();
 
   // Chips a cell can hold, measured; rows are equal so one height serves all.
   // The observer tracks resize, zoom and the side panel.
@@ -90,11 +94,13 @@ export function MonthView({
             {week.map((day) => {
               const inMonth = day.getMonth() === month.getMonth();
               const dayEvents = eventsByDay.get(startOfDay(day).getTime()) ?? [];
+              const chips = foldMonthDay(dayEvents);
               const isToday = sameDay(day, today);
-              // Past days read grey.
-              const dayGone = day.getTime() < todayStart;
               const visible =
-                dayEvents.length > capacity ? Math.max(1, capacity - 1) : capacity;
+                chips.length > capacity ? Math.max(1, capacity - 1) : capacity;
+              const hidden = chips
+                .slice(visible)
+                .reduce((sum, chip) => sum + chip.events.length, 0);
               return (
                 <div
                   key={day.toISOString()}
@@ -119,21 +125,20 @@ export function MonthView({
                   </div>
 
                   {/* "+N more" takes one chip's slot; it is shorter, so it fits. */}
-                  {dayEvents.slice(0, visible).map((e) => (
+                  {chips.slice(0, visible).map((chip) => (
                     <Chip
-                      key={e.id}
-                      event={e}
-                      color={colors.get(e.subjectId) ?? ""}
-                      gone={dayGone || isPast(e, today)}
+                      key={chip.key}
+                      events={chip.events}
+                      colors={colors}
+                      today={today}
                     />
                   ))}
 
-                  {dayEvents.length > visible && (
+                  {hidden > 0 && (
                     <MoreLink
-                      day={day}
                       events={dayEvents}
                       colors={colors}
-                      hidden={dayEvents.length - visible}
+                      hidden={hidden}
                       now={today}
                     />
                   )}
@@ -156,72 +161,91 @@ function chipTime(d: Date): string {
 }
 
 function Chip({
-  event,
-  color,
-  gone,
+  events,
+  colors,
+  today,
 }: {
-  event: CalEvent;
-  color: string;
-  gone: boolean;
+  events: CalEvent[];
+  colors: Map<number, string>;
+  today: Date;
 }) {
-  // Instants are tinted to stand out among flat classes; self-set ones (notes,
-  // tasks) take a quieter fill than a course deadline.
-  const instant = isInstant(event);
-  const t = calTone(color, gone);
-  return (
-    <EventPopover event={event}>
-      <button
-        type="button"
-        data-gone={t["data-gone"]}
-        className={cn(
-          t.className,
-          "group flex w-full min-w-0 items-center gap-1 rounded-sm px-1 py-px text-left transition-colors",
-          instant ? "font-medium" : "hover:bg-surface",
-        )}
-        style={{
-          ...t.style,
-          ...(instant
-            ? {
-                backgroundColor: isSelfImposed(event)
-                  ? "var(--tone-fill-quiet)"
-                  : "var(--tone-fill-strong)",
-              }
-            : undefined),
-        }}
-      >
-        <EventMark kind={event.kind} color="var(--tone-bar)" size={9} />
-        {!event.allDay && (
-          <span
-            className={cn(
-              "shrink-0 text-[10px] tabular-nums leading-4",
-              gone ? "text-muted-foreground/60" : "text-muted-foreground",
-            )}
-          >
-            {chipTime(event.start)}
-          </span>
-        )}
+  const [open, setOpen] = useState(false);
+  const lead = events[0];
+  const more = events.length - 1;
+  // Instants share Week's tinted chip treatment; spans stay flat so deadlines stand out.
+  const instant = isInstant(lead);
+  const gone = events.every((e) => isPast(e, today));
+  const t = calTone(colors.get(lead.subjectId), gone);
+
+  const chip = (
+    <button
+      type="button"
+      data-gone={t["data-gone"]}
+      className={cn(
+        t.className,
+        "group flex w-full min-w-0 items-center gap-1 rounded-[3px] px-1 py-px text-left transition-colors",
+        instant
+          ? "border-l-2 font-medium hover:brightness-95 dark:hover:brightness-125"
+          : "hover:bg-surface",
+      )}
+      style={{
+        ...t.style,
+        ...(instant
+          ? {
+              borderLeftColor: "var(--tone-bar)",
+              backgroundColor: instantFill(lead),
+            }
+          : undefined),
+      }}
+    >
+      <EventMark kind={lead.kind} color="var(--tone-bar)" size={9} />
+      {!lead.allDay && (
         <span
           className={cn(
-            "truncate text-[10.5px] leading-4",
-            gone ? "text-muted-foreground" : "text-foreground",
+            "shrink-0 text-[10px] tabular-nums leading-4",
+            gone ? "text-muted-foreground/60" : "text-muted-foreground",
           )}
         >
-          {event.title}
+          {chipTime(lead.start)}
         </span>
-      </button>
-    </EventPopover>
+      )}
+      <span
+        className={cn(
+          "min-w-0 flex-1 truncate text-[10.5px] leading-4",
+          gone ? "text-muted-foreground" : "text-foreground",
+        )}
+      >
+        {lead.title}
+      </span>
+      {more > 0 && (
+        <span className="shrink-0 rounded-full bg-foreground/10 px-1 text-[9.5px] font-semibold tabular-nums leading-[14px] text-foreground">
+          +{more}
+        </span>
+      )}
+    </button>
+  );
+
+  if (more === 0) {
+    return <EventPopover event={lead}>{chip}</EventPopover>;
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{chip}</PopoverTrigger>
+      <PopoverContent side="right" align="start" className="w-80 p-0">
+        <FoldedList events={events} today={today} colors={colors} />
+      </PopoverContent>
+    </Popover>
   );
 }
 
-/** "+2 more" — the day's full list, without leaving the month. */
+/** "+2 more" — the day's full list in the same `FoldedList` Week opens. */
 function MoreLink({
-  day,
   events,
   colors,
   hidden,
   now,
 }: {
-  day: Date;
   events: CalEvent[];
   colors: Map<number, string>;
   hidden: number;
@@ -238,46 +262,8 @@ function MoreLink({
           +{hidden} more
         </button>
       </PopoverTrigger>
-      <PopoverContent side="right" align="start" className="w-64 p-0">
-        <p className="px-3 pt-2.5 pb-1.5 font-display text-[13px] font-semibold text-foreground">
-          {day.toLocaleDateString(displayLocale, { weekday: "long", day: "numeric", month: "short" })}
-        </p>
-        <div className="px-1 pb-2">
-          {events.map((e) => {
-            const t = calTone(colors.get(e.subjectId), isPast(e, now));
-            return (
-              <EventPopover key={e.id} event={e}>
-                <button
-                  type="button"
-                  className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface"
-                >
-                  <span
-                    data-gone={t["data-gone"]}
-                    className={cn("inline-flex shrink-0", t.className)}
-                    style={t.style}
-                  >
-                    <EventMark kind={e.kind} color="var(--tone-bar)" size={10} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[11.5px] text-foreground">
-                      {e.title}
-                    </span>
-                    <span className="flex min-w-0 items-center gap-1 text-[10.5px] text-muted-foreground">
-                      {e.subjectId === NO_SUBJECT ? (
-                        <User size={11} className="shrink-0" />
-                      ) : (
-                        <SubjectIcon code={e.subjectCode} size={11} className="shrink-0" />
-                      )}
-                      <span className="truncate">
-                        {e.subjectCode} · {fmtEventTime(e)}
-                      </span>
-                    </span>
-                  </span>
-                </button>
-              </EventPopover>
-            );
-          })}
-        </div>
+      <PopoverContent side="right" align="start" className="w-80 p-0">
+        <FoldedList events={events} today={now} colors={colors} />
       </PopoverContent>
     </Popover>
   );

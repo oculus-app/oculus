@@ -16,9 +16,34 @@ export function groupEventsByDay(events: CalEvent[]): Map<number, CalEvent[]> {
   return byDay;
 }
 
-/** Its end (or instant) is behind `now` — what the calendar greys out. */
+/**
+ * Its end (or instant) is behind `now` — what the calendar greys out. All-day
+ * events stay active until the end of their day.
+ */
 export function isPast(e: CalEvent, now: Date): boolean {
+  if (e.allDay) {
+    return startOfDay(e.end ?? e.start).getTime() < startOfDay(now).getTime();
+  }
   return (e.end ?? e.start).getTime() < now.getTime();
+}
+
+/**
+ * Whether an event belongs in Upcoming: anything starting today or later, plus
+ * anything that started earlier and has not yet ended (such as an event
+ * running across midnight or a multi-day all-day event).
+ */
+export function isUpcoming(e: CalEvent, now: Date): boolean {
+  const todayStart = startOfDay(now).getTime();
+  if (e.allDay) {
+    return startOfDay(e.end ?? e.start).getTime() >= todayStart;
+  }
+  if (e.start.getTime() >= todayStart) return true;
+  return e.end != null && e.end.getTime() > now.getTime();
+}
+
+/** Filters `events` to those still upcoming or in progress at `now`. */
+export function upcomingEvents(events: readonly CalEvent[], now: Date): CalEvent[] {
+  return events.filter((e) => isUpcoming(e, now));
 }
 
 /** Minutes from midnight — the y coordinate for a week-view block. */

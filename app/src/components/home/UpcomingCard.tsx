@@ -4,6 +4,7 @@ import { CaretRight } from "@phosphor-icons/react";
 import { EventRow } from "@/components/calendar/EventRow";
 import {
   CALENDAR_UPDATED_EVENT,
+  isUpcoming,
   loadCalendar,
   useCalendarColors,
   type CalEvent,
@@ -52,7 +53,7 @@ export function UpcomingCard({ now }: { now: Date }) {
     const from = startOfDay(now);
     // Calendar days, not 24 h steps, so a DST change can't drop the last day.
     const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + DAYS_AHEAD + 1);
-    return (events ?? []).filter((e) => e.start >= from && e.start < to);
+    return (events ?? []).filter((e) => isUpcoming(e, now) && e.start < to);
   }, [events, now]);
 
   const shown = week.slice(0, MAX_ROWS);

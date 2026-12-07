@@ -4,7 +4,7 @@ import {
   resolveSubjectColor,
   useSubjectIconStore,
 } from "@/stores/planning/subjectIconStore";
-import { NO_SUBJECT, type CalEvent } from "./model";
+import { NO_SUBJECT, isSelfImposed, type CalEvent } from "./model";
 
 export interface CalToneProps {
   className: string;
@@ -52,4 +52,12 @@ export function calTone(color: string | undefined, gone: boolean): CalToneProps 
     style: { "--tone": color || PERSONAL_COLOR } as CSSProperties,
     ...(gone ? { "data-gone": "" as const } : {}),
   };
+}
+
+/**
+ * Fill token for an instant chip (shared by Week and Month): quieter for
+ * self-set notes and tasks, stronger for course deadlines.
+ */
+export function instantFill(event: Pick<CalEvent, "kind">): string {
+  return isSelfImposed(event) ? "var(--tone-fill-quiet)" : "var(--tone-fill-strong)";
 }
