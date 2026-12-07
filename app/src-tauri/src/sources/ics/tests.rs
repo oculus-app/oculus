@@ -117,6 +117,65 @@ fn outlook_fixture_resolves_windows_vtimezone_across_dst_and_floating_times() {
     assert_eq!(reminder.end_at.as_deref(), Some("2026-10-15T03:45:00Z"));
 }
 
+fn starts_of<'a>(feed: &'a ParsedFeed, title: &str) -> Vec<&'a str> {
+    feed.events
+        .iter()
+        .filter(|e| e.title == title)
+        .map(|e| e.start_at.as_str())
+        .collect()
+}
+
+#[test]
+fn a_utc_until_is_a_real_instant_for_embedded_and_floating_rules() {
+    let feed = parse_at(
+        &fixture("outlook.ics"),
+        pinned_now(),
+        LocalZone::Fixed(Melbourne),
+    )
+    .unwrap();
+    // UNTIL=20261025T223000Z is Mon 26 Oct 09:30 AEDT, the last occurrence.
+    assert_eq!(
+        starts_of(&feed, "Planning sync"),
+        [
+            "2026-10-11T22:30:00Z",
+            "2026-10-18T22:30:00Z",
+            "2026-10-25T22:30:00Z"
+        ]
+    );
+    // Floating Mon 07:00; UNTIL=20261025T200000Z is 26 Oct 07:00 in Melbourne.
+    assert_eq!(
+        starts_of(&feed, "Gym"),
+        [
+            "2026-10-11T20:00:00Z",
+            "2026-10-18T20:00:00Z",
+            "2026-10-25T20:00:00Z"
+        ]
+    );
+}
+
+#[test]
+fn a_floating_or_date_until_is_wall_clock_in_the_rules_zone() {
+    let feed = parse_at(
+        &fixture("timetable.ics"),
+        pinned_now(),
+        LocalZone::Fixed(Melbourne),
+    )
+    .unwrap();
+    // UNTIL=20261026T200000 is 26 Oct 20:00 in New York, not UTC.
+    assert_eq!(
+        starts_of(&feed, "Exchange office hour"),
+        [
+            "2026-10-13T00:00:00Z",
+            "2026-10-20T00:00:00Z",
+            "2026-10-27T00:00:00Z"
+        ]
+    );
+    // UNTIL=20261019 ends with 19 Oct in Melbourne: 12..19 Oct, 8 days.
+    let daily = starts_of(&feed, "Daily check-in");
+    assert_eq!(daily.len(), 8);
+    assert_eq!(daily.last(), Some(&"2026-10-18T22:00:00Z"));
+}
+
 #[test]
 fn timetable_fixture_handles_tzid_exdate_rdate_recurrence_id_and_custom_vtimezone() {
     let feed = parse_at(

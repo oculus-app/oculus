@@ -9,7 +9,7 @@ use rrule::{RRule, RRuleSet, Unvalidated};
 use sha2::{Digest, Sha256};
 
 use super::parse::{IcsTime, RawCalendar, RawEvent, TimeSpec};
-use super::tz::{LocalZone, ResolvedZone, ZoneMap};
+use super::tz::{parse_naive_datetime, LocalZone, ResolvedZone, ZoneMap};
 use super::{ParsedEvent, ParsedFeed, MAX_OCCURRENCES, WINDOW_FUTURE_DAYS, WINDOW_PAST_DAYS};
 
 /// Expands `cal` around `now` (180 days back to 400 days ahead, capped at
@@ -203,7 +203,15 @@ fn expand_all_day_repeating(
             .saturating_add(excluded_dates.len())
             .saturating_add(excluded_instants.len())
             .saturating_add(2);
-        let (expanded, limited) = expand_rrule_set(start_utc, &ev.rrules, after, before, raw_limit);
+        let wall = |utc| local.wall_of(utc);
+        let (expanded, limited) = expand_rrule_set(
+            start_utc,
+            &ev.rrules,
+            after,
+            before,
+            raw_limit,
+            &UntilFrame::Wall(&wall),
+        );
         if limited {
             hit_cap = true;
         }
@@ -274,7 +282,9 @@ fn expand_timed_repeating(
                 let start_tz = rrule::Tz::UTC.from_utc_datetime(&start_naive);
                 let after = search_start.with_timezone(&rrule::Tz::UTC);
                 let before = search_end.with_timezone(&rrule::Tz::UTC);
-                let (ds, lim) = expand_rrule_set(start_tz, &ev.rrules, after, before, raw_limit);
+                let frame = UntilFrame::Zone(rrule::Tz::UTC);
+                let (ds, lim) =
+                    expand_rrule_set(start_tz, &ev.rrules, after, before, raw_limit, &frame);
                 (ds.into_iter().map(|d| d.with_timezone(&Utc)).collect(), lim)
             }
             TimeSpec::Tzid(tzid) => match zones.resolve(tzid) {
@@ -290,8 +300,9 @@ fn expand_timed_repeating(
                     };
                     let after = search_start.with_timezone(&rtz);
                     let before = search_end.with_timezone(&rtz);
+                    let frame = UntilFrame::Zone(rtz);
                     let (ds, lim) =
-                        expand_rrule_set(start_tz, &ev.rrules, after, before, raw_limit);
+                        expand_rrule_set(start_tz, &ev.rrules, after, before, raw_limit, &frame);
                     (ds.into_iter().map(|d| d.with_timezone(&Utc)).collect(), lim)
                 }
                 ResolvedZone::Embedded(vtz) => {
@@ -300,8 +311,10 @@ fn expand_timed_repeating(
                     let start_wall = rrule::Tz::UTC.from_utc_datetime(&start_naive);
                     let after = (search_start - Duration::days(1)).with_timezone(&rrule::Tz::UTC);
                     let before = (search_end + Duration::days(1)).with_timezone(&rrule::Tz::UTC);
+                    let wall = |utc| vtz.utc_to_naive(utc);
+                    let frame = UntilFrame::Wall(&wall);
                     let (ds, lim) =
-                        expand_rrule_set(start_wall, &ev.rrules, after, before, raw_limit);
+                        expand_rrule_set(start_wall, &ev.rrules, after, before, raw_limit, &frame);
                     (
                         ds.into_iter()
                             .map(|d| vtz.naive_to_utc(d.naive_utc()))
@@ -373,7 +386,9 @@ fn expand_floating_rrule(
     let start_wall = rrule::Tz::UTC.from_utc_datetime(&start_naive);
     let after = (search_start - Duration::days(1)).with_timezone(&rrule::Tz::UTC);
     let before = (search_end + Duration::days(1)).with_timezone(&rrule::Tz::UTC);
-    let (ds, lim) = expand_rrule_set(start_wall, rrules, after, before, raw_limit);
+    let wall = |utc| local.wall_of(utc);
+    let frame = UntilFrame::Wall(&wall);
+    let (ds, lim) = expand_rrule_set(start_wall, rrules, after, before, raw_limit, &frame);
     (
         ds.into_iter()
             .map(|d| local.naive_to_utc(d.naive_utc()))
@@ -388,11 +403,12 @@ fn expand_rrule_set(
     after: DateTime<rrule::Tz>,
     before: DateTime<rrule::Tz>,
     limit: usize,
+    until: &UntilFrame,
 ) -> (Vec<DateTime<rrule::Tz>>, bool) {
     let mut set = RRuleSet::new(dtstart);
     let mut added = 0usize;
     for raw_rule in rules {
-        let normalized = normalize_rrule_until(raw_rule);
+        let normalized = normalize_rrule_until(raw_rule, until);
         if let Ok(unvalidated) = RRule::<Unvalidated>::from_str(&normalized) {
             if let Ok(validated) = unvalidated.validate(dtstart) {
                 set = set.rrule(validated);
@@ -410,20 +426,27 @@ fn expand_rrule_set(
     (result.dates, result.limited)
 }
 
-/// Normalises `UNTIL=YYYYMMDD` or floating `UNTIL=YYYYMMDDTHHMMSS` to UTC `Z`
-/// so `rrule`'s strict validator accepts real-world feeds from all providers.
-fn normalize_rrule_until(rule: &str) -> String {
+/// The frame a rule expands in, which its `UNTIL` must be written in too.
+enum UntilFrame<'a> {
+    /// Real instants in this zone (DTSTART in UTC or an IANA zone): a date
+    /// or floating `UNTIL` is wall clock here, read as the instant it names.
+    Zone(rrule::Tz),
+    /// Wall clock written as UTC (an embedded `VTIMEZONE`, floating times,
+    /// all-day dates): a `Z` `UNTIL` is a real instant, turned into the wall
+    /// clock this maps it to.
+    Wall(&'a dyn Fn(DateTime<Utc>) -> NaiveDateTime),
+}
+
+/// Rewrites `UNTIL` as the `Z` time `rrule`'s strict validator wants, in the
+/// rule's expansion frame: RFC 5545 makes it UTC when DTSTART has a zone and
+/// floating when DTSTART floats, and feeds break both ways.
+fn normalize_rrule_until(rule: &str, frame: &UntilFrame) -> String {
     let mut parts = Vec::new();
     for part in rule.split(';') {
         if let Some((k, v)) = part.split_once('=') {
             if k.eq_ignore_ascii_case("UNTIL") {
-                let v = v.trim();
-                if v.len() == 8 && v.bytes().all(|b| b.is_ascii_digit()) {
-                    parts.push(format!("UNTIL={v}T235959Z"));
-                    continue;
-                }
-                if v.len() == 15 && !v.ends_with(['Z', 'z']) && v.as_bytes()[8] == b'T' {
-                    parts.push(format!("UNTIL={v}Z"));
+                if let Some(at) = until_in_frame(v.trim(), frame) {
+                    parts.push(format!("UNTIL={}Z", at.format("%Y%m%dT%H%M%S")));
                     continue;
                 }
             }
@@ -431,6 +454,36 @@ fn normalize_rrule_until(rule: &str) -> String {
         parts.push(part.to_string());
     }
     parts.join(";")
+}
+
+fn until_in_frame(raw: &str, frame: &UntilFrame) -> Option<NaiveDateTime> {
+    let (wall, utc) = if let Some(stamp) = raw.strip_suffix(['Z', 'z']) {
+        (None, Some(parse_naive_datetime(stamp)?))
+    } else if raw.len() == 8 {
+        let date = NaiveDate::parse_from_str(raw, "%Y%m%d").ok()?;
+        (date.and_hms_opt(23, 59, 59), None)
+    } else {
+        (Some(parse_naive_datetime(raw)?), None)
+    };
+    match (frame, wall, utc) {
+        (UntilFrame::Zone(_), None, utc) => utc,
+        (UntilFrame::Zone(tz), Some(wall), _) => Some(wall_to_utc(tz, wall)),
+        (UntilFrame::Wall(_), Some(wall), _) => Some(wall),
+        (UntilFrame::Wall(to_wall), None, utc) => utc.map(|u| to_wall(Utc.from_utc_datetime(&u))),
+    }
+}
+
+/// The UTC time of a wall clock in `tz`; the later instant when the clock
+/// repeats (an `UNTIL` is inclusive), an hour on when it is skipped.
+fn wall_to_utc(tz: &rrule::Tz, wall: NaiveDateTime) -> NaiveDateTime {
+    tz.from_local_datetime(&wall)
+        .latest()
+        .or_else(|| {
+            tz.from_local_datetime(&(wall + Duration::hours(1)))
+                .latest()
+        })
+        .map(|dt| dt.naive_utc())
+        .unwrap_or(wall)
 }
 
 fn single_occurrence(

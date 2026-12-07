@@ -35,6 +35,14 @@ impl LocalZone {
         }
     }
 
+    /// The wall clock this local time zone shows at a UTC instant.
+    pub fn wall_of(self, utc: DateTime<Utc>) -> NaiveDateTime {
+        match self {
+            LocalZone::System => utc.with_timezone(&Local).naive_local(),
+            LocalZone::Fixed(tz) => utc.with_timezone(&tz).naive_local(),
+        }
+    }
+
     /// Converts a UTC instant to its civil date in this local time zone.
     pub fn date_of(self, utc: DateTime<Utc>) -> NaiveDate {
         match self {
@@ -150,6 +158,17 @@ impl VTimezone {
                 .unwrap_or_else(|| Utc.from_utc_datetime(&naive)),
             None => Utc.from_utc_datetime(&naive),
         }
+    }
+}
+
+impl VTimezone {
+    /// The wall clock this zone shows at a UTC instant: the offset is read
+    /// at the UTC time, then again at the wall clock it gives, which settles
+    /// an instant within an offset of a transition.
+    pub fn utc_to_naive(&self, utc: DateTime<Utc>) -> NaiveDateTime {
+        let at = utc.naive_utc();
+        let offset = |wall: NaiveDateTime| wall - self.naive_to_utc(wall).naive_utc();
+        at + offset(at + offset(at))
     }
 }
 

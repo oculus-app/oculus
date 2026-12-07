@@ -161,7 +161,10 @@ errors.
   `DTSTART` pairs with `DTEND` or `DURATION`; `VALUE=DATE` rows store local
   midnight UTC with an exclusive end; `TZID` resolves through IANA names,
   embedded `VTIMEZONE` rules, or common Windows names, and floating times are
-  local. `RRULE`, `RDATE`, `EXDATE` and `RECURRENCE-ID` overrides (moved or
+  local. An `UNTIL` is read in the frame its rule expands in
+  (`normalize_rrule_until`): a `Z` one is a real instant even when the rule
+  expands in wall-clock time (an embedded `VTIMEZONE` or floating start), and
+  a floating or date one is wall clock in the start's zone. `RRULE`, `RDATE`, `EXDATE` and `RECURRENCE-ID` overrides (moved or
   cancelled) are applied over a window of **180 days back to 400 days ahead**,
   capped at **5,000 occurrences** per calendar (hitting the cap keeps those
   5,000 rows and sets a notice on the calendar row). Each occurrence id is
