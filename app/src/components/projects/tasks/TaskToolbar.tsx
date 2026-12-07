@@ -6,7 +6,8 @@ import { TaskSearch } from "./TaskSearch";
 /** Search first, then the list's controls (Filter, Display) at the end;
  *  search stays above them when this pane cannot fit both. `end` (a New
  *  button) sits after the strip, outside its sideways scroll, so it never
- *  scrolls out of reach. `chips`, the applied filters, are a second row. */
+ *  scrolls out of reach. `chips`, the applied filters, are a second row.
+ *  Its foot is the highest the Tasks chat dock's panel goes (`data-dock-top`). */
 export function TaskToolbar({ value, onChange, placeholder, children, end, chips }: {
   value: string;
   onChange: (value: string) => void;
@@ -18,7 +19,7 @@ export function TaskToolbar({ value, onChange, placeholder, children, end, chips
   const actions = useRef<HTMLDivElement>(null);
   useScrollFade(actions, "x");
   return (
-    <div className="task-toolbar shrink-0 min-w-0">
+    <div data-dock-top className="task-toolbar shrink-0 min-w-0">
       <div className="task-toolbar-layout">
         <div className="task-toolbar-search">
           <TaskSearch value={value} onChange={onChange} placeholder={placeholder} />

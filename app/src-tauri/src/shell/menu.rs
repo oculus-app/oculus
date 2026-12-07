@@ -39,6 +39,7 @@ const HARD_RELOAD: &str = "hard-reload";
 const BACK: &str = "back";
 const FORWARD: &str = "forward";
 const ADDRESS: &str = "address";
+const PAGE_CHAT: &str = "page-chat";
 #[cfg(target_os = "windows")]
 const EXIT: &str = "exit";
 #[cfg(target_os = "windows")]
@@ -77,6 +78,8 @@ pub const HARD_RELOAD_EVENT: &str = "menu-hard-reload";
 pub const BACK_EVENT: &str = "menu-back";
 pub const FORWARD_EVENT: &str = "menu-forward";
 pub const ADDRESS_EVENT: &str = "menu-address";
+/// The page chat dock (Tasks): the frontend acts only while one is in front.
+pub const PAGE_CHAT_EVENT: &str = "menu-page-chat";
 
 fn item<R: Runtime>(
     app: &AppHandle<R>,
@@ -198,6 +201,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
                 true,
                 Some("CmdOrCtrl+BracketRight"),
             )?,
+            &PredefinedMenuItem::separator(app)?,
+            &item(app, PAGE_CHAT, "Page Chat", true, Some("CmdOrCtrl+J"))?,
             &PredefinedMenuItem::separator(app)?,
             &item(app, ZOOM_IN, "Zoom In", true, Some("CmdOrCtrl+Equal"))?,
             &item(app, ZOOM_OUT, "Zoom Out", true, Some("CmdOrCtrl+Minus"))?,
@@ -350,6 +355,9 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
         }
         ADDRESS => {
             app.emit(ADDRESS_EVENT, ()).ok();
+        }
+        PAGE_CHAT => {
+            app.emit(PAGE_CHAT_EVENT, ()).ok();
         }
         CLOSE_WINDOW => {
             if let Some(window) = app.get_focused_window() {

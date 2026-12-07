@@ -4,21 +4,24 @@ import { TASKS_NAV_PANEL } from "@/components/projects/nav/panel";
 import { TasksNav } from "@/components/projects/nav/TasksNav";
 import { useSideNavPanel } from "@/hooks/ui/useSideNavPanel";
 import { SideNavShell } from "@/components/ui/layout/SideNavShell";
+import { PageChatDock } from "@/components/projects/dock/PageChatDock";
 
 type Panel = ReturnType<typeof useSideNavPanel>;
 
 /**
  * Everything under Tasks and Projects: the nav column beside the page. The
  * column's width and fold live here so each page's header row can hold its
- * toggle (`useTasksPanel`).
+ * toggle (`useTasksPanel`). The chat dock floats over the page column, so it
+ * stays as the pane moves within the section.
  */
 export default function TasksLayout() {
   const panel = useSideNavPanel(TASKS_NAV_PANEL);
 
   return (
     <SideNavShell panel={panel} nav={<TasksNav panel={panel} />}>
-      <div className="flex h-full min-w-0 flex-1 flex-col">
+      <div className="@container/dockpane relative flex h-full min-w-0 flex-1 flex-col">
         <Outlet context={panel satisfies Panel} />
+        <PageChatDock />
       </div>
     </SideNavShell>
   );

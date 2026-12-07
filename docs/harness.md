@@ -66,10 +66,11 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Answering the open question: the answer message, the pick on its card, the composer's answer row, its flow and the unsent pick | `app/src/lib/harness/tutorAnswers.ts`, `app/src/components/harness/tutor/AnswerPanel.tsx`, `app/src/components/harness/tutor/useCardPick.ts`, `app/src/components/harness/tutor/useThreadTutor.ts`, `app/src/components/harness/composer/useTutorAnswer.ts`, `app/src/stores/chat/draftStore.ts` |
 | The session: its chip above the message box, the details it opens and their sources, the summary card and the buttons | `app/src/lib/harness/tutorPanel.ts`, `app/src/components/harness/tutor/useSessionPanel.tsx`, `app/src/components/harness/tutor/SessionPanel.tsx`, `app/src/components/harness/tutor/SummaryCard.tsx`, `app/src/components/harness/tutor/SessionHeader.tsx`, `app/src/components/harness/tutor/PanelSources.tsx`, `app/src/components/harness/tutor/PracticeMenu.tsx`, `app/src/lib/harness/tutorHandoff.ts`, `app/src/components/harness/composer/useSendGuard.ts` |
 | Pause to ask: the saved pause, its command and prompt line, the bar above the box and the empty send | `app/src-tauri/src/harness/tutor/pause.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/src/harness/app/send.rs`, `app/src/lib/harness/tutorPause.ts`, `app/src/components/harness/composer/useTutorPause.ts`, `app/src/components/harness/tutor/PauseBar.tsx` |
-| A finished question's side window: its saved chat, the model its turns run on, turn and prompts, the section the main chat is told, and the window; withdrawing a question from its card | `app/src-tauri/src/harness/tutor/side/`, `app/src-tauri/src/harness/app/side.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src/lib/harness/tutorSide.ts`, `app/src/lib/db/tutorSide.ts`, `app/src/stores/chat/sideStore.ts`, `app/src/components/harness/tutor/side/`, `app/src/components/harness/tutor/CardMore.tsx`, `app/src/components/harness/tutor/WithdrawnCard.tsx`, `app/src/components/harness/tutor/useWithdrawText.ts` |
+| A finished question's side window: its saved chat, the model its turns run on, turn and prompts, the section the main chat is told, and the window; withdrawing a question from its card | `app/src-tauri/src/harness/tutor/side/`, `app/src-tauri/src/harness/app/side.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src/lib/harness/tutorSide.ts`, `app/src/lib/db/tutorSide.ts`, `app/src/stores/chat/sideStore.ts`, `app/src/components/harness/tutor/side/`, the frame it floats in (`app/src/components/ui/layout/FloatingFrame.tsx`, `app/src/lib/ui/floatingBox.ts`), `app/src/components/harness/tutor/CardMore.tsx`, `app/src/components/harness/tutor/WithdrawnCard.tsx`, `app/src/components/harness/tutor/useWithdrawText.ts` |
 | Study sources: the saved setting and list, the prompt section, and their page and picker in the chat settings | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
+| The Tasks chat dock: a thread in a floating panel over the Tasks section, its foot the `compact` composer ([projects.md](./projects.md#the-chat-dock)) | `app/src/components/projects/dock/`, `app/src/stores/planning/dockStore.ts` |
 | Voice dictation and microphone capture (cleanup: [viewers.md](./viewers.md#dictation-cleanup-groq-or-s1-mini-as-chosen)) | `app/src/components/harness/dictation/`, `app/src/lib/dictation/recording.ts`, `app/src/lib/dictation/cleanup.ts`, `app/src/lib/dictation/groqUsage.ts` |
 | Send, queue, stop and resume controls shared by both composers, the rule that picks them, and the held-queue notice | `app/src/components/harness/composer/SendControls.tsx`, `app/src/lib/harness/runControls.ts`, `app/src/components/harness/composer/useRunControls.ts`, `app/src/components/harness/composer/ThreadBanners.tsx` |
 | Steer or queue into a running turn: the send mode, ⌘⇧↩, "Send now", the steer row | `app/src/lib/harness/sendMode.ts`, `app/src/components/harness/composer/useSendMode.ts`, `app/src/hooks/agents/useSteerKind.ts`, `app/src/components/harness/timeline/SteerRow.tsx` |
@@ -4863,7 +4864,9 @@ pane, then stepped clear of the windows opened before it (`cascade` in
 `app/src/lib/harness/tutorSide.ts`): 28px up and left, or down and right, or
 along one side, wherever the pane has room. So page zoom up, which shrinks the
 pane in layout pixels, moves one saved lower up off the message box, and two
-that it pushes into one corner fan out. That is not saved: when the pane grows
+that it pushes into one corner fan out. The window is a `FloatingFrame`
+([ui.md](./ui.md#a-floating-panel-moves-and-resizes-inside-its-pane)), held
+in the pane at the side windows' least size by `clampSide` and `dragSide`. That is not saved: when the pane grows
 again each window is back where the student left it. A drag is saved at its
 end, stepped clear of the others where it was dropped onto one, and a new
 window is placed clear of the pinned ones.
@@ -5470,7 +5473,9 @@ level, on any of the four agents.
   right; it returns to one row only when the text would fit beside them
   again, with 12px of slack so a width on the edge does not flip
   (`useStackedBar`). Studio's Ask for a change is the same bar
-  ([studio-page.md](./studio-page.md#the-components-playground)). A
+  ([studio-page.md](./studio-page.md#the-components-playground)), and so
+  is the Tasks chat dock's foot, on its own thread
+  ([projects.md](./projects.md#the-chat-dock)). A
   click on the bar outside its buttons puts the caret at the end.
   Attachments, the stash, notices and the sign-in line sit above the bar,
   and a waiting request's tray sits on top of it inside its border; a

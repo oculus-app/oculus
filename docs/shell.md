@@ -297,6 +297,11 @@ while Ctrl+Shift+Z is Redo.
   its history), else `execCommand` on the focused input. `routeEdit`
   does nothing while `document.hasFocus()` is false: the app's DOM keeps its
   active element (the note) when native focus moves to a browser page.
+- **⌘J (View ▸ Page Chat) is the page's chat dock.** It emits
+  `menu-page-chat`, and the Tasks section's dock answers it only for the
+  pane in front ([projects.md](./projects.md#the-chat-dock)); elsewhere it
+  does nothing. On Windows, Ctrl+J stays with a browser page, which uses it
+  for downloads.
 - **Back and Forward (⌘[ / ⌘]) can be claimed.** `menu-back` / `menu-forward`
   step the pane's history unless a handler registered with `onBackForward`
   (`app/src/lib/menu/backForwardRouting.ts`) takes them first; a whiteboard

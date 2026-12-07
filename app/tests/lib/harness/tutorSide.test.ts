@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { blockKey, foldTutor, type TutorFold } from "@/lib/harness/tutorCards";
 import {
   cascade,
-  clampBox,
+  clampSide,
   clearOf,
   defaultBox,
-  dragBox,
+  dragSide,
   MIN_BOX,
   parseWithdraw,
   questionLabel,
@@ -13,7 +13,6 @@ import {
   sideContext,
   withdrawMessage,
   withdrawText,
-  type Box,
   type Pane,
 } from "@/lib/harness/tutorSide";
 import type { HarnessItem } from "@/lib/harness/types";
@@ -216,25 +215,25 @@ describe("where a window sits", () => {
     // Saved at the bottom of a 800-high pane; page zoom up leaves it 640 high.
     const saved = { x: 300, y: 800 - 140 - 400 - 4, w: 360, h: 400 };
     const zoomed: Pane = { width: 900, height: 640, header: 48, dock: 140, aside: 0 };
-    const held = clampBox(saved, zoomed);
+    const held = clampSide(saved, zoomed);
     expect(held.y + held.h).toBeLessThanOrEqual(640 - 140 - 4);
     expect(held).toMatchObject({ x: 300, w: 360 });
-    expect(dragBox(held, "move", 0, 900, zoomed).y + held.h).toBe(640 - 140 - 4);
-    expect(dragBox(held, "s", 0, 900, zoomed)).toMatchObject({ y: held.y, h: 640 - 140 - 4 - held.y });
+    expect(dragSide(held, "move", 0, 900, zoomed).y + held.h).toBe(640 - 140 - 4);
+    expect(dragSide(held, "s", 0, 900, zoomed)).toMatchObject({ y: held.y, h: 640 - 140 - 4 - held.y });
   });
 
   test("always inside the pane", () => {
     const pane = { width: 500, height: 400 };
-    expect(clampBox({ x: 900, y: -50, w: 360, h: 600 }, pane)).toEqual({ x: 132, y: 8, w: 360, h: 384 });
-    expect(dragBox({ x: 20, y: 20, w: 300, h: 250 }, "move", 900, 900, pane)).toMatchObject({ x: 192, y: 142 });
+    expect(clampSide({ x: 900, y: -50, w: 360, h: 600 }, pane)).toEqual({ x: 132, y: 8, w: 360, h: 384 });
+    expect(dragSide({ x: 20, y: 20, w: 300, h: 250 }, "move", 900, 900, pane)).toMatchObject({ x: 192, y: 142 });
   });
 
   test("never over the chat header, where End session is", () => {
     const short: Pane = { width: 900, height: 420, header: 48, dock: 140, aside: 0 };
     expect(defaultBox(short, []).y).toBeGreaterThanOrEqual(48 + 8);
-    expect(clampBox({ x: 100, y: 0, w: 300, h: 250 }, short).y).toBe(48 + 8);
-    expect(dragBox({ x: 100, y: 100, w: 300, h: 250 }, "move", 0, -900, short).y).toBe(48 + 8);
-    expect(dragBox({ x: 100, y: 100, w: 300, h: 250 }, "n", 0, -900, short).y).toBe(48 + 8);
+    expect(clampSide({ x: 100, y: 0, w: 300, h: 250 }, short).y).toBe(48 + 8);
+    expect(dragSide({ x: 100, y: 100, w: 300, h: 250 }, "move", 0, -900, short).y).toBe(48 + 8);
+    expect(dragSide({ x: 100, y: 100, w: 300, h: 250 }, "n", 0, -900, short).y).toBe(48 + 8);
   });
 
   test("two windows a small pane holds in one place cascade, each with an edge to grab", () => {
@@ -244,15 +243,15 @@ describe("where a window sits", () => {
       { box: { x: 900, y: 500, w: 360, h: 400 } },
     ];
     const small: Pane = { width: 820, height: 620, header: 84, dock: 140, aside: 0 };
-    expect(clampBox(left[0].box, small)).toEqual(clampBox(left[1].box, small));
+    expect(clampSide(left[0].box, small)).toEqual(clampSide(left[1].box, small));
     const [a, b] = cascade(left, small);
-    expect(a).toEqual(clampBox(left[0].box, small));
+    expect(a).toEqual(clampSide(left[0].box, small));
     expect(Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))).toBeGreaterThanOrEqual(28);
-    for (const box of [a, b]) expect(clampBox(box, small)).toEqual(box);
+    for (const box of [a, b]) expect(clampSide(box, small)).toEqual(box);
     // A third steps clear of both.
     const [, , c] = cascade([...left, { box: left[0].box }], small);
     for (const other of [a, b]) expect(Math.max(Math.abs(c.x - other.x), Math.abs(c.y - other.y))).toBeGreaterThanOrEqual(28);
-    expect(clampBox(c, small)).toEqual(c);
+    expect(clampSide(c, small)).toEqual(c);
   });
 
   test("a closing window holds no place, and one apart stays where it was left", () => {
@@ -270,14 +269,14 @@ describe("where a window sits", () => {
     const pinned = { x: 8, y: 92, w: 360, h: 384 };
     const next = defaultBox(small, [pinned]);
     expect(Math.max(Math.abs(next.x - pinned.x), Math.abs(next.y - pinned.y))).toBeGreaterThanOrEqual(28);
-    expect(clampBox(next, small)).toEqual(next);
+    expect(clampSide(next, small)).toEqual(next);
   });
 
   test("a resize keeps the far side and the least size", () => {
     const pane = { width: 800, height: 600 };
     const box = { x: 100, y: 100, w: 360, h: 300 };
-    expect(dragBox(box, "se", 40, 20, pane)).toEqual({ x: 100, y: 100, w: 400, h: 320 });
-    expect(dragBox(box, "nw", 900, 900, pane)).toEqual({ x: 460 - MIN_BOX.w, y: 400 - MIN_BOX.h, ...MIN_BOX });
-    expect(dragBox(box, "w", -900, 0, pane)).toEqual({ x: 8, y: 100, w: 452, h: 300 });
+    expect(dragSide(box, "se", 40, 20, pane)).toEqual({ x: 100, y: 100, w: 400, h: 320 });
+    expect(dragSide(box, "nw", 900, 900, pane)).toEqual({ x: 460 - MIN_BOX.w, y: 400 - MIN_BOX.h, ...MIN_BOX });
+    expect(dragSide(box, "w", -900, 0, pane)).toEqual({ x: 8, y: 100, w: 452, h: 300 });
   });
 });

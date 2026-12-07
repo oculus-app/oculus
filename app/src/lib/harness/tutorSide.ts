@@ -9,6 +9,7 @@ import type { Provider } from "./providers";
 import { sameId } from "./tutorBlocks";
 import type { SideQuestion, TutorQuestion } from "./tutorCards";
 import { QUESTION_KIND } from "./tutorPanel";
+import { clampBox, dragBox, EDGE, type Bounds, type Box, type Handle } from "@/lib/ui/floatingBox";
 
 /** One saved side chat, as `harness/tutor/side/` names it. */
 export interface SideChat {
@@ -122,14 +123,6 @@ export function withdrawText(message: string | null | undefined, sides: Iterable
   return found && `Replace faulty question: “${questionLabel(found)}”`;
 }
 
-/** A window's place and size, in the chat pane's layout pixels. */
-export interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
 /** The chat pane: its size, and what its header and message box take. */
 export interface Pane {
   width: number;
@@ -145,36 +138,27 @@ export const NARROW_PANE = 720;
 const SIZE = { w: 360, h: 400 };
 const NARROW_SIZE = { w: 300, h: 320 };
 export const MIN_BOX = { w: 260, h: 220 };
-const EDGE = 8;
 const STEP = 28;
 const GAP = 4;
 
-const within = (value: number, low: number, high: number) => Math.min(Math.max(value, low), Math.max(low, high));
+type PaneSize = Pick<Pane, "width" | "height"> & Partial<Pick<Pane, "header" | "dock">>;
 
-type Bounds = Pick<Pane, "width" | "height"> & Partial<Pick<Pane, "header" | "dock">>;
+/** Where a window may go in the chat pane: clear of the chat header where the
+ *  pane says how tall it is, and above the message box. A pane that shrinks
+ *  (page zoom up) moves a saved window up rather than leaving it over the box. */
+export const sideBounds = ({ width, height, header, dock }: PaneSize): Bounds => ({
+  width,
+  height,
+  top: header ? header + EDGE : EDGE,
+  bottom: height - (dock ? dock + GAP : EDGE),
+});
 
-/** The highest a window may sit: clear of the chat header, where the pane
- *  says how tall it is. */
-const topOf = ({ header }: Bounds) => (header ? header + EDGE : EDGE);
+/** `box` held inside the chat pane (`clampBox` at the side windows' least size). */
+export const clampSide = (box: Box, pane: PaneSize): Box => clampBox(box, sideBounds(pane), MIN_BOX);
 
-/** The lowest a window may reach: above the message box where the pane says
- *  how tall it is. A pane that shrinks (page zoom up) moves a saved window up
- *  rather than leaving it over the box. */
-const floorOf = ({ height, dock }: Bounds) => height - (dock ? dock + GAP : EDGE);
-
-/** `box` held inside the pane, shrunk where the pane is smaller. */
-export function clampBox(box: Box, pane: Bounds): Box {
-  const top = topOf(pane);
-  const floor = floorOf(pane);
-  const w = within(box.w, MIN_BOX.w, pane.width - EDGE * 2);
-  const h = within(box.h, MIN_BOX.h, floor - top);
-  return {
-    w,
-    h,
-    x: within(box.x, EDGE, pane.width - w - EDGE),
-    y: within(box.y, top, floor - h),
-  };
-}
+/** `box` dragged in the chat pane (`dragBox` at the side windows' least size). */
+export const dragSide = (box: Box, by: Handle | "move", dx: number, dy: number, pane: PaneSize): Box =>
+  dragBox(box, by, dx, dy, sideBounds(pane), MIN_BOX);
 
 /** Two windows whose top-left corners are closer than a step on both axes:
  *  the one behind shows too little edge to grab. */
@@ -196,13 +180,13 @@ const STEPS = [
 /** `box`, held inside the pane, stepped clear of every one of `others` it
  *  stacks on, still inside the pane. Where the pane has no free place it
  *  stays where it is. */
-export function clearOf(box: Box, others: readonly Box[], pane: Bounds): Box {
-  const held = clampBox(box, pane);
+export function clearOf(box: Box, others: readonly Box[], pane: PaneSize): Box {
+  const held = clampSide(box, pane);
   const free = (b: Box) => !others.some((o) => stacked(b, o));
   if (free(held)) return held;
   for (let n = 1; n <= 8; n++) {
     for (const [dx, dy] of STEPS) {
-      const next = clampBox({ ...held, x: held.x + dx * n * STEP, y: held.y + dy * n * STEP }, pane);
+      const next = clampSide({ ...held, x: held.x + dx * n * STEP, y: held.y + dy * n * STEP }, pane);
       if (free(next)) return next;
     }
   }
@@ -213,7 +197,7 @@ export function clearOf(box: Box, others: readonly Box[], pane: Bounds): Box {
  *  pane, and stepped clear of those opened before it, so a pane too small
  *  for two never hides one wholly under another. A closing window keeps its
  *  place but holds none: the one replacing it goes where it was. */
-export function cascade(windows: readonly { box: Box; closing?: boolean }[], pane: Bounds): Box[] {
+export function cascade(windows: readonly { box: Box; closing?: boolean }[], pane: PaneSize): Box[] {
   const placed: Box[] = [];
   const taken: Box[] = [];
   for (const w of windows) {
@@ -244,26 +228,8 @@ export function defaultBox(pane: Pane, pinned: readonly Box[]): Box {
       x = left.x - w - EDGE;
     } else {
       x = left.x - STEP;
-      y = Math.max(topOf(pane), left.y - STEP);
+      y = Math.max(sideBounds(pane).top, left.y - STEP);
     }
   }
   return clearOf({ x, y, w, h }, pinned, pane);
-}
-
-export const HANDLES = ["n", "s", "e", "w", "nw", "ne", "sw", "se"] as const;
-export type Handle = (typeof HANDLES)[number];
-
-/** `box` dragged by `(dx, dy)`: moved by its header, or resized from an edge
- *  or corner, the opposite side staying put. */
-export function dragBox(box: Box, by: Handle | "move", dx: number, dy: number, pane: Bounds): Box {
-  if (by === "move") return clampBox({ ...box, x: box.x + dx, y: box.y + dy }, pane);
-  let left = box.x;
-  let top = box.y;
-  let right = box.x + box.w;
-  let bottom = box.y + box.h;
-  if (by.includes("w")) left = Math.min(Math.max(EDGE, left + dx), right - MIN_BOX.w);
-  if (by.includes("e")) right = Math.max(Math.min(pane.width - EDGE, right + dx), left + MIN_BOX.w);
-  if (by.includes("n")) top = Math.min(Math.max(topOf(pane), top + dy), bottom - MIN_BOX.h);
-  if (by.includes("s")) bottom = Math.max(Math.min(floorOf(pane), bottom + dy), top + MIN_BOX.h);
-  return { x: left, y: top, w: right - left, h: bottom - top };
 }

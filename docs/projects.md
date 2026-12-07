@@ -26,6 +26,7 @@ repair a bad row.
 | Project index table, rows, bands, Display and search tree | `app/src/components/projects/lists/ProjectsIndexTable.tsx`, `app/src/components/projects/lists/ProjectIndexRow.tsx`, `app/src/components/projects/lists/ProjectCells.tsx`, `app/src/components/projects/lists/ProjectTableHeaders.tsx`, `app/src/components/projects/lists/ProjectsDisplayMenu.tsx`, `app/src/components/projects/lists/projectColumns.ts`, `app/src/components/projects/lists/projectGroups.ts`, `app/src/components/projects/lists/projectsDisplay.ts`, `app/src/components/projects/lists/projectTableData.ts`, `app/src/components/projects/lists/projectFilters.ts` |
 | Subject Tasks link and scoped redirects | `app/src/components/subjects/nav/tabs.ts`, `app/src/pages/work/SubjectTasksRedirect.tsx`, `app/src/components/projects/tasks/useTaskFilterState.ts` |
 | Task and project toolbar: search, Filter, Display, the chips row | `app/src/components/projects/tasks/TaskToolbar.tsx`, `app/src/styles/projects.css`, `app/src/components/projects/tasks/TaskSearch.tsx` |
+| The chat dock: pill, floating panel, thread switcher, its pane, store and box | `app/src/components/projects/dock/` (`PageChatDock.tsx`, `DockPill.tsx`, `DockPanel.tsx`, `DockThreadMenu.tsx`, `useDockPane.ts`), `app/src/stores/planning/dockStore.ts`, `app/src/lib/planning/dockBox.ts`, the ⌘J item in `app/src-tauri/src/shell/menu.rs` |
 | The section's nav column and its fold | `app/src/layouts/TasksLayout.tsx`, `app/src/components/projects/nav/TasksNav.tsx`, `app/src/components/projects/nav/TagsGroup.tsx`, `app/src/components/projects/nav/panel.ts` |
 | The page header row; the rail item | `app/src/components/projects/page/SectionHeader.tsx`, `app/src/components/sidebar/Sidebar.tsx` |
 | Overview, its property buttons, pinned calendar event | `app/src/components/projects/page/ProjectOverview.tsx`, `app/src/components/projects/page/ProjectProperties.tsx` (`ProjectStatusPicker.tsx`, `ProjectDateButton.tsx`), `app/src/components/projects/fields/SubjectPicker.tsx`, `app/src/components/projects/fields/TagEditor.tsx`, `app/src/components/projects/page/EventLink.tsx` |
@@ -701,6 +702,64 @@ of it, the rest stay.
   parent gets only the Open items; a selected one opens the selection menu.
   There is no Copy link: the app has no link to a task
   that works outside it.
+
+## The chat dock
+
+Every page of the Tasks section has a chat dock at the pane's bottom right
+(`PageChatDock`), mounted by `TasksLayout` over the page column (a `relative`
+`@container/dockpane`), so it keeps its thread and its place as the pane moves
+between the list, a project and a task, and never covers the nav column or
+another pane. Only a tab's main pane has one; a task opened beside has none.
+
+- **Closed** (`DockPill`): a 44px pill 16px in from the corner, the Chat
+  glyph, "Ask about your tasks" and a `⌘J` key cap, on `popover` with a
+  hairline border and `shadow-lg`. Under 46rem of pane it is a 44px round
+  button with the glyph alone. It stays at the corner wherever the panel was
+  left.
+- **Open** (`DockPanel`): a `FloatingFrame`
+  ([ui.md](./ui.md#a-floating-panel-moves-and-resizes-inside-its-pane)) at
+  `z-30`. Its header is the thread title with a caret, which opens the
+  switcher (`DockThreadMenu`: New chat, then the threads the dock started,
+  newest first), then Open in Chat and Minimise. Its body is the chat
+  `Timeline` in its own scroller with `JumpToLatest`; an empty thread shows
+  the agent's mark and "It moves, tags and plans tasks as cards you apply."
+  Its foot is Chat's `Composer` in `compact`, sending through
+  `useThreadActions` as the Overview's ask bar does, so the model and level
+  are the composer's and every CLI works. A refused first send gives the
+  words back with the reason under the box.
+- **The thread** is a real Chat thread. A send with none starts one filed
+  under the page's `?subject=` when that is a subject, else general. The
+  dock stays on it for the session (`dockStore.threadId`, one for every
+  pane) and keeps the ids it started, newest first, at most 12, in
+  `oculus-tasks-dock-threads`. Opening the panel or the switcher reads them
+  back by id and drops any deleted since, leaving a deleted open thread for
+  a new chat.
+- **The box**: the panel opens at the pane's bottom right, 380px wide (16px
+  in, 12px under 46rem of pane), from 2px under the page's toolbar to 16px
+  above the pane's foot (`defaultDockBox`). The toolbar is whatever marks
+  itself `data-dock-top` (`TaskToolbar`; a page without one uses its 48px
+  header); no box rises above it. It moves by its header and resizes from
+  any edge or corner, to no less than 320 × 260, and is saved once, when a
+  drag ends, for the whole section in `oculus-tasks-dock-box`. A
+  double-click on the header returns it to the default. A pane that shrinks
+  (a task opened beside, page zoom up) draws the saved box squeezed inside
+  it (`drawnDockBox`) and saves nothing, so the panel is back where it was
+  when the pane grows. `useDockPane` reads the pane in layout pixels and the
+  mark's rectangle divided by the page zoom, and watches the pane, the
+  marks and the page that arrives after a navigation.
+- **Open, minimise, ⌘J.** Which panes have their panel open is per pane
+  (`dockStore.open`). The pill or ⌘J opens it and its box takes the
+  keyboard, only then: a panel that mounts on its own never takes focus.
+  ⌘J is a menu item (`menu-page-chat`) that acts only for the pane in front
+  (`activePane()`): it opens a closed panel, gives an open one the keyboard,
+  or minimises the one that has it. Minimise hands focus back to where it
+  was when the panel opened, else to the element marked `data-dock-return`
+  (the Tasks table), so the list's single keys work at once. Typing in the
+  panel never reaches the list: its keys are bound on the list's own
+  element, which the dock is outside.
+- **Leaving the section** minimises the dock (it unmounts with
+  `TasksLayout`). A run in progress goes on, and its reply is in the panel
+  on return.
 
 ## Task views share their cards, rows and display controls
 

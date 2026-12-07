@@ -375,7 +375,7 @@ export function TasksTable({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div ref={rootRef} tabIndex={0} onContextMenu={onContextMenu} className="task-table relative outline-none">
+        <div ref={rootRef} tabIndex={0} data-dock-return onContextMenu={onContextMenu} className="task-table relative outline-none">
           <GridTable
             cols={COLS}
             colsStyle={colsStyle}

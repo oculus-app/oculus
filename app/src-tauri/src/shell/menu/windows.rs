@@ -77,6 +77,8 @@ fn shortcut(key: u32, ctrl: bool, shift: bool, alt: bool, page: bool) -> Option<
         (0xBB, _) => ZOOM_IN,
         (0xBD, false) => ZOOM_OUT,
         (0x30, false) => ZOOM_RESET,
+        // A browser site keeps its own Ctrl+J (downloads in most).
+        (0x4A, false) if !page => PAGE_CHAT,
         // A browser site owns its editing history, selection and find.
         (0x5A, false) if !page => UNDO,
         (0x5A, true) if !page => REDO,
@@ -260,6 +262,16 @@ mod tests {
             shortcut(0x46, true, false, false, false),
             Some(Shortcut::Item(FIND))
         );
+    }
+
+    #[test]
+    fn page_chat_is_ctrl_j_outside_browser_pages() {
+        assert_eq!(
+            shortcut(0x4A, true, false, false, false),
+            Some(Shortcut::Item(PAGE_CHAT))
+        );
+        assert_eq!(shortcut(0x4A, true, false, false, true), None);
+        assert!(!Shortcut::Item(PAGE_CHAT).focuses_shell(true));
     }
 
     #[test]

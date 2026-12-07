@@ -23,6 +23,7 @@ Read this before any UI work.
 | A path on one line that glides when it doesn't fit | `app/src/components/ui/Trail.tsx`, `app/src/hooks/ui/useTrailGlide.ts`, `app/src/lib/ui/trailGlide.ts` |
 | Page navigation and its responsive shell | `app/src/components/ui/layout/SideNav.tsx`, `app/src/components/ui/layout/SideNavShell.tsx`, `app/src/hooks/ui/useSideNavPanel.ts` |
 | Settings pane layout and stacking rows | `app/src/styles/settings.css`, `app/src/layouts/SettingsLayout.tsx`, `app/src/components/settings/SettingsNav.tsx` |
+| A panel floating inside its pane, moved by its header and resized from any edge (side windows, the Tasks chat dock) | `app/src/components/ui/layout/FloatingFrame.tsx`, `app/src/lib/ui/floatingBox.ts` |
 | Drag gestures | `app/src/hooks/gestures/usePointerDrag.ts`, `app/src/hooks/gestures/useCardDrag.ts`, `app/src/hooks/gestures/edgeScroll.ts`, `app/src/hooks/gestures/useFileDrop.ts` |
 | Subject grouping and persisted collapsed groups | `app/src/lib/ui/subjectGroups.ts`, `app/src/hooks/shell/useCollapsedGroups.ts` |
 | Flat divided lists, table chrome | `app/src/components/ui/layout/PageParts.tsx`, `app/src/components/ui/table/GridTable.tsx`, `app/src/components/ui/table/TableGroup.tsx`, `app/src/components/ui/table/ViewTabs.tsx`, `app/src/components/ui/table/TablePagination.tsx` |
@@ -324,23 +325,40 @@ above the composer, after the session chip. Paused, it is a `brand-muted` "Pause
 with `aria-pressed` while it can still be pressed off) beside an `xs` filled
 Continue ([harness.md](./harness.md#a-lesson-can-be-paused)).
 
+## A floating panel moves and resizes inside its pane
+
+`FloatingFrame` (`app/src/components/ui/layout/`) is a `popover` panel with
+a hairline border, `rounded-xl` and `shadow-lg`, positioned inside its pane,
+under dialogs and popovers. Its 40px header (grip dots, then the caller's
+title and 28px round `FRAME_BUTTON`s) is the drag handle, except its buttons
+and links; a double-click there can reset it (`onReset`). Eight grips resize
+it: 6px edge strips 12px in from the corners, and 12px corners. The grip
+under the pointer lights a 2px line along the panel's own edge, `brand/70`
+on hover and full `brand` while dragged, a corner an L of both edges;
+`ResizeHandle`'s fainter seam would vanish on a popover. Drags use
+`useFrameDrag` on layout pixels, which page zoom does not scale; the box
+maths is `dragBox` and `clampBox` in `app/src/lib/ui/floatingBox.ts`, kept
+8px off the pane's sides, between the `top` and `bottom` the caller gives,
+and at no less than the caller's minimum. The box goes to `onPlace` once,
+when a drag ends; the caller decides where it is drawn, and draws a saved
+box held inside a pane that shrinks without saving that. It opens with
+`popup-motion` from its bottom right.
+
 ## A side window floats inside the chat pane
 
 A finished question card ends in a round 28px **?**: a hairline pill, `brand`
 once its chat has messages (with their count) and `brand-muted` while its window
-is open. `SideWindow` (`app/src/components/harness/tutor/side/`) is a `popover`
-panel with a hairline border and `shadow-lg`, over the chat pane at `z-30` and
-under dialogs and popovers. Its header is the drag handle, holding the question,
-Pin (filled and `brand` while pinned) and Close; eight invisible edge and corner
-handles resize it. Its foot is the `compact` composer and nothing else
-(`SideAskBar`). The student's messages are `surface-raised` bubbles and the
-replies compact markdown, both selectable, and a drag-select stays inside the
-window. Drags use `useFrameDrag` on layout pixels, which page zoom does not
-scale, and the box is saved only when a drag ends. A pane that shrinks draws the
-window inside it, above the message box, and keeps the saved box. It opens and closes with
-`popup-motion`, and takes focus only when the student opened it. Sizes and
-places are in
-[harness.md](./harness.md#a-finished-question-has-a-side-window).
+is open. `SideWindow` (`app/src/components/harness/tutor/side/`) is a
+`FloatingFrame` in a `z-30` layer over the chat pane, the window pressed last
+in front: its header holds the question, Pin (filled and `brand` while pinned) and
+Close. Its foot is the `compact` composer and nothing else (`SideAskBar`).
+The student's messages are `surface-raised` bubbles and the replies compact
+markdown, both selectable, and a drag-select stays inside the window. A pane
+that shrinks draws the window inside it, above the message box, and keeps
+the saved box. It closes with `popup-motion` too, and takes focus only when
+the student opened it. Sizes and places are in
+[harness.md](./harness.md#a-finished-question-has-a-side-window); the Tasks
+chat dock is the other frame ([projects.md](./projects.md#the-chat-dock)).
 
 ## A lesson map marks every step
 

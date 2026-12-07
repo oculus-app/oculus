@@ -2,7 +2,8 @@ import { create } from "zustand";
 
 import { getSideMessages, type SideRow } from "@/lib/db/tutorSide";
 import { harnessSideAsk, harnessSideStop } from "@/lib/harness/commands";
-import { sideKey, type Box, type SideChat, type SideContext, type SideMessage, type SideSelection } from "@/lib/harness/tutorSide";
+import { isBox, type Box } from "@/lib/ui/floatingBox";
+import { sideKey, type SideChat, type SideContext, type SideMessage, type SideSelection } from "@/lib/harness/tutorSide";
 import { POPUP_EXIT_MS } from "@/hooks/ui/usePresence";
 
 /** One question's saved chat, and what its window is doing. */
@@ -70,9 +71,6 @@ const PLACES_KEY = "oculus.chatSidePlaces";
 
 /** By thread, then by a question's `since`: where its window last was. */
 type Places = Record<number, Record<string, Box>>;
-
-const isBox = (b: unknown): b is Box =>
-  !!b && typeof b === "object" && ["x", "y", "w", "h"].every((k) => Number.isFinite((b as Record<string, unknown>)[k]));
 
 /** The pinned windows as saved: any entry that cannot be read is dropped. */
 function saved(): Record<number, SideWin[]> {
