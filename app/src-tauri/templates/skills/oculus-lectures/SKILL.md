@@ -31,7 +31,10 @@ automatic, so a term can be misheard. `-n` sets how many passages (8);
 without `-s` it searches every subject.
 
 A subject that gives each lecture twice (two recordings a few days apart)
-returns both; cite either.
+returns both: cite one, not both.
+
+The ranking always returns its best passages, even when no lecture covers
+the topic. A hit is a lead, not an answer.
 
 A hit says which recording and roughly where. Read around it before quoting
 it or naming a span.
@@ -73,6 +76,20 @@ courses/MULT20015_2026_SM2/Course/Recordings/2026-09-14-mo-l105#t=1091-1103
 `#t=<from>-<to>` is a stretch and `#t=<seconds>` a single moment. A search
 hit's reference covers its whole passage: narrow it to the seconds that carry
 the point (18:11 is 1091) once you have read them.
+
+## 4. Show the stretch when it is the answer
+
+In the Oculus chat, a stretch written as a picture on a line of its own
+plays in the reply; the chat instructions give the form and when to use it,
+under "Showing a slide or a lecture clip":
+
+```markdown
+![Phase kickback, in the lecturer's words](courses/MULT20015_2026_SM2/Course/Recordings/2026-09-14-mo-l105#t=1085-1118)
+```
+
+Choose the stretch from what you read, not from the hit: start where the
+explanation starts and end where it ends. A hit's own range is half a
+minute cut by the clock, and often starts mid-sentence.
 
 ## Finding a recording by date or title
 
