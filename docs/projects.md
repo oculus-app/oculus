@@ -561,7 +561,9 @@ independent layers, all predicates and orderings over one `getAllTasks`.
   (`app/src/styles/projects.css`) switches between by a container query. Under
   46rem of pane Project and Updated drop out, the other columns hold their
   least width and Name may shrink to nothing, so the list never scrolls
-  sideways. It has no pagination.
+  sideways. Wide, Tags and Project are 16% of the row within their range,
+  so Name grows with them, and Due is 164px, room for "Wed 30 Sep, 12:00 pm"
+  whole; narrow, Due is 120px with the time gone. It has no pagination.
 - **A row is 38px** (`TaskRow`): an 18px selection slot leads (its own grid
   track, the header's too, so the columns stay aligned; the Projects list's
   task rows have none), then the status glyph is `StatusPill`'s button,
