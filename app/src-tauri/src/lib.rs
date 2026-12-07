@@ -465,6 +465,7 @@ pub fn run() {
             lectures::chapters::app::lecture_find_chapters,
             lectures::chapters::app::lecture_grab_frames,
             lectures::chapters::app::lecture_thumbnail,
+            lectures::chapters::app::lecture_clip_poster,
             lectures::lecture_end::app::lecture_find_end,
             library::storage::storage_report,
             library::storage::start_over::storage_start_over,

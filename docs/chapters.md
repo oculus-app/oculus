@@ -75,12 +75,13 @@ second.
 
 - `extract_frames` deletes `.jpg`s in its folder that this run will not
   rewrite, so a folder never mixes candidate sets or streams.
-- Chapters write `frames/`, the chat dock `frames/live/`; Up Next's thumbnail
-  is `thumb.jpg` beside them
-  ([viewers.md](./viewers.md#up-next-offers-the-subjects-next-lecture)). They
-  must stay separate: a chapters run's sweep would delete the dock's grabs.
+- Chapters write `frames/`, the chat dock `frames/live/`, and clip posters
+  `frames/clip/` (`lecture_clip_poster`, keyed by whole lecture second, written
+  aside through a `.part` rename); Up Next's thumbnail is `thumb.jpg` beside
+  them ([viewers.md](./viewers.md#up-next-offers-the-subjects-next-lecture)).
+  They must stay separate: a chapters run's sweep would delete the other grabs.
 - `GRAB_WIDTH` (768 px, ~30 KB) keeps formulas legible across dozens of
-  frames; the dock's single grab uses `LIVE_GRAB_WIDTH`.
+  frames; the dock's single grab and clip posters use `LIVE_GRAB_WIDTH`.
 
 ## Naming is one agent turn over files, not a prompt carrying them
 
