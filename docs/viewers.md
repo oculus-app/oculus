@@ -1037,7 +1037,9 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   player has gone, hands the VTT to `lecture_record_transcription`: it
   converts it to lecture time and records it in `lectures.transcript_path`
   ([sync.md](./sync.md#saved-transcripts-are-in-lecture-time)). Echo360's own
-  transcript is still fetched by T and the dock button.
+  transcript arrives with a lecture sync
+  ([sync.md](./sync.md#a-lecture-sync-fetches-the-transcripts-it-is-missing));
+  T and the dock button fetch one published since.
 
 ## A lecture plays its intro, then counts lecture time
 

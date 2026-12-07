@@ -620,16 +620,51 @@ Workers share the course session cache and source-qualified cancellation flags.
   scrape's lecture pass through `cache::sync_lectures`, the CLI's
   `oculus run -l` directly, so the rows come out the same.
 - `cache::sync_lectures` reports its steps (`SyncStep`): connecting,
-  listing, saving with the lecture count, then done with how many lectures
-  were new, or failed. Both app callers emit them as `lecture-sync-progress`
-  with the `courseId`, so the Lectures page's `LectureSyncControl` shows a
-  sync of its subject whoever started it: a ring filled by the step and the
-  step's name, then "3 new lectures" or "Up to date" for a few seconds.
+  listing, saving with the lecture count, transcripts with how many of the
+  missing ones have been asked for
+  ([below](#a-lecture-sync-fetches-the-transcripts-it-is-missing)), then done
+  with how many lectures were new, or failed. Both app callers emit them as
+  `lecture-sync-progress` with the `courseId`, so the Lectures page's
+  `LectureSyncControl` shows a sync of its subject whoever started it: a ring
+  filled by the step and the step's name, then "3 new lectures" or "Up to
+  date" for a few seconds.
 - `echo360_cancel_download` sets an `AtomicBool` in `DownloadCancels` that the
   read loop checks between chunks, returning `echo360::CANCELLED`; the error
   path deletes the partial. `echo360_delete_video` removes only the video
   files — transcripts, chapters and recaps cost an agent turn to rebuild —
   and, once none is left, resets the intro (below).
+
+## A lecture sync fetches the transcripts it is missing
+
+Every lecture sync in the app goes through `cache::sync_lectures` (the
+Lectures page's button, the app-wide sync's lecture refresh, the scrape's
+lecture pass), which ends with one pass,
+`echo360::transcripts::sync_transcripts`: once the rows are saved, it asks
+Echo360 for the captions of each synced lecture whose row has no
+`transcript_path` and saves each through `timeline::save_transcript`, as
+`transcript.vtt` in lecture time. No video is downloaded.
+
+- A lecture with a transcript on record, Echo360's or our own
+  transcription's, is skipped.
+- One request at a time, with no timeout beyond the HTTP client's.
+- **Not published yet is not an error.** The transcript call
+  (`media::fetch_transcript`) answers 404, or an empty file. Nothing records
+  it and the next sync asks again; no recording folder is chosen, since
+  nothing is written.
+- **One lecture's failure** (any other status, a body that is not a VTT, a
+  save that fails) is a `warning` line in `sync_log`, under the run when the
+  scrape's lecture pass ran it, and an `elog!`; the pass goes on.
+- **A dead session stops the pass.** Three 401/403 answers in a row, or a
+  refusal on every call of a shorter pass, end it with an error, which is
+  the lecture sync's error.
+- The step after saving is `transcripts` (`done` of `total`). The scrape's
+  lecture pass emits `lectures-changed` after each course, and the Lectures
+  page's button and the app-wide sync dispatch the window's
+  `LECTURES_CHANGED_EVENT` once their syncs end, so open lists read the new
+  transcripts.
+- Captions published between syncs come with a video download
+  (`downloadLecture`) or from the player's T key and dock button; their
+  `echo360_download_transcript` reports not published yet as an error.
 
 ## A lecture's file opens with the institution's intro
 
@@ -732,8 +767,9 @@ any other name is left alone.
   fetched from Echo360 again arrives unmarked and is decided again.
 - **Where it runs**: `echo360::save_lectures` settles every transcript on
   record after measuring the intros; `timeline::save_transcript` writes a
-  fetched VTT, records it and settles it (the app's
-  `echo360_download_transcript` and `oculus run -l --transcripts`). A file
+  fetched VTT, records it and settles it (a lecture sync's
+  `transcripts::sync_transcripts`, the app's `echo360_download_transcript`
+  and `oculus run -l --transcripts`). A file
   is rewritten through a sibling temporary file.
 
 Chapters, the lecture-end job and `oculus lecture candidates` work on the

@@ -10,19 +10,30 @@ type SyncStep =
   | { step: "connecting" }
   | { step: "listing" }
   | { step: "saving"; total: number }
+  | { step: "transcripts"; done: number; total: number }
   | { step: "done"; total: number; added: number }
   | { step: "failed" };
 
 /** How long the result stays before the button comes back. */
 const RESULT_MS = 4000;
 
-/** How much of the ring each step fills. The steps are not equal in time, so
- *  the ring also turns, to show it is working while a step lasts. */
-const FILL: Record<"connecting" | "listing" | "saving", number> = {
-  connecting: 0.2,
-  listing: 0.5,
-  saving: 0.85,
-};
+type Running = Exclude<SyncStep, { step: "done" } | { step: "failed" }>;
+
+/** How much of the ring each step fills; the transcripts step fills the rest
+ *  a lecture at a time. The steps are not equal in time, so the ring also
+ *  turns, to show it is working while a step lasts. */
+function fill(s: Running): number {
+  switch (s.step) {
+    case "connecting":
+      return 0.2;
+    case "listing":
+      return 0.45;
+    case "saving":
+      return 0.65;
+    case "transcripts":
+      return 0.65 + (0.35 * s.done) / Math.max(s.total, 1);
+  }
+}
 
 function label(s: SyncStep): string {
   switch (s.step) {
@@ -32,6 +43,8 @@ function label(s: SyncStep): string {
       return "Finding recordings…";
     case "saving":
       return `Saving ${s.total} ${s.total === 1 ? "lecture" : "lectures"}…`;
+    case "transcripts":
+      return `Fetching transcripts, ${s.done} of ${s.total}…`;
     case "done":
       return s.added > 0 ? `${s.added} new ${s.added === 1 ? "lecture" : "lectures"}` : "Up to date";
     case "failed":
@@ -93,7 +106,7 @@ export function LectureSyncControl({
   if (step && step.step !== "failed") {
     return (
       <span role="status" className="inline-flex h-6 items-center gap-1.5 px-2 text-[11px] text-muted-foreground">
-        <StepRing fill={FILL[step.step]} />
+        <StepRing fill={fill(step)} />
         {label(step)}
       </span>
     );

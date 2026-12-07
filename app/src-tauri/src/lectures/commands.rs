@@ -39,14 +39,15 @@ async fn intro_facts(
         return Ok(facts);
     }
     let step = echo360::cache::report(app, course_id);
-    if let Err(e) = echo360::cache::sync_lectures(cache, course_id, step).await {
+    if let Err(e) = echo360::cache::sync_lectures(cache, course_id, None, step).await {
         elog!("[oculus] warn: could not sync {media_id}'s course for its intro: {e}");
         return Ok(facts);
     }
     read().await
 }
 
-/// Sync a course's lecture list into `oculus.db`; answers how many it has.
+/// Sync a course's lecture list and the transcripts it is missing into
+/// `oculus.db`; answers how many lectures it has.
 #[tauri::command]
 pub async fn echo360_sync_lectures(
     app: AppHandle,
@@ -54,7 +55,7 @@ pub async fn echo360_sync_lectures(
     canvas_course_id: i64,
 ) -> Result<usize, String> {
     let step = echo360::cache::report(&app, canvas_course_id);
-    echo360::cache::sync_lectures(cache.inner(), canvas_course_id, step).await
+    echo360::cache::sync_lectures(cache.inner(), canvas_course_id, None, step).await
 }
 
 /// Fetch one stream of a lecture (`source` 1 = Presenter screen, 2 = room

@@ -12,6 +12,7 @@ import {
   syncCalendar,
   syncCalendars,
 } from "@/lib/planning/calendar";
+import { LECTURES_CHANGED_EVENT } from "@/lib/lectures";
 import { FILE_SCRAPED_EVENT, type FileScraped } from "@/lib/pipeline/syncRunner";
 import { forgetPageSnapshots } from "@/lib/whiteboard/snapshots";
 import { useTauriEvent } from "@/hooks/backend/useEvents";
@@ -146,6 +147,8 @@ export function useScrapeEvents() {
             addLog(`lectures ${s.code}: ${err}`, "warning").catch(() => {});
           }
         }
+        // New rows and the transcripts fetched with them.
+        window.dispatchEvent(new CustomEvent(LECTURES_CHANGED_EVENT));
       }
       if (calendar) {
         for (const s of subjects) {
