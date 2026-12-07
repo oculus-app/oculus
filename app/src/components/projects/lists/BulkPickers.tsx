@@ -1,4 +1,4 @@
-import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { CalendarBlank, Circle, Cube, Tag } from "@phosphor-icons/react";
 import { KeyCap } from "@/components/ui/KeyCap";
 import { PropertyButton } from "@/components/ui/picker/PropertyButton";
@@ -84,7 +84,34 @@ export function BulkStatus({ tasks, placement, footer, run, actions, projectById
 export function BulkTags({ tasks, placement, footer, run, actions, tags }: BulkPickerProps & { tags: DbTaskTag[] }) {
   const [own, setOwn] = useState(false);
   const counts = useTagCounts(placement.open ?? own);
-  const marks = useMemo(() => tagMarks(tasks), [tasks]);
+  // Each task's tags as this picker last asked for them, until the list
+  // re-reads: a second toggle builds on the first instead of undoing it.
+  const [asked, setAsked] = useState<ReadonlyMap<number, number[]>>(new Map());
+  const writing = useRef(0);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const stored = tasks.map((t) => `${t.id}:${t.tag_ids.join(",")}`).join("|");
+  useEffect(() => {
+    if (writing.current === 0) setAsked(new Map());
+  }, [stored]);
+  const current = useMemo(() => tasks.map((t) => (asked.has(t.id) ? { ...t, tag_ids: asked.get(t.id)! } : t)), [tasks, asked]);
+  const marks = useMemo(() => tagMarks(current), [current]);
+  const toggle = (tagId: number, on: boolean) => {
+    const writes = tagWrites(current, tagId, on);
+    if (writes.length === 0) return;
+    setAsked((prev) => new Map([...prev, ...writes.map((w) => [w.task.id, w.tagIds] as const)]));
+    writing.current++;
+    // One batch at a time, in the order asked, so the last toggle is the last write.
+    const done = queue.current.then(() => actions.tagAll(writes));
+    queue.current = done.then(
+      () => void writing.current--,
+      () => {
+        // What failed is unknown here; fall back to what the list holds.
+        writing.current--;
+        setAsked(new Map());
+      },
+    );
+    run(() => done);
+  };
   return (
     <PropertyMenu
       {...placement}
@@ -101,11 +128,8 @@ export function BulkTags({ tasks, placement, footer, run, actions, tags }: BulkP
       items={tagItems(tags, counts)}
       value={marks.all}
       mixed={marks.some}
-      onToggle={(id, on) => run(() => actions.tagAll(tagWrites(tasks, Number(id), on)))}
-      onCreate={async (name) => {
-        const tag = await actions.onCreateTag(name);
-        run(() => actions.tagAll(tagWrites(tasks, tag.id, true)));
-      }}
+      onToggle={(id, on) => toggle(Number(id), on)}
+      onCreate={async (name) => toggle((await actions.onCreateTag(name)).id, true)}
     />
   );
 }

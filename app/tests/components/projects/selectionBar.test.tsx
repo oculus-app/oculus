@@ -219,6 +219,10 @@ test("the bar's Tags picker marks a tag every task has and one only some have, a
   await fire(option("Study")!, "click");
   await settle();
   expect(updates).toEqual([[802, { tagIds: [1, 2] }]]);
+  // A second toggle before the list re-reads builds on the first: 802 keeps Study.
+  await fire(option("Exam")!, "click");
+  await settle();
+  expect(updates.slice(1)).toEqual([[801, { tagIds: [2] }], [802, { tagIds: [2] }]]);
 });
 
 test("Esc clears the selection first, then the focus", async () => {
