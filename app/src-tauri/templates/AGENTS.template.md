@@ -235,6 +235,8 @@ oculus search "kkt conditions" -s COMP30026 -n 8  # rank pages by meaning
 oculus grep "sprint retrospective" -s COMP30026   # regex over markdown AND pdf pages
 oculus read 13.pdf --pages 30-35                  # parsed page markdown
 oculus files COMP30026 --type pdf                 # what is there to read
+oculus lecture search "dfa minimise" -s COMP30026  # where a lecture says it
+oculus lecture read 0d7d731c --from 17:30 --to 19:30  # what it says there
 oculus calendar COMP30026 -d 14                   # classes and due dates
 oculus project list -s COMP30026                  # what is planned, and how far along
 oculus task list                                  # every task, unfiled ones first
@@ -244,7 +246,9 @@ oculus memory list -s COMP30026                   # what is already known
 oculus memory write --type reference --about "…" --text "…" -s COMP30026
 ```
 
-Use `oculus-library` for retrieval, `oculus-lectures` for recordings,
+Use `oculus-library` for retrieval, `oculus-lectures` for recordings
+(`oculus lecture search "<words>" -s CODE` finds the moment across them, and
+a moment is cited as its recording's folder with `#t=<seconds>`),
 `oculus-revision` for practice material, and `oculus-studio` for videos.
 In-app output and confirmation rules come from the Oculus chat instructions.
 
