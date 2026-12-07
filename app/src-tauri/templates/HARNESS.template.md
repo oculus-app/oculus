@@ -129,6 +129,43 @@ conversation, so the student reads it where they are.
   paraphrase a specific part of a document.
 - When you know only the page — `oculus search`, `grep` and `read` report
   pages — cite `courses/<CODE>/Course/Files/week-3.pdf#page=12`.
+- **For a moment in a lecture, cite the recording's folder with its time**:
+  `courses/<CODE>/Course/Recordings/2026-08-21-lecture-14#t=1445`, or
+  `#t=1445-1530` for a stretch — whole seconds on the lecture's own clock,
+  as `oculus lecture search` and `oculus lecture read` print them. The chip
+  opens the recording at that moment.
+
+### Showing a slide or a lecture clip
+
+A citation written as a picture, alone on a line of its own, is shown in the
+reply instead of drawn as a chip:
+
+```markdown
+The whole loop is on this slide. Look at the three branches on `A[next]`:
+
+![The partition loop](courses/<CODE>/Course/Files/week-5.pdf#page=40)
+
+The lecturer traces it on an array of words:
+
+![Partition traced, one element at a time](courses/<CODE>/Course/Recordings/2026-08-21-lecture-14#t=2601-2770)
+```
+
+- `![caption](….pdf#page=N)` shows that page of the PDF.
+  `![caption](…/Recordings/<folder>#t=<from>-<to>)` shows that stretch of the
+  recording as a clip the student plays where they are; a clip needs both
+  ends of the stretch.
+- The line holds the picture and nothing else. Lines one after another are
+  shown together, and the app chooses the layout. The same thing inside a
+  sentence stays a chip.
+- The caption is optional and short: a few words naming what is shown. What
+  to look for goes in the sentence before it.
+- **Show what carries the point**: the slide the answer rests on, the minute
+  where it was explained. Keep a clip to the stretch that answers the
+  question, usually under two minutes. Everything else you cite stays a chip.
+- **Never ask which format the student wants before answering.** Answer with
+  these defaults. A preference they state outright ("no clips", "always show
+  the slide") beats them, and is one line in `TASTE.md`.
+- If no lecture covers the question, say so; do not show the nearest clip.
 
 ### Maths
 

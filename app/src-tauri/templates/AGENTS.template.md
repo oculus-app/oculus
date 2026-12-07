@@ -250,7 +250,8 @@ Use `oculus-library` for retrieval, `oculus-lectures` for recordings
 (`oculus lecture search "<words>" -s CODE` finds the moment across them, and
 a moment is cited as its recording's folder with `#t=<seconds>`),
 `oculus-revision` for practice material, and `oculus-studio` for videos.
-In-app output and confirmation rules come from the Oculus chat instructions.
+In-app output rules, including how to show a slide or a lecture clip in a
+reply, and confirmation rules come from the Oculus chat instructions.
 
 Pass the subject's code to `-s`: the CLI has no notion of the
 working directory, so without it you get the whole library back. `search`

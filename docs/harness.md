@@ -832,6 +832,14 @@ has (for good) draws its chip (`CourseChip`: the chip
 of a downloaded lecture
 draws `ClipFigure`; a run draws one `ClipSet` (below).
 
+Agents learn the grammar from the chat instructions every provider gets
+(`HARNESS.template.md`, "Showing a slide or a lecture clip": the two forms,
+alone on a line, a short caption, show what carries the point, never ask
+about format first, a stated preference in `TASTE.md` wins, no clip when no
+lecture covers the question), which also teach `#t=` for a lecture moment
+under "Citing a file". Choosing the stretch is in the `oculus-lectures`
+skill; `AGENTS.template.md` only points at the chat instructions.
+
 `ClipCase` reads the lecture by its folder through `useRecording`: one query
 per folder for the session, shared by every figure and lecture chip that
 names it, and read again on `LECTURES_CHANGED_EVENT` and
