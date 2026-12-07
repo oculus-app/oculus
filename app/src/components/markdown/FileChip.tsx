@@ -2,6 +2,7 @@ import { useCallback, type KeyboardEvent, type MouseEvent, type ReactNode } from
 import { fileReferenceAppearance } from "@/lib/files/referenceAppearance";
 import { fileTitle, folderTitle, pathFile } from "@/lib/files/openFile";
 import { citationText, parsedSourceOf, type Citation } from "@/lib/citations";
+import { fmtClockSecs } from "@/lib/lectures/media";
 import { useCitedPage } from "@/hooks/agents/useCitation";
 import { cn } from "@/lib/utils";
 import { ReferencePreview, referenceClass, referenceRestClass } from "./ReferencePreview";
@@ -11,13 +12,18 @@ import { SaveToDriveAction } from "@/components/harness/save/SaveToDriveAction";
 import { inAgentsDir } from "@/lib/files/statePaths";
 import { LeavesOculus } from "@/components/files/LeavesOculus";
 
-/** The chip's location suffix: a page, else a line range. */
-function locationLabel(cite: Citation | undefined, page: number | null): string {
+/** The chip's location suffix: a page, a line range, or a lecture time. */
+export function locationLabel(cite: Citation | undefined, page: number | null): string {
   const p = page ?? cite?.page;
   if (p) return ` · p. ${p}`;
-  if (!cite?.line) return "";
-  const { from, to } = cite.line;
-  return ` · L${from}${to !== from ? `–${to}` : ""}`;
+  if (cite?.line) {
+    const { from, to } = cite.line;
+    return ` · L${from}${to !== from ? `–${to}` : ""}`;
+  }
+  if (cite?.at != null && Number.isFinite(cite.at) && cite.at >= 0) {
+    return ` · ${fmtClockSecs(cite.at)}`;
+  }
+  return "";
 }
 
 /**
@@ -37,8 +43,8 @@ export function FileChip({
 }: {
   /** The library path, `courses/<CODE>/…` — what the message says. */
   path: string;
-  /** Where in the file an agent's citation points; adds ` · p. 12` or
-   *  ` · L97–120` to the label, and copies as the whole citation. */
+  /** Where in the file an agent's citation points; adds ` · p. 12`,
+   *  ` · L97–120` or ` · 24:05` to the label, and copies as the whole citation. */
   cite?: Citation;
   /** Omitted in the composer, where a click belongs to the caret. `newTab` is
    *  ⌘-click, carried by hand since a path is not a `data-tab-href` route. */
@@ -58,6 +64,7 @@ export function FileChip({
   const full = cite ? citationText(cite) : path;
   const title = path.endsWith("/") ? folderTitle(path) : fileTitle(file);
   const label = children ?? title;
+  const loc = !children ? locationLabel(cite, page) : "";
   const load = useCallback(() => fileReferenceDetails(path), [path]);
   const icon = <Icon size="1.15em" aria-hidden className={cn("mr-[0.35em] inline align-[-0.18em]", tone)} />;
   if (unresolved) {
@@ -122,7 +129,7 @@ export function FileChip({
       >
         {icon}
         {label}
-        {!children && locationLabel(cite, page)}
+        {loc && <span className="tabular-nums">{loc}</span>}
         {/* A chip that opens a file with no viewer: ↗ after its name. */}
         {onClick && <LeavesOculus name={source} className="ml-[0.3em] align-[-0.1em]" />}
       </span>
