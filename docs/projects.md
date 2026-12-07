@@ -610,7 +610,7 @@ project's Tasks tab, so the keys work there too.
 | Space | Open the task beside (`openBeside`); again on the same task closes it |
 | S, L, ⇧P, ⇧D | The Status, Tags, Project, Due picker of the focused row; with a selection, the bar's picker for all of it |
 | X | Select or unselect the focused row |
-| C | A new task in the focused row's band (the band's `+`), else the first band's |
+| C | A new task in the focused row's band (the band's `+`), else the first band's; with no bands (grouping None, or nothing listed) a new task at the top of the list |
 | F, ⇧V | Open the toolbar's Filter or Display menu; closing it gives the list focus back |
 | Esc | Clear the selection; with none, the focus |
 

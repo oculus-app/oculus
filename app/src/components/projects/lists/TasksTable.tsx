@@ -46,6 +46,8 @@ import { columnIds, gridStyle } from "./tasksColumns";
  */
 
 const COLS = "task-grid grid items-center gap-3 pr-5 pl-2";
+/** `adding` for the new-task field at the top of a list with no bands to add in. */
+const TOP_ADD = "\0top";
 
 export function TasksTable({
   tasks,
@@ -254,16 +256,16 @@ export function TasksTable({
     if (!active || active === document.body) rootRef.current?.focus({ preventScroll: true });
   });
 
-  const addRow = (group: TaskGroup) => (
+  const addRow = (label: string, preset: TaskGroup["preset"]) => (
     <div key="adding" style={colsStyle} className={`${COLS} h-[38px]`}>
       <span />
       {/* The field's text starts where titles do: past the glyph and gap, less its own padding. */}
       <div className="flex min-w-0 pl-[18px]">
         <InlineAdd
-          label={`New task in ${group.label}`}
+          label={label ? `New task in ${label}` : "New task"}
           placeholder="Task title"
           defaultEditing
-          onAdd={(title) => onAdd?.({ ...group.preset, title })}
+          onAdd={(title) => onAdd?.({ ...preset, title })}
           onClose={() => {
             setAdding(null);
             refocus();
@@ -304,8 +306,11 @@ export function TasksTable({
       setPicker({ key: stop.key, kind, onRow: kind !== "status" && (!cell || cell.getClientRects().length === 0) });
     },
     add: () => {
+      if (!onAdd) return false;
       const group = focused ? groupByKey.get(focused.group) : groups[0];
-      if (!banded || !onAdd || !group?.preset) return false;
+      // No bands (grouping None, or nothing listed yet): a task with no preset, at the top.
+      if (!banded || !group) return setAdding(TOP_ADD);
+      if (!group.preset) return false;
       setAdding(group.key);
     },
     menu: onMenu,
@@ -349,8 +354,9 @@ export function TasksTable({
             colsStyle={colsStyle}
             stickyGroups={banded}
             header={<TaskTableHeaders columns={columns} sort={display.sort} onSort={onSort} />}
-            empty={groups.length === 0 && empty}
+            empty={groups.length === 0 && adding !== TOP_ADD && empty}
           >
+            {adding === TOP_ADD && addRow("", {})}
             {!banded ? (
               <div className="divide-y divide-border-subtle border-b border-border-subtle">
                 {shown.flatMap((section) => section.entries.flatMap(entryRows(section.key)))}
@@ -372,7 +378,7 @@ export function TasksTable({
                   onAdd={onAdd && group.preset ? () => setAdding(group.key) : undefined}
                   addLabel={`New task in ${group.label}`}
                 >
-                  {adding === group.key && addRow(group)}
+                  {adding === group.key && addRow(group.label, group.preset)}
                   {entries.flatMap(entryRows(group.key))}
                 </TableGroup>
               ))

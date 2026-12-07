@@ -257,3 +257,19 @@ test("F and ⇧V open the toolbar's Filter and Display menus, with or without a 
   await press("V", { shiftKey: true });
   expect(menus).toEqual(["filter", "display"]);
 });
+
+test("C with grouping None starts a task at the top of the list", async () => {
+  await mount([other], { group: "none" }, () => {});
+  await press("c");
+  const input = host.querySelector<HTMLInputElement>('input[placeholder="Task title"]');
+  expect(input).not.toBeNull();
+  const order = [...host.querySelectorAll<HTMLElement>('input[placeholder="Task title"], [data-list-key]')];
+  expect(order.map((el) => el.dataset.listKey ?? "add")).toEqual(["add", "all/t902"]);
+});
+
+test("C on an empty list still starts a task", async () => {
+  await mount([], {}, () => {});
+  await press("c");
+  expect(host.querySelector('input[placeholder="Task title"]')).not.toBeNull();
+  expect(host.textContent).not.toContain("Nothing");
+});
