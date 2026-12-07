@@ -5,6 +5,7 @@ import { DetailBody } from "@/components/projects/detail/DetailBody";
 import { DetailTitle } from "@/components/projects/detail/DetailTitle";
 import { projectHref } from "@/components/projects/nav/projectHref";
 import type { DbProject, UpdateProjectInput } from "@/lib/planning/projects";
+import { projectStatus } from "../lists/projectGroups";
 import { boardProgress, type TaskNode } from "../tasks/taskTree";
 import { ProjectProperties } from "./ProjectProperties";
 import { Heading } from "./overviewParts";
@@ -18,6 +19,12 @@ export function ProjectOverview({ project, nodes, onPatch, onRename }: {
   onRename: (name: string) => void;
 }) {
   const progress = useMemo(() => boardProgress(nodes), [nodes]);
+  // Status counts subtasks too, as the Projects list does.
+  const status = useMemo(() => {
+    const all = nodes.flatMap((n) => [n.task, ...n.children]);
+    const done = all.filter((t) => t.done_at != null).length;
+    return projectStatus({ project, progress: { done, total: all.length, pct: all.length ? Math.round((done / all.length) * 100) : 0 } });
+  }, [nodes, project]);
   return (
     <div className="page-scroll">
       <div className="mx-auto max-w-3xl px-6 pt-8 pb-16">
@@ -30,7 +37,7 @@ export function ProjectOverview({ project, nodes, onPatch, onRename }: {
           <div className="min-w-0 flex-1"><DetailTitle key={`title-${project.id}`} title={project.name} label="Project name"
           href={(name) => projectHref({ id: project.id, name })} onRename={onRename} /></div>
         </div>
-        <ProjectProperties project={project} progress={progress} onPatch={onPatch} />
+        <ProjectProperties project={project} status={status} progress={progress} onPatch={onPatch} />
         <section className="mt-8">
           <Heading>About</Heading>
           <DetailBody key={`about-${project.id}`} text={project.brief} subjectId={project.subject_id}

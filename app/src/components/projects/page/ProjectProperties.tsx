@@ -1,35 +1,50 @@
-import { CalendarBlank, Flag, User } from "@phosphor-icons/react";
+import { User } from "@phosphor-icons/react";
 import { SubjectIcon } from "@/components/subjects/SubjectIcon";
-import { displayCode } from "@/lib/format/format";
+import { PropertyButton } from "@/components/ui/picker/PropertyButton";
+import { useSubjects } from "@/hooks/data/useSubjects";
+import { displayCode, displayName } from "@/lib/format/format";
 import type { DbProject, UpdateProjectInput } from "@/lib/planning/projects";
-import { cn } from "@/lib/utils";
-import { DateTimeField } from "../fields/DateTimeField";
-import { PILL } from "../fields/pill";
+import { SubjectPicker } from "../fields/SubjectPicker";
 import { TagEditor } from "../fields/TagEditor";
+import type { ProjectStatus } from "../lists/projectGroups";
+import { useProjectActions } from "../lists/useProjectActions";
 import { ProgressMeter } from "../tasks/TaskMarks";
 import { EventLink } from "./EventLink";
+import { ProjectDateButton } from "./ProjectDateButton";
+import { ProjectStatusPicker } from "./ProjectStatusPicker";
 
-/** The same compact property rhythm as a task, with project-specific fields. */
-export function ProjectProperties({ project, progress, onPatch }: {
+/**
+ * The project's properties as property buttons, each opening its picker:
+ * Status, Subject, Due, Start and Tags, with progress between. Status
+ * archives through the same actions as the project's `···` menu.
+ */
+export function ProjectProperties({ project, status, progress, onPatch }: {
   project: DbProject;
+  /** Derived by `projectStatus`; Complete and Archived quiet the dates. */
+  status: ProjectStatus;
   progress: { done: number; total: number };
   onPatch: (patch: UpdateProjectInput) => void;
 }) {
+  const { subjects } = useSubjects();
+  const actions = useProjectActions();
+  const code = project.subject_id != null ? project.subject_code : null;
+  const subject = subjects.find((s) => s.id === project.subject_id);
+  const quiet = status !== "active";
   return (
     <div className="mt-4 space-y-3" aria-label="Project properties">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={cn(PILL, "cursor-default bg-secondary text-foreground")}>
-          <span className={cn("size-1.5 rounded-full", project.status === "active" ? "bg-brand" : "bg-muted-foreground")} />
-          {project.status === "archived" ? "Archived" : "Active"}
-        </span>
-        <span className={cn(PILL, "cursor-default text-muted-foreground")} aria-label="Subject">
-          {project.subject_code ? <><SubjectIcon code={project.subject_code} size={13} />{displayCode(project.subject_code)}</> : <><User size={13} />Personal</>}
-        </span>
-        <DateTimeField variant="pill" icon={Flag} label="Due date" placeholder="Due date"
-          value={project.due_at} defaultTime="end" onCommit={(dueAt) => onPatch({ dueAt })} />
-        <DateTimeField variant="pill" icon={CalendarBlank} label="Start date" placeholder="Start"
-          value={project.starts_at} defaultTime="start" onCommit={(startsAt) => onPatch({ startsAt })} />
-        {progress.total > 0 && <span className={cn(PILL, "cursor-default")} aria-label={`${progress.done} of ${progress.total} tasks complete`}>
+      <div className="-mx-1.5 flex flex-wrap items-center gap-x-1 gap-y-0.5">
+        <ProjectStatusPicker project={project} shown={status}
+          onChange={(next) => (next === "archived" ? actions.onArchive(project) : actions.onUnarchive(project))} />
+        <SubjectPicker subjects={subjects} value={project.subject_id} onPick={(subjectId) => onPatch({ subjectId })}>
+          <PropertyButton title={subject ? displayName(subject.name, subject.code) : "Subject"}
+            aria-label={`Subject: ${code ? displayCode(code) : "Personal"}`}
+            icon={code ? <SubjectIcon code={code} size={14} /> : <User size={14} className="text-muted-foreground" />}>
+            {code ? displayCode(code) : "Personal"}
+          </PropertyButton>
+        </SubjectPicker>
+        <ProjectDateButton project={project} kind="due" quiet={quiet} onCommit={(dueAt) => onPatch({ dueAt })} />
+        <ProjectDateButton project={project} kind="start" quiet={quiet} onCommit={(startsAt) => onPatch({ startsAt })} />
+        {progress.total > 0 && <span className="flex h-7 items-center px-1.5" aria-label={`${progress.done} of ${progress.total} tasks complete`}>
           <ProgressMeter done={progress.done} total={progress.total} />
         </span>}
         <TagEditor tags={project.tags} onChange={(tags) => onPatch({ tags })} />

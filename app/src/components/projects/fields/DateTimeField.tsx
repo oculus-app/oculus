@@ -25,8 +25,8 @@ export function DateTimeField({
   onCommit: (iso: string | null) => void;
   defaultTime?: "start" | "end";
   placeholder?: string;
-  /** `pill` is the rounded property pill a project page uses; `field` the
-   *  quiet inline field the dialogs and proposals use. */
+  /** `pill` is the rounded property pill a project proposal card uses;
+   *  `field` the quiet inline field the dialogs and proposals use. */
   variant?: "field" | "pill";
   /** The trigger's glyph. */
   icon?: Icon;

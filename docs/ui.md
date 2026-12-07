@@ -881,7 +881,8 @@ a 38px table row or the bulk bar; `row` is a properties-column line with a
 sits beside a row's link as a sibling, never inside it.
 
 Status, Tags and Project are built on it
-([projects.md](./projects.md#the-universal-view)). Use it for a property
+([projects.md](./projects.md#the-universal-view)), as are a project's
+Status and Subject. Use it for a property
 with more than a handful of values, or whenever keys and search matter. A form field with a few fixed choices stays a `Select`
 (`select.tsx`); narrowing a list stays a `FilterPopover` of toggle chips.
 

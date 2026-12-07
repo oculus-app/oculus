@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { sqliteUtcToMs } from "@/lib/format/format";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DEFAULT_TIME } from "@/components/ui/picker/datePicks";
+import { WEEK_START } from "@/lib/planning/calendar/dates";
 
 const Calendar = lazy(() =>
   import("@/components/ui/calendar").then((module) => ({ default: module.Calendar })),
@@ -29,7 +30,8 @@ export function storedDate(value: string | null): { current: Date | null; dateOn
 /**
  * The month calendar and the time under it, writing on every pick: a day
  * keeps the set time, else takes `defaultTime`. `DateTimeField`'s popover and
- * the date picker's "Pick a date…" view. `check` refuses a date with a reason.
+ * the date picker's "Pick a date…" view. Weeks start on the app's
+ * `WEEK_START` (Monday). `check` refuses a date with a reason.
  */
 export function DateTimePanel({
   value,
@@ -93,6 +95,7 @@ export function DateTimePanel({
           selected={current ?? undefined}
           defaultMonth={current ?? undefined}
           onSelect={pickDay}
+          weekStartsOn={WEEK_START}
           autoFocus
         />
       </Suspense>

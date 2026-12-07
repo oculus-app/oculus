@@ -28,7 +28,7 @@ repair a bad row.
 | Task and project search with responsive filter strip | `app/src/components/projects/tasks/TaskToolbar.tsx`, `app/src/styles/projects.css`, `app/src/components/projects/tasks/TaskSearch.tsx` |
 | The section's nav column and its fold | `app/src/layouts/TasksLayout.tsx`, `app/src/components/projects/nav/TasksNav.tsx`, `app/src/components/projects/nav/TagsGroup.tsx`, `app/src/components/projects/nav/panel.ts` |
 | The page header row; the rail item | `app/src/components/projects/page/SectionHeader.tsx`, `app/src/components/sidebar/Sidebar.tsx` |
-| Overview, project tags, pinned calendar event | `app/src/components/projects/page/ProjectOverview.tsx`, `app/src/components/projects/page/ProjectProperties.tsx`, `app/src/components/projects/fields/TagEditor.tsx`, `app/src/components/projects/page/EventLink.tsx` |
+| Overview, its property buttons, pinned calendar event | `app/src/components/projects/page/ProjectOverview.tsx`, `app/src/components/projects/page/ProjectProperties.tsx` (`ProjectStatusPicker.tsx`, `ProjectDateButton.tsx`), `app/src/components/projects/fields/SubjectPicker.tsx`, `app/src/components/projects/fields/TagEditor.tsx`, `app/src/components/projects/page/EventLink.tsx` |
 | Task tags: registry hook, chips, picker, palette | `app/src/hooks/data/useTaskTags.ts`, `app/src/components/projects/tags/`, `--color-tag-*` in `app/src/styles/colors.css` |
 | Shared task views and the project scope | `app/src/components/projects/tasks/TasksView.tsx`, `app/src/components/projects/page/ProjectTasks.tsx`, `app/src/components/projects/board/TaskCard.tsx`, `app/src/components/projects/timeline/ProjectTimeline.tsx`, `app/src/components/projects/tasks/taskTree.ts` |
 | The universal view: hook, views, filters, sort, groups, shared rules | `app/src/hooks/data/useTaskList.ts`, `app/src/components/projects/tasks/` (`taskViews.ts`, `filterRules.ts`, `filterCounts.ts`, `taskSort.ts`, `taskGroups.ts`, `universalTasks.ts`, `TaskFilters.tsx`, `ProjectFilter.tsx`, `SubjectFilter.tsx`) |
@@ -39,7 +39,7 @@ repair a bad row.
 | Filing a task; creating one | `app/src/components/projects/nav/ProjectPicker.tsx`, `app/src/components/projects/nav/NewTaskButton.tsx` |
 | Rename / archive / delete | `app/src/components/projects/lists/ProjectMenu.tsx`, `app/src/components/projects/lists/useProjectActions.ts` |
 | Routes and the breadcrumb trail | `app/src/components/projects/nav/projectHref.ts`, `app/src/components/projects/nav/taskHref.ts`, `app/src/components/projects/nav/projectBreadcrumbs.tsx`, `app/src/components/projects/nav/taskBreadcrumbs.tsx`, `app/src/components/ui/Breadcrumb.tsx` |
-| Date and time picking | `app/src/components/projects/fields/DatePicker.tsx` (a task's Due and Start), `app/src/components/ui/picker/datePicks.ts` (typed dates, quick picks), `app/src/components/projects/fields/DateTimePanel.tsx` (the calendar and time), `app/src/components/projects/fields/DateTimeField.tsx` (a project's dates, dialogs, proposals) |
+| Date and time picking | `app/src/components/projects/fields/DatePicker.tsx` (a task's and a project's Due and Start), `app/src/components/ui/picker/datePicks.ts` (typed dates, quick picks), `app/src/components/projects/fields/DateTimePanel.tsx` (the calendar and time), `app/src/components/projects/fields/DateTimeField.tsx` (dialogs, proposals) |
 | Overlap packing, shared with the calendar | `app/src/lib/planning/lanes.ts` |
 | The agent's instructions | `app/src-tauri/templates/AGENTS.template.md`, `app/src-tauri/templates/HARNESS.template.md` |
 
@@ -217,9 +217,9 @@ whose parent is missing rather than dropping it.
   task left would keep its body on the page. A write from elsewhere (an accepted chat proposal)
   replaces the text while the field is at rest; while it is edited, the
   user's text stands.
-- **A task's Due and Start are picked from `DatePicker`**, a `PropertyMenu`
+- **Due and Start are picked from `DatePicker`**, a `PropertyMenu`
   ([ui.md](./ui.md#a-property-is-picked-from-a-propertymenu)) used by the task
-  page's pills and the table's Due cell; it takes `trigger`, `anchor` and
+  page's pills, the table's Due cell and the project page; it takes `trigger`, `anchor` and
   `open`, and the same stored value as `DateTimeField`. Typing reads an English
   date against now (`parseDate` in `datePicks.ts`): today, tomorrow/tmr, a
   weekday ("fri", "this thu", "next mon"), a day and month either way round
@@ -232,23 +232,25 @@ whose parent is missing rather than dropping it.
   typed row leads with its date as the hint (or says it can't read the text,
   and Enter then picks nothing); below it the quick picks Today, Tomorrow, End
   of this week (Sunday), Next week (Monday), then Pick a date…, which swaps
-  the list for `DateTimePanel`'s calendar and time in the same popover, and
+  the list for `DateTimePanel`'s calendar and time in the same popover (its
+  weeks start on Monday, the calendar's `WEEK_START`), and
   Remove when a date is set. Without a typed time a date takes 23:59 for a
   due date and 9:00 for a start (`DEFAULT_TIME`). A due date must come after
   the start and a start before the due date: a pick that doesn't is disabled
   with the reason, and the calendar says why it refused. Due is `⇧D`; the
   pill and the cell read through `dueLabel`, red past due and amber within a
   week until the task is done.
-- **Other dates go through `DateTimeField`** (a project's own dates, the
-  event dialog, proposals), never a native input
+- **Other dates go through `DateTimeField`** (the event dialog, proposals),
+  never a native input
   ([ui.md](./ui.md#gotchas)). A `Date` built from local parts is
   the instant meant and `toISOString()` is the only zone conversion. Picking a
   day keeps the set time, else defaults to 23:59 for a due date and the
-  morning for a start. `variant="pill"` draws it as a property pill.
+  morning for a start. `variant="pill"` draws it as a property pill (a
+  project proposal card's dates).
 - **The project page starts with the shared breadcrumb header**, followed
   by `Overview | Tasks` with the project's `…` menu at that row's end. Overview shares the task page's editable title,
-  then property pills (status, subject, dates, progress and tags), calendar
-  link, About editor and upcoming tasks. Board / Table / Timeline sit
+  then a row of property buttons (`PropertyButton`, each opening its picker),
+  calendar link, About editor and upcoming tasks. Board / Table / Timeline sit
   below the tabs when Tasks is selected. The board and table use the same
   `TasksView` as `/tasks`, with search, filters, sorting and the Display menu.
   Project and Subject start hidden; Tags stays shown. Project Display choices
@@ -257,7 +259,24 @@ whose parent is missing rather than dropping it.
   own names and ids in filtering, sorting, grouping and dragging; new tasks
   are added in the board column or below the table. `isView` in
   `ProjectPage.tsx` sends an unknown stored `oculus-project-view` to the
-  board.
+  board. Overview's property row:
+  - **Status** (`ProjectStatusPicker`, `projectStatusItems`) shows the derived
+    status (`projectStatus`: Active, Complete or Archived, with
+    `ProjectStatusGlyph`, counting subtasks as the Projects list does) and
+    sets the stored one, Active or Archived, through `useProjectActions` as
+    the `…` menu does, without leaving the page. Complete is never stored: on
+    a Complete project the Active row says "Every task is done".
+  - **Subject** (`SubjectPicker`, `subjectItems`): Personal, this term's
+    subjects, then past terms' folded; a row is the subject's icon and name
+    with its code as the hint, and matches code and name. It writes
+    `updateProject({ subjectId })`. `NewProjectButton`'s In row opens the same
+    picker.
+  - **Due** and **Start** (`ProjectDateButton`) are `DatePicker`s with the
+    pair rule against each other, read through `dueLabel`; Due takes its
+    urgency colour, and both stay muted on a Complete or Archived project.
+  - **Progress** (top-level tasks done), then **Tags**: one button drawing
+    the project's tag chips (`TagEditor`), opening `TagPicker` over the shared
+    registry; picks map back to the names the project stores.
 - **`TasksLayout` wraps every route in the section** with a resizable, foldable
   `SideNav` column (`TasksNav`; width and fold under `oculus-tasks-nav-width`,
   ⌘⌥B). Its rows navigate rather than swap state, so both pages keep history,
@@ -317,7 +336,8 @@ whose parent is missing rather than dropping it.
     opens matching branches. Search folds are local to the query and do not
     change saved expansion.
   - `NewProjectButton`, the filled pill at the toolbar's end, creates projects
-    in any subject or Personal; its picker folds past subjects. With no
+    in any subject or Personal; its In row opens `SubjectPicker`, which folds
+    past subjects. With no
     projects at all the table says in one line what a project is, beside the
     same button.
 - **Project identities default to a cube**, in the subject's current colour
