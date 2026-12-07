@@ -5,7 +5,7 @@ import { useTabActive, useTabId } from "@/components/tabs/TabContext";
 import { activePane } from "@/stores/shell/tabStore";
 import { digitOption, otherDigit, typingTarget, type AgentQuestion, type AnswerDraft, type Provider } from "@/lib/harness";
 import { shortcut } from "@/lib/platform";
-import { KeyCap } from "./KeyCap";
+import { KeyCap } from "@/components/ui/KeyCap";
 import { OptionCards } from "./question/OptionCards";
 import { StepPills } from "./question/StepPills";
 import type { QuestionComposer } from "./useQuestionComposer";

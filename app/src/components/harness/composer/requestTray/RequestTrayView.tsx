@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { requestActions, requestDetail, requestRisk, type HarnessRequest, type RequestOption } from "@/lib/harness";
 import { shortcut } from "@/lib/platform";
 import { cn } from "@/lib/utils";
-import { KeyCap } from "../KeyCap";
+import { KeyCap } from "@/components/ui/KeyCap";
 import { RiskChips } from "./RiskChips";
 import { TrayBody } from "./TrayBody";
 

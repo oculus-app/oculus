@@ -832,6 +832,58 @@ Every `BreadcrumbItem` requires an icon, shown both inline and in the parent
 popover, including side panels. Subject categories use their navigation row's
 glyph; subject and project crumbs retain their custom identity icons.
 
+## A property is picked from a PropertyMenu
+
+`PropertyMenu` (`app/src/components/ui/picker/`) is the one picker for a
+property's value (a status, tags, a project, a date): a search field over a
+list, on a portalled popover of fixed width (264px unless `width` says) that
+never grows. The list is a flex child capped to the room the popover has and
+scrolls inside it with `useScrollFade`; ten rows fit without scrolling. The
+field sits on `surface` with the picker's key as a `KeyCap`
+(`app/src/components/ui/KeyCap.tsx`); rows are 30px, `accent` when active:
+a checkbox in a multi picker (a dash for a value some of a selection hold),
+the glyph, the label with the matched part bold, a muted `tabular-nums`
+hint, a check on a single picker's value, the number key. A section is a
+muted heading where `section` changes; `disabled` greys a row and says why
+under its label; `tone: "danger"` draws it in `destructive`. The logic is
+pure functions in `usePickerList.ts` (`pickerRows`, `pickerKey`), unit
+tested in `app/tests/components/ui/picker/`.
+
+| Prop | Does |
+| --- | --- |
+| `items` | `PickerItem`s: `id`, `label`, `icon`, `hint`, `keywords` (matched too, e.g. a subject's name for its code), `section`, `tone`, `disabled` |
+| `value` + `onPick` | A single picker: a pick writes and closes, picking the current value only closes; `onPick` returning `false` keeps it open |
+| `value[]` + `onToggle`, `mixed` | A multi picker: a pick toggles and stays open; `mixed` values draw a dash and toggle on for all |
+| `onCreate` | `Create "query"` ends the list when no label equals the query; a rejection is shown in the menu |
+| `numbered` | 1–9 on the first nine rows while the query is empty |
+| `parse` | Typed values (dates) for the query, listed first |
+| `filter={false}` | Every item stays listed whatever the query; the query only feeds `parse` |
+| `foldable` | Sections folded behind a landable heading, such as Archived; a query searches them |
+| `trigger` / `anchor` / `open` + `onOpenChange` | Opened by its trigger, or from outside (a row key, the bulk bar) and placed by another element |
+| `view` + `onBack` | Content that replaces the field and list in the same popover (a calendar); Esc there calls `onBack` |
+| `placeholder`, `shortcut`, `fieldIcon`, `footer` | The field's text, its key cap and glyph; a line under the list (`PickerKeys` draws `↑ ↓ move · ↵ … · esc`) |
+
+**Keys**, all from the field, which keeps focus: typing ranks the items (a
+label's start, a word's start, a keyword, then anywhere; ties keep the
+caller's order) and drops the headings; ↑/↓, ⌃N/⌃P and Tab/⇧Tab move and
+wrap, skipping headings and disabled rows, so Tab never leaves the list;
+Enter picks; 1–9 pick a numbered row while the query is empty; Esc clears a
+query, then closes and hands focus back to where it was when the menu
+opened (the row that opened it by key, else the trigger); Backspace on an
+empty query in a multi picker removes the last value. The pointer
+highlights by moving, not by a still pointer under scrolling rows.
+
+`PropertyButton` is its trigger: a borderless `<button>` with no chevron,
+`surface` on hover, keyboard focus and while open. `compact` (28px) sits in
+a 38px table row or the bulk bar; `row` is a properties-column line with a
+62px muted `label`. An `empty` one keeps its muted `placeholder` ("+ Tag",
+"Set due") invisible until hover, focus or open. Being a plain button, it
+sits beside a row's link as a sibling, never inside it.
+
+Use it for a property with more than a handful of values, or whenever keys
+and search matter. A form field with a few fixed choices stays a `Select`
+(`select.tsx`); narrowing a list stays a `FilterPopover` of toggle chips.
+
 ## Gotchas
 
 - **Drag in-window on pointer events via `usePointerDrag`** (tab strip,
