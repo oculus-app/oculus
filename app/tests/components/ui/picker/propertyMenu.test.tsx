@@ -3,6 +3,7 @@ import { parseHTML } from "linkedom";
 import { act, useRef, useState } from "react";
 import type { Root } from "react-dom/client";
 import type { PickerItem } from "@/components/ui/picker/usePickerList";
+import { restoreGlobals } from "../../restoreGlobals";
 
 const dom = parseHTML("<!doctype html><html><body></body></html>");
 const noopObserver = class {
@@ -57,13 +58,7 @@ afterEach(async () => {
   // Radix's focus scope refocuses on a timer after unmount: let it run while linkedom is still the DOM.
   await new Promise((done) => setTimeout(done, 5));
 });
-afterAll(() => {
-  for (const key of Object.keys(globals)) {
-    const descriptor = previous[key as keyof typeof globalThis];
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
-});
+afterAll(() => restoreGlobals(globals, previous));
 
 const fire = (target: EventTarget, type: string, init: Record<string, unknown> = {}) =>
   act(async () => {

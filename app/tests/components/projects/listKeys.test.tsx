@@ -6,6 +6,7 @@ import type { DbTaskWithProject } from "@/lib/planning/projects";
 import type { TasksDisplay } from "@/components/projects/display/settings";
 import { isMac } from "@/lib/platform";
 import { NO_PROJECTS, tag, task } from "./fixtures";
+import { restoreGlobals } from "../restoreGlobals";
 
 const dom = parseHTML("<!doctype html><html><body></body></html>");
 const noopObserver = class {
@@ -78,13 +79,7 @@ afterEach(async () => {
   host.remove();
   quiet.mockRestore();
 });
-afterAll(() => {
-  for (const key of Object.keys(globals)) {
-    const descriptor = previous[key as keyof typeof globalThis];
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
-});
+afterAll(() => restoreGlobals(globals, previous));
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 const fire = (target: EventTarget, type: string, init: Record<string, unknown> = {}) =>

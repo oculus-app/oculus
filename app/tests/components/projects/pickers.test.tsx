@@ -4,6 +4,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import { DEFAULT_COLUMNS, type DbProject, type DbTaskTag, type ProjectColumn } from "@/lib/planning/projects";
 import { tag, task } from "./fixtures";
+import { restoreGlobals } from "../restoreGlobals";
 
 const dom = parseHTML("<!doctype html><html><body></body></html>");
 const noopObserver = class {
@@ -63,13 +64,7 @@ afterEach(async () => {
   host.remove();
   quiet.mockRestore();
 });
-afterAll(() => {
-  for (const key of Object.keys(globals)) {
-    const descriptor = previous[key as keyof typeof globalThis];
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
-});
+afterAll(() => restoreGlobals(globals, previous));
 
 const fire = (target: EventTarget, type: string, init: Record<string, unknown> = {}) =>
   act(async () => {

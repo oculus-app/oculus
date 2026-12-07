@@ -5,6 +5,7 @@ import type { Root } from "react-dom/client";
 import type { FilterScope } from "@/components/projects/tasks/TaskFilters";
 import { DEFAULT_FILTER, type TaskFilter } from "@/components/projects/tasks/filterRules";
 import { UNIVERSAL_COLUMNS } from "@/components/projects/tasks/universalTasks";
+import { restoreGlobals } from "../restoreGlobals";
 
 const dom = parseHTML("<!doctype html><html><body></body></html>");
 const noopObserver = class {
@@ -57,13 +58,7 @@ afterEach(async () => {
   // Radix's focus scope refocuses on a timer after unmount: let it run while linkedom is still the DOM.
   await new Promise((done) => setTimeout(done, 5));
 });
-afterAll(() => {
-  for (const key of Object.keys(globals)) {
-    const descriptor = previous[key as keyof typeof globalThis];
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
-});
+afterAll(() => restoreGlobals(globals, previous));
 
 const fire = (target: EventTarget, type: string, init: Record<string, unknown> = {}) =>
   act(async () => {

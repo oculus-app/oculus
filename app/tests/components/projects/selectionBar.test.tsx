@@ -5,6 +5,7 @@ import type { Root } from "react-dom/client";
 import type { DbTaskWithProject } from "@/lib/planning/projects";
 import type { TasksDisplay } from "@/components/projects/display/settings";
 import { NO_PROJECTS, tag, task } from "./fixtures";
+import { restoreGlobals } from "../restoreGlobals";
 
 const dom = parseHTML("<!doctype html><html><body></body></html>");
 const noopObserver = class {
@@ -89,11 +90,7 @@ afterEach(async () => {
 });
 afterAll(() => {
   useProjectsStore.setState(restoreStore);
-  for (const key of Object.keys(globals)) {
-    const descriptor = previous[key as keyof typeof globalThis];
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  return restoreGlobals(globals, previous);
 });
 
 const moves: [number, string, number | null][] = [];

@@ -4,6 +4,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import { pinDisplayLocale } from "@/lib/format/locale";
 import { DEFAULT_COLUMNS, type DbProject } from "@/lib/planning/projects";
+import { restoreGlobals } from "../restoreGlobals";
 
 const dom = parseHTML("<!doctype html><html><body></body></html>");
 const noopObserver = class {
@@ -67,11 +68,7 @@ afterEach(async () => {
 });
 afterAll(() => {
   pinDisplayLocale(undefined);
-  for (const key of Object.keys(globals)) {
-    const descriptor = previous[key as keyof typeof globalThis];
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
+  return restoreGlobals(globals, previous);
 });
 
 const fire = (target: EventTarget, type: string, init: Record<string, unknown> = {}) =>
