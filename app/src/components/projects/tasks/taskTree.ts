@@ -5,7 +5,7 @@ import { boardOf, type DbProject, type DbProjectTask, type ProjectColumn } from 
  * in one query) into what the views draw.
  */
 
-/** A top-level task with its subtasks, in `position` order. */
+/** A top-level task with its subtasks, in the order given. */
 export interface TaskNode<T extends DbProjectTask = DbProjectTask> {
   task: T;
   children: T[];
@@ -32,6 +32,43 @@ export function taskTree<T extends DbProjectTask>(tasks: T[]): TaskNode<T>[] {
     byParent.get(task.parent_id)?.children.push(task);
   }
   return nodes;
+}
+
+/** One top-level line of a list and the subtasks drawn under it. A `context`
+ *  entry is a parent shown only to place its children: not counted, not editable. */
+export interface ListEntry<T extends DbProjectTask = DbProjectTask> {
+  task: T;
+  context: boolean;
+  children: T[];
+}
+
+/**
+ * One group's tasks (already sorted) as list entries. Flat, each is its own
+ * entry. Nested, a subtask sits under its parent: the parent's own entry,
+ * where the parent sorts, when the parent is in `tasks`; else a context
+ * entry for it, where its first child sorts. A subtask whose parent is
+ * missing from `all` too (a half-applied agent write) is its own entry.
+ */
+export function listEntries<T extends DbProjectTask>(tasks: readonly T[], all: ReadonlyMap<number, T>, nested: boolean): ListEntry<T>[] {
+  if (!nested) return tasks.map((task) => ({ task, context: false, children: [] }));
+  const here = new Set(tasks.map((t) => t.id));
+  const parentOf = (task: T) => (task.parent_id == null ? undefined : all.get(task.parent_id));
+  const entries: ListEntry<T>[] = [];
+  const byTask = new Map<number, ListEntry<T>>();
+  for (const task of tasks) {
+    const parent = parentOf(task);
+    if (parent && here.has(parent.id)) continue;
+    const head = parent ?? task;
+    if (byTask.has(head.id)) continue;
+    const entry = { task: head, context: parent != null, children: [] };
+    byTask.set(head.id, entry);
+    entries.push(entry);
+  }
+  for (const task of tasks) {
+    const parent = parentOf(task);
+    if (parent) byTask.get(parent.id)!.children.push(task);
+  }
+  return entries;
 }
 
 /** The nodes sitting in one board column, in `position` order. */

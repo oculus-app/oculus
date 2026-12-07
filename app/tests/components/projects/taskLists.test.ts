@@ -232,7 +232,7 @@ describe("grouping", () => {
       ["Product", [301, 302]],
       ["No tag", [303]],
     ]);
-    expect(groups[0].tag?.id).toBe(1);
+    expect(groups[0].mark).toEqual({ kind: "tag", color: "slate" });
   });
 
   test("status groups follow the board and skip empty ones", () => {

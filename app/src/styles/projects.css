@@ -79,4 +79,27 @@
       flex: 1;
     }
   }
+
+  /* The Tasks table: one grid for its header and rows, from the custom
+     properties `gridStyle` sets (`tasksColumns.ts`). Under 46rem of pane the
+     `wide` columns drop out and Name may shrink to nothing, so the list never
+     scrolls sideways. */
+  .task-table {
+    container: task-table / inline-size;
+    height: 100%;
+  }
+
+  .task-grid {
+    grid-template-columns: var(--task-cols);
+  }
+
+  @container task-table (width < 46rem) {
+    .task-grid {
+      grid-template-columns: var(--task-cols-narrow);
+    }
+
+    .task-col-wide {
+      display: none;
+    }
+  }
 }

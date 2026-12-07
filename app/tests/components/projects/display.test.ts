@@ -17,18 +17,27 @@ import {
 } from "@/components/projects/display/settings";
 
 describe("the default display", () => {
-  test("sorts by due date ascending and hides finished tasks", () => {
+  test("groups by status with subtasks nested, sorts by due date and hides finished tasks", () => {
+    expect(DEFAULT_DISPLAY.group).toBe("status");
+    expect(DEFAULT_DISPLAY.subtasks).toBe("nested");
+    expect(DEFAULT_DISPLAY.showEmptyGroups).toBe(false);
     expect(DEFAULT_DISPLAY.sort).toEqual({ key: "due", dir: "asc" });
     expect(DEFAULT_DISPLAY.showCompleted).toBe(false);
-    expect(DEFAULT_DISPLAY.groupSubtasks).toBe(false);
-    expect(readDisplay("{}").groupSubtasks).toBe(false);
-    expect(readDisplay(JSON.stringify({ groupSubtasks: "yes" })).groupSubtasks).toBe(false);
     expect(readDisplay(null).showCompleted).toBe(false);
     expect(isDefaultDisplay(resetDisplay())).toBe(true);
   });
 
-  test("is stored under a key the first Tasks page never wrote", () => {
-    expect(DISPLAY_KEY).not.toBe("oculus-tasks-display");
+  test("subtasks and empty groups fall back on bad values", () => {
+    expect(readDisplay("{}").subtasks).toBe("nested");
+    expect(readDisplay(JSON.stringify({ subtasks: "flat" })).subtasks).toBe("flat");
+    expect(readDisplay(JSON.stringify({ subtasks: "tree" })).subtasks).toBe("nested");
+    expect(readDisplay(JSON.stringify({ showEmptyGroups: "yes" })).showEmptyGroups).toBe(false);
+    expect(readDisplay(JSON.stringify({ showEmptyGroups: true })).showEmptyGroups).toBe(true);
+    expect(readDisplay(JSON.stringify({ group: "subject" })).group).toBe("subject");
+  });
+
+  test("is stored under a key no earlier default was written to", () => {
+    expect(DISPLAY_KEY).toBe("oculus-tasks-display-v3");
   });
 });
 
@@ -46,7 +55,8 @@ describe("reading the stored display", () => {
       group: "tag",
       sort: { key: "updated", dir: "desc" },
       showCompleted: false,
-      groupSubtasks: true,
+      subtasks: "flat",
+      showEmptyGroups: true,
       properties: ["due", "project"],
     };
     expect(readDisplay(writeDisplay(display))).toEqual(display);
@@ -56,14 +66,14 @@ describe("reading the stored display", () => {
     const read = readDisplay(
       JSON.stringify({
         view: "grid",
-        group: "status",
+        group: "project",
         sort: { key: "colour", dir: "desc" },
         showCompleted: "yes",
         properties: ["tags"],
       }),
     );
     expect(read.view).toBe(DEFAULT_DISPLAY.view);
-    expect(read.group).toBe("status");
+    expect(read.group).toBe("project");
     expect(read.sort).toEqual({ key: DEFAULT_DISPLAY.sort.key, dir: "desc" });
     expect(read.showCompleted).toBe(DEFAULT_DISPLAY.showCompleted);
     expect(read.properties).toEqual(["tags"]);
@@ -129,9 +139,9 @@ describe("editing properties", () => {
 });
 
 test("saved Status columns are dropped while other display choices survive", () => {
-  const read = readDisplay(JSON.stringify({ properties: ["status", "due", "tags"], groupSubtasks: true, group: "project" }));
+  const read = readDisplay(JSON.stringify({ properties: ["status", "due", "tags"], subtasks: "flat", group: "project" }));
   expect(read.properties).toEqual(["due", "tags"]);
-  expect(read.groupSubtasks).toBe(true);
+  expect(read.subtasks).toBe("flat");
   expect(read.group).toBe("project");
 });
 

@@ -1,17 +1,57 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, CaretRight, Columns, Rows } from "@phosphor-icons/react";
+import { ArrowDown, ArrowUp, CaretRight, Columns, ListBullets, Rows, TreeView } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { GROUP_BYS, GROUP_LABELS, isGroupBy } from "../tasks/taskGroups";
 import { SORT_KEYS, SORT_LABELS, isSortKey } from "../tasks/taskSort";
-import { DEFAULT_DISPLAY, isDefaultDisplay, resetDisplay, type TaskLayout, type TasksDisplay } from "./settings";
+import { DEFAULT_DISPLAY, isDefaultDisplay, resetDisplay, type SubtaskLayout, type TaskLayout, type TasksDisplay } from "./settings";
 
-const LAYOUTS: ReadonlyArray<{ value: TaskLayout; label: string; icon: typeof Rows }> = [
+type Option<T> = { value: T; label: string; icon: typeof Rows };
+
+const LAYOUTS: ReadonlyArray<Option<TaskLayout>> = [
   { value: "table", label: "Table", icon: Rows },
   { value: "board", label: "Board", icon: Columns },
 ];
+
+const SUBTASKS: ReadonlyArray<Option<SubtaskLayout>> = [
+  { value: "nested", label: "Nested", icon: TreeView },
+  { value: "flat", label: "Flat", icon: ListBullets },
+];
+
+/** A pill of two or three choices, as radios. */
+function Segmented<T extends string>({ label, options, value, onChange }: {
+  label: string;
+  options: ReadonlyArray<Option<T>>;
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex items-center gap-0.5 rounded-full bg-secondary p-0.5">
+      {options.map(({ value: option, label: name, icon: Icon }) => {
+        const selected = value === option;
+        return (
+          <button
+            key={option}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => onChange(option)}
+            className={cn(
+              "flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium outline-none transition-[color,background-color,box-shadow]",
+              "focus-visible:ring-[3px] focus-visible:ring-ring/50",
+              selected ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Icon size={12} />
+            {name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -23,8 +63,10 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * The Display menu's first panel: layout, grouping, sort and completed tasks,
- * then a door to the property list. Grouping applies to the table; property visibility also controls board cards.
+ * The Display menu's first panel: layout, grouping (with empty groups), how
+ * subtasks sit, sort and completed tasks, then a door to the property list.
+ * Grouping and subtasks apply to the table; property visibility also
+ * controls board cards.
  */
 export function DisplaySettings({
   display,
@@ -55,30 +97,7 @@ export function DisplaySettings({
   return (
     <div className="p-3">
       {showLayout && <Row label="View">
-        <div role="radiogroup" aria-label="View" className="flex items-center gap-0.5 rounded-full bg-secondary p-0.5">
-          {LAYOUTS.map(({ value, label, icon: LayoutIcon }) => {
-            const selected = display.view === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => onChange({ ...display, view: value })}
-                className={cn(
-                  "flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium outline-none transition-[color,background-color,box-shadow]",
-                  "focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                  selected
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <LayoutIcon size={12} />
-                {label}
-              </button>
-            );
-          })}
-        </div>
+        <Segmented label="View" options={LAYOUTS} value={display.view} onChange={(view) => onChange({ ...display, view })} />
       </Row>}
 
       {table && (
@@ -101,9 +120,15 @@ export function DisplaySettings({
         </Row>
       )}
 
+      {table && display.group !== "none" && (
+        <Row label="Show empty groups">
+          <Switch aria-label="Show empty groups" checked={display.showEmptyGroups} onCheckedChange={(showEmptyGroups) => onChange({ ...display, showEmptyGroups })} />
+        </Row>
+      )}
+
       {table && (
-        <Row label="Group subtasks">
-          <Switch aria-label="Group subtasks under parents" checked={display.groupSubtasks} onCheckedChange={(groupSubtasks) => onChange({ ...display, groupSubtasks })} />
+        <Row label="Subtasks">
+          <Segmented label="Subtasks" options={SUBTASKS} value={display.subtasks} onChange={(subtasks) => onChange({ ...display, subtasks })} />
         </Row>
       )}
 

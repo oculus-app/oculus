@@ -58,7 +58,8 @@ test("expanding a project renders the shared editable task rows and their subtas
   expect(expanded).toContain('Draft the report');
   expect(expanded).toContain('Proofread section three');
   expect(expanded).toContain('aria-label="Change status"');
-  expect(expanded).toContain('padding-left:48px');
+  expect(expanded).toContain('padding-left:17px');
+  expect(expanded).toContain('aria-label="1 of 1 subtasks complete; collapse subtasks"');
   expect(expanded).toContain('/projects/40/tasks/81');
 });
 

@@ -3,13 +3,13 @@ import { isSortKey, type TaskSort } from "../tasks/taskSort";
 
 /**
  * How the Tasks page draws its list: one object, kept as JSON in localStorage
- * (`oculus-tasks-display-v2`) and read back field by field, so an old or edited
+ * (`oculus-tasks-display-v3`) and read back field by field, so an old or edited
  * value costs only the field it spoils. The key is versioned because a stored
  * object overrides every default: a changed default reaches existing installs
  * only under a new key.
  */
 
-export const DISPLAY_KEY = "oculus-tasks-display-v2";
+export const DISPLAY_KEY = "oculus-tasks-display-v3";
 
 /** Every optional task property, in the order the panel lists hidden ones. */
 export const PROPERTIES = ["tags", "project", "subject", "due", "updated", "created"] as const;
@@ -27,14 +27,19 @@ export const PROPERTY_LABELS: Record<PropertyId, string> = {
 
 export type TaskLayout = "table" | "board";
 
+/** How the table draws subtasks: under their parent, or as rows of their own. */
+export type SubtaskLayout = "nested" | "flat";
+
 export interface TasksDisplay {
   view: TaskLayout;
   /** Table only. */
   group: GroupBy;
   sort: TaskSort;
   showCompleted: boolean;
-  /** Table only: nest visible subtasks beneath their visible parent. */
-  groupSubtasks: boolean;
+  /** Table only. */
+  subtasks: SubtaskLayout;
+  /** Table only: a band for every value of the grouping, tasks or not. */
+  showEmptyGroups: boolean;
   /** The shown columns after Name, left to right. Name is always first and
    *  is not in the list; cards use the same visibility and property order. */
   properties: PropertyId[];
@@ -42,10 +47,11 @@ export interface TasksDisplay {
 
 export const DEFAULT_DISPLAY: TasksDisplay = {
   view: "table",
-  group: "none",
+  group: "status",
   sort: { key: "due", dir: "asc" },
   showCompleted: false,
-  groupSubtasks: false,
+  subtasks: "nested",
+  showEmptyGroups: false,
   properties: ["tags", "project", "due", "updated"],
 };
 
@@ -54,11 +60,10 @@ export const PROJECT_DISPLAY: TasksDisplay = {
   ...DEFAULT_DISPLAY,
   view: "board",
   showCompleted: true,
-  groupSubtasks: true,
   properties: ["tags", "due", "updated"],
 };
 
-export const PROJECT_DISPLAY_KEY = "oculus-project-tasks-display";
+export const PROJECT_DISPLAY_KEY = "oculus-project-tasks-display-v2";
 
 export function isPropertyId(value: unknown): value is PropertyId {
   return (PROPERTIES as readonly unknown[]).includes(value);
@@ -98,8 +103,9 @@ export function readDisplay(raw: string | null, defaults: TasksDisplay = DEFAULT
     },
     showCompleted:
       typeof stored.showCompleted === "boolean" ? stored.showCompleted : defaults.showCompleted,
-    groupSubtasks:
-      typeof stored.groupSubtasks === "boolean" ? stored.groupSubtasks : defaults.groupSubtasks,
+    subtasks: stored.subtasks === "nested" || stored.subtasks === "flat" ? stored.subtasks : defaults.subtasks,
+    showEmptyGroups:
+      typeof stored.showEmptyGroups === "boolean" ? stored.showEmptyGroups : defaults.showEmptyGroups,
     properties: readProperties(stored.properties) ?? [...defaults.properties],
   };
 }

@@ -7,6 +7,7 @@ import { DEFAULT_FILTER, filteredColumns, matchesFilter, toggleStatusFilter } fr
 import { groupTasks } from "@/components/projects/tasks/taskGroups";
 import { sortTasks } from "@/components/projects/tasks/taskSort";
 import { TasksView } from "@/components/projects/tasks/TasksView";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { task, tag } from "./fixtures";
 
 const project: DbProject = {
@@ -27,7 +28,8 @@ const actions = {onMove: () => {}, onRefile: () => {}, onTags: () => {}, onDue: 
 test("project defaults hide only the context identities and keep tags; choices round trip independently", () => {
   const defaults = readDisplay(null, PROJECT_DISPLAY);
   expect(defaults.properties).toEqual(["tags", "due", "updated"]);
-  expect(defaults.groupSubtasks).toBe(true);
+  expect(defaults.subtasks).toBe("nested");
+  expect(defaults.group).toBe("status");
   expect(defaults.showCompleted).toBe(true);
   const chosen = showProperty(showProperty(defaults, "project"), "subject");
   expect(readDisplay(writeDisplay(chosen), PROJECT_DISPLAY).properties).toContain("subject");
@@ -49,15 +51,15 @@ test("project filters retain distinct custom active columns and allow an explici
 test("status sorting and grouping keep project names and column order, including multiple active columns", () => {
   expect(sortTasks([inReview, parent], {key: "status", dir: "asc"}, byId, project.columns).map(t => t.id)).toEqual([parent.id, inReview.id]);
   const groups = groupTasks([inReview, parent, child], "status", {projectById: byId, tags, now: Date.now(), columns: project.columns});
-  expect(groups.map(g => g.label)).toEqual(["Drafting", "In review", "Shipped"]);
+  expect(groups.map(g => g.label)).toEqual(["In review", "Drafting", "Shipped"]);
 });
 
 function render(view: "table" | "board", identities = false) {
   const display = {...PROJECT_DISPLAY, view, properties: identities ? [...PROJECT_DISPLAY.properties, "project", "subject"] as typeof PROJECT_DISPLAY.properties : PROJECT_DISPLAY.properties};
-  return renderToStaticMarkup(<MemoryRouter><TasksView tasks={[parent, inReview]} allTasks={[parent, child, inReview]}
+  return renderToStaticMarkup(<TooltipProvider><MemoryRouter><TasksView tasks={[parent, inReview]} allTasks={[parent, child, inReview]}
     projects={[project]} projectById={byId} tags={tags} tagById={new Map(tags.map(t => [t.id, t]))}
     display={display} onSort={() => {}} columns={project.columns} project={project} onCreate={() => {}}
-    empty="No tasks" actions={actions}/></MemoryRouter>);
+    empty="No tasks" actions={actions} bandsKey="test-bands"/></MemoryRouter></TooltipProvider>);
 }
 
 for (const view of ["table", "board"] as const) {
@@ -72,6 +74,11 @@ for (const view of ["table", "board"] as const) {
     const explicit = render(view, true);
     expect(explicit).toContain(project.name);
     expect(explicit).toContain(project.subject_code!);
-    if (view === "board") expect(html).toContain("In review");
+    expect(html).toContain("In review");
+    if (view === "table") {
+      // The project's own columns band the table, each with its + for a task in that column.
+      expect(html).toContain('aria-label="New task in Drafting"');
+      expect(html).toContain('aria-label="New task in In review"');
+    }
   });
 }

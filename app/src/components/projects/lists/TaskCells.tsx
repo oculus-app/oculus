@@ -1,7 +1,8 @@
-import { CaretDown } from "@phosphor-icons/react";
+import { CalendarBlank } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { fmtFullStamp, fmtRelativeDay, sqliteUtcToMs } from "@/lib/format/format";
 import type { DbProject, DbTaskTag, DbTaskWithProject } from "@/lib/planning/projects";
+import { PropertyButton } from "@/components/ui/picker/PropertyButton";
 import { ProjectPicker } from "../nav/ProjectPicker";
 import { ProjectIcon } from "../icons/ProjectIcon";
 import { TagList } from "../tags/TagList";
@@ -11,12 +12,9 @@ import { DatePicker } from "../fields/DatePicker";
 import { dueLabel } from "@/lib/format/dueLabel";
 import { projectLabel } from "../tasks/universalTasks";
 
-/** The trigger every editable cell shares: quiet until hovered, a caret at
- *  the end. A `button`, so nothing inside it may be one. */
-const CELL_TRIGGER =
-  "flex w-full min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50";
-
-const QUIET = "text-[11px] text-muted-foreground/50";
+/** A cell's `PropertyButton` fills its column, pulled left by its own padding
+ *  so its text lines up under the header; above the row's stretched link. */
+const CELL = "relative z-[1] -ml-1.5 w-[calc(100%+0.375rem)] max-w-none";
 
 export interface CellActions {
   /** A column id from the task's own board. */
@@ -40,21 +38,12 @@ export function TagsCell({
   tags: DbTaskTag[];
   tagById: Map<number, DbTaskTag>;
 } & Pick<CellActions, "onTags" | "onCreateTag">) {
+  const empty = !task.tag_ids.some((id) => tagById.has(id));
   return (
-    <TagPicker
-      tags={tags}
-      value={task.tag_ids}
-      onChange={(ids) => onTags(task, ids)}
-      onCreate={onCreateTag}
-    >
-      <button type="button" aria-label="Change tags" className={CELL_TRIGGER}>
-        {task.tag_ids.length > 0 ? (
-          <TagList tagIds={task.tag_ids} byId={tagById} max={2} />
-        ) : (
-          <span className={QUIET}>—</span>
-        )}
-        <CaretDown size={9} weight="bold" className="ml-auto shrink-0 text-muted-foreground/50" />
-      </button>
+    <TagPicker tags={tags} value={task.tag_ids} onChange={(ids) => onTags(task, ids)} onCreate={onCreateTag}>
+      <PropertyButton aria-label="Change tags" empty={empty} placeholder="+ Tag" className={CELL}>
+        <TagList tagIds={task.tag_ids} byId={tagById} max={2} />
+      </PropertyButton>
     </TagPicker>
   );
 }
@@ -67,56 +56,34 @@ export function ProjectCell({
   task: DbTaskWithProject;
   projects: DbProject[];
 } & Pick<CellActions, "onRefile">) {
-  const icon = task.project_id != null ? (
-    <ProjectIcon project={{ id: task.project_id, subject_code: task.project_subject_code }} size={13} className="shrink-0" />
+  const filed = task.project_id != null;
+  const icon = filed ? (
+    <ProjectIcon project={{ id: task.project_id!, subject_code: task.project_subject_code }} size={14} />
   ) : null;
   // Gated on `parent_id`, not on the parent being in this list:
-  // `refileTask` refuses any subtask.
+  // `refileTask` refuses any subtask, which lives in its parent's project.
   if (task.parent_id != null) {
     return (
-      <span
-        className={cn(
-          "flex min-w-0 items-center gap-1 px-1 text-[11px]",
-          task.project_id == null ? "text-muted-foreground/60" : "text-foreground",
-        )}
-        title={`${projectLabel(task)} — a subtask sits in its parent's project`}
-      >
+      <span className="flex h-7 min-w-0 items-center gap-1.5 text-[12.5px] text-foreground">
         {icon}
-        <span className="min-w-0 truncate">{projectLabel(task)}</span>
+        {filed && <span className="min-w-0 truncate">{projectLabel(task)}</span>}
       </span>
     );
   }
   return (
-    <ProjectPicker
-      projects={projects}
-      value={task.project_id}
-      onPick={(projectId) => onRefile(task, projectId)}
-    >
-      <button
-        type="button"
-        aria-label="Change project"
-        title={`${projectLabel(task)} — click to refile`}
-        className={CELL_TRIGGER}
-      >
-        {icon}
-        <span
-          className={cn(
-            "min-w-0 truncate text-[11px]",
-            task.project_id == null ? "text-muted-foreground/60" : "text-foreground",
-          )}
-        >
-          {projectLabel(task)}
-        </span>
-        <CaretDown size={9} weight="bold" className="ml-auto shrink-0 text-muted-foreground/50" />
-      </button>
+    <ProjectPicker projects={projects} value={task.project_id} onPick={(projectId) => onRefile(task, projectId)}>
+      <PropertyButton aria-label="Change project" empty={!filed} placeholder="No project" icon={icon} className={CELL}>
+        {projectLabel(task)}
+      </PropertyButton>
     </ProjectPicker>
   );
 }
 
 export function SubjectCell({ task }: { task: DbTaskWithProject }) {
+  if (task.project_id == null) return <span />;
   return (
-    <span className="flex min-w-0 px-1">
-      <TaskSubject code={task.project_subject_code} unfiled={task.project_id == null} />
+    <span className="flex min-w-0">
+      <TaskSubject code={task.project_subject_code} />
     </span>
   );
 }
@@ -125,6 +92,7 @@ export function SubjectCell({ task }: { task: DbTaskWithProject }) {
 export function DueCell({ task, now, onDue }: { task: DbTaskWithProject; now: Date } & Pick<CellActions, "onDue">) {
   const ms = sqliteUtcToMs(task.due_at);
   const label = ms == null ? null : dueLabel(ms, now);
+  const tone = label ? (task.done_at ? "text-muted-foreground" : DUE_TONE[label.tone]) : undefined;
   return (
     <DatePicker
       kind="due"
@@ -132,36 +100,26 @@ export function DueCell({ task, now, onDue }: { task: DbTaskWithProject; now: Da
       other={task.starts_at}
       onCommit={(dueAt) => onDue(task, dueAt)}
       trigger={
-        <button
-          type="button"
+        <PropertyButton
           aria-label={`Due date: ${label?.text ?? "not set"}`}
-          title={ms == null ? undefined : fmtFullStamp(ms)}
-          className={CELL_TRIGGER}
+          empty={label == null}
+          placeholder="Set due"
+          icon={<CalendarBlank size={14} className={tone ?? "text-muted-foreground"} />}
+          className={cn(CELL, tone)}
         >
-          {label ? (
-            <span className={cn("min-w-0 truncate text-[11px]", task.done_at ? "text-muted-foreground" : DUE_TONE[label.tone])}>
-              {label.text}
-            </span>
-          ) : (
-            <span className={QUIET}>—</span>
-          )}
-          <CaretDown size={9} weight="bold" className="ml-auto shrink-0 text-muted-foreground/50" />
-        </button>
+          {label?.text}
+        </PropertyButton>
       }
     />
   );
 }
 
-/** A SQLite timestamp as "Today", "Yesterday", a weekday or a date; the whole
- *  stamp is its tooltip. */
-export function StampCell({ value, now }: { value: string; now: Date }) {
+/** A SQLite timestamp as "Today", "Yesterday", a weekday or a date. */
+export function StampCell({ value, now, className }: { value: string; now: Date; className?: string }) {
   const ms = sqliteUtcToMs(value);
-  if (ms == null) return <span className={cn(QUIET, "px-1")}>—</span>;
+  if (ms == null) return <span className={cn("text-[12.5px] text-muted-foreground/50", className)}>—</span>;
   return (
-    <span
-      title={fmtFullStamp(ms)}
-      className="truncate px-1 text-[11px] tabular-nums text-muted-foreground"
-    >
+    <span title={fmtFullStamp(ms)} className={cn("truncate text-[12.5px] tabular-nums text-muted-foreground", className)}>
       {fmtRelativeDay(ms, now)}
     </span>
   );

@@ -1,15 +1,16 @@
 import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { ArrowElbowDownRight } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import type { DbProject, DbTaskTag, DbTaskWithProject } from "@/lib/planning/projects";
 import { taskHref } from "../nav/taskHref";
 import { StatusPill } from "../board/StatusPill";
+import { taskVariant } from "../tasks/columnVariant";
 import { SubtaskProgressIndicator } from "../tasks/SubtaskProgressIndicator";
 import type { SubtaskProgress } from "../tasks/taskTree";
-import { AgentMark, SubtaskToggle } from "../tasks/TaskMarks";
+import { AgentMark, TaskGlyph } from "../tasks/TaskMarks";
 import { projectOf } from "../tasks/universalTasks";
 import type { PropertyId } from "../display/settings";
+import { COLUMNS } from "./tasksColumns";
 import {
   DueCell,
   ProjectCell,
@@ -19,17 +20,33 @@ import {
   type CellActions,
 } from "./TaskCells";
 
-/** One task as a table row: Name, then a cell per shown property. */
+/** A subtask's connector: a hairline down from its parent's glyph and across
+ *  to its own; the last child's stops halfway. */
+function TreeLine({ last }: { last: boolean }) {
+  return (
+    <span aria-hidden className={cn(
+      "relative ml-[9px] w-3 shrink-0 self-stretch",
+      "before:absolute before:-top-px before:left-0 before:border-l before:border-border",
+      "after:absolute after:top-1/2 after:left-0 after:w-[9px] after:border-t after:border-border",
+      last ? "before:h-[calc(50%+1px)]" : "before:-bottom-px",
+    )} />
+  );
+}
+
+/**
+ * One task as a 38px table row: Name (status glyph, title, agent mark,
+ * subtask progress), then a cell per shown property. The title is the row's
+ * link and stretches over it; the glyph and cells are buttons beside it,
+ * never inside. A `context` row is a parent shown only to place its
+ * children: faded, its cells empty, still a link.
+ */
 export function TaskRow({
   task,
-  parent,
-  nested = false,
-  reserveToggle = false,
-  depth = nested ? 1 : 0,
-  childrenCount = 0,
-  childrenProgress,
-  childrenOpen = true,
-  onToggleChildren,
+  context = false,
+  indent = 0,
+  tree,
+  progress,
+  fold,
   properties,
   cols,
   colsStyle,
@@ -41,15 +58,15 @@ export function TaskRow({
   actions,
 }: {
   task: DbTaskWithProject;
-  /** `null` unless the parent is in the list. */
-  parent: DbTaskWithProject | null;
-  nested?: boolean;
-  reserveToggle?: boolean;
-  depth?: number;
-  childrenCount?: number;
-  childrenProgress?: SubtaskProgress;
-  childrenOpen?: boolean;
-  onToggleChildren?: () => void;
+  context?: boolean;
+  /** The Name cell's left inset, px. */
+  indent?: number;
+  /** Set on a subtask drawn under its parent. */
+  tree?: "mid" | "last";
+  /** Every subtask's progress, filtered or not. */
+  progress?: SubtaskProgress;
+  /** The progress ring folds the subtasks drawn under this row. */
+  fold?: { open: boolean; onToggle: () => void };
   properties: readonly PropertyId[];
   cols: string;
   colsStyle: CSSProperties;
@@ -60,68 +77,79 @@ export function TaskRow({
   tagById: Map<number, DbTaskTag>;
   actions: CellActions;
 }) {
+  const project = projectOf(task, projectById);
+  const done = task.done_at != null;
+  const ring = progress && progress.total > 0 && (
+    fold ? (
+      <button
+        type="button"
+        aria-label={`${progress.done} of ${progress.total} subtasks complete; ${fold.open ? "collapse" : "expand"} subtasks`}
+        aria-expanded={fold.open}
+        onClick={fold.onToggle}
+        className="relative z-[1] shrink-0 cursor-pointer rounded-full outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        <SubtaskProgressIndicator progress={progress} />
+      </button>
+    ) : (
+      <span className={cn("shrink-0", context && "opacity-50")}>
+        <SubtaskProgressIndicator progress={progress} />
+      </span>
+    )
+  );
+
   return (
-    <div style={colsStyle} className={cn(cols, "py-1.5 transition-colors hover:bg-surface/60")}>
-      <div style={depth ? { paddingLeft: depth * 24 } : undefined} className="flex min-w-0 items-center gap-1.5">
-        {(reserveToggle || childrenCount > 0) && <SubtaskToggle expandable={childrenCount > 0 && onToggleChildren != null} expanded={childrenOpen} onToggle={() => onToggleChildren?.()} />}
-        <StatusPill project={projectOf(task, projectById)} columnId={task.column_id} onPick={(id) => actions.onMove(task, id)} glyphOnly />
-        {parent && (
-          <span title={`Subtask of ${parent.title}`} className="shrink-0 text-muted-foreground/60">
-            <ArrowElbowDownRight size={11} />
+    <div style={colsStyle} className={cn(cols, "relative h-[38px] transition-colors hover:bg-surface/60")}>
+      <div style={indent ? { paddingLeft: indent } : undefined} className="flex h-full min-w-0 items-center gap-2">
+        {tree && <TreeLine last={tree === "last"} />}
+        {context ? (
+          <span className="flex size-5 shrink-0 items-center justify-center opacity-45">
+            <TaskGlyph variant={taskVariant(project, task.column_id)} size={15} />
           </span>
+        ) : (
+          <StatusPill project={project} columnId={task.column_id} onPick={(id) => actions.onMove(task, id)} glyphOnly className="relative z-[1]" />
         )}
         <Link
           to={taskHref(task.project_id, task)}
           className={cn(
-            "truncate text-[13px] hover:underline",
-            task.done_at ? "text-muted-foreground line-through" : "text-foreground",
+            "min-w-0 truncate text-[13px] outline-none after:absolute after:inset-0 focus-visible:underline",
+            context && "opacity-45",
+            done ? "text-muted-foreground line-through" : "text-foreground",
           )}
         >
           {task.title}
         </Link>
-        <AgentMark source={task.source} />
-        {childrenProgress && childrenProgress.total > 0 && (
-          childrenCount > 0 && onToggleChildren ? (
-            <button
-              type="button"
-              aria-label={`${childrenProgress.done} of ${childrenProgress.total} subtasks complete; ${childrenOpen ? "collapse" : "expand"} subtasks`}
-              aria-expanded={childrenOpen}
-              onClick={onToggleChildren}
-              className="shrink-0 cursor-pointer rounded-full outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              <SubtaskProgressIndicator progress={childrenProgress} />
-            </button>
-          ) : (
-            <Link to={taskHref(task.project_id, task)} aria-label={`${childrenProgress.done} of ${childrenProgress.total} subtasks complete; open subtasks`} className="shrink-0 rounded-full outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50">
-              <SubtaskProgressIndicator progress={childrenProgress} />
-            </Link>
-          )
-        )}
+        <AgentMark source={task.source} className={context ? "opacity-45" : undefined} />
+        {ring}
       </div>
 
       {properties.map((id) => {
+        const wide = COLUMNS[id].wide ? "task-col-wide" : undefined;
+        if (context) return <span key={id} className={wide} />;
         switch (id) {
           case "tags":
             return (
-              <TagsCell
-                key={id}
-                task={task}
-                tags={tags}
-                tagById={tagById}
-                onTags={actions.onTags}
-                onCreateTag={actions.onCreateTag}
-              />
+              <div key={id} className={cn("flex min-w-0", wide)}>
+                <TagsCell task={task} tags={tags} tagById={tagById} onTags={actions.onTags} onCreateTag={actions.onCreateTag} />
+              </div>
             );
           case "project":
-            return <ProjectCell key={id} task={task} projects={projects} onRefile={actions.onRefile} />;
+            return (
+              <div key={id} className={cn("flex min-w-0", wide)}>
+                <ProjectCell task={task} projects={projects} onRefile={actions.onRefile} />
+              </div>
+            );
           case "subject":
-            return <SubjectCell key={id} task={task} />;
+            return <div key={id} className={wide}><SubjectCell task={task} /></div>;
           case "due":
-            return <DueCell key={id} task={task} now={now} onDue={actions.onDue} />;
+            return (
+              <div key={id} className={cn("flex min-w-0", wide)}>
+                <DueCell task={task} now={now} onDue={actions.onDue} />
+              </div>
+            );
           case "updated":
-            return <StampCell key={id} value={task.updated_at} now={now} />;
+            return <StampCell key={id} value={task.updated_at} now={now} className={wide} />;
           case "created":
-            return <StampCell key={id} value={task.created_at} now={now} />;
+            return <StampCell key={id} value={task.created_at} now={now} className={wide} />;
         }
       })}
     </div>

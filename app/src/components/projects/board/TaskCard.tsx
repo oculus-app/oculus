@@ -46,7 +46,7 @@ export function TaskCard({ task, parent, progress, projectById, tagById, propert
         case "tags": return task.tag_ids.length > 0 && <div key={property} className="mt-1.5 flex min-w-0 pl-[18px]"><TagList tagIds={task.tag_ids} byId={tagById} max={3} /></div>;
         case "due": return task.due_at && <div key={property} className="mt-1.5 pl-[18px]"><DueChip dueAt={task.due_at} /></div>;
         case "updated":
-        case "created": return <div key={property} className="mt-1.5 flex items-center gap-1 pl-[18px] text-[11px] text-muted-foreground"><span>{property === "updated" ? "Updated" : "Created"}</span><StampCell value={property === "updated" ? task.updated_at : task.created_at} now={now} /></div>;
+        case "created": return <div key={property} className="mt-1.5 flex items-center gap-1 pl-[18px] text-[11px] text-muted-foreground"><span>{property === "updated" ? "Updated" : "Created"}</span><StampCell value={property === "updated" ? task.updated_at : task.created_at} now={now} className="px-1 text-[11px]" /></div>;
         default: return null;
       }
     })}

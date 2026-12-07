@@ -23,7 +23,7 @@ repair a bad row.
 | Shared detail title and markdown field | `app/src/components/projects/detail/DetailTitle.tsx`, `app/src/components/projects/detail/DetailBody.tsx` |
 | A task page's parts | `app/src/components/projects/task/` (header, properties, status menu, tags, related files, footer), `app/src/pages/work/task/` (title, body, subtasks, mutations, data) |
 | Project appearance and picker | `app/src/components/projects/icons/`, `app/src/stores/planning/projectIconStore.ts` |
-| Project index table, rows, bands, Display and search tree | `app/src/components/projects/lists/ProjectsIndexTable.tsx`, `app/src/components/projects/lists/ProjectIndexRow.tsx`, `app/src/components/projects/lists/ProjectCells.tsx`, `app/src/components/projects/lists/ProjectGroupBand.tsx`, `app/src/components/projects/lists/ProjectTableHeaders.tsx`, `app/src/components/projects/lists/ProjectsDisplayMenu.tsx`, `app/src/components/projects/lists/projectColumns.ts`, `app/src/components/projects/lists/projectGroups.ts`, `app/src/components/projects/lists/projectsDisplay.ts`, `app/src/components/projects/lists/projectTableData.ts`, `app/src/components/projects/lists/projectFilters.ts` |
+| Project index table, rows, bands, Display and search tree | `app/src/components/projects/lists/ProjectsIndexTable.tsx`, `app/src/components/projects/lists/ProjectIndexRow.tsx`, `app/src/components/projects/lists/ProjectCells.tsx`, `app/src/components/projects/lists/ProjectTableHeaders.tsx`, `app/src/components/projects/lists/ProjectsDisplayMenu.tsx`, `app/src/components/projects/lists/projectColumns.ts`, `app/src/components/projects/lists/projectGroups.ts`, `app/src/components/projects/lists/projectsDisplay.ts`, `app/src/components/projects/lists/projectTableData.ts`, `app/src/components/projects/lists/projectFilters.ts` |
 | Subject Tasks link and scoped redirects | `app/src/components/subjects/nav/tabs.ts`, `app/src/pages/work/SubjectTasksRedirect.tsx`, `app/src/components/projects/tasks/useTaskFilterState.ts` |
 | Task and project search with responsive filter strip | `app/src/components/projects/tasks/TaskToolbar.tsx`, `app/src/styles/projects.css`, `app/src/components/projects/tasks/TaskSearch.tsx` |
 | The section's nav column and its fold | `app/src/layouts/TasksLayout.tsx`, `app/src/components/projects/nav/TasksNav.tsx`, `app/src/components/projects/nav/TagsGroup.tsx`, `app/src/components/projects/nav/panel.ts` |
@@ -32,7 +32,7 @@ repair a bad row.
 | Task tags: registry hook, chips, picker, palette | `app/src/hooks/data/useTaskTags.ts`, `app/src/components/projects/tags/`, `--color-tag-*` in `app/src/styles/colors.css` |
 | Shared task views and the project scope | `app/src/components/projects/tasks/TasksView.tsx`, `app/src/components/projects/page/ProjectTasks.tsx`, `app/src/components/projects/board/TaskCard.tsx`, `app/src/components/projects/timeline/ProjectTimeline.tsx`, `app/src/components/projects/tasks/taskTree.ts` |
 | The universal view: hook, views, filters, sort, groups, shared rules | `app/src/hooks/data/useTaskList.ts`, `app/src/components/projects/tasks/` (`taskViews.ts`, `filterRules.ts`, `filterCounts.ts`, `taskSort.ts`, `taskGroups.ts`, `universalTasks.ts`, `TaskFilters.tsx`, `ProjectFilter.tsx`, `SubjectFilter.tsx`) |
-| Shared task rows, headers, mutations and the Display menu | `app/src/components/projects/lists/` (`TasksTable.tsx`, `TaskRow.tsx`, `TaskCells.tsx`, `TaskTableHeaders.tsx`, `tasksColumns.ts`), `app/src/components/projects/tasks/useTaskActions.ts`, `app/src/components/projects/display/`, `app/src/components/projects/board/TasksBoard.tsx` |
+| Shared task rows, bands, headers, mutations and the Display menu | `app/src/components/projects/lists/` (`TasksTable.tsx`, `TaskRow.tsx`, `TaskCells.tsx`, `TaskGroupMark.tsx`, `TaskTableHeaders.tsx`, `tasksColumns.ts`), the band `app/src/components/ui/table/TableGroup.tsx`, the grid's width break in `app/src/styles/projects.css`, `app/src/components/projects/tasks/useTaskActions.ts`, `app/src/components/projects/display/`, `app/src/components/projects/board/TasksBoard.tsx` |
 | Card drag and board chrome | `app/src/hooks/gestures/useCardDrag.ts` (on `app/src/hooks/gestures/usePointerDrag.ts`), `app/src/components/projects/board/BoardParts.tsx` |
 | Subject chips, subtask expansion, status and progress marks | `app/src/components/projects/tasks/TaskMarks.tsx` |
 | A card's title | `app/src/components/projects/board/CardTitle.tsx` |
@@ -277,10 +277,10 @@ whose parent is missing rather than dropping it.
   below the tabs when Tasks is selected. The board and table use the same
   `TasksView` as `/tasks`, with search, filters, sorting and the Display menu.
   Project and Subject start hidden; Tags stays shown. Project Display choices
-  are separate from the global page (`oculus-project-tasks-display`), and users
+  are separate from the global page (`oculus-project-tasks-display-v2`), and users
   can show either identity field through Properties. Custom columns keep their
   own names and ids in filtering, sorting, grouping and dragging; new tasks
-  are added in the board column or below the table. `isView` in
+  are added in the board column, below the table, or from a band's `+`. `isView` in
   `ProjectPage.tsx` sends an unknown stored `oculus-project-view` to the
   board. Overview's property row:
   - **Status** (`ProjectStatusPicker`, `projectStatusItems`) shows the derived
@@ -325,7 +325,9 @@ whose parent is missing rather than dropping it.
   headers. Projects open their task rows in place and parents their
   subtasks; a task row is the Tasks page's `TaskRow`, whose Name cell spans
   Name, Status and Progress so its Due, Tags and Updated sit under the
-  project's. Expanded projects persist under `oculus-projects-expanded`.
+  project's. A task's glyph sits under its project's icon and its subtasks
+  hang off it on the tree connector; its progress ring folds them.
+  Expanded projects persist under `oculus-projects-expanded`.
   - **Status is derived** (`projectStatus` in `projectGroups.ts`), since the
     row stores only `active | archived`: Archived for an archived project,
     Complete when it has tasks and every one (subtasks included) is done,
@@ -346,9 +348,8 @@ whose parent is missing rather than dropping it.
     "No due date" after the months. Archived projects are always the last
     band whatever the grouping, shown only with Show archived and folded
     until opened (`oculus-projects-archived-open`); other bands fold for the
-    visit only. A band (`ProjectGroupBand`) sticks to the top of the table
-    as Settings' `Group` does, naming its subject through `TaskSubject` and
-    the subject's name. Outside Subject grouping each row carries its
+    visit only. The band is the Tasks list's `TableGroup`, naming its subject
+    through `TaskSubject` and the subject's name. Outside Subject grouping each row carries its
     subject chip after the name.
   - The task-style Filter and Subject pills compose with
     search. Due and tags match project properties; Status keeps projects with
@@ -449,23 +450,52 @@ independent layers, all predicates and orderings over one `getAllTasks`.
   subject counts also exclude Project because choosing a subject clears Project.
   Archived project choices count the tasks selecting them would reveal.
   Their lists keep a scrollbar gutter, so a popover never changes width.
-- **Display shapes the result** (`components/projects/display/`): view, grouping
-  (none, status, project, tag, due), sort, show completed and which task
-  properties show, in what order, plus Group subtasks — one JSON object under `oculus-tasks-display-v2`,
-  validated field by field on read, so a property added later starts hidden and
-  an unknown stored one is dropped. The default is due date ascending with
-  finished tasks hidden; a stored object overrides every default, so changing
-  one means bumping the key. Grouping is table-only; properties control table columns and board card
-  metadata, including tags and dates. A task with several tags appears under each tag group. Name is always first and
-  cannot be hidden. A column header sets the same sort, so there is one source
-  of truth. Group subtasks is table-only and starts off: visible children nest
-  beneath their visible parent with a disclosure, in the Display sort's
-  order. The parent decides the group; a child whose parent is filtered out is
-  promoted to a visible top-level row. A circular done/total badge on the right
-  of the name (`SubtaskProgressIndicator.tsx`) counts every child, including those
-  hidden by filters or completion.
-  It toggles grouped children, or opens the task when shown flat.
-  Display's footer resets its saved choices.
+- **Display shapes the result** (`components/projects/display/`): view,
+  grouping, Show empty groups, subtasks (Nested or Flat), sort, show completed
+  and which task properties show, in what order — one JSON object under
+  `oculus-tasks-display-v3`, validated field by field on read, so a property
+  added later starts hidden and an unknown stored one is dropped. The default
+  groups by Status with subtasks Nested, sorts by due date ascending and hides
+  finished tasks; a stored object overrides every default, so changing one
+  means bumping the key. Grouping, empty groups and subtasks are table-only;
+  properties control table columns and board card metadata, including tags
+  and dates. Name is always first and cannot be hidden. A column header sets
+  the same sort, so there is one source of truth. Display's footer resets its
+  saved choices.
+- **The table is in bands** (`groupTasks` in `taskGroups.ts`), each a 34px
+  sticky `TableGroup`: a caret, the group's mark (`TaskGroupMark`), the name in
+  the display font, a count pill and a `+`. Groupings:
+  - **Status** bands by the universal four (`universalColumnOf`), so tasks
+    from different boards share them; a project's Tasks tab uses its own
+    board's columns. The work furthest along comes first: active columns from
+    the board's last to its first, then the backlog, then done
+    (`statusBandOrder`). Done starts folded.
+  - **Project** (No project first, then by name), **Subject** (the subjects
+    list's order, then Personal, then No project; a task's subject is its
+    project's), **Tag** (a task under each of its tags, No tag last), **Due
+    date** (Overdue, Today, This week, Later, Earlier, No date: `dueBucket`)
+    and None, which draws no band.
+  - **Show empty groups** keeps every band the grouping can have: each column,
+    live project (only the scoped one in a project's tab), current subject,
+    tag and date bucket.
+  - **`+`** adds a task with the band's value through an `InlineAdd` field at
+    the top of the band (`GroupPreset`): the column, the project (No project
+    unfiles), the tag, or a date inside the bucket at 23:59 (`bucketDue`). A
+    task has no subject of its own, so Subject bands have none; nor do Earlier
+    and This week on the week's last day, which have no date to give.
+  - A band's fold persists against its default, as keys under
+    `oculus-tasks-bands` (`oculus-project-tasks-bands` in a project's tab).
+- **Nested, a subtask sits under its parent in its own group**
+  (`listEntries` in `taskTree.ts`), indented on a tree connector. Where the
+  parent is not in that group, or is filtered out, it is repeated above as a
+  context row: the same row at 45% opacity with its property cells empty,
+  not counted, still a link to the parent. A parent's own row carries only
+  the children that share its group and sits where it sorts; a context row
+  sits where its first child does. A subtask whose parent is missing
+  altogether stands alone. Flat lists every task as its own row. The
+  progress ring after the name (`SubtaskProgressIndicator.tsx`) counts every
+  child, including those hidden by filters or completion, and folds the
+  children nested under it.
 
 - **It does not use `projectsStore`**, which holds one open project.
   `useTaskList` reads `getAllTasks` plus the project list (a column id means
@@ -512,10 +542,19 @@ independent layers, all predicates and orderings over one `getAllTasks`.
     is unfinished and past due, the same as the red on `DueChip`.
 - **The table's grid is built at run time** (`tasksColumns.ts`) and handed to
   `GridTable` as `colsStyle`, because Tailwind cannot scan class names made from
-  the shown properties. Cells edit inline — `StatusPill`, `TagPicker`,
-  `ProjectPicker` (a subtask's Project stays text), `DatePicker` for Due — and
-  it has no pagination.
-  Updated and Created read SQLite's naive UTC through `sqliteUtcToMs`.
+  the shown properties: two templates as custom properties that `.task-grid`
+  (`app/src/styles/projects.css`) switches between by a container query. Under
+  46rem of pane Project and Updated drop out, the other columns hold their
+  least width and Name may shrink to nothing, so the list never scrolls
+  sideways. It has no pagination.
+- **A row is 38px** (`TaskRow`): the status glyph is `StatusPill`'s button,
+  then the title, which is the row's link stretched over it (⌘-click opens a
+  tab), the agent mark and the progress ring. Tags, Project and Due are
+  compact `PropertyButton`s beside the link, never inside it, opening
+  `TagPicker`, `ProjectPicker` and `DatePicker`; an empty one is blank until
+  hover or focus shows "+ Tag", "No project" or "Set due". A subtask's
+  Project is text, since `refileTask` refuses subtasks. Updated and Created
+  read SQLite's naive UTC through `sqliteUtcToMs`.
 - **There is no manual order here.** `position` is a slot inside one project's
   column, so positions across projects are unrelated numbers. Rows and cards
   sort by the Display sort, whose default (due, nulls last; then project, unfiled

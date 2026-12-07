@@ -686,7 +686,12 @@ themes are opt-in and keep the same structure.
   `stickyGroups`, which leaves the scroller's top edge unfaded
   (`data-fade-start="off"`, read by `syncScrollFade`): a fade there would
   dim the pinned band. Such a band is told from its rows by its fill, the
-  display font, a filled glyph and a count pill, not by size.
+  display font, a filled glyph and a count pill, not by size. In a
+  `GridTable` it is `TableGroup` (`app/src/components/ui/table/`): 34px, a
+  caret in the left gutter so the mark lines up with the rows' glyphs, and
+  an optional `+` at the right end, a sibling of the fold button. The Tasks
+  and Projects lists use it; their rows are 38px with `PropertyButton` cells
+  ([projects.md](./projects.md#the-universal-view)).
 - **Thumbnail grids are `MediaGrid` of `MediaTile`s**
   (`app/src/components/ui/layout/MediaGrid.tsx`): `auto-fill` columns of
   240px or more, gaps in `--media-gap-x`/`--media-gap-y`. A tile is one

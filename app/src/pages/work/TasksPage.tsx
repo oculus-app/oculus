@@ -28,6 +28,8 @@ import {
 import { useTaskActions } from "@/components/projects/tasks/useTaskActions";
 import { useTaskList } from "@/hooks/data/useTaskList";
 import { useTaskTags } from "@/hooks/data/useTaskTags";
+import { useSubjects } from "@/hooks/data/useSubjects";
+import { displayName } from "@/lib/format/format";
 import { useStoredState } from "@/hooks/ui/useStoredState";
 import { useTasksPanel } from "@/layouts/TasksLayout";
 import { type DbTaskTag } from "@/lib/planning/projects";
@@ -71,6 +73,11 @@ export default function TasksPage() {
 
   const actions = useTaskActions(tasks);
   const create = useCreateTask();
+  const { subjects } = useSubjects();
+  const bandSubjects = useMemo(
+    () => subjects.map((s) => ({ id: s.id, code: s.code, name: displayName(s.name, s.code), current: Boolean(s.is_current) })),
+    [subjects],
+  );
 
   // Search, nav and completion apply to rows and option counts alike. Each
   // filter menu counts its alternatives before its own selection is applied.
@@ -132,10 +139,13 @@ export default function TasksPage() {
             projectById={projectById}
             tags={tags}
             tagById={tagById}
+            subjects={bandSubjects}
             display={display}
             onSort={(sort) => setDisplay((d) => ({ ...d, sort }))}
             empty={empty}
             actions={actions}
+            onAdd={({ title, projectId = null, ...preset }) => create(projectId, title, preset)}
+            bandsKey="oculus-tasks-bands"
           />
         )}
       </div>

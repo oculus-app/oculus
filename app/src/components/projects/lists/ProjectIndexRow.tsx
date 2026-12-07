@@ -47,7 +47,7 @@ export function ProjectIndexRow({ branch, open, onToggle, now, actions, tags, sh
     <ProjectStatusCell status={status} />
     <ProjectProgressCell progress={progress} />
     <ProjectDueCell dueAt={project.due_at} now={now} quiet={status !== "active"} />
-    <span className="flex min-w-0 items-center gap-1 overflow-hidden px-1">
+    <span className="flex min-w-0 items-center gap-1 overflow-hidden">
       {project.tags.length ? <>{project.tags.slice(0, 2).map(tag => <TagChip key={tag} tag={tags.find(t => t.name.toLowerCase() === tag.toLowerCase()) ?? { id: 0, name: tag, color: "slate", position: 0 }} />)}
         {project.tags.length > 2 && <span className="shrink-0 text-[11px] text-muted-foreground">+{project.tags.length - 2}</span>}</> : <span className="text-[11px] text-muted-foreground/50">—</span>}
     </span>

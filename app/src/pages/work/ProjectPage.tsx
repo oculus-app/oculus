@@ -82,12 +82,14 @@ export default function ProjectPage() {
   const progress = useMemo(() => boardProgress(nodes), [nodes]);
 
   const handleCreate = useCallback(
-    (input: { title: string; columnId: string; parentId?: number }) => {
+    (input: { title: string; columnId?: string; parentId?: number; tagIds?: number[]; dueAt?: string }) => {
       createTask({
         projectId: id,
         title: input.title,
         columnId: input.columnId,
         parentId: input.parentId ?? null,
+        tagIds: input.tagIds,
+        dueAt: input.dueAt,
       }).catch((e) => console.error("create task failed", e));
     },
     [createTask, id],

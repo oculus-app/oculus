@@ -6,6 +6,7 @@ import { DisplayMenu } from "../display/DisplayMenu";
 import { PROJECT_DISPLAY, PROJECT_DISPLAY_KEY, readDisplay, writeDisplay, type TasksDisplay } from "../display/settings";
 import { DEFAULT_FILTER, filteredColumns, matchesFilter } from "../tasks/filterRules";
 import { boardColumns, taskTree } from "../tasks/taskTree";
+import type { NewTaskInput } from "../tasks/taskGroups";
 import { matchesSearch } from "../tasks/taskViews";
 import { sortTasks } from "../tasks/taskSort";
 import { TaskFilters } from "../tasks/TaskFilters";
@@ -23,7 +24,7 @@ export function ProjectTasks({ project, tasks, projects, projectById, view, onVi
   view: "board" | "table" | "timeline";
   onView: (view: "board" | "table" | "timeline") => void;
   zoom: TimelineZoom;
-  onCreate: (input: { title: string; columnId: string }) => void;
+  onCreate: (input: NewTaskInput) => void;
 }) {
   const [stored, setStored] = useStoredState(PROJECT_DISPLAY_KEY, (raw) => readDisplay(raw, PROJECT_DISPLAY), writeDisplay);
   const [query, setQuery] = useState("");
@@ -52,7 +53,7 @@ export function ProjectTasks({ project, tasks, projects, projectById, view, onVi
       {view === "timeline" ? <ProjectTimeline project={project} nodes={nodes} zoom={zoom} /> : (
         <TasksView tasks={shown} allTasks={tasks} projects={projects} projectById={projectById}
           tags={tags} tagById={tagById} display={display} onSort={(sort) => onDisplay({ ...display, sort })}
-          columns={columns} project={project} onCreate={onCreate} actions={actions}
+          columns={columns} project={project} onCreate={onCreate} actions={actions} bandsKey="oculus-project-tasks-bands"
           empty={tasks.length === 0 ? "No tasks yet — add the first task below." : "No tasks match — change the search, filters or Display options."} />
       )}
     </div>

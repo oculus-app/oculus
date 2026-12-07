@@ -13,6 +13,7 @@ export function InlineAdd({
   disabledReason,
   className,
   inputClassName,
+  onClose,
 }: {
   label: string;
   placeholder?: string;
@@ -23,8 +24,15 @@ export function InlineAdd({
   disabledReason?: string;
   className?: string;
   inputClassName?: string;
+  /** Called when the field closes (blur, Escape, an empty Enter); a caller
+   *  that only wants the field, not the add button, drops it then. */
+  onClose?: () => void;
 }) {
-  const [editing, setEditing] = useState(defaultEditing);
+  const [editing, setEditingState] = useState(defaultEditing);
+  const setEditing = (next: boolean) => {
+    setEditingState(next);
+    if (!next) onClose?.();
+  };
   const [text, setText] = useState("");
   const ref = useRef<HTMLInputElement>(null);
 
