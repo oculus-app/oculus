@@ -29,6 +29,7 @@ transcript, and a web page.
 | A file with no viewer: its page's Open in *App* (`default_app`, `open_outside`) and the ↗ on its rows | `app/src/components/files/preview/NoViewer.tsx`, `app/src/components/files/preview/OpenOutside.tsx`, `app/src-tauri/src/library/open_outside/`, `app/src/components/files/LeavesOculus.tsx`, `leavesOculus` in `app/src/lib/files/kinds/index.ts` |
 | The code editor and Ed workspace source view | `app/src/components/code/`, `app/src/components/files/CodeFileViewer.tsx`, `fileLanguage` in `app/src/components/documents/editor/syntax/codeLanguages.ts` |
 | Media player: clock, controls, keys, fullscreen, captions, dock frame, cue list | `app/src/components/media/`, `app/src/lib/lectures/media/`, `app/src/stores/lectures/playerPrefsStore.ts`, `app/src/hooks/lectures/useTranscriptDock.ts` |
+| A reply's lecture clip: its frame, poster and player | `app/src/components/markdown/course/` (`ClipFrame.tsx`, `ClipPlayer.tsx`) |
 | Lecture player: two sources, playback owner, the intro, chapters, chat | `app/src/components/lectures/`, `app/src/lib/lectures/playback/`, `app/src/lib/lectures/playbackOwner.ts`, `app/src/components/lectures/player/SkipIntro.tsx` |
 | Lecture time and file time: the one mapping; the player's hidden lead | `app/src/lib/lectures/timeline.ts`; `app/src/components/media/player/lead.ts` |
 | Done and Up Next: the lecture's end, the card, its thumbnail | `app/src/lib/lectures/end.ts`, `app/src/components/lectures/UpNext.tsx`, `lecture_thumbnail` in `app/src-tauri/src/lectures/chapters/app.rs` |
@@ -1007,6 +1008,30 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   `drive-changed` naming the file in `added` (a Studio re-render replacing
   it) reloads the element on a fresh URL; one naming its `.vtt` re-reads the
   captions.
+- **A reply's lecture clip plays a stretch of the recording** (`ClipPlayer`
+  in `app/src/components/markdown/course/`,
+  [harness.md](./harness.md#a-reply-can-show-a-slide-or-a-lecture-clip)): the
+  player with no dock and no captions button, filling the clip's 16:9 frame.
+  At rest the frame is a picture, the poster `lecture_clip_poster` grabbed
+  at the stretch's start ([chapters.md](./chapters.md)); Play mounts the
+  `<video>`, on the file the lecture player would play (its `mainSource`
+  while that stream is on disk), from `mediaSrc`. The stretch's start in
+  file time (lecture time plus `intro_secs`, `lib/lectures/timeline.ts`) is
+  the player's hidden lead and the stretch's length its `span`, which caps
+  the clock and the scrub bar, so they count the stretch alone ("0:27 /
+  2:49"). It starts at the stretch's start, pauses at its end (checked every
+  frame while playing, not only on `timeupdate`), and Play from the end
+  starts the stretch again. The poster stays over the player, with a
+  spinner, until the element has a frame of the stretch to show, or has
+  failed so its error shows: the frame is never an empty player. It has no
+  fullscreen (`fullscreen={false}` on the bar, and on `useMediaPlayer` for
+  F): the player's fixed overlay, inside a reply's row, paints under the
+  chat's column and composer. The clip shares the app's one sound
+  (`useLibraryPlayback`) and holds a pane's one inline player
+  (`useOneInlinePlayer`, as a Studio render in a reply does): starting
+  another inline player puts the clip back at rest, a lecture or library
+  video starting pauses it, and a row the timeline detaches pauses it. Its
+  playing state lives in the figure and nowhere else.
 - **A Studio render uses it two ways** (`VideoPlayer`, see
   [studio-page.md](./studio-page.md)): on a video's detail page with a dock
   (Script and Scenes in a `MediaDock`, sharing the dock size and open state

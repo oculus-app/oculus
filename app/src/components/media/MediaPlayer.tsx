@@ -64,6 +64,9 @@ interface MediaPlayerProps {
   /** Whether the bar has a captions button. A video with no transcript at
    *  all (a Studio render) leaves it out rather than showing it dead. */
   captions?: boolean;
+  /** Whether the bar has a fullscreen button; pass the same to
+   *  `useMediaPlayer`, whose F it also governs. */
+  fullscreen?: boolean;
   /** The caller's error, shown in place of the element's. */
   error?: string | null;
 }
@@ -82,6 +85,7 @@ export function MediaPlayer({
   controls,
   dockLabel,
   captions = true,
+  fullscreen = true,
   error,
 }: MediaPlayerProps) {
   const {
@@ -262,12 +266,14 @@ export function MediaPlayer({
                   </ControlButton>
                 )}
 
-                <ControlButton
-                  label={isFullscreen ? "Exit fullscreen (F)" : "Fullscreen (F)"}
-                  onClick={player.toggleFullscreen}
-                >
-                  {isFullscreen ? <ArrowsIn size={16} /> : <ArrowsOut size={16} />}
-                </ControlButton>
+                {fullscreen && (
+                  <ControlButton
+                    label={isFullscreen ? "Exit fullscreen (F)" : "Fullscreen (F)"}
+                    onClick={player.toggleFullscreen}
+                  >
+                    {isFullscreen ? <ArrowsIn size={16} /> : <ArrowsOut size={16} />}
+                  </ControlButton>
+                )}
               </div>
             </div>
           </div>
