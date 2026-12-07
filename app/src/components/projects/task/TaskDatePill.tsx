@@ -1,56 +1,64 @@
 import { CalendarBlank, Flag } from "@phosphor-icons/react";
-import { cn } from "@/lib/utils";
+import { PropertyButton } from "@/components/ui/picker/PropertyButton";
+import type { PropertyMenuPlacement } from "@/components/ui/picker/PropertyMenu";
 import { dueLabel } from "@/lib/format/dueLabel";
 import type { DbProjectTask } from "@/lib/planning/projects";
+import { cn } from "@/lib/utils";
 import { DatePicker } from "../fields/DatePicker";
 import { storedDate } from "../fields/DateTimePanel";
-import { PILL } from "../fields/pill";
 import { DUE_TONE } from "../tasks/TaskMarks";
 
 /**
- * The task page's Due or Start pill and its {@link DatePicker}. Both read
+ * A task's Due or Start as a {@link PropertyButton} opening its
+ * {@link DatePicker}: a properties-column `row` or a `compact` pill. Both read
  * through `dueLabel`; a due date takes its urgency colour until the task is
- * done.
+ * done. An empty one says "Set due" / "Set start" in muted text, or, when
+ * `quiet` (a subtask row), only on hover.
  */
 export function TaskDatePill({
   task,
   kind,
+  size = "compact",
+  quiet = false,
   onCommit,
+  side,
+  align,
 }: {
-  task: DbProjectTask;
+  task: Pick<DbProjectTask, "due_at" | "starts_at" | "done_at">;
   kind: "due" | "start";
+  size?: "compact" | "row";
+  quiet?: boolean;
   onCommit: (iso: string | null) => void;
-}) {
+} & Pick<PropertyMenuPlacement, "side" | "align">) {
   const value = kind === "due" ? task.due_at : task.starts_at;
   const current = storedDate(value).current;
   const label = current ? dueLabel(current.getTime()) : null;
   const name = kind === "due" ? "Due date" : "Start date";
   const Glyph = kind === "due" ? Flag : CalendarBlank;
+  const placeholder = kind === "due" ? "Set due" : "Set start";
+  const tone = !label || task.done_at
+    ? "text-muted-foreground"
+    : kind === "due" ? DUE_TONE[label.tone] : "text-foreground";
   return (
     <DatePicker
       kind={kind}
       value={value}
       other={kind === "due" ? task.starts_at : task.due_at}
       onCommit={onCommit}
+      side={side}
+      align={align}
       trigger={
-        <button
-          type="button"
-          title={name}
+        <PropertyButton
+          size={size}
+          label={kind === "due" ? "Due" : "Start"}
           aria-label={`${name}: ${label?.text ?? "not set"}`}
-          className={cn(
-            PILL,
-            !label
-              ? "text-muted-foreground"
-              : kind === "due" && !task.done_at
-                ? DUE_TONE[label.tone]
-                : task.done_at
-                  ? "text-muted-foreground"
-                  : "text-foreground",
-          )}
+          icon={<Glyph size={14} className={label && kind === "due" ? undefined : "text-muted-foreground"} />}
+          empty={quiet && !label}
+          placeholder={placeholder}
+          className={cn(size === "compact" && "shrink-0", tone)}
         >
-          <Glyph size={13} className="shrink-0 text-muted-foreground" />
-          <span className="truncate">{label?.text ?? (kind === "due" ? "Due date" : "Start")}</span>
-        </button>
+          {label?.text ?? placeholder}
+        </PropertyButton>
       }
     />
   );

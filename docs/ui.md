@@ -845,7 +845,7 @@ a checkbox in a multi picker (a dash for a value some of a selection hold),
 the glyph, the label with the matched part bold, a muted `tabular-nums`
 hint, a check on a single picker's value, the number key. A section is a
 muted heading where `section` changes; `disabled` greys a row and says why
-under its label; `tone: "danger"` draws it in `destructive`. The logic is
+under its label, wrapping rather than cut short; `tone: "danger"` draws it in `destructive`. The logic is
 pure functions in `usePickerList.ts` (`pickerRows`, `pickerKey`), unit
 tested in `app/tests/components/ui/picker/`.
 

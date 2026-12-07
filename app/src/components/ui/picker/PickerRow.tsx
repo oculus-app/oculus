@@ -99,7 +99,8 @@ export function PickerRow({
         <span className={cn("truncate", item.disabled && "text-muted-foreground")}>
           <Label text={item.label} match={row.match} />
         </span>
-        {item.disabled && <span className="truncate text-[11px] text-muted-foreground">{item.disabled}</span>}
+        {/* The reason wraps: cut short, it no longer says why (a long date hint leaves it little room). */}
+        {item.disabled && <span className="text-[11px] leading-snug text-muted-foreground">{item.disabled}</span>}
       </span>
       {item.hint && <span className="shrink-0 text-[11.5px] tabular-nums text-muted-foreground">{item.hint}</span>}
       {!multi && check === true && <Check size={13} aria-label="Current" className="shrink-0 text-foreground" />}

@@ -32,8 +32,8 @@ export function ageLabel(ms: number, now = Date.now()): string {
   return fmtAgo(ms);
 }
 
-/** Done and total of a task's checklist; `pct` is 0 rather than NaN when empty. */
-export function checklistProgress(items: { done_at: string | null }[]): {
+/** Done and total of a task's subtasks; `pct` is 0 rather than NaN when empty. */
+export function subtaskProgress(items: { done_at: string | null }[]): {
   done: number;
   total: number;
   pct: number;

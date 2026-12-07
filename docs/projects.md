@@ -21,7 +21,7 @@ repair a bad row.
 | Writes and the task detail's open project | `app/src/stores/planning/projectsStore.ts` |
 | Index, one project, one task, every task | `app/src/pages/work/ProjectsIndexPage.tsx`, `app/src/pages/work/ProjectPage.tsx`, `app/src/pages/work/TaskPage.tsx`, `app/src/pages/work/TasksPage.tsx` |
 | Shared detail title and markdown field | `app/src/components/projects/detail/DetailTitle.tsx`, `app/src/components/projects/detail/DetailBody.tsx` |
-| A task page's parts | `app/src/components/projects/task/` (header, property pills, tags, related files, footer), `app/src/pages/work/task/` (title, body, checklist, mutations, data) |
+| A task page's parts | `app/src/components/projects/task/` (header, properties, status menu, tags, related files, footer), `app/src/pages/work/task/` (title, body, subtasks, mutations, data) |
 | Project appearance and picker | `app/src/components/projects/icons/`, `app/src/stores/planning/projectIconStore.ts` |
 | Project index table, rows, bands, Display and search tree | `app/src/components/projects/lists/ProjectsIndexTable.tsx`, `app/src/components/projects/lists/ProjectIndexRow.tsx`, `app/src/components/projects/lists/ProjectCells.tsx`, `app/src/components/projects/lists/ProjectGroupBand.tsx`, `app/src/components/projects/lists/ProjectTableHeaders.tsx`, `app/src/components/projects/lists/ProjectsDisplayMenu.tsx`, `app/src/components/projects/lists/projectColumns.ts`, `app/src/components/projects/lists/projectGroups.ts`, `app/src/components/projects/lists/projectsDisplay.ts`, `app/src/components/projects/lists/projectTableData.ts`, `app/src/components/projects/lists/projectFilters.ts` |
 | Subject Tasks link and scoped redirects | `app/src/components/subjects/nav/tabs.ts`, `app/src/pages/work/SubjectTasksRedirect.tsx`, `app/src/components/projects/tasks/useTaskFilterState.ts` |
@@ -178,7 +178,7 @@ whose parent is missing rather than dropping it.
   because a status is a column on *that* board — or `/tasks/:taskId` when
   unfiled. `taskHref` picks the route; `TaskPage.tsx` serves both, with
   `boardOf`'s default board and `useTaskList` rows for an unfiled task.
-- **The task page is a header, a pill row and four blocks.** The header holds
+- **The task page is a header, its properties and four blocks.** The header holds
   the nav fold toggle (only inside `TasksLayout`; `useTasksPanel()` is null in
   the side panel), back and the shared breadcrumb; the page has no row under
   it, so its `…` menu with Delete floats over the body's top right corner
@@ -187,12 +187,35 @@ whose parent is missing rather than dropping it.
   tasks show `… › project › task` or `Tasks › task` while unfiled. The
   breadcrumb popover lists hidden ancestors in path order. When the header
   cannot fit both labels, the current task keeps the space and its parent
-  joins the popover. The pills are Status, Project (read-only on a subtask), Due,
-  Starts, Estimate (whole minutes in a popover; 0 clears), the task's tags with
-  a `+` (`TagPicker`, writing `updateTask({ tagIds })`) and, on a parent, the
-  checklist progress. Below: the description, the subtasks as a checklist (a tick is
-  `moveTask`; a subtask has none), **Related files** and a created/updated
-  footer. There is no comment box.
+  joins the popover. Below: the description, the subtasks, **Related files**
+  and a created/updated footer. There is no comment box.
+- **The properties are one `TaskProperties` in two layouts**
+  (`app/src/components/projects/task/`), each a `PropertyButton` opening its
+  picker ([ui.md](./ui.md#a-property-is-picked-from-a-propertymenu)): Status
+  (`TaskStatusMenu`, the board's columns, through `moveTask`), Project
+  (`ProjectPicker`; read-only on a subtask, since `refileTask` refuses one),
+  Subject (read-only: a task has none of its own, so it is the project's
+  `TaskSubject`, a dash while unfiled), Due and Start (`TaskDatePill` on
+  `DatePicker`), Estimate (whole minutes in a popover; 0 clears), then the
+  tags as removable chips and a dashed `+` (`TagPicker`, writing
+  `updateTask({ tagIds })`). Once the pane is 44rem wide they are a 252px
+  right column with a hairline, labelled rows under a `Properties` heading
+  and the tags under their own; below that, a wrapping row of compact buttons
+  above the description, with no Subject while unfiled and a labelled "Add
+  tag" while there are none. `TaskPage` renders both and a container query on
+  its pane (`@container/task-page`) shows one, so the side panel and a split
+  get the row whatever the window's width. Empty values read "Set due", "Set
+  start", "Set estimate", "No project" in muted text. In the column a picker
+  opens aligned to its row's right edge, so it reaches past the hairline as
+  little as it can and the subtasks' dates stay readable.
+- **Subtasks are rows** (`Subtasks.tsx`), on a parent only (subtasks are one
+  level deep): a bordered list of 36px rows, each a status glyph opening that
+  subtask's Status picker (so it can be In progress, not only done), its
+  title linking to its page, the agent mark and its due date's `DatePicker`
+  (shown on hover while unset), then Add subtask (`InlineAdd`: Enter adds and
+  stays open, blur adds and closes, Esc discards; `createTask` files it in
+  the parent's project and column). The heading carries the progress ring and
+  `done/total`. With no subtasks only the add row shows.
 - **Related files open through `openLibraryPath`**, the opener every citation
   takes, so a PDF or note lands in the side panel and a binary in the system
   viewer; ⌘-click opens a tab. A chip is a container with two sibling buttons
@@ -219,7 +242,7 @@ whose parent is missing rather than dropping it.
   user's text stands.
 - **Due and Start are picked from `DatePicker`**, a `PropertyMenu`
   ([ui.md](./ui.md#a-property-is-picked-from-a-propertymenu)) used by the task
-  page's pills, the table's Due cell and the project page; it takes `trigger`, `anchor` and
+  page's Due and Start, each subtask row's due, the table's Due cell and the project page; it takes `trigger`, `anchor` and
   `open`, and the same stored value as `DateTimeField`. Typing reads an English
   date against now (`parseDate` in `datePicks.ts`): today, tomorrow/tmr, a
   weekday ("fri", "this thu", "next mon"), a day and month either way round
@@ -238,7 +261,7 @@ whose parent is missing rather than dropping it.
   due date and 9:00 for a start (`DEFAULT_TIME`). A due date must come after
   the start and a start before the due date: a pick that doesn't is disabled
   with the reason, and the calendar says why it refused. Due is `⇧D`; the
-  pill and the cell read through `dueLabel`, red past due and amber within a
+  task page and the cell read through `dueLabel`, red past due and amber within a
   week until the task is done.
 - **Other dates go through `DateTimeField`** (the event dialog, proposals),
   never a native input
@@ -441,7 +464,7 @@ independent layers, all predicates and orderings over one `getAllTasks`.
   promoted to a visible top-level row. A circular done/total badge on the right
   of the name (`SubtaskProgressIndicator.tsx`) counts every child, including those
   hidden by filters or completion.
-  It toggles grouped children, or opens the task checklist when shown flat.
+  It toggles grouped children, or opens the task when shown flat.
   Display's footer resets its saved choices.
 
 - **It does not use `projectsStore`**, which holds one open project.

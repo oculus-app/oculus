@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   ageLabel,
-  checklistProgress,
+  subtaskProgress,
   estimateLabel,
   fileFolder,
   parseEstimate,
@@ -60,18 +60,18 @@ describe("ageLabel", () => {
   });
 });
 
-describe("checklistProgress", () => {
+describe("subtaskProgress", () => {
   test("counts done items and the percentage", () => {
     const items = [{ done_at: "2026-10-01 00:00:00" }, { done_at: null }, { done_at: null }];
-    expect(checklistProgress(items)).toEqual({ done: 1, total: 3, pct: 33 });
+    expect(subtaskProgress(items)).toEqual({ done: 1, total: 3, pct: 33 });
   });
 
-  test("an empty checklist is 0%, not NaN", () => {
-    expect(checklistProgress([])).toEqual({ done: 0, total: 0, pct: 0 });
+  test("no subtasks is 0%, not NaN", () => {
+    expect(subtaskProgress([])).toEqual({ done: 0, total: 0, pct: 0 });
   });
 
   test("all done is 100", () => {
-    expect(checklistProgress([{ done_at: "x" }, { done_at: "y" }]).pct).toBe(100);
+    expect(subtaskProgress([{ done_at: "x" }, { done_at: "y" }]).pct).toBe(100);
   });
 });
 

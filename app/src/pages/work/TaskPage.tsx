@@ -7,16 +7,20 @@ import { TaskFiles } from "@/components/projects/task/TaskFiles";
 import { TaskHeader, TaskMenu } from "@/components/projects/task/TaskHeader";
 import { PaneCornerAction } from "@/components/tabs/PaneHeader";
 import { TaskMeta } from "@/components/projects/task/TaskMeta";
-import { TaskProperties } from "@/components/projects/task/TaskProperties";
-import { Checklist } from "./task/Checklist";
+import { TaskProperties, type PropertiesLayout } from "@/components/projects/task/TaskProperties";
+import { useTaskTags } from "@/hooks/data/useTaskTags";
+import { Subtasks } from "./task/Subtasks";
 import { TaskBody } from "./task/TaskBody";
 import { TaskTitle } from "./task/TaskTitle";
 import { useTaskMutations } from "./task/useTaskMutations";
 import { useTaskPageData } from "./task/useTaskPageData";
 
 /**
- * One task as a page of its own: title, a row of property pills, an editable
- * description, its subtasks as a checklist and its related files. It reads
+ * One task as a page of its own: title, its properties, an editable
+ * description, its subtasks as rows and its related files. The properties
+ * are a right column once the pane is 44rem wide and a pill row above the
+ * body below that: the same `TaskProperties` in two layouts, switched by a
+ * container query on the pane, never the window. It reads
  * the whole project, because a status only means something against the
  * project's own columns and `moveTask` needs a column id from it.
  *
@@ -35,7 +39,8 @@ export default function TaskPage() {
 
   const { filed, id, tid, project, projects, ready, task, parent, children, nodes } =
     useTaskPageData();
-  const { patch, move, refile, createTask, deleteTask } = useTaskMutations(task, nodes);
+  const { patch, patchTask, move, refile, createTask, deleteTask } = useTaskMutations(task, nodes);
+  const tags = useTaskTags();
 
   if (!Number.isFinite(tid) || (filed && !Number.isFinite(id))) {
     return <Navigate to={filed ? "/projects" : "/tasks"} replace />;
@@ -59,67 +64,80 @@ export default function TaskPage() {
     );
   }
 
-  // Subtasks are one level deep, so a subtask has no checklist.
+  // Subtasks are one level deep, so a subtask has none of its own.
   const isSubtask = task.parent_id != null;
+
+  const properties = (layout: PropertiesLayout) => (
+    <TaskProperties
+      layout={layout}
+      task={task}
+      project={project}
+      projects={projects}
+      tags={tags}
+      onMove={(columnId) => move(task.id, columnId)}
+      onRefile={refile}
+      onPatch={patch}
+    />
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TaskHeader task={task} project={project} parent={parent} />
 
-      <div className="relative min-h-0 flex-1">
+      <div className="@container/task-page relative min-h-0 flex-1">
         <div className="page-scroll">
-          <div className="mx-auto max-w-3xl px-6 pt-8 pb-16">
-            <TaskTitle task={task} onRename={(title) => patch({ title })} />
+          <div className="flex min-h-full">
+            <div className="min-w-0 flex-1 px-6 pt-8 pb-16 @min-[44rem]/task-page:pr-8">
+              <div className="mx-auto max-w-3xl">
+                <TaskTitle task={task} onRename={(title) => patch({ title })} />
 
-            {parent && (
-              <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="shrink-0">Subtask of</span>
-                <Link
-                  to={taskHref(task.project_id, parent)}
-                  className="min-w-0 truncate text-foreground hover:underline"
-                >
-                  {parent.title}
-                </Link>
-              </p>
-            )}
+                {parent && (
+                  <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="shrink-0">Subtask of</span>
+                    <Link
+                      to={taskHref(task.project_id, parent)}
+                      className="min-w-0 truncate text-foreground hover:underline"
+                    >
+                      {parent.title}
+                    </Link>
+                  </p>
+                )}
 
-            <TaskProperties
-              task={task}
-              project={project}
-              projects={projects}
-              checklist={children}
-              onMove={(columnId) => move(task.id, columnId)}
-              onRefile={refile}
-              onPatch={patch}
-            />
+                <div className="@min-[44rem]/task-page:hidden">{properties("pills")}</div>
 
-            {/* Keyed by task so another task starts fresh. Siblings never share a
-                key: a shared one makes React drop an old sibling from the tree
-                without unmounting it, leaving its editor on the page. */}
-            <TaskBody
-              key={`body-${task.id}`}
-              task={task}
-              project={project}
-              onSave={(body) => patch({ body })}
-            />
+                {/* Keyed by task so another task starts fresh. Siblings never share a
+                    key: a shared one makes React drop an old sibling from the tree
+                    without unmounting it, leaving its editor on the page. */}
+                <TaskBody
+                  key={`body-${task.id}`}
+                  task={task}
+                  project={project}
+                  onSave={(body) => patch({ body })}
+                />
 
-            {!isSubtask && (
-              <Checklist
-                project={project}
-                items={children}
-                onToggle={(item, columnId) => move(item.id, columnId)}
-                onAdd={(title) =>
-                  // In the parent's project, even when that is none.
-                  createTask({ projectId: task.project_id, parentId: task.id, title }).catch((e) =>
-                    console.error("create subtask failed", e),
-                  )
-                }
-              />
-            )}
+                {!isSubtask && (
+                  <Subtasks
+                    project={project}
+                    items={children}
+                    onMove={(item, columnId) => move(item.id, columnId)}
+                    onDue={(item, dueAt) => patchTask(item.id, { dueAt })}
+                    onAdd={(title) =>
+                      // In the parent's project, even when that is none.
+                      createTask({ projectId: task.project_id, parentId: task.id, title }).catch((e) =>
+                        console.error("create subtask failed", e),
+                      )
+                    }
+                  />
+                )}
 
-            <TaskFiles key={`files-${task.id}`} taskId={task.id} />
+                <TaskFiles key={`files-${task.id}`} taskId={task.id} />
 
-            <TaskMeta task={task} />
+                <TaskMeta task={task} />
+              </div>
+            </div>
+            <aside className="hidden w-[252px] shrink-0 border-l border-border-subtle @min-[44rem]/task-page:block">
+              <div className="sticky top-0 px-2.5 pt-[18px] pb-6">{properties("column")}</div>
+            </aside>
           </div>
         </div>
         <PaneCornerAction><TaskMenu onDelete={() => setConfirmDelete(true)} /></PaneCornerAction>

@@ -14,17 +14,24 @@ export function useTaskMutations(task: DbProjectTask | null, nodes: TaskNode[]) 
   const deleteTask = useProjectsStore((s) => s.deleteTask);
   const refileTask = useProjectsStore((s) => s.refileTask);
 
+  /** Patch any task on the page: the open one, or a subtask's due date. */
+  const patchTask = useCallback(
+    (which: number, next: Parameters<typeof updateTask>[1]) => {
+      updateTask(which, next).catch((e) => console.error("update task failed", e));
+    },
+    [updateTask],
+  );
+
   const patch = useCallback(
     (next: Parameters<typeof updateTask>[1]) => {
-      if (!task) return;
-      updateTask(task.id, next).catch((e) => console.error("update task failed", e));
+      if (task) patchTask(task.id, next);
     },
-    [task, updateTask],
+    [task, patchTask],
   );
 
   /** Every column change on this page. `moveTask` is the only writer of
-   *  `column_id`, `position` and `done_at`, so the status pill and the subtask
-   *  checkboxes are the same call. */
+   *  `column_id`, `position` and `done_at`, so the Status property and the
+   *  subtasks' status glyphs are the same call. */
   const move = useCallback(
     (which: number, columnId: string) => {
       const slot = appendSlot(nodes, columnId);
@@ -47,5 +54,5 @@ export function useTaskMutations(task: DbProjectTask | null, nodes: TaskNode[]) 
     [navigate, refileTask, task],
   );
 
-  return { patch, move, refile, createTask, deleteTask };
+  return { patch, patchTask, move, refile, createTask, deleteTask };
 }

@@ -1,20 +1,24 @@
 import { useRef, useState } from "react";
 import { Timer, X } from "@phosphor-icons/react";
-import { PILL } from "@/components/projects/fields/pill";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PropertyButton } from "@/components/ui/picker/PropertyButton";
 import { cn } from "@/lib/utils";
 import { estimateLabel, parseEstimate } from "./taskFormat";
 
 /**
- * The estimate as a pill; its popover edits whole minutes. Enter, or closing
- * the popover, writes; Escape discards. Text that is not a number writes
- * nothing.
+ * The estimate as a {@link PropertyButton} (a properties-column `row` or a
+ * `compact` pill); its popover edits whole minutes. Enter, or closing the
+ * popover, writes; Escape discards. Text that is not a number writes nothing.
  */
 export function EstimatePill({
   minutes,
+  size = "compact",
+  align = "start",
   onCommit,
 }: {
   minutes: number | null;
+  size?: "compact" | "row";
+  align?: "start" | "end";
   onCommit: (minutes: number | null) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -41,17 +45,17 @@ export function EstimatePill({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          title="Estimate"
+        <PropertyButton
+          size={size}
+          label="Estimate"
           aria-label={`Estimate: ${label ?? "not set"}`}
-          className={cn(PILL, label ? "text-foreground" : "text-muted-foreground")}
+          icon={<Timer size={14} className="text-muted-foreground" />}
+          className={cn("tabular-nums", size === "compact" && "shrink-0", !label && "text-muted-foreground")}
         >
-          <Timer size={13} className="shrink-0 text-muted-foreground" />
-          <span className="truncate tabular-nums">{label ?? "Estimate"}</span>
-        </button>
+          {label ?? "Set estimate"}
+        </PropertyButton>
       </PopoverTrigger>
-      <PopoverContent align="start" className="flex w-auto items-center gap-2 p-2">
+      <PopoverContent align={align} className="flex w-auto items-center gap-2 p-2">
         <input
           autoFocus
           type="number"
