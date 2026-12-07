@@ -264,6 +264,10 @@ pub fn run() {
             sources::mac_calendar::command::mac_calendar_list,
             #[cfg(target_os = "macos")]
             sources::mac_calendar::command::mac_calendar_events,
+            sources::ics::command::calendar_link_probe,
+            sources::ics::command::calendar_link_set_url,
+            sources::ics::command::calendar_link_delete_url,
+            sources::ics::command::calendar_link_fetch,
             lectures::commands::echo360_sync_lectures,
             lectures::commands::echo360_download_video,
             lectures::commands::echo360_cancel_download,

@@ -5,6 +5,7 @@ use crate::vault::{NoLegacy, StaticKey};
 
 mod forward_op;
 mod import_on_first_use;
+mod link_op;
 mod webcrypto_op;
 
 struct Counting(std::sync::Arc<std::sync::atomic::AtomicUsize>);
@@ -117,6 +118,7 @@ fn every_op() -> Vec<(&'static str, Value)> {
             "forward",
             json!({"secret": "voyage", "method": "POST", "path": "/v1/x"}),
         ),
+        ("fetch_link", json!({"name": "calendar.link.1"})),
         (
             "okta_save",
             json!({"username": "u", "password": "p", "totp_secret": "GEZD"}),

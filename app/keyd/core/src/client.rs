@@ -44,16 +44,20 @@ const PING_TIMEOUT: Duration = Duration::from_secs(10);
 pub const SESSION_TIMEOUT: Option<Duration> = Some(Duration::from_secs(600));
 
 pub mod bound;
+mod link;
 mod session;
 mod site;
 mod stream;
 mod webcrypto;
 
 #[cfg(all(test, feature = "server"))]
+mod against_link;
+#[cfg(all(test, feature = "server"))]
 mod against_session;
 #[cfg(all(test, feature = "server"))]
 mod against_webcrypto;
 
+pub use crate::link::{LinkError, LinkResponse};
 pub use session::{SessionCookies, SessionStatus};
 pub use site::SiteChange;
 pub use stream::{StreamBody, StreamedResponse};

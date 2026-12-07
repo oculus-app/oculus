@@ -1087,3 +1087,25 @@ async fn replacing_external_events_refuses_another_calendars_ids_and_unknown_cal
         .unwrap();
     assert_eq!(count, 1, "a refused replace leaves the old rows");
 }
+
+#[tokio::test]
+async fn link_calendars_returns_only_imported_links() {
+    let pool = migrated_pool().await;
+    let imported_link = calendar(&pool, "Timetable").await;
+    sqlx::query("INSERT INTO external_calendars (source, name, color, role) VALUES ('link', 'Paused', 'slate', 'off')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO external_calendars (source, external_id, name, color, role) VALUES ('mac', 'EK-1', 'Personal', 'green', 'import')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let list = link_calendars(&pool).await.unwrap();
+    assert_eq!(
+        list,
+        vec![ExternalCalendarRef {
+            id: imported_link,
+            name: "Timetable".into(),
+        }]
+    );
+}

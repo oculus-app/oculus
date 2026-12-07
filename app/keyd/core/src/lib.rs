@@ -20,6 +20,8 @@ pub mod client;
 #[cfg(feature = "server")]
 pub mod forward;
 #[cfg(feature = "okta")]
+pub mod link;
+#[cfg(feature = "okta")]
 pub mod okta;
 #[cfg(feature = "server")]
 pub mod ops;

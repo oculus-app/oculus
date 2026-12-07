@@ -27,6 +27,7 @@ pub struct Build {
 
 mod forward;
 mod legacy;
+mod link;
 mod okta;
 #[cfg(test)]
 mod resign_tests;
@@ -74,6 +75,11 @@ pub struct State {
     generation: crate::session::Generation,
     /// Set once the old session files have been dealt with (`ops/legacy.rs`).
     sessions_imported: std::sync::atomic::AtomicBool,
+    /// Debug-only switches for `fetch_link` tests against a loopback `FakeOrigin`.
+    #[cfg(debug_assertions)]
+    link_loopback: bool,
+    #[cfg(debug_assertions)]
+    link_timeout: Option<std::time::Duration>,
 }
 
 /// An op's failure as it goes on the wire: `{"error": kind, "detail": …}`.
@@ -185,6 +191,10 @@ impl State {
             clock: crate::clock::system(),
             generation: crate::session::Generation::default(),
             sessions_imported: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(debug_assertions)]
+            link_loopback: false,
+            #[cfg(debug_assertions)]
+            link_timeout: None,
         }
     }
 
@@ -205,6 +215,15 @@ impl State {
     #[cfg(debug_assertions)]
     pub fn with_routes(mut self, routes: Routes) -> Self {
         self.routes = routes;
+        self
+    }
+
+    /// Debug builds only: lets `fetch_link` hit a loopback `FakeOrigin` and
+    /// optionally shortens its network timeout for tests.
+    #[cfg(debug_assertions)]
+    pub fn with_loopback_links(mut self, timeout: Option<std::time::Duration>) -> Self {
+        self.link_loopback = true;
+        self.link_timeout = timeout;
         self
     }
 
@@ -314,6 +333,7 @@ impl State {
             }
             "webcrypto_key" => self.webcrypto_key(caller, req),
             "forward" => self.forward(caller, req, body),
+            "fetch_link" => self.fetch_link(req),
             "okta_save" => self.okta_save(req),
             "okta_forget" => self.okta_forget(),
             "okta_status" => self.okta_status(),

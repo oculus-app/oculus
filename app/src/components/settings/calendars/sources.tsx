@@ -3,11 +3,14 @@ import { AppleLogo, LinkSimple, type Icon, type IconWeight } from "@phosphor-ico
 import type { DbExternalCalendar, ExternalSource } from "@/lib/db";
 import {
   connectMacCalendar,
+  deleteCalendarLinkUrl,
   disconnectMacCalendars,
   fetchMacCalendarRows,
   isMacOS,
+  refreshLinkCalendars,
   refreshMacCalendars,
 } from "@/lib/planning/calendar";
+import { AddLinkDialog } from "./AddLinkDialog";
 
 /**
  * What Settings → Calendars knows about each source, and the slots the
@@ -37,6 +40,10 @@ export const CALENDAR_SOURCES: Record<ExternalSource, CalendarSourceSpec> = {
     label: "Calendar link",
     detail: "Read on each sync; Oculus never writes to it",
     icon: LinkSimple,
+    refresh: async (calendars) => {
+      await refreshLinkCalendars(calendars);
+    },
+    onRemove: (calendar) => deleteCalendarLinkUrl(calendar.id),
   },
   mac: {
     label: "Mac Calendar",
@@ -79,6 +86,13 @@ export interface AddCalendarItem {
 
 /** Filled by the sources: "Calendar link…" and "Mac Calendar". */
 export const ADD_CALENDAR_ITEMS: readonly AddCalendarItem[] = [
+  {
+    id: "link",
+    label: "Calendar link…",
+    hint: "An .ics address: a timetable, Outlook, Google",
+    icon: LinkSimple,
+    Dialog: AddLinkDialog,
+  },
   {
     id: "mac",
     label: "Mac Calendar",

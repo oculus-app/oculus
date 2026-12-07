@@ -152,6 +152,10 @@ bytes = { version = "1", default-features = false, features = ["std"] }
 if-addrs = { version = "0.15", default-features = false }
 # Local time for the usage table's hour keys.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# Calendar links (.ics): iCalendar parsing, RFC 5545 recurrence expansion and IANA time zones (`src/sources/ics/`).
+icalendar = { version = "0.17", default-features = false, features = ["parser"] }
+rrule = "0.14"
+chrono-tz = "0.10"
 scraper = "0.27"
 # wrap_help so `--help` and the generated agents/OCULUS-CLI.md wrap to a width
 # instead of emitting one very long line per option.

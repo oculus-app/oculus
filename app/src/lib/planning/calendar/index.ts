@@ -10,3 +10,4 @@ export * from "./subjectFilter";
 export * from "./day";
 export * from "./macColor";
 export * from "./macCalendar";
+export * from "./links";

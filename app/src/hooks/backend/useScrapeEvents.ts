@@ -7,7 +7,12 @@ import {
 import { useSyncStore } from "@/stores/sync/syncStore";
 import type { SyncProgress } from "@/stores/sync/syncStore";
 import { isPdfBacked, isPipelineFile } from "@/lib/files/fileTypes";
-import { CALENDAR_UPDATED_EVENT, refreshMacCalendars, syncCalendar } from "@/lib/planning/calendar";
+import {
+  CALENDAR_UPDATED_EVENT,
+  refreshLinkCalendars,
+  refreshMacCalendars,
+  syncCalendar,
+} from "@/lib/planning/calendar";
 import { FILE_SCRAPED_EVENT, type FileScraped } from "@/lib/pipeline/syncRunner";
 import { forgetPageSnapshots } from "@/lib/whiteboard/snapshots";
 import { useTauriEvent } from "@/hooks/backend/useEvents";
@@ -150,6 +155,9 @@ export function useScrapeEvents() {
           } catch (err) {
             addLog(`calendar ${s.code}: ${err}`, "warning").catch(() => {});
           }
+        }
+        for (const failure of await refreshLinkCalendars()) {
+          addLog(`calendar ${failure}`, "warning").catch(() => {});
         }
         try {
           await refreshMacCalendars();

@@ -307,7 +307,7 @@ impl Ctx {
             started.elapsed().as_secs_f64()
         );
 
-        // Class times and due dates: Canvas's calendar API, database only.
+        // Class times, due dates and imported calendar links: database only.
         if let Some(p) = &pool {
             let mut total = 0usize;
             for t in &targets {
@@ -323,6 +323,37 @@ impl Ctx {
                     }
                     Err(e) => eprintln!("{} {}: {e}", paint("calendar:", YELLOW), t.code),
                 }
+            }
+            match self.rt.block_on(store::link_calendars(p)) {
+                Ok(links) => {
+                    for cal in links {
+                        match app_lib::sources::ics::fetch_calendar_link(&self.data_dir, cal.id) {
+                            Ok(res) => {
+                                total += res.events.len();
+                                if let Err(e) = self.rt.block_on(store::replace_external_events(
+                                    p,
+                                    cal.id,
+                                    &res.events,
+                                )) {
+                                    eprintln!("{} {}: {e}", paint("calendar:", YELLOW), cal.name);
+                                } else if res.truncated {
+                                    let _ = self.rt.block_on(store::set_external_calendar_error(
+                                        p,
+                                        cal.id,
+                                        app_lib::sources::ics::TRUNCATED_NOTICE,
+                                    ));
+                                }
+                            }
+                            Err(e) => {
+                                let _ = self
+                                    .rt
+                                    .block_on(store::set_external_calendar_error(p, cal.id, &e));
+                                eprintln!("{} {}: {e}", paint("calendar:", YELLOW), cal.name);
+                            }
+                        }
+                    }
+                }
+                Err(e) => eprintln!("{} {e}", paint("calendar:", YELLOW)),
             }
             println!("{} {total} calendar event(s)", paint("calendar", DIM));
         }

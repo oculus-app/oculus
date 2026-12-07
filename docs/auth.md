@@ -27,6 +27,7 @@ keyd keeps is not: WebKit's WebCrypto master key
 | The `oculus-keyd` client, which the Voyage, MinerU and Groq keys and the Okta credentials and sign-in go through when keyd is installed | `app/keyd/core/src/client.rs` (`credentials::Credentialed`), `app/src-tauri/src/providers/credentials/mod.rs` (`CloudKey`) |
 | Credential entry UI (Settings → Canvas, and onboarding's *Never sign in again*) | `app/src/components/settings/web/AutoSignIn.tsx`, `app/src/components/onboarding/canvas/NeverSignInAgain.tsx` |
 | WebKit's WebCrypto master key: the per-build names and items, the key's text form, keyd's `webcrypto_key` and its import, the client call | `app/keyd/core/src/names.rs` (`WEBCRYPTO`), `app/keyd/core/src/webcrypto.rs`, `app/keyd/core/src/ops/webcrypto.rs`, `app/keyd/core/src/client/webcrypto.rs`, the app's reader `app/src-tauri/src/shell/webcrypto/mod.rs` (`fetch`) |
+| Calendar links (`.ics` addresses): the `calendar.link.<id>` name family, the shared HTTPS fetch policy, keyd's `fetch_link` op and client call, and the app's keychain fallback | `app/keyd/core/src/names.rs` (`is_calendar_link`), `app/keyd/core/src/link.rs`, `app/keyd/core/src/ops/link.rs`, `app/keyd/core/src/client/link.rs`, `app/src-tauri/src/sources/ics/store.rs` |
 | Handing the key to WebKit: the data-store delegate, its once-per-process cache, where it is installed | `app/src-tauri/src/shell/webcrypto/delegate.rs`, `app/src-tauri/src/shell/webcrypto/cache.rs`, `install_default` in `app/src-tauri/src/shell/webcrypto/mod.rs` (called first in `app/src-tauri/src/lib.rs`'s setup) |
 | Institution profile: the Canvas address, sign-in detection, the UniMelb migration, telling keyd | `app/src-tauri/src/sources/institution/` |
 | The site keyd sends the session to, and `site_set` | `app/keyd/core/src/site.rs`, `app/keyd/core/src/ops/site.rs` |
@@ -539,6 +540,28 @@ its item.
   `webcrypto: store <uuid|default> asks Oculus for the master key` per store,
   then `WebKit asked for its master key; asking oculus-keyd` and `answered N
   waiting request(s) with keyd's key` (or `with nothing; …`).
+
+## Calendar links live in keyd under `calendar.link.<id>`
+
+A calendar link's secret `.ics` address is held as a credential and never
+stored in SQLite, logged or returned to the UI.
+
+- **Name family**: `calendar.link.<id>` (`<id>` = `external_calendars.id`,
+  1–20 ASCII digits) in `app/keyd/core/src/names.rs` (`is_calendar_link`),
+  accepted alongside `KNOWN` by `secret_name`. The generic `store`, `has` and
+  `delete` ops manage it directly; `KNOWN` itself is unchanged.
+- **`fetch_link { name }`** (`app/keyd/core/src/ops/link.rs`, client
+  `Client::fetch_link` in `app/keyd/core/src/client/link.rs`): gated to the
+  `app` and `cli` roles like `store`. keyd reads the stored address, rewrites
+  `webcal://` to `https://`, refuses any non-`https` scheme, GETs it with at
+  most 5 `https` redirects, a 10 MiB body cap and a 30 s connect/read timeout
+  (`app/keyd/core/src/link.rs`), and returns `{"status", "body_len"}` plus the
+  raw body bytes. Every error names the link (`calendar.link.<id>`), never
+  the address.
+- **Keychain fallback**: only on `KeydError::Absent` (mirroring `CloudKey`),
+  `app/src-tauri/src/sources/ics/store.rs` stores the address in keychain
+  service `com.tchan.oculus.calendar` under account `calendar.link.<id>` and
+  fetches it in-process through the same `keyd_core::link::fetch_url` policy.
 
 ## A rejected Canvas request signs in once and is sent once more
 

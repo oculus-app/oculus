@@ -135,7 +135,7 @@ describe("Settings → Calendars", () => {
       await mount(<CalendarsSection />);
       expect(text()).toContain("Nothing connected yet");
       expect(text()).not.toContain("Mac Calendar");
-      expect(text()).not.toContain("Add calendar");
+      expect(text()).toContain("Add calendar"); // the link item; the Mac one is not offered
     } finally {
       sqlite.exec("DELETE FROM external_calendars WHERE id = 99");
       Object.defineProperty(globalThis, "navigator", {
@@ -155,7 +155,7 @@ describe("Settings → Calendars", () => {
     expect(text()).toContain("Mac Calendar");
     expect(text()).toContain("Oculus can't read your calendars");
     expect(text()).toContain("Open Privacy settings");
-    expect(text()).not.toContain("Add calendar");
+    expect(text()).toContain("Add calendar");
   });
 
   test("lists calendars under their source with direction, agent switch and synced time", async () => {
@@ -175,7 +175,7 @@ describe("Settings → Calendars", () => {
     expect(host.querySelector('[aria-label="Personal direction"]')).not.toBeNull();
     expect(host.querySelector('[aria-label="University timetable direction"]')).toBeNull();
     expect(host.querySelector('[aria-label="The agent sees Work shifts"]')?.getAttribute("aria-checked")).toBe("true");
-    expect(host.querySelector('[aria-label="Refresh Calendar link"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Refresh Calendar link"]')).not.toBeNull();
     expect(host.querySelector('[aria-label="Refresh Mac Calendar"]')).not.toBeNull();
     expect(host.querySelector('[aria-label="Mac Calendar options"]')).not.toBeNull();
   });

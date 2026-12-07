@@ -45,7 +45,24 @@ pub const KNOWN: &[&str] = &[
 ];
 
 pub fn is_known(name: &str) -> bool {
-    KNOWN.contains(&name)
+    KNOWN.contains(&name) || is_calendar_link(name)
+}
+
+/// Dynamic secret names for pasted `.ics` calendar links: `calendar.link.<id>`,
+/// where `<id>` is `external_calendars.id` (ASCII digits only).
+pub const CALENDAR_LINK_PREFIX: &str = "calendar.link.";
+
+/// Vault name for calendar link `id`.
+pub fn calendar_link(id: u64) -> String {
+    format!("{CALENDAR_LINK_PREFIX}{id}")
+}
+
+/// True when `name` is `calendar.link.<digits>` (1..=20 ASCII digits).
+pub fn is_calendar_link(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix(CALENDAR_LINK_PREFIX) else {
+        return false;
+    };
+    !rest.is_empty() && rest.len() <= 20 && rest.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// keyd's own bookkeeping entries start with this. None is in `KNOWN`, so no
@@ -198,6 +215,29 @@ mod tests {
         for name in KNOWN {
             assert!(!is_known(&imported(name)));
             assert!(!name.starts_with(KEYD_PREFIX));
+        }
+    }
+
+    #[test]
+    fn calendar_link_names_require_digits_only() {
+        assert_eq!(calendar_link(1), "calendar.link.1");
+        assert_eq!(calendar_link(42), "calendar.link.42");
+        assert!(is_calendar_link("calendar.link.1"));
+        assert!(is_known("calendar.link.1"));
+        assert!(is_known("calendar.link.9876543210"));
+        for bad in [
+            "calendar.link.",
+            "calendar.link.abc",
+            "calendar.link.-1",
+            "calendar.link.1.2",
+            "calendar.link.1/2",
+            "calendar.link. 1",
+            "calendar.link.123456789012345678901",
+            "keyd.calendar.link.1",
+            "calendar.1",
+        ] {
+            assert!(!is_calendar_link(bad), "{bad}");
+            assert!(!is_known(bad), "{bad}");
         }
     }
 }

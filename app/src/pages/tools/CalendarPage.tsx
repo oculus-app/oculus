@@ -21,6 +21,7 @@ import {
   loadCalendar,
   pastCodes,
   readCalDisplay,
+  refreshLinkCalendars,
   refreshMacCalendars,
   subjectKey,
   syncCalendar,
@@ -132,6 +133,7 @@ export default function CalendarPage() {
             failures.push(`${s.code}: ${e}`);
           }
         }
+        failures.push(...(await refreshLinkCalendars()));
       } catch (e) {
         failures.push(String(e));
       }
@@ -177,13 +179,13 @@ export default function CalendarPage() {
                   size="icon-sm"
                   onClick={refresh}
                   disabled={refreshing}
-                  aria-label="Refresh from Canvas"
+                  aria-label="Refresh calendars"
                   className="text-muted-foreground hover:text-foreground"
                 >
                   <ArrowsClockwise size={14} className={cn(refreshing && "animate-spin")} />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Refresh from Canvas</TooltipContent>
+              <TooltipContent>Refresh calendars</TooltipContent>
             </Tooltip>
             {/* Creates on the day in view, not today. */}
             <Button size="sm" className="shrink-0" onClick={() => newEvent(anchor)}>

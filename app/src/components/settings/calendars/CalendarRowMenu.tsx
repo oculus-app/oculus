@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { ArrowsClockwise, DotsThree, Trash } from "@phosphor-icons/react";
+import { ArrowsClockwise, DotsThree, LinkSimple, Trash } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TagColorSwatches } from "@/components/projects/tags/TagColorSwatches";
 import { calendarTagColor } from "@/lib/planning/calendar";
 import type { DbExternalCalendar } from "@/lib/db";
+import { ChangeLinkDialog } from "./ChangeLinkDialog";
 
 /**
  * A calendar row's ⋯, drawn as a tag's is (`TagNavRow`): its name to rename
@@ -22,12 +23,14 @@ export function CalendarRowMenu({ calendar, onRename, onRecolor, onRefresh, onRe
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(calendar.name);
+  const [editingAddress, setEditingAddress] = useState(false);
   const rename = () => {
     const next = name.trim();
     if (next === "" || next === calendar.name) setName(calendar.name);
     else onRename(next);
   };
   return (
+    <>
     <Popover
       open={open}
       onOpenChange={(next) => {
@@ -61,8 +64,22 @@ export function CalendarRowMenu({ calendar, onRename, onRecolor, onRefresh, onRe
           label="Calendar colour"
           className="mt-2.5 -ml-1 flex-wrap"
         />
-          {(onRefresh || onRemove) && (
+          {(onRefresh || onRemove || calendar.source === "link") && (
             <div className="mt-2 -mb-1 flex flex-col">
+              {calendar.source === "link" && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setOpen(false);
+                    setEditingAddress(true);
+                  }}
+                  className="w-full justify-start"
+                >
+                  <LinkSimple size={13} />
+                  Change address…
+                </Button>
+              )}
               {onRefresh && (
                 <Button
                   variant="ghost"
@@ -95,5 +112,13 @@ export function CalendarRowMenu({ calendar, onRename, onRecolor, onRefresh, onRe
           )}
       </PopoverContent>
     </Popover>
+    {calendar.source === "link" && (
+      <ChangeLinkDialog
+        calendar={calendar}
+        open={editingAddress}
+        onOpenChange={setEditingAddress}
+      />
+    )}
+    </>
   );
 }

@@ -9,13 +9,14 @@ a sync; the page only reads the database, so it works offline.
 | Piece | Location |
 | --- | --- |
 | Canvas calendar fetch + Tauri command | `app/src-tauri/src/sources/calendar/` |
+| Calendar link (`.ics`) fetch, parse, recurrence expansion + Tauri commands | `app/src-tauri/src/sources/ics/`, `app/keyd/core/src/link.rs`, `app/src/lib/planning/calendar/links.ts` |
 | `calendar_events` (migration 19), `local_events` (22), `projects.event_id` (33), `external_calendars`, `external_events`, `calendar_exports` and `local_events.updated_at` (78) | `app/src-tauri/src/db/migrations.rs` |
 | Headless writes (CLI) | `app/src-tauri/src/db/store/calendar.rs`, `app/src-tauri/src/db/store/external_calendars.rs` |
 | Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts`, `app/src/lib/db/externalCalendars.ts` |
 | The app's imported-event writer (`external_events_replace`) | `app/src-tauri/src/sources/calendar/command.rs` |
 | macOS Calendar bridge over EventKit (`mac_calendar_*`, macOS only) | `app/src-tauri/src/sources/mac_calendar/` |
 | Mac Calendar sync planner, EventKit colour mapping and Settings UI | `app/src/lib/planning/calendar/macCalendar.ts`, `macColor.ts`, `app/src/components/settings/calendars/` (`MacCalendarDenied.tsx`, `CalendarGroupMenu.tsx`) |
-| Settings → Calendars, and the slots its sources fill | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` (`sources.tsx`) |
+| Settings → Calendars, its link dialogs and the slots its sources fill | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` (`sources.tsx`, `AddLinkDialog.tsx`, `ChangeLinkDialog.tsx`) |
 | The subject, Personal or calendar mark before an event's subject line | `app/src/components/calendar/EventSubjectIcon.tsx` |
 | Accepted chat proposals and reversible local-event writes | `app/src-tauri/src/db/proposals/` |
 | Event model, `loadCalendar`, colours (`useCalendarColors`, `calTone`, `instantFill`), date maths, day layout | `app/src/lib/planning/calendar/` |
@@ -130,15 +131,54 @@ never edited.
   each row with its colour, name and account (or event count), its
   direction (a link is "Import only", a Mac calendar a `Select` of Import or
   Off, the export calendar "Export only"), the agent switch, the synced time,
-  the last error under the name, and a ⋯ popover to rename, recolour, refresh
-  now (when importing) or remove it (links only; Mac Calendar disconnects as a
-  group from its ⋯ menu). Remove deletes the row and its events without asking,
-  since the source still has them. Every write raises `CALENDAR_UPDATED_EVENT`,
-  which the page reloads on too. Sources plug in through `sources.tsx`: a
-  group's Refresh (and the row's Refresh now) appear once its source has a
-  `refresh`, `onRemove` runs before a row goes, `onDisconnect` adds the group's
-  ⋯ menu, and the Add calendar button appears once `ADD_CALENDAR_ITEMS` offers
-  an item.
+  the last error under the name, and a ⋯ popover to rename, recolour,
+  refresh now (when importing), replace a link's address ("Change
+  address…") or remove it (links only; Mac Calendar disconnects as a group
+  from its ⋯ menu). Remove deletes the row, its events and a link's stored
+  address without asking, since the source still has them. Every write raises
+  `CALENDAR_UPDATED_EVENT`, which the page reloads on too. Sources plug in
+  through `sources.tsx`: a group's Refresh (and the row's Refresh now) appear
+  once its source has a `refresh`, `onRemove` runs before a row goes,
+  `onDisconnect` adds the group's ⋯ menu, and the Add calendar button appears
+  once `ADD_CALENDAR_ITEMS` offers an item.
+
+## Calendar links (`.ics`)
+
+A pasted calendar address (Google's secret iCal address, Outlook's published
+`.ics`, a university timetable feed) is treated as a credential
+([auth.md](./auth.md#calendar-links-live-in-keyd-under-calendarlinkid)): it is
+stored in keyd under `calendar.link.<id>` (or the keychain fallback
+`com.tchan.oculus.calendar` when keyd is absent), never in SQLite, logs or
+errors.
+
+- **Parse and expand** (`app/src-tauri/src/sources/ics/`): pure Rust using
+  `icalendar::parser` for RFC 5545 parsing and `rrule` with `chrono-tz` for
+  recurrence expansion. Only `VEVENT`s are read (`STATUS:CANCELLED` skipped).
+  `DTSTART` pairs with `DTEND` or `DURATION`; `VALUE=DATE` rows store local
+  midnight UTC with an exclusive end; `TZID` resolves through IANA names,
+  embedded `VTIMEZONE` rules, or common Windows names, and floating times are
+  local. `RRULE`, `RDATE`, `EXDATE` and `RECURRENCE-ID` overrides (moved or
+  cancelled) are applied over a window of **180 days back to 400 days ahead**,
+  capped at **5,000 occurrences** per calendar (hitting the cap keeps those
+  5,000 rows and sets a notice on the calendar row). Each occurrence id is
+  `ext_<calendar_id>_<16-char sha256 hex of UID + start_at>`, stable across
+  refreshes. RFC 5545 text escapes (`\,`, `\;`, `\n`, `\\`) are unescaped, an
+  empty `SUMMARY` becomes `"(No title)"`, and `LOCATION`, `DESCRIPTION` and
+  `URL` are kept.
+- **Add and change address**: **Add calendar → Calendar link…**
+  (`AddLinkDialog`) fetches and parses the pasted address once
+  (`calendar_link_probe`) before creating a row or saving the secret, filling
+  an empty Name from `X-WR-CALNAME` (or `"Calendar link"`). An unreadable
+  address shows inline (`Oculus couldn't read that calendar: …`) without
+  creating a row. After saving, the address is never shown again; **Change
+  address…** (`ChangeLinkDialog`) validates a new address before replacing the
+  stored secret and events.
+- **Refresh**: no background timer. Link calendars refresh on adding, on
+  changing address, from the Calendar link group's or row's Refresh in
+  Settings, from the Calendar page's Refresh button, after `scrape-complete`
+  in `useScrapeEvents.ts` (under the `calendar` sync option), and during the
+  CLI's `oculus run` calendar step (`bin/oculus/commands/run/scrape.rs`). A
+  failed refresh records `last_error` and keeps the previous events.
 
 ## The Mac's Calendar
 
@@ -161,8 +201,8 @@ neither the Mac Calendar group nor its Add calendar item renders on Windows.
   through the opener (allowed in `app/src-tauri/capabilities/default.json`).
   Returning to the window re-checks the status without prompting.
 - **One lazy store, off the main thread.** `store::with_store` keeps one
-  process-wide `EKEventStore` behind a mutex, created lazily on first use and
-  accessed through `runtime::blocking::run`.
+  process-wide `EKEventStore` behind a mutex, created lazily on first use,
+  accessed through `runtime::blocking::run` inside an autorelease pool.
 - **Listing and colour mapping.** `mac_calendar_list` returns each calendar's
   identifier, title, source title and type, formatted account label, `CGColor`
   converted to sRGB `#rrggbb`, and `allowsContentModifications`. Connecting
@@ -179,7 +219,7 @@ neither the Mac Calendar group nor its Add calendar item renders on Windows.
 - **Refresh and disconnect.** Post-sync (`useScrapeEvents`), the calendar page's
   Refresh and the group's Refresh call `refreshMacCalendars`, which re-lists
   calendars (new ones arrive as Off, vanished ones are removed with their
-  events) and re-imports every `import` row through `replaceExternalEvents`.
+  events, unless the list comes back empty) and re-imports every `import` row through `replaceExternalEvents`.
   Disconnect in the group's ⋯ removes all Mac rows and cached events; macOS
   access stays granted until revoked in System Settings → Privacy & Security →
   Calendars. The unbundled `oculus` CLI never touches EventKit and reads the

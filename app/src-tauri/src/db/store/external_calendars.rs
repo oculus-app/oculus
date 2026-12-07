@@ -80,6 +80,30 @@ pub async fn replace_external_events(
     tx.commit().await.map_err(|e| e.to_string())
 }
 
+/// One connected calendar's id and display name, for headless refreshes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExternalCalendarRef {
+    pub id: i64,
+    pub name: String,
+}
+
+/// Every imported calendar link (`source = 'link' AND role = 'import'`), oldest
+/// first, for the CLI's scrape calendar step.
+pub async fn link_calendars(pool: &SqlitePool) -> Result<Vec<ExternalCalendarRef>, String> {
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT id, name FROM external_calendars
+          WHERE source = 'link' AND role = 'import'
+          ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, name)| ExternalCalendarRef { id, name })
+        .collect())
+}
+
 /// Record a failed refresh, keeping the calendar's last good events.
 pub async fn set_external_calendar_error(
     pool: &SqlitePool,
