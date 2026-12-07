@@ -783,6 +783,13 @@ file's timeline, so each reads the transcript through
 `lecture_end::prepare`, the CLI). The player counts lecture time and reads
 cues as saved. Nothing else adds `intro_secs` to a cue.
 
+`oculus lecture search` and `lecture read` cite moments from the text and may
+run where the library is read-only, so they read through
+`timeline::read_in_lecture_time`, which writes nothing: a marked file as it
+is, an unmarked one as the next settle would leave it (the same `plan`, the
+voice-over learned from every transcript on record when none is saved), and
+an undecidable one as saved.
+
 ## Scrape and parse are decoupled
 
 A scrape completes even when parsing is unavailable. Parsing is a separate,

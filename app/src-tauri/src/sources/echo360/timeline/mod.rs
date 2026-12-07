@@ -14,16 +14,19 @@
 //! timeline an Echo360 VTT is on is judged from its opening words (`kind`).
 //! A transcript that cannot be decided yet stays unmarked and reads as
 //! lecture time. Readers that pair cues with the video go through
-//! [`transcript_in_file_time`]. See docs/sync.md.
+//! [`transcript_in_file_time`]; readers that cite from the text, and must not
+//! write, through [`read_in_lecture_time`]. See docs/sync.md.
 
 mod kind;
 mod settle;
+mod view;
 mod vtt;
 
 #[cfg(test)]
 mod tests;
 
 pub use settle::{record_transcript, save_transcript, settle_transcripts};
+pub use view::read_in_lecture_time;
 pub use vtt::MARKER;
 
 use crate::db::store::Chapter;
