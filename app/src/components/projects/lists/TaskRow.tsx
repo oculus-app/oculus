@@ -117,7 +117,7 @@ export function TaskRow({
           case "subject":
             return <SubjectCell key={id} task={task} />;
           case "due":
-            return <DueCell key={id} task={task} />;
+            return <DueCell key={id} task={task} now={now} onDue={actions.onDue} />;
           case "updated":
             return <StampCell key={id} value={task.updated_at} now={now} />;
           case "created":

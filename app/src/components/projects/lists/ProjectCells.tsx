@@ -1,9 +1,9 @@
 import { Archive, CalendarBlank } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { fmtFullStamp, sqliteUtcToMs } from "@/lib/format/format";
-import { dueLabel, type DueTone } from "@/lib/format/dueLabel";
+import { dueLabel } from "@/lib/format/dueLabel";
 import type { SubtaskProgress } from "../tasks/taskTree";
-import { TaskGlyph } from "../tasks/TaskMarks";
+import { DUE_TONE, TaskGlyph } from "../tasks/TaskMarks";
 import { STATUS_LABELS, type ProjectStatus } from "./projectGroups";
 
 const QUIET = "text-[11px] text-muted-foreground/50";
@@ -37,12 +37,6 @@ export function ProjectProgressCell({ progress }: { progress: SubtaskProgress })
   </span>;
 }
 
-const TONE: Record<DueTone, string> = {
-  overdue: "text-destructive",
-  soon: "text-warning",
-  later: "text-foreground",
-};
-
 /** Red past due, amber within a week, plain after; `quiet` (a finished or
  *  archived project) drops the urgency colours. */
 export function ProjectDueCell({ dueAt, now, quiet = false }: { dueAt: string | null; now: Date; quiet?: boolean }) {
@@ -50,7 +44,7 @@ export function ProjectDueCell({ dueAt, now, quiet = false }: { dueAt: string | 
   if (ms == null) return <span className={cn(QUIET, "px-1")}>—</span>;
   const { text, tone } = dueLabel(ms, now);
   return <span title={fmtFullStamp(ms)} className={cn("flex min-w-0 items-center gap-1.5 px-1 text-xs",
-    quiet ? "text-muted-foreground" : TONE[tone])}>
+    quiet ? "text-muted-foreground" : DUE_TONE[tone])}>
     <CalendarBlank size={13} className="shrink-0" />
     <span className="truncate">{text}</span>
   </span>;

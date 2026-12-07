@@ -3,6 +3,7 @@ import {
   initialActive,
   pickerKey,
   pickerRows,
+  queryActive,
   rankItem,
   stepActive,
   type PickerItem,
@@ -156,6 +157,22 @@ describe("moving", () => {
     expect(pickerKey(key("Enter"), { ...s, active: 2 })).toEqual({ type: "pick", row: 2 });
     expect(pickerKey(key("Enter"), { ...s, rows: [], active: -1 })).toEqual({ type: "stop" });
     expect(pickerKey(key("Enter", { isComposing: true }), s)).toBeNull();
+  });
+
+  test("with filter off, a query that parses to nothing landable leaves no row active", () => {
+    const parse = (q: string): PickerItem[] =>
+      q === "fri" ? [{ id: "fri", label: "Friday" }] : q === "mon" ? [{ id: "mon", label: "Monday", disabled: "Too early" }] : [];
+    const rowsFor = (query: string) => pickerRows({ items: statuses, query, parse, filter: false });
+    expect(queryActive(rowsFor("fri"), "fri", false)).toBeNull();
+    expect(queryActive(rowsFor("xyz"), "xyz", false)).toBe(-1);
+    expect(queryActive(rowsFor("mon"), "mon", false)).toBe(-1);
+    expect(queryActive(rowsFor(""), "", false)).toBeNull();
+    expect(queryActive(pickerRows({ items: statuses, query: "do" }), "do")).toBeNull();
+    // Enter picks nothing; the arrows step into the list from either end.
+    const none = { query: "xyz", rows: rowsFor("xyz"), active: -1, multi: false, hasValue: false };
+    expect(pickerKey(key("Enter"), none)).toEqual({ type: "stop" });
+    expect(pickerKey(key("ArrowDown"), none)).toEqual({ type: "move", to: 0 });
+    expect(pickerKey(key("ArrowUp"), none)).toEqual({ type: "move", to: 3 });
   });
 
   test("letters are left to the field", () => {

@@ -837,7 +837,7 @@ glyph; subject and project crumbs retain their custom identity icons.
 `PropertyMenu` (`app/src/components/ui/picker/`) is the one picker for a
 property's value (a status, tags, a project, a date): a search field over a
 list, on a portalled popover of fixed width (264px unless `width` says) that
-never grows. The list is a flex child capped to the room the popover has and
+never grows and keeps 8px clear of the window's edges. The list is a flex child capped to the room the popover has and
 scrolls inside it with `useScrollFade`; ten rows fit without scrolling. The
 field sits on `surface` with the picker's key as a `KeyCap`
 (`app/src/components/ui/KeyCap.tsx`); rows are 30px, `accent` when active:
@@ -857,7 +857,7 @@ tested in `app/tests/components/ui/picker/`.
 | `onCreate` | `Create "query"` ends the list when no label equals the query; a rejection is shown in the menu |
 | `numbered` | 1–9 on the first nine rows while the query is empty |
 | `parse` | Typed values (dates) for the query, listed first |
-| `filter={false}` | Every item stays listed whatever the query; the query only feeds `parse` |
+| `filter={false}` | Every item stays listed whatever the query; the query only feeds `parse`, and one that parses to nothing pickable leaves no row active, so Enter picks nothing |
 | `foldable` | Sections folded behind a landable heading, such as Archived; a query searches them |
 | `trigger` / `anchor` / `open` + `onOpenChange` | Opened by its trigger, or from outside (a row key, the bulk bar) and placed by another element |
 | `view` + `onBack` | Content that replaces the field and list in the same popover (a calendar); Esc there calls `onBack` |
@@ -962,7 +962,9 @@ with more than a handful of values, or whenever keys and search matter. A form f
   can open it to the right with start alignment.
 - **No native date/time inputs** — segmented hover, an OS picker in Buddhist-era
   years, and a half-typed value reads empty. Use
-  `app/src/components/projects/fields/DateTimeField.tsx`; bare `type="time"` is fine.
+  `app/src/components/projects/fields/DatePicker.tsx` (typed dates, quick picks)
+  or `app/src/components/projects/fields/DateTimeField.tsx`, both on
+  `DateTimePanel`'s calendar; bare `type="time"` is fine.
 - **`scrollIntoView` scrolls the shell too** — every `overflow: hidden`
   ancestor moves with the scroller, so a jump to a row slides the whole app up
   under the window, toolbar and tabs gone. Set the scroller's own `scrollTop`:

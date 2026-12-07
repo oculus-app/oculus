@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
 import { displayCode, fmtClock, sqliteUtcToMs } from "@/lib/format/format";
 import { SubjectIcon } from "@/components/subjects/SubjectIcon";
+import type { DueTone } from "@/lib/format/dueLabel";
 import type { ColumnKind, ProjectTaskCounts } from "@/lib/planning/projects";
 import type { ColumnVariant } from "./columnVariant";
 import type { SubtaskProgress } from "./taskTree";
@@ -50,6 +51,13 @@ export function AgentMark({ source, className }: { source: string; className?: s
     />
   );
 }
+
+/** A `dueLabel` tone's colour: red past due, amber within a week, plain after. */
+export const DUE_TONE: Record<DueTone, string> = {
+  overdue: "text-destructive",
+  soon: "text-warning",
+  later: "text-foreground",
+};
 
 /** A due date, red once past; renders nothing when unset. No `tabular-nums`:
  *  month names are different widths, so dates can't align anyway. */

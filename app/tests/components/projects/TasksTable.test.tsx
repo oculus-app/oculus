@@ -21,7 +21,7 @@ test("status edits live beside the name and progress includes hidden completed s
         display={{ ...DEFAULT_DISPLAY, groupSubtasks: true }}
         onSort={() => {}}
         empty={false}
-        actions={{ onMove: () => {}, onTags: () => {}, onRefile: () => {}, onCreateTag: async (name) => tag(1, name) }}
+        actions={{ onMove: () => {}, onTags: () => {}, onDue: () => {}, onRefile: () => {}, onCreateTag: async (name) => tag(1, name) }}
       />
     </MemoryRouter>,
   );

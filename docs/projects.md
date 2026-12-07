@@ -39,7 +39,7 @@ repair a bad row.
 | Filing a task; creating one | `app/src/components/projects/nav/ProjectPicker.tsx`, `app/src/components/projects/nav/NewTaskButton.tsx` |
 | Rename / archive / delete | `app/src/components/projects/lists/ProjectMenu.tsx`, `app/src/components/projects/lists/useProjectActions.ts` |
 | Routes and the breadcrumb trail | `app/src/components/projects/nav/projectHref.ts`, `app/src/components/projects/nav/taskHref.ts`, `app/src/components/projects/nav/projectBreadcrumbs.tsx`, `app/src/components/projects/nav/taskBreadcrumbs.tsx`, `app/src/components/ui/Breadcrumb.tsx` |
-| Date and time picking | `app/src/components/projects/fields/DateTimeField.tsx` |
+| Date and time picking | `app/src/components/projects/fields/DatePicker.tsx` (a task's Due and Start), `app/src/components/ui/picker/datePicks.ts` (typed dates, quick picks), `app/src/components/projects/fields/DateTimePanel.tsx` (the calendar and time), `app/src/components/projects/fields/DateTimeField.tsx` (a project's dates, dialogs, proposals) |
 | Overlap packing, shared with the calendar | `app/src/lib/planning/lanes.ts` |
 | The agent's instructions | `app/src-tauri/templates/AGENTS.template.md`, `app/src-tauri/templates/HARNESS.template.md` |
 
@@ -217,7 +217,30 @@ whose parent is missing rather than dropping it.
   task left would keep its body on the page. A write from elsewhere (an accepted chat proposal)
   replaces the text while the field is at rest; while it is edited, the
   user's text stands.
-- **Dates go through `DateTimeField`**, never a native input
+- **A task's Due and Start are picked from `DatePicker`**, a `PropertyMenu`
+  ([ui.md](./ui.md#a-property-is-picked-from-a-propertymenu)) used by the task
+  page's pills and the table's Due cell; it takes `trigger`, `anchor` and
+  `open`, and the same stored value as `DateTimeField`. Typing reads an English
+  date against now (`parseDate` in `datePicks.ts`): today, tomorrow/tmr, a
+  weekday ("fri", "this thu", "next mon"), a day and month either way round
+  with an optional year ("12 dec", "dec 12", "12/12" day first), "in 3 days",
+  "2 weeks", "in 1 month", "next week", "end of week", "end of month", each
+  with an optional time ("5pm", "5:30 pm", "17:00", "noon", "midnight" as
+  23:59). A bare weekday is the next one after today; "next fri" is next
+  week's; a bare time is today or, once passed, tomorrow; a day and month is
+  its next occurrence. The function's comment lists every such choice. The
+  typed row leads with its date as the hint (or says it can't read the text,
+  and Enter then picks nothing); below it the quick picks Today, Tomorrow, End
+  of this week (Sunday), Next week (Monday), then Pick a date…, which swaps
+  the list for `DateTimePanel`'s calendar and time in the same popover, and
+  Remove when a date is set. Without a typed time a date takes 23:59 for a
+  due date and 9:00 for a start (`DEFAULT_TIME`). A due date must come after
+  the start and a start before the due date: a pick that doesn't is disabled
+  with the reason, and the calendar says why it refused. Due is `⇧D`; the
+  pill and the cell read through `dueLabel`, red past due and amber within a
+  week until the task is done.
+- **Other dates go through `DateTimeField`** (a project's own dates, the
+  event dialog, proposals), never a native input
   ([ui.md](./ui.md#gotchas)). A `Date` built from local parts is
   the instant meant and `toISOString()` is the only zone conversion. Picking a
   day keeps the set time, else defaults to 23:59 for a due date and the
@@ -447,7 +470,8 @@ independent layers, all predicates and orderings over one `getAllTasks`.
 - **The table's grid is built at run time** (`tasksColumns.ts`) and handed to
   `GridTable` as `colsStyle`, because Tailwind cannot scan class names made from
   the shown properties. Cells edit inline — `StatusPill`, `TagPicker`,
-  `ProjectPicker` (a subtask's Project stays text) — and it has no pagination.
+  `ProjectPicker` (a subtask's Project stays text), `DatePicker` for Due — and
+  it has no pagination.
   Updated and Created read SQLite's naive UTC through `sqliteUtcToMs`.
 - **There is no manual order here.** `position` is a slot inside one project's
   column, so positions across projects are unrelated numbers. Rows and cards

@@ -6,7 +6,9 @@ import { ProjectPicker } from "../nav/ProjectPicker";
 import { ProjectIcon } from "../icons/ProjectIcon";
 import { TagList } from "../tags/TagList";
 import { TagPicker } from "../tags/TagPicker";
-import { DueChip, TaskSubject } from "../tasks/TaskMarks";
+import { DUE_TONE, TaskSubject } from "../tasks/TaskMarks";
+import { DatePicker } from "../fields/DatePicker";
+import { dueLabel } from "@/lib/format/dueLabel";
 import { projectLabel } from "../tasks/universalTasks";
 
 /** The trigger every editable cell shares: quiet until hovered, a caret at
@@ -23,6 +25,8 @@ export interface CellActions {
   onRefile: (task: DbTaskWithProject, projectId: number | null) => void;
   onTags: (task: DbTaskWithProject, tagIds: number[]) => void;
   onCreateTag: (name: string) => Promise<DbTaskTag>;
+  /** An ISO instant, or null to remove the due date. */
+  onDue: (task: DbTaskWithProject, dueAt: string | null) => void;
 }
 
 export function TagsCell({
@@ -117,11 +121,34 @@ export function SubjectCell({ task }: { task: DbTaskWithProject }) {
   );
 }
 
-export function DueCell({ task }: { task: DbTaskWithProject }) {
+/** Through `dueLabel`: red past due, amber within a week; a done task's date is muted. */
+export function DueCell({ task, now, onDue }: { task: DbTaskWithProject; now: Date } & Pick<CellActions, "onDue">) {
+  const ms = sqliteUtcToMs(task.due_at);
+  const label = ms == null ? null : dueLabel(ms, now);
   return (
-    <span className="truncate px-1">
-      {task.due_at ? <DueChip dueAt={task.due_at} /> : <span className={QUIET}>—</span>}
-    </span>
+    <DatePicker
+      kind="due"
+      value={task.due_at}
+      other={task.starts_at}
+      onCommit={(dueAt) => onDue(task, dueAt)}
+      trigger={
+        <button
+          type="button"
+          aria-label={`Due date: ${label?.text ?? "not set"}`}
+          title={ms == null ? undefined : fmtFullStamp(ms)}
+          className={CELL_TRIGGER}
+        >
+          {label ? (
+            <span className={cn("min-w-0 truncate text-[11px]", task.done_at ? "text-muted-foreground" : DUE_TONE[label.tone])}>
+              {label.text}
+            </span>
+          ) : (
+            <span className={QUIET}>—</span>
+          )}
+          <CaretDown size={9} weight="bold" className="ml-auto shrink-0 text-muted-foreground/50" />
+        </button>
+      }
+    />
   );
 }
 

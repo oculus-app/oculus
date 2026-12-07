@@ -22,7 +22,7 @@ const sort = {key: "due", dir: "asc"} as const;
 const tagName = () => undefined;
 
 const actions = {onRename: () => {}, onArchive: () => {}, onUnarchive: () => {}, onDelete: () => {}};
-const taskActions = {onMove: () => {}, onRefile: () => {}, onTags: () => {}, onCreateTag: async () => {throw new Error("unused");}};
+const taskActions = {onMove: () => {}, onRefile: () => {}, onTags: () => {}, onDue: () => {}, onCreateTag: async () => {throw new Error("unused");}};
 
 test("searching a subtask retains its project and parent while progress includes every task", () => {
   const branches = projectTableData([project, other], tasks, "Proofread", sort, tagName);

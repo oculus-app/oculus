@@ -1,13 +1,13 @@
 import { ProjectIcon } from "../icons/ProjectIcon";
-import { Flag, FolderSimple, CalendarBlank } from "@phosphor-icons/react";
+import { FolderSimple } from "@phosphor-icons/react";
 import { StatusPill } from "@/components/projects/board/StatusPill";
-import { DateTimeField } from "@/components/projects/fields/DateTimeField";
 import { PILL } from "@/components/projects/fields/pill";
 import { ProjectPicker } from "@/components/projects/nav/ProjectPicker";
 import type { DbProject, DbProjectTask } from "@/lib/planning/projects";
 import { cn } from "@/lib/utils";
 import { ChecklistProgress } from "./ChecklistProgress";
 import { EstimatePill } from "./EstimatePill";
+import { TaskDatePill } from "./TaskDatePill";
 import { TaskTags } from "./TaskTags";
 
 /**
@@ -81,24 +81,8 @@ export function TaskProperties({
         </ProjectPicker>
       )}
 
-      <DateTimeField
-        variant="pill"
-        icon={Flag}
-        label="Due date"
-        placeholder="Due date"
-        value={task.due_at}
-        defaultTime="end"
-        onCommit={(dueAt) => onPatch({ dueAt })}
-      />
-      <DateTimeField
-        variant="pill"
-        icon={CalendarBlank}
-        label="Start date"
-        placeholder="Start"
-        value={task.starts_at}
-        defaultTime="start"
-        onCommit={(startsAt) => onPatch({ startsAt })}
-      />
+      <TaskDatePill task={task} kind="due" onCommit={(dueAt) => onPatch({ dueAt })} />
+      <TaskDatePill task={task} kind="start" onCommit={(startsAt) => onPatch({ startsAt })} />
 
       <EstimatePill
         minutes={task.estimate_minutes}

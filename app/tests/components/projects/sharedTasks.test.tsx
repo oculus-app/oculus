@@ -22,7 +22,7 @@ const parent = task({id: 101, title: "Prepare draft", project_id: project.id, pr
 const child = task({...parent, id: 102, parent_id: parent.id, title: "Check evidence", column_id: "shipped", done_at: "2026-10-17 00:00:00"});
 const inReview = task({...parent, id: 103, title: "Ask for feedback", column_id: "review"});
 const tags = [tag(1, "Assignment")];
-const actions = {onMove: () => {}, onRefile: () => {}, onTags: () => {}, onCreateTag: async () => tags[0]};
+const actions = {onMove: () => {}, onRefile: () => {}, onTags: () => {}, onDue: () => {}, onCreateTag: async () => tags[0]};
 
 test("project defaults hide only the context identities and keep tags; choices round trip independently", () => {
   const defaults = readDisplay(null, PROJECT_DISPLAY);

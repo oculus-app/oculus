@@ -5,7 +5,7 @@ import { useProjectsStore } from "@/stores/planning/projectsStore";
 import { appendNeighbour } from "./universalTasks";
 import type { CellActions } from "../lists/TaskCells";
 
-/** Status, tags and refiling shared by every table that renders task rows. */
+/** Status, tags, due date and refiling shared by every table that renders task rows. */
 export function useTaskActions(tasks: DbTaskWithProject[]): CellActions {
   const moveTask = useProjectsStore((s) => s.moveTask);
   const updateTask = useProjectsStore((s) => s.updateTask);
@@ -37,6 +37,9 @@ export function useTaskActions(tasks: DbTaskWithProject[]): CellActions {
         updateTask(task.id, { tagIds }).catch((e) => console.error("update task tags failed", e));
       },
       onCreateTag: (name: string) => createTaskTag(name),
+      onDue: (task: DbTaskWithProject, dueAt: string | null) => {
+        updateTask(task.id, { dueAt }).catch((e) => console.error("update task due date failed", e));
+      },
     }),
     [move, refile, updateTask],
   );

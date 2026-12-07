@@ -144,8 +144,10 @@ export const landable = (row: PickerRow | undefined) =>
 /** The next landable row from `from` by `step`, wrapping; -1 when there is none. */
 export function stepActive(rows: PickerRow[], from: number, step: 1 | -1): number {
   const n = rows.length;
+  // From no row, up lands on the last one.
+  const start = from < 0 && step < 0 ? n : from;
   for (let i = 1; i <= n; i++) {
-    const at = (((from + step * i) % n) + n) % n;
+    const at = (((start + step * i) % n) + n) % n;
     if (landable(rows[at])) return at;
   }
   return -1;
@@ -208,6 +210,16 @@ export function pickerKey(
 }
 
 /**
+ * With `filter={false}` the query only feeds `parse`, so a query that parses
+ * to nothing landable leaves no row active (-1): Enter then picks nothing
+ * rather than an unrelated item. The arrows still move into the list.
+ */
+export function queryActive(rows: PickerRow[], query: string, filter = true): number | null {
+  if (filter || !normalise(query)) return null;
+  return rows.some((r) => r.kind === "item" && r.parsed && landable(r)) ? null : -1;
+}
+
+/**
  * A picker's list state: the query, the rows it shows and the active row.
  * Mounted with the popover's body, so each opening starts empty on the
  * current value.
@@ -228,12 +240,12 @@ export function usePickerList(input: Omit<RowsInput, "query" | "unfolded"> & { v
   );
   const [active, setActiveState] = useState(() => initialActive(rows, current));
   // A row that stopped being landable (the list changed under it) hands over to the first one.
-  const clamped = landable(rows[active]) ? active : initialActive(rows);
+  const clamped = active < 0 || landable(rows[active]) ? active : initialActive(rows);
 
   const setQuery = (next: string) => {
     setQueryState(next);
     const nextRows = pickerRows({ items, query: next, parse, creatable, numbered, filter, foldable, unfolded });
-    setActiveState(initialActive(nextRows, normalise(next) ? null : current));
+    setActiveState(queryActive(nextRows, next, filter) ?? initialActive(nextRows, normalise(next) ? null : current));
   };
   const toggleFold = (section: string) =>
     setUnfolded((was) => {

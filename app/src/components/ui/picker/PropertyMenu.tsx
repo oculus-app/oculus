@@ -98,6 +98,7 @@ export function PropertyMenu(props: PropertyMenuProps) {
       <PopoverContent
         side={side}
         align={align}
+        collisionPadding={8}
         style={{ width }}
         className="flex max-h-[min(var(--radix-popover-content-available-height),26rem)] flex-col overflow-hidden p-0"
         onOpenAutoFocus={(e) => {
