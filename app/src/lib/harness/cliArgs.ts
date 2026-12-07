@@ -9,7 +9,7 @@ export interface Args {
 const BOOL_FLAGS = new Set([
   "--all", "--full", "--fixed", "--case-sensitive", "-l", "--files-with-matches",
   "--indexed", "--due", "--past", "--reparse", "--refresh", "--ed", "--no-parse",
-  "--no-embed", "--videos", "--transcripts", "--force", "--stdout", "--global",
+  "--no-embed", "--videos", "--force", "--stdout", "--global",
   "--keep", "--personal", "--archived", "--unfiled", "--frames", "--dry-run",
   "--portrait", "--exact", "--sheet", "--draft", "--final", "--motion-blur", "--reset", "-F",
   "--print-prompt", "--json", "--help", "-h", "-i", "--subjects", "--lectures",

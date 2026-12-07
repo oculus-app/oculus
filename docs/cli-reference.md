@@ -348,7 +348,8 @@ Options:
           Scrape Canvas content: pages, announcements, modules, PDFs (default)
 
   -l, --lectures
-          Sync the Echo360 lecture list for the given subjects
+          Sync the Echo360 lecture list and its missing transcripts for the given
+          subjects
 
       --all
           Include subjects from past terms, not just the current one
@@ -365,9 +366,6 @@ Options:
 
       --videos
           With -l: also download and compress the lecture videos
-
-      --transcripts
-          With -l: also download the lecture transcripts
 
   -h, --help
           Print help (see a summary with '-h')

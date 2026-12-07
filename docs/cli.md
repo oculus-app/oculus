@@ -113,6 +113,11 @@ which brings an existing database's schema up before rewriting its paths
   the library row. `--no-embed`
   leaves the parse step enabled. `--no-parse` ends the run after the scrape
   and calendar refresh.
+- `run -l` syncs each subject's lecture list, then fetches the transcripts
+  its lectures are missing through the app's own pass and prints how many
+  came, how many Echo360 has not published yet and how many failed
+  ([sync.md](./sync.md#a-lecture-sync-fetches-the-transcripts-it-is-missing)).
+  `--videos` also downloads each lecture's Presenter screen.
 - Subject codes match on prefix (`MULT20015` finds `MULT20015_2026_SM2`),
   with space, `-` and `_` alike (`paths::fold_code`), so `cs-101` finds
   `CS 101 Fall 2026` and its `CS_101_Fall_2026` folder; lecture ids match on a

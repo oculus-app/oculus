@@ -636,13 +636,14 @@ Workers share the course session cache and source-qualified cancellation flags.
 
 ## A lecture sync fetches the transcripts it is missing
 
-Every lecture sync in the app goes through `cache::sync_lectures` (the
-Lectures page's button, the app-wide sync's lecture refresh, the scrape's
-lecture pass), which ends with one pass,
-`echo360::transcripts::sync_transcripts`: once the rows are saved, it asks
-Echo360 for the captions of each synced lecture whose row has no
-`transcript_path` and saves each through `timeline::save_transcript`, as
-`transcript.vtt` in lecture time. No video is downloaded.
+Every lecture sync ends with one pass,
+`echo360::transcripts::sync_transcripts`: the app's, through
+`cache::sync_lectures` (the Lectures page's button, the app-wide sync's
+lecture refresh, the scrape's lecture pass), and `oculus run -l`, which
+prints its counts. Once the rows are saved, it asks Echo360 for the captions
+of each synced lecture whose row has no `transcript_path` and saves each
+through `timeline::save_transcript`, as `transcript.vtt` in lecture time. No
+video is downloaded.
 
 - A lecture with a transcript on record, Echo360's or our own
   transcription's, is skipped.
@@ -768,8 +769,8 @@ any other name is left alone.
 - **Where it runs**: `echo360::save_lectures` settles every transcript on
   record after measuring the intros; `timeline::save_transcript` writes a
   fetched VTT, records it and settles it (a lecture sync's
-  `transcripts::sync_transcripts`, the app's `echo360_download_transcript`
-  and `oculus run -l --transcripts`). A file
+  `transcripts::sync_transcripts` and the app's
+  `echo360_download_transcript`). A file
   is rewritten through a sibling temporary file.
 
 Chapters, the lecture-end job and `oculus lecture candidates` work on the
