@@ -27,8 +27,8 @@ export function ProjectAttributes({ state, disabled, onChange }: { state: Row; d
     </label>
     <div className="flex flex-wrap items-center gap-2" aria-label="Project properties">
       <SubjectPicker value={subject} none="Personal" triggerClassName={PILL} icon={subject ? <SubjectIcon code={subject} size={13} /> : <User size={13} />} onChange={(code) => set("subject", code)} />
-      <DateTimeField variant="pill" icon={Flag} label="Due date" placeholder="Due date" allowAllDay value={text(state.due)} defaultTime="end" onCommit={(value) => set("due", value)} />
-      <DateTimeField variant="pill" icon={CalendarBlank} label="Start date" placeholder="Start" allowAllDay value={text(state.starts)} defaultTime="start" onCommit={(value) => set("starts", value)} />
+      <DateTimeField variant="pill" icon={Flag} label="Due date" placeholder="Due date" allowAllDay quietEndOfDay value={text(state.due)} defaultTime="end" onCommit={(value) => set("due", value)} />
+      <DateTimeField variant="pill" icon={CalendarBlank} label="Start date" placeholder="Start" allowAllDay quietEndOfDay value={text(state.starts)} defaultTime="start" onCommit={(value) => set("starts", value)} />
       <NameTags size="pill" registry={tags} value={Array.isArray(state.tags) ? state.tags.filter((tag): tag is string => typeof tag === "string") : []} disabled={disabled} onChange={(names) => set("tags", names)} />
     </div>
     <Field name="event" value={state.event} subject={state.subject} onChange={(value) => set("event", value)} />

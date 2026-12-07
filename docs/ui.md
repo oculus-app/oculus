@@ -192,6 +192,28 @@ database and send contracts are in
 
 Revision uses these same cards and Live-mode fields for cheat entries, a focused question surface for reviews, and a widget grid for artifacts. Nothing is added to every reply or to a text selection; the agent offers entries as a card. See [revision.md](./revision.md).
 
+### A narrow card draws each change on one line
+
+`CardFrame` is a container (`@container/proposal`). Under 31rem of card, a
+change row (`ChangeRow`, which task, project, event, tag and Revision changes
+share) draws compact: the title on one truncated line, then one line of
+changes (`CompactChange.tsx`), "Due ~~9~~ → **16 Dec** `+7 days` · + Assignment".
+The old side is muted and struck, the new one in the foreground; a date
+range drops the month (and year) the new side repeats; listed values read
+"+ name" added and struck removed; a long field reads "Description changed".
+Each new value is a button that opens the row's own editor in place, the one
+the pencil opens. The row's padding drops to 6px and its Edit and Remove
+float over the title's end on hover or focus, on the card's fill, so the
+change line keeps the row's width; on hover they cover the end of a long
+title. Creation rows (`CreationRow`) keep their chip line and float their
+tools the same way; a deletion and a new tag keep their own lines. At 31rem
+and wider the row is the full label column. The rule is the card's width,
+not where it sits: the dock, a side window or a split Chat pane all get it.
+
+Dates in a proposal card, compact or full and in the row's editor, leave out
+the pickers' default 23:59, as the Tasks list's `dueLabel` does
+(`displayValue`, `DateTimeField`'s `quietEndOfDay`); any other time shows.
+
 ### The Subagent card
 
 `SubagentCard.tsx` in `proposals/` is a single compact bar in the reply,

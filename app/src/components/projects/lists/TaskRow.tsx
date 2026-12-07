@@ -16,6 +16,7 @@ import { AgentMark, TaskGlyph } from "../tasks/TaskMarks";
 import { projectOf } from "../tasks/universalTasks";
 import type { PropertyId } from "../display/settings";
 import { COLUMNS } from "./tasksColumns";
+import { PendingMark } from "../dock/PendingMark";
 import {
   DueCell,
   ProjectCell,
@@ -241,6 +242,7 @@ export function TaskRow({
         </Link>
         <AgentMark source={task.source} className={context ? "opacity-45" : undefined} />
         {ring}
+        {!context && <PendingMark task={task} project={project} tagById={tagById} now={now} />}
       </div>
 
       {properties.map((id) => {

@@ -13,6 +13,7 @@ import { taskVariant } from "../tasks/columnVariant";
 import type { SubtaskProgress } from "../tasks/taskTree";
 import { projectLabel, projectOf } from "../tasks/universalTasks";
 import { CardTitle } from "./CardTitle";
+import { PendingMark } from "../dock/PendingMark";
 
 /** One card body for every task board, including the lifted drag preview. */
 export function TaskCard({ task, parent, progress, projectById, tagById, properties, now }: {
@@ -51,5 +52,6 @@ export function TaskCard({ task, parent, progress, projectById, tagById, propert
       }
     })}
     {progress != null && progress.total > 0 && <div className="mt-1.5 pl-[18px]"><SubtaskProgressIndicator progress={progress} /></div>}
+    <PendingMark task={task} project={projectOf(task, projectById)} tagById={tagById} now={now} className="mt-1.5 ml-[18px] flex w-fit max-w-[calc(100%-18px)]" />
   </>;
 }

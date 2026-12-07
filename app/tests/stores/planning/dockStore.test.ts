@@ -108,3 +108,15 @@ describe("the dock's box and panes", () => {
     expect(store.getState()).toBe(before);
   });
 });
+
+describe("the applied marks", () => {
+  test("settle records each card at its applied time, and a repeat changes nothing", () => {
+    const store = rig(new Set());
+    store.getState().settle({ "4.0": "t1" });
+    const once = store.getState();
+    store.getState().settle({ "4.0": "t1" });
+    expect(store.getState()).toBe(once);
+    store.getState().settle({ "4.0": "t2", "5.0": "t1" });
+    expect(store.getState().settled).toEqual({ "4.0": "t2", "5.0": "t1" });
+  });
+});

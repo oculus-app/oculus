@@ -3,6 +3,7 @@ import { CalendarBlank, type Icon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { dateTimeLabel } from "@/components/ui/picker/datePicks";
+import { isEndOfDay } from "@/lib/format/dueLabel";
 import { DateTimePanel, storedDate } from "./DateTimePanel";
 import { PILL } from "./pill";
 
@@ -18,6 +19,7 @@ export function DateTimeField({
   className,
   dateOnly: dateOnlyOverride,
   allowAllDay = false,
+  quietEndOfDay = false,
 }: {
   /** As stored: a date-only day, SQLite's naive UTC, or an ISO instant. */
   value: string | null;
@@ -37,12 +39,15 @@ export function DateTimeField({
   dateOnly?: boolean;
   /** Offer date-only values alongside explicit times, as proposal cards do. */
   allowAllDay?: boolean;
+  /** Leave the pickers' default 23:59 out of the label, as the Tasks list
+   *  (`dueLabel`) and proposal cards do. */
+  quietEndOfDay?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const stored = storedDate(value);
   const current = stored.current;
   const dateOnly = dateOnlyOverride ?? stored.dateOnly;
-  const text = current ? dateTimeLabel(current, new Date(), dateOnly) : null;
+  const text = current ? dateTimeLabel(current, new Date(), dateOnly || (quietEndOfDay && isEndOfDay(current))) : null;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

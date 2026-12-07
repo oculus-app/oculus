@@ -26,6 +26,9 @@ interface DockState {
   threads: number[];
   /** Null is the default box. */
   box: Box | null;
+  /** Applied cards whose row marks are spent, by id with the `updated_at`
+   *  they were settled at (`components/projects/dock/pendingChange.ts`). */
+  settled: Readonly<Record<string, string>>;
   setOpen: (pane: number, open: boolean) => void;
   /** Switch to one of `threads`, or to a new chat (null). */
   setThread: (id: number | null) => void;
@@ -35,6 +38,8 @@ interface DockState {
    *  resolves to the rows of those that do. */
   prune: () => Promise<HarnessThread[]>;
   setBox: (box: Box | null) => void;
+  /** The next send or a minimise: these applied cards' marks go. */
+  settle: (cards: Readonly<Record<string, string>>) => void;
 }
 
 /** `list` with `id` first and nothing past the cap. */
@@ -68,6 +73,7 @@ export const createDockStore = (read: (ids: number[]) => Promise<HarnessThread[]
     threadId: null,
     threads: stored(THREADS_KEY, isIds, []).slice(0, DOCK_THREADS_KEPT),
     box: stored(BOX_KEY, isBox, null),
+    settled: {},
     setOpen: (pane, open) =>
       set((s) => {
         if (!!s.open[pane] === open) return s;
@@ -101,6 +107,8 @@ export const createDockStore = (read: (ids: number[]) => Promise<HarnessThread[]
       write(BOX_KEY, box);
       set({ box });
     },
+    settle: (cards) =>
+      set((s) => (Object.entries(cards).every(([id, at]) => s.settled[id] === at) ? s : { settled: { ...s.settled, ...cards } })),
   }));
 
 export const useDockStore = createDockStore();

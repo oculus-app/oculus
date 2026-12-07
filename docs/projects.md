@@ -26,7 +26,7 @@ repair a bad row.
 | Project index table, rows, bands, Display and search tree | `app/src/components/projects/lists/ProjectsIndexTable.tsx`, `app/src/components/projects/lists/ProjectIndexRow.tsx`, `app/src/components/projects/lists/ProjectCells.tsx`, `app/src/components/projects/lists/ProjectTableHeaders.tsx`, `app/src/components/projects/lists/ProjectsDisplayMenu.tsx`, `app/src/components/projects/lists/projectColumns.ts`, `app/src/components/projects/lists/projectGroups.ts`, `app/src/components/projects/lists/projectsDisplay.ts`, `app/src/components/projects/lists/projectTableData.ts`, `app/src/components/projects/lists/projectFilters.ts` |
 | Subject Tasks link and scoped redirects | `app/src/components/subjects/nav/tabs.ts`, `app/src/pages/work/SubjectTasksRedirect.tsx`, `app/src/components/projects/tasks/useTaskFilterState.ts` |
 | Task and project toolbar: search, Filter, Display, the chips row | `app/src/components/projects/tasks/TaskToolbar.tsx`, `app/src/styles/projects.css`, `app/src/components/projects/tasks/TaskSearch.tsx` |
-| The chat dock: pill, floating panel, thread switcher, its pane, store and box | `app/src/components/projects/dock/` (`PageChatDock.tsx`, `DockPill.tsx`, `DockPanel.tsx`, `DockThreadMenu.tsx`, `useDockPane.ts`), `app/src/stores/planning/dockStore.ts`, `app/src/lib/planning/dockBox.ts`, the ⌘J item in `app/src-tauri/src/shell/menu.rs` |
+| The chat dock: pill, floating panel, thread switcher, its pane, store and box, and the marks on the rows its cards change | `app/src/components/projects/dock/` (`PageChatDock.tsx`, `DockPill.tsx`, `DockPanel.tsx`, `DockThreadMenu.tsx`, `useDockPane.ts`, `pendingChange.ts`, `usePendingChange.ts`, `PendingMark.tsx`), `app/src/stores/planning/dockStore.ts`, `app/src/lib/planning/dockBox.ts`, the ⌘J item in `app/src-tauri/src/shell/menu.rs` |
 | The section's nav column and its fold | `app/src/layouts/TasksLayout.tsx`, `app/src/components/projects/nav/TasksNav.tsx`, `app/src/components/projects/nav/TagsGroup.tsx`, `app/src/components/projects/nav/panel.ts` |
 | The page header row; the rail item | `app/src/components/projects/page/SectionHeader.tsx`, `app/src/components/sidebar/Sidebar.tsx` |
 | Overview, its property buttons, pinned calendar event | `app/src/components/projects/page/ProjectOverview.tsx`, `app/src/components/projects/page/ProjectProperties.tsx` (`ProjectStatusPicker.tsx`, `ProjectDateButton.tsx`), `app/src/components/projects/fields/SubjectPicker.tsx`, `app/src/components/projects/fields/TagEditor.tsx`, `app/src/components/projects/page/EventLink.tsx` |
@@ -274,7 +274,8 @@ whose parent is missing rather than dropping it.
   the instant meant and `toISOString()` is the only zone conversion. Picking a
   day keeps the set time, else defaults to 23:59 for a due date and the
   morning for a start. `variant="pill"` draws it as a property pill (a
-  project proposal card's dates).
+  project proposal card's dates). `quietEndOfDay` leaves the default 23:59
+  out of its label (`isEndOfDay`, as `dueLabel` does); proposal cards pass it.
 - **The project page starts with the shared breadcrumb header**, followed
   by `Overview | Tasks` with the project's `…` menu at that row's end. Overview shares the task page's editable title,
   then a row of property buttons (`PropertyButton`, each opening its picker),
@@ -715,7 +716,8 @@ another pane. Only a tab's main pane has one; a task opened beside has none.
   glyph, "Ask about your tasks" and a `⌘J` key cap, on `popover` with a
   hairline border and `shadow-lg`. Under 46rem of pane it is a 44px round
   button with the glyph alone. It stays at the corner wherever the panel was
-  left.
+  left. While a card waits in its thread, the glyph carries a brand dot and
+  the tooltip reads "A card is waiting in the chat".
 - **Open** (`DockPanel`): a `FloatingFrame`
   ([ui.md](./ui.md#a-floating-panel-moves-and-resizes-inside-its-pane)) at
   `z-30`. Its header is the thread title with a caret, which opens the
@@ -760,6 +762,43 @@ another pane. Only a tab's main pane has one; a task opened beside has none.
 - **Leaving the section** minimises the dock (it unmounts with
   `TasksLayout`). A run in progress goes on, and its reply is in the panel
   on return.
+- **Cards in the panel** are Chat's proposal cards; the panel's width draws
+  them in their compact form
+  ([ui.md](./ui.md#a-narrow-card-draws-each-change-on-one-line)).
+
+### Marks on the rows
+
+A row whose task a card in the dock's thread would change carries a mark
+(`PendingMark`), so the plan shows on the list before Apply. Only the dock's
+thread counts (`dockStore.threadId`): a card waiting in any other chat marks
+nothing. `pendingChange` reads the proposal store, the live draft of a
+pending card, so unticking a row in the card clears its mark at once.
+
+- **Where:** an 18px pill right after the title in the table (`TaskRow`), by
+  the title because the panel can cover Due; at a board card's foot
+  (`TaskCard`). The title truncates first: the pill shrinks only once the
+  title is gone, and then clips.
+- **Waiting** (`pending`): a dashed `brand/55` border in `brand` text, an
+  arrow and what the card would do, "→ 16 Dec · +Assignment": the new due
+  date as the list words it, the new status's column name, tags added, tags
+  removed struck, and any other field by its card name ("Title"). A
+  `DeleteTasks` row reads "Delete" in `destructive`; `NewTasks` subtasks under
+  an existing task read "+2 subtasks" on that task. New top-level tasks,
+  project, tag and event cards mark nothing: they have no row in the list.
+  The tooltip reads "Waiting for you to apply it in the chat".
+- **Changed since:** a waiting change whose `from` no longer matches the
+  task the list holds (title, description, dates, estimate, status, project,
+  tags as a set) marks nothing, since Apply would refuse it.
+- **Applied** (`created`): the pill turns solid (`brand-muted`) with a check,
+  "✓ 16 Dec", while the task holds the card's `to` (or its `from` until the
+  list reloads), until the next send in the thread (it starts a turn,
+  `useSettleOnSend`) or a minimise (`settleMarks`). The dock records each
+  settled card with the `updated_at` it was applied at
+  (`dockStore.settled`), so a card applied again after Undo marks again.
+  Undo leaves it `undone`, which marks nothing.
+- The marks stay while the panel is minimised: the proposal store keeps the
+  cards the timeline opened. A fresh launch starts with no dock thread, so
+  no marks until the panel shows one.
 
 ## Task views share their cards, rows and display controls
 

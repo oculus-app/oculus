@@ -7,6 +7,7 @@ import { type Row } from "./model";
 import { RULE, ROW_TOOLS } from "./CardFrame";
 import { cn } from "@/lib/utils";
 import { displayLocale } from "@/lib/format/locale";
+import { isEndOfDay } from "@/lib/format/dueLabel";
 
 export function Pager({ page, count, onChange }: { page: number; count: number; onChange: (page: number) => void }) {
   if (count <= 5) return null;
@@ -30,6 +31,9 @@ export function RowActions({ title, editing, disabled, canRemove, onEdit, onSave
   </div>;
 }
 
+/** A changed field's mark against the student's saved card. */
+export const Updated = ({ label }: { label: string }) => <span className="size-1.5 shrink-0 rounded-full bg-brand" aria-label={label} />;
+
 export function ChangedSince({ fields, live }: { fields: string[]; live: Row | null | undefined }) {
   if (!fields.length) return null;
   return <Tooltip><TooltipTrigger asChild>
@@ -37,14 +41,17 @@ export function ChangedSince({ fields, live }: { fields: string[]; live: Row | n
   </TooltipTrigger><TooltipContent>Changed since — {live ? fields.map((field) => `now ${field}: ${displayValue(live[field], field)}`).join("; ") : "this item no longer exists"}</TooltipContent></Tooltip>;
 }
 
+/** "9 Dec", with the year only when it isn't this one, as DateTimeField shows it. */
+const dayLabel = (d: Date) => d.toLocaleDateString(displayLocale, { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+
 export function displayValue(value: unknown, key?: string): string {
   if (value == null || value === "") return "none";
   if (["due", "starts", "start", "end"].includes(key ?? "")) {
     const parts = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(value));
-    // The year shows only when it isn't this one, as DateTimeField shows it.
-    if (parts) return new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])).toLocaleDateString(displayLocale, { day: "numeric", month: "short", year: Number(parts[1]) === new Date().getFullYear() ? undefined : "numeric" });
+    if (parts) return dayLabel(new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
     const ms = sqliteUtcToMs(String(value));
-    if (ms != null) return fmtClock(ms, true);
+    // The pickers' default 23:59 reads as the day alone, as the Tasks list reads it.
+    if (ms != null) return isEndOfDay(new Date(ms)) ? dayLabel(new Date(ms)) : fmtClock(ms, true);
   }
   if (Array.isArray(value)) return value.join(", ") || "none";
   return String(value);

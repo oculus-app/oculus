@@ -6,6 +6,7 @@ import { useDockStore } from "@/stores/planning/dockStore";
 import { activePane } from "@/stores/shell/tabStore";
 import { DockPanel } from "./DockPanel";
 import { DockPill } from "./DockPill";
+import { settleMarks, useSettleOnSend } from "./usePendingChange";
 
 /** The window key that toggles the dock (`shell/menu.rs`). */
 const PAGE_CHAT_EVENT = "menu-page-chat";
@@ -41,7 +42,9 @@ function Dock() {
    *  the keyboard. Never on a mount of its own (a restored tab). */
   const takeFocus = useRef(false);
 
-  useEffect(() => () => useDockStore.getState().setOpen(pane, false), [pane]);
+  // Leaving the section minimises the dock, and spends its applied marks.
+  useEffect(() => () => { useDockStore.getState().setOpen(pane, false); settleMarks(); }, [pane]);
+  useSettleOnSend();
 
   const openDock = useCallback(() => {
     const was = document.activeElement;
@@ -54,6 +57,7 @@ function Dock() {
   // The list's single keys answer only while it holds focus: hand it back.
   const minimise = useCallback(() => {
     takeFocus.current = false;
+    settleMarks();
     useDockStore.getState().setOpen(pane, false);
     const column = layer.current?.parentElement;
     const back = returnTo.current?.isConnected ? returnTo.current : column?.querySelector<HTMLElement>("[data-dock-return]");

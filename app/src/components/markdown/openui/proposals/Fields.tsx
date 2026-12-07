@@ -80,7 +80,7 @@ export function Field({ name, value, onChange, columns, subject, topics = [], su
     const options = name === "kind" ? ["card", "choice", "numeric", "short", "structured"] : name === "status" ? ["draft", "active", "suspended"] : ["easy", "medium", "hard"];
     control = <Options value={value} options={options.map((id) => ({ id, label: id }))} label={label} onChange={onChange} />;
   }
-  else if (DATES.has(name)) control = <DateTimeField allowAllDay value={typeof value === "string" ? value : null} onCommit={onChange} label={label} defaultTime={name === "starts" || name === "start" ? "start" : "end"} />;
+  else if (DATES.has(name)) control = <DateTimeField allowAllDay quietEndOfDay value={typeof value === "string" ? value : null} onCommit={onChange} label={label} defaultTime={name === "starts" || name === "start" ? "start" : "end"} />;
   else if (name === "project") control = <ProjectField value={value} onChange={onChange} />;
   else if (name === "subject") control = <SubjectField value={value} onChange={onChange} />;
   else if (name === "event") control = <EventField value={value} subject={subject} onChange={onChange} />;

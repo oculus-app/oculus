@@ -11,6 +11,10 @@ function dayOffset(d: Date, now: Date): number {
   return Math.round((startOfDay(d).getTime() - startOfDay(now).getTime()) / DAY);
 }
 
+/** Whether `d` is at the pickers' default due time, 23:59, which a label
+ *  leaves out: the time says nothing the date doesn't. */
+export const isEndOfDay = (d: Date) => d.getHours() === 23 && d.getMinutes() === 59;
+
 /**
  * A due date as a list reads it: "Today", "Tomorrow", "Yesterday", a weekday
  * and date within a week ("Sun 6 Dec"), else the date ("13 Dec", with the year
@@ -36,7 +40,7 @@ export function dueLabel(
     if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
     text = d.toLocaleDateString(displayLocale, opts);
   }
-  if (time && (d.getHours() !== 23 || d.getMinutes() !== 59)) text += `, ${fmtTime(ms)}`;
+  if (time && !isEndOfDay(d)) text += `, ${fmtTime(ms)}`;
   const tone: DueTone = ms < now.getTime() ? "overdue" : days <= 7 ? "soon" : "later";
   return { text, tone };
 }
