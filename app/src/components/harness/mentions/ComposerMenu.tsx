@@ -9,6 +9,7 @@ import type { ComposerCommandId } from "@/lib/harness/composerCommands";
 import { SKILL_SOURCE_LABEL } from "@/lib/harness/skills";
 import { PARSE_SWEEP_NOTE } from "@/lib/pipeline/parseState";
 import { useParseStore } from "@/stores/sync/parseStore";
+import { useScrollFade } from "@/hooks/ui/useScrollFade";
 import {
   MENU_GAP,
   MENU_MAX_H,
@@ -46,9 +47,10 @@ function place(anchor: MenuAnchor, drop: "up" | "down", wide: boolean): CSSPrope
   };
 }
 
-// `fixed` already makes the popup its rows' offset parent. A `relative` beside
-// it wins in `cn` and drops the popup into the page's flow, under the window.
-const POPUP = "fixed z-50 overflow-x-hidden overflow-y-auto rounded-xl border border-border bg-popover py-1 shadow-md";
+// The box holds the border and the list scrolls inside it, so the scroll fade's
+// mask never eats the border. `relative` makes the list its rows' offset parent.
+const POPUP = "fixed z-50 flex flex-col overflow-hidden rounded-xl border border-border bg-popover shadow-md";
+const LIST = "relative min-h-0 overflow-x-hidden overflow-y-auto py-1";
 const LINE = "px-3 py-2 text-[11px] leading-snug text-muted-foreground";
 /** A row's left edge, and how far each opened folder above it moves it in. */
 const ROW_INSET = 12;
@@ -186,68 +188,69 @@ export function ComposerMenu({
     }
     if (row.offsetTop < menu.scrollTop) menu.scrollTop = row.offsetTop;
   }, [index, drawn, ref]);
+  // The list mounts with the anchor; `drawn` re-measures when a filter changes
+  // what scrolls without resizing the capped box.
+  useScrollFade(ref, "y", anchor ? drawn : null);
 
   if (!anchor) return null;
   let at = -1;
 
   return createPortal(
-    <div
-      ref={ref}
-      style={place(anchor, drop, kind === "slash")}
-      className={POPUP}
-    >
-      {groups.map((group, g) => (
-        <div key={group.label ?? g} role="group" aria-label={group.label ?? undefined}>
-          {group.label && <div className="px-3 pt-1.5 pb-1 text-[11px] text-muted-foreground">{group.label}</div>}
-          {group.rows.map((item) => {
-            if (item.kind === "line") {
+    <div style={place(anchor, drop, kind === "slash")} className={POPUP}>
+      <div ref={ref} className={LIST}>
+        {groups.map((group, g) => (
+          <div key={group.label ?? g} role="group" aria-label={group.label ?? undefined}>
+            {group.label && <div className="px-3 pt-1.5 pb-1 text-[11px] text-muted-foreground">{group.label}</div>}
+            {group.rows.map((item) => {
+              if (item.kind === "line") {
+                return (
+                  <div
+                    key={rowKey(item)}
+                    style={{ paddingLeft: inset(item.depth) }}
+                    className="py-1.5 pr-3 text-[11px] text-muted-foreground"
+                  >
+                    {item.text}
+                  </div>
+                );
+              }
+              at += 1;
+              const i = at;
+              const tree = item.kind === "folder" || item.kind === "file";
               return (
-                <div
+                <button
                   key={rowKey(item)}
-                  style={{ paddingLeft: inset(item.depth) }}
-                  className="py-1.5 pr-3 text-[11px] text-muted-foreground"
+                  type="button"
+                  data-menu-index={i}
+                  aria-expanded={item.kind === "folder" ? item.open : undefined}
+                  // Prevented mousedown, so the editor keeps focus for the splice.
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onPick(item);
+                  }}
+                  onMouseEnter={() => onIndex(i)}
+                  style={tree ? { paddingLeft: inset(item.depth) } : undefined}
+                  className={cn(
+                    "flex w-full items-center py-1.5 pr-3 text-left text-xs",
+                    tree ? "gap-1.5" : "gap-2 pl-3",
+                    i === index ? "bg-accent text-foreground" : "text-muted-foreground",
+                  )}
                 >
-                  {item.text}
-                </div>
+                  <Row item={item} subjectId={subjectId} onToggle={onToggle} />
+                </button>
               );
-            }
-            at += 1;
-            const i = at;
-            const tree = item.kind === "folder" || item.kind === "file";
-            return (
-              <button
-                key={rowKey(item)}
-                type="button"
-                data-menu-index={i}
-                aria-expanded={item.kind === "folder" ? item.open : undefined}
-                // Prevented mousedown, so the editor keeps focus for the splice.
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  onPick(item);
-                }}
-                onMouseEnter={() => onIndex(i)}
-                style={tree ? { paddingLeft: inset(item.depth) } : undefined}
-                className={cn(
-                  "flex w-full items-center py-1.5 pr-3 text-left text-xs",
-                  tree ? "gap-1.5" : "gap-2 pl-3",
-                  i === index ? "bg-accent text-foreground" : "text-muted-foreground",
-                )}
-              >
-                <Row item={item} subjectId={subjectId} onToggle={onToggle} />
-              </button>
-            );
-          })}
-        </div>
-      ))}
-      {unparsed > 0 && (
-        <div className={LINE}>
-          {unparsed === 1
-            ? "1 matching file has no markdown, so it cannot be mentioned."
-            : `${unparsed} matching files have no markdown, so they cannot be mentioned.`}
-          {` ${latch ? latch.message : PARSE_SWEEP_NOTE}`}
-        </div>
-      )}
-      {note && <div className={LINE}>{note}</div>}
+            })}
+          </div>
+        ))}
+        {unparsed > 0 && (
+          <div className={LINE}>
+            {unparsed === 1
+              ? "1 matching file has no markdown, so it cannot be mentioned."
+              : `${unparsed} matching files have no markdown, so they cannot be mentioned.`}
+            {` ${latch ? latch.message : PARSE_SWEEP_NOTE}`}
+          </div>
+        )}
+        {note && <div className={LINE}>{note}</div>}
+      </div>
     </div>,
     document.body,
   );
