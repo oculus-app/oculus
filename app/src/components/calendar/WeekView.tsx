@@ -15,7 +15,6 @@ import { sameDay, startOfDay } from "@/lib/format/format";
 import { EventMark } from "./EventMark";
 import { ClassBlock } from "@/components/calendar/week/ClassBlock";
 import {
-  FULL_DAY_KEY,
   GUTTER,
   HOUR_PX,
   MIN_GRID_PX,
@@ -39,10 +38,12 @@ export function WeekView({
   anchor,
   events,
   colors,
+  fullDay = false,
 }: {
   anchor: Date;
   events: CalEvent[];
   colors: Map<number, string>;
+  fullDay?: boolean;
 }) {
   const days = useMemo(() => weekDays(anchor), [anchor]);
   const eventsByDay = useMemo(() => groupEventsByDay(events), [events]);
@@ -54,11 +55,8 @@ export function WeekView({
     [days, eventsByDay],
   );
   const timed = useMemo(() => inWeek.filter((e) => !isInstant(e) && !e.allDay), [inWeek]);
-  // The fitted range covers every class; the toggle shows the whole day on
-  // demand, and the choice sticks.
-  const [fullDay, setFullDay] = useState(
-    () => localStorage.getItem(FULL_DAY_KEY) === "1",
-  );
+  // The fitted range covers every class; Display's "Show all 24 hours" opens
+  // the whole day.
   const fitted = hourRange(timed, weekHasToday ? today.getHours() : undefined);
   const [fromHour, toHour] = fullDay ? [0, 24] : fitted;
   const hours = Array.from({ length: toHour - fromHour }, (_, i) => fromHour + i);
@@ -141,24 +139,7 @@ export function WeekView({
             className="grid border-b border-border-subtle"
             style={{ gridTemplateColumns: `${GUTTER} repeat(7, minmax(0, 1fr))` }}
           >
-            <div className="sticky left-0 z-10 flex items-end justify-center bg-card pb-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !fullDay;
-                  setFullDay(next);
-                  localStorage.setItem(FULL_DAY_KEY, next ? "1" : "0");
-                }}
-                title={
-                  fullDay
-                    ? "Fit the grid to the hours in use"
-                    : "Show all 24 hours"
-                }
-                className="rounded px-1 py-0.5 text-[10px] font-medium text-muted-foreground/70 hover:bg-surface hover:text-foreground"
-              >
-                {fullDay ? "Fit" : "24h"}
-              </button>
-            </div>
+            <div className="sticky left-0 z-10 bg-card" />
             {days.map((d) => {
               const isToday = sameDay(d, today);
               return (

@@ -15,6 +15,5 @@ export const GUTTER = "3.25rem";
 /** Narrowest the week draws (gutter + 7×96px); below it the view scrolls
  *  sideways, since a narrower column cannot hold even a truncated title. */
 export const MIN_GRID_PX = 724;
-export const FULL_DAY_KEY = "calendar-full-day";
 /** Right padding reserved on a block's text when a week rail chip sits over it. */
 export const RAIL_RESERVE = "28px";

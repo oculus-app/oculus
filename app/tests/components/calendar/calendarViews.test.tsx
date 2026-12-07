@@ -44,21 +44,11 @@ const event = (
 });
 
 function week(events: CalEvent[], fullDay = false) {
-  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: { getItem: () => (fullDay ? "1" : null) },
-  });
-  try {
-    return renderToStaticMarkup(
-      <TooltipProvider>
-        <WeekView anchor={day} events={events} colors={colors} />
-      </TooltipProvider>,
-    );
-  } finally {
-    if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor);
-    else Reflect.deleteProperty(globalThis, "localStorage");
-  }
+  return renderToStaticMarkup(
+    <TooltipProvider>
+      <WeekView anchor={day} events={events} colors={colors} fullDay={fullDay} />
+    </TooltipProvider>,
+  );
 }
 
 function button(html: string, title: string): string {

@@ -28,6 +28,7 @@ Read this before any UI work.
 | Subject grouping and persisted collapsed groups | `app/src/lib/ui/subjectGroups.ts`, `app/src/hooks/shell/useCollapsedGroups.ts` |
 | Flat divided lists, table chrome | `app/src/components/ui/layout/PageParts.tsx`, `app/src/components/ui/table/GridTable.tsx`, `app/src/components/ui/table/TableGroup.tsx`, `app/src/components/ui/table/ViewTabs.tsx`, `app/src/components/ui/table/TablePagination.tsx` |
 | Toolbar filters: pill popovers, checklists, applied-filter chips and sentence chips, the Filter button and its sections | `app/src/components/ui/filter/` |
+| A list page's toolbar (Tasks, Projects, Calendar) and the parts of its Display menu; subject rows for a picker | `app/src/components/ui/layout/PageToolbar.tsx`, `app/src/styles/toolbar.css`, `app/src/components/ui/display/DisplayParts.tsx`, `app/src/components/subjects/subjectPickerItems.tsx` |
 | Right-click menus: rows, a muted icon column, hints, and a note under greyed items saying why | `app/src/components/ui/context-menu.tsx` |
 | The colour control: a swatch that opens a pad, hue and opacity strips and hex text (`opaque` drops the opacity strip), or with a `palette` a grid of colours, their shades and the hex code with the pad behind Custom | `app/src/components/ui/color/`, `app/src/lib/ui/color.ts` |
 | Identity icons, shared picker, colour palette and subject colour resolver | `app/src/components/ui/icon/`, `app/src/lib/ui/iconPreferences.ts`, `app/src/lib/ui/subjectColors.ts` |
@@ -889,6 +890,28 @@ a course keeps one colour across terms, and Personal defaults to neutral grey.
 Every `BreadcrumbItem` requires an icon, shown both inline and in the parent
 popover, including side panels. Subject categories use their navigation row's
 glyph; subject and project crumbs retain their custom identity icons.
+
+## A list page's toolbar holds Filter and Display
+
+Tasks, a project's tasks and Calendar put one `PageToolbar` under their
+`PageHeader`: a `lead` (Tasks' search, the calendar's period), then the
+page's controls at the row's end, `end` (a New button) after them outside
+their scroll, and `chips` (the applied filters) as a second row. When the
+pane cannot fit lead and controls on one row (52rem; 56rem with
+`stack="wide"`, the calendar's wider set), the lead takes a row of its own
+and the controls sit under it in a strip that scrolls sideways with faded
+edges (`styles/toolbar.css`, container `page-toolbar`). `ToolbarKey` draws a
+pill's key and drops out under 30rem; a page with no list keys draws none.
+
+Filter is `FilterButton` over a `PropertyMenu`; with one field it opens
+straight on that field's values (Calendar's subjects), with several on the
+field list (Tasks). A subject is listed with `subjectPickerItem` and
+`personalPickerItem`, past terms folded under `PAST_SUBJECTS`, and drawn in
+a chip with `SubjectValue`. Display is `DisplayButton` over a 320px popover
+of `DisplayRow`s (`Segmented` choices, switches, toggle chips) ending in
+`DisplayReset`. Which menu is open is `useToolbarMenus`, so a list key can
+open one. What Display chooses is one JSON object read field by field with
+`useStoredState` (`oculus-tasks-display-v3`, `oculus-calendar-display-v1`).
 
 ## A property is picked from a PropertyMenu
 

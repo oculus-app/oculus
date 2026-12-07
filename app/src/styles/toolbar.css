@@ -1,0 +1,97 @@
+@layer utilities {
+  /* `PageToolbar` (`components/ui/layout/PageToolbar.tsx`): the lead, then the
+     controls at the row's end. Below its stacking width the lead takes a row
+     of its own and the controls sit under it in a strip that scrolls
+     sideways. `data-stack="wide"` stacks later, for a wider set of controls. */
+  .page-toolbar {
+    container: page-toolbar / inline-size;
+  }
+
+  .page-toolbar-layout {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: 0.5rem;
+    padding-inline: 1.25rem;
+  }
+
+  .page-toolbar-lead {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+  }
+
+  .page-toolbar-row {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+    align-items: center;
+    /* 0.5rem past the strip's -0.25rem margin. */
+    gap: 0.75rem;
+    margin-left: auto;
+  }
+
+  .page-toolbar-actions {
+    min-width: 0;
+    margin: -0.25rem;
+    padding: 0.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .page-toolbar-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .page-toolbar-controls {
+    display: flex;
+    width: max-content;
+    min-width: 100%;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .page-toolbar-controls > * {
+    flex-shrink: 0;
+  }
+
+  .page-toolbar-end {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  @container page-toolbar (width < 52rem) {
+    .page-toolbar:not([data-stack="wide"]) > .page-toolbar-layout {
+      flex-direction: column;
+      align-items: stretch;
+      padding-block: 0.5rem;
+    }
+
+    .page-toolbar:not([data-stack="wide"]) .page-toolbar-row {
+      margin-left: 0;
+    }
+
+    .page-toolbar:not([data-stack="wide"]) .page-toolbar-actions {
+      flex: 1;
+    }
+  }
+
+  @container page-toolbar (width < 56rem) {
+    .page-toolbar[data-stack="wide"] > .page-toolbar-layout {
+      flex-direction: column;
+      align-items: stretch;
+      padding-block: 0.5rem;
+    }
+
+    .page-toolbar[data-stack="wide"] .page-toolbar-row {
+      margin-left: 0;
+    }
+
+    .page-toolbar[data-stack="wide"] .page-toolbar-actions {
+      flex: 1;
+    }
+  }
+}

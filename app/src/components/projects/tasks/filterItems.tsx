@@ -1,10 +1,10 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Archive, CalendarBlank, Cube, GraduationCap, Tag, User } from "@phosphor-icons/react";
-import { SubjectIcon } from "@/components/subjects/SubjectIcon";
+import { Archive, CalendarBlank, Cube, GraduationCap, Tag } from "@phosphor-icons/react";
+import { PAST_SUBJECTS, personalPickerItem, subjectPickerItem } from "@/components/subjects/subjectPickerItems";
 import { parseDate, weekdayDate } from "@/components/ui/picker/datePicks";
 import type { PropertyMenuProps } from "@/components/ui/picker/PropertyMenu";
 import type { PickerItem } from "@/components/ui/picker/usePickerList";
-import { displayCode, displayName, startOfDay } from "@/lib/format/format";
+import { startOfDay } from "@/lib/format/format";
 import type { DbProject, DbTaskTag, ProjectColumn } from "@/lib/planning/projects";
 import { statusItems } from "../board/StatusPill";
 import { ARCHIVED_SECTION, NO_PROJECT, projectItems } from "../nav/ProjectPicker";
@@ -31,8 +31,6 @@ export interface FilterScope {
   /** A line under the field list saying what the fields match. */
   note?: string;
 }
-
-export const PAST_SUBJECTS = "Past subjects";
 
 export function fieldIcon(field: FilterField, size = 14): ReactNode {
   switch (field) {
@@ -76,17 +74,10 @@ function valueItems(field: FilterField, scope: FilterScope, filter: TaskFilter):
         .map((item) => ({ ...item, hint: item.hint ?? hint(counts?.projects.get(item.id === NO_PROJECT ? null : Number(item.id))) }));
     }
     case "subject": {
-      const item = (s: FilterSubject, section?: string): PickerItem => ({
-        id: s.code,
-        label: displayCode(s.code),
-        icon: <SubjectIcon code={s.code} size={14} />,
-        hint: hint(counts?.subjects.get(s.code)),
-        keywords: [displayName(s.name, s.code), s.code],
-        section,
-      });
       const subjects = scope.subjects ?? [];
+      const item = (s: FilterSubject, section?: string) => subjectPickerItem(s, hint(counts?.subjects.get(s.code)), section);
       return [
-        { id: "personal", label: "Personal", icon: <User size={14} className="text-muted-foreground" />, keywords: ["No subject"], hint: hint(counts?.subjects.get(null)) },
+        personalPickerItem(hint(counts?.subjects.get(null))),
         ...subjects.filter((s) => s.is_current).map((s) => item(s)),
         ...subjects.filter((s) => !s.is_current).map((s) => item(s, PAST_SUBJECTS)),
       ];

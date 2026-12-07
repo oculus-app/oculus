@@ -1,8 +1,6 @@
 import { useRef, useState } from "react";
-import { CaretDown, SlidersHorizontal } from "@phosphor-icons/react";
-import { Button } from "@/components/ui/button";
+import { DisplayButton } from "@/components/ui/display/DisplayParts";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ToolbarKey } from "../tasks/TaskToolbar";
 import { DisplaySettings } from "./DisplaySettings";
 import { PropertyPanel } from "./PropertyPanel";
 import { SlidePanels } from "./SlidePanels";
@@ -52,11 +50,7 @@ export function DisplayMenu({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="shrink-0 gap-1.5 font-normal">
-          <SlidersHorizontal size={13} className="text-muted-foreground" />
-          Display
-          {shortcut ? <ToolbarKey>{shortcut}</ToolbarKey> : <CaretDown size={10} weight="bold" className="text-muted-foreground" />}
-        </Button>
+        <DisplayButton shortcut={shortcut} />
       </PopoverTrigger>
       <PopoverContent
         align="end"

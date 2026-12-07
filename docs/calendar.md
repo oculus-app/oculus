@@ -19,6 +19,8 @@ database, so it works offline.
 | New/edit event dialog | `app/src/components/calendar/EventDialog.tsx`, `app/src/stores/planning/eventEditorStore.ts` |
 | Pinning a project to an event | `app/src/components/projects/page/EventLink.tsx` |
 | Page + views (week, month, agenda, card, folded list, mark, row) | `app/src/pages/tools/CalendarPage.tsx`, `app/src/components/calendar/` |
+| Toolbar: period, Filter, Display | `app/src/components/calendar/toolbar/` |
+| Views and their navigation, the stored Display object, the subject filter rule | `app/src/lib/planning/calendar/views.ts`, `display.ts`, `subjectFilter.ts` |
 | Minute clock for "now" | `app/src/hooks/ui/useNow.ts` |
 | Pure term teaching weeks, date assignment and recording status | `app/src/lib/weeks/` |
 | Subject week loader and refresh | `app/src/hooks/data/useSubjectWeeks.ts` |
@@ -42,7 +44,7 @@ database, so it works offline.
 - `EventDialog` writes notes with `source = 'manual'`; accepted chat cards
   write `source = 'agent'`. An edit leaves `source` alone.
 - The dialog is mounted once in `app/src/layouts/AppLayout.tsx` and raised
-  through `eventEditorStore`, because its two openers — the page header and
+  through `eventEditorStore`, because its two openers — the page's toolbar and
   `EventPopover`, which Home's Upcoming card also renders — share no subtree.
   Its date picker loads the first time a `DateTimeField` popover opens. Each
   opening has its own session, so a pending save refreshes calendars when it
@@ -180,8 +182,8 @@ In `app/src/components/calendar/WeekView.tsx`, with `hourRange` in `app/src/lib/
 - Fitted hours stretch above `HOUR_PX` (`46px`) to fill the card's height using
   layout pixels (`clientHeight` / `offsetHeight`), so page zoom cannot skew
   positions; the first hour line skips its label so it never clips under the
-  sticky header. A `24h` toggle opens the whole day at `HOUR_PX` and is
-  remembered in `localStorage`.
+  sticky header. Display's "Show all 24 hours" opens the whole day at
+  `HOUR_PX` (`WeekView`'s `fullDay`).
 - Below `MIN_GRID_PX` the week scrolls sideways. One scroller carries both
   axes with headers, strip and hour gutter sticky inside it, because `sticky`
   resolves against the nearest scrollport.
@@ -191,6 +193,39 @@ In `app/src/components/calendar/WeekView.tsx`, with `hourRange` in `app/src/lib/
 - Past hours carry a wash mixed from `muted-foreground`, finished events turn
   `chart-other`, and today gets a time line — all from `useNow` at the active
   hour height.
+
+## One toolbar: Filter for subjects, Display for the rest
+
+The page is `PageHeader` with the title, then one `PageToolbar`
+([ui.md](./ui.md#a-list-pages-toolbar-holds-filter-and-display)): Today, previous,
+next and the period (`CalendarPeriod`; Upcoming has no periods, so only
+"From today"), then the view pills, Filter, Display, Refresh and New event.
+It is one row from 56rem of pane (`stack="wide"`) and two below it. Neither
+menu has a key, because the calendar has no list keys.
+
+- **Views** are `CAL_VIEWS` with their step, period and day range in
+  `VIEW_NAV` (`views.ts`); the record's type makes a new view name all three.
+- **Filter holds Subject only**: a multi-select `PropertyMenu` that opens
+  straight on the subjects (one field would be a click that chooses
+  nothing), each row `SubjectIcon` + `displayCode` with its count in the
+  period on screen, this term's first, then Personal, then past terms folded
+  under "Past subjects". Only subjects with an event, or already picked, are
+  listed. Applied, it is a `SentenceChip` under the toolbar, "Subject is any
+  of …" (the operator flips to "is none of"), with × and Clear.
+- **What shows by default** (`subjectShown`): with nothing picked, this
+  term's subjects and Personal; past terms' subjects stay hidden until
+  picked. "Is any of" shows exactly the picked; "is none of" takes them out
+  of that default. A subject the subjects table does not know shows.
+- **Display holds the view, the layers and 24 hours**: the five layers are
+  toggle chips with the marks the grid draws them with (Recordings a play
+  glyph), and "Show all 24 hours" shows on the week. Reset puts these back
+  and leaves the subject filter alone.
+- **Layers filter after `loadCalendar`**, so switching Classes off never
+  brings a timetabled subject's recordings back.
+- **What persists**: the view, the hidden layers, 24 hours and the subject
+  filter, one JSON object in `localStorage` (`oculus-calendar-display-v1`),
+  read field by field (`readCalDisplay`): an unknown field is dropped and a
+  missing or spoiled one takes its default. The anchor date does not persist.
 
 ## Subject colours and tints come from one resolver
 
@@ -207,9 +242,9 @@ on `.cal-tone` (`app/src/styles/calendar.css`), which keeps the hue and chroma
 and sets fixed OKLCH lightness per theme for `--tone-fill` (class blocks),
 `--tone-fill-strong` (deadlines), `--tone-fill-quiet` (notes and tasks) and
 `--tone-bar` (left bars and `EventMark`s). Setting `data-gone` switches all
-four to the muted `chart-other` wash. Filter pills, `EventPopover`, `EventRow`,
-`FoldedList` and Month's "+N more" list show `SubjectIcon` (`User` for
-Personal); Week blocks stay text-only.
+four to the muted `chart-other` wash. Filter's rows and chip, `EventPopover`,
+`EventRow`, `FoldedList` and Month's "+N more" list show
+`SubjectIcon` (`User` for Personal); Week blocks stay text-only.
 
 ## Dates follow the system locale; weeks and clocks do not
 
@@ -232,6 +267,6 @@ the month view's day names follow.
 - Never copy tasks into `local_events` — nothing cleans that table up.
 - `EventRow` takes `now` as a prop; a row calling `useNow()` puts a timer behind every line of Agenda and Home's Upcoming card.
 - `MonthView` measures its chip capacity from the grid height; a constant clips the last chip with no "+N more".
-- The header's control group wraps rather than clipping under the page's `overflow-hidden`.
+- The toolbar stacks rather than clipping under the page's `overflow-hidden` (`stack="wide"`, below 56rem of pane).
 - A wash mixed from `surface` is invisible — it is within a few percent of the background.
 - Times are stored as each source gives them (Canvas UTC ISO, Echo360 zone-less wall clock, task `due_at` in either ISO or SQLite format); read task times with `sqliteUtcToMs` in `app/src/lib/format/format.ts`, and never normalise on the way in.

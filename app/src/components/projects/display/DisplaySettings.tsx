@@ -1,66 +1,22 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import { ArrowDown, ArrowUp, CaretRight, Columns, ListBullets, Rows, TreeView } from "@phosphor-icons/react";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { DisplayReset, DisplayRow, Segmented, type DisplayOption } from "@/components/ui/display/DisplayParts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { GROUP_BYS, GROUP_LABELS, isGroupBy } from "../tasks/taskGroups";
 import { SORT_KEYS, SORT_LABELS, isSortKey } from "../tasks/taskSort";
 import { DEFAULT_DISPLAY, isDefaultDisplay, resetDisplay, type SubtaskLayout, type TaskLayout, type TasksDisplay } from "./settings";
 
-type Option<T> = { value: T; label: string; icon: typeof Rows };
-
-const LAYOUTS: ReadonlyArray<Option<TaskLayout>> = [
+const LAYOUTS: ReadonlyArray<DisplayOption<TaskLayout>> = [
   { value: "table", label: "Table", icon: Rows },
   { value: "board", label: "Board", icon: Columns },
 ];
 
-const SUBTASKS: ReadonlyArray<Option<SubtaskLayout>> = [
+const SUBTASKS: ReadonlyArray<DisplayOption<SubtaskLayout>> = [
   { value: "nested", label: "Nested", icon: TreeView },
   { value: "flat", label: "Flat", icon: ListBullets },
 ];
-
-/** A pill of two or three choices, as radios. */
-function Segmented<T extends string>({ label, options, value, onChange }: {
-  label: string;
-  options: ReadonlyArray<Option<T>>;
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex items-center gap-0.5 rounded-full bg-secondary p-0.5">
-      {options.map(({ value: option, label: name, icon: Icon }) => {
-        const selected = value === option;
-        return (
-          <button
-            key={option}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => onChange(option)}
-            className={cn(
-              "flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium outline-none transition-[color,background-color,box-shadow]",
-              "focus-visible:ring-[3px] focus-visible:ring-ring/50",
-              selected ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Icon size={12} />
-            {name}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-h-9 items-center justify-between gap-3 px-1">
-      <span className="text-[12.5px] text-foreground">{label}</span>
-      {children}
-    </div>
-  );
-}
 
 /**
  * The Display menu's first panel: layout, grouping (with empty groups), how
@@ -96,12 +52,12 @@ export function DisplaySettings({
 
   return (
     <div className="p-3">
-      {showLayout && <Row label="View">
+      {showLayout && <DisplayRow label="View">
         <Segmented label="View" options={LAYOUTS} value={display.view} onChange={(view) => onChange({ ...display, view })} />
-      </Row>}
+      </DisplayRow>}
 
       {table && (
-        <Row label="Grouping">
+        <DisplayRow label="Grouping">
           <Select
             value={display.group}
             onValueChange={(group) => isGroupBy(group) && onChange({ ...display, group })}
@@ -117,22 +73,22 @@ export function DisplaySettings({
               ))}
             </SelectContent>
           </Select>
-        </Row>
+        </DisplayRow>
       )}
 
       {table && display.group !== "none" && (
-        <Row label="Show empty groups">
+        <DisplayRow label="Show empty groups">
           <Switch aria-label="Show empty groups" checked={display.showEmptyGroups} onCheckedChange={(showEmptyGroups) => onChange({ ...display, showEmptyGroups })} />
-        </Row>
+        </DisplayRow>
       )}
 
       {table && (
-        <Row label="Subtasks">
+        <DisplayRow label="Subtasks">
           <Segmented label="Subtasks" options={SUBTASKS} value={display.subtasks} onChange={(subtasks) => onChange({ ...display, subtasks })} />
-        </Row>
+        </DisplayRow>
       )}
 
-      <Row label="Sort">
+      <DisplayRow label="Sort">
         <div className="flex items-center gap-1.5">
           <Select
             value={display.sort.key}
@@ -162,15 +118,15 @@ export function DisplaySettings({
             <SortArrow size={12} weight="bold" />
           </Button>
         </div>
-      </Row>
+      </DisplayRow>
 
-      <Row label="Show completed">
+      <DisplayRow label="Show completed">
         <Switch
           aria-label="Show completed tasks"
           checked={display.showCompleted}
           onCheckedChange={(showCompleted) => onChange({ ...display, showCompleted })}
         />
-      </Row>
+      </DisplayRow>
 
       <button
         ref={properties}
@@ -185,16 +141,7 @@ export function DisplaySettings({
         </span>
       </button>
 
-      <div className="mt-1.5 border-t border-border-subtle pt-2 pl-1">
-        <button
-          type="button"
-          disabled={isDefaultDisplay(display, defaults)}
-          onClick={() => onChange(resetDisplay(defaults))}
-          className="cursor-pointer rounded disabled:cursor-default disabled:opacity-50 text-[11px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        >
-          Reset defaults
-        </button>
-      </div>
+      <DisplayReset disabled={isDefaultDisplay(display, defaults)} onReset={() => onChange(resetDisplay(defaults))} />
     </div>
   );
 }

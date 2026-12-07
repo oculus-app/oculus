@@ -1,51 +1,61 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowsClockwise, CaretLeft, CaretRight, Plus, User } from "@phosphor-icons/react";
+import { ArrowsClockwise, Plus } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { PillTabs } from "@/components/ui/table/PillTabs";
+import { PageToolbar } from "@/components/ui/layout/PageToolbar";
+import { PageHeader, PaneTrail } from "@/components/tabs/PaneHeader";
 import { cn } from "@/lib/utils";
 import { getSubjects } from "@/lib/db";
 import {
   CALENDAR_UPDATED_EVENT,
-  NO_SUBJECT,
-  addDays,
-  addMonths,
-  fmtMonth,
-  fmtWeekRange,
+  CAL_DISPLAY_KEY,
+  CAL_VIEWS,
+  VIEW_NAV,
+  filterSubjects,
+  layerShown,
   loadCalendar,
-  startOfWeek,
+  pastCodes,
+  readCalDisplay,
+  subjectKey,
+  subjectShown,
   syncCalendar,
   useCalendarColors,
+  writeCalDisplay,
   type CalEvent,
+  type CalSubjectFilter,
 } from "@/lib/planning/calendar";
 import { PROJECTS_UPDATED_EVENT } from "@/lib/planning/projects";
 import { newEvent } from "@/stores/planning/eventEditorStore";
 import { MonthView } from "@/components/calendar/MonthView";
 import { WeekView } from "@/components/calendar/WeekView";
 import { AgendaView } from "@/components/calendar/AgendaView";
-import { SubjectIcon } from "@/components/subjects/SubjectIcon";
+import { CalendarPeriod } from "@/components/calendar/toolbar/CalendarPeriod";
+import { CalendarFilterChips, CalendarFilterMenu, type CalFilterScope } from "@/components/calendar/toolbar/CalendarFilter";
+import { CalendarDisplayMenu } from "@/components/calendar/toolbar/CalendarDisplay";
+import { useToolbarMenus } from "@/components/projects/tasks/useToolbarMenus";
 import { useSubjects } from "@/hooks/data/useSubjects";
 import { useWindowEvent } from "@/hooks/backend/useEvents";
-
-type View = "month" | "week" | "agenda";
-
-const VIEWS: { id: View; label: string }[] = [
-  { id: "month", label: "Month" },
-  { id: "week", label: "Week" },
-  { id: "agenda", label: "Upcoming" },
-];
+import { useStoredState } from "@/hooks/ui/useStoredState";
+import { useNow } from "@/hooks/ui/useNow";
 
 /**
- * Classes, deadlines, recordings and task due dates across every subject. Rows
- * come from Canvas's calendar API during a sync (`app/src-tauri/src/sources/calendar/`);
- * refresh re-runs that fetch without a full scrape.
+ * Classes, deadlines, recordings, notes and task due dates across every
+ * subject. Rows come from Canvas's calendar API during a sync
+ * (`app/src-tauri/src/sources/calendar/`); refresh re-runs that fetch without
+ * a full scrape. Under the header, one toolbar: the period and its arrows,
+ * then the views, Filter (subjects) and Display (view, layers, 24 hours),
+ * all kept in one stored object (`lib/planning/calendar/display.ts`).
  */
 export default function CalendarPage() {
-  const [view, setView] = useState<View>("week");
+  const [display, setDisplay] = useStoredState(CAL_DISPLAY_KEY, readCalDisplay, writeCalDisplay);
+  const menus = useToolbarMenus();
   const [anchor, setAnchor] = useState(() => new Date());
   const [events, setEvents] = useState<CalEvent[] | null>(null);
-  const [hidden, setHidden] = useState<Set<number>>(new Set());
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const today = useNow();
 
   const reload = useCallback(() => {
     loadCalendar()
@@ -61,19 +71,35 @@ export default function CalendarPage() {
   useEffect(reload, [reload]);
   useWindowEvent([CALENDAR_UPDATED_EVENT, PROJECTS_UPDATED_EVENT], reload);
 
-  // Seed term-distinct automatic colours even when Calendar opens directly.
-  useSubjects();
+  // Also seeds term-distinct automatic colours when Calendar opens directly.
+  // Colours are keyed off every event, not the shown ones, so hiding a
+  // subject or a layer never recolours the rest.
+  const { subjects, loading: subjectsLoading } = useSubjects();
   const colors = useCalendarColors(events ?? []);
-  const subjects = useMemo(() => {
-    const seen = new Map<number, string>();
-    for (const e of events ?? []) seen.set(e.subjectId, e.subjectCode);
-    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [events]);
+  const codeById = useMemo(() => new Map(subjects.map((s) => [s.id, s.code])), [subjects]);
+  const past = useMemo(() => pastCodes(subjects), [subjects]);
 
+  const layered = useMemo(() => (events ?? []).filter((e) => layerShown(e, display)), [events, display]);
   const shown = useMemo(
-    () => (events ?? []).filter((e) => !hidden.has(e.subjectId)),
-    [events, hidden],
+    () => layered.filter((e) => subjectShown(subjectKey(e, codeById), display.filter, past)),
+    [layered, codeById, display.filter, past],
   );
+
+  const nav = VIEW_NAV[display.view];
+  const dayKey = today.toDateString();
+  // Filter's hints count each subject's events in the period on screen,
+  // before the subject filter, so a hidden subject still says what it holds.
+  const scope = useMemo<CalFilterScope>(() => {
+    const [from, to] = nav.range(anchor, new Date(dayKey));
+    const counts = new Map<string, number>();
+    for (const e of layered) {
+      const t = e.start.getTime();
+      if (t < from || (to != null && t >= to)) continue;
+      const key = subjectKey(e, codeById);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return { listed: filterSubjects(events ?? [], subjects, display.filter), counts };
+  }, [nav, anchor, dayKey, layered, codeById, events, subjects, display.filter]);
 
   /** Re-fetch the selected subjects' calendars; failures are collected so one
    *  subject can't cost the rest. */
@@ -100,136 +126,62 @@ export default function CalendarPage() {
     })();
   };
 
-  const step = (dir: 1 | -1) =>
-    setAnchor((a) =>
-      view === "month" ? addMonths(a, dir) : addDays(startOfWeek(a), dir * 7),
-    );
-
-  const period =
-    view === "month" ? fmtMonth(anchor) : view === "week" ? fmtWeekRange(anchor) : "";
+  const setFilter = (filter: CalSubjectFilter) => setDisplay((d) => ({ ...d, filter }));
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <header className="shrink-0 border-b border-border-subtle px-6">
-        {/* The title's period truncates; the controls wrap, right-aligned. */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-5 pb-3">
-          <div className="flex min-w-32 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
-            <div className="flex min-w-0 items-baseline gap-3">
-              <h1 className="shrink-0 text-[22px] font-semibold leading-none tracking-tight text-foreground">
-                Calendar
-              </h1>
-              {period && (
-                <span className="truncate text-[13px] text-muted-foreground">
-                  {period}
-                </span>
-              )}
-            </div>
+      <PageHeader>
+        <PaneTrail title="Calendar" />
+      </PageHeader>
 
-            {/* The page's one action, beside the title. Creates on the day in
-                view, not today. */}
-            <Button
-              variant="secondary"
-              size="sm"
-              className="shrink-0"
-              onClick={() => newEvent(anchor)}
-            >
-              <Plus size={13} />
-              New event
-            </Button>
-          </div>
-
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            {view !== "agenda" && (
-              <div className="flex shrink-0 items-center gap-0.5">
-                <Button variant="ghost" size="icon-sm" onClick={() => step(-1)} aria-label="Previous">
-                  <CaretLeft size={13} />
-                </Button>
+      <PageToolbar
+        stack="wide"
+        label="Calendar controls"
+        lead={
+          <CalendarPeriod
+            period={nav.period(anchor)}
+            onToday={() => setAnchor(new Date())}
+            onStep={nav.step && ((dir) => setAnchor((a) => nav.step!(a, dir)))}
+          />
+        }
+        end={
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="text-[12px]"
-                  onClick={() => setAnchor(new Date())}
+                  size="icon-sm"
+                  onClick={refresh}
+                  disabled={refreshing}
+                  aria-label="Refresh from Canvas"
+                  className="text-muted-foreground hover:text-foreground"
                 >
-                  Today
+                  <ArrowsClockwise size={14} className={cn(refreshing && "animate-spin")} />
                 </Button>
-                <Button variant="ghost" size="icon-sm" onClick={() => step(1)} aria-label="Next">
-                  <CaretRight size={13} />
-                </Button>
-              </div>
-            )}
-
-            <div className="flex shrink-0 items-center rounded-md border border-border p-0.5">
-              {VIEWS.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setView(v.id)}
-                  className={cn(
-                    "rounded-[4px] px-2 py-1 text-[11.5px] font-medium transition-colors",
-                    view === v.id
-                      ? "bg-surface-raised text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {v.label}
-                </button>
-              ))}
-            </div>
-
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={refresh}
-              disabled={refreshing}
-              aria-label="Refresh calendar"
-              className="shrink-0 text-muted-foreground/70 hover:text-foreground"
-            >
-              <ArrowsClockwise size={13} className={cn(refreshing && "animate-spin")} />
+              </TooltipTrigger>
+              <TooltipContent>Refresh from Canvas</TooltipContent>
+            </Tooltip>
+            {/* Creates on the day in view, not today. */}
+            <Button size="sm" className="shrink-0" onClick={() => newEvent(anchor)}>
+              <Plus size={13} weight="bold" />
+              New event
             </Button>
-          </div>
-        </div>
+          </>
+        }
+        chips={
+          <>
+            <CalendarFilterChips filter={display.filter} onChange={setFilter} scope={scope} />
+            {error && <p className="px-5 pb-2 text-[11px] text-destructive">{error}</p>}
+          </>
+        }
+      >
+        <PillTabs tabs={CAL_VIEWS} value={display.view} onChange={(view) => setDisplay((d) => ({ ...d, view }))} />
+        <CalendarFilterMenu filter={display.filter} onChange={setFilter} scope={scope} {...menus.filter} />
+        <CalendarDisplayMenu display={display} onChange={setDisplay} {...menus.display} />
+      </PageToolbar>
 
-        {subjects.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pb-2.5">
-            {subjects.map(([id, code]) => {
-              const off = hidden.has(id);
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() =>
-                    setHidden((h) => {
-                      const next = new Set(h);
-                      if (!next.delete(id)) next.add(id);
-                      return next;
-                    })
-                  }
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] transition-colors",
-                    off
-                      ? "border-border text-muted-foreground/60"
-                      : "border-border text-foreground hover:bg-surface",
-                  )}
-                >
-                  {id === NO_SUBJECT ? (
-                    <User size={12} className={cn("shrink-0 text-muted-foreground", off && "opacity-40")} />
-                  ) : (
-                    <SubjectIcon code={code} size={12} className={cn("shrink-0", off && "opacity-40")} />
-                  )}
-                  {code}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {error && (
-          <p className="pb-2 text-[11px] text-destructive">{error}</p>
-        )}
-      </header>
-
-      <div className="min-h-0 flex-1">
-        {events == null ? (
+      <div className="min-h-0 flex-1 border-t border-border-subtle">
+        {events == null || subjectsLoading ? (
           <div className="space-y-2 px-6 py-6">
             {Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} className="h-12 w-full" />
@@ -237,10 +189,10 @@ export default function CalendarPage() {
           </div>
         ) : events.length === 0 ? (
           <Empty refreshing={refreshing} onRefresh={refresh} />
-        ) : view === "month" ? (
+        ) : display.view === "month" ? (
           <MonthView month={anchor} events={shown} colors={colors} />
-        ) : view === "week" ? (
-          <WeekView anchor={anchor} events={shown} colors={colors} />
+        ) : display.view === "week" ? (
+          <WeekView anchor={anchor} events={shown} colors={colors} fullDay={display.fullDay} />
         ) : (
           <AgendaView events={shown} colors={colors} />
         )}

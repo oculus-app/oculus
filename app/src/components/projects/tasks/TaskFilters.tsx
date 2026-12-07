@@ -1,15 +1,14 @@
 import { useState, type ReactNode } from "react";
-import { ArrowLeft, User } from "@phosphor-icons/react";
+import { ArrowLeft } from "@phosphor-icons/react";
 import { FilterButton } from "@/components/ui/filter/FilterMenu";
 import { ChipPart, SentenceChip, SentenceChipRow } from "@/components/ui/filter/SentenceChip";
 import { KeyCap } from "@/components/ui/KeyCap";
 import { PropertyMenu } from "@/components/ui/picker/PropertyMenu";
-import { SubjectIcon } from "@/components/subjects/SubjectIcon";
-import { displayCode } from "@/lib/format/format";
+import { SubjectValue, subjectValueName } from "@/components/subjects/subjectPickerItems";
 import { ProjectIcon } from "../icons/ProjectIcon";
 import { TagChip } from "../tags/TagChip";
 import { TaskGlyph } from "./TaskMarks";
-import { ToolbarKey } from "./TaskToolbar";
+import { ToolbarKey } from "@/components/ui/layout/PageToolbar";
 import { columnVariant } from "./columnVariant";
 import { chipOp, dueText, FIELD_LABELS, nextOp, parseValueKey, valuesText } from "./filterFields";
 import { applyTypedValue, fieldIcon, fieldListItems, useValuesMenu, type FilterScope } from "./filterItems";
@@ -139,9 +138,7 @@ function ChipValues({ field, filter, scope }: { field: FilterField; filter: Task
       parts.push({ key: String(choice), name, node: <>{project && <ProjectIcon project={project} size={13} />}<span className="truncate">{name}</span></> });
     }
   } else if (field === "subject") {
-    const personal = filter.subject === "personal";
-    const name = personal ? "Personal" : displayCode(filter.subject);
-    parts.push({ key: filter.subject, name, node: <>{personal ? <User size={13} className="text-muted-foreground" /> : <SubjectIcon code={filter.subject} size={13} />}{name}</> });
+    parts.push({ key: filter.subject, name: subjectValueName(filter.subject), node: <SubjectValue id={filter.subject} /> });
   } else {
     const name = field === "due" ? dueText(filter) : "shown";
     parts.push({ key: field, name, node: name });
