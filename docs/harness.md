@@ -600,7 +600,9 @@ their original question row object, and work bundles compare their constituent
 row identities; appending a row leaves earlier rows memoised. `LiveTail` reads
 only running, thinking and assistant text, so tool output updates its tool row.
 A reply streaming a ` ```widget `, ` ```ui ` or [tutor card](#tutor-questions-are-cards)
-fence is the one exception: `Timeline` draws
+fence, or a line that is one lecture clip
+([below](#a-reply-can-show-a-slide-or-a-lecture-clip), `showsClip`), is the
+one exception (`streamsAsRow` in `rows.ts`): `Timeline` draws
 its text as the row it will become, a `Reply` with `stream` under the key the
 committed answer takes (`replyKey`, `streamingReply` in `rows.ts`) and with
 the committed item row's two-child shape (`[null, Item]` to match
@@ -608,10 +610,10 @@ the committed item row's two-child shape (`[null, Item]` to match
 commit), and that
 row reads the text per delta in place of `LiveTail`, which keeps the reasoning
 and "Working for 8s". The commit swaps the row's item in the same render, so the
-widget's frame or the `ui` block's DOM nodes survive it
+widget's frame, the `ui` block's DOM nodes or a clip playing in the reply survive it
 ([widgets.md](./widgets.md#a-widget-draws-while-it-streams),
 [generative-ui.md](./generative-ui.md#a-ui-fence-draws-while-it-streams-and-survives-commit)). `Timeline`
-subscribes only to whether the text holds such a fence, which flips once a
+subscribes only to whether the text holds such a fence or clip, which flips once a
 reply, and to the tutor blocks that have closed, which change as each one does.
 When the turn is running with neither text nor reasoning, `LiveTail` in
 `app/src/components/harness/timeline/Pending.tsx` shows a steady muted

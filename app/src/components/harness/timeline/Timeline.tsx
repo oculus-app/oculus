@@ -9,7 +9,7 @@ import { Bundle, Item } from "./ItemRows";
 import { ArtifactRow, ContextDrift } from "./Messages";
 import { RunWorkGroup } from "./RunWorkGroup";
 import { LiveTail, Pending } from "./Pending";
-import { buildRows, hasStreamedFence, replyKey, streamingReply } from "./rows";
+import { buildRows, replyKey, streamingReply, streamsAsRow } from "./rows";
 import type { PendingActions, QuestionActions } from "./types";
 import { useRowWindow } from "./useRowWindow";
 import { useRowVisibility } from "./useRowVisibility";
@@ -73,11 +73,12 @@ export const Timeline = memo(function Timeline({
   const runs = useHarnessStore((s) => (threadId == null ? undefined : s.runs[threadId]));
   // Flips twice a reply, not per token.
   const streaming = useHarnessStore((s) => threadId != null && !!s.live[threadId]?.streaming);
-  // A reply with a widget, ui or tutor fence streams as the row it will become,
-  // so its frame or DOM nodes survive the commit. Flips once a reply.
-  const streamsAsRow = useHarnessStore((s) => threadId != null && hasStreamedFence(s.live[threadId]?.streaming ?? ""));
+  // A reply with a widget, ui or tutor fence, or a clip, streams as the row
+  // it will become, so its frame, DOM nodes or playing clip survive the
+  // commit. Flips once a reply.
+  const asRow = useHarnessStore((s) => threadId != null && streamsAsRow(s.live[threadId]?.streaming ?? ""));
   const streamRow = useMemo(() => {
-    if (!streamsAsRow || threadId == null) return null;
+    if (!asRow || threadId == null) return null;
     const at = streamingReply(items);
     if (!at) return null;
     const item: HarnessItem = {
@@ -91,7 +92,7 @@ export const Timeline = memo(function Timeline({
       run_id: at.run,
     };
     return { key: replyKey(at.run, at.ordinal), item };
-  }, [streamsAsRow, threadId, items]);
+  }, [asRow, threadId, items]);
   // Flips twice a thought, not per token.
   const thinking = useHarnessStore((s) => threadId != null && !!s.live[threadId]?.thinking);
   const videoSlug = useThreadVideoSlug(videoCard ? threadId : null);

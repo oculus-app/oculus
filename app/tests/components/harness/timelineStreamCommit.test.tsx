@@ -340,3 +340,62 @@ describe("Timeline keeps a streamed widget frame mounted on commit", () => {
     expect(host.textContent).toContain("Partial response");
   });
 });
+
+describe("Timeline keeps a streamed clip figure mounted on commit", () => {
+  const FOLDER = "courses/COMP10002/Course/Recordings/2024-08-21-lecture-14-quicksort";
+  const CLIP_REPLY = ["The lecturer traces it:", "", `![Partition traced](${FOLDER}#t=2601-2770)`, "", "The loop stops"].join("\n");
+
+  test("the figure the streaming reply drew is the committed reply's", async () => {
+    const db = await import("@/lib/db");
+    const lookup = spyOn(db, "getLectureByFolder").mockResolvedValue({
+      id: "14",
+      title: "Lecture 14",
+      date: "2024-08-21",
+      intro_secs: 14,
+      video_path: `${FOLDER}/source1.mp4`,
+      video2_path: null,
+      transcript_path: null,
+      folder_rel: FOLDER,
+    } as Awaited<ReturnType<typeof db.getLectureByFolder>>);
+    try {
+      useHarnessStore.setState({
+        items: { [THREAD]: [item(1, "user", 1)] },
+        runs: {
+          [THREAD]: {
+            1: { id: 1, status: "running", delivery: "unknown", answer_item_id: null, started_ms: 0, ended_ms: null, provider: "claude" },
+          },
+        },
+        live: { [THREAD]: { running: true, streaming: CLIP_REPLY, thinking: "", toolOutput: {} } },
+      });
+      await act(async () => {
+        root.render(<LiveTimeline threadId={THREAD} />);
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      const before = host.querySelector("figure[data-clip-figure]");
+      expect(before).not.toBeNull();
+
+      await act(async () => {
+        const store = useHarnessStore.getState();
+        store.fold(env(1, 2, { type: "assistant_message", text: `${CLIP_REPLY} here.` }));
+        store.fold(
+          env(1, null, {
+            type: "run_settled",
+            answer_item_id: 2,
+            work_item_ids: [],
+            delivery: "complete",
+            status: "completed",
+            started_at: at(0),
+            ended_at: at(10),
+          }),
+        );
+        store.fold(env(1, null, { type: "turn_finished", status: "completed" }));
+      });
+      expect(host.querySelector("figure[data-clip-figure]") === before).toBe(true);
+      expect(before!.isConnected).toBe(true);
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+});
