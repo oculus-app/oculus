@@ -13,6 +13,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { CompactMd } from "@/components/markdown/MdComponents";
 import {
   CALENDAR_UPDATED_EVENT,
@@ -40,10 +45,13 @@ const KIND_LABEL: Record<CalEvent["kind"], string> = {
 export function EventPopover({
   event,
   color,
+  tooltip,
   children,
 }: {
   event: CalEvent;
   color: string;
+  /** Optional tooltip for icon-only triggers (e.g. a rail chip). */
+  tooltip?: string;
   children: ReactNode;
 }) {
   // Controlled so the card closes before the edit dialog opens: two stacked
@@ -69,9 +77,17 @@ export function EventPopover({
     editEvent(event);
   };
 
+  const trigger = <PopoverTrigger asChild>{children}</PopoverTrigger>;
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      {tooltip ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+          <TooltipContent>{tooltip}</TooltipContent>
+        </Tooltip>
+      ) : (
+        trigger
+      )}
       <PopoverContent side="right" align="start" className="w-80 p-0">
         <div className="px-3.5 pt-3 pb-2.5">
           <div className="flex items-center gap-1.5 mb-1">

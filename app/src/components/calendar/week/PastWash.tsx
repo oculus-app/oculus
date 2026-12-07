@@ -1,6 +1,5 @@
 import { minutesFromMidnight } from "@/lib/planning/calendar";
 import { sameDay, startOfDay } from "@/lib/format/format";
-import { HOUR_PX } from "@/components/calendar/week/constants";
 
 /**
  * Grey over elapsed time. Mixed from muted-foreground, since `surface` is too
@@ -11,16 +10,18 @@ export function PastWash({
   now,
   fromHour,
   gridHeight,
+  hourPx,
 }: {
   day: Date;
   now: Date;
   fromHour: number;
   gridHeight: number;
+  hourPx: number;
 }) {
   let height = 0;
   if (sameDay(day, now)) {
     const elapsed = (minutesFromMidnight(now) - fromHour * 60) / 60;
-    height = Math.min(gridHeight, Math.max(0, elapsed * HOUR_PX));
+    height = Math.min(gridHeight, Math.max(0, elapsed * hourPx));
   } else if (day.getTime() < startOfDay(now).getTime()) {
     height = gridHeight;
   }

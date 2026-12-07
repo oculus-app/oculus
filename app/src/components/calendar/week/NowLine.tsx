@@ -1,12 +1,20 @@
 import { minutesFromMidnight } from "@/lib/planning/calendar";
-import { HOUR_PX } from "@/components/calendar/week/constants";
 
 /** The current time across today's column, only while inside the grid's hours. */
-export function NowLine({ fromHour, toHour }: { fromHour: number; toHour: number }) {
-  const now = new Date();
+export function NowLine({
+  now,
+  fromHour,
+  toHour,
+  hourPx,
+}: {
+  now: Date;
+  fromHour: number;
+  toHour: number;
+  hourPx: number;
+}) {
   const mins = minutesFromMidnight(now);
   if (mins < fromHour * 60 || mins > toHour * 60) return null;
-  const top = ((mins - fromHour * 60) / 60) * HOUR_PX;
+  const top = ((mins - fromHour * 60) / 60) * hourPx;
   return (
     <div
       className="pointer-events-none absolute inset-x-0 z-10 border-t border-destructive"

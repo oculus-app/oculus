@@ -13,11 +13,11 @@ database, so it works offline.
 | Headless writes (CLI) | `app/src-tauri/src/db/store/calendar.rs` |
 | Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts` |
 | Accepted chat proposals and reversible local-event writes | `app/src-tauri/src/db/proposals/` |
-| Event model, `loadCalendar`, colours, date maths | `app/src/lib/planning/calendar/` |
+| Event model, `loadCalendar`, colours, date maths, day layout | `app/src/lib/planning/calendar/` |
 | The task layer's read | `getAllOpenTasks` in `app/src/lib/planning/projects/reads.ts` |
 | New/edit event dialog | `app/src/components/calendar/EventDialog.tsx`, `app/src/stores/planning/eventEditorStore.ts` |
 | Pinning a project to an event | `app/src/components/projects/page/EventLink.tsx` |
-| Page + views (week, month, agenda, card, mark, row) | `app/src/pages/tools/CalendarPage.tsx`, `app/src/components/calendar/` |
+| Page + views (week, month, agenda, card, folded list, mark, row) | `app/src/pages/tools/CalendarPage.tsx`, `app/src/components/calendar/` |
 | Minute clock for "now" | `app/src/hooks/ui/useNow.ts` |
 | Pure term teaching weeks, date assignment and recording status | `app/src/lib/weeks/` |
 | Subject week loader and refresh | `app/src/hooks/data/useSubjectWeeks.ts` |
@@ -149,27 +149,46 @@ task's date never reads as a submission cutoff.
 
 ## The week grid fits its hours and hides nothing
 
-In `app/src/components/calendar/WeekView.tsx`, with `hourRange` in `app/src/lib/planning/calendar/query.ts`:
+In `app/src/components/calendar/WeekView.tsx`, with `hourRange` in `app/src/lib/planning/calendar/query.ts` and `layoutDay` in `app/src/lib/planning/calendar/layout.ts`:
 
 - `hourRange` covers the timed events in view plus an hour either side, a
   floor of 8am–6pm, and on the current week the current hour. An event past
   midnight counts as ending at 24:00.
 - The split is exhaustive: a timed event is inside `hourRange` by
   construction; an instant or all-day event sits on the grid when the hours
-  reach it and in a strip above it when they do not — never both. Instants are
-  kept out of `hourRange`, or one 11:59pm cutoff pins every week to midnight.
-- An instant's marker is centred on its minute and nudged back inside the grid
-  by at most half its height, never snapped to an hour. A zero-length `class`
-  is clamped the same way; a class with real length is shortened, not moved.
-- The strip is headed by its loudest layer ("Due", "Tasks" or "Notes").
-- A `24h` toggle opens the whole day and is remembered in `localStorage`.
+  reach it (`isInstantOnGrid`) and in the strip above it when they do not —
+  never both. Instants are kept out of `hourRange`, or one 11:59pm cutoff pins
+  every week to midnight.
+- `layoutDay` computes every block and instant rectangle before render, so
+  `ClassBlock` and `InstantChip` do no positioning after packing. Timed blocks
+  pack by their drawn rectangle with a minimum height of one 15-minute slot
+  (`minBlockPx`), widened into free lanes on their right; a block past the
+  grid's foot is shortened rather than moved, and only a block shorter than one
+  slot (such as a zero-length 23:59 row) is lifted inside the foot.
+- Instants at the same clock minute fold into one marker ordered loudest first
+  (`due` before `task` before `note`) with `+N` opening `FoldedList`. Close
+  instants stack downward and clamp inside the foot so chips never cover each
+  other. An instant landing on any block moves to a rail at the column's right
+  edge as its mark alone (reserving text padding only when it meets the
+  rightmost block's text band); an instant in free time keeps its full-width
+  chip.
+- Each day in the strip above the grid folds into one line with `+N` opening
+  `FoldedList`. The strip is headed `"All day"` when only all-day items sit in
+  it, otherwise by its loudest layer (`"Due"`, `"Tasks"` or `"Notes"`).
+- Fitted hours stretch above `HOUR_PX` (`46px`) to fill the card's height using
+  layout pixels (`clientHeight` / `offsetHeight`), so page zoom cannot skew
+  positions; the first hour line skips its label so it never clips under the
+  sticky header. A `24h` toggle opens the whole day at `HOUR_PX` and is
+  remembered in `localStorage`.
 - Below `MIN_GRID_PX` the week scrolls sideways. One scroller carries both
   axes with headers, strip and hour gutter sticky inside it, because `sticky`
   resolves against the nearest scrollport.
-- Week overlap lanes are cached until the events, week or grid start changes;
-  minute ticks update time styling. Month overflow lists share the grid clock.
+- `layoutDay` results are cached until the events, week, displayed hours or
+  hour height change; minute ticks only update time styling. Month overflow
+  lists share the grid clock.
 - Past hours carry a wash mixed from `muted-foreground`, finished events turn
-  `chart-other`, and today gets a time line — all from `useNow`.
+  `chart-other`, and today gets a time line — all from `useNow` at the active
+  hour height.
 
 ## Dates follow the system locale; weeks and clocks do not
 

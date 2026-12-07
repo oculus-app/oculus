@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CalEvent } from "@/lib/planning/calendar";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 // Placement does not require the navigation and markdown card behind a chip.
 mock.module("@/components/calendar/EventPopover", () => ({
@@ -9,25 +10,49 @@ mock.module("@/components/calendar/EventPopover", () => ({
 }));
 const { WeekView } = await import("@/components/calendar/WeekView");
 const { MonthView } = await import("@/components/calendar/MonthView");
+const { FoldedList, foldSummary } = await import("@/components/calendar/FoldedList");
 
 const day = new Date(2026, 9, 26);
-const at = (hour: number, minute = 0) => new Date(2026, 9, 26, hour, minute);
+const at = (hour: number, minute = 0, dayOffset = 0) =>
+  new Date(2026, 9, 26 + dayOffset, hour, minute);
 const colors = new Map([[1, "#5e6ad2"]]);
-const event = (id: string, hour: number, endHour?: number, kind: CalEvent["kind"] = "class"): CalEvent => ({
-  id, title: id, kind, subjectId: 1, subjectCode: "COMP30026",
-  start: at(hour), end: endHour == null ? null : at(endHour), allDay: false,
-  location: null, url: null, description: null, lectureId: null,
-  localId: null, localSource: null, taskId: null, projectId: null, projectName: null,
+const event = (
+  id: string,
+  hour: number,
+  endHour?: number,
+  kind: CalEvent["kind"] = "class",
+): CalEvent => ({
+  id,
+  title: id,
+  kind,
+  subjectId: 1,
+  subjectCode: "COMP30026",
+  start: at(hour),
+  end: endHour == null ? null : at(endHour),
+  allDay: false,
+  location: null,
+  url: null,
+  description: null,
+  lectureId: null,
+  localId: null,
+  localSource: null,
+  taskId: null,
+  projectId: null,
+  projectName: null,
 });
 
 function week(events: CalEvent[], fullDay = false) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
-    value: { getItem: () => fullDay ? "1" : null },
+    value: { getItem: () => (fullDay ? "1" : null) },
   });
   try {
-    return renderToStaticMarkup(<WeekView anchor={day} events={events} colors={colors} />);
+    return renderToStaticMarkup(
+      <TooltipProvider>
+        <WeekView anchor={day} events={events} colors={colors} />
+      </TooltipProvider>,
+    );
   } finally {
     if (descriptor) Object.defineProperty(globalThis, "localStorage", descriptor);
     else Reflect.deleteProperty(globalThis, "localStorage");
@@ -35,7 +60,9 @@ function week(events: CalEvent[], fullDay = false) {
 }
 
 function button(html: string, title: string): string {
-  const found = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)?.find((b) => b.includes(`>${title}</span>`));
+  const found = html
+    .match(/<button\b[^>]*>[\s\S]*?<\/button>/g)
+    ?.find((b) => b.includes(`>${title}</span>`));
   expect(found).toBeDefined();
   return found!;
 }
@@ -46,29 +73,77 @@ function occurrences(html: string, title: string) {
 
 describe("calendar view placement", () => {
   test("overlapping classes share lanes and a touching class uses the full column", () => {
-    const html = week([event("Class A", 9, 11), event("Class B", 10, 12), event("Class C", 12, 13)]);
+    const html = week([
+      event("Class A", 9, 11),
+      event("Class B", 10, 12),
+      event("Class C", 12, 13),
+    ]);
     expect(button(html, "Class A")).toContain("width:calc(50% - 4px)");
     expect(button(html, "Class B")).toContain("left:calc(50% + 2px)");
     expect(button(html, "Class C")).toContain("width:calc(100% - 4px)");
   });
 
-  test("instants and all-day events appear exactly once across fitted and full-day grids", () => {
+  test("instants and all-day events sit on the grid or strip without duplicating, folding per day in the strip", () => {
     const inside = event("Midday deadline", 12, undefined, "due");
     const outside = { ...event("Late deadline", 23, undefined, "due"), start: at(23, 59) };
-    const allDay = { ...event("All-day note", 12, undefined, "note"), allDay: true };
+    const allDay = {
+      ...event("All-day note", 12, undefined, "note"),
+      start: at(12, 0, 1),
+      allDay: true,
+    };
     for (const fullDay of [false, true]) {
       const html = week([inside, outside, allDay], fullDay);
       for (const e of [inside, outside, allDay]) expect(occurrences(html, e.title)).toBe(1);
-      expect(button(html, "Midday deadline")).toContain("height:16px");
-      expect(button(html, "Late deadline").includes("height:16px")).toBe(fullDay);
-      expect(button(html, "All-day note")).not.toContain("height:16px");
+      expect(button(html, "Midday deadline")).toContain("height:18px");
+      expect(button(html, "Late deadline").includes("height:18px")).toBe(fullDay);
+      expect(button(html, "All-day note")).not.toContain("height:18px");
     }
+
+    // Two strip items on the same day fold into one line showing the loudest and +1.
+    const sameDayAllDay = { ...event("Same-day note", 0, undefined, "note"), allDay: true };
+    const foldedHtml = week([outside, sameDayAllDay], false);
+    expect(occurrences(foldedHtml, "Late deadline")).toBe(1);
+    expect(occurrences(foldedHtml, "Same-day note")).toBe(0);
+    expect(button(foldedHtml, "Late deadline")).toContain(">+1</span>");
   });
 
-  test("a zero-length midnight class stays within the full-day grid", () => {
+  test("an instant inside a class renders as a rail mark and pads the class text", () => {
+    const lecture = event("Lecture", 12, 13);
+    const task = event("Noon task", 12, undefined, "task");
+    const html = week([lecture, task]);
+    expect(button(html, "Lecture")).toContain("padding-right:28px");
+    expect(html).toContain('data-instant="Noon task"');
+    expect(html).toContain('data-rail="1"');
+    expect(occurrences(html, "Noon task")).toBe(0);
+  });
+
+  test("a zero-length midnight class stays within the full-day grid at minimum slot height", () => {
     const last = { ...event("Midnight class", 23, 23), start: at(23, 59), end: at(23, 59) };
     const html = week([last], true);
-    expect(button(html, last.title)).toContain("top:1088px;height:16px");
+    expect(button(html, last.title)).toContain("top:1093.5px;height:10.5px");
+  });
+
+  test("the first hour line carries no label so it never clips under the header", () => {
+    const html = week([event("Morning class", 9, 10)], false);
+    expect(html).not.toContain(">7am</span>");
+    expect(html).toContain(">8am</span>");
+  });
+
+  test("FoldedList summarises kinds and renders every folded item", () => {
+    const items = [
+      { ...event("Project 2: report", 23, undefined, "due"), start: at(23, 59) },
+      { ...event("Write summary", 23, undefined, "task"), start: at(23, 59), projectName: "Project 2" },
+      { ...event("Check rubric", 23, undefined, "task"), start: at(23, 59) },
+    ];
+    expect(foldSummary(items)).toBe("1 deadline · 2 tasks");
+    const html = renderToStaticMarkup(
+      <FoldedList events={items} today={at(9, 0)} colors={colors} />,
+    );
+    expect(html).toContain("1 deadline · 2 tasks");
+    expect(html).toContain("Project 2: report");
+    expect(html).toContain("Canvas deadline");
+    expect(html).toContain("Write summary");
+    expect(html).toContain("Project 2");
   });
 
   test("unmeasured month cells reserve a chip for the hidden-event list", () => {
