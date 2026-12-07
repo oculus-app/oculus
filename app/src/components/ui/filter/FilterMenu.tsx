@@ -1,8 +1,28 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { FunnelSimple } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+
+/**
+ * A toolbar's outline "Filter" pill with its funnel. `count` is how many
+ * filters narrow the list: it tints the pill and shows beside the word. The
+ * trigger of a {@link FilterMenu}, or of Tasks' field menu.
+ */
+export function FilterButton({ count, className, ...rest }: ComponentProps<typeof Button> & { count: number }) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      {...rest}
+      className={cn("shrink-0 gap-1.5 font-normal", count > 0 && "border-brand/40 text-brand", className)}
+    >
+      <FunnelSimple size={13} className={count > 0 ? undefined : "text-muted-foreground"} />
+      Filter
+      {count > 0 && <span className="tabular-nums">({count})</span>}
+    </Button>
+  );
+}
 
 /**
  * A toolbar's Filter button over a popover of sections, at a fixed width so
@@ -22,15 +42,7 @@ export function FilterMenu({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className={cn("shrink-0 gap-1.5 font-normal", count > 0 && "border-brand/40 text-brand")}
-        >
-          <FunnelSimple size={13} className={count > 0 ? undefined : "text-muted-foreground"} />
-          Filter
-          {count > 0 && <span className="tabular-nums">({count})</span>}
-        </Button>
+        <FilterButton count={count} />
       </PopoverTrigger>
       <PopoverContent align={align} className="w-80 p-0">
         <div className="px-4 py-3">{children}</div>

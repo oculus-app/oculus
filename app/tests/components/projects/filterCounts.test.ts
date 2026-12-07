@@ -25,15 +25,12 @@ describe("task filter option counts", () => {
     expect([...counts.projects]).toEqual([[1, 2], [3, 1]]);
     expect(counts.projects.has(null)).toBe(false);
     expect(counts.projects.has(4)).toBe(false);
-    expect(counts.anyProject).toBe(2);
   });
 
   test("counts ignore the current project, honor other filters, and include matching subtasks", () => {
-    const counts = taskFilterCounts(rows, { ...DEFAULT_FILTER, project: 1, status: ["todo"] }, projects, now);
+    const counts = taskFilterCounts(rows, { ...DEFAULT_FILTER, projects: [1], status: ["todo"] }, projects, now);
     expect([...counts.projects]).toEqual([[1, 1], [2, 1], [3, 1]]);
-    expect(counts.anyProject).toBe(2);
     expect([...counts.subjects]).toEqual([["SCI10001", 1], ["ART10001", 1]]);
-    expect(counts.anySubject).toBe(2);
   });
 
   test("archived choices count tasks they reveal; subject counts follow visibility", () => {
@@ -46,10 +43,28 @@ describe("task filter option counts", () => {
     expect(archived.subjects.get("SCI10001")).toBe(3);
   });
 
-  test("choosing a subject clears Project; choosing it again restores Any subject", () => {
-    const picked = pickSubjectFilter({ ...DEFAULT_FILTER, project: 2 }, "SCI10001");
+  test("status and tag counts ignore their own field and honour the others", () => {
+    const tagged = [...rows, task({ id: 6, tag_ids: [7], column_id: "todo" }), task({ id: 7, tag_ids: [7, 8], column_id: "doing" })];
+    const counts = taskFilterCounts(tagged, { ...DEFAULT_FILTER, status: ["todo"], tags: [8] }, projects, now);
+    expect(counts.statuses.get("todo")).toBeUndefined();
+    expect(counts.statuses.get("doing")).toBe(1);
+    expect(counts.tags.get(7)).toBe(1);
+    expect(counts.tags.get(8)).toBeUndefined();
+  });
+
+  test("a project's counts use its own columns and count no projects or subjects", () => {
+    const own = project(1, "SCI10001");
+    const counts = taskFilterCounts(rows.filter((t) => t.project_id === 1), DEFAULT_FILTER, projects, now, own);
+    expect([...counts.statuses]).toEqual([["todo", 1], ["doing", 1]]);
+    expect(counts.projects.size).toBe(0);
+    expect(counts.subjects.size).toBe(0);
+  });
+
+  test("choosing a subject clears the projects; choosing it again changes nothing", () => {
+    const picked = pickSubjectFilter({ ...DEFAULT_FILTER, projects: [2], projectNot: true }, "SCI10001");
     expect(picked.subject).toBe("SCI10001");
-    expect(picked.project).toBe("any");
-    expect(pickSubjectFilter(picked, "SCI10001").subject).toBe("any");
+    expect(picked.projects).toEqual([]);
+    expect(picked.projectNot).toBe(false);
+    expect(pickSubjectFilter(picked, "SCI10001")).toBe(picked);
   });
 });

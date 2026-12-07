@@ -13,10 +13,10 @@ import {
   matchesFilter,
 } from "@/components/projects/tasks/filterRules";
 import { taskFilterCounts } from "@/components/projects/tasks/filterCounts";
-import { ProjectFilter } from "@/components/projects/tasks/ProjectFilter";
-import { SubjectFilter } from "@/components/projects/tasks/SubjectFilter";
-import { TaskFilters } from "@/components/projects/tasks/TaskFilters";
+import { TaskFilterChips, TaskFilterMenu, type FilterScope } from "@/components/projects/tasks/TaskFilters";
 import { TaskToolbar } from "@/components/projects/tasks/TaskToolbar";
+import { UNIVERSAL_COLUMNS } from "@/components/projects/tasks/universalTasks";
+import { useToolbarMenus } from "@/components/projects/tasks/useToolbarMenus";
 import { sortTasks } from "@/components/projects/tasks/taskSort";
 import {
   matchesSearch,
@@ -38,7 +38,7 @@ import { type DbTaskTag } from "@/lib/planning/projects";
  * Every task across every project, plus unfiled ones.
  *
  * What is listed is the nav column's view and tag (`?view=`, `?tag=`), the
- * search, and the Filter, Project and Subject pills, ANDed; how it is drawn is
+ * search, and Filter (its chips under the toolbar), ANDed; how it is drawn is
  * the Display menu (`app/src/components/projects/display/`). Spanning projects costs manual
  * order: `position` is only comparable inside one project's column, so lists
  * are sorted and a board drag within a column is a no-op
@@ -53,6 +53,7 @@ export default function TasksPage() {
   const [pickedFilter, setFilter] = useTaskFilterState();
   const [query, setQuery] = useState("");
   const panel = useTasksPanel();
+  const menus = useToolbarMenus();
 
   // Not `projectsStore`, which holds one open project. One read of everything;
   // the view, search and filter are predicates over it. Refreshes on
@@ -100,6 +101,10 @@ export default function TasksPage() {
   }, [candidates, filter, display.sort, projectById]);
 
   const columns = useMemo(() => filteredColumns(filter), [filter]);
+  const scope = useMemo<FilterScope>(() => ({
+    fields: ["status", "tags", "project", "subject", "due", "archived"],
+    columns: UNIVERSAL_COLUMNS, tags, projects, subjects, counts,
+  }), [tags, projects, subjects, counts]);
 
   const title = tag ? (view === "all" ? tag.name : `${tag.name} · ${viewLabel(view)}`) : viewLabel(view);
   const empty =
@@ -118,11 +123,10 @@ export default function TasksPage() {
         onChange={setQuery}
         // The nav column holds New task; folded away, it moves here.
         end={panel?.collapsed && <NewTaskButton projects={projects} onCreate={create} />}
+        chips={<TaskFilterChips filter={filter} onChange={setFilter} scope={scope} />}
       >
-        <TaskFilters filter={filter} tags={tags} onChange={setFilter} />
-        <ProjectFilter filter={filter} projects={projects} counts={counts} onChange={setFilter} />
-        <SubjectFilter filter={filter} counts={counts} onChange={setFilter} />
-        <DisplayMenu display={display} onChange={setDisplay} />
+        <TaskFilterMenu filter={filter} onChange={setFilter} scope={scope} {...menus.filter} />
+        <DisplayMenu display={display} onChange={setDisplay} {...menus.display} />
       </TaskToolbar>
 
       <div className="min-h-0 flex-1">

@@ -95,8 +95,13 @@ test("project filters compose due, shared tags, subject, archive and task status
   const empty = projectTableData([other], [], "", sort, tagName)[0];
   expect(matchesProjectFilter(empty, {...DEFAULT_FILTER, status: ["backlog"]}, tags, byId, now)).toBe(true);
   expect(matchesProjectFilter(empty, {...DEFAULT_FILTER, status: ["done"]}, tags, byId, now)).toBe(false);
+  expect(matchesProjectFilter(empty, {...DEFAULT_FILTER, status: ["done"], statusNot: true}, tags, byId, now)).toBe(true);
+  expect(matchesProjectFilter(branch, {...DEFAULT_FILTER, status: ["done"], statusNot: true}, tags, byId, now)).toBe(false);
+  expect(matchesProjectFilter(branch, {...DEFAULT_FILTER, tags: [1], tagMode: "none"}, tags, byId, now)).toBe(false);
+  const untagged = projectTableData([{...other, tags: []}], [], "", sort, tagName)[0];
+  expect(matchesProjectFilter(untagged, {...DEFAULT_FILTER, tags: [1], tagMode: "none"}, tags, byId, now)).toBe(true);
   const counts = projectSubjectCounts([branch, empty], {...DEFAULT_FILTER, subject: "SUBJ101", tags: [1]}, tags, byId, now);
-  expect(counts.anySubject).toBe(2);
+  expect(counts.subjects.get("SUBJ101")).toBe(1);
   expect(counts.subjects.get("SUBJ102")).toBe(1);
 });
 

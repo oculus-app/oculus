@@ -6,7 +6,6 @@ import {
   isDefaultFilter,
   matchesFilter,
   normaliseRange,
-  popoverFilterCount,
   toggleStatusFilter,
 } from "@/components/projects/tasks/filterRules";
 import { dueBucket, groupTasks } from "@/components/projects/tasks/taskGroups";
@@ -110,7 +109,7 @@ describe("the filter", () => {
   });
 
   test("sections compose, and each counts once", () => {
-    const filter = { ...DEFAULT_FILTER, status: ["todo"], due: "overdue" as const, project: "unfiled" as const };
+    const filter = { ...DEFAULT_FILTER, status: ["todo"], due: "overdue" as const, projects: ["unfiled" as const] };
     expect(activeFilterCount(filter)).toBe(3);
     const hit = task({ column_id: "todo", due_at: at(10) });
     expect(matchesFilter(hit, filter, NO_PROJECTS, NOW)).toBe(true);
@@ -163,10 +162,10 @@ describe("the custom due range", () => {
     const f = range(null, null);
     expect(hit(null, f)).toBe(true);
     expect(hit(at(30), f)).toBe(true);
-    expect(popoverFilterCount(f)).toBe(1);
+    expect(activeFilterCount(f)).toBe(1);
     expect(isDefaultFilter(f)).toBe(false);
     expect(isDefaultFilter(DEFAULT_FILTER)).toBe(true);
-    expect(popoverFilterCount(range(12, null))).toBe(1);
+    expect(activeFilterCount(range(12, null))).toBe(1);
   });
 
   test("swapped bounds are swapped back, in the predicate too", () => {
@@ -175,9 +174,8 @@ describe("the custom due range", () => {
     expect(hit(at(15), range(14, 12))).toBe(false);
   });
 
-  test("project and subject are not the Filter popover's", () => {
-    const f = { ...DEFAULT_FILTER, project: "unfiled" as const, subject: "personal" };
-    expect(popoverFilterCount(f)).toBe(0);
+  test("project and subject count among Filter's chips", () => {
+    const f = { ...DEFAULT_FILTER, projects: ["unfiled" as const], subject: "personal" };
     expect(activeFilterCount(f)).toBe(2);
   });
 });
@@ -303,7 +301,7 @@ describe("archived visibility and status toggles", () => {
     expect(toggleStatusFilter(["todo"], "doing")).toEqual(["todo", "doing"]);
     expect(toggleStatusFilter(["todo", "doing"], "todo")).toEqual(["doing"]);
     expect(toggleStatusFilter(["doing"], "doing")).toEqual(DEFAULT_FILTER.status);
-    expect(popoverFilterCount({ ...DEFAULT_FILTER, showArchived: true })).toBe(1);
+    expect(activeFilterCount({ ...DEFAULT_FILTER, showArchived: true })).toBe(1);
   });
 
   test("explicit Select all stays selected and can be narrowed, while Reset means Any", () => {

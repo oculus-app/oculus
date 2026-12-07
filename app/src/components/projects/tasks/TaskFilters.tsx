@@ -1,149 +1,153 @@
-import { cn } from "@/lib/utils";
-import { Switch } from "@/components/ui/switch";
-import { ChipRow, ToggleChip } from "@/components/ui/filter/ChipRow";
-import { FilterMenu, FilterReset, FilterSection as Section } from "@/components/ui/filter/FilterMenu";
-import type { DbTaskTag, ProjectColumn } from "@/lib/planning/projects";
-import { TagDot } from "../tags/TagDot";
-import { DueRangeFields } from "./DueRange";
-import {
-  DEFAULT_FILTER,
-  isDefaultFilter,
-  activeFilterCount,
-  toggleStatusFilter,
-  type DueFilter,
-  type TaskFilter,
-} from "./filterRules";
-import { UNIVERSAL_COLUMNS } from "./universalTasks";
+import { useState, type ReactNode } from "react";
+import { ArrowLeft, User } from "@phosphor-icons/react";
+import { FilterButton } from "@/components/ui/filter/FilterMenu";
+import { ChipPart, SentenceChip, SentenceChipRow } from "@/components/ui/filter/SentenceChip";
+import { KeyCap } from "@/components/ui/KeyCap";
+import { PropertyMenu } from "@/components/ui/picker/PropertyMenu";
+import { SubjectIcon } from "@/components/subjects/SubjectIcon";
+import { displayCode } from "@/lib/format/format";
+import { ProjectIcon } from "../icons/ProjectIcon";
+import { TagChip } from "../tags/TagChip";
+import { TaskGlyph } from "./TaskMarks";
+import { columnVariant } from "./columnVariant";
+import { chipOp, dueText, FIELD_LABELS, nextOp, parseValueKey, valuesText } from "./filterFields";
+import { applyTypedValue, fieldIcon, fieldListItems, useValuesMenu, type FilterScope } from "./filterItems";
+import { activeFilterCount, appliedFields, clearField, type FilterField, type TaskFilter } from "./filterRules";
 
-const DUE_LABELS: Record<DueFilter, string> = {
-  any: "Any time",
-  overdue: "Overdue",
-  today: "Today",
-  week: "This week",
-  undated: "Undated",
-  custom: "Custom",
-};
+export type { FilterScope } from "./filterItems";
 
-function SelectionAction({ changed, label, onClick, disabled = false }: {
-  changed: boolean;
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
+type Props = { filter: TaskFilter; onChange: (next: TaskFilter) => void; scope: FilterScope };
+
+/**
+ * The toolbar's Filter pill. Its popover lists the fields; picking one swaps
+ * the same popover to that field's values, and Esc or the back line returns.
+ * Typing matches values too ("todo", a tag's name), and picking one applies
+ * it at once. `open` + `onOpenChange` let a key open it from outside.
+ */
+export function TaskFilterMenu({ filter, onChange, scope, open, onOpenChange }: Props & {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
+  const [own, setOwn] = useState(false);
+  const [field, setField] = useState<FilterField | null>(null);
+  const [values, resetValues] = useValuesMenu(field ?? scope.fields[0], filter, onChange, scope);
+  const setOpen = (next: boolean) => {
+    if (open === undefined) setOwn(next);
+    onOpenChange?.(next);
+    if (!next) {
+      setField(null);
+      resetValues();
+    }
+  };
+  const back = () => {
+    setField(null);
+    resetValues();
+  };
+  const placement = { trigger: <FilterButton count={activeFilterCount(filter)} />, open: open ?? own, onOpenChange: setOpen, align: "end" as const };
+
+  if (field) {
+    return (
+      <PropertyMenu
+        {...values}
+        {...placement}
+        listKey={field}
+        escapeTo={back}
+        footer={
+          <button type="button" onClick={back} className="-ml-1 flex cursor-pointer items-center gap-1.5 rounded px-1 hover:text-foreground">
+            <ArrowLeft size={12} />
+            All filters
+            <KeyCap>esc</KeyCap>
+          </button>
+        }
+      />
+    );
+  }
   return (
-    <button
-      type="button"
-      aria-label={changed ? `Reset ${label}` : `Select all ${label}`}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "cursor-pointer rounded text-[11px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-50",
-        changed ? "text-brand hover:text-brand/80" : "text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {changed ? "Reset" : "Select all"}
-    </button>
+    <PropertyMenu
+      {...placement}
+      listKey="fields"
+      items={fieldListItems(scope, filter)}
+      value={null}
+      placeholder="Filter…"
+      label="Filter by"
+      footer={scope.note}
+      onPick={(id) => {
+        const typed = parseValueKey(id);
+        if (!typed) {
+          setField(id as FilterField);
+          return false;
+        }
+        onChange(applyTypedValue(filter, typed.field, typed.id, scope));
+      }}
+    />
   );
 }
 
-/**
- * The Filter pill and the popover behind it: archived visibility, status, due and tags, with a
- * row of chips (Due and Tags scroll sideways), at a fixed width so
- * nothing resizes it. Project and subject are their own toolbar pills
- * (`ProjectFilter`, `SubjectFilter`). The page holds the state and
- * `filterRules.ts` gives it meaning; the pill counts sections changed from
- * default. Picking never closes the popover, so several can be set at once.
- */
-export function TaskFilters({
-  filter,
-  tags,
-  onChange,
-  target = "tasks",
-  columns = UNIVERSAL_COLUMNS,
-  showArchived = true,
-}: {
-  target?: "tasks" | "projects";
-  columns?: readonly ProjectColumn[];
-  showArchived?: boolean;
-  filter: TaskFilter;
-  tags: DbTaskTag[];
-  onChange: (next: TaskFilter) => void;
-}) {
-  const count = activeFilterCount(filter);
-
-  const toggleStatus = (id: string) =>
-    onChange({ ...filter, status: toggleStatusFilter(filter.status, id, columns) });
-
-  const toggleTag = (id: number) =>
-    onChange({
-      ...filter,
-      tags: filter.tags.includes(id) ? filter.tags.filter((t) => t !== id) : [...filter.tags, id],
-    });
-
+/** The applied filters as sentence chips under the toolbar, then Clear;
+ *  nothing at all while no filter is applied. */
+export function TaskFilterChips({ filter, onChange, scope }: Props) {
+  const fields = appliedFields(filter).filter((f) => scope.fields.includes(f));
+  if (fields.length === 0) return null;
   return (
-    <FilterMenu count={count}>
-      {showArchived && <div className="flex min-h-9 items-center justify-between gap-3">
-        <span className="text-xs text-foreground">Show archived</span>
-        <Switch aria-label={target === "projects" ? "Show archived projects" : "Show tasks in archived projects"} checked={filter.showArchived} onCheckedChange={(showArchived) => onChange({ ...filter, showArchived })} />
-      </div>}
-      {target === "projects" && <p className="pb-1 text-[11px] text-muted-foreground">Status matches tasks in a project. Due and tags match the project.</p>}
-      <Section title="Status" action={
-        <SelectionAction
-          changed={filter.status.length > 0}
-          label="statuses"
-          onClick={() => onChange({
-            ...filter,
-            status: filter.status.length > 0 ? DEFAULT_FILTER.status : columns.map((c) => c.id),
-          })}
-        />
-      }>
-        <ChipRow>
-          {columns.map((c) => (
-            <ToggleChip key={c.id} selected={filter.status.includes(c.id)} onClick={() => toggleStatus(c.id)}>
-              {c.name}
-            </ToggleChip>
-          ))}
-        </ChipRow>
-      </Section>
+    <SentenceChipRow onClear={() => onChange(fields.reduce(clearField, filter))}>
+      {fields.map((field) => <FieldChip key={field} field={field} filter={filter} onChange={onChange} scope={scope} />)}
+    </SentenceChipRow>
+  );
+}
 
-      <Section title="Due">
-        <ChipRow>
-          {(Object.keys(DUE_LABELS) as DueFilter[]).map((d) => (
-            <ToggleChip key={d} selected={filter.due === d} onClick={() => onChange({ ...filter, due: filter.due === d ? "any" : d })}>
-              {DUE_LABELS[d]}
-            </ToggleChip>
-          ))}
-        </ChipRow>
-        {filter.due === "custom" && (
-          <DueRangeFields range={filter.dueRange} onChange={(dueRange) => onChange({ ...filter, dueRange })} />
-        )}
-      </Section>
-
-      <Section title="Tags" action={
-        <SelectionAction
-          changed={filter.tags.length > 0}
-          label="tags"
-          disabled={tags.length === 0 && filter.tags.length === 0}
-          onClick={() => onChange({
-            ...filter,
-            tags: filter.tags.length > 0 ? DEFAULT_FILTER.tags : tags.map((tag) => tag.id),
-          })}
+function FieldChip({ field, filter, onChange, scope }: Props & { field: FilterField }) {
+  const [values, resetValues] = useValuesMenu(field, filter, onChange, scope);
+  const next = nextOp(filter, field);
+  const op = chipOp(filter, field);
+  return (
+    <SentenceChip
+      icon={fieldIcon(field, 13)}
+      field={FIELD_LABELS[field]}
+      op={next ? <ChipPart aria-label={`${FIELD_LABELS[field]} ${op}: change`} onClick={() => onChange(next)}>{op}</ChipPart> : op}
+      value={
+        <PropertyMenu
+          {...values}
+          onOpenChange={(on) => !on && resetValues()}
+          trigger={<ChipPart aria-label={`${FIELD_LABELS[field]}: change values`}><ChipValues field={field} filter={filter} scope={scope} /></ChipPart>}
         />
-      }>
-        {tags.length === 0 ? (
-          <span className="px-0.5 text-xs text-muted-foreground/70">No tags yet.</span>
-        ) : (
-          <ChipRow>
-            {tags.map((tag) => (
-              <ToggleChip key={tag.id} selected={filter.tags.includes(tag.id)} onClick={() => toggleTag(tag.id)}>
-                <TagDot color={tag.color} />
-                {tag.name}
-              </ToggleChip>
-            ))}
-          </ChipRow>
-        )}
-      </Section>
-      <FilterReset label="Reset defaults" disabled={isDefaultFilter(filter)} onReset={() => onChange(DEFAULT_FILTER)} />
-    </FilterMenu>
+      }
+      onRemove={() => onChange(clearField(filter, field))}
+    />
+  );
+}
+
+/** A chip's values: one or two drawn with their glyphs, more as "3 tags". */
+function ChipValues({ field, filter, scope }: { field: FilterField; filter: TaskFilter; scope: FilterScope }) {
+  const parts: { key: string; name: string; node: ReactNode }[] = [];
+  if (field === "status") {
+    for (const id of filter.status) {
+      const column = scope.columns.find((c) => c.id === id);
+      if (column) parts.push({ key: id, name: column.name, node: <><TaskGlyph variant={columnVariant(scope.columns, id)} size={13} />{column.name}</> });
+    }
+  } else if (field === "tags") {
+    for (const id of filter.tags) {
+      const tag = scope.tags.find((t) => t.id === id);
+      if (tag) parts.push({ key: String(id), name: tag.name, node: <TagChip tag={tag} /> });
+    }
+  } else if (field === "project") {
+    for (const choice of filter.projects) {
+      const project = choice === "unfiled" ? null : scope.projects?.find((p) => p.id === choice);
+      const name = choice === "unfiled" ? "No project" : project?.name ?? "Unknown project";
+      parts.push({ key: String(choice), name, node: <>{project && <ProjectIcon project={project} size={13} />}<span className="truncate">{name}</span></> });
+    }
+  } else if (field === "subject") {
+    const personal = filter.subject === "personal";
+    const name = personal ? "Personal" : displayCode(filter.subject);
+    parts.push({ key: filter.subject, name, node: <>{personal ? <User size={13} className="text-muted-foreground" /> : <SubjectIcon code={filter.subject} size={13} />}{name}</> });
+  } else {
+    const name = field === "due" ? dueText(filter) : "shown";
+    parts.push({ key: field, name, node: name });
+  }
+  const text = valuesText(field, parts.map((p) => p.name));
+  if (parts.length > 2) return <span className="truncate">{text}</span>;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5" title={text}>
+      {parts.map((p) => <span key={p.key} className="flex min-w-0 items-center gap-1.5">{p.node}</span>)}
+    </span>
   );
 }

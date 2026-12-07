@@ -26,7 +26,7 @@ Read this before any UI work.
 | Drag gestures | `app/src/hooks/gestures/usePointerDrag.ts`, `app/src/hooks/gestures/useCardDrag.ts`, `app/src/hooks/gestures/edgeScroll.ts`, `app/src/hooks/gestures/useFileDrop.ts` |
 | Subject grouping and persisted collapsed groups | `app/src/lib/ui/subjectGroups.ts`, `app/src/hooks/shell/useCollapsedGroups.ts` |
 | Flat divided lists, table chrome | `app/src/components/ui/layout/PageParts.tsx`, `app/src/components/ui/table/GridTable.tsx`, `app/src/components/ui/table/TableGroup.tsx`, `app/src/components/ui/table/ViewTabs.tsx`, `app/src/components/ui/table/TablePagination.tsx` |
-| Toolbar filters: pill popovers, checklists, applied-filter chips, the Filter button and its sections | `app/src/components/ui/filter/` |
+| Toolbar filters: pill popovers, checklists, applied-filter chips and sentence chips, the Filter button and its sections | `app/src/components/ui/filter/` |
 | Right-click menus: rows, a muted icon column, hints, and a note under greyed items saying why | `app/src/components/ui/context-menu.tsx` |
 | The colour control: a swatch that opens a pad, hue and opacity strips and hex text (`opaque` drops the opacity strip), or with a `palette` a grid of colours, their shades and the hex code with the pad behind Custom | `app/src/components/ui/color/`, `app/src/lib/ui/color.ts` |
 | Identity icons, shared picker and colour palette | `app/src/components/ui/icon/`, `app/src/lib/ui/iconPreferences.ts` |
@@ -714,14 +714,20 @@ themes are opt-in and keep the same structure.
   with faded edges, never wraps. Inside a popover, `ChipRow` + `ToggleChip` do
   the same for a row of toggle chips; a long single-choice list sits in
   `FilterList` (fixed max height, `overflow-y: scroll` so the gutter is always
-  reserved) with `FilterFold` for a collapsed group such as Archived. Rows
-  and fold triggers draw keyboard focus inside their bounds, so the list
+  reserved). Rows draw keyboard focus inside their bounds, so the list
   cannot clip the highlight when the popover focuses its first option.
-  Several filters behind one button are a `FilterMenu`: an outline "Filter"
-  pill with a funnel, brand-tinted with "(2)" for the sections that narrow,
-  over a 320px popover of `FilterSection`s of toggle chips ending in
-  `FilterReset`. Tasks and Settings → Skills and MCP use it; a chip there
-  carries the glyph its rows draw.
+  The outline "Filter" pill with a funnel, brand-tinted with "(2)" for the
+  filters that narrow, is `FilterButton`. Over a 320px popover of
+  `FilterSection`s of toggle chips ending in `FilterReset` it is a
+  `FilterMenu` (Settings → Skills and MCP; a chip there carries the glyph
+  its rows draw). Tasks and Projects put a `PropertyMenu` of fields behind it
+  instead ([projects.md](./projects.md#the-universal-view)), and show what
+  is applied as `SentenceChip`s in a `SentenceChipRow` under the toolbar:
+  a 28px outline pill split by hairlines into `[icon] Field | operator |
+  values | ×` (the × a `ChipRemove`), then Clear. Only a part that changes
+  something is a `ChipPart` button; a fixed operator is plain text, so
+  nothing looks clickable that is not. The row wraps rather than scrolls
+  and is not drawn while nothing is applied.
 - **Settings, subjects, Chat, Drive, Tasks and Studio share one nav column**, `SideNav`: a 208px column
   on the window's `background` beside the page, a pinned header, rows with a
   16px icon and the active row filled, never an underline strip, and
@@ -857,7 +863,7 @@ tested in `app/tests/components/ui/picker/`.
 
 | Prop | Does |
 | --- | --- |
-| `items` | `PickerItem`s: `id`, `label`, `icon`, `hint`, `keywords` (matched too, e.g. a subject's name for its code), `section`, `tone`, `disabled` |
+| `items` | `PickerItem`s: `id`, `label`, `icon`, `hint`, `keywords` (matched too, e.g. a subject's name for its code), `section`, `tone`, `disabled`, `searchOnly` (listed only when a query matches it) |
 | `value` + `onPick` | A single picker: a pick writes and closes, picking the current value only closes; `onPick` returning `false` keeps it open |
 | `value[]` + `onToggle`, `mixed` | A multi picker: a pick toggles and stays open; `mixed` values draw a dash and toggle on for all |
 | `onCreate` | `Create "query"` ends the list when no label equals the query; a rejection is shown in the menu |
@@ -867,6 +873,7 @@ tested in `app/tests/components/ui/picker/`.
 | `foldable` | Sections folded behind a landable heading, such as Archived; a query searches them |
 | `trigger` / `anchor` / `open` + `onOpenChange` | Opened by its trigger, or from outside (a row key, the bulk bar) and placed by another element |
 | `view` + `onBack` | Content that replaces the field and list in the same popover (a calendar); Esc there calls `onBack` |
+| `listKey` + `escapeTo` | A menu that swaps its items (Filter's fields, then a field's values): a new `listKey` starts the field and list afresh and focuses the field; Esc on an empty query calls `escapeTo` instead of closing |
 | `placeholder`, `shortcut`, `fieldIcon`, `footer` | The field's text, its key cap and glyph; a line under the list (`PickerKeys` draws `↑ ↓ move · ↵ … · esc`) |
 
 **Keys**, all from the field, which keeps focus: typing ranks the items (a
@@ -886,7 +893,7 @@ a 38px table row or the bulk bar; `row` is a properties-column line with a
 "Set due") invisible until hover, focus or open. Being a plain button, it
 sits beside a row's link as a sibling, never inside it.
 
-Status, Tags and Project are built on it
+Status, Tags, Project and Tasks' Filter are built on it
 ([projects.md](./projects.md#the-universal-view)), as are a project's
 Status and Subject. Use it for a property
 with more than a handful of values, or whenever keys and search matter. A form field with a few fixed choices stays a `Select`

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import { MagnifyingGlass } from "@phosphor-icons/react";
 
 import { useScrollFade } from "@/hooks/ui/useScrollFade";
@@ -40,6 +40,11 @@ type Common = {
   view?: ReactNode;
   /** Esc while `view` shows calls this instead of closing. */
   onBack?: () => void;
+  /** Esc on an empty query calls this instead of closing: a list another list
+   *  opened (Filter's values) goes back to it. */
+  escapeTo?: () => void;
+  /** A new key starts the field and list afresh, for a menu that swaps its items. */
+  listKey?: string;
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
   /** Fixed; the menu never grows past it. */
@@ -90,12 +95,22 @@ export function PropertyMenu(props: PropertyMenuProps) {
   // Where focus was when it opened: a row that opened it by key gets it back.
   const before = useRef<HTMLElement | null>(null);
   const outside = useRef(false);
+  // A swapped list or a closed view drops focus with the old field: give it to the new one.
+  const content = useRef<HTMLDivElement>(null);
+  const shown = `${props.listKey ?? ""}|${props.view ? "view" : "list"}`;
+  const lastShown = useRef(shown);
+  useEffect(() => {
+    if (lastShown.current === shown) return;
+    lastShown.current = shown;
+    if (open) content.current?.querySelector<HTMLElement>("[data-picker-focus]")?.focus({ preventScroll: true });
+  }, [shown, open]);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       {trigger && <PopoverTrigger asChild>{trigger}</PopoverTrigger>}
       {anchor && <PopoverAnchor virtualRef={anchor as RefObject<HTMLElement>} />}
       <PopoverContent
+        ref={content}
         side={side}
         align={align}
         collisionPadding={8}
@@ -121,14 +136,14 @@ export function PropertyMenu(props: PropertyMenuProps) {
           }
         }}
       >
-        <PickerBody {...props} escape={escape} close={() => setOpen(false)} />
+        <PickerBody key={props.listKey} {...props} escape={escape} close={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   );
 }
 
 function PickerBody(props: PropertyMenuProps & { escape: RefObject<((e: globalThis.KeyboardEvent) => void) | null>; close: () => void }) {
-  const { items, numbered, parse, filter, foldable, onCreate, placeholder, shortcut, fieldIcon, footer, view, onBack, close } = props;
+  const { items, numbered, parse, filter, foldable, onCreate, placeholder, shortcut, fieldIcon, footer, view, onBack, escapeTo, close } = props;
   const multi = Array.isArray(props.value);
   const values = props.value == null ? [] : Array.isArray(props.value) ? props.value : [props.value];
   const list = usePickerList({ items, numbered, parse, filter, foldable, creatable: !!onCreate, value: props.value });
@@ -147,6 +162,9 @@ function PickerBody(props: PropertyMenuProps & { escape: RefObject<((e: globalTh
     } else if (!view && pickerKey({ key: "Escape" }, { query, rows, active, multi, hasValue: !!values.length })?.type === "clear") {
       e.preventDefault();
       setQuery("");
+    } else if (!view && escapeTo) {
+      e.preventDefault();
+      escapeTo();
     }
   };
 

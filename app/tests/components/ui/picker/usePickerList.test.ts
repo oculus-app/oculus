@@ -215,3 +215,17 @@ describe("folded sections", () => {
     expect(labels(pickerRows({ items, query: "zet", foldable: ["Archived"] }))).toEqual(["Zeta"]);
   });
 });
+
+describe("search-only items", () => {
+  const items = [
+    { id: "status", label: "Status" },
+    { id: "status:todo", label: "Todo", hint: "Status", searchOnly: true, section: "Values" },
+  ];
+  const ids = (query: string) => pickerRows({ items, query }).map((r) => (r.kind === "item" ? r.item.id : r.kind));
+
+  test("are left out, heading and all, until a query matches them", () => {
+    expect(ids("")).toEqual(["status"]);
+    expect(ids("to")).toEqual(["status:todo"]);
+    expect(ids("st")).toEqual(["status"]);
+  });
+});

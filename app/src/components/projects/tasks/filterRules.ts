@@ -5,7 +5,7 @@ import { UNIVERSAL_COLUMNS, universalColumnOf } from "./universalTasks";
 
 /**
  * The universal Tasks view's filters, as plain data. The page holds the state
- * and `TaskFilters.tsx` draws the controls; filtering is {@link matchesFilter}
+ * and `TaskFilters.tsx` draws the Filter menu and its chips; filtering is {@link matchesFilter}
  * over the one `getAllTasks` list, not a query per filter.
  */
 
@@ -20,12 +20,20 @@ export interface DueRange {
 
 export const NO_DUE_RANGE: DueRange = { from: null, to: null };
 
+/** A project filter value: a project id, or tasks in no project. */
+export type ProjectChoice = number | "unfiled";
+
+/** How the picked tags select: a task holding any of them, all of them, or none. */
+export type TagMode = "any" | "all" | "none";
+
 export interface TaskFilter {
-  /** Selected {@link UNIVERSAL_COLUMNS} ids; empty means Any and shows all
-   *  columns. An explicit Select all keeps the chips selected until reset. */
+  /** Selected {@link UNIVERSAL_COLUMNS} ids; empty means Any and shows all columns. */
   status: readonly string[];
-  /** Not `number | null`: `ProjectPicker`'s `null` already means Unfiled. */
-  project: "any" | "unfiled" | number;
+  /** The status chip reads "is not": the picked statuses are left out. */
+  statusNot: boolean;
+  /** Any of these; empty is every project. */
+  projects: readonly ProjectChoice[];
+  projectNot: boolean;
   /** `"personal"` is no subject at all; otherwise a subject code. */
   subject: "any" | "personal" | string;
   /** Include tasks belonging to archived projects. */
@@ -34,63 +42,97 @@ export interface TaskFilter {
   /** Read only while `due` is `"custom"`; the controls keep it
    *  {@link normaliseRange}d. */
   dueRange: DueRange;
-  /** Registry tag ids, any of; empty is every task. */
+  /** Registry tag ids, matched by {@link TagMode}; empty is every task. */
   tags: readonly number[];
+  tagMode: TagMode;
 }
 
 export const DEFAULT_FILTER: TaskFilter = {
   status: [],
-  project: "any",
+  statusNot: false,
+  projects: [],
+  projectNot: false,
   subject: "any",
   showArchived: false,
   due: "any",
   dueRange: NO_DUE_RANGE,
   tags: [],
+  tagMode: "any",
 };
 
+/** The fields a filter can narrow by, one chip each. */
+export type FilterField = "status" | "tags" | "project" | "subject" | "due" | "archived";
+
+/** Which fields narrow the list, in the order their chips are drawn. Custom
+ *  due counts before either end is set. */
+export function appliedFields(filter: TaskFilter): FilterField[] {
+  const fields: FilterField[] = [];
+  if (filter.status.length) fields.push("status");
+  if (filter.tags.length) fields.push("tags");
+  if (filter.projects.length) fields.push("project");
+  if (filter.subject !== "any") fields.push("subject");
+  if (filter.due !== "any") fields.push("due");
+  if (filter.showArchived) fields.push("archived");
+  return fields;
+}
+
+/** The filter without `field`, its operator back to the default too. */
+export function clearField(filter: TaskFilter, field: FilterField): TaskFilter {
+  switch (field) {
+    case "status": return { ...filter, status: [], statusNot: false };
+    case "tags": return { ...filter, tags: [], tagMode: "any" };
+    case "project": return { ...filter, projects: [], projectNot: false };
+    case "subject": return { ...filter, subject: "any" };
+    case "due": return { ...filter, due: "any", dueRange: NO_DUE_RANGE };
+    case "archived": return { ...filter, showArchived: false };
+  }
+}
+
 export function isDefaultFilter(filter: TaskFilter): boolean {
-  return filter.status.length === 0 &&
-    filter.project === "any" && filter.subject === "any" && filter.due === "any" &&
-    filter.dueRange.from == null && filter.dueRange.to == null &&
-    filter.tags.length === 0 && !filter.showArchived;
+  return appliedFields(filter).length === 0;
 }
 
-/** Empty means Any: picking one starts a selection, clearing the last
- * restores Any. Explicit Select all can be narrowed by unchecking a chip. */
-export function toggleStatusFilter(status: readonly string[], id: string, columns: readonly ProjectColumn[] = UNIVERSAL_COLUMNS): readonly string[] {
-  const next = status.includes(id) ? status.filter((value) => value !== id) : [...status, id];
-  return next.length ? columns.filter((c) => next.includes(c.id)).map((c) => c.id) : DEFAULT_FILTER.status;
-}
-
-/** Choosing Custom counts as a changed filter even before either end is set. */
-function dueChanged(filter: TaskFilter): boolean {
-  return filter.due !== "any";
-}
-
-/** How many of the Filter popover's sections (status, due, tags, archived visibility) differ from
- *  their defaults; project and subject have their own toolbar pills. */
-export function popoverFilterCount(filter: TaskFilter): number {
-  return (
-    (filter.status.length > 0 ? 1 : 0) +
-    (dueChanged(filter) ? 1 : 0) +
-    (filter.tags.length > 0 ? 1 : 0) +
-    (filter.showArchived ? 1 : 0)
-  );
-}
-
-/** How many of the filter's sections differ from default, project and subject
- *  included. */
+/** Filter's `(n)`: how many chips the filter draws. */
 export function activeFilterCount(filter: TaskFilter): number {
-  return popoverFilterCount(filter) + (filter.project !== "any" ? 1 : 0) + (filter.subject !== "any" ? 1 : 0);
+  return appliedFields(filter).length;
 }
 
 export function isFiltered(filter: TaskFilter): boolean {
   return activeFilterCount(filter) > 0;
 }
 
+/** Empty means Any: picking one starts a selection, clearing the last
+ *  restores Any. Kept in board order. */
+export function toggleStatusFilter(status: readonly string[], id: string, columns: readonly ProjectColumn[] = UNIVERSAL_COLUMNS): readonly string[] {
+  const next = status.includes(id) ? status.filter((value) => value !== id) : [...status, id];
+  return next.length ? columns.filter((c) => next.includes(c.id)).map((c) => c.id) : DEFAULT_FILTER.status;
+}
+
+/** Adds (`on`) or removes a project; adding an archived one shows archived
+ *  projects' tasks, or it would select nothing. */
+export function pickProject(filter: TaskFilter, choice: ProjectChoice, on: boolean, archived: ReadonlySet<number> = new Set()): TaskFilter {
+  const projects = on ? [...filter.projects.filter((p) => p !== choice), choice] : filter.projects.filter((p) => p !== choice);
+  const reveal = on && typeof choice === "number" && archived.has(choice);
+  return { ...filter, projects, projectNot: projects.length ? filter.projectNot : false, showArchived: filter.showArchived || reveal };
+}
+
+/** Adds (`on`) or removes a tag; the last one gone resets the mode. */
+export function pickTag(filter: TaskFilter, id: number, on: boolean): TaskFilter {
+  const tags = on ? [...filter.tags.filter((t) => t !== id), id] : filter.tags.filter((t) => t !== id);
+  return { ...filter, tags, tagMode: tags.length ? filter.tagMode : "any" };
+}
+
 export function filteredColumns(filter: TaskFilter, columns: readonly ProjectColumn[] = UNIVERSAL_COLUMNS): readonly ProjectColumn[] {
   if (filter.status.length === 0) return columns;
-  return columns.filter((c) => filter.status.includes(c.id));
+  return columns.filter((c) => filter.status.includes(c.id) !== filter.statusNot);
+}
+
+/** Whether an item, `held` saying which tag ids it carries, passes the picked `tags` under `mode`. */
+export function matchesTags(held: (id: number) => boolean, tags: readonly number[], mode: TagMode): boolean {
+  if (tags.length === 0) return true;
+  if (mode === "all") return tags.every(held);
+  const any = tags.some(held);
+  return mode === "none" ? !any : any;
 }
 
 /** `now` is passed in so one pass over the list reads one clock. */
@@ -102,13 +144,10 @@ export function matchesFilter(
   project?: DbProject,
 ): boolean {
   if (!project && !filter.showArchived && task.project_id != null && projectById.get(task.project_id)?.status === "archived") return false;
-  if (filter.status.length > 0 && !filter.status.includes(project ? task.column_id : universalColumnOf(task, projectById).id)) return false;
+  if (filter.status.length > 0 &&
+    filter.status.includes(project ? task.column_id : universalColumnOf(task, projectById).id) === filter.statusNot) return false;
 
-  if (filter.project === "unfiled") {
-    if (task.project_id != null) return false;
-  } else if (filter.project !== "any") {
-    if (task.project_id !== filter.project) return false;
-  }
+  if (filter.projects.length > 0 && filter.projects.includes(task.project_id ?? "unfiled") === filter.projectNot) return false;
 
   if (filter.subject === "personal") {
     if (task.project_subject_code != null) return false;
@@ -116,9 +155,7 @@ export function matchesFilter(
     if (task.project_subject_code !== filter.subject) return false;
   }
 
-  if (filter.tags.length > 0 && !task.tag_ids.some((id) => filter.tags.includes(id))) {
-    return false;
-  }
+  if (!matchesTags((id) => task.tag_ids.includes(id), filter.tags, filter.tagMode)) return false;
 
   return matchesDue(task.due_at, filter.due, now, filter.dueRange);
 }

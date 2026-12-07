@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { NewProjectButton } from "@/components/projects/nav/NewProjectButton";
 import { SectionHeader } from "@/components/projects/page/SectionHeader";
 import { ProjectsIndexTable } from "@/components/projects/lists/ProjectsIndexTable";
-import { TaskFilters } from "@/components/projects/tasks/TaskFilters";
-import { SubjectFilter } from "@/components/projects/tasks/SubjectFilter";
+import { TaskFilterChips, TaskFilterMenu, type FilterScope } from "@/components/projects/tasks/TaskFilters";
+import { UNIVERSAL_COLUMNS } from "@/components/projects/tasks/universalTasks";
 import { useTaskFilterState } from "@/components/projects/tasks/useTaskFilterState";
 import { isFiltered } from "@/components/projects/tasks/filterRules";
 import { matchesProjectFilter, projectSubjectCounts } from "@/components/projects/lists/projectFilters";
@@ -52,6 +52,10 @@ export default function ProjectsIndexPage() {
     return { branches: searched.filter(b => matching.has(b.project.id)),
       counts: projectSubjectCounts(candidates, filter, tagById, projectById, now) };
   }, [searched, projects, tasks, sort, filter, tagById, projectById]);
+  const scope = useMemo<FilterScope>(() => ({
+    fields: ["status", "tags", "subject", "due", "archived"], columns: UNIVERSAL_COLUMNS, tags, subjects, counts,
+    note: "Status matches a project's tasks; tags and due match the project.",
+  }), [tags, subjects, counts]);
   const actions = useProjectActions();
   const taskActions = useTaskActions(tasks);
   const toggle = (id: number) => setExpanded(prev => {
@@ -74,15 +78,14 @@ export default function ProjectsIndexPage() {
   return <div className="flex h-full min-h-0 flex-col">
     <SectionHeader title="Projects" meta={`${branches.length} ${branches.length === 1 ? "project" : "projects"}`} />
     <TaskToolbar value={query} onChange={setQuery} placeholder="Search projects and tasks"
-      end={newProject}>
-      <TaskFilters filter={filter} tags={tags} onChange={setFilter} target="projects" />
-      <SubjectFilter filter={filter} counts={counts} onChange={setFilter} />
+      end={newProject} chips={<TaskFilterChips filter={filter} onChange={setFilter} scope={scope} />}>
       <Button variant="ghost" size="sm" disabled={!branches.length || Boolean(query.trim())}
         onClick={() => setExpanded(prev => {
           const next = new Set(prev);
           for (const {project} of branches) { if (allExpanded) next.delete(String(project.id)); else next.add(String(project.id)); }
           return next;
         })}>{allExpanded ? "Collapse all" : "Expand all"}</Button>
+      <TaskFilterMenu filter={filter} onChange={setFilter} scope={scope} />
       <ProjectsDisplayMenu display={display} onChange={setDisplay} />
     </TaskToolbar>
     <div className="min-h-0 flex-1">

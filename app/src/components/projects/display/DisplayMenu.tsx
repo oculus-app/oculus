@@ -10,25 +10,32 @@ import { DEFAULT_DISPLAY, type TasksDisplay } from "./settings";
 /**
  * The Display pill and its popover: layout, grouping, sort, completed, and a
  * second panel for property visibility that slides in over the first. Closing
- * resets to the first panel with an empty search.
+ * resets to the first panel with an empty search. `open` + `onOpenChange`
+ * let a key open it from outside.
  */
 export function DisplayMenu({
   display,
   onChange,
   defaults = DEFAULT_DISPLAY,
   showLayout = true,
+  open: controlled,
+  onOpenChange: onOpen,
 }: {
   display: TasksDisplay;
   defaults?: TasksDisplay;
   showLayout?: boolean;
   onChange: (next: TasksDisplay) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = controlled ?? own;
   const [panel, setPanel] = useState<"first" | "second">("first");
   const [query, setQuery] = useState("");
 
   const onOpenChange = (next: boolean) => {
-    setOpen(next);
+    if (controlled === undefined) setOwn(next);
+    onOpen?.(next);
     if (!next) {
       setPanel("first");
       setQuery("");

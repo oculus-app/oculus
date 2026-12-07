@@ -4,13 +4,15 @@ import { useTaskTags } from "@/hooks/data/useTaskTags";
 import { useStoredState } from "@/hooks/ui/useStoredState";
 import { DisplayMenu } from "../display/DisplayMenu";
 import { PROJECT_DISPLAY, PROJECT_DISPLAY_KEY, readDisplay, writeDisplay, type TasksDisplay } from "../display/settings";
+import { taskFilterCounts } from "../tasks/filterCounts";
 import { DEFAULT_FILTER, filteredColumns, matchesFilter } from "../tasks/filterRules";
 import { boardColumns, taskTree } from "../tasks/taskTree";
 import type { NewTaskInput } from "../tasks/taskGroups";
 import { matchesSearch } from "../tasks/taskViews";
 import { sortTasks } from "../tasks/taskSort";
-import { TaskFilters } from "../tasks/TaskFilters";
+import { TaskFilterChips, TaskFilterMenu, type FilterScope } from "../tasks/TaskFilters";
 import { TaskToolbar } from "../tasks/TaskToolbar";
+import { useToolbarMenus } from "../tasks/useToolbarMenus";
 import { TasksView } from "../tasks/TasksView";
 import { useTaskActions } from "../tasks/useTaskActions";
 import { ProjectTimeline, type TimelineZoom } from "../timeline/ProjectTimeline";
@@ -36,18 +38,23 @@ export function ProjectTasks({ project, tasks, projects, projectById, view, onVi
   const onDisplay = (next: TasksDisplay) => { setStored(next); onView(next.view); };
   const ownColumns = useMemo(() => boardColumns(project), [project]);
   const columns = useMemo(() => filteredColumns(filter, ownColumns), [filter, ownColumns]);
-  const shown = useMemo(() => {
+  const menus = useToolbarMenus();
+  const { shown, counts } = useMemo(() => {
     const now = Date.now();
-    return sortTasks(tasks.filter((task) =>
-      (display.showCompleted || task.done_at == null) &&
-      matchesSearch(task, query, (id) => tagById.get(id)?.name) &&
-      matchesFilter(task, filter, projectById, now, project)), display.sort, projectById, ownColumns);
+    const candidates = tasks.filter((task) =>
+      (display.showCompleted || task.done_at == null) && matchesSearch(task, query, (id) => tagById.get(id)?.name));
+    return {
+      shown: sortTasks(candidates.filter((task) => matchesFilter(task, filter, projectById, now, project)), display.sort, projectById, ownColumns),
+      counts: taskFilterCounts(candidates, filter, projectById, now, project),
+    };
   }, [tasks, display.showCompleted, display.sort, query, tagById, filter, projectById, project, ownColumns]);
+  // Scoped to the project: no Project or Subject field, and its archive is the page's own.
+  const scope = useMemo<FilterScope>(() => ({ fields: ["status", "tags", "due"], columns: ownColumns, tags, counts }), [ownColumns, tags, counts]);
   const nodes = useMemo(() => taskTree(shown), [shown]);
   return <div className="flex h-full min-h-0 flex-col">
-    <TaskToolbar value={query} onChange={setQuery}>
-      <TaskFilters filter={filter} tags={tags} onChange={setFilter} columns={ownColumns} showArchived={false} />
-      {view !== "timeline" && <DisplayMenu display={display} onChange={onDisplay} defaults={defaults} showLayout={false} />}
+    <TaskToolbar value={query} onChange={setQuery} chips={<TaskFilterChips filter={filter} onChange={setFilter} scope={scope} />}>
+      <TaskFilterMenu filter={filter} onChange={setFilter} scope={scope} {...menus.filter} />
+      {view !== "timeline" && <DisplayMenu display={display} onChange={onDisplay} defaults={defaults} showLayout={false} {...menus.display} />}
     </TaskToolbar>
     <div className="min-h-0 flex-1">
       {view === "timeline" ? <ProjectTimeline project={project} nodes={nodes} zoom={zoom} /> : (

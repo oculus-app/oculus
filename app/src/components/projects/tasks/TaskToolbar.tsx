@@ -2,15 +2,17 @@ import { useRef, type ReactNode } from "react";
 import { useScrollFade } from "@/hooks/ui/useScrollFade";
 import { TaskSearch } from "./TaskSearch";
 
-/** Search stays above the filter strip when this pane cannot fit both.
- *  `end` (a New button) sits after the strip, outside its sideways scroll,
- *  so it never scrolls out of reach. */
-export function TaskToolbar({ value, onChange, placeholder, children, end }: {
+/** Search first, then the list's controls (Filter, Display) at the end;
+ *  search stays above them when this pane cannot fit both. `end` (a New
+ *  button) sits after the strip, outside its sideways scroll, so it never
+ *  scrolls out of reach. `chips`, the applied filters, are a second row. */
+export function TaskToolbar({ value, onChange, placeholder, children, end, chips }: {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   children: ReactNode;
   end?: ReactNode;
+  chips?: ReactNode;
 }) {
   const actions = useRef<HTMLDivElement>(null);
   useScrollFade(actions, "x");
@@ -27,6 +29,7 @@ export function TaskToolbar({ value, onChange, placeholder, children, end }: {
           {end && <div className="task-toolbar-end">{end}</div>}
         </div>
       </div>
+      {chips}
     </div>
   );
 }

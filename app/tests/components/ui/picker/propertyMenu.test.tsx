@@ -54,6 +54,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  // Radix's focus scope refocuses on a timer after unmount: let it run while linkedom is still the DOM.
+  await new Promise((done) => setTimeout(done, 5));
 });
 afterAll(() => {
   for (const key of Object.keys(globals)) {

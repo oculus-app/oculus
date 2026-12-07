@@ -25,13 +25,13 @@ repair a bad row.
 | Project appearance and picker | `app/src/components/projects/icons/`, `app/src/stores/planning/projectIconStore.ts` |
 | Project index table, rows, bands, Display and search tree | `app/src/components/projects/lists/ProjectsIndexTable.tsx`, `app/src/components/projects/lists/ProjectIndexRow.tsx`, `app/src/components/projects/lists/ProjectCells.tsx`, `app/src/components/projects/lists/ProjectTableHeaders.tsx`, `app/src/components/projects/lists/ProjectsDisplayMenu.tsx`, `app/src/components/projects/lists/projectColumns.ts`, `app/src/components/projects/lists/projectGroups.ts`, `app/src/components/projects/lists/projectsDisplay.ts`, `app/src/components/projects/lists/projectTableData.ts`, `app/src/components/projects/lists/projectFilters.ts` |
 | Subject Tasks link and scoped redirects | `app/src/components/subjects/nav/tabs.ts`, `app/src/pages/work/SubjectTasksRedirect.tsx`, `app/src/components/projects/tasks/useTaskFilterState.ts` |
-| Task and project search with responsive filter strip | `app/src/components/projects/tasks/TaskToolbar.tsx`, `app/src/styles/projects.css`, `app/src/components/projects/tasks/TaskSearch.tsx` |
+| Task and project toolbar: search, Filter, Display, the chips row | `app/src/components/projects/tasks/TaskToolbar.tsx`, `app/src/styles/projects.css`, `app/src/components/projects/tasks/TaskSearch.tsx` |
 | The section's nav column and its fold | `app/src/layouts/TasksLayout.tsx`, `app/src/components/projects/nav/TasksNav.tsx`, `app/src/components/projects/nav/TagsGroup.tsx`, `app/src/components/projects/nav/panel.ts` |
 | The page header row; the rail item | `app/src/components/projects/page/SectionHeader.tsx`, `app/src/components/sidebar/Sidebar.tsx` |
 | Overview, its property buttons, pinned calendar event | `app/src/components/projects/page/ProjectOverview.tsx`, `app/src/components/projects/page/ProjectProperties.tsx` (`ProjectStatusPicker.tsx`, `ProjectDateButton.tsx`), `app/src/components/projects/fields/SubjectPicker.tsx`, `app/src/components/projects/fields/TagEditor.tsx`, `app/src/components/projects/page/EventLink.tsx` |
 | Task tags: registry hook, chips, picker, palette | `app/src/hooks/data/useTaskTags.ts`, `app/src/components/projects/tags/`, `--color-tag-*` in `app/src/styles/colors.css` |
 | Shared task views and the project scope | `app/src/components/projects/tasks/TasksView.tsx`, `app/src/components/projects/page/ProjectTasks.tsx`, `app/src/components/projects/board/TaskCard.tsx`, `app/src/components/projects/timeline/ProjectTimeline.tsx`, `app/src/components/projects/tasks/taskTree.ts` |
-| The universal view: hook, views, filters, sort, groups, shared rules | `app/src/hooks/data/useTaskList.ts`, `app/src/components/projects/tasks/` (`taskViews.ts`, `filterRules.ts`, `filterCounts.ts`, `taskSort.ts`, `taskGroups.ts`, `universalTasks.ts`, `TaskFilters.tsx`, `ProjectFilter.tsx`, `SubjectFilter.tsx`) |
+| The universal view: hook, views, filters, sort, groups, shared rules | `app/src/hooks/data/useTaskList.ts`, `app/src/components/projects/tasks/` (`taskViews.ts`, `filterRules.ts`, `filterCounts.ts`, `filterFields.ts`, `filterItems.tsx`, `TaskFilters.tsx`, `useToolbarMenus.ts`, `taskSort.ts`, `taskGroups.ts`, `universalTasks.ts`) |
 | Shared task rows, bands, headers, mutations and the Display menu | `app/src/components/projects/lists/` (`TasksTable.tsx`, `TaskRow.tsx`, `TaskCells.tsx`, `listFocus.ts`, `openTask.ts`, `TaskGroupMark.tsx`, `TaskTableHeaders.tsx`, `tasksColumns.ts`), the band `app/src/components/ui/table/TableGroup.tsx`, the grid's width break in `app/src/styles/projects.css`, `app/src/components/projects/tasks/useTaskActions.ts`, `app/src/components/projects/display/`, `app/src/components/projects/board/TasksBoard.tsx` |
 | Card drag and board chrome | `app/src/hooks/gestures/useCardDrag.ts` (on `app/src/hooks/gestures/usePointerDrag.ts`), `app/src/components/projects/board/BoardParts.tsx` |
 | Subject chips, subtask expansion, status and progress marks | `app/src/components/projects/tasks/TaskMarks.tsx` |
@@ -314,12 +314,14 @@ whose parent is missing rather than dropping it.
   `BreadcrumbItems`; hidden ancestors open in a popover. Segments are
   buttons with `data-tab-href` (`app/src/lib/shell/newTabClicks.ts`) so
   ⌘-click opens a tab.
-- **Task and project lists share `TaskToolbar`.** Below 52rem of available
-  pane width, search takes its own full-width row and the filters sit below
-  in a horizontal strip with scroll fades. Wide panes keep one row with a
-  readable minimum search width; long filter selections scroll within their
-  strip. The toolbar's `end` (a New button) sits after the strip, outside
-  its scroll. The toolbar stays outside the table's horizontal scroller.
+- **Task and project lists share `TaskToolbar`.** Search comes first, then
+  the controls at the row's end: `Filter (n)` and `Display` (Projects adds
+  Expand all before them). Below 52rem of available pane width, search takes
+  its own full-width row and the controls sit below in a horizontal strip
+  with scroll fades. The toolbar's `end` (a New button) sits after the strip,
+  outside its scroll. Applied filters are a second row of sentence chips
+  (`chips`), absent while nothing is applied. The toolbar stays outside the
+  table's horizontal scroller.
 - **The index is one `GridTable`** with Name, Status, Progress, Due, Tags
   and Updated (`projectColumns.ts`); Name, Due and Updated sort from their
   headers. Projects open their task rows in place and parents their
@@ -346,15 +348,15 @@ whose parent is missing rather than dropping it.
     `oculus-projects-display` (`projectsDisplay.ts`). `groupProjects` orders
     subject bands as the subjects list does, Personal after them and
     "No due date" after the months. Archived projects are always the last
-    band whatever the grouping, shown only with Show archived and folded
+    band whatever the grouping, shown only with the Archived projects filter and folded
     until opened (`oculus-projects-archived-open`); other bands fold for the
     visit only. The band is the Tasks list's `TableGroup`, naming its subject
     through `TaskSubject` and the subject's name. Outside Subject grouping each row carries its
     subject chip after the name.
-  - The task-style Filter and Subject pills compose with
-    search. Due and tags match project properties; Status keeps projects with
-    any matching task (including subtasks), with empty projects matching Planning.
-    Status examines the full tree even when search hides rows. Subject option
+  - The same Filter (fields Status, Tags, Subject, Due, Archived projects)
+    and chips compose with search. Due and tags match project properties; Status keeps projects with
+    any matching task (including subtasks), with empty projects matching Planning,
+    and `is not` keeps the rest. Status examines the full tree even when search hides rows. Subject option
     counts count projects and exclude their own selection. Search matches
     projects and tasks, retains a matching subtask's project and parent, and
     opens matching branches. Search folds are local to the query and do not
@@ -422,34 +424,40 @@ independent layers, all predicates and orderings over one `getAllTasks`.
   the registry, means none. They are real links so ⌘-click and restored tabs carry
   the scope. Off `/tasks` no view or tag is selected.
 - **Search and Filter narrow further.** Search matches title, project name and
-  tag names. The toolbar reads Search, then the pills Filter, Project, Subject
-  and Display. The Filter popover holds archived visibility, status, due and tags
-  (`filterRules.ts`); Due is one scrolling line of quick options plus Custom,
-  which reveals From and To day pills over the calendar popover — either end
-  optional, the To day counted whole, a To before the From swapped, an undated
-  task never matching, no ends meaning Any time. Tags are one scrolling line.
-  Project (Any, No project, one project; archived projects fold behind
-  `Archived (n)`) and Subject (Any, Personal, one subject; past-term subjects
-  fold behind `Past subjects (n)`) are their own pills. Folds initially reveal
-  a selected item and remain clickable to close. Picking an active filter again
-  restores Any; the four status chips stay on one line, and clearing the last
-  status restores all statuses. Status and Tags have a grey Select all action
-  at default, switching to a brand-coloured Reset when any chip is selected.
-  Select all explicitly selects every chip; Reset restores only that section.
-  Empty status and tag selections mean Any. The Filter pill is tinted with a `(N)` count of
-  changed sections, including Project and Subject. Custom due counts as changed
-  before its bounds are set. Archived projects'
-  tasks start hidden; Show archived includes them, and choosing an archived
-  project enables it. Filter's footer resets all filters, including Project and
-  Subject. Subject is kept in the URL; other filters are local to the page.
-  A subject change clears Project, including navigation from another subject.
-  Project options show only projects with matching tasks in the selected subject;
-  No project is hidden when empty. Subject options remain visible at zero.
-  Both lists show task counts on the right (`filterCounts.ts`), respecting
-  search, nav, completion, status, due and tags. Counts exclude their own filter;
-  subject counts also exclude Project because choosing a subject clears Project.
-  Archived project choices count the tasks selecting them would reveal.
-  Their lists keep a scrollbar gutter, so a popover never changes width.
+  tag names. Filter (`TaskFilters.tsx`) is a `PropertyMenu` of fields: Status,
+  Tags, Project, Subject, Due and Archived projects (`filterRules.ts`); a
+  project's Tasks tab offers only Status (its own board's columns), Tags and
+  Due. Picking a field swaps the same popover to its values, and Esc or the
+  "All filters" line goes back. Typing in the field list also finds values
+  ("todo", a tag's or project's name, a subject's code or name), hinted with
+  their field, and picking one applies it at once. Status, Tags and Project
+  are multi-select; Subject, Due and Archived projects take one value.
+  Project lists only projects with matching tasks (archived ones folded, and
+  picking one shows archived projects' tasks), No project only when it has
+  any; Subject lists Personal and each subject by code, past terms folded.
+  Due offers Overdue, Today, This week, Undated and Custom range…, which swaps
+  the list for From and To day pills — either end optional, the To day
+  counted whole, a To before the From swapped, an undated task never
+  matching; a typed day ("fri", "12/12") offers On, On or before and On or
+  after it. Values show task counts (`filterCounts.ts`) against search, nav,
+  completion and the other fields, never their own; a subject's count also
+  ignores Project, since choosing a subject clears the projects. Archived
+  projects' tasks start hidden.
+- **Applied filters are sentence chips** under the toolbar
+  (`[icon] Field | operator | values | ×`, then Clear; `filterFields.ts`
+  words them). The operator reads `is` for one value and `is any of` for
+  several; a click switches Status and Project to `is not` / `is none of`,
+  and Tags cycle `include any of` → `all of` → `none of` (one tag reads
+  `include` / `exclude`). Subject, Due (`is`, or `is between`, `is on or
+  after`, `is on or before` a range) and Archived projects' operators are
+  plain text. The values open that field's values to change them; past two
+  they read as a count ("3 tags"). × removes one filter and Clear all of
+  them. The row wraps on a narrow pane. The Filter pill counts the chips.
+  Subject is kept in the URL (`?subject=`, `subjectOfParam` /
+  `withSubjectParam`), so a subject page's link lands filtered; other
+  filters are local to the page. A subject change clears the projects,
+  including navigation from another subject. The page holds which toolbar
+  menu is open (`useToolbarMenus`), so a key can open Filter or Display.
 - **Display shapes the result** (`components/projects/display/`): view,
   grouping, Show empty groups, subtasks (Nested or Flat), sort, show completed
   and which task properties show, in what order — one JSON object under
@@ -535,7 +543,7 @@ independent layers, all predicates and orderings over one `getAllTasks`.
     **In** row opens the same picker.
 - **No project is a value of the project filter**, and filtering is a predicate
   over one `getAllTasks`, not a query per question.
-  - The status set decides which columns the board draws; clearing its last pick restores all columns.
+  - The status set decides which columns the board draws (with `is not`, the ones left out); clearing its last pick restores all columns.
   - Due compares through `sqliteUtcToMs`: `due_at` is ISO from the UI and
     `YYYY-MM-DD HH:MM:SS` from the CLI, and string order differs. *This week*
     is the calendar's `startOfWeek` ([calendar.md](./calendar.md)); *Overdue*

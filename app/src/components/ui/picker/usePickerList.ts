@@ -16,6 +16,9 @@ export type PickerItem = {
   tone?: "default" | "danger";
   /** Why it can't be picked, shown under the label; the row is skipped. */
   disabled?: string;
+  /** Listed only when a query matches it, never in the unqueried list (Filter's
+   *  values, typed straight into its list of fields). */
+  searchOnly?: boolean;
 };
 
 /** Where a query matched a label, for bolding. */
@@ -111,13 +114,14 @@ export function pickerRows({
     let hidden = false;
     let number = 0;
     for (const item of items) {
+      if (item.searchOnly) continue;
       if (item.section !== section) {
         section = item.section;
         hidden = false;
         if (section !== undefined) {
           const first = rows.length === 0;
           if (!q && foldable.includes(section)) {
-            const count = items.filter((i) => i.section === section).length;
+            const count = items.filter((i) => i.section === section && !i.searchOnly).length;
             hidden = !unfolded.has(section);
             rows.push({ kind: "fold", section, count, open: !hidden, first });
           } else {
