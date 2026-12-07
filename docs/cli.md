@@ -12,7 +12,7 @@ agent queries and plans through. Flags are in
 | The binary (`main.rs` dispatches, `args/` is the clap tree, `commands/` the handlers) | `app/src-tauri/src/bin/oculus/` |
 | Query commands, category filter, file lookup | `app/src-tauri/src/bin/oculus/commands/query/` (`subjects.rs` for scope and `filter_categories`, `files.rs`), `app/src-tauri/src/bin/oculus/args/query.rs` |
 | `project`, `task` and `tag` | `app/src-tauri/src/bin/oculus/commands/planning/`, `app/src-tauri/src/bin/oculus/args/planning.rs`, `app/src-tauri/src/db/projects/` |
-| `lecture` | `app/src-tauri/src/bin/oculus/commands/lecture.rs`, `app/src-tauri/src/bin/oculus/args/lecture.rs` |
+| `lecture` | `app/src-tauri/src/bin/oculus/commands/lecture.rs`, `app/src-tauri/src/bin/oculus/args/lecture.rs`; `search` in `commands/lecture_text.rs` over `app/src-tauri/src/lectures/search/` |
 | `transcribe` | `app/src-tauri/src/bin/oculus/commands/transcribe.rs`, `app/src-tauri/src/transcribe/` |
 | `studio` | `app/src-tauri/src/bin/oculus/commands/studio/` (`mod.rs` resolves a slug and dispatches; `videos.rs` for `new` and `list`, `lint.rs`, `brief.rs`, `beats.rs`, `components.rs`, `themes.rs`, `gallery.rs`, `render.rs`, `narrate.rs` for `narrate` and `tts`, `aligner.rs`, `slide.rs` for `slide` and `blocks`), `app/src-tauri/src/bin/oculus/args/studio.rs`, `app/studio-core/`, `app/src-tauri/src/studio/` (`videos/`, `libraries/`, `brief/`) |
 | `widget check` | `app/src-tauri/src/bin/oculus/commands/widget.rs`, `app/src-tauri/src/bin/oculus/args/widget.rs`, `app/src-tauri/src/widgets/check/` ([widgets.md](./widgets.md#checking-a-widget-before-it-is-sent)) |
@@ -50,6 +50,7 @@ reports it and carries on. How chat uses the registry is in
 | `search`, `grep`, `read`, `files`, `calendar`, `list`, `status` | Nothing | Safe for any caller |
 | `project`, `task`, `tag` | The student's own plans | No upstream copy: unknown columns are refused, batches are one transaction, `task rm` and `tag rm` say in `--help` there is no undo |
 | `memory` | Agents' notes in `.oculus/agents/memories/` | A bucket keeps 12 pages. `write` protects existing text, and `append` and `fold` let agents work within the cap ([harness.md](./harness.md#memory)) |
+| `lecture search` | Nothing | Reads the transcripts on disk and ranks them in memory, every call |
 | `lecture chapters`, `lecture end` | Derived rows, regenerable from the recording | They spend model quota, so an existing result is kept unless `--force` |
 | `transcribe` | `<video>.vtt` beside a library video, nothing in the database | Tries the engines in the order set in Settings → Transcription (Groq, local Whisper, on-device speech by default); Groq spends the free-tier audio allowance, the other two run on this Mac. An existing `.vtt` is kept unless `--force` ([viewers.md](./viewers.md#videos-without-captions-are-transcribed)) |
 | `studio new` | A video folder, `<app data>/studio/videos/<slug>/` | Takes `--theme NAME`, otherwise the subject default; refuses an existing slug, or unconfigured narration unless `--scratch` (a scratch video, never linked to a chat) ([studio.md](./studio.md#videos-live-in-the-data-directory)) |
@@ -225,6 +226,21 @@ rewriting itself in place is how a long run is told from a stuck one.
   PNG with its age. A page whose picture is missing from disk is left out; with
   none left, or none ever written, it fails and says how to get them. A
   `whiteboard` row is not text and has no pictures, and `read` says so.
+- `lecture search` is the lecture-recall eval's prototype ported as it is
+  (`lectures/search/`): each transcript cut into windows of 30 s of cues, the
+  query's `[a-z0-9]+` words less a stop list and single characters matched
+  with OR, bm25 over an FTS5 table (`porter unicode61`) built in memory for
+  the call, the best 60 windows merged into a passage when one recording's
+  hits are within 45 s (the passage gains 0.3 of each merged score), then the
+  best `-n`. No index is stored, so nothing goes stale and a read-only
+  library is enough; the price is the build: about 0.3 s for a subject of
+  140 recordings and 1.4 s for a library of 974 (release build). Times are
+  lecture time, through `timeline::read_in_lecture_time`
+  ([sync.md](./sync.md#saved-transcripts-are-in-lecture-time)), and each hit
+  carries its citation, `<folder_rel>#t=<from>-<to>` in whole seconds. A
+  subject that records each lecture twice returns both recordings. A query
+  with no word left after the stop list, and a scope with no transcript on
+  disk, exit 1; no matching passage is an empty result.
 - Read commands share subject-ID resolution in `commands/query/subjects.rs`: an omitted scope
   means every subject, while a prefix keeps every matching term and an unknown
   code fails before querying files.

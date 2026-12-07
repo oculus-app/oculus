@@ -5,6 +5,7 @@ use crate::*;
 #[derive(Subcommand)]
 pub(crate) enum LectureAction {
     List(LectureListArgs),
+    Search(LectureSearchArgs),
     Candidates(LectureCandidatesArgs),
     Chapters(LectureChaptersArgs),
     End(LectureEndArgs),
@@ -20,6 +21,31 @@ pub(crate) struct LectureListArgs {
     /// Only this subject; unique prefixes work, with the current term preferred
     #[arg(short, long, value_name = "SUBJECT_CODE")]
     pub(crate) subject: Option<String>,
+}
+
+/// Find where lectures say something, across every recording's transcript
+///
+/// Ranks half-minute stretches of transcript by the query's words (bm25,
+/// stemmed, any word matching) and merges neighbouring hits in one recording
+/// into a passage. Each hit prints the lecture's id, date, subject and title,
+/// the stretch in lecture time (the player's clock), its words, and the
+/// reference to cite it by: `<recording folder>#t=<from>-<to>`, in seconds.
+///
+/// Give a handful of the subject's own words rather than a sentence; question
+/// words and filler are dropped. Transcripts are automatic, so try other words
+/// when a ranking misses. Nothing is stored: each call reads the transcripts
+/// on disk. A lecture that teaches each session twice returns both recordings.
+#[derive(Args)]
+pub(crate) struct LectureSearchArgs {
+    /// The words to look for
+    #[arg(value_name = "WORDS")]
+    pub(crate) query: String,
+    /// Only this subject; unique prefixes work, with the current term preferred
+    #[arg(short, long, value_name = "SUBJECT_CODE")]
+    pub(crate) subject: Option<String>,
+    /// How many passages to print
+    #[arg(short = 'n', long, value_name = "N", default_value_t = 8)]
+    pub(crate) limit: usize,
 }
 
 /// Find where a recording plausibly changes topic

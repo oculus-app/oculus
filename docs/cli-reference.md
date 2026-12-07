@@ -28,7 +28,7 @@ Commands:
   task        Add, move, refile, finish and delete tasks, on a board or on none
   tag         List, add, rename, recolour and delete the tags tasks carry
   memory      Read and write the memory store the agents keep in the library
-  lecture     Look inside a downloaded lecture recording
+  lecture     Search lecture transcripts and look inside a downloaded recording
   transcribe  Transcribe a video that has no captions, on Groq or on this Mac
   studio      Make, render, check and narrate Studio videos: TSX scenes drawn frame by
               frame
@@ -1642,12 +1642,13 @@ Options:
 ## `oculus lecture`
 
 ```
-Look inside a downloaded lecture recording
+Search lecture transcripts and look inside a downloaded recording
 
 Usage: oculus lecture <COMMAND>
 
 Commands:
   list        List real lecture ids for citations and live widgets, across every subject
+  search      Find where lectures say something, across every recording's transcript
   candidates  Find where a recording plausibly changes topic
   chapters    Name a recording's chapters with a CLI agent, and store them
   end         Find where a recording's lecture ends, before its Q&A and dead air
@@ -1672,6 +1673,41 @@ Usage: oculus lecture list [OPTIONS]
 Options:
   -s, --subject <SUBJECT_CODE>
           Only this subject; unique prefixes work, with the current term preferred
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+### `oculus lecture search`
+
+```
+Find where lectures say something, across every recording's transcript
+
+Ranks half-minute stretches of transcript by the query's words (bm25, stemmed, any word
+matching) and merges neighbouring hits in one recording into a passage. Each hit prints
+the lecture's id, date, subject and title, the stretch in lecture time (the player's
+clock), its words, and the reference to cite it by: `<recording folder>#t=<from>-<to>`,
+in seconds.
+
+Give a handful of the subject's own words rather than a sentence; question words and
+filler are dropped. Transcripts are automatic, so try other words when a ranking misses.
+Nothing is stored: each call reads the transcripts on disk. A lecture that teaches each
+session twice returns both recordings.
+
+Usage: oculus lecture search [OPTIONS] <WORDS>
+
+Arguments:
+  <WORDS>
+          The words to look for
+
+Options:
+  -s, --subject <SUBJECT_CODE>
+          Only this subject; unique prefixes work, with the current term preferred
+
+  -n, --limit <N>
+          How many passages to print
+
+          [default: 8]
 
   -h, --help
           Print help (see a summary with '-h')

@@ -82,6 +82,7 @@ export const cliRegistry: CliEntry[] = [
   row("memory reindex", "memory", words("Reindexing", "Reindexed", "memories"), bucket, true),
   group("lecture", "lecture"),
   row("lecture list", "lecture", words("Listing", "Listed", "recordings"), subject),
+  row("lecture search", "search", words("Searching", "Searched", "lectures for", "lectures {} times"), query),
   row("lecture candidates", "lecture", words("Checking", "Checked", "chapter boundaries"), first),
   row("lecture chapters", "lecture", words("Checking", "Checked", "lecture chapters"), first, true),
   row("lecture end", "lecture", a => a.flags.has("--print-prompt") ? words("Reading", "Read", "lecture end prompt") : words("Checking", "Checked", "lecture endings"), a => a.flags.has("--all") ? "all lectures" : a.pos.join(", "), true),
