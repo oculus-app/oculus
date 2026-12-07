@@ -1,5 +1,5 @@
 import { useNow } from "@/hooks/ui/useNow";
-import { upcomingEvents, type CalEvent } from "@/lib/planning/calendar";
+import { upcomingDay, upcomingEvents, type CalEvent } from "@/lib/planning/calendar";
 import { sameDay } from "@/lib/format/format";
 import { EventRow } from "./EventRow";
 import { ListCard } from "@/components/ui/layout/PageParts";
@@ -27,8 +27,9 @@ export function AgendaView({
   const days: { day: Date; items: CalEvent[] }[] = [];
   for (const e of upcoming) {
     const last = days[days.length - 1];
-    if (last && sameDay(last.day, e.start)) last.items.push(e);
-    else days.push({ day: e.start, items: [e] });
+    const day = upcomingDay(e, now);
+    if (last && sameDay(last.day, day)) last.items.push(e);
+    else days.push({ day, items: [e] });
   }
 
   return (

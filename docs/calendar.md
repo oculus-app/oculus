@@ -241,8 +241,9 @@ previous and next arrows step one day; the period is the full date.
   card (`app/src/components/home/UpcomingCard.tsx`) filter through `isUpcoming`
   / `upcomingEvents` (`query.ts`): every event starting today or later, plus any
   event that started earlier and has not yet ended (such as one running across
-  midnight or a multi-day all-day event). Each row is `EventRow`, which takes
-  `now` as a prop so the list runs one timer.
+  midnight or a multi-day all-day event). One still running is listed under
+  Today (`upcomingDay`). Each row is `EventRow`, which takes `now` as a prop
+  so the list runs one timer.
 
 ## One toolbar: Filter for subjects, Display for the rest
 
@@ -288,10 +289,12 @@ pick wins, otherwise each term's subjects take distinct automatic colours from
 subject reads the same resolver and cannot recolour another.
 
 Tints are derived in one place: `calTone` puts the resolved hex into `--tone`
-on `.cal-tone` (`app/src/styles/calendar.css`), which keeps the hue and chroma
-and sets fixed OKLCH lightness per theme for `--tone-fill` (class blocks),
-`--tone-fill-strong` (deadlines), `--tone-fill-quiet` (notes and tasks) and
-`--tone-bar` (left bars and `EventMark`s); Week and Month both pick the instant
+on `.cal-tone` (`app/src/styles/calendar.css`). `--tone-bar` (left bars and
+`EventMark`s) keeps the hue and chroma at a fixed OKLCH lightness per light or
+dark; `--tone-fill` (class blocks), `--tone-fill-strong` (deadlines) and
+`--tone-fill-quiet` (notes and tasks) mix that bar into the theme's
+`--color-card`, so on any theme they stay apart from the card and in that
+order. Week and Month both pick the instant
 fill through `instantFill`. Setting `data-gone` switches all four to the muted
 `chart-other` wash. Filter's rows and chip, `EventPopover`, `EventRow` and
 `FoldedList` (which Month's "+N more" opens) show `SubjectIcon` (`User` for

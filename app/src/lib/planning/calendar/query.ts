@@ -48,6 +48,13 @@ export function isUpcoming(e: CalEvent, now: Date): boolean {
   return e.end != null && e.end.getTime() > now.getTime();
 }
 
+/** The day an Upcoming row is listed under: its start, or today for one that
+ *  began earlier and is still running. */
+export function upcomingDay(e: CalEvent, now: Date): Date {
+  const today = startOfDay(now);
+  return e.start < today ? today : e.start;
+}
+
 /** Filters `events` to those still upcoming or in progress at `now`. */
 export function upcomingEvents(events: readonly CalEvent[], now: Date): CalEvent[] {
   return events.filter((e) => isUpcoming(e, now));

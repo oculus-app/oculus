@@ -1,22 +1,24 @@
 /*
- * A subject's icon colour, made fit for calendar blocks and markers: hue and
- * chroma kept, lightness set per theme so foreground titles keep uniform
- * contrast on every fill and bars keep uniform weight. `--tone` is set inline
- * via `calTone`. Past events switch to the muted `chart-other` wash.
+ * A subject's icon colour, made fit for calendar blocks and markers. The bar
+ * keeps the colour's hue and chroma at a lightness set per theme, so every
+ * bar has the same weight; the fills mix that bar into the theme's own card,
+ * so they stay apart from it and in order (quiet, block, strong) on every
+ * theme. `--tone` is set inline via `calTone`. Past events switch to the
+ * muted `chart-other` wash.
  */
 @layer components {
   .cal-tone {
-    --tone-fill: oklch(from var(--tone) 0.955 calc(c * 0.42) h);
-    --tone-fill-quiet: oklch(from var(--tone) 0.972 calc(c * 0.3) h);
-    --tone-fill-strong: oklch(from var(--tone) 0.915 calc(c * 0.6) h);
     --tone-bar: oklch(from var(--tone) 0.56 calc(c * 1.35) h);
+    --tone-fill: color-mix(in oklab, var(--tone-bar) 14%, var(--color-card));
+    --tone-fill-quiet: color-mix(in oklab, var(--tone-bar) 8%, var(--color-card));
+    --tone-fill-strong: color-mix(in oklab, var(--tone-bar) 22%, var(--color-card));
   }
 
   .dark .cal-tone {
-    --tone-fill: oklch(from var(--tone) 0.31 calc(c * 0.55) h);
-    --tone-fill-quiet: oklch(from var(--tone) 0.27 calc(c * 0.4) h);
-    --tone-fill-strong: oklch(from var(--tone) 0.36 calc(c * 0.65) h);
     --tone-bar: oklch(from var(--tone) 0.75 calc(c * 1.35) h);
+    --tone-fill: color-mix(in oklab, var(--tone-bar) 20%, var(--color-card));
+    --tone-fill-quiet: color-mix(in oklab, var(--tone-bar) 12%, var(--color-card));
+    --tone-fill-strong: color-mix(in oklab, var(--tone-bar) 28%, var(--color-card));
   }
 
   .cal-tone[data-gone] {

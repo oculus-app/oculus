@@ -5,6 +5,7 @@ import { EventRow } from "@/components/calendar/EventRow";
 import {
   CALENDAR_UPDATED_EVENT,
   isUpcoming,
+  upcomingDay,
   loadCalendar,
   useCalendarColors,
   type CalEvent,
@@ -62,8 +63,9 @@ export function UpcomingCard({ now }: { now: Date }) {
   const groups: { day: Date; items: CalEvent[] }[] = [];
   for (const e of shown) {
     const last = groups[groups.length - 1];
-    if (last && sameDay(last.day, e.start)) last.items.push(e);
-    else groups.push({ day: e.start, items: [e] });
+    const day = upcomingDay(e, now);
+    if (last && sameDay(last.day, day)) last.items.push(e);
+    else groups.push({ day, items: [e] });
   }
 
   return (
