@@ -127,6 +127,16 @@ describe("planMacCalendarSync", () => {
     const planWhenExportGone = planMacCalendarSync(existing, [remote[1]]);
     expect(planWhenExportGone.toRemove).toEqual([]);
   });
+
+  test("an empty list removes nothing", () => {
+    const existing: DbExternalCalendar[] = [
+      makeRow({ id: 20, external_id: "EK-a", name: "Personal", role: "import" }),
+      makeRow({ id: 21, external_id: "EK-b", name: "Work", role: "off" }),
+    ];
+    const plan = planMacCalendarSync(existing, []);
+    expect(plan.toRemove).toEqual([]);
+    expect(plan.toImport).toEqual([]);
+  });
 });
 
 describe("toExternalEvents", () => {

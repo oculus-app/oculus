@@ -77,7 +77,8 @@ export function isMacAccessDenied(status: MacCalendarStatus | null): boolean {
 
 /**
  * Pure reconciliation between stored `mac` rows and the live EventKit list.
- * New calendars arrive as `off`; vanished ones are removed; any calendar
+ * New calendars arrive as `off`; vanished ones are removed (unless the list
+ * is empty); any calendar
  * owned by a `role = 'export'` row (stage 4's Oculus calendar) is never
  * offered for import and never removed here.
  */
@@ -115,9 +116,12 @@ export function planMacCalendarSync(
     }
   }
 
-  const toRemove = importableRows.filter(
-    (row) => !row.external_id || !remoteIds.has(row.external_id),
-  );
+  // An empty list is EventKit not ready or access lost, never "every calendar
+  // was deleted": removing then would wipe the student's Import choices.
+  const toRemove =
+    remote.length === 0
+      ? []
+      : importableRows.filter((row) => !row.external_id || !remoteIds.has(row.external_id));
   const toImport = importableRows.filter(
     (row) => row.role === "import" && row.external_id != null && remoteIds.has(row.external_id),
   );

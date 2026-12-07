@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex, OnceLock};
 
 use block2::RcBlock;
-use objc2::rc::Retained;
+use objc2::rc::{autoreleasepool, Retained};
 use objc2::runtime::{Bool, NSObjectProtocol};
 use objc2::{sel, AnyThread};
 use objc2_event_kit::{EKCalendar, EKEntityType, EKEventStore};
@@ -28,14 +28,15 @@ unsafe impl Send for StoreHandle {}
 static STORE: OnceLock<Mutex<StoreHandle>> = OnceLock::new();
 
 /// Runs `f` with the process-wide `EKEventStore`, creating it lazily on first
-/// use. Stage 4 uses this same store for calendar export and two-way notes.
+/// use, inside an autorelease pool: the blocking pool's threads live on and
+/// never drain one of their own.
 pub fn with_store<T>(f: impl FnOnce(&EKEventStore) -> T) -> T {
     let lock = STORE.get_or_init(|| {
         let store = unsafe { EKEventStore::init(EKEventStore::alloc()) };
         Mutex::new(StoreHandle(store))
     });
     let guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-    f(&guard.0)
+    autoreleasepool(|_| f(&guard.0))
 }
 
 /// Reads the current Calendar permission status without instantiating
