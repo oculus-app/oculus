@@ -655,9 +655,13 @@ video is downloaded.
 - **One lecture's failure** (any other status, a body that is not a VTT, a
   save that fails) is a `warning` line in `sync_log`, under the run when the
   scrape's lecture pass ran it, and an `elog!`; the pass goes on.
-- **A dead session stops the pass.** Three 401/403 answers in a row, or a
-  refusal on every call of a shorter pass, end it with an error, which is
-  the lecture sync's error.
+- **A dead session stops the pass.** Three 401/403 answers in a row end it
+  with an error, which is the lecture sync's error, and the course's cached
+  session is dropped so the next sync signs in again. Fewer are each a
+  lecture's failure: the syllabus was just read through the same session.
+- A download that syncs its course first for the intro facts
+  (`intro_facts`) asks for `Transcripts::Skip`: it is waiting on the rows
+  alone.
 - The step after saving is `transcripts` (`done` of `total`). The scrape's
   lecture pass emits `lectures-changed` after each course, and the Lectures
   page's button and the app-wide sync dispatch the window's

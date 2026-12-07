@@ -39,7 +39,10 @@ async fn intro_facts(
         return Ok(facts);
     }
     let step = echo360::cache::report(app, course_id);
-    if let Err(e) = echo360::cache::sync_lectures(cache, course_id, None, step).await {
+    if let Err(e) =
+        echo360::cache::sync_lectures(cache, course_id, echo360::cache::Transcripts::Skip, step)
+            .await
+    {
         elog!("[oculus] warn: could not sync {media_id}'s course for its intro: {e}");
         return Ok(facts);
     }
@@ -55,7 +58,13 @@ pub async fn echo360_sync_lectures(
     canvas_course_id: i64,
 ) -> Result<usize, String> {
     let step = echo360::cache::report(&app, canvas_course_id);
-    echo360::cache::sync_lectures(cache.inner(), canvas_course_id, None, step).await
+    echo360::cache::sync_lectures(
+        cache.inner(),
+        canvas_course_id,
+        echo360::cache::Transcripts::Fetch { run_id: None },
+        step,
+    )
+    .await
 }
 
 /// Fetch one stream of a lecture (`source` 1 = Presenter screen, 2 = room

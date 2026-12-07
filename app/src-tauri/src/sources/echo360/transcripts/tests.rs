@@ -197,14 +197,16 @@ async fn stops_on_a_dead_session() {
 }
 
 #[tokio::test]
-async fn a_session_refused_on_its_only_call_is_dead() {
+async fn two_refusals_in_a_short_pass_are_failures() {
     let dir = Scratch::new("echo360-transcripts");
-    let lectures = [lecture("a")];
+    let lectures = [lecture("a"), lecture("b")];
     let pool = pool_with(&lectures).await;
 
-    let (result, _) = run(&pool, &dir, &lectures, |_| Err(FetchError::Refused(403))).await;
+    let (result, asked) = run(&pool, &dir, &lectures, |_| Err(FetchError::Refused(403))).await;
 
-    assert!(result.is_err());
+    assert_eq!(asked, ["a", "b"]);
+    let tally = result.unwrap();
+    assert_eq!((tally.fetched, tally.failed.len()), (0, 2));
 }
 
 #[tokio::test]

@@ -21,7 +21,8 @@ mod tests;
 pub const NOT_READY: &str = "Echo360 has no transcript for this lecture yet";
 
 /// Refusals in a row that mean the session itself has stopped working, not
-/// one lecture being withheld.
+/// one lecture being withheld. The syllabus was just read through the same
+/// session, so fewer than this are each a lecture's failure.
 const DEAD_AFTER: usize = 3;
 
 /// A lecture's captions as Echo360 answers for them.
@@ -92,7 +93,7 @@ pub struct Tally {
 /// time. `fetch` asks Echo360 for one lecture's captions; `progress(done,
 /// total)` comes before each fetch and once at the end. A lecture that fails
 /// is a `sync_log` warning and the pass goes on; a session refused
-/// `DEAD_AFTER` times in a row, or on every call, stops it with an error.
+/// `DEAD_AFTER` times in a row stops it with an error.
 pub async fn sync_transcripts<F>(
     pool: &SqlitePool,
     data_dir: &Path,
@@ -141,7 +142,7 @@ where
             },
             Err(e) => e.to_string(),
         };
-        if refused >= DEAD_AFTER || refused == total {
+        if refused >= DEAD_AFTER {
             return Err(format!(
                 "Echo360 stopped accepting this course's session: {error}"
             ));

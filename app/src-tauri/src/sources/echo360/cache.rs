@@ -84,18 +84,27 @@ pub fn report(
     }
 }
 
+/// Whether a lecture sync goes on to the transcripts its lectures are missing
+/// (`transcripts::sync_transcripts`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Transcripts {
+    /// A transcript's failure is a `sync_log` line under `run_id`.
+    Fetch { run_id: Option<i64> },
+    /// The caller is waiting on the rows alone.
+    Skip,
+}
+
 /// Sync a course's lectures into `oculus.db` through its cached session,
-/// then the transcripts they are missing, and return how many lectures it
-/// has; none when the course has no Echo360 tool. A transcript's failure is a
-/// `sync_log` line under `run_id`. Each step goes to `step`, ending in `Done`
-/// or `Failed`.
+/// then the transcripts they are missing when `transcripts` asks for them,
+/// and return how many lectures it has; none when the course has no Echo360
+/// tool. Each step goes to `step`, ending in `Done` or `Failed`.
 pub async fn sync_lectures(
     cache: &Echo360Cache,
     canvas_course_id: i64,
-    run_id: Option<i64>,
+    transcripts: Transcripts,
     step: impl Fn(SyncStep) + Clone + Send + 'static,
 ) -> Result<usize, String> {
-    let result = sync_steps(cache, canvas_course_id, run_id, step.clone()).await;
+    let result = sync_steps(cache, canvas_course_id, transcripts, step.clone()).await;
     match &result {
         Ok((total, added)) => step(SyncStep::Done {
             total: *total,
@@ -110,9 +119,10 @@ pub async fn sync_lectures(
 async fn sync_steps(
     cache: &Echo360Cache,
     canvas_course_id: i64,
-    run_id: Option<i64>,
+    transcripts: Transcripts,
     step: impl Fn(SyncStep) + Send + 'static,
 ) -> Result<(usize, usize), String> {
+    let sessions = cache.clone();
     let cache = cache.clone();
     let (lectures, ffmpeg, session, step) = crate::runtime::blocking::run(move || {
         step(SyncStep::Connecting);
@@ -149,16 +159,24 @@ async fn sync_steps(
         )
         .await?;
         let added = lectures.iter().filter(|l| !known.contains(&l.id)).count();
-        echo360::transcripts::sync_transcripts(
-            &pool,
-            &data_dir,
-            canvas_course_id,
-            &lectures,
-            move |l| echo360::fetch_transcript(&session, &l.lesson_id, &l.id),
-            run_id,
-            move |done, total| step(SyncStep::Transcripts { done, total }),
-        )
-        .await?;
+        if let Transcripts::Fetch { run_id } = transcripts {
+            let fetched = echo360::transcripts::sync_transcripts(
+                &pool,
+                &data_dir,
+                canvas_course_id,
+                &lectures,
+                move |l| echo360::fetch_transcript(&session, &l.lesson_id, &l.id),
+                run_id,
+                move |done, total| step(SyncStep::Transcripts { done, total }),
+            )
+            .await;
+            if fetched.is_err() {
+                // The pass ends early on a refused session: the next sync
+                // signs in again instead of reusing it.
+                sessions.0.lock().unwrap().remove(&canvas_course_id);
+            }
+            fetched?;
+        }
         Ok::<_, String>((lectures.len(), added))
     }
     .await;
