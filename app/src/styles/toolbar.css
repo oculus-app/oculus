@@ -15,10 +15,11 @@
     padding-inline: 1.25rem;
   }
 
+  /* No min-width here: it would beat the caller's `leadClassName` minimum,
+     both being utilities and this one emitted later. */
   .page-toolbar-lead {
     display: flex;
     flex: 1;
-    min-width: 0;
     align-items: center;
   }
 

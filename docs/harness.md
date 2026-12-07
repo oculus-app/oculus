@@ -4866,7 +4866,8 @@ along one side, wherever the pane has room. So page zoom up, which shrinks the
 pane in layout pixels, moves one saved lower up off the message box, and two
 that it pushes into one corner fan out. The window is a `FloatingFrame`
 ([ui.md](./ui.md#a-floating-panel-moves-and-resizes-inside-its-pane)), held
-in the pane at the side windows' least size by `clampSide` and `dragSide`. That is not saved: when the pane grows
+in the pane at the side windows' least size: `clampSide` places it, and the
+frame drags it inside `sideBounds`. That is not saved: when the pane grows
 again each window is back where the student left it. A drag is saved at its
 end, stepped clear of the others where it was dropped onto one, and a new
 window is placed clear of the pinned ones.

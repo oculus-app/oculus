@@ -5,7 +5,6 @@ import {
   clampSide,
   clearOf,
   defaultBox,
-  dragSide,
   MIN_BOX,
   parseWithdraw,
   questionLabel,
@@ -13,8 +12,14 @@ import {
   sideContext,
   withdrawMessage,
   withdrawText,
+  sideBounds,
   type Pane,
 } from "@/lib/harness/tutorSide";
+import { dragBox, type Box, type Handle } from "@/lib/ui/floatingBox";
+
+/** A drag in the chat pane, as `SideWindow`'s frame performs it. */
+const dragSide = (box: Box, by: Handle | "move", dx: number, dy: number, pane: Parameters<typeof sideBounds>[0]) =>
+  dragBox(box, by, dx, dy, sideBounds(pane), MIN_BOX);
 import type { HarnessItem } from "@/lib/harness/types";
 
 const block = (name: string, header: string[], body?: string) =>

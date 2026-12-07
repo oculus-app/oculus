@@ -9,7 +9,7 @@ import type { Provider } from "./providers";
 import { sameId } from "./tutorBlocks";
 import type { SideQuestion, TutorQuestion } from "./tutorCards";
 import { QUESTION_KIND } from "./tutorPanel";
-import { clampBox, dragBox, EDGE, type Bounds, type Box, type Handle } from "@/lib/ui/floatingBox";
+import { clampBox, EDGE, type Bounds, type Box } from "@/lib/ui/floatingBox";
 
 /** One saved side chat, as `harness/tutor/side/` names it. */
 export interface SideChat {
@@ -155,10 +155,6 @@ export const sideBounds = ({ width, height, header, dock }: PaneSize): Bounds =>
 
 /** `box` held inside the chat pane (`clampBox` at the side windows' least size). */
 export const clampSide = (box: Box, pane: PaneSize): Box => clampBox(box, sideBounds(pane), MIN_BOX);
-
-/** `box` dragged in the chat pane (`dragBox` at the side windows' least size). */
-export const dragSide = (box: Box, by: Handle | "move", dx: number, dy: number, pane: PaneSize): Box =>
-  dragBox(box, by, dx, dy, sideBounds(pane), MIN_BOX);
 
 /** Two windows whose top-left corners are closer than a step on both axes:
  *  the one behind shows too little edge to grab. */
