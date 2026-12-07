@@ -830,7 +830,7 @@ clips). A slide, a clip whose lecture has no video on disk, and a clip whose
 folder no lecture has (for good) draw their chip (`CourseChip`: the chip
 `MdImage` draws, with its page or time, alone in a reply paragraph); a clip
 of a downloaded lecture
-draws `ClipFigure`; a run draws its figures one under another.
+draws `ClipFigure`; a run draws one `ClipSet` (below).
 
 `ClipCase` reads the lecture by its folder through `useRecording`: one query
 per folder for the session, shared by every figure and lecture chip that
@@ -862,6 +862,34 @@ timeline measures never changes height between rest and playing:
 
 Every figure is keyed by its picture's target, so one keeps its state while
 the reply streams on below it.
+
+**Several clips share one player.** `ClipRun` reads every clip's lecture
+(`useRecordings`, one hook for a run that grows while the reply streams) and
+draws a `ClipSet`: one frame, caption row and quote (`ClipStage`, which the
+single `ClipFigure` draws too), holding the first clip until another is
+picked, and a list of them all under "3 clips · 5:21". A row is one button,
+62px tall whatever has loaded: the stretch's poster with its length (a
+download mark for a lecture with no video on disk), the agent's caption,
+"Lecture 14 · 43:21–46:10" and the stretch's opening words; the clip in the
+frame is filled and its thumbnail ringed, with bars while it plays. The arrow
+keys, Home and End move between rows. Picking a row at rest swaps the
+poster, caption row and quote; picking while the player is out swaps the
+stretch and plays it. The `<video>` is keyed by its file, so a clip of the
+same recording re-seeks the same element and another recording's changes
+the source. A stretch that ends stops; the set never moves on by itself. A
+row whose lecture has no video on disk shows `ClipSetMissing` in the frame,
+at its size. A clip whose folder no lecture has leaves the set and is its
+chip under it; with fewer than two clips left, each is drawn on its own.
+
+The list goes beside the frame by a container query on the set (54rem: the
+571px frame, a 20px gap and a list whose rows read), and only while its rows
+fit the figure's 406px (six), so it never scrolls on its own; otherwise it
+sits below, as tall as its rows. Chat's column is at most 760px, so in a
+thread the list is always below; a wider markdown surface puts it beside.
+The frame is the same size either way and the same as a single clip's. The
+set is keyed by its first clip's target, so a clip appended while the reply
+streams keeps the one playing; a single clip that becomes a run while
+streaming is drawn again.
 
 ## OpenUI fences draw interactive study widgets
 

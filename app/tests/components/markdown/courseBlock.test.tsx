@@ -134,14 +134,20 @@ const render = (text: string) =>
   );
 
 describe("a reply paragraph of course pictures", () => {
-  test("drawn in order: the slide's chip, two clip figures, the slide's chip", async () => {
+  test("drawn in order: the slide's chip, the two clips as one set, the slide's chip", async () => {
     await known(L14, L15);
     const html = render([slide(40), clip(L14, 2601, 2770), clip(L15, 1484, 1546), slide(47)].join("\n"));
     const doc = parseHTML(`<div>${html}</div>`).document;
     const top = [...doc.querySelector("div.md-compact")!.children].map((el) =>
-      el.matches("figure[data-clip-figure]") ? "figure" : el.tagName === "P" && el.querySelector("[data-path]") ? "chip" : el.tagName,
+      el.matches("figure[data-clip-figure]")
+        ? "figure"
+        : el.matches("div[data-clip-set]")
+          ? "set"
+          : el.tagName === "P" && el.querySelector("[data-path]")
+            ? "chip"
+            : el.tagName,
     );
-    expect(top).toEqual(["chip", "figure", "figure", "chip"]);
+    expect(top).toEqual(["chip", "set", "chip"]);
   });
 
   test("a clip of a downloaded lecture is a figure with its caption row and stretch", async () => {

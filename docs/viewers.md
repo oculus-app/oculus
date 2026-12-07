@@ -1031,7 +1031,9 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   (`useOneInlinePlayer`, as a Studio render in a reply does): starting
   another inline player puts the clip back at rest, a lecture or library
   video starting pauses it, and a row the timeline detaches pauses it. Its
-  playing state lives in the figure and nowhere else.
+  playing state lives in the figure and nowhere else. In a set of clips
+  the player is shared: a new stretch of the same file re-seeks the same
+  element, and one of another file changes its source.
 - **A Studio render uses it two ways** (`VideoPlayer`, see
   [studio-page.md](./studio-page.md)): on a video's detail page with a dock
   (Script and Scenes in a `MediaDock`, sharing the dock size and open state
