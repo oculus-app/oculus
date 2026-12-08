@@ -25,6 +25,7 @@ import {
   syncCalendar,
   syncCalendars,
   useCalendarColors,
+  useCalendarSyncStore,
   writeCalDisplay,
   type CalEvent,
   type CalSubjectFilter,
@@ -58,7 +59,11 @@ export default function CalendarPage() {
   const [anchor, setAnchor] = useState(() => new Date());
   const [events, setEvents] = useState<CalEvent[] | null>(null);
   const [calendars, setCalendars] = useState<DisplayCalendar[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  // A calendar sync started anywhere (Settings, the automatic triggers) spins
+  // Refresh too, and a press while one runs starts nothing.
+  const syncing = useCalendarSyncStore((s) => s.syncing);
+  const refreshing = fetching || syncing;
   const [error, setError] = useState<string | null>(null);
   const today = useNow();
 
@@ -119,7 +124,8 @@ export default function CalendarPage() {
   /** Re-fetch the selected subjects' calendars, then the other calendars
    *  (`syncCalendars`); failures are collected so one can't cost the rest. */
   const refresh = () => {
-    setRefreshing(true);
+    if (refreshing) return;
+    setFetching(true);
     setError(null);
     void (async () => {
       const failures: string[] = [];
@@ -138,7 +144,7 @@ export default function CalendarPage() {
       failures.push(...(await syncCalendars("all")));
       if (failures.length > 0) setError(failures[0]);
       reload();
-      setRefreshing(false);
+      setFetching(false);
     })();
   };
 

@@ -417,7 +417,9 @@ calendar that isn't Canvas's: `links` refreshes calendar links
 (`refreshLinkCalendars`), `mac` the Mac's imported calendars
 (`refreshMacCalendars`) and then the export (`syncMacExport`), `all` both.
 Canvas's own rows are fetched per subject before it, by the course sync and
-by the calendar page's Refresh.
+by the calendar page's Refresh, whose icon spins while it fetches or while
+any calendar sync runs (`useCalendarSyncStore`'s `syncing`); a press then
+starts nothing.
 
 - **Callers.** After each course sync (`useScrapeEvents`, under the
   `calendar` sync option: `all`), the calendar page's Refresh (`all`), the
