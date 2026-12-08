@@ -11,6 +11,7 @@ inside the app (on a plain thread, reporting through Tauri events) and in the
 | Canvas scrape engine (modules driver, link crawl, Office conversion) | `app/src-tauri/src/sync/` |
 | Canvas HTTP through keyd's `canvas` route: redirects, retries, pagination, streamed downloads, and the process-wide rate governor | `app/src-tauri/src/sources/canvas/`, `app/src-tauri/src/sources/canvas/governor/` |
 | Ed Discussion: courses, threads, XML→md; its requests through keyd's `ed` route | `app/src-tauri/src/sources/ed/` |
+| The process-wide Ed pacer every `ed`-route request waits at | `app/src-tauri/src/sources/ed/pacer/` |
 | Ed Lessons: lessons, quiz questions, challenge settings, workspace zips, the index and slide renderers | `app/src-tauri/src/sources/ed/lessons.rs`, `app/src-tauri/src/sources/ed/lesson_md/` |
 | A challenge workspace's download (connect, the live socket, the download ticket), unpack, path guard and prune | `app/src-tauri/src/sources/ed/workspace_api.rs`, `app/src-tauri/src/sources/ed/live.rs`, `app/src-tauri/src/sources/ed/workspace.rs` |
 | Front matter on Ed files; Ed's category colours | `app/src-tauri/src/sources/ed/front.rs`, `app/src-tauri/src/sources/ed/palette.rs` |
@@ -79,6 +80,14 @@ Every `Canvas` client in the process — sync, calendar fetches, on-demand video
 - **Shared pause and retries.** Both buffered (`Canvas::hop`, GET and POST alike — a throttled request was not processed) and streamed (`Canvas::hop_stream`) Canvas requests wait out and retry throttles up to 8 attempts inside `app/src-tauri/src/sources/canvas/transport.rs`. The caller releases its permit while waiting, and the governor holds every Canvas caller in the process for the refill time to `100 + 50 × (in_flight + 1)` when `X-Rate-Limit-Remaining` is known, else `Retry-After` or exponential backoff (2, 4, 8, 16, 30 s). Every wait polls the run's cancel flag and session expiry at least every 100 ms so cancellation or an expired session ends it promptly.
 - **When Canvas keeps throttling.** If all 8 attempts are throttled, the request fails with `CanvasError::Throttled` ("Canvas is limiting requests — try again in a minute."). Sync phases surface that sentence as a warning or course error for the item rather than silently truncating a list or skipping a page, file or image; `Canvas::probe` reads it as `Unreachable`, never as an expired session.
 - **Single-flight 404 session probe.** Concurrent API 404s share one `/api/v1/users/self` check (`Canvas::get_hop`) and wait for its outcome before retrying once on a 2xx or failing with `Expired`, instead of returning raw 404s while the probe is in flight.
+
+## Ed requests are paced
+
+Every Ed API request through oculus-keyd's `ed` route — `Ed::get`, `put`, `post` and the token's `renew` — waits its turn at one process-wide pacer (`app/src-tauri/src/sources/ed/pacer/`), shared by every `Ed` client: sync, the board and lesson views, and any courses syncing at once. Requests to other hosts (lesson PDFs on Ed's static host, a workspace zip) do not pass it.
+
+- **Bucket and in-flight cap.** Ed publishes no rate limit. A recorded first sync was refused after about 290 requests in about 14 s, then let 9 or 10 through per 2.35 s: a token bucket of about 250 refilling at about 4.3 a second, whose 429 is a 61-byte JSON body with no `Retry-After`. The pacer's bucket starts full at 180 and refills at 4.0 a second, under both, and at most 4 Ed requests are in flight at once.
+- **A 429 anyway.** The refused request frees its slot and pauses every Ed caller in the process for 1.5 s (`Retry-After` instead when Ed sends one, clamped to 1–60 s); the bucket then refills from empty, and the burst halves for the rest of the process (never below 20). A 429 for a request sent before that pause began is part of the same overshoot and changes nothing. A refused request is sent again up to six times, then its 429 is the answer. The first 429 a client meets is logged once, with every header whose name starts `x-ratelimit`, `ratelimit` or `retry-after`.
+- **Cancellation.** `Engine::new` hands `Ed::with_cancel` the run's cancel flag; every pacer wait polls it at least every 100 ms, and a cancelled wait fails the request with `cancelled`. Nothing here is a timeout: a request waits as long as the pacing says.
 
 ## The current term is ranked, not compared as text
 
@@ -490,9 +499,21 @@ tab asks at most once per two minutes for the same set of lessons.
 
 The Ed phase resolves the subject's Ed course once and runs lessons, threads or
 both (`ed_lessons`, `ed`), so a course costs at most one LTI walk. Lessons run
-first: the board re-reads every thread and is what meets Ed's rate limit. Every
-Ed request that gets a 429 waits (`Retry-After`, capped at a minute, else 2, 4,
-8 … seconds) and is sent again, up to six times (`sources/ed/client.rs`). Lessons go
+first: they are a few dozen requests, where the board reads one detail per
+thread with replies and is what fills Ed's rate limit, paced as in
+[Ed requests are paced](#ed-requests-are-paced). The board lists its threads
+newest first (`/courses/<c>/threads?sort=new`, 100 a page) and keeps each
+page's `users`. A thread whose listing entry has `reply_count` 0, a body
+(`content` or `document`), every field the file reads (`id`, `number`, `title`,
+`type`, `created_at`, the three category levels, `is_anonymous`, a question's
+`is_answered` and `is_staff_answered`) and an author it can name (anonymous, an
+embedded `user`, or a `user_id` in the listing's `users`) is written from the
+listing alone (`detail_from_listing`, `sources/ed/threads.rs`): Ed's
+`/threads/<t>` is the same thread plus its answers and comments, so the file is
+the same bytes. Every other thread's detail is fetched by four workers that
+only make requests; the phase's own thread writes each file and reports
+progress (`ed`, n of the board's threads) in the listing's order as its detail
+arrives. Lessons go
 in sidebar order (module, then `index` with unset ones last, then id), each to
 an index, `Course/Lessons/<lessonId>-<slug>.md`; the id leads so a renamed lesson
 keeps its prefix. Progress reports the phase `ed_lessons`. A lesson's slides
@@ -798,7 +819,7 @@ All timestamps are monotonic milliseconds since the trace opened:
 
 - `{"kind":"start","wall":"<RFC 3339 UTC>","version":1,"record":true|false}` and `{"kind":"end","t":…}` bracket the run.
 - `{"kind":"req","t":…,"route":"canvas"|"direct"|"ed"|"ed-direct","method":…,"url":…,"status":…,"ttfb_ms":…,"total_ms":…,"bytes":…,"attempt":…,"headers":{…},"body":"bodies/<sha256>.bin"|null,"error":null|…,"thread":…}` (plus `req_bytes` and, when recording, `req_body` on non-GET requests) records every HTTP attempt and redirect hop across Canvas, direct file hosts and Ed. `headers` retains only `content-type`, `content-length`, `link`, `location`, `retry-after`, `x-request-cost`, `x-rate-limit-remaining`, `x-runtime`, `etag`, `last-modified` and `content-disposition`. Workspace and socket tickets in URLs are replaced with `<ticket>`.
-- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses, phases (`list_courses`, `file_listing`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Canvas throttle waits (`canvas_throttle_wait`), Ed 429 waits (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), and the whole CLI run (`run`).
+- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses, phases (`list_courses`, `file_listing`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Canvas throttle waits (`canvas_throttle_wait`), Ed pacer waits longer than 50 ms (`ed_pace_wait`), Ed 429 pauses (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), and the whole CLI run (`run`).
 
 Trace files hold course content and signed download URLs; they are written only under the directory named by `OCULUS_SYNC_TRACE` and never reach `elog!`. Summarise a trace with `bun app/scripts/sync-bench/summarise.ts <trace dir> [--json]`, which prints wall time, per-course and per-phase spans, per-route request time and bytes, unexplained wall time, top 20 endpoint patterns and slowest requests (query values stripped), Canvas request-cost and rate-limit headroom, time-weighted `direct` throughput, work-span totals, and lower bounds (longest single request, total request time divided by 4/8/16, and Canvas cost divided by 10 units/s).
 
