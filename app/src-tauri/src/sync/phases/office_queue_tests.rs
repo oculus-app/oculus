@@ -1006,6 +1006,8 @@ fn same_named_files_from_two_courses_in_one_batch_each_get_their_own_pdf() {
         .with_pdf_parsing(false)
         .with_options(modules_only())
         .with_office_batches(FakeOffice(Arc::clone(&fake)))
+        // One course at a time, so the batch's order is the courses' order.
+        .with_courses_in_flight(1)
         .scrape(&[
             subject(),
             Subject {
