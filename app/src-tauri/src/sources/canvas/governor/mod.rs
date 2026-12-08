@@ -108,10 +108,11 @@ impl Governor {
             }
             state.bucket_pause_logged = false;
             state.in_flight += 1;
-            state.admitted_since_observed += 1;
+            state.in_flight_since_observed += 1;
             return Ok(Permit {
                 governor: Arc::clone(self),
                 active: true,
+                observation: state.observation,
             });
         }
     }
@@ -157,9 +158,16 @@ impl Governor {
 pub(crate) struct Permit {
     governor: Arc<Governor>,
     active: bool,
+    /// The observation current when it was let through.
+    observation: u64,
 }
 
 impl Permit {
+    fn release(&self, state: &mut GovernorState) {
+        state.in_flight = state.in_flight.saturating_sub(1);
+        state.ended(self.observation);
+    }
+
     /// Report the response header while a streamed body is still being read.
     pub(crate) fn observe(&self, remaining: Option<f64>) {
         self.governor.observe(remaining);
@@ -169,7 +177,7 @@ impl Permit {
     pub(crate) fn complete(mut self, remaining: Option<f64>) {
         self.active = false;
         let mut state = hold(&self.governor.state);
-        state.in_flight = state.in_flight.saturating_sub(1);
+        self.release(&mut state);
         let now = self.governor.clock.now();
         state.observe(remaining, now);
         drop(state);
@@ -185,7 +193,7 @@ impl Permit {
     ) {
         self.active = false;
         let mut state = hold(&self.governor.state);
-        state.in_flight = state.in_flight.saturating_sub(1);
+        self.release(&mut state);
         let now = self.governor.clock.now();
         let (wait, newly_paused) = state.record_throttle(remaining, retry_after, attempt, now);
         drop(state);
@@ -205,7 +213,7 @@ impl Drop for Permit {
             return;
         }
         let mut state = hold(&self.governor.state);
-        state.in_flight = state.in_flight.saturating_sub(1);
+        self.release(&mut state);
         drop(state);
         self.governor.wake.notify_all();
     }

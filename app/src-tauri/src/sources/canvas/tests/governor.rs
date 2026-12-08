@@ -49,6 +49,27 @@ fn headerless_deployments_enforce_only_the_in_flight_limit() {
 }
 
 #[test]
+fn what_requests_ended_without_a_header_cost_refills_away() {
+    let (gov, clock) = Governor::with_manual_clock();
+    gov.observe(Some(650.0));
+    let calls = AtomicUsize::new(0);
+    let gave_up = || calls.fetch_add(1, Ordering::SeqCst) > 200;
+    // Each costs 50 and five seconds refill 50, so none waits long; a cost
+    // held against the 700-unit cap would stop the thirteenth for good.
+    for _ in 0..40 {
+        clock.advance(Duration::from_secs(5));
+        gov.acquire(&gave_up).unwrap().complete(None);
+    }
+    clock.advance(Duration::from_secs(100));
+    let held: Vec<_> = (0..MAX_IN_FLIGHT)
+        .map(|_| gov.acquire(&gave_up).unwrap())
+        .collect();
+    assert_eq!(gov.in_flight(), MAX_IN_FLIGHT);
+    drop(held);
+    assert_eq!(gov.in_flight(), 0);
+}
+
+#[test]
 fn bucket_model_admits_only_what_the_estimate_covers() {
     let (gov, clock) = Governor::with_manual_clock();
     gov.observe(Some(120.0));

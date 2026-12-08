@@ -36,9 +36,13 @@ struct Observed {
 #[derive(Default)]
 pub(super) struct GovernorState {
     pub in_flight: usize,
-    /// Requests let through since `observed`. Canvas's figure already holds
-    /// the reservation of every request it had in flight when it answered.
-    pub admitted_since_observed: usize,
+    /// Requests let through since `observed` and still in flight: Canvas's
+    /// figure already holds the reservation of every request it had in
+    /// flight when it answered. One that ends is charged to the figure
+    /// instead ([`GovernorState::ended`]), so the charge refills away.
+    pub in_flight_since_observed: usize,
+    /// Which observation `in_flight_since_observed` counts from.
+    pub observation: u64,
     observed: Option<Observed>,
     pause_until: Option<Duration>,
     pub bucket_pause_logged: bool,
@@ -68,12 +72,24 @@ impl GovernorState {
             return Duration::ZERO;
         }
         let estimated = self.estimated_remaining(now);
-        let needed = SAFETY_FLOOR + IN_FLIGHT_COST * (self.admitted_since_observed + 1) as f64;
+        let needed = SAFETY_FLOOR + IN_FLIGHT_COST * (self.in_flight_since_observed + 1) as f64;
         let deficit = needed - estimated;
         if deficit > 1e-9 {
             Duration::from_secs_f64(deficit / REFILL_PER_SEC).max(Duration::from_micros(1))
         } else {
             Duration::ZERO
+        }
+    }
+
+    /// A request let through under `observation` has ended: without a new
+    /// figure from Canvas, its 50 units stay spent until the bucket refills.
+    pub(super) fn ended(&mut self, observation: u64) {
+        if self.observation != observation {
+            return;
+        }
+        self.in_flight_since_observed = self.in_flight_since_observed.saturating_sub(1);
+        if let Some(observed) = &mut self.observed {
+            observed.remaining -= IN_FLIGHT_COST;
         }
     }
 
@@ -87,7 +103,8 @@ impl GovernorState {
     pub(super) fn observe(&mut self, remaining: Option<f64>, now: Duration) {
         if let Some(remaining) = remaining.filter(|v| v.is_finite()) {
             self.observed = Some(Observed { remaining, at: now });
-            self.admitted_since_observed = 0;
+            self.in_flight_since_observed = 0;
+            self.observation += 1;
         }
     }
 
