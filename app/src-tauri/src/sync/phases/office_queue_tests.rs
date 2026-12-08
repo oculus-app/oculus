@@ -462,7 +462,9 @@ fn cancellation_drops_unstarted_conversions_and_keeps_manifest_consistent() {
     let spy_keyd = Arc::clone(&spy);
     let served = files.clone();
     let keyd = FakeKeyd::start(&dir, move |header, _| {
-        if header["op"] == "forward" && header["path"].as_str() == Some("/api/v1/files/53/public_url") {
+        if header["op"] == "forward"
+            && header["path"].as_str() == Some("/api/v1/files/53/public_url")
+        {
             spy_keyd.cancel.store(true, Ordering::SeqCst);
             let (lock, cv) = &*gate_keyd;
             *lock.lock().unwrap() = true;
@@ -538,7 +540,9 @@ fn expired_canvas_session_stops_queuing_and_drops_unstarted_conversions() {
     *spy.on_expired.lock().unwrap() = Some(Arc::clone(&gate));
     let served = files.clone();
     let _keyd = FakeKeyd::start(&dir, move |header, _| {
-        if header["op"] == "forward" && header["path"].as_str() == Some("/api/v1/files/63/public_url") {
+        if header["op"] == "forward"
+            && header["path"].as_str() == Some("/api/v1/files/63/public_url")
+        {
             return refused(401, LoginError::Paused("bad password".into()));
         }
         serve_course(&served, header, None)

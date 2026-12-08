@@ -289,7 +289,7 @@ impl Engine {
             .map_err(|e| e.to_string())?
             .len();
         let (mine, rivals) = {
-            let manifest = self.manifest.borrow();
+            let manifest = self.manifest();
             let mine = manifest.get(&id.to_string()).map(|(_, s)| *s);
             let rivals: Vec<i64> = manifest
                 .iter()

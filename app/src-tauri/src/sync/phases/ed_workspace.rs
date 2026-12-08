@@ -4,6 +4,8 @@
 //! and everything else in the folder is deleted, but only once a download has
 //! come in and unpacked.
 
+use std::sync::atomic::Ordering;
+
 use crate::library::layout::{self, SyncedKind};
 use crate::library::paths;
 use crate::sources::ed::workspace::{self, Keep, Pruned};
@@ -163,8 +165,7 @@ impl Engine {
             }
         }
         if had_edits {
-            self.replaced_edits
-                .set(self.replaced_edits.get() + replaced);
+            self.replaced_edits.fetch_add(replaced, Ordering::Relaxed);
         }
         Ok(mirrored)
     }
@@ -251,7 +252,7 @@ impl Engine {
         if !self.options.ed_lessons || !records.is_dir() {
             return;
         }
-        let n = self.replaced_edits.get();
+        let n = self.replaced_edits.load(Ordering::Relaxed);
         if n > 0 {
             let edits = if n == 1 { "edit was" } else { "edits were" };
             self.reporter.log(

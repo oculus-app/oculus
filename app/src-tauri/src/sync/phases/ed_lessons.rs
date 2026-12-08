@@ -146,8 +146,7 @@ impl Engine {
         };
         let key = format!("ed-slide-{slide_id}");
         let known = self
-            .manifest
-            .borrow()
+            .manifest()
             .get(&key)
             .is_some_and(|(seen, _)| seen == url);
         let on_disk = std::fs::metadata(self.data_dir.join(&rel)).ok();
@@ -186,9 +185,7 @@ impl Engine {
             });
         match saved {
             Ok(size) => {
-                self.manifest
-                    .borrow_mut()
-                    .insert(key, (url.to_string(), size));
+                self.manifest().insert(key, (url.to_string(), size));
                 SlideExtras {
                     pdf: Some(rel_path),
                     ..SlideExtras::default()

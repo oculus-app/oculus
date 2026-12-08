@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use super::ed_lessons::{lesson_stem, slide_stem};
@@ -166,7 +167,7 @@ fn a_synced_challenge_folder_ends_exactly_as_eds_zip() {
         );
     }
     // The edited file and the two only here; not the copy or the dotfile.
-    assert_eq!(engine.replaced_edits.get(), 3);
+    assert_eq!(engine.replaced_edits.load(Ordering::Relaxed), 3);
 }
 
 #[test]
@@ -184,7 +185,7 @@ fn a_failed_download_leaves_the_folder_untouched() {
     assert!(failed(Ok(b"not a zip".to_vec())).is_err());
 
     assert_eq!(tree(&root), before);
-    assert_eq!(engine.replaced_edits.get(), 0);
+    assert_eq!(engine.replaced_edits.load(Ordering::Relaxed), 0);
     let seen = seen.0.lock().unwrap();
     assert!(seen.files.is_empty());
     let levels: Vec<&str> = seen.logs.iter().map(|(l, _)| l.as_str()).collect();
@@ -213,7 +214,11 @@ fn an_empty_workspace_on_ed_empties_the_folder_and_says_so() {
     );
     assert!(!root.exists());
     assert!(data.join(FOLDER).with_extension("md").is_file());
-    assert_eq!(engine.replaced_edits.get(), 0, "no edit record, no count");
+    assert_eq!(
+        engine.replaced_edits.load(Ordering::Relaxed),
+        0,
+        "no edit record, no count"
+    );
     let seen = seen.0.lock().unwrap();
     assert!(seen
         .logs
@@ -255,7 +260,7 @@ fn a_finished_run_says_how_many_edits_it_replaced_and_drops_the_records() {
     let data = Scratch::new("ed-mirror-records");
     write(&data.join(EDIT_RECORDS), "281410.json", "{}");
     let (engine, seen) = engine(&data);
-    engine.replaced_edits.set(3);
+    engine.replaced_edits.store(3, Ordering::Relaxed);
 
     engine.forget_edit_records();
 

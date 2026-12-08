@@ -1,8 +1,9 @@
 //! The engine: its state, the course list, and the per-course run order.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::AtomicUsize;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::agents;
 use crate::sources::canvas::Canvas;
@@ -13,6 +14,10 @@ use crate::sync::phases::office_queue::{
 };
 use crate::sync::{trace, Course, CourseCtx, Progress, Reporter, Subject, SyncOptions, TaskDocs};
 
+/// `file-manifest.json`, ordered so the file is written the same way every
+/// time.
+pub(super) type Manifest = BTreeMap<String, (String, u64)>;
+
 pub struct Engine {
     pub canvas: Canvas,
     pub ed: crate::sources::ed::Ed,
@@ -22,16 +27,17 @@ pub struct Engine {
     pub(super) options: SyncOptions,
     /// Canvas file id → (modified_at, size) at last download
     /// (`file-manifest.json`). A matching pair with the artifact on disk skips
-    /// the download.
-    pub(super) manifest: std::cell::RefCell<HashMap<String, (String, u64)>>,
+    /// the download. Taken after `CHOOSING` (`phases::placement`), never
+    /// before, and never held across a request.
+    manifest: Mutex<Manifest>,
     /// Local edits to Ed challenge files this run replaced with Ed's copy
     /// (`phases::ed_workspace`), said once at the end.
-    pub(super) replaced_edits: std::cell::Cell<usize>,
+    pub(super) replaced_edits: AtomicUsize,
     /// Office → PDF converter: `office_to_pdf` in production, overridable in
     /// tests.
     office_convert: OfficeConverter,
     /// Lazily started background worker for Office conversions during a run.
-    office_queue: std::cell::RefCell<Option<OfficeQueue>>,
+    office_queue: Mutex<Option<OfficeQueue>>,
     #[cfg(test)]
     on_parse_failure: Option<ParseFailureHook>,
     /// Test-only switch to compare cached and uncached runs against the same
@@ -56,10 +62,10 @@ impl Engine {
             reporter,
             parse_pdfs: true,
             options: SyncOptions::default(),
-            manifest: std::cell::RefCell::new(manifest),
-            replaced_edits: std::cell::Cell::new(0),
+            manifest: Mutex::new(manifest),
+            replaced_edits: AtomicUsize::new(0),
             office_convert: Arc::new(crate::sync::office_to_pdf),
-            office_queue: std::cell::RefCell::new(None),
+            office_queue: Mutex::new(None),
             #[cfg(test)]
             on_parse_failure: None,
             #[cfg(test)]
@@ -73,20 +79,27 @@ impl Engine {
         self.reporter.cancelled() || self.canvas.expired().is_some()
     }
 
+    /// The run's manifest. Held only for memory and local file work.
+    pub(super) fn manifest(&self) -> MutexGuard<'_, Manifest> {
+        self.manifest.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn office_queue(&self) -> MutexGuard<'_, Option<OfficeQueue>> {
+        self.office_queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Best-effort; a lost manifest only costs re-downloads, never data.
     fn save_manifest(&self) {
         self.drain_office_manifest();
         let _s = trace::span("manifest_save", "", "file-manifest.json");
-        if let Ok(json) = serde_json::to_string(&*self.manifest.borrow()) {
-            let _ = std::fs::write(
-                crate::library::paths::file_manifest_path(&self.data_dir),
-                json,
-            );
-        }
+        let manifest = self.manifest();
+        write_manifest(&self.data_dir, &manifest);
     }
 
     pub(super) fn enqueue_office(&self, job: OfficeJob) {
-        let mut slot = self.office_queue.borrow_mut();
+        let mut slot = self.office_queue();
         if let Some(queue) = slot.as_ref() {
             queue.enqueue(job);
             return;
@@ -115,8 +128,7 @@ impl Engine {
 
     fn drain_office_manifest(&self) {
         let updates = self
-            .office_queue
-            .borrow()
+            .office_queue()
             .as_ref()
             .map(OfficeQueue::drain_updates)
             .unwrap_or_default();
@@ -124,13 +136,13 @@ impl Engine {
     }
 
     fn abort_office_queue(&self) {
-        if let Some(queue) = self.office_queue.borrow().as_ref() {
+        if let Some(queue) = self.office_queue().as_ref() {
             queue.abort();
         }
     }
 
     fn finish_office_queue(&self, abort: bool) -> bool {
-        let Some(queue) = self.office_queue.borrow_mut().take() else {
+        let Some(queue) = self.office_queue().take() else {
             return false;
         };
         let updates = queue.finish(abort);
@@ -141,7 +153,7 @@ impl Engine {
         if updates.is_empty() {
             return false;
         }
-        let mut manifest = self.manifest.borrow_mut();
+        let mut manifest = self.manifest();
         for update in updates {
             match update {
                 ManifestUpdate::Insert(id, entry) => {
@@ -437,6 +449,18 @@ impl Engine {
             self.scrape_ed(c);
         }
         Ok(())
+    }
+}
+
+/// Through a unique temporary file, so a reader never sees half a manifest.
+pub(super) fn write_manifest(data_dir: &Path, manifest: &Manifest) {
+    let path = crate::library::paths::file_manifest_path(data_dir);
+    if let Ok(json) = serde_json::to_vec(manifest) {
+        let _ = crate::runtime::atomic_write::write(
+            &path,
+            &crate::runtime::atomic_write::unique_tmp(&path),
+            &json,
+        );
     }
 }
 

@@ -125,8 +125,7 @@ impl Engine {
         let meta_size = info["size"].as_u64().unwrap_or(0);
         if !modified.is_empty() {
             let known = self
-                .manifest
-                .borrow()
+                .manifest()
                 .get(&fid.to_string())
                 .is_some_and(|(m, s)| *m == modified && *s == meta_size);
             let on_disk = paths::course_rel_path(&c.code, &path)
@@ -148,8 +147,7 @@ impl Engine {
         let bytes = self.fetch_bytes(&url)?;
         self.write(c, &path, &bytes, Some(fid))?;
         if !modified.is_empty() {
-            self.manifest
-                .borrow_mut()
+            self.manifest()
                 .insert(fid.to_string(), (modified, meta_size));
         }
         if ctx.use_cache {
