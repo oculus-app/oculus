@@ -7,7 +7,6 @@ use crate::library::layout::{self, SyncedKind};
 use crate::library::paths;
 use crate::sync::office::{
     is_csv_type, is_generic_binary, is_sheet_type, is_video, office_ext, office_ext_of,
-    office_to_pdf,
 };
 use crate::sync::render::{content_type_of, file_name, locked_until, modified_of};
 use crate::sync::{
@@ -173,34 +172,30 @@ impl Engine {
             )
             .map_err(|e| failed(format!("Could not save the file: {e}.")))?;
 
-        // A failed Office conversion stays out of the manifest so it retries.
+        // Office files convert off the scrape thread and enter the manifest
+        // only once their PDF lands, so failed conversions retry next sync.
         let mut complete = true;
         if let Some(ext) = office {
-            let converted = {
-                let _s = crate::sync::trace::span("office_convert", &c.code, &name);
-                office_to_pdf(&bytes, ext)
-            };
-            match converted {
-                Ok(pdf) => {
-                    super::output::write_synced(
-                        &self.data_dir,
-                        &c.code,
-                        &format!("{inner}.pdf"),
-                        &pdf,
-                    )?;
-                    if self.parse_pdfs {
-                        self.trigger_parse(&rel, c.id);
-                    }
+            complete = false;
+            let manifest_entry = (!modified.is_empty()).then(|| (modified.clone(), meta_size));
+            if self.stopped() {
+                if action == paths::WriteAction::Updated {
+                    super::office_queue::remove_stale_pdf(&self.data_dir, &rel);
+                    self.manifest.borrow_mut().remove(&file_id.to_string());
                 }
-                Err(e) => {
-                    complete = false;
-                    self.reporter.log(
-                        "warning",
-                        &c.code,
-                        &format!("{name}: PDF conversion failed — stored original only ({e})"),
-                    );
-                    self.conversion_failed(&rel, action, c.id);
-                }
+            } else {
+                self.enqueue_office(super::office_queue::OfficeJob {
+                    subject_id: c.id,
+                    code: c.code.clone(),
+                    name: name.clone(),
+                    inner: inner.clone(),
+                    rel: rel.clone(),
+                    ext,
+                    bytes,
+                    action,
+                    file_id: file_id.to_string(),
+                    manifest_entry,
+                });
             }
         }
         if sheet {

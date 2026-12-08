@@ -9,6 +9,7 @@ mod files;
 mod home;
 mod images;
 mod modules;
+pub(in crate::sync) mod office_queue;
 mod output;
 mod placement;
 mod videos;

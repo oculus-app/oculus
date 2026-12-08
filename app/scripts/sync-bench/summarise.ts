@@ -102,6 +102,7 @@ export interface Summary {
 const CONTAINER_SPANS = new Set(["run", "course", "phase"]);
 const WORK_SPAN_NAMES = [
   "office_convert",
+  "office_wait",
   "sheet_convert",
   "html_to_md",
   "db_write",

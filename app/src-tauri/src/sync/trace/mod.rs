@@ -58,6 +58,39 @@ pub fn is_enabled() -> bool {
     GLOBAL.get_or_init(init_from_env).is_some()
 }
 
+/// Bind `trace` as this thread's active trace for the guard's lifetime.
+/// In production `GLOBAL` is already shared across threads; in tests
+/// `Trace::to` uses a thread-local override, so worker threads inherit it here.
+pub(crate) fn bind_thread(trace: Option<Arc<Trace>>) -> ThreadTraceGuard {
+    #[cfg(any(test, feature = "test-support"))]
+    {
+        let prev = OVERRIDE.with(|slot| std::mem::replace(&mut *slot.borrow_mut(), trace));
+        ThreadTraceGuard { prev }
+    }
+    #[cfg(not(any(test, feature = "test-support")))]
+    {
+        let _ = trace;
+        ThreadTraceGuard
+    }
+}
+
+pub(crate) struct ThreadTraceGuard {
+    #[cfg(any(test, feature = "test-support"))]
+    prev: Option<Arc<Trace>>,
+}
+
+impl Drop for ThreadTraceGuard {
+    fn drop(&mut self) {
+        #[cfg(any(test, feature = "test-support"))]
+        {
+            let prev = self.prev.take();
+            OVERRIDE.with(|slot| {
+                *slot.borrow_mut() = prev;
+            });
+        }
+    }
+}
+
 /// Write the closing `end` event and flush the trace buffer, if tracing is active.
 pub fn finish() {
     if let Some(trace) = active() {
