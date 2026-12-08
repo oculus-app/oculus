@@ -141,7 +141,12 @@ pub struct FileFailed {
 
 /// Where a run's side effects go. Default methods are no-ops.
 pub trait Reporter: Send + Sync {
+    /// A phase's own counts: `done`/`total` are its items (0/0 when the phase
+    /// only announces itself). A subject's last event is the phase `complete`.
     fn progress(&self, _p: &Progress) {}
+    /// How many of the run's subjects have completed: once as the run begins,
+    /// then after each subject's `complete`, never going down.
+    fn subjects(&self, _done: usize, _total: usize) {}
     fn file_start(&self, _f: &FileStart) {}
     fn file(&self, _f: &FileEvent) {}
     fn file_failed(&self, _f: &FileFailed) {}

@@ -421,7 +421,7 @@ impl Engine {
         if let Some(hook) = &self.on_course {
             hook(c);
         }
-        // `Tally` stamps the run's course count.
+        // Names the phase; one with items then counts them itself.
         let phase = |name: &str| {
             self.reporter.progress(&Progress {
                 done: 0,
