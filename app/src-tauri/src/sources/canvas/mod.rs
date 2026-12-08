@@ -80,7 +80,10 @@ enum ProbeOutcome {
 
 enum SessionCheck {
     NotStarted,
-    InFlight,
+    InFlight {
+        #[cfg(test)]
+        waiters: usize,
+    },
     Done(ProbeOutcome),
 }
 
@@ -161,6 +164,14 @@ impl Canvas {
     #[cfg(test)]
     pub(crate) fn governor(&self) -> &Arc<Governor> {
         &self.governor
+    }
+
+    #[cfg(test)]
+    pub(crate) fn probe_waiters(&self) -> usize {
+        match *hold(&self.session_check.0) {
+            SessionCheck::InFlight { waiters } => waiters,
+            _ => 0,
+        }
     }
 
     pub(super) fn is_cancelled(&self) -> bool {
@@ -267,14 +278,26 @@ impl Canvas {
     fn await_session_probe(&self) -> Result<ProbeOutcome, CanvasError> {
         let (lock, wake) = &self.session_check;
         let mut state = hold(lock);
+        #[cfg(test)]
+        let mut counted = false;
         loop {
-            match &*state {
+            match &mut *state {
                 SessionCheck::NotStarted => {
-                    *state = SessionCheck::InFlight;
+                    *state = SessionCheck::InFlight {
+                        #[cfg(test)]
+                        waiters: 0,
+                    };
                     drop(state);
                     return Ok(self.run_session_probe());
                 }
-                SessionCheck::InFlight => {
+                SessionCheck::InFlight { .. } => {
+                    #[cfg(test)]
+                    if !counted {
+                        if let SessionCheck::InFlight { waiters } = &mut *state {
+                            *waiters += 1;
+                            counted = true;
+                        }
+                    }
                     if self.is_cancelled() {
                         return Err(CanvasError::Cancelled);
                     }

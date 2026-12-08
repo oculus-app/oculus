@@ -149,3 +149,148 @@ fn an_api_404_whose_session_check_could_not_sign_in_is_expired() {
     );
     assert!(r.canvas.expired().is_some());
 }
+
+#[test]
+fn concurrent_api_404s_share_one_session_probe_and_both_retry() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Barrier};
+    use std::time::{Duration, Instant};
+
+    use crate::sources::canvas::Canvas;
+    use crate::test_support::{FakeKeyd, Scratch};
+
+    let dir = Scratch::new("canvas-sf-ok");
+    crate::sources::institution::save(&dir, &crate::sources::institution::unimelb()).unwrap();
+
+    let initial_404s = Arc::new(Barrier::new(2));
+    let tabs5 = Arc::new(AtomicUsize::new(0));
+    let tabs6 = Arc::new(AtomicUsize::new(0));
+    let probe_ready = Arc::new(std::sync::Mutex::new(None::<Arc<Canvas>>));
+    let probe_ready_h = Arc::clone(&probe_ready);
+
+    let keyd = FakeKeyd::start_concurrent(&dir, move |h, _| match h["path"].as_str().unwrap() {
+        "/api/v1/courses/5/tabs" => {
+            if tabs5.fetch_add(1, Ordering::SeqCst) == 0 {
+                initial_404s.wait();
+                answer(404, &[], GONE)
+            } else {
+                answer(200, &[], b"[5]")
+            }
+        }
+        "/api/v1/courses/6/tabs" => {
+            if tabs6.fetch_add(1, Ordering::SeqCst) == 0 {
+                initial_404s.wait();
+                answer(404, &[], GONE)
+            } else {
+                answer(200, &[], b"[6]")
+            }
+        }
+        "/api/v1/users/self" => {
+            // Hold the single probe until the second 404 thread is waiting on it.
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < deadline {
+                if let Some(c) = probe_ready_h.lock().unwrap().as_ref() {
+                    if c.probe_waiters() >= 1 {
+                        break;
+                    }
+                }
+                std::thread::yield_now();
+            }
+            answer(200, &[], br#"{"name":"A"}"#)
+        }
+        other => panic!("unexpected {other}"),
+    });
+
+    let canvas = Arc::new(Canvas::open(&dir));
+    *probe_ready.lock().unwrap() = Some(Arc::clone(&canvas));
+
+    let c1 = Arc::clone(&canvas);
+    let c2 = Arc::clone(&canvas);
+    let t1 = std::thread::spawn(move || c1.get_json("/api/v1/courses/5/tabs").unwrap());
+    let t2 = std::thread::spawn(move || c2.get_json("/api/v1/courses/6/tabs").unwrap());
+
+    assert_eq!(t1.join().unwrap(), json!([5]));
+    assert_eq!(t2.join().unwrap(), json!([6]));
+
+    let paths: Vec<String> = keyd
+        .requests()
+        .into_iter()
+        .filter(|(h, _)| h["op"] == "forward")
+        .map(|(h, _)| h["path"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        paths
+            .iter()
+            .filter(|p| p.as_str() == "/api/v1/users/self")
+            .count(),
+        1,
+        "expected exactly one session probe: {paths:?}"
+    );
+    assert_eq!(
+        paths
+            .iter()
+            .filter(|p| p.as_str() == "/api/v1/courses/5/tabs")
+            .count(),
+        2
+    );
+    assert_eq!(
+        paths
+            .iter()
+            .filter(|p| p.as_str() == "/api/v1/courses/6/tabs")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn concurrent_api_404s_both_fail_expired_when_single_probe_fails() {
+    use std::sync::{Arc, Barrier};
+    use std::time::{Duration, Instant};
+
+    use crate::sources::canvas::Canvas;
+    use crate::test_support::{FakeKeyd, Scratch};
+
+    let dir = Scratch::new("canvas-sf-exp");
+    crate::sources::institution::save(&dir, &crate::sources::institution::unimelb()).unwrap();
+
+    let initial_404s = Arc::new(Barrier::new(2));
+    let probe_ready = Arc::new(std::sync::Mutex::new(None::<Arc<Canvas>>));
+    let probe_ready_h = Arc::clone(&probe_ready);
+
+    let keyd = FakeKeyd::start_concurrent(&dir, move |h, _| match h["path"].as_str().unwrap() {
+        "/api/v1/users/self" => {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < deadline {
+                if let Some(c) = probe_ready_h.lock().unwrap().as_ref() {
+                    if c.probe_waiters() >= 1 {
+                        break;
+                    }
+                }
+                std::thread::yield_now();
+            }
+            refused(401, &[], b"{}", paused())
+        }
+        _ => {
+            initial_404s.wait();
+            answer(404, &[], GONE)
+        }
+    });
+
+    let canvas = Arc::new(Canvas::open(&dir));
+    *probe_ready.lock().unwrap() = Some(Arc::clone(&canvas));
+
+    let c1 = Arc::clone(&canvas);
+    let c2 = Arc::clone(&canvas);
+    let t1 = std::thread::spawn(move || c1.get_json("/api/v1/courses/5/tabs").unwrap_err());
+    let t2 = std::thread::spawn(move || c2.get_json("/api/v1/courses/6/tabs").unwrap_err());
+
+    assert_eq!(t1.join().unwrap(), CanvasError::Expired(Some(paused())));
+    assert_eq!(t2.join().unwrap(), CanvasError::Expired(Some(paused())));
+
+    let probes = keyd
+        .requests()
+        .into_iter()
+        .filter(|(h, _)| h["op"] == "forward" && h["path"] == "/api/v1/users/self")
+        .count();
+    assert_eq!(probes, 1);
+}
