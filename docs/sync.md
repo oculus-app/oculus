@@ -195,7 +195,10 @@ gives each term a `YYYY-MM` key, `subjects.term_sort`:
   endpoints) and `place_file`'s `still_named` (when the listing is complete and
   holds the owner) read metadata from that cache and fall back to per-file
   requests on a miss. `CourseCtx` also memoizes resolved inline images for the
-  run and keeps `scrape_home`'s front-page payload so a module item or link to
+  run (one whose download failed is asked for again by the next body; one
+  asked for while its download is still landing gets a download that stands
+  behind it on the pool and tries again only if that one fails, as one image
+  at a time would) and keeps `scrape_home`'s front-page payload so a module item or link to
   the front page writes `Course/Pages/<title>.md` without a second page GET.
 - The modules listing names every module page and file before any is
   fetched, so `with_prefetch` (`app/src-tauri/src/sync/phases/prefetch.rs`)

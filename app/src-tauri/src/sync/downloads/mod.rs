@@ -90,13 +90,17 @@ impl Pending {
     }
 
     pub(in crate::sync) fn wait(&self) -> Fetched {
+        self.wait_landed().fetched
+    }
+
+    pub(in crate::sync) fn wait_landed(&self) -> Landed {
         match self {
-            Pending::Now(landed) => landed.fetched.clone(),
+            Pending::Now(landed) => landed.clone(),
             Pending::Later(slot) => {
                 let mut value = hold(&slot.value);
                 loop {
                     if let Some(landed) = value.as_ref() {
-                        return landed.fetched.clone();
+                        return landed.clone();
                     }
                     value = slot
                         .ready
@@ -302,7 +306,20 @@ impl Engine {
             },
             None => job,
         };
-        Pending::Now(self.land(job))
+        Pending::Now(
+            self.ready(job)
+                .map_or_else(|landed| landed, |job| self.land(job)),
+        )
+    }
+
+    /// What `job` waits for before its bytes are reserved: an image asked
+    /// for again while an earlier download of it was landing waits for that
+    /// one, which was queued first and so is already on a worker.
+    fn ready(&self, job: Job) -> Result<Job, Landed> {
+        match job {
+            Job::Image(job) => self.ready_image(*job).map(|job| Job::Image(Box::new(job))),
+            job => Ok(job),
+        }
     }
 
     fn land(&self, job: Job) -> Landed {
@@ -321,13 +338,17 @@ impl Engine {
                 landed: None,
             };
             let _span = trace::span("download", job.code(), job.inner());
-            // Held until the bytes are saved and dropped.
-            let Some(_bytes) = pool.budget.reserve(job.size(), &|| self.stopped()) else {
-                continue;
-            };
-            let run = std::panic::AssertUnwindSafe(|| self.land(job));
+            let run = std::panic::AssertUnwindSafe(|| {
+                let job = match self.ready(job) {
+                    Ok(job) => job,
+                    Err(landed) => return Some(landed),
+                };
+                // Held until the bytes are saved and dropped.
+                let _bytes = pool.budget.reserve(job.size(), &|| self.stopped())?;
+                Some(self.land(job))
+            });
             match std::panic::catch_unwind(run) {
-                Ok(landed) => settle.landed = Some(landed),
+                Ok(landed) => settle.landed = landed,
                 Err(panic) => {
                     hold(&settle.group.panic).get_or_insert(panic);
                 }

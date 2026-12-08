@@ -2,6 +2,9 @@
 //! image is decided in the body's order (its description, its path, the
 //! manifest check); its bytes come on the download pool, and the body is
 //! rendered once they have landed, since a failed one keeps its remote link.
+//! An image asked for again while its download is still landing stands
+//! behind that download and tries again only if it fails, as it would had
+//! the download already failed.
 
 use std::collections::HashMap;
 
@@ -17,8 +20,8 @@ use crate::sync::{trace, CourseCtx, Engine, Fetched, ImageKey, Subject, IMAGE_EX
 pub(in crate::sync) enum ImageAt {
     /// At this subject-relative path, or nowhere local (`None`).
     Ready(Option<String>),
-    /// At this path once its download lands, unless it fails.
-    Landing(Pending, String),
+    /// Wherever this download of Canvas file `fid` lands, unless it fails.
+    Landing(Pending, i64),
 }
 
 impl ImageAt {
@@ -26,20 +29,31 @@ impl ImageAt {
         matches!(self, ImageAt::Landing(pending, _) if pending.has_failed())
     }
 
-    /// Settled to a local path, or not yet known.
+    /// A download not yet landed, and the file it is.
+    fn in_flight(&self) -> Option<(Pending, i64)> {
+        match self {
+            ImageAt::Landing(pending, fid) if !pending.is_settled() => {
+                Some((pending.clone(), *fid))
+            }
+            _ => None,
+        }
+    }
+
+    /// Settled to a local path.
     fn local(&self) -> bool {
         match self {
             ImageAt::Ready(path) => path.is_some(),
-            ImageAt::Landing(..) => !self.failed(),
+            ImageAt::Landing(pending, _) => pending.is_settled() && self.path().is_some(),
         }
     }
 
     fn path(&self) -> Option<String> {
         match self {
             ImageAt::Ready(path) => path.clone(),
-            ImageAt::Landing(pending, path) => {
-                matches!(pending.wait(), Fetched::Saved(_)).then(|| path.clone())
-            }
+            ImageAt::Landing(pending, _) => match pending.wait() {
+                Fetched::Saved(path) => Some(path),
+                _ => None,
+            },
         }
     }
 }
@@ -75,15 +89,56 @@ impl Body {
     }
 }
 
-/// One inline image decided and placed, for a download worker.
-pub(in crate::sync) struct ImageJob {
-    subject: Subject,
+/// Where an image goes, from its Canvas description.
+struct Target {
     fid: i64,
-    endpoint: String,
     info: serde_json::Value,
     path: String,
     modified: String,
     meta_size: u64,
+}
+
+impl Target {
+    fn of(info: &serde_json::Value, endpoint: &str) -> Self {
+        let ct = content_type_of(info);
+        let ext = IMAGE_EXT
+            .iter()
+            .find(|(k, _)| *k == ct)
+            .map(|(_, v)| *v)
+            .unwrap_or("png");
+        // Without an id every image would be `Course/Images/0.png`.
+        let fid = info["id"].as_i64().unwrap_or_else(|| {
+            endpoint
+                .rsplit('/')
+                .find_map(|seg| seg.parse::<i64>().ok())
+                .unwrap_or(0)
+        });
+        Target {
+            fid,
+            info: info.clone(),
+            path: layout::synced(SyncedKind::Images, &format!("{fid}.{ext}")),
+            modified: info["modified_at"]
+                .as_str()
+                .or_else(|| info["updated_at"].as_str())
+                .unwrap_or("")
+                .to_string(),
+            meta_size: info["size"].as_u64().unwrap_or(0),
+        }
+    }
+}
+
+/// One inline image for a download worker: decided and placed, or standing
+/// behind an earlier download of the same image.
+pub(in crate::sync) struct ImageJob {
+    subject: Subject,
+    endpoint: String,
+    /// `None` until Canvas describes it again: the course's listing does
+    /// not, and the earlier download failed.
+    target: Option<Target>,
+    /// The earlier download of this endpoint, still landing when asked again.
+    after_endpoint: Option<Pending>,
+    /// The latest download of the same file, whatever its endpoint.
+    after_file: Option<Pending>,
 }
 
 impl ImageJob {
@@ -92,11 +147,11 @@ impl ImageJob {
     }
 
     pub(in crate::sync) fn inner(&self) -> &str {
-        &self.path
+        self.target.as_ref().map_or(&self.endpoint, |t| &t.path)
     }
 
     pub(in crate::sync) fn size(&self) -> u64 {
-        self.meta_size
+        self.target.as_ref().map_or(0, |t| t.meta_size)
     }
 }
 
@@ -143,14 +198,16 @@ impl Engine {
         ctx: &mut CourseCtx,
     ) -> Body {
         let mut images: Vec<(String, ImageAt)> = Vec::new();
-        let mut local: HashMap<String, bool> = HashMap::new();
+        let mut seen: HashMap<String, ImageAt> = HashMap::new();
         for (endpoint, src) in md::image_refs(html) {
-            if src.is_empty() || local.get(&src).copied().unwrap_or(false) {
+            let earlier = seen.get(&src);
+            if src.is_empty() || earlier.is_some_and(ImageAt::local) {
                 continue;
             }
-            match self.fetch_image(c, &endpoint, ctx) {
+            let earlier = earlier.and_then(ImageAt::in_flight);
+            match self.fetch_image(c, &endpoint, earlier, ctx) {
                 Ok(at) => {
-                    local.insert(src.clone(), at.local());
+                    seen.insert(src.clone(), at.clone());
                     images.push((src, at));
                 }
                 Err(e) => self
@@ -166,11 +223,14 @@ impl Engine {
     }
 
     /// Where the image at `endpoint` goes, its download queued when it needs
-    /// one. An image that failed is asked for again by the next body.
+    /// one. An image that failed is asked for again by the next body; one
+    /// still landing (`earlier`, or this course's last for the endpoint)
+    /// gets a download standing behind it.
     fn fetch_image(
         &self,
         c: &Subject,
         endpoint: &str,
+        earlier: Option<(Pending, i64)>,
         ctx: &mut CourseCtx,
     ) -> Result<ImageAt, String> {
         let canvas_base = self.canvas.base().ok();
@@ -179,87 +239,162 @@ impl Engine {
             Some(id) => ImageKey::File(id),
             None => ImageKey::Endpoint(endpoint.to_string()),
         };
-        if ctx.use_cache {
-            if let Some(cached) = ctx.images.get(&memo_key).filter(|at| !at.failed()) {
-                return Ok(cached.clone());
-            }
-        }
-
-        let fetched;
-        let info = if let Some(entry) = cache_id.and_then(|id| ctx.files.get(id)) {
-            entry
-        } else {
-            let r = self.canvas.get(endpoint)?;
-            if !r.ok() {
-                if ctx.use_cache {
-                    ctx.images.insert(memo_key, ImageAt::Ready(None));
-                }
-                return Ok(ImageAt::Ready(None));
-            }
-            fetched = r.json()?;
-            &fetched
-        };
-
-        let ct = content_type_of(info);
-        let ext = IMAGE_EXT
-            .iter()
-            .find(|(k, _)| *k == ct)
-            .map(|(_, v)| *v)
-            .unwrap_or("png");
-        // Without an id every image would be `Course/Images/0.png`.
-        let fid = info["id"].as_i64().unwrap_or_else(|| {
-            endpoint
-                .rsplit('/')
-                .find_map(|seg| seg.parse::<i64>().ok())
-                .unwrap_or(0)
-        });
-        let path = layout::synced(SyncedKind::Images, &format!("{fid}.{ext}"));
         let remember = |ctx: &mut CourseCtx, at: ImageAt| {
             if ctx.use_cache {
                 ctx.images.insert(memo_key.clone(), at.clone());
             }
             Ok(at)
         };
-
-        // Already on its way under another endpoint.
-        if let Some(at) = ctx.image_files.get(&fid).filter(|at| !at.failed()) {
-            let at = at.clone();
+        let memo = ctx
+            .use_cache
+            .then(|| ctx.images.get(&memo_key).cloned())
+            .flatten();
+        if let Some((pending, fid)) = memo.as_ref().and_then(ImageAt::in_flight).or(earlier) {
+            let listed = cache_id.and_then(|id| ctx.files.get(id));
+            let target = listed.map(|info| Target::of(info, endpoint));
+            let at = self.stand_behind(c, endpoint, Some(pending), fid, target, ctx);
             return remember(ctx, at);
         }
-        // Same unchanged-skip as fetch_file: metadata match + on disk.
-        let modified = info["modified_at"]
-            .as_str()
-            .or_else(|| info["updated_at"].as_str())
-            .unwrap_or("")
-            .to_string();
-        let meta_size = info["size"].as_u64().unwrap_or(0);
-        if !modified.is_empty() {
-            let known = self
-                .manifest()
-                .get(&fid.to_string())
-                .is_some_and(|(m, s)| *m == modified && *s == meta_size);
-            let on_disk = paths::course_rel_path(&c.code, &path)
-                .is_some_and(|rel| self.data_dir.join(rel).is_file());
-            if known && on_disk {
-                return remember(ctx, ImageAt::Ready(Some(path)));
-            }
+        if let Some(cached) = memo.filter(|at| !at.failed()) {
+            return Ok(cached);
         }
 
+        let target = if let Some(entry) = cache_id.and_then(|id| ctx.files.get(id)) {
+            Target::of(entry, endpoint)
+        } else {
+            let r = self.canvas.get(endpoint)?;
+            if !r.ok() {
+                return remember(ctx, ImageAt::Ready(None));
+            }
+            Target::of(&r.json()?, endpoint)
+        };
+
+        // Already on its way under another endpoint.
+        if let Some(at) = ctx.image_files.get(&target.fid) {
+            if let Some((_, fid)) = at.in_flight() {
+                let at = self.stand_behind(c, endpoint, None, fid, Some(target), ctx);
+                return remember(ctx, at);
+            }
+            if !at.failed() {
+                let at = at.clone();
+                return remember(ctx, at);
+            }
+        }
+        if let Some(path) = self.unchanged_image(c, &target) {
+            return remember(ctx, ImageAt::Ready(Some(path)));
+        }
+
+        let fid = target.fid;
         let job = ImageJob {
             subject: c.clone(),
-            fid,
             endpoint: endpoint.to_string(),
-            info: info.clone(),
-            path: path.clone(),
-            modified,
-            meta_size,
+            target: Some(target),
+            after_endpoint: None,
+            after_file: None,
         };
         let at = ImageAt::Landing(
             self.download(Job::Image(Box::new(job)), &ctx.downloads),
-            path,
+            fid,
         );
         ctx.image_files.insert(fid, at.clone());
         remember(ctx, at)
+    }
+
+    /// A download of file `fid` that stands behind `after_endpoint` and the
+    /// file's latest download, taking what they land and trying again only
+    /// if they fail ([`Engine::ready_image`]).
+    fn stand_behind(
+        &self,
+        c: &Subject,
+        endpoint: &str,
+        after_endpoint: Option<Pending>,
+        fid: i64,
+        target: Option<Target>,
+        ctx: &mut CourseCtx,
+    ) -> ImageAt {
+        let after_file = ctx.image_files.get(&fid).and_then(|at| match at {
+            ImageAt::Landing(pending, _) => Some(pending.clone()),
+            ImageAt::Ready(_) => None,
+        });
+        let job = ImageJob {
+            subject: c.clone(),
+            endpoint: endpoint.to_string(),
+            target,
+            after_endpoint,
+            after_file,
+        };
+        let at = ImageAt::Landing(
+            self.download(Job::Image(Box::new(job)), &ctx.downloads),
+            fid,
+        );
+        ctx.image_files.insert(fid, at.clone());
+        at
+    }
+
+    /// The same unchanged-skip as `fetch_file`: the manifest matches and the
+    /// image is on disk.
+    fn unchanged_image(&self, c: &Subject, target: &Target) -> Option<String> {
+        if target.modified.is_empty() {
+            return None;
+        }
+        let known = self
+            .manifest()
+            .get(&target.fid.to_string())
+            .is_some_and(|(m, s)| *m == target.modified && *s == target.meta_size);
+        let on_disk = paths::course_rel_path(&c.code, &target.path)
+            .is_some_and(|rel| self.data_dir.join(rel).is_file());
+        (known && on_disk).then(|| target.path.clone())
+    }
+
+    /// An image standing behind earlier downloads of itself, before its
+    /// bytes are reserved: what they landed, or the job to try again,
+    /// described by Canvas again where one image at a time would have.
+    pub(in crate::sync) fn ready_image(&self, mut job: ImageJob) -> Result<ImageJob, Landed> {
+        let took = |earlier: &Option<Pending>| {
+            earlier
+                .as_ref()
+                .map(Pending::wait_landed)
+                .filter(|landed| !landed.failed)
+        };
+        if job.after_endpoint.is_none() && job.after_file.is_none() {
+            return Ok(job);
+        }
+        if let Some(landed) = took(&job.after_endpoint) {
+            return Err(landed);
+        }
+        let target = match job.target.take() {
+            Some(target) => target,
+            None if self.stopped() => return Err(Landed::ok(Fetched::Skipped)),
+            None => {
+                let described = self.canvas.get(&job.endpoint).map_err(|e| e.to_string());
+                let info = match described {
+                    Ok(r) if !r.ok() => return Err(Landed::ok(Fetched::Skipped)),
+                    Ok(r) => r.json().map_err(|e| e.to_string()),
+                    Err(e) => Err(e),
+                };
+                match info {
+                    Ok(info) => Target::of(&info, &job.endpoint),
+                    Err(e) => {
+                        self.reporter.log(
+                            "warning",
+                            &job.subject.code,
+                            &format!("image {}: {e}", job.endpoint),
+                        );
+                        return Err(Landed::failed());
+                    }
+                }
+            }
+        };
+        if let Some(landed) = took(&job.after_file) {
+            return Err(landed);
+        }
+        if let Some(path) = self.unchanged_image(&job.subject, &target) {
+            return Err(Landed::ok(Fetched::Saved(path)));
+        }
+        job.target = Some(target);
+        job.after_endpoint = None;
+        job.after_file = None;
+        Ok(job)
     }
 
     /// An image's URL, bytes and save, on a download worker. A failure is
@@ -277,18 +412,19 @@ impl Engine {
     }
 
     fn try_land_image(&self, job: ImageJob) -> Result<Fetched, String> {
-        if self.stopped() {
-            return Ok(Fetched::Skipped);
-        }
-        let Some(url) = self.download_url(&job.info, job.fid)? else {
+        let target = match job.target {
+            Some(target) if !self.stopped() => target,
+            _ => return Ok(Fetched::Skipped),
+        };
+        let Some(url) = self.download_url(&target.info, target.fid)? else {
             return Ok(Fetched::Skipped);
         };
         let bytes = self.fetch_bytes(&url)?;
-        self.write(&job.subject, &job.path, &bytes, Some(job.fid))?;
-        if !job.modified.is_empty() {
+        self.write(&job.subject, &target.path, &bytes, Some(target.fid))?;
+        if !target.modified.is_empty() {
             self.manifest()
-                .insert(job.fid.to_string(), (job.modified, job.meta_size));
+                .insert(target.fid.to_string(), (target.modified, target.meta_size));
         }
-        Ok(Fetched::Saved(job.path))
+        Ok(Fetched::Saved(target.path))
     }
 }
