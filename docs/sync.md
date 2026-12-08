@@ -22,7 +22,7 @@ inside the app (on a plain thread, reporting through Tauri events) and in the
 | Where every phase writes (`synced`, `SyncedKind`), lecture folders, and the category each file gets | `app/src-tauri/src/library/layout/` ([architecture.md](./architecture.md#one-module-owns-every-path-shape-in-the-library)) |
 | App-side entry: thread + `AppReporter`; on-demand module videos and page embeds; one challenge workspace's Resync | `app/src-tauri/src/sync/scrape/`, `app/src/lib/ed/workspace.ts` |
 | Headless DB writes, subject list state | `app/src-tauri/src/db/store/`, `app/src-tauri/src/sync/subjects.rs` |
-| Sync trace writer, body recorder and trace summariser | `app/src-tauri/src/sync/trace/`, `app/scripts/sync-bench/summarise.ts` |
+| Sync trace writer, body recorder, summariser and offline replay bench | `app/src-tauri/src/sync/trace/`, `app/scripts/sync-bench/` |
 | Chronological term ordering (`term_sort`) | `app/src-tauri/src/sync/terms.rs` |
 | Agent docs written into the library | `app/src-tauri/src/agents/mod.rs` |
 | Frontend sync page, runner, options | `app/src/pages/tools/SyncPage.tsx`, `app/src/lib/pipeline/syncRunner.ts`, `app/src/components/sync/SyncSettings.tsx` |
@@ -801,6 +801,36 @@ All timestamps are monotonic milliseconds since the trace opened:
 - `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses, phases (`list_courses`, `file_listing`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Canvas throttle waits (`canvas_throttle_wait`), Ed 429 waits (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), and the whole CLI run (`run`).
 
 Trace files hold course content and signed download URLs; they are written only under the directory named by `OCULUS_SYNC_TRACE` and never reach `elog!`. Summarise a trace with `bun app/scripts/sync-bench/summarise.ts <trace dir> [--json]`, which prints wall time, per-course and per-phase spans, per-route request time and bytes, unexplained wall time, top 20 endpoint patterns and slowest requests (query values stripped), Canvas request-cost and rate-limit headroom, time-weighted `direct` throughput, work-span totals, and lower bounds (longest single request, total request time divided by 4/8/16, and Canvas cost divided by 10 units/s).
+
+## Replaying a recorded sync
+
+`app/scripts/sync-bench/bench.ts` replays a recorded first sync offline so sync performance changes can be timed and checked for library equivalence without touching university servers. It runs a real `oculus` binary (`oculus run --no-parse`) against a debug `oculus-keyd` (`serve-local`, `--features dev`, `OCULUS_KEYD_TEST_KEY`, `OCULUS_KEYD_TEST_ROLE=cli`) in a fresh scratch `HOME` under `/tmp/ocb/`, with loopback fake Canvas, file-host, Ed API and blocked-origin guard servers (`app/scripts/sync-bench/replay/`).
+
+Record a trace into a private directory outside the repo:
+
+```sh
+OCULUS_SYNC_TRACE=/path/to/private-trace OCULUS_SYNC_RECORD=1 oculus run --no-parse
+```
+
+Build the debug `oculus-keyd` (`cargo build --features dev` in `app/keyd`) and the `oculus` CLI (`cargo build --bin oculus` in `app/src-tauri`), then run the bench:
+
+```sh
+bun app/scripts/sync-bench/bench.ts \
+  --trace /path/to/private-trace \
+  --oculus app/src-tauri/target/debug/oculus \
+  --keyd app/keyd/target/debug/oculus-keyd \
+  [--runs 1] [--latency real|none] [--scale 1] \
+  [--out /tmp/ocb/out] [--write-golden /tmp/ocb/golden.json | --golden /tmp/ocb/golden.json]
+```
+
+The CLI binary may come from another worktree, and its file name must be `oculus`. Every external route keyd can reach (`canvas`, `ed`, `sso`, `voyage`, `mineru`, `groq`) is pointed at loopback; unrecorded requests and guard hits answer HTTP `599` and fail the run (pass `--allow-unrecorded` to continue past unrecorded hits), and the runner verifies that every `direct` and `ed-direct` URL in the replayed trace is loopback.
+
+- **Latency model** (`--latency real|none`, default `real`; `--scale <f>`, default `1`): each file-host TCP connection pays `--connect-ms` (default `50`) once on first use, and each request pays `max(5, recorded_ttfb - connect_ms)` plus its recorded body transfer time under a shared `--bandwidth-mbps` cap (default `240`, i.e. 30 MB/s). Canvas and Ed requests pay `max(0, recorded_ttfb - keyd_overhead_ms)` (`--keyd-overhead-ms`, default `2`).
+- **Canvas rate limit** (`--canvas-limit on|off`, default `on` for `real` and `off` for `none`): leaky bucket with high-water mark `700`, leak rate `10` units/s, `50` added on arrival and replaced by the recorded `x-request-cost` on completion; arrivals at `>= 700` answer `403 Forbidden (Rate Limit Exceeded)` with `X-Rate-Limit-Remaining` and `X-Request-Cost`.
+- **Ed rate limit** (`--ed-limit on|off`, default `on` for `real` and `off` for `none`): token bucket with capacity `250` refilling at `4.3` tokens/s; an empty bucket answers `429` with a 61-byte JSON body and no `Retry-After`.
+- **Library digest** (`app/scripts/sync-bench/digest.ts`): hashes every file under `courses/**` (and records symlink targets) plus sorted-key `.oculus/file-manifest.json` and `.oculus/file-paths.json`. LibreOffice-derived sibling PDFs (`<name>.<office-ext>.pdf`) embed per-run timestamps and IDs, so they are compared by existence and power-of-two size class; loopback replay ports in rewritten URLs are normalised before hashing.
+- **Known gaps**: Ed challenge workspaces need a live `sahara` websocket that cannot be replayed, so `POST /api/challenges/:id/connect` answers `501` (logged as a per-slide warning) and workspace zips are skipped. Runs execute without `oculus.db`, so SQLite writes and calendar sync are not exercised; LibreOffice conversion runs for real when `soffice` is installed.
+- **Privacy**: recordings and golden digests contain private course content, filenames and signed URLs — keep them outside the repo and never commit them.
 
 ## Gotchas
 
