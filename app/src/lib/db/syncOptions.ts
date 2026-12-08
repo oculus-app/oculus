@@ -10,10 +10,11 @@ export interface SyncOptions {
   ed: boolean;
   /** Ed Lessons: slides, PDFs, challenge workspace files, released quiz answers. */
   ed_lessons: boolean;
-  /** Echo360 lecture list only, refreshed by the frontend after the scrape;
-   *  never downloads videos. */
+  /** Echo360 lecture list only, synced by the frontend beside the scrape
+   *  (`startAlongside`); never downloads videos. */
   lectures: boolean;
-  /** Class times and due dates; also a frontend post-scrape refresh. */
+  /** Class times and due dates; also synced by the frontend beside the
+   *  scrape, then the other calendars after it. */
   calendar: boolean;
 }
 

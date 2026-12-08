@@ -12,8 +12,8 @@ a sync; the page only reads the database, so it works offline.
 | Calendar link (`.ics`) fetch, parse, recurrence expansion + Tauri commands | `app/src-tauri/src/sources/ics/`, `app/keyd/core/src/link.rs`, `app/src/lib/planning/calendar/links.ts` |
 | `calendar_events` (migration 19), `local_events` (22), `projects.event_id` (33), `external_calendars`, `external_events`, `calendar_exports` and `local_events.updated_at` (78), `external_calendars.export_slot` (79) | `app/src-tauri/src/db/migrations.rs` |
 | Headless writes (CLI) | `app/src-tauri/src/db/store/calendar.rs`, `app/src-tauri/src/db/store/external_calendars.rs` |
-| Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts`, `app/src/lib/db/externalCalendars.ts` |
-| The app's transactional writers: imported events (`external_events_replace`) and export mappings (`calendar_exports_write`) | `app/src-tauri/src/sources/calendar/command.rs` |
+| Frontend reads + writes | `app/src/lib/db/calendar.ts` (reads only), `app/src/lib/db/localEvents.ts`, `app/src/lib/db/externalCalendars.ts` |
+| The app's transactional writers: a subject's Canvas rows (`calendar_sync_events`), imported events (`external_events_replace`) and export mappings (`calendar_exports_write`) | `app/src-tauri/src/sources/calendar/command.rs` |
 | macOS Calendar bridge over EventKit (`mac_calendar_*`, macOS only) and its change notice (`notice.rs`) | `app/src-tauri/src/sources/mac_calendar/` |
 | When calendars sync: `syncCalendars`, its queue, state and automatic triggers | `app/src/lib/planning/calendar/sync/`, `app/src/stores/planning/calendarSyncStore.ts`, `app/src/hooks/backend/useCalendarAutoSync.ts` |
 | Mac Calendar sync planner, EventKit colour mapping and Settings UI | `app/src/lib/planning/calendar/macCalendar.ts`, `macColor.ts`, `app/src/components/settings/calendars/` (`MacCalendarDenied.tsx`, `CalendarGroupMenu.tsx`) |
@@ -35,7 +35,7 @@ a sync; the page only reads the database, so it works offline.
 | Pure term teaching weeks, date assignment and recording status | `app/src/lib/weeks/` |
 | Subject week loader and refresh | `app/src/hooks/data/useSubjectWeeks.ts` |
 | Lectures tab's week groups and rows | `app/src/lib/lectures/weeks.ts`, `app/src/pages/subject/content/LecturesPage.tsx` |
-| Post-sync refresh (`CALENDAR_UPDATED_EVENT`) | `app/src/hooks/backend/useBackendEvents.ts` |
+| Canvas rows beside a sync, the other calendars after it (`CALENDAR_UPDATED_EVENT`) | `app/src/lib/pipeline/alongside.ts`, called from `app/src/lib/pipeline/syncRunner.ts` and `app/src/hooks/backend/useScrapeEvents.ts` |
 
 ## Six layers, four owners
 
@@ -65,16 +65,23 @@ a sync; the page only reads the database, so it works offline.
   opening has its own session, so a pending save refreshes calendars when it
   finishes but only closes its own form.
 
-## Canvas rows are replaced per subject after a sync
+## Canvas rows are replaced per subject during a sync
 
 - The app fetches through `runtime::blocking::run`, keeping synchronous Canvas HTTP
   off the async runtime.
-- Not a scrape phase: nothing is written under `courses/`. After
-  `scrape-complete` the frontend calls `calendar_sync_events` per subject
-  (`syncCalendar`), gated by the `calendar` sync option; the CLI calls
-  `sources::calendar::fetch` then `db::store::replace_calendar_events` and always runs.
-- Both writers delete the subject's rows and re-insert, so a moved or
-  cancelled class disappears. That is safe only because the fetch is always a
+- Not a scrape phase: nothing is written under `courses/`, and nothing the
+  scrape writes is read. As a run starts, the frontend calls
+  `calendar_sync_events` per subject (`syncCalendar`), two subjects at a time
+  beside the scrape (`app/src/lib/pipeline/alongside.ts`), gated by the
+  `calendar` sync option, and raises `CALENDAR_UPDATED_EVENT` as each
+  subject lands ([sync.md](./sync.md#modules-drive-the-scrape-and-every-body-feeds-one-link-crawl)).
+  The command fetches the course and stores it through
+  `db::store::replace_calendar_events`; the CLI calls
+  `sources::calendar::fetch` then the same function after its scrape, and
+  always runs.
+- `replace_calendar_events` deletes the subject's rows and re-inserts them in
+  one transaction, so a moved or cancelled class disappears and a reader never
+  sees the subject half written. That is safe only because the fetch is always a
   whole course's calendar (`all_events=true`) — never add a date window.
 - Canvas materialises repeating classes server-side; no recurrence rule is
   stored or interpreted.
@@ -484,8 +491,8 @@ by the calendar page's Refresh, whose icon spins while it fetches or while
 any calendar sync runs (`useCalendarSyncStore`'s `syncing`); a press then
 starts nothing.
 
-- **Callers.** After each course sync (`useScrapeEvents`, under the
-  `calendar` sync option: `all`), the calendar page's Refresh (`all`), the
+- **Callers.** After each course sync, once every subject's Canvas rows
+  have landed (`afterScrape`, under the `calendar` sync option: `all`), the calendar page's Refresh (`all`), the
   Sync now in Settings → Calendars (`all`), and Settings finding Calendar
   access turned on when the window comes back (`mac`). These run whatever the switch says.
 - **On their own** while Oculus is open and "Sync automatically" is on

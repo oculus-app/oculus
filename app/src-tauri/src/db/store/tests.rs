@@ -1218,3 +1218,57 @@ async fn export_mapping_writes_land_together_or_not_at_all() {
     );
     assert_eq!(ids(pool.clone()).await, [("b".into(), "item-b".into())]);
 }
+
+fn class(id: &str) -> crate::sources::calendar::CalendarEvent {
+    crate::sources::calendar::CalendarEvent {
+        id: id.into(),
+        kind: "class".into(),
+        title: format!("Class {id}"),
+        start_at: "2026-03-02T23:00:00Z".into(),
+        end_at: Some("2026-03-03T00:00:00Z".into()),
+        all_day: false,
+        location: None,
+        url: None,
+        description: None,
+    }
+}
+
+async fn calendar_ids(pool: &SqlitePool, subject: i64) -> Vec<String> {
+    sqlx::query_scalar("SELECT id FROM calendar_events WHERE subject_id = ?1 ORDER BY id")
+        .bind(subject)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_subjects_calendar_is_replaced_whole_or_not_at_all() {
+    let pool = migrated_pool().await;
+    sqlx::query("INSERT INTO subjects (id, code, name) VALUES (1, 'A', 'A'), (2, 'B', 'B')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    replace_calendar_events(&pool, 1, &[class("event_1"), class("event_2")])
+        .await
+        .unwrap();
+    replace_calendar_events(&pool, 2, &[class("event_9")])
+        .await
+        .unwrap();
+    replace_calendar_events(&pool, 1, &[class("event_2"), class("event_3")])
+        .await
+        .unwrap();
+    assert_eq!(calendar_ids(&pool, 1).await, ["event_2", "event_3"]);
+    assert_eq!(calendar_ids(&pool, 2).await, ["event_9"]);
+
+    // An insert that fails part-way leaves the calendar as it was.
+    sqlx::query(
+        "CREATE TRIGGER refuse BEFORE INSERT ON calendar_events WHEN NEW.id = 'event_bad'
+         BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let failed = replace_calendar_events(&pool, 1, &[class("event_4"), class("event_bad")]).await;
+    assert!(failed.is_err());
+    assert_eq!(calendar_ids(&pool, 1).await, ["event_2", "event_3"]);
+}

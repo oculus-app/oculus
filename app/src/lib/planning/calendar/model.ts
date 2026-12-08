@@ -1,5 +1,4 @@
 import { invoke } from "@tauri-apps/api/core";
-import { replaceCalendarEvents, type CalendarEventData } from "@/lib/db";
 
 /**
  * `class`/`due` come from Canvas (or `local_events`, drawn the same way);
@@ -22,10 +21,10 @@ export const EXTERNAL_SUBJECT = -2;
 /** Fired after a sync refreshes the calendar rows. */
 export const CALENDAR_UPDATED_EVENT = "oculus:calendar-updated";
 
-/** Re-fetches one subject's Canvas calendar and replaces its stored rows. */
+/** Re-fetches one subject's Canvas calendar and replaces its stored rows, in
+ *  one transaction in Rust (`calendar_sync_events`). */
 export async function syncCalendar(canvasCourseId: number): Promise<void> {
-  const rows = await invoke<CalendarEventData[]>("calendar_sync_events", { canvasCourseId });
-  await replaceCalendarEvents(canvasCourseId, rows);
+  await invoke<number>("calendar_sync_events", { canvasCourseId });
 }
 
 export interface CalEvent {

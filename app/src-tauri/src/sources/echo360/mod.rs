@@ -12,10 +12,13 @@ pub mod embed;
 mod ffmpeg;
 mod intro;
 mod media;
+mod slots;
 mod store;
 mod syllabus;
 pub mod timeline;
 
+#[cfg(test)]
+mod sync_tests;
 #[cfg(test)]
 mod tests;
 

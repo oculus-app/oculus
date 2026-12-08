@@ -683,7 +683,7 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
   that found its row counts as persisted, so failed and early writes can retry.
 - **A page reloads on the hook's own window event** (e.g.
   `FILE_SCRAPED_EVENT` in `app/src/lib/pipeline/syncRunner.ts`, and
-  `LECTURES_CHANGED_EVENT` dispatched by `app/src/hooks/backend/useScrapeEvents.ts`
+  `LECTURES_CHANGED_EVENT` dispatched by `app/src/lib/pipeline/alongside.ts`
   after each subject's `echo360_sync_lectures`), never on the Tauri
   event, which races the upsert. Subscribe with `useTauriEvent` /
   `useWindowEvent`.

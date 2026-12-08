@@ -2,16 +2,18 @@ use sqlx::SqlitePool;
 
 /// Replace a subject's calendar rows with what Canvas just returned.
 ///
-/// Delete-then-insert, not upsert, so a moved or cancelled class disappears.
-/// The fetch is always the course's complete set.
+/// Delete-then-insert, not upsert, so a moved or cancelled class disappears;
+/// one transaction, so a reader never sees the subject's calendar half
+/// written. The fetch is always the course's complete set.
 pub async fn replace_calendar_events(
     pool: &SqlitePool,
     subject_id: i64,
     events: &[crate::sources::calendar::CalendarEvent],
 ) -> Result<(), String> {
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
     sqlx::query("DELETE FROM calendar_events WHERE subject_id = ?1")
         .bind(subject_id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -43,9 +45,9 @@ pub async fn replace_calendar_events(
         .bind(&e.location)
         .bind(&e.url)
         .bind(&e.description)
-        .execute(pool)
+        .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
     }
-    Ok(())
+    tx.commit().await.map_err(|e| e.to_string())
 }

@@ -1,19 +1,13 @@
-import { invoke } from "@tauri-apps/api/core";
 import {
   upsertFile, finishSyncRun, addLog, deleteFileRow, getFileByRelativePath,
-  addSyncRunFile, getSyncOptions, markFileContentChanged, resetFilePipeline,
+  addSyncRunFile, markFileContentChanged, resetFilePipeline,
   type SyncFileAction,
 } from "@/lib/db";
 import { useSyncStore } from "@/stores/sync/syncStore";
 import type { SyncProgress } from "@/stores/sync/syncStore";
 import { isPdfBacked, isPipelineFile } from "@/lib/files/fileTypes";
-import {
-  CALENDAR_UPDATED_EVENT,
-  syncCalendar,
-  syncCalendars,
-} from "@/lib/planning/calendar";
+import { afterScrape } from "@/lib/pipeline/alongside";
 import { FILE_SCRAPED_EVENT, type FileScraped } from "@/lib/pipeline/syncRunner";
-import { LECTURES_CHANGED_EVENT } from "@/lib/lectures";
 import { forgetPageSnapshots } from "@/lib/whiteboard/snapshots";
 import { useTauriEvent } from "@/hooks/backend/useEvents";
 import { STAGES_RESTARTED, parseStatuses, pipeline } from "./pipelineEvents";
@@ -135,34 +129,10 @@ export function useScrapeEvents() {
         console.error("recording the finished sync run failed", err);
       }
     }
-    // Refresh Echo360 lecture lists (metadata only) and calendar events;
-    // a per-subject failure just logs.
-    if (!e.payload.cancelled && subjects.length > 0) {
-      const { lectures, calendar } = await getSyncOptions();
-      if (lectures) {
-        for (const s of subjects) {
-          try {
-            await invoke<number>("echo360_sync_lectures", { canvasCourseId: s.id });
-            window.dispatchEvent(new CustomEvent(LECTURES_CHANGED_EVENT));
-          } catch (err) {
-            addLog(`lectures ${s.code}: ${err}`, "warning").catch(() => {});
-          }
-        }
-      }
-      if (calendar) {
-        for (const s of subjects) {
-          try {
-            await syncCalendar(s.id);
-          } catch (err) {
-            addLog(`calendar ${s.code}: ${err}`, "warning").catch(() => {});
-          }
-        }
-        for (const failure of await syncCalendars("all")) {
-          addLog(`calendar ${failure}`, "warning").catch(() => {});
-        }
-        window.dispatchEvent(new CustomEvent(CALENDAR_UPDATED_EVENT));
-      }
-    }
+    // Echo360 lecture lists (metadata only) and calendar events, per subject
+    // since the run started; then the other calendars. A per-subject failure
+    // just logs.
+    await afterScrape(runId, subjects, !!e.payload.cancelled);
   });
   useTauriEvent<string>("scrape-error", async (e) => {
     const runId = useSyncStore.getState().runId;
