@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use super::{code, subjects, Rig, Twists, COURSES};
 use crate::sync::Engine;
 
-struct Outcome {
-    tree: BTreeMap<String, Vec<u8>>,
-    manifest: Vec<u8>,
+pub(super) struct Outcome {
+    pub tree: BTreeMap<String, Vec<u8>>,
+    pub manifest: Vec<u8>,
     file_paths: Vec<u8>,
     files: Vec<String>,
     /// Each course's events in arrival order.
@@ -18,7 +18,11 @@ struct Outcome {
     per_course_sorted: BTreeMap<i64, Vec<String>>,
 }
 
-fn run(name: &str, twists: Twists, engine: impl FnOnce(&Rig) -> Engine) -> (Rig, Outcome) {
+pub(super) fn run(
+    name: &str,
+    twists: Twists,
+    engine: impl FnOnce(&Rig) -> Engine,
+) -> (Rig, Outcome) {
     let rig = Rig::new(name, twists);
     let started = engine(&rig).scrape(&subjects());
     assert_eq!(started, COURSES as usize);
@@ -51,7 +55,7 @@ fn sequential(name: &str) -> (Rig, Outcome) {
     run(name, Twists::default(), Rig::sequential_engine)
 }
 
-fn assert_same(one: &Outcome, many: &Outcome, label: &str) {
+pub(super) fn assert_same(one: &Outcome, many: &Outcome, label: &str) {
     assert_eq!(
         one.tree.keys().collect::<Vec<_>>(),
         many.tree.keys().collect::<Vec<_>>(),
@@ -78,7 +82,7 @@ fn assert_same(one: &Outcome, many: &Outcome, label: &str) {
 }
 
 /// Every announced download ends in its file or its failure, after it.
-fn assert_starts_end(outcome: &Outcome) {
+pub(super) fn assert_starts_end(outcome: &Outcome) {
     for (course, events) in &outcome.per_course {
         for (i, event) in events.iter().enumerate() {
             let Some(path) = event.strip_prefix("start ") else {
@@ -101,7 +105,7 @@ fn assert_starts_end(outcome: &Outcome) {
     }
 }
 
-fn errors(rig: &Rig) -> Vec<(String, String, String)> {
+pub(super) fn errors(rig: &Rig) -> Vec<(String, String, String)> {
     rig.seen
         .logs
         .lock()

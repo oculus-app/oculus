@@ -44,6 +44,8 @@ pub use lesson_md::{
 };
 pub use lessons::LessonList;
 pub use live::open_live_workspace;
+#[cfg(test)]
+pub(crate) use pacer::Pacer;
 pub(crate) use pacer::MAX_IN_FLIGHT;
 pub use threads::{detail_from_listing, thread_md, thread_url, Board, ThreadList};
 pub use workspace::{unpack as unpack_workspace, WorkspaceFile};

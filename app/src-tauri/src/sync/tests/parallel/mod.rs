@@ -5,9 +5,12 @@
 //! announcements and assignments,
 //! one course whose file listing answers 403, and every request delayed
 //! 1–20 ms by a seeded generator. Each run gets its own data dir and fake
-//! oculus-keyd.
+//! oculus-keyd. With `Twists::ed`, each course also has an Ed board and
+//! lessons (`ed_board`).
 
 mod budget;
+mod ed_beside;
+mod ed_board;
 mod equivalence;
 mod stops;
 
@@ -20,10 +23,11 @@ use std::time::Duration;
 use keyd_core::okta::{outcome_to_wire, LoginError};
 use serde_json::{json, Value};
 
+use crate::sources::ed::{Ed, Pacer};
 use crate::sync::{
     Engine, FileEvent, FileFailed, FileStart, Progress, Reporter, Subject, SyncOptions,
 };
-use crate::test_support::{FakeKeyd, Scratch};
+use crate::test_support::{FakeKeyd, FakeServer, Scratch};
 
 pub(super) const COURSES: i64 = 6;
 /// Its file listing answers 403, so every file is described one by one.
@@ -53,6 +57,11 @@ pub(super) struct Twists {
     /// Every request after this many downloads is refused with a failed
     /// sign-in.
     pub expire_after_downloads: Option<usize>,
+    /// Each course has an Ed board and lessons, and keyd an Ed session.
+    pub ed: bool,
+    /// A course's modules listing is answered only once its Ed phase has
+    /// sent a request (or after ten seconds, counted in `Rig::unheld`).
+    pub modules_wait_for_ed: bool,
 }
 
 /// Everything the reporter saw, in arrival order.
@@ -187,6 +196,10 @@ fn file_json((id, name, ct, bytes): &Remote) -> Value {
     info
 }
 
+/// Canvas courses whose Ed phase has sent a request, and the condvar a held
+/// modules listing waits on.
+type EdSeen = (Mutex<BTreeSet<i64>>, std::sync::Condvar);
+
 pub(super) fn reply(status: u16, headers: &[(&str, &str)], body: &[u8]) -> (Value, Vec<u8>) {
     let headers: Vec<[&str; 2]> = headers.iter().map(|(k, v)| [*k, *v]).collect();
     (json!({"status": status, "headers": headers}), body.to_vec())
@@ -308,12 +321,28 @@ pub(super) struct Rig {
     pub seen: Arc<Seen>,
     /// Paths the fake Canvas does not serve.
     pub unexpected: Arc<Mutex<Vec<String>>>,
+    /// Modules listings answered without waiting for their course's Ed.
+    pub unheld: Arc<AtomicUsize>,
+    /// Serves the PDF slides while the rig lives.
+    _slides: Option<FakeServer>,
+    ed: bool,
 }
 
 impl Rig {
     pub fn new(name: &str, twists: Twists) -> Self {
         let dir = Scratch::new(name);
         crate::sources::institution::save(&dir, &crate::sources::institution::unimelb()).unwrap();
+        let slides = twists.ed.then(ed_board::slide_server);
+        let slide_origin = slides.as_ref().map(FakeServer::origin);
+        if twists.ed {
+            let state = crate::library::paths::state_dir(&dir);
+            std::fs::create_dir_all(&state).unwrap();
+            let launched = serde_json::to_vec(&ed_board::launched()).unwrap();
+            std::fs::write(state.join("ed-courses.json"), launched).unwrap();
+        }
+        let ed_seen: Arc<EdSeen> = Arc::default();
+        let unheld = Arc::new(AtomicUsize::new(0));
+        let unheld_count = Arc::clone(&unheld);
         let unexpected = Arc::new(Mutex::new(Vec::new()));
         let seen_paths = Arc::clone(&unexpected);
         let rng = Mutex::new(twists.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
@@ -323,7 +352,7 @@ impl Rig {
         let keyd = FakeKeyd::start_concurrent(&dir, move |header, _| {
             if header["op"] != "forward" {
                 return (
-                    json!({"canvas": true, "sso": false, "ed": false, "authenticated": true, "signed_out": false}),
+                    json!({"canvas": true, "sso": false, "ed": twists.ed, "authenticated": true, "signed_out": false}),
                     vec![],
                 );
             }
@@ -336,7 +365,31 @@ impl Rig {
             };
             std::thread::sleep(Duration::from_millis(delay));
             let path = header["path"].as_str().unwrap_or("").to_string();
+            if header["secret"] == "ed" {
+                if let Some(course) = ed_board::course_of(&path) {
+                    let (courses, changed) = &*ed_seen;
+                    courses.lock().unwrap().insert(course);
+                    changed.notify_all();
+                }
+                let origin = slide_origin.as_deref().unwrap_or("");
+                return ed_board::serve(&path, origin).unwrap_or_else(|| {
+                    seen_paths.lock().unwrap().push(path);
+                    reply(404, &[], b"{}")
+                });
+            }
             let course = course_of(&path);
+            if twists.modules_wait_for_ed && path.contains("/modules?") {
+                let (courses, changed) = &*ed_seen;
+                let wanted = course.unwrap_or(0);
+                let waited = changed
+                    .wait_timeout_while(courses.lock().unwrap(), Duration::from_secs(10), |c| {
+                        !c.contains(&wanted)
+                    })
+                    .unwrap();
+                if waited.1.timed_out() {
+                    unheld_count.fetch_add(1, Ordering::SeqCst);
+                }
+            }
             let expired = twists
                 .expire_after_downloads
                 .is_some_and(|n| downloads.load(Ordering::SeqCst) >= n);
@@ -379,23 +432,52 @@ impl Rig {
             keyd,
             seen: Arc::new(Seen::default()),
             unexpected,
+            unheld,
+            _slides: slides,
+            ed: twists.ed,
         }
     }
 
     /// Courses `workers` at a time, with the run's download pool and each
-    /// course's prefetch.
+    /// course's prefetch; Ed paced on its own virtual clock.
     pub fn engine(&self, workers: usize) -> Engine {
-        Engine::new(&self.dir, Box::new(Spy(Arc::clone(&self.seen))))
+        let engine = Engine::new(&self.dir, Box::new(Spy(Arc::clone(&self.seen))))
             .with_pdf_parsing(false)
             .with_options(SyncOptions {
-                ed: false,
-                ed_lessons: false,
+                ed: self.ed,
+                ed_lessons: self.ed,
                 ..SyncOptions::default()
             })
             .with_office_converter(|bytes, ext| {
                 Ok(format!("%PDF-1.4 converted {ext} {}", bytes.len()).into_bytes())
             })
-            .with_courses_in_flight(workers)
+            .with_courses_in_flight(workers);
+        self.pace_ed(engine, Pacer::for_tests())
+    }
+
+    /// Where the PDF slides are served, which `file-manifest.json` records.
+    pub fn slide_origin(&self) -> String {
+        self._slides
+            .as_ref()
+            .map(FakeServer::origin)
+            .unwrap_or_default()
+    }
+
+    /// `engine` with its Ed requests waiting at `pacer`.
+    pub fn pace_ed(&self, mut engine: Engine, pacer: Arc<Pacer>) -> Engine {
+        let ed = std::mem::replace(&mut engine.ed, Ed::open(&self.dir));
+        engine.ed = ed.with_pacer(pacer);
+        engine
+    }
+
+    /// Every Ed path requested, in arrival order.
+    pub fn ed_paths(&self) -> Vec<String> {
+        self.keyd
+            .requests()
+            .into_iter()
+            .filter(|(h, _)| h["op"] == "forward" && h["secret"] == "ed")
+            .map(|(h, _)| h["path"].as_str().unwrap_or("").to_string())
+            .collect()
     }
 
     /// One course at a time, every file downloaded on its course's thread
@@ -411,7 +493,7 @@ impl Rig {
         self.keyd
             .requests()
             .into_iter()
-            .filter(|(h, _)| h["op"] == "forward")
+            .filter(|(h, _)| h["op"] == "forward" && h["secret"] != "ed")
             .map(|(h, _)| h["path"].as_str().unwrap_or("").to_string())
             .collect()
     }
