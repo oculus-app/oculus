@@ -9,8 +9,7 @@ import type { ClipRef } from "./refs";
  * is its final height on first paint and the same at rest and playing.
  *
  * `lecture` undefined is a row not known yet: the frame is black and Play
- * waits, the caption row holds the caption and stretch, and the quote's two
- * lines are kept, as most lectures have a transcript. The figure goes back
+ * waits, and the caption row holds the caption and stretch. The figure goes back
  * to rest when another inline player in its pane starts
  * (`useOneInlinePlayer`); a row the timeline detaches pauses it.
  */

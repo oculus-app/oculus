@@ -17,8 +17,7 @@ mock.module("@tauri-apps/api/core", () => ({
     (globalThis.window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__.invoke(cmd, args),
 }));
 
-/** A lecture row; each test names its own folder, as the transcript fetch
- *  is remembered per lecture for the session. */
+/** A lecture row; each test names its own folder. */
 const lecture = (n: string, extra: Partial<Lecture> = {}): Lecture =>
   ({
     id: `media-${n}`,
@@ -35,8 +34,6 @@ const lecture = (n: string, extra: Partial<Lecture> = {}): Lecture =>
     folder_rel: `${REC}/lecture-${n}`,
     ...extra,
   }) as Lecture;
-
-const VTT = "WEBVTT\n\n00:35:40.000 --> 00:35:44.000\nIt's an easy choice.\n\n00:35:44.000 --> 00:35:48.000\nTake the first thing in the array.\n";
 
 /** What Tauri answers, per command; a command with no answer never settles. */
 type Answer = (args: Record<string, unknown>) => Promise<unknown>;
@@ -343,57 +340,20 @@ describe("a clip of a lecture with no video on disk", () => {
   });
 });
 
-describe("the quote under a clip not downloaded", () => {
-  test("reads the transcript the row names", async () => {
-    const row = lecture("22", { transcript_path: `${REC}/lecture-22/transcript.vtt` });
+test("a clip awaiting download leaves transcript loading to playback", async () => {
+  for (const row of [
+    lecture("22", { transcript_path: `${REC}/lecture-22/transcript.vtt` }),
+    lecture("23"),
+  ]) {
     rows.set(row.folder_rel!, row);
-    answers.echo360_read_transcript = () => Promise.resolve(VTT);
-    const { host, done } = await mount([target(row)]);
-    try {
-      await settle();
-      expect(calls.some((c) => c.cmd === "echo360_download_transcript")).toBe(false);
-      expect(host.querySelector("[data-clip-quote]")?.textContent).toContain("“It's an easy choice. Take the first thing in the array.”");
-    } finally {
-      await done();
-    }
-  });
-
-  test("with no transcript on the row, fetches one as the player does, its two lines kept meanwhile", async () => {
-    const row = lecture("23");
-    rows.set(row.folder_rel!, row);
-    const fetch = deferred<string>();
-    answers.echo360_download_transcript = () => fetch.promise;
-    answers.echo360_read_transcript = () => Promise.resolve(VTT);
-    const { host, done } = await mount([target(row)]);
-    try {
-      const asked = calls.filter((c) => c.cmd === "echo360_download_transcript");
-      expect(asked.length).toBe(1);
-      expect(asked[0].args).toEqual({ lessonId: row.lesson_id, mediaId: row.id, canvasCourseId: row.subject_id });
-      const quote = host.querySelector("[data-clip-quote]")!;
-      expect(quote).not.toBeNull();
-      expect(quote.textContent).toBe("");
-      await act(async () => {
-        fetch.resolve(`${row.folder_rel}/transcript.vtt`);
-        await new Promise((r) => setTimeout(r, 0));
-      });
-      await settle();
-      expect(host.querySelector("[data-clip-quote]")?.textContent).toContain("It's an easy choice.");
-    } finally {
-      await done();
-    }
-  });
-
-  test("a lecture with no transcript to fetch has no quote", async () => {
-    const row = lecture("24");
-    rows.set(row.folder_rel!, row);
-    answers.echo360_download_transcript = () => Promise.reject("not published yet");
     const { host, done } = await mount([target(row)]);
     try {
       await settle();
       expect(host.querySelector("[data-clip-missing]")).not.toBeNull();
       expect(host.querySelector("[data-clip-quote]")).toBeNull();
+      expect(calls.some((c) => c.cmd.endsWith("_transcript"))).toBe(false);
     } finally {
       await done();
     }
-  });
+  }
 });

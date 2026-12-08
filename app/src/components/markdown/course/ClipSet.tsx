@@ -14,7 +14,7 @@ import { clipVideoPath } from "./useRecording";
  * Several clips sharing one frame (docs/harness.md, "A reply can show a
  * slide or a lecture clip"): `ClipStage` holding the picked clip, the first
  * until another is picked, and the list of them all. Picking a row at rest
- * swaps the poster, caption row and quote; picking while the player is out
+ * swaps the poster and caption row; picking while the player is out
  * swaps the stretch and plays it, re-seeking the same `<video>` for a clip
  * of the same recording. A clip that reaches its end stops there: the set
  * never moves on by itself.

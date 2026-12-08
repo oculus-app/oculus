@@ -1,25 +1,21 @@
-import { useMemo } from "react";
 import { DownloadSimple } from "@phosphor-icons/react";
 import { LengthBadge } from "@/components/studio/videos/VideoFacts";
 import type { Lecture } from "@/lib/db";
 import { lectureShortLabel } from "@/lib/lectures/format";
-import { cuesBetween, fmtRange } from "@/lib/lectures/media";
+import { fmtRange } from "@/lib/lectures/media";
 import { cn } from "@/lib/utils";
 import type { ClipRef } from "./refs";
-import { useClipPoster, useTranscriptCues } from "./useClipMedia";
+import { useClipPoster } from "./useClipMedia";
 import { clipVideoPath } from "./useRecording";
 
 /** `.md-compact` caps a reply's pictures at 16rem; the thumbnail fills its box. */
 const NO_CAP = { maxHeight: "none" } as const;
 
-/** Cues joined for the one line shown; more than fit, so it ends cut. */
-const SHOWN_CUES = 3;
-
 /**
- * One clip of a set's list, a single button 62px tall whatever has loaded:
+ * One clip of a set's list, a single button 48px tall whatever has loaded:
  * the frame at the stretch's start with its length (a download mark for a
  * lecture with no video on disk), the agent's caption, "Lecture 14 ·
- * 43:21–46:10", and the stretch's opening words. The row in the frame is
+ * 43:21–46:10". The row in the frame is
  * filled and its thumbnail ringed; while it plays, bars cover the length.
  */
 export function ClipSetRow({
@@ -39,15 +35,6 @@ export function ClipSetRow({
   const title = clip.caption || label;
   const range = fmtRange(clip.from, clip.to);
   const meta = label && label !== title ? `${label} · ${range}` : range;
-  const cues = useTranscriptCues(lecture?.transcript_path ?? null);
-  const opening = useMemo(() => {
-    const stretch = cues ? cuesBetween(cues, clip.from, clip.to) : [];
-    const first = Math.max(0, stretch.findIndex((c) => c.start >= clip.from - 0.5));
-    return stretch
-      .slice(first, first + SHOWN_CUES)
-      .map((c) => c.text)
-      .join(" ");
-  }, [cues, clip.from, clip.to]);
 
   return (
     <button
@@ -56,7 +43,7 @@ export function ClipSetRow({
       aria-current={current || undefined}
       onClick={onPick}
       className={cn(
-        "flex h-[62px] w-full items-center gap-2.5 rounded-lg px-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+        "flex h-12 w-full items-center gap-2.5 rounded-lg px-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         current ? "bg-accent" : "hover:bg-accent/60",
       )}
     >
@@ -71,9 +58,6 @@ export function ClipSetRow({
           {title}
         </span>
         <span className="h-4 truncate text-[11.5px] leading-4 text-muted-foreground tabular-nums">{meta}</span>
-        <span className="h-4 truncate text-[12px] leading-4 text-muted-foreground/85">
-          {opening && `“${opening}”`}
-        </span>
       </span>
     </button>
   );

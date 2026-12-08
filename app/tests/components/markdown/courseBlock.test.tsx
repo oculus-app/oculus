@@ -185,7 +185,7 @@ describe("a reply paragraph of course pictures", () => {
   test("while the lecture row is unknown the clip already draws its figure", () => {
     const html = render(clip(L14, 2601, 2770));
     expect(html).toContain("data-clip-figure");
-    expect(html).toContain("data-clip-quote");
+    expect(html).not.toContain("data-clip-quote");
     expect(html).not.toContain('aria-label="Play clip"');
   });
 });

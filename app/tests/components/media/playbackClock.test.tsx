@@ -25,9 +25,17 @@ const cues: Cue[] = [
   { start: 10, end: 20, text: "b" },
 ];
 
-function Probe({ video, lead = 0 }: { video: { currentTime: number; readyState?: number }; lead?: number }) {
+function Probe({
+  video,
+  lead = 0,
+  transcript = cues,
+}: {
+  video: { currentTime: number; readyState?: number };
+  lead?: number;
+  transcript?: Cue[];
+}) {
   const ref = useRef(video as unknown as HTMLVideoElement);
-  clock = usePlaybackEvents(cues, ref, lead);
+  clock = usePlaybackEvents(transcript, ref, lead);
   return <span>{clock.currentTime}</span>;
 }
 
@@ -35,6 +43,17 @@ beforeAll(async () => {
   Object.assign(globalThis, globals);
   ({ createRoot } = await import("react-dom/client"));
   ({ usePlaybackEvents } = await import("@/components/media/player/usePlaybackEvents"));
+});
+
+test("captions loaded while paused use the current shown time", async () => {
+  const video = { currentTime: 24, readyState: 4 };
+  await act(async () => root.render(<Probe video={video} lead={12} transcript={[]} />));
+  await act(async () => clock.handleTimeUpdate());
+  expect(clock.currentTime).toBe(12);
+  expect(clock.activeCueIdx).toBe(-1);
+
+  await act(async () => root.render(<Probe video={video} lead={12} />));
+  expect(clock.activeCueIdx).toBe(1);
 });
 
 beforeEach(() => {

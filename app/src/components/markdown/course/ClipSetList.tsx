@@ -11,7 +11,7 @@ export interface SetRow {
 }
 
 /** The most rows the list holds beside the frame: its 24px heading, 8px and
- *  62px rows within the figure's 406px. More go below. */
+ *  48px rows within the figure's 362px. More go below. */
 export const LIST_BESIDE_ROWS = 6;
 
 const MOVES: Record<string, (i: number, n: number) => number> = {

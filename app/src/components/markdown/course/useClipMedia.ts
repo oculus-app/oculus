@@ -2,14 +2,11 @@
  * What a clip figure draws from its lecture's files, each read once per
  * session and shared: the poster frame at the stretch's start
  * (`lecture_clip_poster`), the transcript's cues (in lecture time, as the
- * lecture player reads them, `useLectureTranscript`), the transcript of a
- * lecture whose row has none, fetched as the player's T key fetches it, and
- * the streaming URL of the file the player would play (`mediaSrc`).
+ * lecture player reads them, `useLectureTranscript`), and the streaming
+ * URL of the file the player would play (`mediaSrc`).
  */
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { Lecture } from "@/lib/db";
-import { LECTURES_CHANGED_EVENT } from "@/lib/lectures/download";
 import { lectureClipPoster } from "@/lib/lectures/frames";
 import { mediaSrc, parseVtt, type Cue } from "@/lib/lectures/media";
 
@@ -23,7 +20,6 @@ interface Entry<T> {
 const posters = new Map<string, Entry<string | null>>();
 const transcripts = new Map<string, Entry<Cue[]>>();
 const sources = new Map<string, Entry<string>>();
-const fetched = new Map<string, Entry<string | null>>();
 
 /** `key`'s value from `cache`, read with `load` the first time; undefined
  *  until it settles. A value already settled is there on the first render,
@@ -79,32 +75,6 @@ export function useTranscriptCues(path: string | null): Cue[] | undefined {
       return [] as Cue[];
     }),
   );
-}
-
-/**
- * Where `lecture`'s transcript is: its row's path, or for a row with none the
- * one `echo360_download_transcript` saves (in lecture time, recorded on the
- * row, which is then read again). Asked once per lecture for the session,
- * since a lecture with no captions published answers the same way each time.
- * Undefined while asked; null when it has none.
- */
-export function useTranscriptPath(lecture: Lecture | null): string | null | undefined {
-  const own = lecture?.transcript_path ?? null;
-  const key = lecture && !own ? lecture.id : null;
-  const got = useCached(key, fetched, () =>
-    invoke<string>("echo360_download_transcript", {
-      lessonId: lecture!.lesson_id,
-      mediaId: lecture!.id,
-      canvasCourseId: lecture!.subject_id,
-    }).then(
-      (path) => {
-        window.dispatchEvent(new CustomEvent(LECTURES_CHANGED_EVENT));
-        return path;
-      },
-      () => null,
-    ),
-  );
-  return own ?? (key ? got : null);
 }
 
 /** The localhost URL `path` streams from; undefined while the media server

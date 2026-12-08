@@ -1,20 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MediaPlayer, useMediaPlayer } from "@/components/media/MediaPlayer";
 import { useLibraryPlayback } from "@/components/media/player/useLibraryPlayback";
 import { useTabActive } from "@/components/tabs/TabContext";
-import type { Cue } from "@/lib/lectures/media";
+import { cuesBetween } from "@/lib/lectures/media";
 import { toFileTime } from "@/lib/lectures/timeline";
+import { useTranscriptCues } from "./useClipMedia";
 
-const NO_CUES: Cue[] = [];
 const noop = () => {};
 
 /** How close to the stretch's end counts as there, in seconds: a frame. */
 const AT_END = 0.04;
 
 /**
- * The app's media player (`MediaPlayer`, as a Studio render plays in a
- * reply: no dock, no captions button) filling a clip's frame, held to the
- * stretch `from`–`to` of the recording (lecture seconds). The element plays
+ * The app's media player filling a clip's frame, held to the stretch
+ * `from`–`to` of the recording (lecture seconds). The element plays
  * file time, lecture time plus `intro` (`lib/lectures/timeline.ts`), so the
  * stretch's start is the player's hidden lead and its length the clock's
  * span: the clock and the scrub bar count the stretch alone. Mounted by
@@ -28,7 +27,7 @@ export function ClipPlayer({
   intro,
   from,
   to,
-  onTime,
+  transcriptPath,
   onReady,
 }: {
   /** The streaming URL (`mediaSrc`); undefined while it resolves. */
@@ -37,22 +36,33 @@ export function ClipPlayer({
   intro: number;
   from: number;
   to: number;
-  /** Lecture seconds under the playhead. */
-  onTime: (at: number) => void;
+  transcriptPath: string | null;
   /** The element has a frame of the stretch to show, or failed: the poster
    *  over it can go. */
   onReady: () => void;
 }) {
   const lead = toFileTime(from, intro);
   const end = toFileTime(to, intro);
+  const transcript = useTranscriptCues(transcriptPath);
+  // Saved cues are in lecture time. The player's clock starts at the clip's
+  // first second, so clip the cues to the stretch and count from there.
+  const cues = useMemo(
+    () =>
+      cuesBetween(transcript ?? [], from, to).map((cue) => ({
+        ...cue,
+        start: Math.max(0, cue.start - from),
+        end: Math.min(to, cue.end) - from,
+      })),
+    [transcript, from, to],
+  );
   const player = useMediaPlayer({
-    cues: NO_CUES,
+    cues,
     resetKey: src ?? "",
     fallbackDuration: to - from,
     lead,
     span: to - from,
     dockTab: "transcript",
-    hasCaptions: false,
+    hasCaptions: cues.length > 0,
     onToggleDock: noop,
     fullscreen: false,
   });
@@ -63,8 +73,6 @@ export function ClipPlayer({
 
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
-  const timeRef = useRef(onTime);
-  timeRef.current = onTime;
 
   // Start at the stretch's start; the poster stays until a frame is there.
   useEffect(() => {
@@ -120,12 +128,9 @@ export function ClipPlayer({
 
   useEffect(() => (el ? () => el.pause() : undefined), [el]);
 
-  const shown = player.currentTime;
-  useEffect(() => timeRef.current(from + shown), [from, shown]);
-
   return (
     <div className="absolute inset-0 flex">
-      <MediaPlayer player={player} canPlay={!!src} previewSrc={src ?? null} captions={false} fullscreen={false}>
+      <MediaPlayer player={player} canPlay={!!src} previewSrc={src ?? null} fullscreen={false}>
         <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           {src && (
             <video ref={setEl} src={src} playsInline preload="auto" className="h-full w-full object-contain" />

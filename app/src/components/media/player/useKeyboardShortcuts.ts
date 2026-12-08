@@ -57,6 +57,7 @@ export function useKeyboardShortcuts({
 
       switch (e.key) {
         case " ":
+          if (target?.closest("button")) break;
           e.preventDefault();
           togglePlayRef.current();
           break;

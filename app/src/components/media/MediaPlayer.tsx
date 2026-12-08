@@ -112,6 +112,7 @@ export function MediaPlayer({
   const speed = usePlayerPrefs((s) => s.speed);
   const setPrefs = usePlayerPrefs((s) => s.set);
   const shownError = error ?? player.error;
+  const cue = cues[activeCueIdx];
 
   // The bar's real height (the chapter title above the seek bar makes it taller
   // than its buttons), so the caption rides exactly clear of it.
@@ -154,9 +155,9 @@ export function MediaPlayer({
         >
           {children}
           {overlay}
-          {captionsEnabled && activeCueIdx >= 0 && !elsewhere && (
+          {captionsEnabled && cue && currentTime < cue.end && !elsewhere && (
             <CaptionOverlay
-              text={cues[activeCueIdx]?.text ?? ""}
+              text={cue.text}
               boundsRef={videoAreaRef}
               // Lift clear of the control bar while it shows.
               lift={controlsVisible ? barHeight : 0}
@@ -252,6 +253,7 @@ export function MediaPlayer({
 
                 {captions && (
                   <ControlButton
+                    ariaLabel="Captions"
                     label={
                       captionsEnabled ? "Hide captions (C)" : "Show captions (C)"
                     }

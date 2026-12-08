@@ -13,10 +13,11 @@ export function usePlaybackEvents(
   const cueStarts = useMemo(() => cues.map((cue) => cue.start), [cues]);
   const leadRef = useRef(lead);
   leadRef.current = lead;
-  const [activeCueIdx, setActiveCueIdx] = useState(-1);
-  const [currentTime, setCurrentTime] = useState(0);
+  const [currentTime, setCurrentTime] = useState<number | null>(null);
   /** The element's time while it plays the lead, else null. */
   const [leadAt, setLeadAt] = useState<number | null>(null);
+  // Derive this from the latest cues even if they arrive while paused.
+  const activeCueIdx = currentTime !== null && leadAt === null ? spanAt(cueStarts, currentTime) : -1;
   /** The playhead for consumers that must not re-render with it: a prop would
    *  break a memoised dock on every `timeupdate`. */
   const atRef = useRef(0);
@@ -84,9 +85,6 @@ export function usePlaybackEvents(
     const leading = (v.readyState >= 1 || targetRef.current != null) && inLead(at, leadRef.current);
     leadingRef.current = leading;
     setLeadAt(leading ? at : null);
-
-    // No captions over the lead.
-    setActiveCueIdx(leading ? -1 : spanAt(cueStarts, t));
   };
 
   /** The clock back at shown 0, out of the lead, for a player that shows
@@ -94,8 +92,7 @@ export function usePlaybackEvents(
    *  dock's moment chip, the arrow-key seeks) would otherwise see the last
    *  recording's time or lead until the first `timeupdate`. */
   const resetClock = () => {
-    setActiveCueIdx(-1);
-    setCurrentTime(0);
+    setCurrentTime(null);
     atRef.current = 0;
     setLeadAt(null);
     leadingRef.current = false;
@@ -111,7 +108,7 @@ export function usePlaybackEvents(
 
   return {
     activeCueIdx,
-    currentTime,
+    currentTime: currentTime ?? 0,
     setCurrentTime,
     leadAt,
     setLeadAt,

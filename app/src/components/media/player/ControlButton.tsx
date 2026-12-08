@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
  *  ground (a sound has no frame), in its tokens. */
 export function ControlButton({
   label,
+  ariaLabel = label,
   onClick,
   disabled,
   active,
@@ -13,6 +14,7 @@ export function ControlButton({
   children,
 }: {
   label: string;
+  ariaLabel?: string;
   onClick: () => void;
   disabled?: boolean;
   active?: boolean;
@@ -26,7 +28,8 @@ export function ControlButton({
           type="button"
           onClick={onClick}
           disabled={disabled}
-          aria-label={label}
+          aria-label={ariaLabel}
+          aria-pressed={active}
           className={cn(
             "relative inline-flex size-8 shrink-0 items-center justify-center rounded-full",
             "transition-colors disabled:pointer-events-none disabled:opacity-40",

@@ -1012,7 +1012,7 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
 - **A reply's lecture clip plays a stretch of the recording** (`ClipPlayer`
   in `app/src/components/markdown/course/`,
   [harness.md](./harness.md#a-reply-can-show-a-slide-or-a-lecture-clip)): the
-  player with no dock and no captions button, filling the clip's 16:9 frame.
+  player without a dock, filling the clip's 16:9 frame.
   At rest the frame is a picture, the poster `lecture_clip_poster` grabbed
   at the stretch's start ([chapters.md](./chapters.md)); Play mounts the
   `<video>`, on the file the lecture player would play (its `mainSource`
@@ -1020,8 +1020,11 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   file time (lecture time plus `intro_secs`, `lib/lectures/timeline.ts`) is
   the player's hidden lead and the stretch's length its `span`, which caps
   the clock and the scrub bar, so they count the stretch alone ("0:27 /
-  2:49"). It starts at the stretch's start, pauses at its end (checked every
-  frame while playing, not only on `timeupdate`), and Play from the end
+  2:49"). Play loads the lecture's saved transcript. The CC button and C
+  key use the shared captions preference to show the current cue over the
+  video. The cues are clipped to the stretch and shifted to its clock.
+  Playback starts at the stretch's first frame and checks its end on
+  every frame. Play from the end
   starts the stretch again. The poster stays over the player, with a
   spinner, until the element has a frame of the stretch to show, or has
   failed so its error shows: the frame is never an empty player. It has no

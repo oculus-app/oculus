@@ -849,10 +849,9 @@ figure, with the caption and stretch it knows and a black frame, so a clip
 of a downloaded lecture is its final height on first paint and never jumps
 when the row arrives; only a clip that ends as a chip changes size.
 
-The figure is a 16:9 frame 571px wide at most (320px tall, the height a
-reply's picture may take) and never wider than the column, a 40px caption
-row, and two lines of transcript under them, all sized in CSS so the row the
-timeline measures never changes height between rest and playing:
+The figure pairs a 16:9 frame with a 40px caption row. The frame is at
+most 571px wide (320px tall, the height a reply's picture may take) and
+fits the column. CSS keeps the figure the same height as playback starts.
 
 - **At rest** the frame is the recording at the stretch's start (the
   poster, `lecture_clip_poster`), a Play button and the stretch's length.
@@ -864,10 +863,6 @@ timeline measures never changes height between rest and playing:
   `fmtRange`), Open beside (the whole recording beside the chat at the
   stretch's start, ⌘-click a tab) and ⋯: Open lecture, with that start as its
   hint, and Copy link, which copies `<folder>#t=<from>-<to>`.
-- **The quote** is the stretch's cues (`cuesBetween` over the lecture's
-  transcript, which is in lecture time): at rest the first cue said inside
-  the stretch and what follows, in quotes, with its time; while playing, the
-  cue being said. A lecture with no transcript has no quote.
 
 A clip whose lecture has no video on disk is the same figure, the same size
 (`ClipNotDownloaded`), its frame holding `ClipMissing`: the lecture player's
@@ -881,10 +876,7 @@ player show the one download. Which state draws is decided from the row's
 `video_path`, never from a media URL still resolving, so a downloaded
 lecture never shows Download video. Once the download's event has the row
 read again, `ClipCase` draws `ClipFigure` in its place, at rest; until then
-the frame keeps its progress line. The quote reads the transcript a sync
-brought, or, for a row with none, one fetched as the player's T key fetches
-it (`useTranscriptPath`, asked once per lecture for the session); its two
-lines are kept while that is asked, and go if the lecture has none.
+the frame keeps its progress line.
 `ClipMissing` draws nothing around itself, so any 16:9 clip frame can hold
 it.
 
@@ -921,15 +913,15 @@ reply keeps it as the `![caption](…#page=N)` the agent wrote.
 
 **Several clips share one player.** `ClipRun` reads every clip's lecture
 (`useRecordings`, one hook for a run that grows while the reply streams) and
-draws a `ClipSet`: one frame, caption row and quote (`ClipStage`, which the
+draws a `ClipSet`: one frame and caption row (`ClipStage`, which the
 single `ClipFigure` draws too), holding the first clip until another is
 picked, and a list of them all under "3 clips · 5:21". A row is one button,
-62px tall whatever has loaded: the stretch's poster with its length (a
+48px tall whatever has loaded: the stretch's poster with its length (a
 download mark for a lecture with no video on disk), the agent's caption,
-"Lecture 14 · 43:21–46:10" and the stretch's opening words; the clip in the
-frame is filled and its thumbnail ringed, with bars while it plays. The arrow
+"Lecture 14 · 43:21–46:10". The current row is filled and its thumbnail
+ringed, with bars while it plays. The arrow
 keys, Home and End move between rows. Picking a row at rest swaps the
-poster, caption row and quote; picking while the player is out swaps the
+poster and caption row. Picking while the player is out swaps the
 stretch and plays it. The `<video>` is keyed by its file, so a clip of the
 same recording re-seeks the same element and another recording's changes
 the source. A stretch that ends stops; the set never moves on by itself. A
@@ -940,7 +932,7 @@ fewer than two clips left, each is drawn on its own.
 
 The list goes beside the frame by a container query on the set (54rem: the
 571px frame, a 20px gap and a list whose rows read), and only while its rows
-fit the figure's 406px (six), so it never scrolls on its own; otherwise it
+fit the figure's height (six), so it never scrolls on its own; otherwise it
 sits below, as tall as its rows. Chat's column is at most 760px, so in a
 thread the list is always below; a wider markdown surface puts it beside.
 The frame is the same size either way and the same as a single clip's. The

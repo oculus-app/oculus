@@ -89,13 +89,14 @@ export function CaptionOverlay({
     const onUp = () => {
       grab.current = null;
       setDragging(false);
-      document.body.style.webkitUserSelect = "";
     };
+    const select = document.body.style.webkitUserSelect;
     document.body.style.webkitUserSelect = "none";
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     return () => {
+      document.body.style.webkitUserSelect = select;
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
