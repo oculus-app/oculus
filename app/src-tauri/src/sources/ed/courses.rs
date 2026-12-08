@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use super::{Ed, EdCourse};
 
@@ -78,21 +79,13 @@ impl Ed {
     /// Keep what a launch named for [`Ed::launched_course`]. Best-effort:
     /// losing it costs one more launch.
     pub(super) fn remember_launch(&self, canvas_course_id: i64, ed_course_id: i64) {
+        let _held = LAUNCHES.lock().unwrap_or_else(PoisonError::into_inner);
         let mut launched = read_launched(&self.data_dir);
         if launched.insert(canvas_course_id.to_string(), ed_course_id) == Some(ed_course_id) {
             return;
         }
         let target = launched_path(&self.data_dir);
-        let written = serde_json::to_vec_pretty(&launched)
-            .map_err(|e| e.to_string())
-            .and_then(|body| {
-                crate::runtime::atomic_write::write(
-                    &target,
-                    &target.with_extension("json.tmp"),
-                    &body,
-                )
-            });
-        if let Err(e) = written {
+        if let Err(e) = crate::runtime::atomic_write::json(&target, &launched) {
             elog!("[oculus] could not save {}: {e}", target.display());
         }
     }
@@ -107,6 +100,9 @@ fn category_names(course: &serde_json::Value) -> Vec<String> {
         .map(|c| c["name"].as_str().unwrap_or("").to_string())
         .collect()
 }
+
+/// Held across each read-modify-write of `ed-courses.json`.
+static LAUNCHES: Mutex<()> = Mutex::new(());
 
 /// Canvas course id → the Ed course its launch landed on.
 fn launched_path(data_dir: &Path) -> PathBuf {
