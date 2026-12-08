@@ -9,22 +9,35 @@ use serde_json::json;
 
 use std::collections::HashMap;
 
+/// A board's listing: its threads, newest first, and the users its pages name.
+pub struct ThreadList {
+    pub threads: Vec<serde_json::Value>,
+    /// Every page's top-level `users`, which a thread's `user_id` points into.
+    pub users: Vec<serde_json::Value>,
+}
+
 impl Ed {
     /// Every thread on a course's board, newest first (list entries only —
     /// no replies; those come with [`Ed::thread_detail`]).
-    pub fn threads(&self, course_id: i64) -> Result<Vec<serde_json::Value>, String> {
-        let mut out = Vec::new();
+    pub fn threads(&self, course_id: i64) -> Result<ThreadList, String> {
+        let mut out = ThreadList {
+            threads: Vec::new(),
+            users: Vec::new(),
+        };
         loop {
-            let batch = self.get(&format!(
+            let mut batch = self.get(&format!(
                 "/courses/{course_id}/threads?limit=100&offset={}&sort=new",
-                out.len()
+                out.threads.len()
             ))?;
+            if let Some(users) = batch["users"].as_array_mut() {
+                out.users.append(users);
+            }
             let Some(threads) = batch["threads"].as_array() else {
                 break;
             };
             let n = threads.len();
-            out.extend(threads.iter().cloned());
-            if n < 100 || out.len() >= MAX_THREADS {
+            out.threads.extend(threads.iter().cloned());
+            if n < 100 || out.threads.len() >= MAX_THREADS {
                 break;
             }
         }
@@ -36,6 +49,58 @@ impl Ed {
         let id = listing["id"].as_i64().ok_or("thread without id")?;
         self.get(&format!("/threads/{id}"))
     }
+}
+
+/// The detail of a thread the listing proves has no replies, built from the
+/// listing alone: Ed's detail is the listing's thread plus its replies, and
+/// its `users`. `None` when anything the renderer reads is missing or odd.
+pub fn detail_from_listing(
+    listing: &serde_json::Value,
+    users: &[serde_json::Value],
+) -> Option<serde_json::Value> {
+    let thread = listing.as_object()?;
+    if listing["reply_count"].as_i64() != Some(0) {
+        return None;
+    }
+    let no_replies = ["answers", "comments"].iter().all(|k| {
+        thread
+            .get(*k)
+            .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty))
+    });
+    let text = |k: &str| listing[k].as_str().is_some_and(|s| !s.trim().is_empty());
+    let has_body = text("content") || text("document");
+    let complete = ["id", "number"].iter().all(|k| listing[*k].is_i64())
+        && [
+            "title",
+            "type",
+            "created_at",
+            "category",
+            "subcategory",
+            "subsubcategory",
+        ]
+        .iter()
+        .all(|k| listing[*k].is_string())
+        && listing["is_anonymous"].is_boolean()
+        && (listing["type"] != "question"
+            || (listing["is_answered"].is_boolean() && listing["is_staff_answered"].is_boolean()));
+    if !no_replies || !has_body || !complete {
+        return None;
+    }
+    // The author, as `render::author_name` finds them.
+    let author = match listing["user_id"].as_i64() {
+        Some(id) => users
+            .iter()
+            .find(|u| u["id"].as_i64() == Some(id) && u["name"].is_string()),
+        None => None,
+    };
+    let named = listing["is_anonymous"] == true || listing["user"]["name"].is_string();
+    if !named && author.is_none() {
+        return None;
+    }
+    let mut thread = thread.clone();
+    thread.insert("answers".into(), json!([]));
+    thread.insert("comments".into(), json!([]));
+    Some(json!({ "thread": thread, "users": author.into_iter().collect::<Vec<_>>() }))
 }
 
 /// What a thread's file needs beyond the thread itself.

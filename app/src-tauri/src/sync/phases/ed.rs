@@ -38,8 +38,9 @@ impl Engine {
 
     /// The board into `Course/Discussion/*.md`, one thread per file, each with its page in
     /// Ed as the file's source.
-    fn scrape_ed_threads(&self, c: &Subject, course_id: i64) -> Result<(), String> {
-        let threads = self.ed.threads(course_id)?;
+    pub(super) fn scrape_ed_threads(&self, c: &Subject, course_id: i64) -> Result<(), String> {
+        let list = self.ed.threads(course_id)?;
+        let threads = &list.threads;
         let region = self.ed.region();
         let categories = self.ed.discussion_categories(course_id);
         let board = Board {
@@ -71,7 +72,13 @@ impl Engine {
                 .region
                 .zip(t["id"].as_i64())
                 .map(|(region, id)| ed::thread_url(region, course_id, id));
-            match self.ed.thread_detail(t) {
+            // A thread with no replies is all in the listing; only the rest
+            // cost a request.
+            let detail = match ed::detail_from_listing(t, &list.users) {
+                Some(detail) => Ok(detail),
+                None => self.ed.thread_detail(t),
+            };
+            match detail {
                 Ok(detail) => {
                     let md = ed::thread_md(t, &detail, &board);
                     self.write_from(
