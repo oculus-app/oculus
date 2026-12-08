@@ -398,7 +398,10 @@ already and fails without it.
     switched off and on, changes it): `mac_calendar_find_export` picks a
     writable calendar titled exactly as the slot's, the one holding most
     mapped events first (`pick_adoptable`, so Oculus never adopts Oculus
-    Classes), never one another export row holds, and the run adopts it with
+    Classes), never one another export row holds. A row with mapped events
+    adopts only a calendar holding at least one of them, so an old copy left
+    in Calendar by a turn-off without access is never taken for the current
+    one; a row with none adopts by title alone. The run adopts it with
     its mappings, removing an Off row the import listed for it. Only when
     there is none (the student deleted it) does it make the calendar again,
     drop that row's mappings and push everything; no note is deleted, and

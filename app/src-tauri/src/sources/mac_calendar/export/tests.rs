@@ -162,11 +162,23 @@ fn a_calendar_with_a_new_identifier_is_adopted_by_title_and_mapped_events() {
         candidate("Oculus", true, 0),
         candidate("Oculus", true, 3),
     ];
-    assert_eq!(pick_adoptable(&cands, "Oculus"), Some(3));
-    assert_eq!(pick_adoptable(&cands[..3], "Oculus"), Some(2));
+    assert_eq!(pick_adoptable(&cands, "Oculus", 5), Some(3));
+    assert_eq!(pick_adoptable(&cands, "Oculus", 0), Some(3));
+    // A row with no mapped events adopts a same-titled calendar as it is.
+    assert_eq!(pick_adoptable(&cands[..3], "Oculus", 0), Some(2));
     let ties = [candidate("Oculus", true, 0), candidate(" Oculus ", true, 0)];
-    assert_eq!(pick_adoptable(&ties, "Oculus"), Some(0));
-    assert_eq!(pick_adoptable(&cands[..2], "Oculus"), None);
+    assert_eq!(pick_adoptable(&ties, "Oculus", 0), Some(0));
+    assert_eq!(pick_adoptable(&cands[..2], "Oculus", 0), None);
+}
+
+#[test]
+fn a_row_with_mapped_events_never_adopts_a_same_titled_calendar_holding_none() {
+    // An Oculus left in Calendar by a turn-off without access, beside the
+    // one made since, which is now gone.
+    let stale = [candidate("Work", true, 4), candidate("Oculus", true, 0)];
+    assert_eq!(pick_adoptable(&stale, "Oculus", 3), None);
+    let both = [candidate("Oculus", true, 0), candidate("Oculus", true, 1)];
+    assert_eq!(pick_adoptable(&both, "Oculus", 3), Some(1));
 }
 
 const SLOTS: [ExportSlot; 3] = [ExportSlot::Own, ExportSlot::Classes, ExportSlot::Deadlines];
@@ -196,10 +208,13 @@ fn each_slot_adopts_only_a_calendar_with_exactly_its_title() {
     ];
     let picked: Vec<_> = SLOTS
         .iter()
-        .map(|s| pick_adoptable(&cands, s.title()))
+        .map(|s| pick_adoptable(&cands, s.title(), 0))
         .collect();
     assert_eq!(picked, [Some(2), Some(0), Some(1)]);
-    assert_eq!(pick_adoptable(&cands[..2], ExportSlot::Own.title()), None);
+    assert_eq!(
+        pick_adoptable(&cands[..2], ExportSlot::Own.title(), 0),
+        None
+    );
 }
 
 #[test]

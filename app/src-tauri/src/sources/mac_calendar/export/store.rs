@@ -73,7 +73,7 @@ pub fn create_export_calendar_in_store(
 
 /// The calendar to adopt when an export row's identifier finds none
 /// (`pick_adoptable`): a writable one titled `title`, preferring the one
-/// holding the most `known` events.
+/// holding the most `known` events, and holding at least one when any are known.
 pub fn find_export_calendar_in_store(
     store: &EKEventStore,
     title: &str,
@@ -106,7 +106,7 @@ pub fn find_export_calendar_in_store(
             }
         })
         .collect();
-    pick_adoptable(&candidates, title).map(|i| read_calendar(&calendars[i]))
+    pick_adoptable(&candidates, title, known.len()).map(|i| read_calendar(&calendars[i]))
 }
 
 /// Deletes the calendar; `Ok(false)` when it was already gone.

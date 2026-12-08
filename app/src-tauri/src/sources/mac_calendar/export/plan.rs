@@ -101,12 +101,15 @@ pub struct AdoptCandidate {
 /// Which calendar to adopt when the stored identifier finds none: a writable
 /// one titled `title`, the one holding most mapped events first. A full
 /// CalDAV resync or an account switched off and on gives the calendar a new
-/// identifier; making another would show every event twice.
-pub fn pick_adoptable(candidates: &[AdoptCandidate], title: &str) -> Option<usize> {
+/// identifier; making another would show every event twice. A row with
+/// `known` mapped events adopts only a calendar holding one of them: a
+/// same-titled one holding none is a stale copy left in Calendar, not its own.
+pub fn pick_adoptable(candidates: &[AdoptCandidate], title: &str, known: usize) -> Option<usize> {
     candidates
         .iter()
         .enumerate()
         .filter(|(_, c)| c.writable && c.title.trim() == title)
+        .filter(|(_, c)| known == 0 || c.mapped_events > 0)
         .max_by(|(ia, a), (ib, b)| a.mapped_events.cmp(&b.mapped_events).then(ib.cmp(ia)))
         .map(|(i, _)| i)
 }
