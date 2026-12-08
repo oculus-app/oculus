@@ -90,11 +90,11 @@ describe("turning Oculus's calendars on", () => {
   test("with none yet, makes all three in their titles and colours, each with its default layers", async () => {
     statuses = ["full"];
     await exp.enableMacExport();
-    expect(made()).toEqual(["classes", "deadlines", "own"]);
+    expect(made()).toEqual(["own", "classes", "deadlines"]);
     expect(await rows()).toEqual([
+      ["own", "Oculus", "indigo", "EK-own", ["note", "task"]],
       ["classes", "Oculus Classes", "teal", "EK-classes", ["class"]],
       ["deadlines", "Oculus Deadlines", "rose", "EK-deadlines", ["due"]],
-      ["own", "Oculus", "indigo", "EK-own", ["note", "task"]],
     ]);
     calls.length = 0;
     await exp.enableMacExport();
@@ -105,7 +105,7 @@ describe("turning Oculus's calendars on", () => {
     statuses = ["full"];
     failCreate.add("classes");
     await expect(exp.enableMacExport()).rejects.toThrow("Couldn't create the classes calendar");
-    expect((await rows()).map((r) => r[0])).toEqual(["deadlines", "own"]);
+    expect((await rows()).map((r) => r[0])).toEqual(["own", "deadlines"]);
   });
 
   test("one slot turned on again makes only that one", async () => {

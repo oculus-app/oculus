@@ -4,14 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { DbExternalCalendar, ExternalCalendarPatch } from "@/lib/db";
-import type { ExportLayer } from "@/lib/planning/calendar";
+import { EXPORT_SLOTS, slotRow, type ExportLayer } from "@/lib/planning/calendar";
 import { CalendarGroupMenu } from "./CalendarGroupMenu";
 import { CalendarRow } from "./CalendarRow";
 import type { CalendarSourceSpec } from "./sources";
 
 /** One source's calendars under its name and what it reads, with a Refresh
  *  for the whole group once the source can refresh and a ⋯ menu when it can
- *  disconnect. Export rows render last inside their group. */
+ *  disconnect. Oculus's calendars render last inside their group, Oculus first. */
 export function CalendarGroup({
   spec,
   calendars,
@@ -48,7 +48,7 @@ export function CalendarGroup({
   };
   const ordered = [
     ...calendars.filter((c) => c.role !== "export"),
-    ...calendars.filter((c) => c.role === "export"),
+    ...EXPORT_SLOTS.flatMap((slot) => slotRow(calendars, slot) ?? []),
   ];
   const hasDisconnectable = calendars.some((c) => c.role !== "export");
   return (

@@ -6,8 +6,11 @@ export type ExportLayer = Exclude<CalKind, "external">;
 
 export type { ExportSlot };
 
+/** The order the three calendars are listed and made in. */
+export const EXPORT_SLOTS: readonly ExportSlot[] = ["own", "classes", "deadlines"];
+
 /** Run order: the one-way calendars first, Oculus (which pulls notes) last. */
-export const EXPORT_SLOTS: readonly ExportSlot[] = ["classes", "deadlines", "own"];
+const RUN_ORDER: readonly ExportSlot[] = ["classes", "deadlines", "own"];
 
 /** The layers each calendar may carry. A layer is in exactly one, so a note
  *  never has two two-way copies. */
@@ -42,9 +45,9 @@ export function slotOfLayer(layer: ExportLayer): ExportSlot {
   return EXPORT_SLOTS.find((slot) => SLOT_LAYERS[slot].includes(layer))!;
 }
 
-/** Every export row, in run order (`EXPORT_SLOTS`). */
+/** Every export row, in run order. */
 export function exportRows(calendars: readonly DbExternalCalendar[]): DbExternalCalendar[] {
-  return EXPORT_SLOTS.flatMap((slot) => slotRow(calendars, slot) ?? []);
+  return RUN_ORDER.flatMap((slot) => slotRow(calendars, slot) ?? []);
 }
 
 export function slotRow(calendars: readonly DbExternalCalendar[], slot: ExportSlot): DbExternalCalendar | undefined {

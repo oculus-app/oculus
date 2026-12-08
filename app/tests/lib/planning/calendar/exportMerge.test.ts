@@ -114,7 +114,7 @@ describe("what goes out", () => {
   test("each layer belongs to exactly one calendar", () => {
     const all = EXPORT_SLOTS.flatMap((slot) => SLOT_LAYERS[slot]);
     expect([...all].sort()).toEqual(["class", "due", "lecture", "note", "task"]);
-    expect(all.map(slotOfLayer)).toEqual(["classes", "classes", "deadlines", "own", "own"]);
+    expect(all.map(slotOfLayer)).toEqual(["own", "own", "classes", "classes", "deadlines"]);
   });
 
   test("a row reads only its slot's layers; recordings start off and unreadable layers fall back", () => {

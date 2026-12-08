@@ -16,13 +16,16 @@ import {
   connectMacCalendar,
   disableMacExport,
   enableMacExport,
+  EXPORT_SLOTS,
   getMacCalendarStatus,
   isMacAccessDenied,
   isMacOS,
   refreshMacCalendars,
   setMacExportLayers,
+  slotRow,
   syncMacExport,
   type ExportLayer,
+  type ExportSlot,
   type MacCalendarStatus,
 } from "@/lib/planning/calendar";
 import { AddCalendarMenu } from "./AddCalendarMenu";
@@ -45,8 +48,8 @@ export function CalendarsSection() {
   const [calendars, setCalendars] = useState<DbExternalCalendar[] | null>(null);
   const [macStatus, setMacStatus] = useState<MacCalendarStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** After Turn off: whether the calendar left Calendar too (`null`: no toast). */
-  const [turnedOff, setTurnedOff] = useState<boolean | null>(null);
+  /** After Turn off: the calendar, and whether it left Calendar too (`null`: no toast). */
+  const [turnedOff, setTurnedOff] = useState<{ name: string; removed: boolean } | null>(null);
 
   const reload = useCallback(() => {
     listExternalCalendars()
@@ -116,9 +119,9 @@ export function CalendarsSection() {
     const before = CALENDAR_SOURCES[c.source].onRemove;
     write((before ? before(c) : Promise.resolve()).then(() => deleteExternalCalendar(c.id)));
   };
-  const enableExport = () => {
+  const enableExport = (slot?: ExportSlot) => {
     setError(null);
-    return enableMacExport();
+    return enableMacExport(slot);
   };
   const changeExportLayers = (c: DbExternalCalendar, layers: ExportLayer[]) => {
     const export_layers = JSON.stringify(layers);
@@ -129,7 +132,7 @@ export function CalendarsSection() {
     setCalendars((list) => list?.filter((x) => x.id !== c.id) ?? list);
     setError(null);
     disableMacExport(c)
-      .then(setTurnedOff)
+      .then((removed) => setTurnedOff({ name: c.name, removed }))
       .catch((e) => setError(String(e)));
   };
 
@@ -175,10 +178,12 @@ export function CalendarsSection() {
           )}
           <div className={!hasRows ? "mt-4 border-t border-border-subtle" : undefined}>
             {groups.map((g) => {
-              const showEnableExport =
-                g.source === "mac" &&
-                !macDenied &&
-                !g.rows.some((c) => c.role === "export");
+              // None of Oculus's calendars yet: one row makes all three;
+              // otherwise each one turned off gets its own.
+              const offSlots =
+                g.source === "mac" && !macDenied ? EXPORT_SLOTS.filter((s) => !slotRow(g.rows, s)) : [];
+              const enableRows =
+                offSlots.length === EXPORT_SLOTS.length ? [undefined] : offSlots;
               return (
                 <CalendarGroup
                   key={g.source}
@@ -190,9 +195,16 @@ export function CalendarsSection() {
                     ) : undefined
                   }
                   footer={
-                    showEnableExport ? (
-                      <ExportEnableRow onEnable={enableExport} onError={setError} />
-                    ) : undefined
+                    enableRows.length > 0
+                      ? enableRows.map((slot) => (
+                          <ExportEnableRow
+                            key={slot ?? "all"}
+                            slot={slot}
+                            onEnable={() => enableExport(slot)}
+                            onError={setError}
+                          />
+                        ))
+                      : undefined
                   }
                   onChange={change}
                   onRemove={remove}
@@ -217,9 +229,9 @@ export function CalendarsSection() {
         <div className="flex items-center gap-2.5 py-1.5 pr-1.5 pl-2.5 text-[13px]">
           <CalendarX size={14} className="shrink-0 text-muted-foreground" />
           <span className="text-foreground">
-            {turnedOff
-              ? "Removed the Oculus calendar from Calendar. Nothing in Oculus changed."
-              : "Export is off. Delete the Oculus calendar in Calendar."}
+            {turnedOff?.removed
+              ? `Removed ${turnedOff.name} from Calendar. Nothing in Oculus changed.`
+              : `${turnedOff?.name} is off. Delete it in Calendar.`}
           </span>
           <ToastClose label="Dismiss" />
         </div>

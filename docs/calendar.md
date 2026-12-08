@@ -133,8 +133,9 @@ never edited.
 - **Settings → Calendars** (`CalendarsSection`) groups calendars by source,
   each row with its colour, name and account (or event count), its
   direction (a link is "Import only", a Mac calendar a `Select` of Import or
-  Off, the Oculus calendar "Export · notes both ways"), the agent switch (a
-  dash for the Oculus calendar), the synced time,
+  Off, Oculus "Export · notes both ways", Oculus Classes and Oculus
+  Deadlines "Export"), the agent switch (a dash for Oculus's calendars), the
+  synced time,
   the last error under the name, and a ⋯ popover to rename, recolour,
   refresh now (when importing), replace a link's address ("Change
   address…") or remove it (links only; Mac Calendar disconnects as a group
@@ -263,9 +264,10 @@ Calendar access: every `mac_calendar_*export*` command needs full access
 already and fails without it.
 
 - **Turning them on.** While no export row exists, the Mac Calendar group
-  ends with "Put Oculus in your calendar" and Turn on (`ExportEnableRow`).
-  `enableMacExport()` makes all three; `enableMacExport(slot)` makes one that
-  is off. Each `EKCalendar` goes in the iCloud account when there is one,
+  ends with "Put Oculus in your calendar" and Turn on (`ExportEnableRow`),
+  which makes all three (`enableMacExport()`); once one exists, each calendar
+  that is off gets its own Turn on row with its name and colour
+  (`enableMacExport(slot)`). Each `EKCalendar` goes in the iCloud account when there is one,
   else On My Mac, else the default or any writable account
   (`pick_export_source`), and is made with its row under `exclusiveMacRows`
   (`makeSlotCalendar`). One that can't be made leaves the others made, and
@@ -276,10 +278,12 @@ already and fails without it.
   `calendar_exports` rows, then the calendar Oculus made, and changes nothing
   in Oculus or in the other two. It waits out a run in flight and starts none
   until it is done (`runQueue`'s `whilePaused`), and the row goes first, so
-  no run can make the calendar again. The row's ⋯ (`ExportRowMenu`) holds a
-  checkbox per layer, Refresh now and Turn off, which says in a toast whether
-  the calendar left Calendar (without full access it is still there to
-  delete).
+  no run can make the calendar again. Each row's ⋯ (`ExportRowMenu`) holds a
+  checkbox per layer its slot carries (Oculus: Notes, Tasks; Oculus Classes:
+  Classes, Recordings; none for Oculus Deadlines), Refresh now and Turn off,
+  which says in a toast whether the calendar left Calendar (without full
+  access it is still there to delete). Oculus's calendars are listed last in
+  the Mac Calendar group, in that order.
 - **An install from before the three calendars** has one Oculus row whose
   layers may include classes, recordings and deadlines. The next run splits
   it first (`splitLegacyLayers`, under `exclusiveMacRows`): for each slot

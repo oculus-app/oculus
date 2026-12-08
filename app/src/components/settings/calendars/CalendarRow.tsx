@@ -30,9 +30,10 @@ function note(c: DbExternalCalendar): string {
 
 /**
  * One connected calendar: its colour and name, which way it goes (a link is
- * only ever read; a Mac calendar is Import or Off; the export calendar writes
- * out and pulls notes back both ways), whether the agent sees its events, and
- * when it last synced. A paused sync or failed refresh says why under the name.
+ * only ever read; a Mac calendar is Import or Off; Oculus's calendars write
+ * out, and Oculus pulls notes back both ways), whether the agent sees its
+ * events, and when it last synced. A paused sync or failed refresh says why
+ * under the name.
  */
 export function CalendarRow({
   calendar: c,
@@ -85,7 +86,9 @@ export function CalendarRow({
           </SelectContent>
         </Select>
       ) : c.role === "export" ? (
-        <span className="pl-2.5 text-xs whitespace-nowrap text-muted-foreground">Export · notes both ways</span>
+        <span className="pl-2.5 text-xs whitespace-nowrap text-muted-foreground">
+          {c.export_slot === "own" ? "Export · notes both ways" : "Export"}
+        </span>
       ) : (
         <span className="pl-2.5 text-xs text-muted-foreground">{ROLE_LABEL[c.role]} only</span>
       )}

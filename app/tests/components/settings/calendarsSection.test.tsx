@@ -220,6 +220,49 @@ describe("Settings → Calendars", () => {
   });
 });
 
+describe("Oculus's calendars in Settings", () => {
+  const open = async (label: string) => {
+    const trigger = host.querySelector(`[aria-label="${label}"]`)!;
+    await act(async () => {
+      trigger.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
+    });
+    await settle();
+  };
+  const layersIn = (name: string) =>
+    [...document.body.querySelectorAll(`[aria-label="Layers in ${name}"] label`)].map((l) => l.textContent?.replace("Both ways", ""));
+
+  test("with none yet, one row turns all three on", async () => {
+    sqlite.exec("DELETE FROM external_calendars");
+    sqlite.exec(`INSERT INTO external_calendars (id, source, external_id, name, color, role) VALUES (2, 'mac', 'EK-1', 'Personal', 'green', 'import')`);
+    await mount(<CalendarsSection />);
+    expect([...host.querySelectorAll("[data-export-enable-row]")].map((r) => r.getAttribute("data-export-enable-row"))).toEqual(["all"]);
+    expect(text()).toContain("Put Oculus in your calendar");
+  });
+
+  test("each calendar's ⋯ lists only its slot's layers, and a calendar turned off gets its own Turn on", async () => {
+    sqlite.exec(`INSERT INTO external_calendars (id, source, external_id, name, color, role, export_layers, export_slot) VALUES
+      (10, 'mac', 'EK-own', 'Oculus', 'indigo', 'export', '["note"]', 'own'),
+      (11, 'mac', 'EK-deadlines', 'Oculus Deadlines', 'rose', 'export', '["due"]', 'deadlines')`);
+    await mount(<CalendarsSection />);
+    const t = text();
+    expect(t.indexOf("Personal")).toBeLessThan(t.indexOf("Oculus Deadlines"));
+    expect(t.indexOf("Oculus")).toBeLessThan(t.indexOf("Oculus Deadlines"));
+    expect([...host.querySelectorAll("[data-export-enable-row]")].map((r) => r.getAttribute("data-export-enable-row"))).toEqual(["classes"]);
+    expect(t).not.toContain("Put Oculus in your calendar");
+
+    await open("Oculus options");
+    expect(layersIn("Oculus")).toEqual(["Notes", "Tasks"]);
+    const ticked = [...document.body.querySelectorAll('[aria-label="Layers in Oculus"] button[role="checkbox"]')].map((b) => b.getAttribute("aria-checked"));
+    expect(ticked).toEqual(["true", "false"]);
+    await open("Oculus options");
+    await open("Oculus Deadlines options");
+    expect(document.body.querySelector('[aria-label="Layers in Oculus Deadlines"]')).toBeNull();
+    const actions = [...document.body.querySelectorAll("button")].map((b) => b.textContent);
+    expect(actions).toContain("Turn off");
+    expect(actions).toContain("Refresh now");
+  });
+});
+
 describe("Add calendar", () => {
   test("is a button with a menu once a source offers an item", async () => {
     await mount(<AddCalendarMenu items={[{ id: "link", label: "Calendar link…", hint: "An .ics address", icon: LinkSimple }]} onError={() => {}} />);

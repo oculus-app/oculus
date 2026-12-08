@@ -42,7 +42,6 @@ import { makeSlotCalendar } from "./split";
 export { parseExportLayers } from "./desired";
 export {
   EXPORT_SLOTS,
-  exportRows,
   SLOT_COLOR,
   SLOT_LAYERS,
   SLOT_TITLE,
