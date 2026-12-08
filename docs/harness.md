@@ -5500,9 +5500,8 @@ level, on any of the four agents.
   [above](#dictation-adds-an-editable-message-to-the-draft)). Without
   `compact`, the box is the full composer.
 - **The settings button stands in for the control row**
-  (`settings/CompactSettings.tsx`). Its title names agent, model and level
-  (`modelSummary`), and it opens one popover whose pages change in place
-  (`settings/PageFrame.tsx`). The first is a list of rows (`SettingsRow`),
+  (`settings/CompactSettings.tsx`). Its tooltip is "Settings", and it opens one
+  popover whose pages change in place (`settings/PageFrame.tsx`). The first is a list of rows (`SettingsRow`),
   each an icon, the setting, its value muted at the right and a chevron:
   the model with its level; the permission mode, a new chat's included
   (the mode it starts with), or in a box whose turns have no tools

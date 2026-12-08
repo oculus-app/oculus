@@ -10,7 +10,7 @@ import {
  * How a selection reads against the catalogue: the chosen model's row, the
  * levels it offers and the one in force, and a title naming agent, model and
  * level. The model picker's trigger, its menu and the compact composer's
- * settings button all read it, so they name a selection the same way.
+ * settings menu all read it, so they name a selection the same way.
  */
 export function modelSummary({
   providers,

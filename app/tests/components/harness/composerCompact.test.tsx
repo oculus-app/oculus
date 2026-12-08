@@ -54,8 +54,8 @@ test("a compact box is one bar: +, hint, the settings button, mic and send", () 
   expect(html).toContain(`data-placeholder="${HINT}"`);
   // The hint is cut to one line rather than wrapping the bar.
   expect(html).toContain(`data-one-line="true"`);
-  // The settings button stands in for the control row and still names the model.
-  expect(html).toMatch(/aria-label="Settings — Claude Code · opus"/);
+  // The settings button stands in for the control row.
+  expect(html).toMatch(/data-size="icon-sm"[^>]*aria-label="Settings"/);
   expect(html).not.toContain('aria-label="Model and reasoning"');
   expect(html).not.toContain(">opus<");
   expect(html).not.toContain(usageRing);

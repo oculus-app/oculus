@@ -30,8 +30,7 @@ export interface AnswersFrom {
  * an icon, the setting, its value and a chevron, opening its page — the
  * model picker's own menu (`ModelMenu`: agents, models, level), the
  * permission mode (a new chat's too, which it starts with), and usage (the
- * nearest plan limit on the row, every figure on the page). The button's
- * title names model and level, so the selection is never hidden. `/model`
+ * nearest plan limit on the row, every figure on the page). `/model`
  * opens the menu on the model page (`modelOpen`), which is also what hides
  * the composer's own refusal line while the page shows it.
  */
@@ -113,14 +112,14 @@ export const CompactSettings = memo(function CompactSettings({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={`Settings — ${summary.title}`}
+              aria-label="Settings"
               className="shrink-0 text-muted-foreground hover:text-foreground"
             >
               <SlidersHorizontal />
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>{summary.title}</TooltipContent>
+        <TooltipContent>Settings</TooltipContent>
       </Tooltip>
       <PopoverContent
         side="top"
