@@ -6,23 +6,30 @@ use super::region::{api_for_region, is_ed_api, is_ed_host, region_of_landing};
 use super::{Ed, TIMEOUT};
 use scraper::Html;
 use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use keyd_core::client::SessionKind;
 
 use crate::sync::trace::{self, ReqRecord};
 
+/// Process-wide, as keyd's Ed session is.
+static RESOLVING: Mutex<()> = Mutex::new(());
+
 impl Ed {
     /// The Ed course backing a Canvas course: what its last launch named, else
     /// a match in `/api/user`. Ed only enrols an account when a board is first
     /// opened, so a miss falls back to the LTI launch, which enrols and names
-    /// the course. `Ok(None)`: no Ed tool.
+    /// the course. `Ok(None)`: no Ed tool. One course resolves at a time:
+    /// a launch replaces keyd's one Ed session, so a course that waited sees
+    /// the session the launch before it made.
     pub fn resolve_course(
         &self,
         canvas: &crate::sources::canvas::Canvas,
         canvas_course_id: i64,
         canvas_code: &str,
     ) -> Result<Option<i64>, String> {
+        let _held = RESOLVING.lock().unwrap_or_else(PoisonError::into_inner);
         if self.has_session() {
             if let Some(id) = self.launched_course(canvas_course_id) {
                 return Ok(Some(id));

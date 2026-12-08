@@ -138,20 +138,17 @@ impl AgentPrinter {
 pub(crate) use app_lib::lectures::chapters::hms as clock;
 
 /// One line per artifact, remembered for one database write at the end.
+/// Courses sync side by side, so each keeps its own phase.
 pub(crate) struct TermReporter {
-    phase: Mutex<String>,
-    counter: Mutex<(usize, usize)>,
+    courses: Mutex<Courses>,
     written: std::sync::Arc<Mutex<Vec<FileEvent>>>,
-    course: Mutex<String>,
 }
 
 impl TermReporter {
     pub(crate) fn new() -> Self {
         TermReporter {
-            phase: Mutex::new(String::new()),
-            counter: Mutex::new((0, 0)),
+            courses: Mutex::new(Courses::default()),
             written: Default::default(),
-            course: Mutex::new(String::new()),
         }
     }
     pub(crate) fn sink(&self) -> std::sync::Arc<Mutex<Vec<FileEvent>>> {
@@ -159,48 +156,110 @@ impl TermReporter {
     }
 }
 
+/// What the terminal has said about each course.
+#[derive(Default)]
+struct Courses {
+    /// Every course seen, with its current phase.
+    phase: HashMap<String, String>,
+    /// Started and not yet complete.
+    running: std::collections::BTreeSet<String>,
+}
+
+impl Courses {
+    /// The course's header, the first time it is seen.
+    fn see(&mut self, code: &str) -> Option<String> {
+        if self.phase.contains_key(code) {
+            return None;
+        }
+        self.phase.insert(code.to_string(), String::new());
+        self.running.insert(code.to_string());
+        Some(paint(code, BOLD))
+    }
+
+    fn progress(&mut self, p: &Progress) -> Option<String> {
+        let header = self.see(&p.course);
+        if p.phase == "complete" {
+            self.running.remove(&p.course);
+        } else {
+            self.phase.insert(p.course.clone(), p.phase.clone());
+        }
+        header
+    }
+
+    /// The course's short code while another course runs beside it, so an
+    /// interleaved line still says whose it is.
+    fn tag(&self, code: &str) -> String {
+        if self.running.len() > 1 {
+            short_code(code).to_string()
+        } else {
+            String::new()
+        }
+    }
+
+    fn file(&mut self, f: &FileEvent) -> Vec<String> {
+        let mut lines: Vec<String> = self.see(&f.code).into_iter().collect();
+        let phase = self.phase.get(&f.code).cloned().unwrap_or_default();
+        // The course is the header or the tag, so drop `courses/CODE/`.
+        let short = app_lib::library::layout::within_course(&f.relative_path);
+        let size = if f.action == "removed" {
+            format!("{:>9}", "removed")
+        } else {
+            format!("{:>9}", human_bytes(f.size_bytes))
+        };
+        // Pad before painting: escape codes count toward a width specifier.
+        lines.push(format!(
+            "  {} {}  {short:<52} {}",
+            paint(&format!("{phase:<13}"), DIM),
+            paint(&format!("{:<10}", self.tag(&f.code)), DIM),
+            paint(&size, DIM)
+        ));
+        lines
+    }
+
+    fn file_failed(&self, f: &sync::FileFailed) -> String {
+        let (code, short) = app_lib::library::layout::split_course(&f.relative_path)
+            .unwrap_or(("", &f.relative_path));
+        let tag = self.tag(code);
+        let tag = if tag.is_empty() {
+            tag
+        } else {
+            format!("{tag} ")
+        };
+        format!("  {} {tag}{short}: {}", paint("error", RED), f.error)
+    }
+}
+
+/// `COMP10001_2026_SM1` → `COMP10001`: the code before its year, as the app
+/// shows it.
+fn short_code(code: &str) -> &str {
+    code.match_indices('_')
+        .find(|&(i, _)| {
+            let year = &code.as_bytes()[i + 1..];
+            year.len() >= 4
+                && (year.starts_with(b"19") || year.starts_with(b"20"))
+                && year[..4].iter().all(u8::is_ascii_digit)
+                && year.get(4).is_none_or(|&b| b == b'_')
+        })
+        .map_or(code, |(i, _)| &code[..i])
+}
+
 impl Reporter for TermReporter {
     fn progress(&self, p: &Progress) {
-        let mut course = self.course.lock().unwrap();
-        if *course != p.course {
-            *course = p.course.clone();
-            println!("{}", paint(&p.course, BOLD));
+        if let Some(header) = self.courses.lock().unwrap().progress(p) {
+            println!("{header}");
         }
-        *self.phase.lock().unwrap() = p.phase.clone();
-        *self.counter.lock().unwrap() = (p.done, p.total);
     }
 
     fn file(&self, f: &FileEvent) {
-        let (done, total) = *self.counter.lock().unwrap();
-        let phase = self.phase.lock().unwrap().clone();
-        let counter = if phase == "modules" && total > 0 {
-            format!("{done}/{total}")
-        } else {
-            String::new()
-        };
-        // The course is already the section header, so drop `courses/CODE/`.
-        let short = app_lib::library::layout::within_course(&f.relative_path);
-        // Pad before painting: escape codes count toward a width specifier.
-        println!(
-            "  {} {}  {short:<52} {}",
-            paint(&format!("{phase:<13}"), DIM),
-            paint(&format!("{counter:>7}"), DIM),
-            paint(
-                &if f.action == "removed" {
-                    format!("{:>9}", "removed")
-                } else {
-                    format!("{:>9}", human_bytes(f.size_bytes))
-                },
-                DIM
-            )
-        );
+        for line in self.courses.lock().unwrap().file(f) {
+            println!("{line}");
+        }
         let _ = std::io::stdout().flush();
         self.written.lock().unwrap().push(f.clone());
     }
 
     fn file_failed(&self, f: &sync::FileFailed) {
-        let short = app_lib::library::layout::within_course(&f.relative_path);
-        eprintln!("  {} {short}: {}", paint("error", RED), f.error);
+        eprintln!("{}", self.courses.lock().unwrap().file_failed(f));
     }
 
     fn log(&self, level: &str, course: &str, message: &str) {
@@ -239,5 +298,100 @@ pub(crate) fn paint(s: &str, code: &str) -> String {
         s.to_string()
     } else {
         format!("{code}{s}\x1b[0m")
+    }
+}
+
+#[cfg(test)]
+mod term_tests {
+    use super::*;
+
+    fn progress(course: &str, phase: &str) -> Progress {
+        Progress {
+            done: 0,
+            total: 2,
+            course: course.into(),
+            phase: phase.into(),
+            label: String::new(),
+        }
+    }
+
+    fn file(code: &str, name: &str) -> FileEvent {
+        FileEvent {
+            subject_id: 1,
+            code: code.into(),
+            relative_path: format!("courses/{code}/Course/Files/{name}"),
+            size_bytes: 2048,
+            category: "file".into(),
+            canvas_id: None,
+            source_url: None,
+            source_dates: Default::default(),
+            action: "new",
+        }
+    }
+
+    #[test]
+    fn interleaved_courses_keep_their_own_phase_header_and_tag() {
+        let mut t = Courses::default();
+        let mut out = Vec::new();
+        let mut say = |lines: Vec<String>| out.extend(lines);
+
+        say(t
+            .progress(&progress("COMP1_2026_SM1", "home"))
+            .into_iter()
+            .collect());
+        say(t.file(&file("COMP1_2026_SM1", "a.pdf")));
+        say(t
+            .progress(&progress("MAST2_2026_SM1", "home"))
+            .into_iter()
+            .collect());
+        say(t
+            .progress(&progress("COMP1_2026_SM1", "modules"))
+            .into_iter()
+            .collect());
+        say(t
+            .progress(&progress("MAST2_2026_SM1", "announcements"))
+            .into_iter()
+            .collect());
+        say(t.file(&file("COMP1_2026_SM1", "b.pdf")));
+        say(t.file(&file("MAST2_2026_SM1", "c.pdf")));
+        say(t
+            .progress(&progress("COMP1_2026_SM1", "home"))
+            .into_iter()
+            .collect());
+        say(t
+            .progress(&progress("COMP1_2026_SM1", "complete"))
+            .into_iter()
+            .collect());
+        say(t.file(&file("MAST2_2026_SM1", "d.pdf")));
+
+        let squash = |l: &String| l.split_whitespace().collect::<Vec<_>>().join(" ");
+        let out: Vec<String> = out.iter().map(squash).collect();
+        assert_eq!(
+            out,
+            [
+                "COMP1_2026_SM1",
+                "home Course/Files/a.pdf 2.0 KB",
+                "MAST2_2026_SM1",
+                "modules COMP1 Course/Files/b.pdf 2.0 KB",
+                "announcements MAST2 Course/Files/c.pdf 2.0 KB",
+                "announcements Course/Files/d.pdf 2.0 KB",
+            ]
+        );
+        assert_eq!(
+            squash(&t.file_failed(&sync::FileFailed {
+                subject_id: 2,
+                relative_path: "courses/MAST2_2026_SM1/Course/Files/e.pdf".into(),
+                error: "Download failed.".into(),
+            })),
+            "error Course/Files/e.pdf: Download failed."
+        );
+    }
+
+    #[test]
+    fn a_short_code_drops_the_year_and_what_follows() {
+        assert_eq!(short_code("COMP10001_2026_SM1"), "COMP10001");
+        assert_eq!(short_code("MAST_2026"), "MAST");
+        assert_eq!(short_code("CS_101"), "CS_101");
+        assert_eq!(short_code("PLAIN"), "PLAIN");
     }
 }

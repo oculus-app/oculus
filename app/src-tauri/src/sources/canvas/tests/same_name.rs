@@ -359,10 +359,17 @@ fn a_crash_between_two_courses_preserves_paths_on_the_next_run() {
         })
     };
 
+    // The engine survives a panic in a course, so the process "dies" when the
+    // course's failure is logged, before its flush.
     struct CrashAfterCourse2Files;
     impl Reporter for CrashAfterCourse2Files {
         fn file(&self, file: &FileEvent) {
             if file.canvas_id == Some(44) {
+                panic!("simulated crash before course 2 flush");
+            }
+        }
+        fn log(&self, level: &str, course: &str, _message: &str) {
+            if level == "error" && course == "SUBJ2" {
                 panic!("simulated crash before course 2 flush");
             }
         }
@@ -390,6 +397,7 @@ fn a_crash_between_two_courses_preserves_paths_on_the_next_run() {
         Engine::new(&r.dir, Box::new(CrashAfterCourse2Files))
             .with_pdf_parsing(false)
             .with_options(opts())
+            .with_courses_in_flight(1)
             .scrape(&subjects);
     }));
     assert!(crashed.is_err());

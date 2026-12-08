@@ -18,6 +18,7 @@ mod phases;
 mod render;
 pub mod scrape;
 pub mod subjects;
+mod tally;
 pub mod terms;
 #[cfg(test)]
 mod tests;

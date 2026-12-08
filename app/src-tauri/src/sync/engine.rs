@@ -1,8 +1,9 @@
 //! The engine: its state, the course list, and the per-course run order.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::agents;
 use crate::sources::canvas::Canvas;
@@ -11,29 +12,48 @@ use crate::sync::phases::office_queue::ParseFailureHook;
 use crate::sync::phases::office_queue::{
     ManifestUpdate, OfficeConverter, OfficeJob, OfficeQueue, OfficeWorkerConfig,
 };
+use crate::sync::tally::Tally;
 use crate::sync::{trace, Course, CourseCtx, Progress, Reporter, Subject, SyncOptions, TaskDocs};
+
+/// Courses scraped at once: each sends one Canvas request at a time, so four
+/// fill half of the governor's eight.
+const COURSES_IN_FLIGHT: usize = 4;
+
+/// Runs at the start of each course in tests, to inject a failure.
+#[cfg(test)]
+pub(crate) type CourseHook = Arc<dyn Fn(&Subject) + Send + Sync>;
+
+/// `file-manifest.json`, ordered so the file is written the same way every
+/// time.
+pub(super) type Manifest = BTreeMap<String, (String, u64)>;
 
 pub struct Engine {
     pub canvas: Canvas,
     pub ed: crate::sources::ed::Ed,
     pub(super) data_dir: PathBuf,
+    /// `tally`, as every phase reports through it.
     pub(super) reporter: Arc<dyn Reporter>,
+    tally: Arc<Tally>,
+    courses_in_flight: usize,
     pub(super) parse_pdfs: bool,
     pub(super) options: SyncOptions,
     /// Canvas file id → (modified_at, size) at last download
     /// (`file-manifest.json`). A matching pair with the artifact on disk skips
-    /// the download.
-    pub(super) manifest: std::cell::RefCell<HashMap<String, (String, u64)>>,
+    /// the download. Taken after `CHOOSING` (`phases::placement`), never
+    /// before, and never held across a request.
+    manifest: Mutex<Manifest>,
     /// Local edits to Ed challenge files this run replaced with Ed's copy
     /// (`phases::ed_workspace`), said once at the end.
-    pub(super) replaced_edits: std::cell::Cell<usize>,
+    pub(super) replaced_edits: AtomicUsize,
     /// Office → PDF converter: `office_to_pdf` in production, overridable in
     /// tests.
     office_convert: OfficeConverter,
     /// Lazily started background worker for Office conversions during a run.
-    office_queue: std::cell::RefCell<Option<OfficeQueue>>,
+    office_queue: Mutex<Option<OfficeQueue>>,
     #[cfg(test)]
     on_parse_failure: Option<ParseFailureHook>,
+    #[cfg(test)]
+    on_course: Option<CourseHook>,
     /// Test-only switch to compare cached and uncached runs against the same
     /// fixture.
     #[cfg(test)]
@@ -42,7 +62,8 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(data_dir: &Path, reporter: Box<dyn Reporter>) -> Self {
-        let reporter: Arc<dyn Reporter> = Arc::from(reporter);
+        let tally = Arc::new(Tally::new(Arc::from(reporter)));
+        let reporter: Arc<dyn Reporter> = tally.clone();
         let cancel_reporter = Arc::clone(&reporter);
         let manifest = std::fs::read_to_string(crate::library::paths::file_manifest_path(data_dir))
             .ok()
@@ -54,14 +75,18 @@ impl Engine {
             ed: crate::sources::ed::Ed::open(data_dir),
             data_dir: data_dir.to_path_buf(),
             reporter,
+            tally,
+            courses_in_flight: COURSES_IN_FLIGHT,
             parse_pdfs: true,
             options: SyncOptions::default(),
-            manifest: std::cell::RefCell::new(manifest),
-            replaced_edits: std::cell::Cell::new(0),
+            manifest: Mutex::new(manifest),
+            replaced_edits: AtomicUsize::new(0),
             office_convert: Arc::new(crate::sync::office_to_pdf),
-            office_queue: std::cell::RefCell::new(None),
+            office_queue: Mutex::new(None),
             #[cfg(test)]
             on_parse_failure: None,
+            #[cfg(test)]
+            on_course: None,
             #[cfg(test)]
             file_listing_cache: true,
         }
@@ -73,20 +98,27 @@ impl Engine {
         self.reporter.cancelled() || self.canvas.expired().is_some()
     }
 
+    /// The run's manifest. Held only for memory and local file work.
+    pub(super) fn manifest(&self) -> MutexGuard<'_, Manifest> {
+        self.manifest.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn office_queue(&self) -> MutexGuard<'_, Option<OfficeQueue>> {
+        self.office_queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Best-effort; a lost manifest only costs re-downloads, never data.
     fn save_manifest(&self) {
         self.drain_office_manifest();
         let _s = trace::span("manifest_save", "", "file-manifest.json");
-        if let Ok(json) = serde_json::to_string(&*self.manifest.borrow()) {
-            let _ = std::fs::write(
-                crate::library::paths::file_manifest_path(&self.data_dir),
-                json,
-            );
-        }
+        let manifest = self.manifest();
+        write_manifest(&self.data_dir, &manifest);
     }
 
     pub(super) fn enqueue_office(&self, job: OfficeJob) {
-        let mut slot = self.office_queue.borrow_mut();
+        let mut slot = self.office_queue();
         if let Some(queue) = slot.as_ref() {
             queue.enqueue(job);
             return;
@@ -115,8 +147,7 @@ impl Engine {
 
     fn drain_office_manifest(&self) {
         let updates = self
-            .office_queue
-            .borrow()
+            .office_queue()
             .as_ref()
             .map(OfficeQueue::drain_updates)
             .unwrap_or_default();
@@ -124,13 +155,13 @@ impl Engine {
     }
 
     fn abort_office_queue(&self) {
-        if let Some(queue) = self.office_queue.borrow().as_ref() {
+        if let Some(queue) = self.office_queue().as_ref() {
             queue.abort();
         }
     }
 
     fn finish_office_queue(&self, abort: bool) -> bool {
-        let Some(queue) = self.office_queue.borrow_mut().take() else {
+        let Some(queue) = self.office_queue().take() else {
             return false;
         };
         let updates = queue.finish(abort);
@@ -141,7 +172,7 @@ impl Engine {
         if updates.is_empty() {
             return false;
         }
-        let mut manifest = self.manifest.borrow_mut();
+        let mut manifest = self.manifest();
         for update in updates {
             match update {
                 ManifestUpdate::Insert(id, entry) => {
@@ -193,6 +224,21 @@ impl Engine {
     #[cfg(test)]
     pub(crate) fn with_file_listing_cache(mut self, on: bool) -> Self {
         self.file_listing_cache = on;
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_courses_in_flight(mut self, n: usize) -> Self {
+        self.courses_in_flight = n.max(1);
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_course_hook(
+        mut self,
+        hook: impl Fn(&Subject) + Send + Sync + 'static,
+    ) -> Self {
+        self.on_course = Some(Arc::new(hook));
         self
     }
 
@@ -257,10 +303,12 @@ impl Engine {
         Ok(courses)
     }
 
-    /// A subject that fails is logged and skipped, except that a Canvas
-    /// session that is gone ends the run with one message, since every
-    /// request after it would fail the same way. Returns how many subjects
-    /// were attempted.
+    /// Scrapes up to `courses_in_flight` subjects at once, starting them in
+    /// list order; each course runs its phases one after another. A subject
+    /// that fails (or panics) is logged and skipped, except that a Canvas
+    /// session that is gone ends the run with one message, since every request
+    /// after it would fail the same way. Returns how many subjects were
+    /// started: all of them unless the run was cancelled or the session died.
     pub fn scrape(&self, subjects: &[Subject]) -> usize {
         let total = subjects.len();
 
@@ -274,29 +322,68 @@ impl Engine {
                 .log("warning", "", &format!("agent docs: {e}"));
         }
 
-        for (i, c) in subjects.iter().enumerate() {
-            if self.reporter.cancelled() {
-                if self.finish_office_queue(true) {
-                    self.save_manifest();
-                }
-                self.save_file_paths();
-                return i;
+        self.tally.begin(total);
+        let next = AtomicUsize::new(0);
+        let expiry_said = AtomicBool::new(false);
+        let work = || self.course_worker(subjects, &next, &expiry_said);
+        std::thread::scope(|scope| {
+            let trace = trace::active();
+            for n in 1..self.courses_in_flight.min(total) {
+                let trace = trace.clone();
+                // A worker the OS refuses leaves the others, and this thread, to it.
+                let _ = std::thread::Builder::new()
+                    .name(format!("oculus-course-{n}"))
+                    .spawn_scoped(scope, move || {
+                        let _trace = trace::bind_thread(trace);
+                        work();
+                    });
             }
-            let _course_span = trace::span("course", &c.code, &c.code);
-            let result = self.scrape_course(c, i, total);
+            work();
+        });
+
+        let stopped = self.stopped();
+        let converted = self.finish_office_queue(stopped);
+        if converted || stopped {
+            self.save_manifest();
+        }
+        self.save_file_paths();
+        if !stopped {
+            self.forget_edit_records();
+        }
+        self.tally.end();
+        next.load(Ordering::SeqCst).min(total)
+    }
+
+    /// Takes the next subject until none is left or the run stops. A
+    /// course that ends on a dead session or a cancel saves nothing itself:
+    /// `scrape` saves once every worker is back.
+    fn course_worker(&self, subjects: &[Subject], next: &AtomicUsize, expiry_said: &AtomicBool) {
+        while !self.stopped() {
+            let i = next.fetch_add(1, Ordering::SeqCst);
+            let Some(c) = subjects.get(i) else {
+                return;
+            };
+            let result = {
+                let _course_span = trace::span("course", &c.code, &c.code);
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.scrape_course(c)))
+                    .unwrap_or_else(|panic| {
+                        Err(format!(
+                            "stopped on an internal error: {}",
+                            panic_text(&panic)
+                        ))
+                    })
+            };
             if let Some(expired) = self.canvas.expired() {
-                self.abort_office_queue();
-                let message = format!("Sync stopped at {}: {expired}", c.code);
-                self.reporter.log("error", "", &message);
-                self.reporter.canvas_expired(&message);
-                self.finish_office_queue(true);
-                self.save_manifest();
-                self.save_file_paths();
-                return i + 1;
+                if !expiry_said.swap(true, Ordering::SeqCst) {
+                    self.abort_office_queue();
+                    let message = format!("Sync stopped at {}: {expired}", c.code);
+                    self.reporter.log("error", "", &message);
+                    self.reporter.canvas_expired(&message);
+                }
+                return;
             }
             if self.reporter.cancelled() {
-                self.save_manifest();
-                return i + 1;
+                return;
             }
             if let Err(e) = result {
                 self.reporter.log("error", &c.code, &e);
@@ -312,27 +399,20 @@ impl Engine {
             }
             self.save_manifest();
             self.save_file_paths();
-            self.reporter.progress(&Progress {
-                done: i + 1,
-                total,
-                course: c.code.clone(),
-                phase: "complete".into(),
-                label: String::new(),
-            });
+            self.tally.complete(&c.code);
         }
-        if self.finish_office_queue(self.stopped()) {
-            self.save_manifest();
-        }
-        self.save_file_paths();
-        self.forget_edit_records();
-        subjects.len()
     }
 
-    fn scrape_course(&self, c: &Subject, idx: usize, total: usize) -> Result<(), String> {
+    fn scrape_course(&self, c: &Subject) -> Result<(), String> {
+        #[cfg(test)]
+        if let Some(hook) = &self.on_course {
+            hook(c);
+        }
+        // `Tally` stamps the run's course count.
         let phase = |name: &str| {
             self.reporter.progress(&Progress {
-                done: idx,
-                total,
+                done: 0,
+                total: 0,
                 course: c.code.clone(),
                 phase: name.into(),
                 label: String::new(),
@@ -438,6 +518,26 @@ impl Engine {
         }
         Ok(())
     }
+}
+
+/// Through a unique temporary file, so a reader never sees half a manifest.
+pub(super) fn write_manifest(data_dir: &Path, manifest: &Manifest) {
+    let path = crate::library::paths::file_manifest_path(data_dir);
+    if let Ok(json) = serde_json::to_vec(manifest) {
+        let _ = crate::runtime::atomic_write::write(
+            &path,
+            &crate::runtime::atomic_write::unique_tmp(&path),
+            &json,
+        );
+    }
+}
+
+fn panic_text(panic: &Box<dyn std::any::Any + Send>) -> &str {
+    panic
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| panic.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("it panicked")
 }
 
 impl Drop for Engine {

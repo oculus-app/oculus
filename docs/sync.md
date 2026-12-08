@@ -4,6 +4,17 @@ One Rust engine scrapes Canvas, Ed Discussion and Echo360. It runs identically
 inside the app (on a plain thread, reporting through Tauri events) and in the
 `oculus` CLI (reporting to stdout).
 
+`Engine::scrape` (`app/src-tauri/src/sync/engine.rs`) syncs up to four
+subjects at once (`COURSES_IN_FLIGHT`) on scoped threads: each worker takes
+the next subject in list order, so the current term's subjects start first,
+and runs that subject's phases one after another. Subjects write to their own
+`courses/<code>/` folders; what they share is behind a lock:
+`file-manifest.json` and `file-paths.json` (below), the Office queue, keyd's
+one Ed session
+([Ed](#ed-lessons-are-an-index-per-lesson-and-a-file-per-slide)),
+`ed-courses.json` and the institution profile. A subject that fails, or
+panics, is logged as its own error and the others carry on.
+
 ## Where
 
 | Piece | Location |
@@ -41,6 +52,18 @@ live only there, and both scraping and auth probing go through it. It holds no
 cookie: every request to the Canvas host is a `forward` to keyd's `canvas`
 route, which attaches the session and keeps it current from `Set-Cookie`.
 
+Every `scrape-progress` event (`Progress`) carries the run's course count:
+`done` is how many subjects have completed and `total` how many the run
+holds, so the count never goes back while subjects overlap
+(`app/src-tauri/src/sync/tally.rs`). `course`, `phase` and `label` are the
+event's own subject, phase and item. A subject ends with a `complete` event,
+the one that raises `done`. The sync page, the onboarding line and the job
+card show the newest event's subject and phase beside the count;
+`syncStore.setProgress` keeps a late event from lowering it. `oculus run`
+prints each subject's name once, when it starts, and keeps each subject's
+phase; a file line carries the subject's short code while another subject
+runs beside it.
+
 ## Redirects are followed here, not in keyd
 
 keyd never follows a redirect, so `Canvas::get` and `Canvas::download_to`
@@ -59,12 +82,15 @@ retries once. A rejection that reaches the app therefore means that sign-in
 was refused or failed, and `Canvas` raises `CanvasError::Expired`, carrying the
 sign-in's `LoginError` when keyd named one. It keeps the first and fails every
 later request the same way without asking keyd again, so a run is one sign-in
-attempt, not one per file. `Engine::scrape` checks it after each course: it
-logs one error naming the course and the reason, calls
-`Reporter::canvas_expired` (the app emits `canvas-auth-expired`, which the sync
-page shows as "Canvas session expired during sync"; `oculus run` marks the run
-failed and exits with the same text) and returns without starting the next
-course. A Canvas outage is different: a 5xx or a failed connection is retried
+attempt, not one per file (keyd runs one sign-in at a time, so subjects
+rejected together still cost one). Each worker checks it when its subject
+ends: the first to find it logs one error naming that subject and the reason
+and calls `Reporter::canvas_expired` (the app emits `canvas-auth-expired`,
+which the sync page shows as "Canvas session expired during sync"; `oculus
+run` marks the run failed and exits with the same text). No worker starts
+another subject, the running ones stop at their next boundary, and once all
+are back `Engine::scrape` saves the manifest and file paths and returns how
+many subjects were started. A cancel ends a run the same way. A Canvas outage is different: a 5xx or a failed connection is retried
 and then logged per course like any other failure (as is any Ed failure: Ed
 has its own token), and a probe reads it as `Unreachable`, never as an expired
 session. With keyd not installed every request fails with a plain "oculus-keyd
@@ -242,8 +268,9 @@ A sync never resolves an embed: the tag in the page is the only record of it.
 ## A scrape scaffolds the agent docs
 
 `Engine::scrape` writes the workspace's `AGENTS.md` (`.oculus/agents/`) once
-per run, then links each scraped subject's memories into the workspace's
-store (`link_course` in `app/src-tauri/src/agents/links.rs`),
+per run, before any subject starts, then links each subject's memories into
+the workspace's store as that subject completes (`link_course` in
+`app/src-tauri/src/agents/links.rs`),
 so a subject enrolled mid-semester is usable by a coding agent from its first
 sync. The central copy is written first because the links are relative. A
 subject with no folder is skipped, and a failure is a warning, never a failed
@@ -255,6 +282,9 @@ cannot write it — see [cli.md](./cli.md).
 - `.oculus/file-manifest.json` (`library::paths::file_manifest_path`) maps
   Canvas file id → (`modified_at`, size); when the metadata call reports the
   same pair and the file is on disk at that id's path, nothing is downloaded.
+  The run holds it in memory behind one lock, saved after each subject, in
+  key order through a unique temporary file. The lock is never held across a
+  request, and `CHOOSING` (below) is always taken before it, never after.
 - Bodies (pages, announcements, tasks, Ed threads and lessons) are always re-fetched;
   the byte-compare in `library::paths::write_course_bytes` decides new/updated/unchanged.
 - An `updated` write purges the parse/embed artifacts
@@ -500,7 +530,11 @@ tab asks at most once per two minutes for the same set of lessons.
 ## Ed Lessons are an index per lesson and a file per slide
 
 The Ed phase resolves the subject's Ed course once and runs lessons, threads or
-both (`ed_lessons`, `ed`), so a course costs at most one LTI walk. Lessons run
+both (`ed_lessons`, `ed`), so a course costs at most one LTI walk. One subject
+resolves at a time (`Ed::resolve_course`): a launch replaces keyd's one Ed
+session and saves the profile and `ed-courses.json`, so a subject that waited
+finds the session the one before it made. The rest of the Ed phase overlaps
+other subjects' and shares Ed's rate limit. Lessons run
 first: the board re-reads every thread and is what meets Ed's rate limit. Every
 Ed request that gets a 429 waits (`Retry-After`, capped at a minute, else 2, 4,
 8 … seconds) and is sent again, up to six times (`sources/ed/client.rs`). Lessons go
@@ -823,7 +857,7 @@ All timestamps are monotonic milliseconds since the trace opened:
 
 - `{"kind":"start","wall":"<RFC 3339 UTC>","version":1,"record":true|false}` and `{"kind":"end","t":…}` bracket the run.
 - `{"kind":"req","t":…,"route":"canvas"|"direct"|"ed"|"ed-direct","method":…,"url":…,"status":…,"ttfb_ms":…,"total_ms":…,"bytes":…,"attempt":…,"headers":{…},"body":"bodies/<sha256>.bin"|null,"error":null|…,"thread":…}` (plus `req_bytes` and, when recording, `req_body` on non-GET requests) records every HTTP attempt and redirect hop across Canvas, direct file hosts and Ed. `headers` retains only `content-type`, `content-length`, `link`, `location`, `retry-after`, `x-request-cost`, `x-rate-limit-remaining`, `x-runtime`, `etag`, `last-modified` and `content-disposition`. Workspace and socket tickets in URLs are replaced with `<ticket>`.
-- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses, phases (`list_courses`, `file_listing`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Canvas throttle waits (`canvas_throttle_wait`), Ed 429 waits (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), lecture syncs (`lectures`, labelled `connect`, `syllabus`, `probes`, `intro` and `save`, with the Canvas course id as their course), and the whole CLI run (`run`). `oculus run -l` traces too: its `run` is `oculus_run_lectures`, and each subject is a `course` span named by its code and labelled with its id.
+- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses (each on the thread of the worker that ran it), phases (`list_courses`, `file_listing`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Canvas throttle waits (`canvas_throttle_wait`), Ed 429 waits (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), lecture syncs (`lectures`, labelled `connect`, `syllabus`, `probes`, `intro` and `save`, with the Canvas course id as their course), and the whole CLI run (`run`). `oculus run -l` traces too: its `run` is `oculus_run_lectures`, and each subject is a `course` span named by its code and labelled with its id.
 
 Trace files hold course content and signed download URLs; they are written only under the directory named by `OCULUS_SYNC_TRACE` and never reach `elog!`. Summarise a trace with `bun app/scripts/sync-bench/summarise.ts <trace dir> [--json]`, which prints wall time, per-course and per-phase spans, per-route request time and bytes, unexplained wall time, top 20 endpoint patterns and slowest requests (query values stripped), Canvas request-cost and rate-limit headroom, time-weighted `direct` throughput, work-span totals, and lower bounds (longest single request, total request time divided by 4/8/16, and Canvas cost divided by 10 units/s).
 

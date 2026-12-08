@@ -1,11 +1,10 @@
 //! Fetching Canvas files: the course file listing, downloads, the manifest,
 //! and the skip rules.
 
-use std::collections::HashMap;
-
 use crate::library::layout::{self, SyncedKind};
 use crate::library::paths;
 use crate::sources::canvas::CanvasError;
+use crate::sync::engine::{write_manifest, Manifest};
 use crate::sync::office::{
     is_csv_type, is_generic_binary, is_sheet_type, is_video, office_ext, office_ext_of,
 };
@@ -94,8 +93,7 @@ impl Engine {
         let meta_size = info["size"].as_u64().unwrap_or(0);
         let known = !modified.is_empty()
             && self
-                .manifest
-                .borrow()
+                .manifest()
                 .get(&file_id.to_string())
                 .is_some_and(|(m, s)| *m == modified && *s == meta_size);
         let on_disk = self.data_dir.join(&rel).is_file()
@@ -187,7 +185,7 @@ impl Engine {
             if self.stopped() {
                 if action == paths::WriteAction::Updated {
                     super::office_queue::remove_stale_pdf(&self.data_dir, &rel);
-                    self.manifest.borrow_mut().remove(&file_id.to_string());
+                    self.manifest().remove(&file_id.to_string());
                 }
             } else {
                 self.enqueue_office(super::office_queue::OfficeJob {
@@ -208,8 +206,7 @@ impl Engine {
             self.convert_sheet(&c.code, &rel, c.id);
         }
         if complete && !modified.is_empty() {
-            self.manifest
-                .borrow_mut()
+            self.manifest()
                 .insert(file_id.to_string(), (modified, meta_size));
         }
         Ok(Fetched::Saved(rel))
@@ -267,33 +264,31 @@ impl Engine {
     /// Add one entry to `file-manifest.json` as it is on disk now: a download
     /// runs for minutes, and a sync may have saved the manifest meanwhile.
     pub(in crate::sync) fn record_manifest(&self, file_id: i64, entry: (String, u64)) {
-        self.manifest
-            .borrow_mut()
-            .insert(file_id.to_string(), entry.clone());
         self.edit_manifest(|m| {
-            m.insert(file_id.to_string(), entry);
+            m.insert(file_id.to_string(), entry.clone());
         });
     }
 
     /// Drop one entry at once, so that its file downloads again even if this
     /// run ends before the manifest is saved.
     pub(in crate::sync) fn forget_download(&self, file_id: i64) {
-        self.manifest.borrow_mut().remove(&file_id.to_string());
         self.edit_manifest(|m| {
             m.remove(&file_id.to_string());
         });
     }
 
-    fn edit_manifest(&self, edit: impl FnOnce(&mut HashMap<String, (String, u64)>)) {
+    /// `edit` applied to the run's manifest and to the file on disk, under the
+    /// manifest lock so no save lands between the read and the write.
+    fn edit_manifest(&self, edit: impl Fn(&mut Manifest)) {
+        let mut manifest = self.manifest();
+        edit(&mut manifest);
         let path = crate::library::paths::file_manifest_path(&self.data_dir);
-        let mut on_disk: HashMap<String, (String, u64)> = std::fs::read_to_string(&path)
+        let mut on_disk: Manifest = std::fs::read_to_string(&path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
         edit(&mut on_disk);
-        if let Ok(json) = serde_json::to_string(&on_disk) {
-            let _ = std::fs::write(path, json);
-        }
+        write_manifest(&self.data_dir, &on_disk);
     }
 
     /// Canvas file URLs redirect to a CDN that rejects our cookie, so prefer

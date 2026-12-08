@@ -31,11 +31,22 @@ pub(crate) fn json(path: &Path, value: &impl serde::Serialize) -> Result<(), Str
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
-    let temporary = path.with_extension(format!(
-        "json.tmp-{}-{}",
+    let body = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
+    write(path, &unique_tmp(path), &body)
+}
+
+/// A sibling temporary name no other writer in any process picks: the pid,
+/// the clock, and a per-process counter for two writes in one tick.
+pub(crate) fn unique_tmp(path: &Path) -> std::path::PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let ext = path
+        .extension()
+        .map(|e| format!("{}.", e.to_string_lossy()))
+        .unwrap_or_default();
+    path.with_extension(format!(
+        "{ext}tmp-{}-{}-{n}",
         std::process::id(),
         crate::runtime::clock::now_nanos()
-    ));
-    let body = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
-    write(path, &temporary, &body)
+    ))
 }

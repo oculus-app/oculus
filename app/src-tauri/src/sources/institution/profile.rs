@@ -2,7 +2,7 @@
 //! app asks of the current profile.
 
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::{Mutex, PoisonError, RwLock};
 use std::time::SystemTime;
 
 use super::{unimelb, Institution, NOT_CONFIGURED};
@@ -16,6 +16,14 @@ pub fn path(data_dir: &Path) -> PathBuf {
 /// profile is written and returned. A fresh install has neither and gets
 /// `None` until the student enters their Canvas address.
 pub fn load(data_dir: &Path) -> Option<Institution> {
+    load_with(data_dir, save)
+}
+
+/// [`load`], writing a pre-profile install's profile with `save`.
+fn load_with(
+    data_dir: &Path,
+    save: impl FnOnce(&Path, &Institution) -> Result<(), String>,
+) -> Option<Institution> {
     match std::fs::read_to_string(path(data_dir)) {
         Ok(raw) => match serde_json::from_str(&raw) {
             Ok(inst) => Some(inst),
@@ -51,10 +59,22 @@ fn predates_profile(data_dir: &Path) -> bool {
 }
 
 pub fn save(data_dir: &Path, inst: &Institution) -> Result<(), String> {
+    let _held = writing();
+    save_held(data_dir, inst)
+}
+
+/// Held across every write of `institution.json` and each read-modify-write
+/// ([`learn`]). Taken after keyd's site lock (`keyd::holding`), never before.
+static WRITING: Mutex<()> = Mutex::new(());
+
+fn writing() -> std::sync::MutexGuard<'static, ()> {
+    WRITING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// [`save`] for a caller holding `WRITING`.
+fn save_held(data_dir: &Path, inst: &Institution) -> Result<(), String> {
     crate::library::paths::ensure_state_dir(data_dir).map_err(|e| e.to_string())?;
-    let body = serde_json::to_vec_pretty(inst).map_err(|e| e.to_string())?;
-    let target = path(data_dir);
-    crate::runtime::atomic_write::write(&target, &target.with_extension("json.tmp"), &body)?;
+    crate::runtime::atomic_write::json(&path(data_dir), inst)?;
     if data_dir == crate::library::paths::data_dir() {
         CACHE.clear();
     }
@@ -147,29 +167,32 @@ pub fn host_of(base: &str) -> Option<String> {
 /// now holds the fact: false with no profile, when keyd refused the move, or
 /// when the file could not be written (each logged).
 pub fn learn(data_dir: &Path, update: impl FnOnce(&mut Institution)) -> bool {
-    let Some(mut inst) = load(data_dir) else {
-        return false;
-    };
-    let before = inst.clone();
-    update(&mut inst);
-    if inst == before {
-        return true;
-    }
-    if inst.site() == before.site() {
-        if let Err(e) = save(data_dir, &inst) {
-            elog!("[oculus] could not update institution.json: {e}");
+    // keyd's site lock, then `WRITING`, as `configure::apply` takes them, so
+    // the read, the change and the write are one step.
+    super::keyd::holding(|told| {
+        let _held = writing();
+        let Some(mut inst) = load_with(data_dir, save_held) else {
+            return false;
+        };
+        let before = inst.clone();
+        update(&mut inst);
+        if inst == before {
+            return true;
+        }
+        let saved = if inst.site() == before.site() {
+            Ok(())
+        } else {
+            super::keyd::tell_held(told, data_dir, &inst)
+                .map_err(|e| format!("oculus-keyd did not take the new site: {e}"))
+        }
+        .and_then(|()| {
+            save_held(data_dir, &inst)
+                .map_err(|e| format!("could not update institution.json: {e}"))
+        });
+        if let Err(e) = saved {
+            elog!("[oculus] {e}");
             return false;
         }
-        return true;
-    }
-    let saved = super::keyd::holding(|told| {
-        super::keyd::tell_held(told, data_dir, &inst)
-            .map_err(|e| format!("oculus-keyd did not take the new site: {e}"))?;
-        save(data_dir, &inst).map_err(|e| format!("could not update institution.json: {e}"))
-    });
-    if let Err(e) = saved {
-        elog!("[oculus] {e}");
-        return false;
-    }
-    true
+        true
+    })
 }

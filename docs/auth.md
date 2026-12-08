@@ -72,7 +72,9 @@ Ed's API base and web region, the words of the Echo360 intro's voice-over
 (`echo360_intro_words`), course-code prefixes that are never subjects. It is a file, not
 a `settings` row, because synchronous code needs the Canvas host without a
 database pool; reads are cached on the file's mtime, so the CLI and the app see
-each other's writes.
+each other's writes. Within a process every write, and each launch's
+read-change-write (`institution::learn`), holds one lock, taken after keyd's
+site lock, and lands through a unique temporary file.
 
 - **The student types one thing**, their Canvas address, in Settings → Canvas
   or `oculus auth canvas <address>`. `institution::configure` keeps only the

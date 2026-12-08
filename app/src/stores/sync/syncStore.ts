@@ -45,7 +45,14 @@ export const useSyncStore = create<SyncState>((set) => ({
 
   begin: (runId, subjects) =>
     set({ scraping: true, runId, subjects, progress: { done: 0, total: subjects.length }, error: null }),
-  setProgress: (p) => set({ progress: p, scraping: true, error: null }),
+  // Courses sync side by side and `done` counts the completed ones; an event
+  // that arrives late never moves the run's count back.
+  setProgress: (p) =>
+    set((s) => ({
+      progress: s.progress && s.progress.total === p.total ? { ...p, done: Math.max(s.progress.done, p.done) } : p,
+      scraping: true,
+      error: null,
+    })),
   setRunId: (id) => set({ runId: id }),
   complete: (count, cancelled) =>
     set((s) => ({
