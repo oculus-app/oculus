@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWindowEvent } from "@/hooks/backend/useEvents";
+import { useReloadScheduler } from "@/hooks/data/useReloadScheduler";
 import { DRIVE_CHANGED_EVENT, listFolder, type FolderListing } from "@/lib/drive/listing";
 import { UPLOADS_CHANGED_EVENT } from "@/lib/files/uploads";
 import { DOCUMENTS_CHANGED_EVENT } from "@/lib/notes/documents";
@@ -15,9 +16,10 @@ export const LIBRARY_CHANGE_EVENTS = [
   FILE_SCRAPED_EVENT,
 ] as const;
 
-/** A sync raises one event per file; the listing reads the disk once they
- *  stop coming this long. */
+/** A sync raises one event per file; debounce single changes, but cap the wait
+ *  so a continuous burst still repaints. */
 const SETTLE_MS = 300;
+const MAX_WAIT_MS = 800;
 
 /**
  * One folder's listing (`listFolder`), re-read when the library changes. A
@@ -53,12 +55,12 @@ export function useFolderListing(rel: string | null, recursive = false) {
     return () => { run.current++; };
   }, [load]);
 
-  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (settle.current) clearTimeout(settle.current); }, []);
-  useWindowEvent(LIBRARY_CHANGE_EVENTS, () => {
-    if (settle.current) clearTimeout(settle.current);
-    settle.current = setTimeout(() => { settle.current = null; void load(); }, SETTLE_MS);
-  });
+  const scheduleReload = useReloadScheduler(
+    load,
+    { intervalMs: SETTLE_MS, leading: false, maxWaitMs: MAX_WAIT_MS },
+    key,
+  );
+  useWindowEvent(LIBRARY_CHANGE_EVENTS, scheduleReload);
 
   // A listing of another folder (or the other mode) is never shown as this one.
   const listing = held?.key === key ? held.listing : null;
