@@ -5,7 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { INTERRUPTED_SYNC_ERROR, type SyncRunSummary } from "@/lib/db";
 import { fmtClock, fmtDuration, sqliteUtcToMs } from "@/lib/format/format";
-import type { SyncProgress } from "@/stores/sync/syncStore";
+import { useSyncStore, type SyncCount } from "@/stores/sync/syncStore";
+import { SubjectRows } from "@/components/sync/progress/SubjectRows";
 import { COLS } from "@/components/sync/history/constants";
 import { FileCounts } from "@/components/sync/history/FileCounts";
 import { RunDetail } from "@/components/sync/history/RunDetail";
@@ -18,8 +19,8 @@ export function RunRow({
   onToggle,
 }: {
   run: SyncRunSummary;
-  /** Live progress, only for the run currently scraping. */
-  progress: SyncProgress | null;
+  /** Subjects done of the run's, only for the run currently scraping. */
+  progress: SyncCount | null;
   expanded: boolean;
   onToggle: () => void;
 }) {
@@ -29,6 +30,8 @@ export function RunRow({
   // Reconciled runs get finished_at at the next launch, so show no duration.
   const interrupted = run.error === INTERRUPTED_SYNC_ERROR;
   const files = useRunFiles(run, expanded);
+  // This session's run, live or just ended, lists its subjects under it.
+  const ownsRows = useSyncStore((s) => s.rowsRunId === run.id);
 
   return (
     <div data-sync-run={run.id}>
@@ -97,6 +100,8 @@ export function RunRow({
           )}
         </div>
       </div>
+
+      {ownsRows && <SubjectRows />}
 
       <Fold open={expanded && files !== null}>
         {files && <RunDetail run={run} files={files} />}

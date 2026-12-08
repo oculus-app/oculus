@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Button } from "@/components/ui/button";
+import { useShallow } from "zustand/react/shallow";
 import { useSyncStore } from "@/stores/sync/syncStore";
+import { SyncLead } from "@/components/sync/progress/SyncLine";
 import { useParseStore } from "@/stores/sync/parseStore";
 import { navigateActive } from "@/lib/shell/tabRouters";
 import { cn } from "@/lib/utils";
@@ -10,7 +12,7 @@ import { CardCallout } from "./CardFrame";
 import { jobProgress, jobProgressEvents, matchesJobProgressEvent, type JobProgressSources } from "./jobProgress.ts";
 import { object, type Row } from "./model";
 
-const EMPTY_SYNC: JobProgressSources["sync"] = { runId: null, scraping: false, progress: null };
+const EMPTY_SYNC: JobProgressSources["sync"] = { runId: null, scraping: false, count: null, lead: null };
 const EMPTY_PARSES: JobProgressSources["parses"] = { statuses: {}, jobs: {}, failures: {} };
 
 function elapsed(start: unknown, finish: unknown, now: number): string | null {
@@ -31,7 +33,9 @@ export function useJobProgress(kind: string, state: Row) {
   const [cancelling, setCancelling] = useState(false);
   const current = useRef(state);
   current.current = state;
-  const sync = useSyncStore((source) => running && kind === "Sync" ? source : EMPTY_SYNC);
+  const sync = useSyncStore(useShallow((source): JobProgressSources["sync"] => running && kind === "Sync"
+    ? { runId: source.runId, scraping: source.scraping, count: source.count, lead: source.lead ? source.rows[source.lead] ?? null : null }
+    : EMPTY_SYNC));
   const parses = useParseStore((source) => running && kind === "Reparse" ? source : EMPTY_PARSES);
   useEffect(() => {
     if (!running) return;
@@ -85,7 +89,10 @@ export function JobProgress({ run, error }: { run: ReturnType<typeof useJobProgr
     {error && <CardCallout className="mx-0 my-0">{error}</CardCallout>}
     {running && <>
       <div role="status" className="flex min-w-0 items-baseline gap-3 text-[13px] leading-5">
-        <span className="min-w-0 flex-1 truncate">{progress.label}</span>
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          {progress.label && <span className="min-w-0 truncate">{progress.label}</span>}
+          {progress.lead && <SyncLead lead={progress.lead} className="text-muted-foreground" />}
+        </span>
         {figures && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{figures}</span>}
       </div>
       <Bar percent={progress.percent} />

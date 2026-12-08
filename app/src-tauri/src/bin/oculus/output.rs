@@ -159,11 +159,16 @@ impl TermReporter {
 /// What the terminal has said about each course.
 #[derive(Default)]
 struct Courses {
-    /// Every course seen, with its current phase.
-    phase: HashMap<String, String>,
+    /// Every course seen, with its current phase and that phase's counts.
+    phase: HashMap<String, (String, usize, usize)>,
     /// Started and not yet complete.
     running: std::collections::BTreeSet<String>,
+    /// The course whose `complete` the next subject count follows.
+    completed: Option<String>,
 }
+
+/// The phases that count their items as they go.
+const COUNTED: [&str; 3] = ["modules", "ed", "ed_lessons"];
 
 impl Courses {
     /// The course's header, the first time it is seen.
@@ -171,7 +176,7 @@ impl Courses {
         if self.phase.contains_key(code) {
             return None;
         }
-        self.phase.insert(code.to_string(), String::new());
+        self.phase.insert(code.to_string(), Default::default());
         self.running.insert(code.to_string());
         Some(paint(code, BOLD))
     }
@@ -180,10 +185,23 @@ impl Courses {
         let header = self.see(&p.course);
         if p.phase == "complete" {
             self.running.remove(&p.course);
+            self.completed = Some(p.course.clone());
         } else {
-            self.phase.insert(p.course.clone(), p.phase.clone());
+            self.phase
+                .insert(p.course.clone(), (p.phase.clone(), p.done, p.total));
         }
         header
+    }
+
+    /// The run's count after a course completes, on the file lines' grid.
+    fn subjects(&mut self, done: usize, total: usize) -> Option<String> {
+        let code = self.completed.take()?;
+        Some(format!(
+            "  {} {}  {}",
+            paint(&format!("{:<13}", "complete"), GREEN),
+            paint(&format!("{:>7}", format!("{done}/{total}")), DIM),
+            short_code(&code)
+        ))
     }
 
     /// The course's short code while another course runs beside it, so an
@@ -198,7 +216,12 @@ impl Courses {
 
     fn file(&mut self, f: &FileEvent) -> Vec<String> {
         let mut lines: Vec<String> = self.see(&f.code).into_iter().collect();
-        let phase = self.phase.get(&f.code).cloned().unwrap_or_default();
+        let (phase, done, total) = self.phase.get(&f.code).cloned().unwrap_or_default();
+        let counter = if COUNTED.contains(&phase.as_str()) && total > 0 {
+            format!("{done}/{total}")
+        } else {
+            String::new()
+        };
         // The course is the header or the tag, so drop `courses/CODE/`.
         let short = app_lib::library::layout::within_course(&f.relative_path);
         let size = if f.action == "removed" {
@@ -208,8 +231,9 @@ impl Courses {
         };
         // Pad before painting: escape codes count toward a width specifier.
         lines.push(format!(
-            "  {} {}  {short:<52} {}",
+            "  {} {} {}  {short:<52} {}",
             paint(&format!("{phase:<13}"), DIM),
+            paint(&format!("{counter:>7}"), DIM),
             paint(&format!("{:<10}", self.tag(&f.code)), DIM),
             paint(&size, DIM)
         ));
@@ -247,6 +271,12 @@ impl Reporter for TermReporter {
     fn progress(&self, p: &Progress) {
         if let Some(header) = self.courses.lock().unwrap().progress(p) {
             println!("{header}");
+        }
+    }
+
+    fn subjects(&self, done: usize, total: usize) {
+        if let Some(line) = self.courses.lock().unwrap().subjects(done, total) {
+            println!("{line}");
         }
     }
 
@@ -306,9 +336,13 @@ mod term_tests {
     use super::*;
 
     fn progress(course: &str, phase: &str) -> Progress {
+        counted(course, phase, 0, 0)
+    }
+
+    fn counted(course: &str, phase: &str, done: usize, total: usize) -> Progress {
         Progress {
-            done: 0,
-            total: 2,
+            done,
+            total,
             course: course.into(),
             phase: phase.into(),
             label: String::new(),
@@ -330,39 +364,37 @@ mod term_tests {
     }
 
     #[test]
-    fn interleaved_courses_keep_their_own_phase_header_and_tag() {
+    fn interleaved_courses_keep_their_own_phase_count_header_and_tag() {
         let mut t = Courses::default();
         let mut out = Vec::new();
         let mut say = |lines: Vec<String>| out.extend(lines);
+        let (a, b) = ("COMP1_2026_SM1", "MAST2_2026_SM1");
 
+        say(t.progress(&progress(a, "home")).into_iter().collect());
+        say(t.file(&file(a, "a.pdf")));
+        say(t.progress(&progress(b, "home")).into_iter().collect());
         say(t
-            .progress(&progress("COMP1_2026_SM1", "home"))
-            .into_iter()
-            .collect());
-        say(t.file(&file("COMP1_2026_SM1", "a.pdf")));
-        say(t
-            .progress(&progress("MAST2_2026_SM1", "home"))
-            .into_iter()
-            .collect());
-        say(t
-            .progress(&progress("COMP1_2026_SM1", "modules"))
+            .progress(&counted(a, "modules", 3, 40))
             .into_iter()
             .collect());
         say(t
-            .progress(&progress("MAST2_2026_SM1", "announcements"))
+            .progress(&counted(b, "ed_lessons", 2, 9))
             .into_iter()
             .collect());
-        say(t.file(&file("COMP1_2026_SM1", "b.pdf")));
-        say(t.file(&file("MAST2_2026_SM1", "c.pdf")));
+        say(t.file(&file(a, "b.pdf")));
+        say(t.file(&file(b, "c.pdf")));
         say(t
-            .progress(&progress("COMP1_2026_SM1", "home"))
+            .progress(&counted(b, "ed", 120, 403))
             .into_iter()
             .collect());
-        say(t
-            .progress(&progress("COMP1_2026_SM1", "complete"))
-            .into_iter()
-            .collect());
-        say(t.file(&file("MAST2_2026_SM1", "d.pdf")));
+        say(t.progress(&progress(a, "files")).into_iter().collect());
+        say(t.file(&file(b, "d.pdf")));
+        say(t.file(&file(a, "e.pdf")));
+        say(t.progress(&progress(a, "complete")).into_iter().collect());
+        say(t.subjects(1, 2).into_iter().collect());
+        say(t.file(&file(b, "f.pdf")));
+        // A count with no completion before it prints nothing.
+        say(t.subjects(1, 2).into_iter().collect());
 
         let squash = |l: &String| l.split_whitespace().collect::<Vec<_>>().join(" ");
         let out: Vec<String> = out.iter().map(squash).collect();
@@ -372,18 +404,21 @@ mod term_tests {
                 "COMP1_2026_SM1",
                 "home Course/Files/a.pdf 2.0 KB",
                 "MAST2_2026_SM1",
-                "modules COMP1 Course/Files/b.pdf 2.0 KB",
-                "announcements MAST2 Course/Files/c.pdf 2.0 KB",
-                "announcements Course/Files/d.pdf 2.0 KB",
+                "modules 3/40 COMP1 Course/Files/b.pdf 2.0 KB",
+                "ed_lessons 2/9 MAST2 Course/Files/c.pdf 2.0 KB",
+                "ed 120/403 MAST2 Course/Files/d.pdf 2.0 KB",
+                "files COMP1 Course/Files/e.pdf 2.0 KB",
+                "complete 1/2 COMP1",
+                "ed 120/403 Course/Files/f.pdf 2.0 KB",
             ]
         );
         assert_eq!(
             squash(&t.file_failed(&sync::FileFailed {
                 subject_id: 2,
-                relative_path: "courses/MAST2_2026_SM1/Course/Files/e.pdf".into(),
+                relative_path: "courses/MAST2_2026_SM1/Course/Files/g.pdf".into(),
                 error: "Download failed.".into(),
             })),
-            "error Course/Files/e.pdf: Download failed."
+            "error Course/Files/g.pdf: Download failed."
         );
     }
 

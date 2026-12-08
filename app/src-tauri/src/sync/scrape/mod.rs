@@ -112,6 +112,16 @@ pub async fn scrape_content(
     Ok(())
 }
 
+/// `scrape-subjects`: the run's completed and total subjects, tagged with the
+/// `sync_runs` id when a confirmed job owns the run, as `scrape-progress` is.
+fn subjects_payload(done: usize, total: usize, run_id: Option<i64>) -> serde_json::Value {
+    let mut payload = serde_json::json!({ "done": done, "total": total });
+    if let Some(run_id) = run_id {
+        payload["runId"] = serde_json::json!(run_id);
+    }
+    payload
+}
+
 struct AppReporter {
     app: AppHandle,
     cancel: Arc<AtomicBool>,
@@ -125,6 +135,15 @@ impl Reporter for AppReporter {
             progress["runId"] = serde_json::json!(run_id);
         }
         self.app.emit("scrape-progress", progress).ok();
+    }
+
+    fn subjects(&self, done: usize, total: usize) {
+        self.app
+            .emit(
+                "scrape-subjects",
+                subjects_payload(done, total, self.run_id),
+            )
+            .ok();
     }
 
     fn file_start(&self, f: &FileStart) {
@@ -352,6 +371,19 @@ where
 #[cfg(test)]
 mod claim_tests {
     use super::*;
+
+    #[test]
+    fn the_subject_count_event_carries_its_run_when_a_job_owns_it() {
+        assert_eq!(
+            subjects_payload(1, 4, None),
+            serde_json::json!({ "done": 1, "total": 4 })
+        );
+        assert_eq!(
+            subjects_payload(4, 4, Some(9)),
+            serde_json::json!({ "done": 4, "total": 4, "runId": 9 })
+        );
+    }
+
     #[test]
     fn one_sync_owns_the_cancel_flag_until_it_finishes() {
         let first = ScrapeClaim::take().unwrap();

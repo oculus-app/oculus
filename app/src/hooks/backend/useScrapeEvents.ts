@@ -3,7 +3,7 @@ import {
   addSyncRunFile, markFileContentChanged, resetFilePipeline,
   type SyncFileAction,
 } from "@/lib/db";
-import { useSyncStore } from "@/stores/sync/syncStore";
+import { queueSyncEvent, useSyncStore } from "@/stores/sync/syncStore";
 import type { SyncProgress } from "@/stores/sync/syncStore";
 import { isPdfBacked, isPipelineFile } from "@/lib/files/fileTypes";
 import { afterScrape } from "@/lib/pipeline/alongside";
@@ -17,11 +17,18 @@ export function useScrapeEvents() {
   useTauriEvent<{ runId: number; subjects: { id: number; code: string }[] }>("scrape-started", (e) => {
     useSyncStore.getState().begin(e.payload.runId, e.payload.subjects);
   });
+  // A tagged event belongs only to the run this store tracks.
+  const theirs = (runId?: number) => runId != null && runId !== useSyncStore.getState().runId;
   useTauriEvent<SyncProgress & { runId?: number }>("scrape-progress", (e) => {
-    // A tagged progress event belongs only to the run this store tracks.
-    if (e.payload.runId != null && e.payload.runId !== useSyncStore.getState().runId) return;
-    if (e.payload.phase === "complete") return;
-    useSyncStore.getState().setProgress(e.payload);
+    if (theirs(e.payload.runId)) return;
+    queueSyncEvent({ kind: "progress", progress: e.payload });
+  });
+  useTauriEvent<{ done: number; total: number; runId?: number }>("scrape-subjects", (e) => {
+    if (theirs(e.payload.runId)) return;
+    queueSyncEvent({ kind: "subjects", done: e.payload.done, total: e.payload.total });
+  });
+  useTauriEvent("canvas-auth-expired", () => {
+    if (useSyncStore.getState().scraping) useSyncStore.getState().expire();
   });
   useTauriEvent<{ subject_id: number; relative_path: string; filename: string }>(
     "scrape-file-start",
@@ -112,7 +119,9 @@ export function useScrapeEvents() {
     },
   );
   useTauriEvent<{ level: string; course: string; message: string }>("scrape-log", (e) => {
-    const { level, message } = e.payload;
+    const { level, course, message } = e.payload;
+    // The engine's `error` with a subject is that subject's failure.
+    if (level === "error" && course) queueSyncEvent({ kind: "failed", course });
     const mapped = level === "error" ? "error" : level === "warning" ? "warning" : "info";
     addLog(message, mapped).catch(() => {});
   });

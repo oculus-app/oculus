@@ -20,7 +20,7 @@ import { ResultCertWarning } from "@/components/sync/ResultCertWarning";
 import { SyncHistoryTable } from "@/components/sync/SyncHistoryTable";
 import { SubjectPicker } from "@/components/sync/SubjectPicker";
 import { SyncSettings } from "@/components/sync/SyncSettings";
-import { PHASE_LABEL, VIEWS, VIEW_KEY, type ActivityView } from "./sync/constants";
+import { VIEWS, VIEW_KEY, type ActivityView } from "./sync/constants";
 import { countFinished, countPhases } from "./sync/derive";
 import { useSyncActions } from "./sync/useSyncActions";
 import { useSyncBoot } from "./sync/useSyncBoot";
@@ -43,7 +43,7 @@ export default function SyncPage() {
 
   // Sync progress lives in the global store (survives navigation).
   const scraping = useSyncStore((s) => s.scraping);
-  const progress = useSyncStore((s) => s.progress);
+  const count = useSyncStore((s) => s.count);
   const completedAt = useSyncStore((s) => s.completedAt);
   const syncError = useSyncStore((s) => s.error);
 
@@ -88,7 +88,6 @@ export default function SyncPage() {
     setSubjectsError,
   });
 
-  const phase = progress?.phase ? (PHASE_LABEL[progress.phase] ?? progress.phase) : null;
   const finishedCount = countFinished(items, embedStage);
   const lastCompleted = runs.find((r) => r.status === "completed" && r.finished_at);
   const needsAuth = authStatus !== "connected";
@@ -117,19 +116,15 @@ export default function SyncPage() {
 
             <span className="flex-1" />
 
-            {scraping && progress ? (
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="text-[11px] text-muted-foreground truncate max-w-64">
-                  {progress.course
-                    ? `${progress.course}${phase && progress.phase !== "complete" ? ` — ${phase}` : ""}`
-                    : "Starting…"}
-                </span>
+            {scraping && count ? (
+              // Subjects done of the run's; each subject's line is under its run.
+              <div className="flex items-center gap-2.5 min-w-0" role="status" aria-label="Subjects synced">
                 <Progress
-                  value={progress.total ? (progress.done / progress.total) * 100 : 0}
+                  value={count.total ? (count.done / count.total) * 100 : 0}
                   className="h-1 w-24"
                 />
                 <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
-                  {progress.done}/{progress.total}
+                  {count.done}/{count.total}
                 </span>
               </div>
             ) : (
@@ -265,7 +260,7 @@ export default function SyncPage() {
 
       <div className="flex-1 min-h-0">
         {view === "history" ? (
-          <SyncHistoryTable runs={runs} progress={progress} focusRunId={focusRunId} />
+          <SyncHistoryTable runs={runs} progress={scraping ? count : null} focusRunId={focusRunId} />
         ) : (
           <PipelineTable
             items={items}

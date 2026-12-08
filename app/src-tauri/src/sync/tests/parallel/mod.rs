@@ -52,6 +52,8 @@ pub(super) struct Seen {
     pub events: Mutex<Vec<(i64, String)>>,
     pub files: Mutex<Vec<FileEvent>>,
     pub progress: Mutex<Vec<Progress>>,
+    /// Every `(completed, total)` subject count, in order.
+    pub subjects: Mutex<Vec<(usize, usize)>>,
     pub logs: Mutex<Vec<(String, String, String)>>,
     pub expired: Mutex<Vec<String>>,
     pub cancel: AtomicBool,
@@ -64,6 +66,9 @@ pub(super) struct Spy(pub Arc<Seen>);
 impl Reporter for Spy {
     fn progress(&self, p: &Progress) {
         self.0.progress.lock().unwrap().push(p.clone());
+    }
+    fn subjects(&self, done: usize, total: usize) {
+        self.0.subjects.lock().unwrap().push((done, total));
     }
     fn file_start(&self, f: &FileStart) {
         self.0

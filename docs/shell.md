@@ -207,7 +207,7 @@ through `navigateActive`, since the sidebar sits outside every pane's router,
 and it lights on its path or anything under it. Selected rail icons use
 Phosphor's filled weight; idle icons use the regular outline. Background jobs show on their
 item's corner: a pulsing brand dot on Chat while an agent turn runs, on Sync while
-indexing, a brand dot on Subjects while any subject has never-opened files
+a sync runs or the index builds, a brand dot on Subjects while any subject has never-opened files
 (`newFilesStore`), and a brand dot on Studio while any video renders
 ([studio-page.md](./studio-page.md)). ⌘B and the title bar's button collapse it to zero width.
 
@@ -388,7 +388,7 @@ while Ctrl+Shift+Z is Redo.
 - **Home is a dashboard with no state of its own.** Each section owns its read
   and re-reads on its tab's front edge (`useHomeSection`). Top to bottom: the
   date with the last completed sync and a Sync now pill (`SyncControl`, which
-  shows the run's progress and a refused start's reason inline); then two
+  shows a running sync's `SyncLine` and a refused start's reason inline); then two
   columns. The left is Activity over a sideways row of the lectures, files and
   threads last opened (`RecentRow`, from `loadRecent` — not the new-tab Recent
   trail; absent when empty). The right is Upcoming — the first five calendar

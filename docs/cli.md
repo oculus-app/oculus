@@ -172,6 +172,10 @@ rewriting itself in place is how a long run is told from a stuck one.
 - `status` reports the selected parser through `preflight`, so it never spends
   cloud quota; on the local engine it probes the loopback address with a
   three-second timeout.
+- `run`'s sync prints a line per file, with the phase's count for modules,
+  Ed lessons and Ed threads, and a line per subject that completes with the
+  run's count, so a board of 400 threads counts up rather than going quiet
+  ([sync.md](./sync.md#scraping-lives-in-rust-never-in-a-webview)).
 - `lecture end` takes several ids or `--all` (lectures with a transcript whose
   end was never looked for; every one with `--force`) and prints a line, or a
   JSON object per line with `--json`, per lecture. `--dry-run` asks the model

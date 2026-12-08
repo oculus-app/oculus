@@ -74,7 +74,7 @@ function begun(): number {
   return runId;
 }
 
-beforeEach(() => useSyncStore.getState().reset());
+beforeEach(() => useSyncStore.setState({ scraping: false, runId: null, error: null }));
 
 describe("lecture lists beside the scrape", () => {
   test("start with the run, two subjects at a time, each announced as it lands", async () => {

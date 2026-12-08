@@ -1,13 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { jobProgress, matchesJobProgressEvent, type JobProgressSources } from "@/components/markdown/openui/proposals/jobProgress.ts";
 
-const sources = (): JobProgressSources => ({ sync: { runId: 9, scraping: true, progress: { done: 2, total: 8, course: "CS101", phase: "modules" } }, parses: { statuses: {}, jobs: {}, failures: {} } });
+const sources = (): JobProgressSources => ({ sync: { runId: 9, scraping: true, count: { done: 2, total: 8 }, lead: { code: "CS101_2026_SM2", phase: "modules", done: 12, total: 40 } }, parses: { statuses: {}, jobs: {}, failures: {} } });
 describe("job progress follows the confirmed target", () => {
   test("a second sync never inherits the active run's progress or cancel", () => {
     const source = sources();
-    expect(jobProgress("Sync", { job: { run_id: 8 } }, source).sync).toBeUndefined();
+    expect(jobProgress("Sync", { job: { run_id: 8 } }, source).lead).toBeUndefined();
+    expect(jobProgress("Sync", { job: { run_id: 8 } }, source).total).toBeUndefined();
     expect(jobProgress("Sync", { job: { run_id: 8 } }, source).cancel).toBeUndefined();
-    expect(jobProgress("Sync", { job: { run_id: 9 } }, source).sync?.done).toBe(2);
+    // Its own run: subjects done of the run's, and the subject running longest.
+    expect(jobProgress("Sync", { job: { run_id: 9 } }, source)).toMatchObject({ done: 2, total: 8, percent: 25, lead: { code: "CS101_2026_SM2", phase: "modules", done: 12 } });
     expect(jobProgress("Sync", { job: { run_id: 9 } }, source).cancel?.command).toBe("cancel_scrape");
     expect(matchesJobProgressEvent("Sync", { job: { run_id: 8 } }, "scrape-progress", { runId: 9 })).toBe(false);
     expect(matchesJobProgressEvent("Sync", {}, "scrape-progress", {})).toBe(false);
@@ -15,8 +17,13 @@ describe("job progress follows the confirmed target", () => {
   test("tagged lecture refresh progress belongs only to its run", () => {
     const source = sources();
     source.event = { name: "scrape-progress", payload: { runId: 8, course: "CS102", phase: "lectures", done: 1, total: 2 } };
-    expect(jobProgress("Sync", { lectures: true, job: { run_id: 8 } }, source).sync?.course).toBe("CS102");
+    expect(jobProgress("Sync", { lectures: true, job: { run_id: 8 } }, source)).toMatchObject({ lead: { code: "CS102", phase: "lectures" }, done: 1, total: 2 });
     expect(jobProgress("Sync", { lectures: true, job: { run_id: 8 } }, source).cancel).toBeUndefined();
+    // Any other tagged event is one subject's phase and count, never the run's.
+    source.event = { name: "scrape-progress", payload: { runId: 8, course: "CS102", phase: "ed", done: 120, total: 403 } };
+    const tagged = jobProgress("Sync", { job: { run_id: 8 } }, source);
+    expect(tagged.lead).toEqual({ code: "CS102", phase: "ed", done: 120, total: 403 });
+    expect(tagged.total).toBeUndefined();
   });
   test("reparse counts only its files and surfaces a fresh parse failure", () => {
     const source = sources();

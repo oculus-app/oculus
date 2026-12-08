@@ -166,7 +166,7 @@ fn a_course_that_panics_costs_only_itself() {
 }
 
 #[test]
-fn the_course_count_never_goes_back_and_ends_at_the_total() {
+fn phases_keep_their_counts_and_the_subject_count_never_goes_back() {
     let rig = Rig::new(
         "parallel-progress",
         Twists {
@@ -178,22 +178,44 @@ fn the_course_count_never_goes_back_and_ends_at_the_total() {
 
     let progress = rig.seen.progress.lock().unwrap().clone();
     assert!(progress.len() > COURSES as usize);
-    assert!(progress.iter().all(|p| p.total == COURSES as usize));
-    for pair in progress.windows(2) {
+    // Modules count their items: each course's run of `modules` events climbs
+    // to its own total, whatever the other courses are doing.
+    for course in 1..=COURSES {
+        let modules: Vec<(usize, usize)> = progress
+            .iter()
+            .filter(|p| p.course == code(course) && p.phase == "modules" && p.total > 0)
+            .map(|p| (p.done, p.total))
+            .collect();
         assert!(
-            pair[0].done <= pair[1].done,
-            "{:?} then {:?}",
-            pair[0],
-            pair[1]
+            !modules.is_empty(),
+            "{} counted no module items",
+            code(course)
+        );
+        assert!(modules.iter().all(|&(_, total)| total == modules[0].1));
+        assert_eq!(
+            modules.iter().map(|&(done, _)| done).collect::<Vec<_>>(),
+            (1..=modules.len()).collect::<Vec<_>>()
         );
     }
-    assert_eq!(progress.last().unwrap().done, COURSES as usize);
-    let complete: Vec<usize> = progress
+    // A completion is no count of its own.
+    assert!(progress
         .iter()
         .filter(|p| p.phase == "complete")
-        .map(|p| p.done)
+        .all(|p| p.done == 0 && p.total == 0));
+
+    let counts = rig.seen.subjects.lock().unwrap().clone();
+    let total = COURSES as usize;
+    assert_eq!(
+        counts,
+        (0..=total).map(|done| (done, total)).collect::<Vec<_>>()
+    );
+    // One completion per course, each before the count it raised.
+    let completed: Vec<&str> = progress
+        .iter()
+        .filter(|p| p.phase == "complete")
+        .map(|p| p.course.as_str())
         .collect();
-    assert_eq!(complete, (1..=COURSES as usize).collect::<Vec<_>>());
+    assert_eq!(completed.len(), total);
     // Courses overlapped: another course's phase arrives between one
     // course's first event and its completion.
     let first = &progress[0].course;

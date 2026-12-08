@@ -151,9 +151,10 @@ Skip adds the step to `skipped`; Next removes it. Next on Done writes
   both keys are optional, so Next is always enabled. Keys come first so PDFs
   don't fail for a missing token on the first run. `startFirstSync`
   (`library/firstSync.ts`) leaves a sync already running alone and keeps any
-  other refusal for `SyncProgressLine`, which the Agent step shows: the run's
-  subject, phase and count from `useSyncStore`, then whether it finished or
-  stopped.
+  other refusal for `SyncProgressLine`, which the Agent step shows: the
+  `SyncLine` (the subject running longest with its phase and count, then the
+  run's subjects done behind a bar), then whether it finished or stopped.
+  Once setup closes, the rail's Sync item pulses while that sync carries on.
 
 ## The Agent step lists every agent as an equal
 
