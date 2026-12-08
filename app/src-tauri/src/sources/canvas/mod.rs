@@ -96,7 +96,7 @@ pub struct Canvas {
     keyd: Credentialed,
     governor: Arc<Governor>,
     cancel: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
-    expired: Mutex<Option<CanvasError>>,
+    expired: Arc<Mutex<Option<CanvasError>>>,
     /// Single-flight gate for the `/api/v1/users/self` probe triggered by an
     /// API 404 ([`Canvas::get_hop`]); concurrent 404s wait on its outcome.
     session_check: (Mutex<SessionCheck>, Condvar),
@@ -141,7 +141,7 @@ impl Canvas {
             keyd: Credentialed::at(data_dir),
             governor,
             cancel: None,
-            expired: Mutex::new(None),
+            expired: Arc::default(),
             session_check: (Mutex::new(SessionCheck::NotStarted), Condvar::new()),
             throttle_logged: AtomicBool::new(false),
             base: institution
@@ -224,6 +224,13 @@ impl Canvas {
     /// The `Expired` this client has met, if any.
     pub fn expired(&self) -> Option<CanvasError> {
         self.expired.lock().unwrap().clone()
+    }
+
+    /// Whether this client has met `Expired`, for a check that outlives a
+    /// borrow of it (another client's stop check).
+    pub fn expiry_check(&self) -> impl Fn() -> bool + Send + Sync + 'static {
+        let expired = Arc::clone(&self.expired);
+        move || hold(&expired).is_some()
     }
 
     fn latch<T>(&self, result: Result<T, CanvasError>) -> Result<T, CanvasError> {

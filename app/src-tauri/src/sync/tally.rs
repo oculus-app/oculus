@@ -1,8 +1,11 @@
 //! The run's subject count, beside the phases' own progress. Courses run side
 //! by side (`Engine::scrape`), so how many have completed is reported on its
 //! own (`Reporter::subjects`) and never goes down; a phase's `done`/`total`
-//! pass through untouched.
+//! pass through untouched. A subject's Ed phase runs beside its Canvas
+//! phases, and a subject shows one phase at a time, so Ed's progress is held
+//! back until the Canvas phases end ([`Tally::hold_ed`]).
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::sync::{FileEvent, FileFailed, FileStart, Progress, Reporter};
@@ -13,6 +16,27 @@ pub(super) struct Tally {
     /// `(completed, total)` while a scrape runs. A completion and its count go
     /// out under this lock, so counts leave in the order they were raised.
     run: Mutex<Option<(usize, usize)>>,
+    /// Subjects whose Canvas phases are running, each with its latest Ed
+    /// progress held back.
+    held: Mutex<HashMap<String, Option<Progress>>>,
+}
+
+/// The phases a subject's Ed thread reports.
+const ED_PHASES: [&str; 2] = ["ed", "ed_lessons"];
+
+/// Holds a subject's Ed progress until dropped, then sends the latest.
+pub(super) struct HeldEd<'a> {
+    tally: &'a Tally,
+    course: String,
+}
+
+impl Drop for HeldEd<'_> {
+    fn drop(&mut self) {
+        let mut held = self.tally.held();
+        if let Some(Some(latest)) = held.remove(&self.course) {
+            self.tally.inner.progress(&latest);
+        }
+    }
 }
 
 impl Tally {
@@ -20,6 +44,21 @@ impl Tally {
         Tally {
             inner,
             run: Mutex::new(None),
+            held: Mutex::default(),
+        }
+    }
+
+    fn held(&self) -> std::sync::MutexGuard<'_, HashMap<String, Option<Progress>>> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// While the result lives, `course`'s Ed progress is held back, the
+    /// latest replacing the one before; file events are never held.
+    pub(super) fn hold_ed(&self, course: &str) -> HeldEd<'_> {
+        self.held().insert(course.to_string(), None);
+        HeldEd {
+            tally: self,
+            course: course.to_string(),
         }
     }
 
@@ -51,7 +90,15 @@ impl Tally {
 
 impl Reporter for Tally {
     fn progress(&self, p: &Progress) {
-        self.inner.progress(p)
+        if !ED_PHASES.contains(&p.phase.as_str()) {
+            return self.inner.progress(p);
+        }
+        // Sent under the lock, so a held event never follows a newer one.
+        let mut held = self.held();
+        match held.get_mut(&p.course) {
+            Some(latest) => *latest = Some(p.clone()),
+            None => self.inner.progress(p),
+        }
     }
     fn file_start(&self, f: &FileStart) {
         self.inner.file_start(f)
@@ -127,6 +174,42 @@ mod tests {
                 "subjects 1/2",
                 "A complete 0/0",
                 "subjects 2/2",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_subjects_ed_progress_waits_for_its_canvas_phases_and_only_the_latest_is_sent() {
+        let spy = Arc::new(Spy::default());
+        let tally = Tally::new(spy.clone());
+        let counted = |course: &str, phase: &str, done: usize, total: usize| Progress {
+            done,
+            total,
+            course: course.into(),
+            phase: phase.into(),
+            label: String::new(),
+        };
+        let held = tally.hold_ed("A");
+        tally.progress(&counted("A", "ed", 0, 0));
+        tally.progress(&counted("A", "modules", 27, 64));
+        tally.progress(&counted("A", "ed_lessons", 3, 9));
+        tally.progress(&counted("B", "ed", 5, 40));
+        tally.progress(&counted("A", "ed", 120, 403));
+        tally.progress(&counted("A", "files", 0, 0));
+        drop(held);
+        tally.progress(&counted("A", "ed", 121, 403));
+        let quiet = tally.hold_ed("C");
+        tally.progress(&counted("C", "home", 0, 0));
+        drop(quiet);
+        assert_eq!(
+            *spy.events.lock().unwrap(),
+            [
+                "A modules 27/64",
+                "B ed 5/40",
+                "A files 0/0",
+                "A ed 120/403",
+                "A ed 121/403",
+                "C home 0/0",
             ]
         );
     }

@@ -55,6 +55,10 @@ pub struct Engine {
     on_parse_failure: Option<ParseFailureHook>,
     #[cfg(test)]
     on_course: Option<CourseHook>,
+    /// Test-only switch to run a subject's Ed phase after its Canvas phases,
+    /// to compare against.
+    #[cfg(test)]
+    ed_after_canvas: bool,
     /// Test-only switch to compare cached and uncached runs against the same
     /// fixture.
     #[cfg(test)]
@@ -83,12 +87,16 @@ impl Engine {
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
+        let canvas =
+            Canvas::open(data_dir).with_cancel(Arc::new(move || cancel_reporter.cancelled()));
+        // Ed runs beside the Canvas phases, so a dead Canvas session ends
+        // its waits as a cancel does.
+        let canvas_expired = canvas.expiry_check();
         Engine {
-            canvas: Canvas::open(data_dir)
-                .with_cancel(Arc::new(move || cancel_reporter.cancelled())),
+            canvas,
             ed: crate::sources::ed::Ed::open(data_dir).with_cancel({
                 let reporter = Arc::clone(&reporter);
-                Arc::new(move || reporter.cancelled())
+                Arc::new(move || reporter.cancelled() || canvas_expired())
             }),
             data_dir: data_dir.to_path_buf(),
             reporter,
@@ -104,6 +112,8 @@ impl Engine {
             on_parse_failure: None,
             #[cfg(test)]
             on_course: None,
+            #[cfg(test)]
+            ed_after_canvas: false,
             #[cfg(test)]
             file_listing_cache: true,
             prefetch_workers: crate::sync::phases::prefetch::PREFETCH_WORKERS,
@@ -259,6 +269,12 @@ impl Engine {
 
     pub fn with_options(mut self, options: SyncOptions) -> Self {
         self.options = options;
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_ed_after_canvas(mut self) -> Self {
+        self.ed_after_canvas = true;
         self
     }
 
@@ -516,9 +532,70 @@ impl Engine {
         };
         let mut ctx = CourseCtx::new(use_cache);
         let _downloads = WaitOnDrop(Arc::clone(&ctx.downloads));
-        let phases = self.course_phases(c, &mut ctx);
-        let settled = self.settle_downloads(c, &mut ctx);
-        phases.and(settled)
+        let ed_wanted = self.options.ed || self.options.ed_lessons;
+        let beside = {
+            #[cfg(test)]
+            {
+                !self.ed_after_canvas
+            }
+            #[cfg(not(test))]
+            {
+                true
+            }
+        };
+        std::thread::scope(|scope| {
+            let held = self.tally.hold_ed(&c.code);
+            // Ed is another service with its own limit and needs nothing the
+            // Canvas phases make, so it starts with the subject.
+            let ed = (ed_wanted && beside && !self.stopped())
+                .then(|| {
+                    let tracing = trace::active();
+                    std::thread::Builder::new()
+                        .name("oculus-ed".into())
+                        .spawn_scoped(scope, move || {
+                            let _trace = trace::bind_thread(tracing);
+                            self.ed_phase(c);
+                        })
+                        .ok()
+                })
+                .flatten();
+            let phases = self.course_phases(c, &mut ctx);
+            let settled = self.settle_downloads(c, &mut ctx);
+            drop(held);
+            match ed {
+                Some(ed) => {
+                    if let Err(panic) = ed.join() {
+                        std::panic::resume_unwind(panic);
+                    }
+                }
+                // Refused a thread (or told to wait): Ed after the Canvas
+                // phases, on this one.
+                None if ed_wanted && !self.stopped() => self.ed_phase(c),
+                None => {}
+            }
+            phases.and(settled)
+        })
+    }
+
+    /// The subject's Ed phase, named first as every phase is.
+    fn ed_phase(&self, c: &Subject) {
+        self.announce(c, "ed");
+        if self.stopped() {
+            return;
+        }
+        let _s = trace::span("phase", &c.code, "ed");
+        self.scrape_ed(c);
+    }
+
+    /// Names a phase as it starts; one with items then counts them itself.
+    fn announce(&self, c: &Subject, name: &str) {
+        self.reporter.progress(&Progress {
+            done: 0,
+            total: 0,
+            course: c.code.clone(),
+            phase: name.into(),
+            label: String::new(),
+        })
     }
 
     /// Waits for the course's downloads, then writes the documents that show
@@ -532,20 +609,11 @@ impl Engine {
         ctx.write_error.take().map_or(Ok(()), Err)
     }
 
-    /// The course's phases in order. Files download beside the modules walk
-    /// and the link crawl; the course waits for them before the `files`
-    /// phase, and for that phase's before Ed.
+    /// The course's Canvas phases in order. Files download beside the
+    /// modules walk and the link crawl; the course waits for them before the
+    /// `files` phase, and for that phase's before it ends.
     fn course_phases(&self, c: &Subject, ctx: &mut CourseCtx) -> Result<(), String> {
-        // Names the phase; one with items then counts them itself.
-        let phase = |name: &str| {
-            self.reporter.progress(&Progress {
-                done: 0,
-                total: 0,
-                course: c.code.clone(),
-                phase: name.into(),
-                label: String::new(),
-            })
-        };
+        let phase = |name: &str| self.announce(c, name);
         if self.stopped() {
             return Ok(());
         }
@@ -611,7 +679,7 @@ impl Engine {
         self.settle_downloads(c, ctx)?;
 
         // After the crawl, so a file a module names keeps the module's title;
-        // a failed listing must not cost the Ed phase.
+        // a failed listing is a warning.
         if self.options.modules {
             phase("files");
             if self.stopped() {
@@ -623,17 +691,7 @@ impl Engine {
                     .log("warning", &c.code, &format!("files: {e}"));
             }
         }
-        self.settle_downloads(c, ctx)?;
-
-        if self.options.ed || self.options.ed_lessons {
-            phase("ed");
-            if self.stopped() {
-                return Ok(());
-            }
-            let _s = trace::span("phase", &c.code, "ed");
-            self.scrape_ed(c);
-        }
-        Ok(())
+        self.settle_downloads(c, ctx)
     }
 }
 

@@ -7,7 +7,11 @@ inside the app (on a plain thread, reporting through Tauri events) and in the
 `Engine::scrape` (`app/src-tauri/src/sync/engine.rs`) syncs up to four
 subjects at once (`COURSES_IN_FLIGHT`) on scoped threads: each worker takes
 the next subject in list order, so the current term's subjects start first,
-and runs that subject's phases one after another. Inside a subject the
+and runs that subject's Canvas phases one after another, with its Ed phase
+on a thread of its own from the moment the subject starts: Ed is another
+service with its own limit, and needs nothing the Canvas phases make. The
+subject waits for its Ed phase before its `complete` event, agent links,
+saved manifest and file paths. Inside a subject the
 network legs run beside its phases (requests sent ahead of the modules walk,
 and every file and inline image downloaded on the run's download pool), while
 the phases make every decision in their own order
@@ -57,8 +61,10 @@ sentence that never carries the signed URL), each from the download worker
 that fetched it. A subject's files download side by side, so different
 files' events interleave in any order; every consumer keys them by
 `relative_path` (the app's pipeline and `files` rows, the sync history, the
-CLI's rows), and a subject's downloads all land before it reports its next
-phase, so the CLI's phase on a file line is still the one that found it. `app/src-tauri/src/sources/canvas/` is the
+CLI's rows). A subject's downloads all land before it reports its next
+Canvas phase, and its Ed files are written beside them, so a file line in
+the CLI carries the phase the subject shows, which for an Ed file written
+while the Canvas phases run is theirs. `app/src-tauri/src/sources/canvas/` is the
 entire Canvas HTTP surface — redirects, retry policy and Link-header pagination
 live only there, and both scraping and auth probing go through it. It holds no
 cookie: every request to the Canvas host is a `forward` to keyd's `canvas`
@@ -75,7 +81,11 @@ overlap:
   threads are the long one, a minute past everything else for a big board).
   `home` and `files` only announce themselves, and the link crawl after
   `modules` sends nothing. `ed` is announced before the Ed course resolves,
-  then lessons count, then threads. A subject's last event is `complete`
+  then lessons count, then threads. Ed's events (`ed`, `ed_lessons`) are
+  held back while the subject's Canvas phases run, the latest replacing the
+  one before, so a subject shows one phase at a time; when they end, the
+  latest is sent and Ed's events flow from then on (`Tally::hold_ed` in
+  `app/src-tauri/src/sync/tally.rs`). File events are never held. A subject's last event is `complete`
   (`0/0`), which fires whether or not it failed; a subject that failed has an
   `error` log naming it just before. A cancelled or expired run sends no
   `complete` for the subjects it stopped.
@@ -127,7 +137,8 @@ ends: the first to find it logs one error naming that subject and the reason
 and calls `Reporter::canvas_expired` (the app emits `canvas-auth-expired`,
 which the sync page shows as "Canvas session expired during sync"; `oculus
 run` marks the run failed and exits with the same text). No worker starts
-another subject, the running ones stop at their next boundary, and once all
+another subject, the running ones stop at their next boundary (an Ed phase
+too: its pacer waits check the session), and once all
 are back `Engine::scrape` saves the manifest and file paths and returns how
 many subjects were started. A cancel ends a run the same way. A Canvas outage is different: a 5xx or a failed connection is retried
 and then logged per course like any other failure (as is any Ed failure: Ed
@@ -151,7 +162,7 @@ Every Ed API request through oculus-keyd's `ed` route — `Ed::get`, `put`, `pos
 
 - **Bucket and in-flight cap.** Ed publishes no rate limit. A recorded first sync was refused after about 294 requests in about 13.7 s, then let 9 or 10 through per 2.35 s: a token bucket of about 240 refilling at about 4.0 a second, whose 429 is a 61-byte JSON body with no `Retry-After`. The pacer's bucket starts full at 220 and refills at 4.0 a second, and at most 4 Ed requests are in flight at once.
 - **A 429 anyway.** The refused request frees its slot and pauses every Ed caller in the process for 1.5 s (`Retry-After` instead when Ed sends one, clamped to 1–60 s); the bucket then refills from empty, and the burst halves for the rest of the process (never below 20). A 429 for a request sent before that pause began is part of the same overshoot and changes nothing. A refused request is sent again up to six times, then its 429 is the answer. The first 429 a client meets is logged once, with every header whose name starts `x-ratelimit`, `ratelimit` or `retry-after`.
-- **Cancellation.** `Engine::new` hands `Ed::with_cancel` the run's cancel flag; every pacer wait polls it at least every 100 ms, and a cancelled wait fails the request with `cancelled`. Nothing here is a timeout: a request waits as long as the pacing says.
+- **Cancellation.** `Engine::new` hands `Ed::with_cancel` the run's stop check: cancelled, or the Canvas session dead; every pacer wait polls it at least every 100 ms, and a stopped wait fails the request with `cancelled`. A stopped Ed phase logs no warning. Nothing here is a timeout: a request waits as long as the pacing says.
 
 ## The current term is ranked, not compared as text
 
@@ -227,7 +238,7 @@ gives each term a `YYYY-MM` key, `subjects.term_sort`:
   file's outcome (a failed download is a plain `_(file)_` line), and a page
   links a local image only if its download landed. The course waits for its
   downloads, then writes what is left, after the link crawl and again after
-  the `files` phase, before Ed; its `complete` event, agent links and saved
+  the `files` phase, which ends its Canvas phases; its `complete` event, agent links and saved
   manifest and file paths come after. A download not yet started when the
   run is cancelled or the session dies is dropped unannounced; one under way
   finishes. Tests run a course with no pool (`with_download_workers(0)`) to
@@ -244,7 +255,7 @@ gives each term a `YYYY-MM` key, `subjects.term_sort`:
   it links into the per-course `LinkCrawl`, drained depth-first after the
   content phases with `seen` sets breaking cycles. Anything reachable from any
   scraped body lands on disk.
-- The `files` phase runs after the link crawl and before Ed when
+- The `files` phase, the last Canvas phase, runs after the link crawl when
   `SyncOptions.modules` is enabled. `scrape_file_listing`
   (`app/src-tauri/src/sync/phases/files.rs`) iterates the cached listing
   entries without requesting the listing again and downloads eligible non-video
@@ -252,7 +263,7 @@ gives each term a `YYYY-MM` key, `subjects.term_sort`:
   It shares the crawl's file-ID set, so a file named in a module keeps that
   title. Listing entries supply the metadata directly and go through the
   same download, manifest and skip rules. A remembered listing error is logged
-  as a warning and sync proceeds to Ed.
+  as a warning.
 - `SyncOptions` (announcements, assignments+quizzes, modules, Ed threads,
   Ed lessons) gates the phases; the app persists the choice from `SyncSettings.tsx`, the CLI syncs
   everything. The "Lectures" and "Calendar" toggles are not Rust phases and
@@ -627,8 +638,14 @@ The Ed phase resolves the subject's Ed course once and runs lessons, threads or
 both (`ed_lessons`, `ed`), so a course costs at most one LTI walk. One subject
 resolves at a time (`Ed::resolve_course`): a launch replaces keyd's one Ed
 session and saves the profile and `ed-courses.json`, so a subject that waited
-finds the session the one before it made. The rest of the Ed phase overlaps
-other subjects' and shares the one pacer. Lessons run
+finds the session the one before it made; the lock is held across the
+resolve's Canvas requests, which wait at the governor like any other and
+never for another subject. The rest of the Ed phase overlaps its own
+subject's Canvas phases and other subjects' Ed phases, and shares the one
+pacer. What it shares with the Canvas phases is behind their locks: the
+manifest (a lesson PDF's `ed-slide-<id>` entry), the count of replaced
+challenge edits, and the reporter; lesson PDFs and workspace zips are
+fetched on the Ed thread itself, not on the download pool. Lessons run
 first: they are a few dozen requests, where the board reads one detail per
 thread with replies and is what fills Ed's rate limit, paced as in
 [Ed requests are paced](#ed-requests-are-paced). The board lists its threads

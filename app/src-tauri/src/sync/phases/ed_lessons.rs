@@ -20,7 +20,7 @@ impl Engine {
     ) -> Result<(), String> {
         let list = self.ed.lessons(course_id)?;
         for (i, listing) in list.lessons.iter().enumerate() {
-            if self.reporter.cancelled() {
+            if self.stopped() {
                 break;
             }
             let title = listing["title"].as_str().unwrap_or("Lesson");
@@ -69,7 +69,7 @@ impl Engine {
 
         let mut slides = Vec::new();
         for (i, slide) in ed::sorted_slides(&lesson).into_iter().enumerate() {
-            if self.reporter.cancelled() {
+            if self.stopped() {
                 return Ok(());
             }
             let Some(slide_id) = slide["id"].as_i64() else {

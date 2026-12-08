@@ -15,11 +15,13 @@ impl Engine {
     /// Resolve the subject's Ed course once (session minting:
     /// `Ed::resolve_course`), then mirror whichever of threads and lessons the
     /// options ask for. A course with no Ed tool is skipped; a failure in one
-    /// half is a warning and never costs the other.
+    /// half is a warning and never costs the other. It runs beside the Canvas
+    /// phases, so it stops as they do: on a cancel or a dead Canvas session.
     pub(in crate::sync) fn scrape_ed(&self, c: &Subject) {
         let course_id = match self.ed.resolve_course(&self.canvas, c.id, &c.code) {
             Ok(Some(id)) => id,
             Ok(None) => return,
+            Err(_) if self.stopped() => return,
             Err(e) => {
                 self.reporter.log("info", &c.code, &format!("ed: {e}"));
                 return;
@@ -29,15 +31,21 @@ impl Engine {
         // thread and is the half that meets Ed's rate limit.
         if self.options.ed_lessons {
             let _s = crate::sync::trace::span("phase", &c.code, "ed_lessons");
-            if let Err(e) = self.scrape_ed_lessons(c, course_id) {
-                self.reporter
-                    .log("warning", &c.code, &format!("ed lessons: {e}"));
+            match self.scrape_ed_lessons(c, course_id) {
+                Err(e) if !self.stopped() => {
+                    self.reporter
+                        .log("warning", &c.code, &format!("ed lessons: {e}"))
+                }
+                _ => {}
             }
         }
-        if self.options.ed && !self.reporter.cancelled() {
+        if self.options.ed && !self.stopped() {
             let _s = crate::sync::trace::span("phase", &c.code, "ed_threads");
-            if let Err(e) = self.scrape_ed_threads(c, course_id) {
-                self.reporter.log("warning", &c.code, &format!("ed: {e}"));
+            match self.scrape_ed_threads(c, course_id) {
+                Err(e) if !self.stopped() => {
+                    self.reporter.log("warning", &c.code, &format!("ed: {e}"))
+                }
+                _ => {}
             }
         }
     }
@@ -63,7 +71,7 @@ impl Engine {
             .map(|t| ed::detail_from_listing(t, &list.users))
             .collect();
         let wanted: Vec<usize> = (0..threads.len()).filter(|&i| alone[i].is_none()).collect();
-        let (ed, reporter) = (&self.ed, &*self.reporter);
+        let ed = &self.ed;
         let next = AtomicUsize::new(0);
 
         std::thread::scope(|s| {
@@ -73,7 +81,7 @@ impl Engine {
                 let tracing = trace::active();
                 s.spawn(move || {
                     let _trace = trace::bind_thread(tracing);
-                    while !reporter.cancelled() {
+                    while !self.stopped() {
                         let Some(&i) = wanted.get(next.fetch_add(1, Ordering::Relaxed)) else {
                             break;
                         };
@@ -87,7 +95,7 @@ impl Engine {
             let mut fetched = HashMap::new();
 
             for (i, t) in threads.iter().enumerate() {
-                if self.reporter.cancelled() {
+                if self.stopped() {
                     break;
                 }
                 let title = t["title"].as_str().unwrap_or("Thread");
@@ -125,7 +133,7 @@ impl Engine {
                             SourceDates::thread(t, &detail),
                         )?;
                     }
-                    Err(_) if self.reporter.cancelled() => break,
+                    Err(_) if self.stopped() => break,
                     Err(e) => {
                         self.reporter
                             .log("warning", &c.code, &format!("ed thread {title}: {e}"))
@@ -151,7 +159,7 @@ fn receive(
         if let Some(detail) = fetched.remove(&i) {
             return detail;
         }
-        // The workers stop early only when the run is cancelled.
+        // The workers stop early only when the run stops.
         let Ok((j, detail)) = rx.recv() else {
             return Err("cancelled".to_string());
         };
