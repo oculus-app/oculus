@@ -286,6 +286,51 @@ describe("BlockRuntime behaviours", () => {
     root.remove();
   });
 
+  test("a scrub draws a step rail that tracks its value and survives morphs", () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const partial = `<div data-scrub="s" data-options="a b c d" data-edges="10 40 70" data-host=""><svg class="cir"><rect width="10" height="10"/></svg></div>`;
+    morph(root, sanitize(partial, "p1"));
+    const rt = new BlockRuntime(root);
+    rt.apply();
+
+    const scrub = root.querySelector("[data-scrub]") as HTMLElement;
+    const rail = () => scrub.querySelector(".g-rail") as HTMLElement;
+    const left = (sel: string) => (rail().querySelector(sel) as HTMLElement).style.left;
+    // Agent markup cannot claim a host node; the runtime's rail is the scrub's last child.
+    expect(scrub.hasAttribute("data-host")).toBe(false);
+    expect(rail().getAttribute("aria-hidden")).toBe("true");
+    expect(scrub.lastElementChild).toBe(rail());
+    // Dots sit mid-way across each drag region: [0,10] [10,40] [40,70] [70,100].
+    const dots = Array.from(rail().querySelectorAll(".g-rail-dots > i")) as HTMLElement[];
+    expect(dots.map((d) => d.style.left)).toEqual(["5%", "25%", "55%", "85%"]);
+    expect(dots.map((d) => d.hasAttribute("data-on"))).toEqual([true, false, false, false]);
+    expect(left(".g-rail-thumb")).toBe("5%");
+
+    scrub.getBoundingClientRect = () => ({ left: 0, width: 100, top: 0, right: 100, bottom: 50, height: 50, x: 0, y: 0, toJSON() {} });
+    dispatchPointer(scrub, "pointerdown", { button: 0, pointerId: 1, clientX: 50 });
+    dispatchPointer(scrub, "pointerup", { pointerId: 1 });
+    expect(rt.value("s")).toBe("c");
+    expect(left(".g-rail-thumb")).toBe("55%");
+    expect(dots.map((d) => d.hasAttribute("data-on"))).toEqual([true, true, true, false]);
+
+    // A streamed delta adds figure content before the rail and keeps the rail node.
+    const kept = rail();
+    morph(root, sanitize(partial.replace("</svg>", "</svg><p>More</p>"), "p1"));
+    rt.apply();
+    expect(rail()).toBe(kept);
+    expect(scrub.querySelector("p")!.nextElementSibling).toBe(kept);
+    expect(left(".g-rail-thumb")).toBe("55%");
+
+    // A wrapper that stops being a scrub loses its rail.
+    morph(root, sanitize(`<div><svg class="cir"><rect width="10" height="10"/></svg></div>`, "p1"));
+    rt.apply();
+    expect(root.querySelector(".g-rail")).toBeNull();
+
+    rt.destroy();
+    root.remove();
+  });
+
   test("data-show naming an unknown choice or malformed expression shows nothing and logs nothing", () => {
     const root = document.createElement("div");
     document.body.appendChild(root);

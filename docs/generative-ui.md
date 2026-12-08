@@ -165,7 +165,14 @@ whose owning behaviour is absent on that element.
   omitted) to the values in `data-options`, writing `role="slider"`,
   `aria-valuemin`, `aria-valuemax`, `aria-valuenow` and `aria-valuetext`.
   Pointer position is measured as a fraction of the element's box width so page
-  zoom does not skew hit regions.
+  zoom does not skew hit regions. An HTML scrub with two or more options gets
+  a step rail as its last child (`.g-rail`, `aria-hidden`): one dot per step at
+  the middle of that step's drag region, a filled track up to the current step
+  and a thumb on it, all placed by percentage, so the figure reads as a slider
+  and the thumb sits where a drag lands. The rail carries `data-host`, which
+  sanitised markup can never carry; `morph` skips such nodes and inserts new
+  children before them, and `apply()` drops a rail once its wrapper stops
+  being a scrub.
 
 While a fence is still open (`!closed`), `BlockRuntime` sets `inert` on every
 choice group, option and scrub, ignores input events and shows the declared
