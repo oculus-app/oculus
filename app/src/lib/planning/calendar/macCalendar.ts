@@ -233,23 +233,38 @@ export async function connectMacCalendar(): Promise<MacCalendarStatus> {
   return status;
 }
 
-/** Fetches and replaces events for the given `import` Mac calendar rows. */
+/** Records `message` on a row unless it already says so; true when it wrote. */
+async function recordError(calendar: DbExternalCalendar, message: string): Promise<boolean> {
+  if (calendar.last_error === message) return false;
+  await setExternalCalendarError(calendar.id, message);
+  return true;
+}
+
+async function recordErrors(calendars: readonly DbExternalCalendar[], message: string): Promise<boolean> {
+  let wrote = false;
+  for (const cal of calendars) wrote = (await recordError(cal, message)) || wrote;
+  return wrote;
+}
+
+/**
+ * Fetches and replaces events for the given `import` Mac calendar rows. True
+ * when a row changed, which raises `CALENDAR_UPDATED_EVENT`; events equal to
+ * the stored ones and an error already on the row write nothing.
+ */
 export async function fetchMacCalendarRows(
   rows: readonly DbExternalCalendar[],
-): Promise<void> {
-  if (!isMacOS()) return;
+): Promise<boolean> {
+  if (!isMacOS()) return false;
   const targets = rows.filter(
     (c) => c.source === "mac" && c.role === "import" && c.external_id,
   );
-  if (targets.length === 0) return;
+  if (targets.length === 0) return false;
 
   const status = await invoke<MacCalendarStatus>("mac_calendar_status");
   if (status !== "full") {
-    for (const cal of targets) {
-      await setExternalCalendarError(cal.id, MAC_DENIED_MESSAGE);
-    }
-    notifyUpdated();
-    return;
+    const wrote = await recordErrors(targets, MAC_DENIED_MESSAGE);
+    if (wrote) notifyUpdated();
+    return wrote;
   }
 
   const identifiers = targets.map((c) => c.external_id!);
@@ -257,26 +272,24 @@ export async function fetchMacCalendarRows(
   try {
     result = await invoke<MacCalendarEvents>("mac_calendar_events", { identifiers });
   } catch (err) {
-    const msg = String(err);
-    for (const cal of targets) {
-      await setExternalCalendarError(cal.id, msg);
-    }
-    notifyUpdated();
+    if (await recordErrors(targets, String(err))) notifyUpdated();
     throw err;
   }
 
+  let wrote = false;
   for (const outcome of planMacImport(targets, result)) {
     if ("error" in outcome) {
-      await setExternalCalendarError(outcome.calendar.id, outcome.error);
+      wrote = (await recordError(outcome.calendar, outcome.error)) || wrote;
       continue;
     }
     try {
-      await replaceExternalEvents(outcome.calendar.id, outcome.events);
+      wrote = (await replaceExternalEvents(outcome.calendar.id, outcome.events)) || wrote;
     } catch (err) {
-      await setExternalCalendarError(outcome.calendar.id, String(err));
+      wrote = (await recordError(outcome.calendar, String(err))) || wrote;
     }
   }
-  notifyUpdated();
+  if (wrote) notifyUpdated();
+  return wrote;
 }
 
 /** Whether the student connected Mac Calendar for import: an Import or Off
@@ -290,21 +303,20 @@ export function isMacImportConnected(calendars: readonly DbExternalCalendar[]): 
  * Full Mac Calendar refresh (post-sync, calendar page Refresh, group Refresh):
  * re-lists calendars (new ones arrive as Off, vanished ones are removed with
  * their events) and re-imports every `import` row. No-op off macOS or while
- * Mac Calendar isn't connected for import.
+ * Mac Calendar isn't connected for import. A refresh that finds nothing to
+ * add, remove or import anew writes nothing and stays quiet.
  */
 export async function refreshMacCalendars(): Promise<void> {
   if (!isMacOS()) return;
-  const toImport = await exclusiveMacRows(async () => {
+  const listed = await exclusiveMacRows(async () => {
     const existing = await listExternalCalendars();
     const macRows = existing.filter((c) => c.source === "mac");
     if (!isMacImportConnected(macRows)) return null;
 
     const status = await invoke<MacCalendarStatus>("mac_calendar_status");
     if (status !== "full") {
-      for (const cal of macRows.filter((c) => c.role === "import")) {
-        await setExternalCalendarError(cal.id, MAC_DENIED_MESSAGE);
-      }
-      return [];
+      const imports = macRows.filter((c) => c.role === "import");
+      return { toImport: [], wrote: await recordErrors(imports, MAC_DENIED_MESSAGE) };
     }
 
     const remote = await invoke<MacCalendarInfo[]>("mac_calendar_list");
@@ -315,14 +327,11 @@ export async function refreshMacCalendars(): Promise<void> {
     for (const added of plan.toAdd) {
       await insertExternalCalendar(added);
     }
-    return plan.toImport;
+    return { toImport: plan.toImport, wrote: plan.toRemove.length + plan.toAdd.length > 0 };
   });
-  if (toImport === null) return;
-  if (toImport.length > 0) {
-    await fetchMacCalendarRows(toImport);
-  } else {
-    notifyUpdated();
-  }
+  if (listed === null) return;
+  const imported = listed.toImport.length > 0 && (await fetchMacCalendarRows(listed.toImport));
+  if (listed.wrote && !imported) notifyUpdated();
 }
 
 /** Removes all imported/off Mac calendar rows and their cached events. */

@@ -162,10 +162,11 @@ export interface ExternalEventData {
  * Swap a calendar's events for what its source just returned, then stamp
  * `synced_at` and clear `last_error`. Rust runs it in one transaction
  * (`store::replace_external_events`, the CLI's writer too), which the SQL
- * plugin's pooled connections cannot.
+ * plugin's pooled connections cannot. False when the events equal the stored
+ * ones and the row had no error: nothing was written.
  */
-export async function replaceExternalEvents(calendarId: number, events: ExternalEventData[]): Promise<void> {
-  await invoke("external_events_replace", { calendarId, events });
+export function replaceExternalEvents(calendarId: number, events: ExternalEventData[]): Promise<boolean> {
+  return invoke<boolean>("external_events_replace", { calendarId, events });
 }
 
 /** An `external_events` row from a calendar set to Import, with its calendar. */

@@ -104,9 +104,12 @@ never edited.
   frontend's `replaceExternalEvents` reaches it through the
   `external_events_replace` command, because the SQL plugin pools its
   connections and cannot hold a transaction. Ids must carry the calendar's
-  `ext_<id>_` prefix; a repeated id keeps its first row.
-  `setExternalCalendarError` records a failed refresh and keeps the old
-  events.
+  `ext_<id>_` prefix; a repeated id keeps its first row. Events equal to the
+  stored ones on a row with no error write nothing, not even `synced_at`, and
+  the call says so (`false`); a link or Mac refresh raises
+  `CALENDAR_UPDATED_EVENT` only when a row changed, and writes an error only
+  when the row doesn't already show it. `setExternalCalendarError` records a
+  failed refresh and keeps the old events.
 - **Times follow `calendar_events`**: UTC `Z` instants; an all-day event
   starts at the instant its local day begins, as Canvas sends one, with an
   exclusive end or none.

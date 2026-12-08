@@ -57,7 +57,7 @@ export const CALENDAR_SOURCES: Record<ExternalSource, CalendarSourceSpec> = {
         ? refreshMacCalendars().finally(syncMacExport)
         : calendars.every((c) => c.role === "export")
           ? syncMacExport()
-          : fetchMacCalendarRows(calendars),
+          : fetchMacCalendarRows(calendars).then(() => {}),
     onDisconnect: disconnectMacCalendars,
     disconnectNote:
       "Removes Mac calendars and their events from Oculus. macOS access stays granted — revoke it in System Settings → Privacy & Security → Calendars.",

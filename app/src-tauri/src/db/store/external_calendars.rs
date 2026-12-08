@@ -24,11 +24,13 @@ pub struct ExternalEvent {
 /// Replace a calendar's events with what its source just returned, in one
 /// transaction, then stamp `synced_at` and clear `last_error`. Every id must
 /// carry the calendar's `ext_<id>_` prefix; a repeated id keeps its first row.
+/// Events equal to the stored ones on a row with no error write nothing and
+/// return false: a refresh that found no change leaves the row untouched.
 pub async fn replace_external_events(
     pool: &SqlitePool,
     calendar_id: i64,
     events: &[ExternalEvent],
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let prefix = format!("ext_{calendar_id}_");
     if let Some(e) = events.iter().find(|e| !e.id.starts_with(&prefix)) {
         return Err(format!(
@@ -37,13 +39,17 @@ pub async fn replace_external_events(
         ));
     }
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
-    let found: Option<i64> = sqlx::query_scalar("SELECT id FROM external_calendars WHERE id = ?1")
-        .bind(calendar_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-    if found.is_none() {
+    let found: Option<Option<String>> =
+        sqlx::query_scalar("SELECT last_error FROM external_calendars WHERE id = ?1")
+            .bind(calendar_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    let Some(last_error) = found else {
         return Err(format!("no calendar {calendar_id}"));
+    };
+    if last_error.is_none() && stored_events(&mut tx, calendar_id).await? == first_of_each(events) {
+        return Ok(false);
     }
     sqlx::query("DELETE FROM external_events WHERE calendar_id = ?1")
         .bind(calendar_id)
@@ -77,7 +83,61 @@ pub async fn replace_external_events(
     .execute(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;
-    tx.commit().await.map_err(|e| e.to_string())
+    tx.commit().await.map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+type EventRow = (
+    String,
+    String,
+    String,
+    Option<String>,
+    i64,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
+/// A calendar's stored events, by id.
+async fn stored_events(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    calendar_id: i64,
+) -> Result<Vec<ExternalEvent>, String> {
+    let rows: Vec<EventRow> = sqlx::query_as(
+        "SELECT id, title, start_at, end_at, all_day, location, description, url
+           FROM external_events WHERE calendar_id = ?1 ORDER BY id",
+    )
+    .bind(calendar_id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(id, title, start_at, end_at, all_day, location, description, url)| ExternalEvent {
+                id,
+                title,
+                start_at,
+                end_at,
+                all_day: all_day != 0,
+                location,
+                description,
+                url,
+            },
+        )
+        .collect())
+}
+
+/// What the insert keeps of `events` (the first row of each id), by id.
+fn first_of_each(events: &[ExternalEvent]) -> Vec<ExternalEvent> {
+    let mut seen = std::collections::HashSet::new();
+    let mut kept: Vec<ExternalEvent> = events
+        .iter()
+        .filter(|e| seen.insert(e.id.as_str()))
+        .cloned()
+        .collect();
+    kept.sort_by(|a, b| a.id.cmp(&b.id));
+    kept
 }
 
 /// One `calendar_exports` row (migration 78): an exported Oculus item and the

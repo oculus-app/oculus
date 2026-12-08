@@ -135,7 +135,8 @@ export async function changeCalendarLinkAddress(
 /**
  * Refreshes the given link calendars (or every imported link calendar when
  * omitted). Per-calendar failures record `last_error` while keeping old events
- * and are returned for callers that also log or show a summary.
+ * and are returned for callers that also log or show a summary. A refresh
+ * that changed no row raises no `CALENDAR_UPDATED_EVENT`.
  */
 export async function refreshLinkCalendars(
   calendars?: readonly DbExternalCalendar[],
@@ -146,20 +147,25 @@ export async function refreshLinkCalendars(
   if (targets.length === 0) return [];
 
   const failures: string[] = [];
+  let wrote = false;
   for (const cal of targets) {
     try {
       const res = await fetchCalendarLink(cal.id);
-      await replaceExternalEvents(cal.id, res.events);
+      wrote = (await replaceExternalEvents(cal.id, res.events)) || wrote;
       if (res.truncated) {
         await setExternalCalendarError(cal.id, LINK_TRUNCATED_NOTICE);
+        wrote = true;
       }
     } catch (err) {
       const reason = errorReason(err);
-      await setExternalCalendarError(cal.id, reason).catch(() => {});
+      if (cal.last_error !== reason) {
+        await setExternalCalendarError(cal.id, reason).catch(() => {});
+        wrote = true;
+      }
       failures.push(`${cal.name}: ${reason}`);
     }
   }
-  notifyCalendarUpdated();
+  if (wrote) notifyCalendarUpdated();
   return failures;
 }
 

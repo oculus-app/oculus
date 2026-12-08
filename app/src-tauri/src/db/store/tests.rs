@@ -1071,6 +1071,75 @@ async fn replacing_external_events_swaps_one_calendar_and_stamps_it() {
 }
 
 #[tokio::test]
+async fn replacing_unchanged_external_events_writes_nothing() {
+    let pool = migrated_pool().await;
+    let a = calendar(&pool, "A").await;
+    let events = [ext(a, 1, "Shift"), ext(a, 2, "Lecture")];
+    assert!(replace_external_events(&pool, a, &events).await.unwrap());
+    sqlx::query("UPDATE external_calendars SET synced_at = 'before' WHERE id = ?1")
+        .bind(a)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let synced = || async {
+        sqlx::query_scalar::<_, Option<String>>(
+            "SELECT synced_at FROM external_calendars WHERE id = ?1",
+        )
+        .bind(a)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+
+    // The same events in another order, with a repeated id, are no change.
+    let reordered = [ext(a, 2, "Lecture"), ext(a, 1, "Shift"), ext(a, 2, "dup")];
+    assert!(!replace_external_events(&pool, a, &reordered).await.unwrap());
+    assert_eq!(synced().await.as_deref(), Some("before"), "nothing stamped");
+
+    let mut moved = ext(a, 2, "Lecture");
+    moved.end_at = None;
+    assert!(
+        replace_external_events(&pool, a, &[ext(a, 1, "Shift"), moved.clone()])
+            .await
+            .unwrap(),
+        "a changed field writes"
+    );
+    assert_ne!(synced().await.as_deref(), Some("before"));
+
+    set_external_calendar_error(&pool, a, "offline")
+        .await
+        .unwrap();
+    assert!(
+        replace_external_events(&pool, a, &[ext(a, 1, "Shift"), moved.clone()])
+            .await
+            .unwrap(),
+        "an error to clear writes"
+    );
+    let error: Option<String> =
+        sqlx::query_scalar("SELECT last_error FROM external_calendars WHERE id = ?1")
+            .bind(a)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(error, None);
+
+    assert!(
+        replace_external_events(&pool, a, &[ext(a, 1, "Shift")])
+            .await
+            .unwrap(),
+        "a removed event writes"
+    );
+    assert!(!replace_external_events(&pool, a, &[ext(a, 1, "Shift")])
+        .await
+        .unwrap());
+    let b = calendar(&pool, "B").await;
+    assert!(
+        !replace_external_events(&pool, b, &[]).await.unwrap(),
+        "an empty calendar staying empty is no change"
+    );
+}
+
+#[tokio::test]
 async fn replacing_external_events_refuses_another_calendars_ids_and_unknown_calendars() {
     let pool = migrated_pool().await;
     let (a, b) = (calendar(&pool, "A").await, calendar(&pool, "B").await);

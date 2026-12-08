@@ -22,7 +22,7 @@ pub async fn calendar_sync_events(canvas_course_id: i64) -> Result<Vec<CalendarE
 pub async fn external_events_replace(
     calendar_id: i64,
     events: Vec<crate::db::store::ExternalEvent>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let pool = crate::db::store::open_pool().await?;
     crate::db::store::replace_external_events(&pool, calendar_id, &events).await
 }
