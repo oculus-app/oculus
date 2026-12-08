@@ -5,15 +5,21 @@ use super::CalendarEvent;
 
 use crate::sources::canvas::Canvas;
 
-/// Fetch one course's calendar; the frontend's `upsertCalendarEvents` stores it.
+/// The frontend's `syncCalendar`: fetch one course's calendar and replace its
+/// stored rows in one transaction (the pooled SQL plugin can't hold one);
+/// answers how many events it has.
 #[tauri::command]
-pub async fn calendar_sync_events(canvas_course_id: i64) -> Result<Vec<CalendarEvent>, String> {
-    crate::runtime::blocking::run(move || {
+pub async fn calendar_sync_events(canvas_course_id: i64) -> Result<usize, String> {
+    let events: Vec<CalendarEvent> = crate::runtime::blocking::run(move || {
         let canvas = Canvas::open(&crate::library::paths::data_dir());
         canvas.check_keyd()?;
         fetch(&canvas, canvas_course_id)
     })
-    .await
+    .await?;
+    let pool = crate::db::store::open_pool().await?;
+    let stored = crate::db::store::replace_calendar_events(&pool, canvas_course_id, &events).await;
+    pool.close().await;
+    stored.map(|()| events.len())
 }
 
 /// The frontend's `replaceExternalEvents`: the SQL plugin pools its
