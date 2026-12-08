@@ -35,24 +35,34 @@ impl FakeKeyd {
         let registration = keyd_core::platform::register_test_broker(&endpoint).unwrap();
         let requests: Requests = Arc::new(Mutex::new(Vec::new()));
         let log = requests.clone();
+        // One thread per connection, as oculus-keyd serves them: a client
+        // keeps its connection open between requests. The handler runs one
+        // request at a time.
+        let handler = Arc::new(Mutex::new(handler));
         std::thread::spawn(move || {
             while let Ok(conn) = listener.accept() {
-                let mut stream = std::io::BufReader::new(conn);
-                while let Ok(Some(line)) = framing::read_line(&mut stream, framing::MAX_LINE) {
-                    let (header, len) = framing::parse_header(&line).unwrap();
-                    let body = framing::read_body(&mut stream, len).unwrap();
-                    let (reply, out) = handler(&header, &body);
-                    let streamed = header.get("stream") == Some(&Value::Bool(true));
-                    hold(&log).push((header, body));
-                    // A streamed reply is its header, then the body until the
-                    // connection closes, as oculus-keyd sends it.
-                    if streamed {
-                        framing::write_frame(stream.get_mut(), &reply, b"").ok();
-                        stream.get_mut().write_all(&out).ok();
-                        break;
+                let (handler, log) = (handler.clone(), log.clone());
+                std::thread::spawn(move || {
+                    let mut stream = std::io::BufReader::new(conn);
+                    while let Ok(Some(line)) = framing::read_line(&mut stream, framing::MAX_LINE) {
+                        let (header, len) = framing::parse_header(&line).unwrap();
+                        let body = framing::read_body(&mut stream, len).unwrap();
+                        let (reply, out) = {
+                            let handler = hold(&handler);
+                            let answer = handler(&header, &body);
+                            hold(&log).push((header.clone(), body));
+                            answer
+                        };
+                        // A streamed reply is its header, then the body until
+                        // the connection closes, as oculus-keyd sends it.
+                        if header.get("stream") == Some(&Value::Bool(true)) {
+                            framing::write_frame(stream.get_mut(), &reply, b"").ok();
+                            stream.get_mut().write_all(&out).ok();
+                            break;
+                        }
+                        framing::write_frame(stream.get_mut(), &reply, &out).ok();
                     }
-                    framing::write_frame(stream.get_mut(), &reply, &out).ok();
-                }
+                });
             }
         });
         Self {

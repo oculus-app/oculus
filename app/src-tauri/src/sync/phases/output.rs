@@ -24,6 +24,66 @@ pub(in crate::sync) fn write_synced(
     paths::write_course_bytes(data_dir, code, rel_path, data)
 }
 
+/// `write_synced` via temp+rename, so a viewer never opens a half-written PDF
+/// while a background Office conversion lands.
+pub(in crate::sync) fn write_synced_atomic(
+    data_dir: &std::path::Path,
+    code: &str,
+    rel_path: &str,
+    data: &[u8],
+) -> Result<String, String> {
+    let rel = paths::course_rel_path(code, rel_path)
+        .ok_or_else(|| format!("invalid path: {rel_path}"))?;
+    if layout::zone_of(&rel) != Zone::Synced || layout::split_course(&rel).is_none() {
+        return Err(format!("the sync writes only into Course, not {rel}"));
+    }
+    let _s = crate::sync::trace::span("write", code, rel_path);
+    let path = data_dir.join(&rel);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    crate::sync::doc_pdf::write_atomically(&path, data).map_err(|e| e.to_string())?;
+    Ok(rel)
+}
+
+/// Start the parse without waiting for it. One detached thread per PDF,
+/// deliberately unpooled: concurrency belongs to the batcher
+/// (`parse/mineru/batch.rs`), and a gate here would split its batches.
+pub(in crate::sync) fn spawn_parse(data_dir: std::path::PathBuf, rel: String, subject_id: i64) {
+    // Not worth failing a scrape over — `oculus index` re-runs the parse.
+    let _ = std::thread::Builder::new()
+        .name("oculus-parse".into())
+        .spawn(move || match parse_pdf(&data_dir, &rel, subject_id) {
+            Ok(summary) => elog!("[oculus] parse-pdf {rel}: {summary}"),
+            Err(e) => elog!("[oculus] parse-pdf {rel}: {e}"),
+        });
+}
+
+/// An Office original whose conversion failed has no PDF to parse. A derived
+/// PDF from older bytes is deleted with its artifacts, or it would be parsed
+/// as current; identical bytes keep a sibling that is still theirs.
+pub(in crate::sync) fn handle_conversion_failure(
+    data_dir: &std::path::Path,
+    rel: &str,
+    action: paths::WriteAction,
+    subject_id: i64,
+    parse_pdfs: bool,
+    reason: &str,
+) -> Option<parse::ParseError> {
+    let pdf_rel = paths::doc_pdf_rel(rel)?;
+    let derived = data_dir.join(&pdf_rel);
+    if action == paths::WriteAction::Unchanged && derived.is_file() {
+        return None;
+    }
+    paths::purge_parse_artifacts(data_dir, rel);
+    let _ = std::fs::remove_file(&derived);
+    let error = crate::sync::doc_pdf::conversion_failure(rel, reason);
+    if parse_pdfs {
+        parse::events::failed(rel, subject_id, &error);
+    }
+    Some(error)
+}
+
 impl Engine {
     /// Write one artifact and announce it. Returns `courses/CODE/...`.
     pub(in crate::sync) fn write(
@@ -95,45 +155,7 @@ impl Engine {
         }
     }
 
-    /// An Office original whose conversion failed has no PDF to parse. A
-    /// derived PDF from older bytes is deleted with its artifacts, or it would
-    /// be parsed as current; the failure is the row's terminal parse status.
-    /// Identical bytes keep a sibling that is still theirs.
-    pub(in crate::sync) fn conversion_failed(
-        &self,
-        rel: &str,
-        action: paths::WriteAction,
-        subject_id: i64,
-    ) {
-        let Some(pdf_rel) = paths::doc_pdf_rel(rel) else {
-            return;
-        };
-        let derived = self.data_dir.join(&pdf_rel);
-        if action == paths::WriteAction::Unchanged && derived.is_file() {
-            return;
-        }
-        paths::purge_parse_artifacts(&self.data_dir, rel);
-        let _ = std::fs::remove_file(&derived);
-        if self.parse_pdfs {
-            let error = parse::ParseError::Document {
-                code: parse::CONVERSION_FAILED.into(),
-            };
-            parse::events::failed(rel, subject_id, &error);
-        }
-    }
-
-    /// Start the parse without waiting for it. One detached thread per PDF,
-    /// deliberately unpooled: concurrency belongs to the batcher
-    /// (`parse/mineru/batch.rs`), and a gate here would split its batches.
     pub(in crate::sync) fn trigger_parse(&self, rel: &str, subject_id: i64) {
-        let data_dir = self.data_dir.clone();
-        let rel = rel.to_string();
-        // Not worth failing a scrape over — `oculus index` re-runs the parse.
-        let _ = std::thread::Builder::new()
-            .name("oculus-parse".into())
-            .spawn(move || match parse_pdf(&data_dir, &rel, subject_id) {
-                Ok(summary) => elog!("[oculus] parse-pdf {rel}: {summary}"),
-                Err(e) => elog!("[oculus] parse-pdf {rel}: {e}"),
-            });
+        spawn_parse(self.data_dir.clone(), rel.to_string(), subject_id);
     }
 }

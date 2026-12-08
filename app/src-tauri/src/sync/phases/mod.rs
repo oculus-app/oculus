@@ -9,6 +9,9 @@ mod files;
 mod home;
 mod images;
 mod modules;
+pub(in crate::sync) mod office_queue;
+#[cfg(test)]
+mod office_queue_tests;
 mod output;
 mod placement;
 mod videos;

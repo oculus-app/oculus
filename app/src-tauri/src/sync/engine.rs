@@ -2,16 +2,22 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use crate::agents;
 use crate::sources::canvas::Canvas;
+#[cfg(test)]
+use crate::sync::phases::office_queue::ParseFailureHook;
+use crate::sync::phases::office_queue::{
+    ManifestUpdate, OfficeConverter, OfficeJob, OfficeQueue, OfficeWorkerConfig,
+};
 use crate::sync::{trace, Course, LinkCrawl, Progress, Reporter, Subject, SyncOptions, TaskDocs};
 
 pub struct Engine {
     pub canvas: Canvas,
     pub ed: crate::sources::ed::Ed,
     pub(super) data_dir: PathBuf,
-    pub(super) reporter: Box<dyn Reporter>,
+    pub(super) reporter: Arc<dyn Reporter>,
     pub(super) parse_pdfs: bool,
     pub(super) options: SyncOptions,
     /// Canvas file id → (modified_at, size) at last download
@@ -21,6 +27,13 @@ pub struct Engine {
     /// Local edits to Ed challenge files this run replaced with Ed's copy
     /// (`phases::ed_workspace`), said once at the end.
     pub(super) replaced_edits: std::cell::Cell<usize>,
+    /// Office → PDF converter: `office_to_pdf` in production, overridable in
+    /// tests.
+    office_convert: OfficeConverter,
+    /// Lazily started background worker for Office conversions during a run.
+    office_queue: std::cell::RefCell<Option<OfficeQueue>>,
+    #[cfg(test)]
+    on_parse_failure: Option<ParseFailureHook>,
 }
 
 impl Engine {
@@ -33,22 +46,27 @@ impl Engine {
             canvas: Canvas::open(data_dir),
             ed: crate::sources::ed::Ed::open(data_dir),
             data_dir: data_dir.to_path_buf(),
-            reporter,
+            reporter: Arc::from(reporter),
             parse_pdfs: true,
             options: SyncOptions::default(),
             manifest: std::cell::RefCell::new(manifest),
             replaced_edits: std::cell::Cell::new(0),
+            office_convert: Arc::new(crate::sync::office_to_pdf),
+            office_queue: std::cell::RefCell::new(None),
+            #[cfg(test)]
+            on_parse_failure: None,
         }
     }
 
     /// Whether the run should end at the next boundary: cancelled, or Canvas
     /// no longer accepts the session.
-    fn stopped(&self) -> bool {
+    pub(super) fn stopped(&self) -> bool {
         self.reporter.cancelled() || self.canvas.expired().is_some()
     }
 
     /// Best-effort; a lost manifest only costs re-downloads, never data.
     fn save_manifest(&self) {
+        self.drain_office_manifest();
         let _s = trace::span("manifest_save", "", "file-manifest.json");
         if let Ok(json) = serde_json::to_string(&*self.manifest.borrow()) {
             let _ = std::fs::write(
@@ -56,6 +74,94 @@ impl Engine {
                 json,
             );
         }
+    }
+
+    pub(super) fn enqueue_office(&self, job: OfficeJob) {
+        let mut slot = self.office_queue.borrow_mut();
+        if let Some(queue) = slot.as_ref() {
+            queue.enqueue(job);
+            return;
+        }
+        let cfg = OfficeWorkerConfig {
+            data_dir: self.data_dir.clone(),
+            reporter: Arc::clone(&self.reporter),
+            parse_pdfs: self.parse_pdfs,
+            converter: Arc::clone(&self.office_convert),
+            #[cfg(test)]
+            on_parse_failure: self.on_parse_failure.clone(),
+        };
+        match OfficeQueue::spawn(cfg) {
+            Ok(queue) => {
+                queue.enqueue(job);
+                *slot = Some(queue);
+            }
+            Err(cfg) => {
+                drop(slot);
+                let updates = Mutex::new(Vec::new());
+                crate::sync::phases::office_queue::run_job(&cfg, &updates, job);
+                self.apply_manifest_updates(updates.into_inner().unwrap_or_default());
+            }
+        }
+    }
+
+    fn drain_office_manifest(&self) {
+        let updates = self
+            .office_queue
+            .borrow()
+            .as_ref()
+            .map(OfficeQueue::drain_updates)
+            .unwrap_or_default();
+        self.apply_manifest_updates(updates);
+    }
+
+    fn abort_office_queue(&self) {
+        if let Some(queue) = self.office_queue.borrow().as_ref() {
+            queue.abort();
+        }
+    }
+
+    fn finish_office_queue(&self, abort: bool) -> bool {
+        let Some(queue) = self.office_queue.borrow_mut().take() else {
+            return false;
+        };
+        let updates = queue.finish(abort);
+        self.apply_manifest_updates(updates)
+    }
+
+    fn apply_manifest_updates(&self, updates: Vec<ManifestUpdate>) -> bool {
+        if updates.is_empty() {
+            return false;
+        }
+        let mut manifest = self.manifest.borrow_mut();
+        for update in updates {
+            match update {
+                ManifestUpdate::Insert(id, entry) => {
+                    manifest.insert(id, entry);
+                }
+                ManifestUpdate::Remove(id) => {
+                    manifest.remove(&id);
+                }
+            }
+        }
+        true
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_office_converter(
+        mut self,
+        convert: impl Fn(&[u8], &str) -> Result<Vec<u8>, String> + Send + Sync + 'static,
+    ) -> Self {
+        self.office_convert = Arc::new(convert);
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_parse_failure_hook(
+        mut self,
+        hook: impl Fn(&str, i64, &crate::parse::ParseError) + Send + Sync + 'static,
+    ) -> Self {
+        self.on_parse_failure = Some(Arc::new(hook));
+        self
     }
 
     fn save_file_paths(&self) {
@@ -155,15 +261,20 @@ impl Engine {
 
         for (i, c) in subjects.iter().enumerate() {
             if self.reporter.cancelled() {
+                if self.finish_office_queue(true) {
+                    self.save_manifest();
+                }
                 self.save_file_paths();
                 return i;
             }
             let _course_span = trace::span("course", &c.code, &c.code);
             let result = self.scrape_course(c, i, total);
             if let Some(expired) = self.canvas.expired() {
+                self.abort_office_queue();
                 let message = format!("Sync stopped at {}: {expired}", c.code);
                 self.reporter.log("error", "", &message);
                 self.reporter.canvas_expired(&message);
+                self.finish_office_queue(true);
                 self.save_manifest();
                 self.save_file_paths();
                 return i + 1;
@@ -189,6 +300,9 @@ impl Engine {
                 phase: "complete".into(),
                 label: String::new(),
             });
+        }
+        if self.finish_office_queue(self.stopped()) {
+            self.save_manifest();
         }
         self.save_file_paths();
         self.forget_edit_records();
@@ -283,5 +397,13 @@ impl Engine {
             self.scrape_ed(c);
         }
         Ok(())
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        if self.finish_office_queue(false) {
+            self.save_manifest();
+        }
     }
 }

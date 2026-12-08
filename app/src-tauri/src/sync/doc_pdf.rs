@@ -1,11 +1,12 @@
 //! An Office file's converted PDF (`paths::doc_pdf_rel`), made where it is
-//! missing or older than the original. An import and a sync convert at once;
-//! a file that arrives any other way (Finder, a chat agent, the library
-//! move) has a row but no PDF, and one edited in place keeps its old PDF.
-//! `run_parse` converts either under its `parse::InFlight` claim, and the
-//! viewer's `file_view` (`library::files::view`) joins that conversion or
-//! starts its own. A replaced PDF takes its parse artifacts with it, and
-//! `READY_EVENT` says it was replaced, so the frontend parses it again.
+//! missing or older than the original. An import converts at once and a sync
+//! queues conversion off-thread before returning; a file that arrives any other
+//! way (Finder, a chat agent, the library move) has a row but no PDF, and one
+//! edited in place keeps its old PDF. `run_parse` converts either under its
+//! `parse::InFlight` claim, and the viewer's `file_view` (`library::files::view`)
+//! joins that conversion or starts its own. A replaced PDF takes its parse
+//! artifacts with it, and `READY_EVENT` says it was replaced, so the frontend
+//! parses it again.
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -136,6 +137,13 @@ pub(crate) fn convert_due(
     } else {
         elog!("[oculus] convert {rel}: converted PDF written");
     }
+    notify_ready(rel, replaced);
+    Ok(Some(due))
+}
+
+/// Tell the frontend a derived PDF landed, so Drive redraws its card and,
+/// when `replaced` is true, starts the file's parse and embed over.
+pub(crate) fn notify_ready(rel: &str, replaced: bool) {
     if let Some(app) = APP.get() {
         app.emit(
             READY_EVENT,
@@ -146,12 +154,11 @@ pub(crate) fn convert_due(
         )
         .ok();
     }
-    Ok(Some(due))
 }
 
 /// A dot-named temp beside the PDF, renamed over it: a viewer never opens a
 /// half-written PDF, and reconcile never rows the temp.
-fn write_atomically(pdf: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomically(pdf: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let name = pdf.file_name().and_then(|n| n.to_str()).unwrap_or("pdf");
     let temp = pdf.with_file_name(format!(
         ".{name}.{}.tmp",
