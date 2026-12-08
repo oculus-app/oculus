@@ -19,6 +19,7 @@ fn launch((lti_url, action, fields): &LaunchForm) -> Result<Session, String> {
 
     // The session cookies are spread across the redirect chain; the agent jars them.
     let agent = ureq::AgentBuilder::new().build();
+    let slot = super::slots::slot();
     let resp = agent
         .post(action)
         .set("Content-Type", "application/x-www-form-urlencoded")
@@ -26,6 +27,7 @@ fn launch((lti_url, action, fields): &LaunchForm) -> Result<Session, String> {
         .set("User-Agent", UA)
         .send_string(&body)
         .map_err(|e| format!("Echo360 LTI POST failed: {e}"))?;
+    drop(slot);
 
     let section_id = extract_section_id(resp.get_url())?;
     let base = url::Url::parse(resp.get_url())

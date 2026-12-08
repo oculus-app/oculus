@@ -11,6 +11,7 @@ use std::io::Read;
 use std::path::Path;
 
 use super::ffmpeg::duration_of;
+use super::slots::slot;
 use super::Session;
 
 /// A whole download's intro and the one the classroom page states should
@@ -34,12 +35,15 @@ pub(super) struct IntroClip {
 /// `warn` line says why). Never fails the sync.
 pub fn course_intro(session: &Session, lesson_id: &str, ffmpeg: Option<&Path>) -> Option<f64> {
     let url = format!("{}/lesson/{lesson_id}/classroom", session.base);
-    let html = match ureq::get(&url)
-        .set("Cookie", &session.cookie_header())
-        .call()
-        .map_err(|e| e.to_string())
-        .and_then(|r| r.into_string().map_err(|e| e.to_string()))
-    {
+    let page = {
+        let _slot = slot();
+        ureq::get(&url)
+            .set("Cookie", &session.cookie_header())
+            .call()
+            .map_err(|e| e.to_string())
+            .and_then(|r| r.into_string().map_err(|e| e.to_string()))
+    };
+    let html = match page {
         Ok(html) => html,
         Err(e) => {
             elog!("[oculus] warn: echo360 classroom page unavailable, intro unknown: {e}");
@@ -84,13 +88,16 @@ fn measure_clip(ffmpeg: &Path, url: &str) -> Result<f64, String> {
     ));
     let result = (|| {
         let mut bytes = Vec::new();
-        ureq::get(url)
-            .call()
-            .map_err(|e| e.to_string())?
-            .into_reader()
-            .take(MAX_CLIP_BYTES)
-            .read_to_end(&mut bytes)
-            .map_err(|e| e.to_string())?;
+        {
+            let _slot = slot();
+            ureq::get(url)
+                .call()
+                .map_err(|e| e.to_string())?
+                .into_reader()
+                .take(MAX_CLIP_BYTES)
+                .read_to_end(&mut bytes)
+                .map_err(|e| e.to_string())?;
+        }
         std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
         duration_of(ffmpeg, &tmp).ok_or_else(|| "ffmpeg read no duration".to_string())
     })();
