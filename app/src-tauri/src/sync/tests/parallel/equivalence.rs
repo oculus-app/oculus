@@ -283,3 +283,37 @@ fn a_throttled_answer_in_a_parallel_run_is_waited_out_and_nothing_is_skipped() {
         assert_eq!(rig.asked(path), 2, "{path} is answered on its retry");
     }
 }
+
+#[test]
+fn a_shared_image_whose_first_download_fails_is_tried_again_by_the_next_page() {
+    // Course 1's banner fails its first download (three answers of 500), so
+    // page 1 keeps the remote link and page 2 downloads it again. The pages
+    // after page 1 are walked while that first download is still retrying.
+    let banner = "/download/109".to_string();
+    let twists = |seed| Twists {
+        seed,
+        fail_thrice: vec![banner.clone()],
+        ..Twists::default()
+    };
+    let (one_rig, one) = run("parallel-banner-ref", twists(0), Rig::sequential_engine);
+    let page = |outcome: &Outcome, n: usize| {
+        String::from_utf8(outcome.tree[&format!("{}/Course/Pages/page-{n}.md", code(1))].clone())
+            .unwrap()
+    };
+    assert!(page(&one, 1).contains("/courses/1/files/109/preview"));
+    for n in 2..=10 {
+        assert!(page(&one, n).contains("../Images/109.png"), "page {n}");
+    }
+    assert_eq!(one_rig.asked(&banner), 4);
+    let mut sorted_one = one_rig.paths();
+    sorted_one.sort();
+    for seed in 1..=3 {
+        let (rig, many) = run(&format!("parallel-banner-{seed}"), twists(seed), |rig| {
+            rig.engine(4)
+        });
+        assert_same(&one, &many, &format!("seed {seed}"));
+        let mut sorted_many = rig.paths();
+        sorted_many.sort();
+        assert_eq!(sorted_one, sorted_many, "seed {seed}: the same requests");
+    }
+}
