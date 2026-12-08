@@ -93,8 +93,9 @@
   font-size: 12px;
 }
 
-/* Inline SVG and circuit figures. */
-.genui svg {
+/* Inline SVG and circuit figures; KaTeX's own SVGs (radicals, stretchy
+ * arrows) keep katex.css sizing. */
+.genui svg:not(.katex svg) {
   display: block;
   max-width: 100%;
   height: auto;
