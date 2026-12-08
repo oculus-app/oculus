@@ -197,13 +197,21 @@ impl Engine {
         title: &str,
         ctx: &mut CourseCtx,
     ) -> Result<Option<(Vec<String>, Vec<String>)>, String> {
-        let r = self
-            .canvas
-            .get(&format!("/api/v1/courses/{}/pages/{page_url}", c.id))?;
-        if !r.ok() {
-            return Ok(None);
-        }
-        let full = r.json()?;
+        let full = if ctx
+            .front_page
+            .as_ref()
+            .is_some_and(|(slug, _)| slug == page_url)
+        {
+            ctx.front_page.take().expect("checked above").1
+        } else {
+            let r = self
+                .canvas
+                .get(&format!("/api/v1/courses/{}/pages/{page_url}", c.id))?;
+            if !r.ok() {
+                return Ok(None);
+            }
+            r.json()?
+        };
         let Some(body) = full["body"].as_str().filter(|s| !s.is_empty()) else {
             return Ok(None);
         };

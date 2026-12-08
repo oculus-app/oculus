@@ -60,12 +60,20 @@ impl Engine {
             .get(&format!("/api/v1/courses/{}/front_page", c.id))
         {
             Ok(r) if r.ok() => match r.json() {
-                Ok(j) => match j["body"].as_str() {
-                    Some(b) if !b.is_empty() => {
-                        (b.to_string(), "Front Page", SourceDates::page(&j))
+                Ok(j) => {
+                    let found = match j["body"].as_str() {
+                        Some(b) if !b.is_empty() => {
+                            (b.to_string(), "Front Page", SourceDates::page(&j))
+                        }
+                        _ => (String::new(), "", SourceDates::default()),
+                    };
+                    if ctx.use_cache {
+                        if let Some(slug) = j["url"].as_str().filter(|s| !s.is_empty()) {
+                            ctx.front_page = Some((slug.to_string(), j));
+                        }
                     }
-                    _ => (String::new(), "", SourceDates::default()),
-                },
+                    found
+                }
                 Err(_) => (String::new(), "", SourceDates::default()),
             },
             _ => (String::new(), "", SourceDates::default()),

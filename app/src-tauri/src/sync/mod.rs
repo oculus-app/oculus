@@ -267,6 +267,9 @@ pub(in crate::sync) struct CourseCtx {
     /// Inline images already resolved in this run: key → subject-relative path,
     /// or `None` when skipped.
     pub(in crate::sync) images: HashMap<ImageKey, Option<String>>,
+    /// Front page `(slug, json)` fetched by `scrape_home`, reused by
+    /// `fetch_page` so a module item or link to it avoids a second request.
+    pub(in crate::sync) front_page: Option<(String, serde_json::Value)>,
     pub(in crate::sync) use_cache: bool,
 }
 
