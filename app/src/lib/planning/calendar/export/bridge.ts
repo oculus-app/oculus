@@ -1,7 +1,7 @@
 /** The export commands' shapes; each mirrors its struct in
  *  `app/src-tauri/src/sources/mac_calendar/export/mod.rs`. */
 
-/** One event read from the Oculus calendar. */
+/** One event read from one of Oculus's calendars. */
 export interface MacExportEvent {
   calendarIdentifier: string;
   /** `calendarItemIdentifier`, which a CalDAV sync can change. */

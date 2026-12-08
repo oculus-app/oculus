@@ -85,9 +85,8 @@ export function isMacAccessDenied(status: MacCalendarStatus | null): boolean {
 /**
  * Pure reconciliation between stored `mac` rows and the live EventKit list.
  * New calendars arrive as `off`; vanished ones are removed (unless the list
- * is empty); any calendar
- * owned by a `role = 'export'` row (stage 4's Oculus calendar) is never
- * offered for import and never removed here.
+ * is empty); a calendar owned by a `role = 'export'` row (Oculus, Oculus
+ * Classes, Oculus Deadlines) is never offered for import and never removed here.
  */
 export function planMacCalendarSync(
   existing: readonly DbExternalCalendar[],
@@ -204,9 +203,9 @@ let macRowsTurn: Promise<unknown> = Promise.resolve();
 
 /**
  * Runs `step` alone among the steps that list Mac calendars and write `mac`
- * rows from it, and the export's making and claiming of its calendar: a
- * listing between EventKit making the Oculus calendar and its identifier
- * reaching the export row would add it as an Off row with the same identifier.
+ * rows from it, and the export's making and claiming of its calendars: a
+ * listing between EventKit making an Oculus calendar and its identifier
+ * reaching its export row would add it as an Off row with the same identifier.
  */
 export function exclusiveMacRows<T>(step: () => Promise<T>): Promise<T> {
   const turn = macRowsTurn.then(step, step);
@@ -281,8 +280,8 @@ export async function fetchMacCalendarRows(
 }
 
 /** Whether the student connected Mac Calendar for import: an Import or Off
- *  row exists. The export row alone is not a connection, or Disconnect
- *  would undo itself on the next refresh. */
+ *  row exists. Export rows alone are not a connection, or Disconnect would
+ *  undo itself on the next refresh. */
 export function isMacImportConnected(calendars: readonly DbExternalCalendar[]): boolean {
   return calendars.some((c) => c.source === "mac" && c.role !== "export");
 }

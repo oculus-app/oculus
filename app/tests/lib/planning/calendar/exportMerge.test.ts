@@ -6,6 +6,7 @@ import {
   desiredEvents,
   exportTimes,
   exportTitle,
+  oneWayFingerprints,
   parseExportLayers,
   remoteFingerprint,
   stripExportTitle,
@@ -15,6 +16,7 @@ import {
 import { adoptByFingerprint } from "@/lib/planning/calendar/export/match";
 import { planPull } from "@/lib/planning/calendar/export/pull";
 import { planPush } from "@/lib/planning/calendar/export/push";
+import { EXPORT_SLOTS, SLOT_LAYERS, slotOfLayer } from "@/lib/planning/calendar/export/slots";
 
 const CAL = "cal-oculus";
 const NOW = Date.parse("2026-10-14T00:00:00Z");
@@ -66,8 +68,9 @@ function mapped(row: DbLocalEvent, remote = pushed(row)): DbCalendarExport {
   };
 }
 
-/** A pull with every note going out, unless `desired` says what does. */
-function pull(rows: DbLocalEvent[], mappings: DbCalendarExport[], remote: MacExportEvent[], desired?: DesiredEvent[]) {
+/** A pull with every note going out, unless `desired` says what does; the
+ *  one-way set is `oneWay`'s events, none by default. */
+function pull(rows: DbLocalEvent[], mappings: DbCalendarExport[], remote: MacExportEvent[], desired?: DesiredEvent[], oneWay: CalEvent[] = []) {
   const plan = planPull({
     calendarId: 1,
     calendarIdentifier: CAL,
@@ -75,6 +78,7 @@ function pull(rows: DbLocalEvent[], mappings: DbCalendarExport[], remote: MacExp
     remote,
     localEvents: rows,
     desired: desired ?? rows.map((r) => toDesired(fromLocalRow(r)!)),
+    oneWay: oneWayFingerprints(oneWay, NOW),
   });
   for (const d of plan.deletes) expect(d.seen.id).toBe(d.localId);
   return { ...plan, deletes: plan.deletes.map(({ localId, oculusId }) => ({ localId, oculusId })) };
@@ -107,10 +111,20 @@ function cls(over: Partial<CalEvent> = {}): CalEvent {
 }
 
 describe("what goes out", () => {
-  test("default layers leave recordings off, and unreadable layers fall back", () => {
-    expect(parseExportLayers(null)).toEqual(["class", "due", "note", "task"]);
-    expect(parseExportLayers("nope")).toEqual(["class", "due", "note", "task"]);
-    expect(parseExportLayers('["note","external","lecture"]')).toEqual(["note", "lecture"]);
+  test("each layer belongs to exactly one calendar", () => {
+    const all = EXPORT_SLOTS.flatMap((slot) => SLOT_LAYERS[slot]);
+    expect([...all].sort()).toEqual(["class", "due", "lecture", "note", "task"]);
+    expect(all.map(slotOfLayer)).toEqual(["classes", "classes", "deadlines", "own", "own"]);
+  });
+
+  test("a row reads only its slot's layers; recordings start off and unreadable layers fall back", () => {
+    expect(parseExportLayers(null, "own")).toEqual(["note", "task"]);
+    expect(parseExportLayers(null, "classes")).toEqual(["class"]);
+    expect(parseExportLayers("nope", "deadlines")).toEqual(["due"]);
+    const legacy = '["class","due","note","external","lecture"]';
+    expect(parseExportLayers(legacy, "own")).toEqual(["note"]);
+    expect(parseExportLayers(legacy, "classes")).toEqual(["class", "lecture"]);
+    expect(parseExportLayers(legacy, "deadlines")).toEqual(["due"]);
   });
 
   test("only chosen layers in the window, never an imported event", () => {
@@ -284,14 +298,15 @@ describe("guards", () => {
     expect(plan.paused).toBe(false);
   });
 
-  test("an unmapped event that reads exactly as a class going out is not made a note", () => {
+  test("an unmapped event that reads exactly as any one-way event is not made a note, whatever this calendar sends", () => {
     const d = toDesired(cls());
     const copy: MacExportEvent = {
       calendarIdentifier: CAL, itemId: "item-copy", externalId: "uid-copy", title: d.title, startAt: d.startAt,
       endAt: d.endAt, allDay: false, location: d.location, description: d.description, url: d.url, lastModifiedAt: null,
     };
-    expect(pull([], [], [copy], [d]).creates).toEqual([]);
-    expect(pull([], [], [copy], []).creates).toHaveLength(1);
+    expect(pull([], [], [copy], [], [cls()]).creates).toEqual([]);
+    expect(pull([], [], [copy], [], [cls({ kind: "lecture" })]).creates).toEqual([]);
+    expect(pull([], [], [copy], [], []).creates).toHaveLength(1);
   });
 
   test("events in another calendar are never read, matched or made into notes", () => {

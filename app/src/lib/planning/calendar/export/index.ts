@@ -24,11 +24,32 @@ import {
   type MacCalendarStatus,
 } from "../macCalendar";
 import { CALENDAR_UPDATED_EVENT } from "../model";
-import { DEFAULT_EXPORT_LAYERS, type ExportLayer } from "./desired";
+import { storedExportLayers } from "./desired";
 import { runQueue } from "./queue";
-import { findExportRow, runExport, type ExportIo } from "./run";
+import { runExport, type ExportIo } from "./run";
+import {
+  EXPORT_SLOTS,
+  exportRows,
+  SLOT_DEFAULT_LAYERS,
+  SLOT_LAYERS,
+  slotOfLayer,
+  slotRow,
+  type ExportLayer,
+  type ExportSlot,
+} from "./slots";
+import { makeSlotCalendar } from "./split";
 
-export { parseExportLayers, type ExportLayer } from "./desired";
+export { parseExportLayers } from "./desired";
+export {
+  EXPORT_SLOTS,
+  exportRows,
+  SLOT_COLOR,
+  SLOT_LAYERS,
+  SLOT_TITLE,
+  slotRow,
+  type ExportLayer,
+  type ExportSlot,
+} from "./slots";
 export { NOTES_PAUSED_MESSAGE } from "./pull";
 export { EXPORT_DENIED_MESSAGE } from "./run";
 
@@ -40,11 +61,12 @@ const status = () => invoke<MacCalendarStatus>("mac_calendar_status");
 
 const io: ExportIo = {
   status,
-  createCalendar: () => invoke<MacCalendarInfo>("mac_calendar_create_export", { slot: "own" }),
-  findCalendar: (known) => invoke<MacCalendarInfo | null>("mac_calendar_find_export", { slot: "own", known }),
+  createCalendar: (slot) => invoke<MacCalendarInfo>("mac_calendar_create_export", { slot }),
+  findCalendar: (slot, known) => invoke<MacCalendarInfo | null>("mac_calendar_find_export", { slot, known }),
   read: (calendarIdentifier, known) => invoke("mac_calendar_export_read", { calendarIdentifier, known }),
   apply: (calendarIdentifier, batch) => invoke("mac_calendar_export_apply", { calendarIdentifier, batch }),
   listCalendars: listExternalCalendars,
+  insertCalendar: insertExternalCalendar,
   updateCalendar: updateExternalCalendar,
   deleteCalendar: deleteExternalCalendar,
   markSynced: markExternalCalendarSynced,
@@ -87,31 +109,46 @@ export function cancelScheduledMacExport(): void {
   timer = null;
 }
 
-/** Turns export on: makes the Oculus calendar, adds its row and pushes. */
-export async function enableMacExport(): Promise<void> {
-  if (findExportRow(await listExternalCalendars())) return;
+/**
+ * Turns export on: with no slot and no Oculus calendar yet, makes all three;
+ * with a slot, makes that one if it is off. Each calendar and its row are made
+ * together; one that can't be made leaves the others made and its error is
+ * raised after they run. A slot whose layers an Oculus row from before the
+ * split still holds starts with those layers.
+ */
+export async function enableMacExport(slot?: ExportSlot): Promise<void> {
+  const listed = await listExternalCalendars();
+  const wanted = slot ? [slot] : exportRows(listed).length === 0 ? EXPORT_SLOTS : [];
+  if (wanted.every((s) => slotRow(listed, s))) return;
   if ((await status()) !== "full") throw new Error(MAC_DENIED_MESSAGE);
-  await exclusiveMacRows(async () => {
-    const made = await io.createCalendar();
-    await insertExternalCalendar({
-      source: "mac",
-      externalId: made.identifier,
-      name: made.title.trim() || "Oculus",
-      account: made.account.trim() || null,
-      color: "indigo",
-      role: "export",
-      agentVisible: false,
-      exportLayers: [...DEFAULT_EXPORT_LAYERS],
-    });
+  const failure = await exclusiveMacRows(async () => {
+    const rows = await listExternalCalendars();
+    const own = slotRow(rows, "own");
+    const legacy = own ? storedExportLayers(own.export_layers, "own") : [];
+    let first: { error: unknown } | null = null;
+    for (const s of wanted) {
+      if (slotRow(rows, s)) continue;
+      const held = s === "own" ? [] : legacy.filter((l) => slotOfLayer(l) === s);
+      try {
+        await makeSlotCalendar(io, s, held.length > 0 ? held : SLOT_DEFAULT_LAYERS[s]);
+      } catch (error) {
+        first ??= { error };
+      }
+    }
+    return first;
   });
   io.changed();
-  await syncMacExport();
+  try {
+    await syncMacExport();
+  } finally {
+    if (failure) throw failure.error;
+  }
 }
 
-/** Turns export off: deletes the row and its mappings, then the calendar
- *  Oculus made; nothing in Oculus changes. The row goes first and no run
- *  starts meanwhile, so none can make the calendar again. Says whether the
- *  calendar left Calendar, which needs full access. */
+/** Turns one calendar off: deletes its row and its mappings, then the
+ *  calendar Oculus made; nothing in Oculus and no other calendar changes. The
+ *  row goes first and no run starts meanwhile, so none can make the calendar
+ *  again. Says whether the calendar left Calendar, which needs full access. */
 export async function disableMacExport(calendar: DbExternalCalendar): Promise<boolean> {
   cancelScheduledMacExport();
   return queue.whilePaused(async () => {
@@ -121,14 +158,20 @@ export async function disableMacExport(calendar: DbExternalCalendar): Promise<bo
     try {
       return await invoke<boolean>("mac_calendar_delete_export", { calendarIdentifier: calendar.external_id });
     } catch (err) {
-      console.error("deleting the Oculus calendar failed", err);
+      console.error(`deleting ${calendar.name} failed`, err);
       return false;
     }
   });
 }
 
-/** Changes which layers go out, then runs. */
+/** Changes which of its slot's layers a calendar sends, then runs. An Oculus
+ *  row keeps any layer from before the split, which the run still moves. */
 export async function setMacExportLayers(calendar: DbExternalCalendar, layers: ExportLayer[]): Promise<void> {
-  await updateExternalCalendar(calendar.id, { exportLayers: layers });
+  const slot = calendar.export_slot;
+  if (!slot) return;
+  const current = (await listExternalCalendars()).find((c) => c.id === calendar.id) ?? calendar;
+  const chosen = layers.filter((l) => SLOT_LAYERS[slot].includes(l));
+  const pending = storedExportLayers(current.export_layers, slot).filter((l) => !SLOT_LAYERS[slot].includes(l));
+  await updateExternalCalendar(calendar.id, { exportLayers: [...chosen, ...pending] });
   await syncMacExport();
 }

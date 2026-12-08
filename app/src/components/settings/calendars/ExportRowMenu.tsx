@@ -19,7 +19,7 @@ export function ExportRowMenu({ calendar, onChangeLayers, onRefresh, onTurnOff }
   onTurnOff: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const chosen = new Set(parseExportLayers(calendar.export_layers));
+  const chosen = new Set(parseExportLayers(calendar.export_layers, calendar.export_slot ?? "own"));
   const toggle = (layer: ExportLayer) =>
     onChangeLayers(LAYERS.map((l) => l.id).filter((id) => (id === layer) !== chosen.has(id)));
   const closing = (act: () => void) => () => {

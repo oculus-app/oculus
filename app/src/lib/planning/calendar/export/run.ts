@@ -1,4 +1,11 @@
-import type { DbCalendarExport, DbExternalCalendar, DbLocalEvent, ExternalCalendarPatch, LocalEventInput } from "@/lib/db";
+import type {
+  DbCalendarExport,
+  DbExternalCalendar,
+  DbLocalEvent,
+  ExternalCalendarPatch,
+  LocalEventInput,
+  NewExternalCalendar,
+} from "@/lib/db";
 import type { CalEvent } from "../model";
 import type { MacCalendarInfo, MacCalendarStatus } from "../macCalendar";
 import {
@@ -8,20 +15,23 @@ import {
   type MacExportKnownRef,
   type MacExportReadResult,
 } from "./bridge";
-import { desiredEvents, parseExportLayers, type DesiredEvent } from "./desired";
+import { desiredEvents, oneWayFingerprints, type DesiredEvent } from "./desired";
 import { adoptByFingerprint, mappingFor, ownEvents, withMappings } from "./match";
 import { isTwoWayRow, NOTES_PAUSED_MESSAGE, planPull } from "./pull";
 import { planPush } from "./push";
+import { effectiveLayers, hasLegacyLayers, splitLegacyLayers } from "./split";
+import { exportRows, type ExportLayer, type ExportSlot } from "./slots";
 
 /** Everything a run reads and writes, so tests can run it on a fake. */
 export interface ExportIo {
   status(): Promise<MacCalendarStatus>;
-  createCalendar(): Promise<MacCalendarInfo>;
-  /** Oculus's calendar under a new identifier (`mac_calendar_find_export`). */
-  findCalendar(known: MacExportKnownRef[]): Promise<MacCalendarInfo | null>;
+  createCalendar(slot: ExportSlot): Promise<MacCalendarInfo>;
+  /** The slot's calendar under a new identifier (`mac_calendar_find_export`). */
+  findCalendar(slot: ExportSlot, known: MacExportKnownRef[]): Promise<MacCalendarInfo | null>;
   read(calendarIdentifier: string, known: MacExportKnownRef[]): Promise<MacExportReadResult>;
   apply(calendarIdentifier: string, batch: MacExportBatch): Promise<MacExportApplyResult>;
   listCalendars(): Promise<DbExternalCalendar[]>;
+  insertCalendar(input: NewExternalCalendar): Promise<number>;
   updateCalendar(id: number, patch: ExternalCalendarPatch): Promise<void>;
   deleteCalendar(id: number): Promise<void>;
   markSynced(id: number, message: string | null): Promise<void>;
@@ -44,39 +54,59 @@ export interface ExportIo {
 
 export const EXPORT_DENIED_MESSAGE = "Oculus can't write to your calendars";
 
-/** The row's note after a run made the calendar again. */
+/** A row's note after a run made its calendar again. */
 export const EXPORT_RECREATED_MESSAGE = "Oculus made its calendar again: it was gone from Calendar";
 
-export function findExportRow(calendars: readonly DbExternalCalendar[]): DbExternalCalendar | undefined {
-  return calendars.find((c) => c.source === "mac" && c.role === "export");
-}
-
 /**
- * One export run: pull notes back from the Oculus calendar, then push the
- * chosen layers to it. Without full access nothing is read or written. When
- * the stored identifier finds no calendar, Oculus's own under a new
- * identifier is adopted; failing that (the student deleted it) one is made
- * again and everything pushed, and no note is deleted on its account.
+ * One export run over every Oculus calendar: Oculus Classes and Oculus
+ * Deadlines first, then Oculus, which pulls notes back before it pushes. Each
+ * row syncs on its own (its mappings, its identifier, its EventKit commit); a
+ * row that fails records its error and the rest still run, and the first
+ * error is raised at the end. Without full access nothing is read or
+ * written. An Oculus row from before the split is split first.
  */
 export async function runExport(io: ExportIo, nowMs = Date.now()): Promise<void> {
-  const row = findExportRow(await io.listCalendars());
-  if (!row) return;
+  let rows = exportRows(await io.listCalendars());
+  if (rows.length === 0) return;
   if ((await io.status()) !== "full") {
-    await io.setError(row.id, EXPORT_DENIED_MESSAGE);
+    for (const row of rows) await io.setError(row.id, EXPORT_DENIED_MESSAGE);
     io.changed();
     return;
   }
-  try {
-    await sync(io, row, nowMs);
-  } catch (err) {
-    await io.setError(row.id, String(err));
-    io.changed();
-    throw err;
+  let splitFailure: { error: unknown } | null = null;
+  if (rows.some(hasLegacyLayers)) {
+    try {
+      splitFailure = await splitLegacyLayers(io);
+    } catch (error) {
+      splitFailure = { error };
+    }
+    rows = exportRows(await io.listCalendars());
   }
+
+  let failure: { error: unknown } | null = null;
+  const failed = new Set<number>();
+  for (const row of rows) {
+    try {
+      await sync(io, row, effectiveLayers(row, rows), nowMs);
+    } catch (error) {
+      failure ??= { error };
+      failed.add(row.id);
+      await io.setError(row.id, String(error));
+      io.changed();
+    }
+  }
+  // A calendar the split couldn't make: its layers still go to Oculus,
+  // whose row says why.
+  const own = rows.find((r) => r.export_slot === "own");
+  if (splitFailure && own && !failed.has(own.id)) {
+    await io.setError(own.id, String(splitFailure.error));
+    io.changed();
+  }
+  const first = splitFailure ?? failure;
+  if (first) throw first.error;
 }
 
-async function sync(io: ExportIo, row: DbExternalCalendar, nowMs: number): Promise<void> {
-  const layers = parseExportLayers(row.export_layers);
+async function sync(io: ExportIo, row: DbExternalCalendar, layers: readonly ExportLayer[], nowMs: number): Promise<void> {
   let identifier = row.external_id ?? "";
   let mappings = await io.listMappings(row.id);
   const known = () => mappings.map((m) => decodeRemoteIds(m.external_id));
@@ -102,7 +132,8 @@ async function sync(io: ExportIo, row: DbExternalCalendar, nowMs: number): Promi
     const owned = ownEvents(remote.events, identifier);
     const locals = await io.localEvents();
     const twoWay = new Set(locals.filter(isTwoWayRow).map((r) => `local_${r.id}`));
-    const before = desiredEvents(await io.loadCalendar(), layers, nowMs);
+    const calendar = await io.loadCalendar();
+    const before = desiredEvents(calendar, layers, nowMs);
     const adopted = adoptByFingerprint({
       calendarId: row.id,
       mappings,
@@ -113,7 +144,8 @@ async function sync(io: ExportIo, row: DbExternalCalendar, nowMs: number): Promi
     await io.writeMappings(row.id, adopted, []);
     mappings = withMappings(mappings, adopted);
 
-    if (layers.includes("note")) {
+    // Only Oculus pulls; a one-way calendar's unmatched events stay there.
+    if (row.export_slot === "own" && layers.includes("note")) {
       const pull = planPull({
         calendarId: row.id,
         calendarIdentifier: identifier,
@@ -121,6 +153,7 @@ async function sync(io: ExportIo, row: DbExternalCalendar, nowMs: number): Promi
         remote: owned,
         localEvents: locals,
         desired: before,
+        oneWay: oneWayFingerprints(calendar, nowMs),
       });
       paused = pull.paused;
       const writes: DbCalendarExport[] = [...pull.refreshes];
@@ -200,20 +233,24 @@ async function applyJournaled(
 }
 
 /**
- * The calendar a run writes to when its identifier finds none: Oculus's own
- * under a new identifier, else a new one, saved on the row. Null when export
- * was turned off since the run read its row, so nothing is brought back.
+ * The calendar a run writes to when its identifier finds none: the slot's own
+ * under a new identifier (never one another export row holds), else a new one,
+ * saved on the row. Null when the row was turned off since the run read it, so
+ * nothing is brought back.
  */
 async function claimCalendar(
   io: ExportIo,
   row: DbExternalCalendar,
   known: MacExportKnownRef[],
 ): Promise<{ calendar: MacCalendarInfo; adopted: boolean } | null> {
+  const slot = row.export_slot!;
   return io.exclusive(async () => {
     const rows = await io.listCalendars();
-    if (findExportRow(rows)?.id !== row.id) return null;
-    const found = await io.findCalendar(known);
-    const calendar = found ?? (await io.createCalendar());
+    if (!rows.some((r) => r.id === row.id && r.role === "export")) return null;
+    const held = new Set(rows.filter((r) => r.role === "export" && r.id !== row.id).map((r) => r.external_id));
+    const candidate = await io.findCalendar(slot, known);
+    const found = candidate && !held.has(candidate.identifier) ? candidate : null;
+    const calendar = found ?? (await io.createCalendar(slot));
     // The import lists a calendar under a new identifier as an Off row.
     for (const r of rows) {
       if (r.source === "mac" && r.role !== "export" && r.external_id === calendar.identifier) {

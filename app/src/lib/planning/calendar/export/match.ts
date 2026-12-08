@@ -2,8 +2,8 @@ import type { DbCalendarExport } from "@/lib/db";
 import { decodeRemoteIds, encodeRemoteIds, type MacExportEvent } from "./bridge";
 import { remoteFingerprint, type DesiredEvent } from "./desired";
 
-/** Only the Oculus calendar's own events; anything else is never read or
- *  written, whatever the bridge returned. */
+/** Only the events of the one calendar a row writes to; anything else is
+ *  never read or written, whatever the bridge returned. */
 export function ownEvents(remote: readonly MacExportEvent[], calendarIdentifier: string): MacExportEvent[] {
   if (!calendarIdentifier) return [];
   return remote.filter((r) => r.calendarIdentifier === calendarIdentifier);

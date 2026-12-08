@@ -1,15 +1,10 @@
 import { startOfDay } from "@/lib/format/format";
 import { addDays, DAY_MS } from "../dates";
-import { EXTERNAL_SUBJECT, NO_SUBJECT, type CalEvent, type CalKind } from "../model";
+import { EXTERNAL_SUBJECT, NO_SUBJECT, type CalEvent } from "../model";
 import type { MacExportEvent, MacExportWriteEvent } from "./bridge";
-
-/** A layer the Oculus calendar can carry; imported events never go out. */
-export type ExportLayer = Exclude<CalKind, "external">;
+import { SLOT_DEFAULT_LAYERS, SLOT_LAYERS, type ExportLayer, type ExportSlot } from "./slots";
 
 const EXPORT_LAYERS: readonly ExportLayer[] = ["class", "due", "lecture", "note", "task"];
-
-/** Turning export on sends everything but recordings. */
-export const DEFAULT_EXPORT_LAYERS: readonly ExportLayer[] = ["class", "due", "note", "task"];
 
 export const EXPORT_DAYS_BACK = 30;
 export const EXPORT_DAYS_AHEAD = 400;
@@ -23,18 +18,26 @@ export function isExportLayer(value: unknown): value is ExportLayer {
   return typeof value === "string" && (EXPORT_LAYERS as readonly string[]).includes(value);
 }
 
-/** `external_calendars.export_layers`; unreadable means the default. */
-export function parseExportLayers(raw: string | null): ExportLayer[] {
-  if (raw == null) return [...DEFAULT_EXPORT_LAYERS];
+/** Every layer stored in `external_calendars.export_layers`, the slot's own
+ *  or not; unreadable means the slot's default. Only the split
+ *  (`splitLegacyLayers`) reads layers outside the slot. */
+export function storedExportLayers(raw: string | null, slot: ExportSlot): ExportLayer[] {
+  const fallback = [...SLOT_DEFAULT_LAYERS[slot]];
+  if (raw == null) return fallback;
   try {
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? [...new Set(parsed.filter(isExportLayer))] : [...DEFAULT_EXPORT_LAYERS];
+    return Array.isArray(parsed) ? [...new Set(parsed.filter(isExportLayer))] : fallback;
   } catch {
-    return [...DEFAULT_EXPORT_LAYERS];
+    return fallback;
   }
 }
 
-/** One event as Oculus wants it in the Oculus calendar. */
+/** The layers a row sends, never one outside its slot. */
+export function parseExportLayers(raw: string | null, slot: ExportSlot): ExportLayer[] {
+  return storedExportLayers(raw, slot).filter((l) => SLOT_LAYERS[slot].includes(l));
+}
+
+/** One event as Oculus wants it in its calendar. */
 export interface DesiredEvent {
   oculusId: string;
   /** A `local_events` note: the only kind that syncs both ways. */
@@ -171,6 +174,14 @@ export function desiredEvents(events: readonly CalEvent[], layers: readonly Expo
       return !Number.isNaN(start) && (e.end?.getTime() ?? start) >= from && start <= to;
     })
     .map(toDesired);
+}
+
+/** The fingerprint of every one-way event in the window, in every layer,
+ *  whichever calendars are on: an unmapped event that reads exactly as one is
+ *  a lost copy of Oculus's own, never a new note. */
+export function oneWayFingerprints(events: readonly CalEvent[], nowMs: number): Set<string> {
+  const all = desiredEvents(events, EXPORT_LAYERS, nowMs);
+  return new Set(all.filter((d) => !d.twoWay).map((d) => d.fingerprint));
 }
 
 export function toWriteEvent(d: DesiredEvent): MacExportWriteEvent {

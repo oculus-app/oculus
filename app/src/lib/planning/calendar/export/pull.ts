@@ -22,6 +22,8 @@ export interface PullInput {
   /** What goes out now (`desiredEvents`): a mapped note outside it is not
    *  expected in Calendar, so its missing event deletes nothing. */
   desired: readonly DesiredEvent[];
+  /** `oneWayFingerprints`: every one-way event, whatever this calendar sends. */
+  oneWay: ReadonlySet<string>;
 }
 
 export interface PullPlan {
@@ -82,8 +84,6 @@ export function planPull(input: PullInput): PullPlan {
   const expected = mappedNotes.filter((m) => m.external_id !== "" && exported.has(m.oculus_id));
   const missing = expected.filter((m) => !matched.has(m.oculus_id));
   const paused = missing.length >= 2 && missing.length * 2 > expected.length;
-  // A copy of a class or deadline whose mapping was lost is Oculus's own.
-  const oneWay = new Set(input.desired.filter((d) => !d.twoWay).map((d) => d.fingerprint));
 
   const plan: PullPlan = { paused, updates: [], deletes: [], creates: [], refreshes: [] };
   if (!paused) {
@@ -118,7 +118,8 @@ export function planPull(input: PullInput): PullPlan {
   if (!paused) {
     for (const r of owned) {
       if (claimed.has(r) || Number.isNaN(new Date(r.startAt).getTime())) continue;
-      if (oneWay.has(remoteFingerprint(r, false))) continue;
+      // A copy of a class or deadline whose mapping was lost is Oculus's own.
+      if (input.oneWay.has(remoteFingerprint(r, false))) continue;
       plan.creates.push({
         input: { subjectId: null, kind: "note", source: "calendar", ...noteFields(r, null) },
         mapping: mappingFor(input.calendarId, "", r, remoteFingerprint(r, true)),

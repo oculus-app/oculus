@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { DbExternalCalendar } from "@/lib/db";
 import {
+  isMacImportConnected,
   nearestTagColor,
   planMacCalendarSync,
   toExternalEvents,
@@ -19,6 +20,7 @@ function makeRow(overrides: Partial<DbExternalCalendar>): DbExternalCalendar {
     role: "off",
     agent_visible: 0,
     export_layers: null,
+    export_slot: null,
     synced_at: null,
     last_error: null,
     created_at: "2026-10-14 00:00:00",
@@ -108,13 +110,17 @@ describe("planMacCalendarSync", () => {
     expect(plan.toImport.map((c) => c.id)).toEqual([2]);
   });
 
-  test("never offers or removes stage 4's Oculus export calendar", () => {
+  test("never offers or removes any of Oculus's three calendars", () => {
     const existing: DbExternalCalendar[] = [
-      makeRow({ id: 10, external_id: "EK-oculus", name: "Oculus", role: "export" }),
+      makeRow({ id: 10, external_id: "EK-oculus", name: "Oculus", role: "export", export_slot: "own" }),
+      makeRow({ id: 12, external_id: "EK-classes", name: "Oculus Classes", role: "export", export_slot: "classes" }),
+      makeRow({ id: 13, external_id: "EK-deadlines", name: "Oculus Deadlines", role: "export", export_slot: "deadlines" }),
       makeRow({ id: 11, external_id: "EK-personal", name: "Personal", role: "import" }),
     ];
     const remote: MacCalendarInfo[] = [
-      makeRemote({ identifier: "EK-oculus", title: "Oculus", color: "#8f63c9" }),
+      makeRemote({ identifier: "EK-oculus", title: "Oculus", color: "#5e6ad2" }),
+      makeRemote({ identifier: "EK-classes", title: "Oculus Classes", color: "#2f9a9a" }),
+      makeRemote({ identifier: "EK-deadlines", title: "Oculus Deadlines", color: "#d0586f" }),
       makeRemote({ identifier: "EK-personal", title: "Personal", color: "#3f9b6e" }),
     ];
 
@@ -123,9 +129,17 @@ describe("planMacCalendarSync", () => {
     expect(plan.toRemove).toEqual([]);
     expect(plan.toImport.map((c) => c.id)).toEqual([11]);
 
-    // Even if the export calendar disappeared remotely, import refresh leaves it to stage 4.
-    const planWhenExportGone = planMacCalendarSync(existing, [remote[1]]);
+    // Even if they disappeared from Calendar, the import leaves them to the export.
+    const planWhenExportGone = planMacCalendarSync(existing, [remote[3]]);
     expect(planWhenExportGone.toRemove).toEqual([]);
+  });
+
+  test("Oculus's calendars alone are not a connection for import", () => {
+    const three = (["own", "classes", "deadlines"] as const).map((slot, i) =>
+      makeRow({ id: 30 + i, external_id: `EK-${slot}`, role: "export", export_slot: slot }),
+    );
+    expect(isMacImportConnected(three)).toBe(false);
+    expect(isMacImportConnected([...three, makeRow({ id: 40, role: "off" })])).toBe(true);
   });
 
   test("an empty list removes nothing", () => {

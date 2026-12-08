@@ -16,7 +16,7 @@ a sync; the page only reads the database, so it works offline.
 | The app's transactional writers: imported events (`external_events_replace`) and export mappings (`calendar_exports_write`) | `app/src-tauri/src/sources/calendar/command.rs` |
 | macOS Calendar bridge over EventKit (`mac_calendar_*`, macOS only) | `app/src-tauri/src/sources/mac_calendar/` |
 | Mac Calendar sync planner, EventKit colour mapping and Settings UI | `app/src/lib/planning/calendar/macCalendar.ts`, `macColor.ts`, `app/src/components/settings/calendars/` (`MacCalendarDenied.tsx`, `CalendarGroupMenu.tsx`) |
-| Export into the Oculus calendar: EventKit writes (`mac_calendar_*_export`, `mac_calendar_export_*`), the merge, the run and its triggers, the Settings rows | `app/src-tauri/src/sources/mac_calendar/export/`, `app/src/lib/planning/calendar/export/`, `app/src/lib/db/calendarExports.ts`, `app/src/components/settings/calendars/` (`ExportEnableRow.tsx`, `ExportRowMenu.tsx`) |
+| Export into Oculus's three calendars: EventKit writes (`mac_calendar_*_export`, `mac_calendar_export_*`), the slots (`slots.ts`), the split (`split.ts`), the merge, the run and its triggers, the Settings rows | `app/src-tauri/src/sources/mac_calendar/export/`, `app/src/lib/planning/calendar/export/`, `app/src/lib/db/calendarExports.ts`, `app/src/components/settings/calendars/` (`ExportEnableRow.tsx`, `ExportRowMenu.tsx`) |
 | Settings → Calendars, its link dialogs and the slots its sources fill | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` (`sources.tsx`, `AddLinkDialog.tsx`, `ChangeLinkDialog.tsx`) |
 | The subject, Personal or calendar mark before an event's subject line | `app/src/components/calendar/EventSubjectIcon.tsx` |
 | Accepted chat proposals and reversible local-event writes | `app/src-tauri/src/db/proposals/` |
@@ -217,7 +217,8 @@ neither the Mac Calendar group nor its Add calendar item renders on Windows.
   inserts every visible calendar as `role = 'off'` with its colour mapped to the
   nearest `TAG_COLORS` entry in OKLab (`nearestTagColor`); switching a row to
   Import fetches its events immediately. Any calendar owned by a `role = 'export'`
-  row is skipped so Oculus's own export calendar is never imported back.
+  row is skipped, so none of Oculus's own three calendars is ever imported back
+  or removed by a refresh.
 - **Window, spans and stable ids.** `mac_calendar_events` reads 180 days back
   and 400 days ahead in 180-day EventKit predicates, lets EventKit expand
   repeats, converts EventKit's inclusive all-day ends (`23:59:59` local) to
@@ -231,36 +232,67 @@ neither the Mac Calendar group nor its Add calendar item renders on Windows.
   calendars (new ones arrive as Off, vanished ones are removed with their
   events, unless the list comes back empty) and re-imports every `import` row through `replaceExternalEvents`.
   It lists only while Mac Calendar is connected for import, meaning an Import or
-  Off row exists (`isMacImportConnected`); the export row alone is not a
+  Off row exists (`isMacImportConnected`); export rows alone are not a
   connection, and the Add calendar menu offers Mac Calendar until there is one.
-  Disconnect in the group's ⋯ removes all Mac rows but the export row, and their cached events; macOS
+  Disconnect in the group's ⋯ removes all Mac rows but the export rows, and their cached events; macOS
   access stays granted until revoked in System Settings → Privacy & Security →
   Calendars. The unbundled `oculus` CLI never touches EventKit and reads the
   last import from SQLite.
 
 ## Oculus in the Mac's Calendar
 
-Export writes Oculus's own events into one calendar named **Oculus** that
-Oculus makes, so they reach the student's phone. Notes go both ways; every
-other layer goes one way, and an edit made to it in Calendar is overwritten.
-Nothing here asks for Calendar access: every `mac_calendar_*export*` command
-needs full access already and fails without it.
+Export writes Oculus's own events into three calendars that Oculus makes, so
+they reach the student's phone, each with its own colour, show/hide tick and
+alerts in Calendar:
 
-- **Turning it on.** While no `role = 'export'` row exists, the Mac Calendar
-  group ends with "Put Oculus in your calendar" and Turn on
-  (`ExportEnableRow`). `enableMacExport` makes an `EKCalendar` titled Oculus
-  in the iCloud account when there is one, else On My Mac, else the default
-  or any writable account (`pick_export_source`), stores it as a `mac` row
-  with `role = 'export'`, its identifier as `external_id` and
-  `export_layers = ["class","due","note","task"]`, and runs. The row's ⋯
-  (`ExportRowMenu`) holds a checkbox per layer, Refresh now and Turn off,
-  which deletes the row and its `calendar_exports` rows, then the calendar
-  Oculus made, changes nothing in Oculus, and says so in a toast (or, without
-  full access, that the calendar is still in Calendar to delete there). Turn
-  off waits out a run in flight and starts none until it is done
-  (`runQueue`'s `whilePaused`), and the row goes first, so no run can make
-  the calendar again.
-- **What goes out** (`desiredEvents`): `loadCalendar`'s events in the chosen
+| Slot (`export_slot`) | Calendar | Colour | Layers it may carry | Direction |
+| --- | --- | --- | --- | --- |
+| `own` | Oculus | indigo | `note`, `task` | Notes both ways, tasks one way |
+| `classes` | Oculus Classes | teal | `class`, `lecture` (recordings off at first) | One way |
+| `deadlines` | Oculus Deadlines | rose | `due` | One way |
+
+A layer belongs to exactly one calendar (`SLOT_LAYERS` in `slots.ts`), so a
+note never has two two-way copies: `parseExportLayers(raw, slot)` drops any
+layer outside the row's slot, and `setMacExportLayers` stores only slot
+layers. An edit made to a one-way event in Calendar is overwritten. Each
+calendar is an `external_calendars` row with `role = 'export'`, its slot
+(unique: one row per slot), its identifier as `external_id`, its tag colour
+and its `export_layers`; the slot's title and colour come from Rust's
+`ExportSlot`, which also paints the `EKCalendar`. Nothing here asks for
+Calendar access: every `mac_calendar_*export*` command needs full access
+already and fails without it.
+
+- **Turning them on.** While no export row exists, the Mac Calendar group
+  ends with "Put Oculus in your calendar" and Turn on (`ExportEnableRow`).
+  `enableMacExport()` makes all three; `enableMacExport(slot)` makes one that
+  is off. Each `EKCalendar` goes in the iCloud account when there is one,
+  else On My Mac, else the default or any writable account
+  (`pick_export_source`), and is made with its row under `exclusiveMacRows`
+  (`makeSlotCalendar`). One that can't be made leaves the others made, and
+  its error is raised after they run. A row starts with its slot's default
+  layers (Oculus: Notes and Tasks; Oculus Classes: Classes; Oculus
+  Deadlines: Deadlines).
+- **Turning one off.** `disableMacExport(calendar)` deletes that row and its
+  `calendar_exports` rows, then the calendar Oculus made, and changes nothing
+  in Oculus or in the other two. It waits out a run in flight and starts none
+  until it is done (`runQueue`'s `whilePaused`), and the row goes first, so
+  no run can make the calendar again. The row's ⋯ (`ExportRowMenu`) holds a
+  checkbox per layer, Refresh now and Turn off, which says in a toast whether
+  the calendar left Calendar (without full access it is still there to
+  delete).
+- **An install from before the three calendars** has one Oculus row whose
+  layers may include classes, recordings and deadlines. The next run splits
+  it first (`splitLegacyLayers`, under `exclusiveMacRows`): for each slot
+  whose layers the Oculus row holds, it makes that calendar with exactly
+  those layers if no row holds the slot, then cuts them from the Oculus row.
+  A layer the student had unticked makes no calendar. A calendar that can't
+  be made leaves its layers on the Oculus row, which keeps sending them and
+  says why, and the next run tries again; a run sends a layer from Oculus
+  only while its slot has no row (`effectiveLayers`), so a quit between
+  making a row and cutting Oculus's layers never sends it twice. The split
+  touches no note and no mapping: the old copies leave Oculus's set, so its
+  push deletes them, and the new calendar's push creates them.
+- **What goes out** (`desiredEvents`): `loadCalendar`'s events in a row's
   layers from 30 days back to 400 ahead, never an `external` one. The title
   leads with the subject's `displayCode` ("MULT20015 · Tutorial") unless it
   already does; personal events keep their own. Start, end, all-day,
@@ -269,22 +301,28 @@ needs full access already and fails without it.
   because Calendar draws a zero-length event as a sliver that can't be read
   or dragged. An all-day end is exclusive here and inclusive (23:59:59) in
   EventKit; `export_write_bounds` and `normalize_event_times` convert.
-- **One run is pull, then push** (`runExport`), with one EventKit commit.
-  The run reads the calendar's window plus every mapped event by id, so a
-  note moved past the window is still found. Each `calendar_exports` row
-  maps an Oculus id (`local_<n>`, a Canvas id, `lecture_<id>`, `task_<id>`)
-  to the event's `calendarItemIdentifier` and `calendarItemExternalIdentifier`
+- **One run syncs every export row** (`runExport`): Oculus Classes and
+  Oculus Deadlines first, Oculus last. Each row syncs on its own, with its
+  mappings, its identifier and its own EventKit commit; a row that fails
+  records its error on that row, the others still run, and the first error
+  is raised at the end. Oculus's sync is pull, then push; the others only
+  push, and an event the student adds to them is left alone. A sync reads
+  the calendar's window plus every mapped event by id, so a note moved past
+  the window is still found. Each `calendar_exports` row maps an Oculus id
+  (`local_<n>`, a Canvas id, `lecture_<id>`, `task_<id>`) to the event's
+  `calendarItemIdentifier` and `calendarItemExternalIdentifier`
   (tab-separated in `external_id`), the fingerprint of what was last written
   and the event's `lastModifiedDate`.
   - Events are matched by `calendarItemIdentifier`, which a CalDAV sync can
     change, then by `calendarItemExternalIdentifier`, the server's UID, then
     by fingerprint (`adoptByFingerprint`: an event saved before its mapping
     was written, or one whose identifiers both changed). Only then is one
-    gone. The UID fallback is confined to the Oculus calendar, since copies
-    of an event in other calendars can share it.
-  - **Pull (notes only, and only when the Notes layer goes out).** Changed
-    in Calendar and not in Oculus → the note takes the change (the code
-    prefix stripped). Changed on both sides → the later of
+    gone. The UID fallback is confined to the row's own calendar, since
+    copies of an event in other calendars, Oculus's other two included, can
+    share it.
+  - **Pull (Oculus only, notes only, and only when the Notes layer goes
+    out).** Changed in Calendar and not in Oculus → the note takes the
+    change (the code prefix stripped). Changed on both sides → the later of
     `lastModifiedDate` and `local_events.updated_at` wins; a tie, or no
     Calendar time, keeps Oculus's. "Changed" means the fingerprint moved
     from the stored one, not a timestamp, so a CalDAV sync that only touches
@@ -296,34 +334,36 @@ needs full access already and fails without it.
     delete is a compare-and-set against the note as the run read it
     (`updateLocalEventIfUnchanged`, `deleteLocalEventIfUnchanged`): a note
     edited in Oculus during the run keeps that edit, and the push sends it.
-  - **Push.** Desired events are diffed against `calendar_exports` by
-    fingerprint: new ones are created, one whose fingerprint moved or whose
-    event no longer matches it (an edit made in Calendar) is written again,
-    one whose event is gone is created again, and one that left the set is
-    deleted. A note's fingerprint leaves out location and URL, and a note's
-    update keeps whatever the student put there.
+  - **Push.** Desired events are diffed against the row's `calendar_exports`
+    by fingerprint: new ones are created, one whose fingerprint moved or
+    whose event no longer matches it (an edit made in Calendar) is written
+    again, one whose event is gone is created again, and one that left the
+    set is deleted. A note's fingerprint leaves out location and URL, and a
+    note's update keeps whatever the student put there.
 - **Guards.**
-  - Without full access a run reads and writes nothing; the row says "Oculus
-    can't write to your calendars".
-  - If the stored identifier finds no calendar, the run first looks for
-    Oculus's own under a new identifier (a full CalDAV resync, or an account
+  - Without full access a run reads and writes nothing; every export row
+    says "Oculus can't write to your calendars".
+  - If a row's identifier finds no calendar, the run first looks for its
+    calendar under a new identifier (a full CalDAV resync, or an account
     switched off and on, changes it): `mac_calendar_find_export` picks a
-    writable calendar titled Oculus, the one holding most mapped events first
-    (`pick_adoptable`), and the run adopts it with its mappings, removing an
-    Off row the import listed for it. Only when there is none (the student
-    deleted it) does it make the calendar again, drop every mapping and push
-    everything; no note is deleted, and the row says "Oculus made its calendar
-    again: it was gone from Calendar" until the next run. It first re-reads
-    its row and makes nothing if export was turned off meanwhile. Finding or
-    making the calendar and saving its identifier on the row run under
+    writable calendar titled exactly as the slot's, the one holding most
+    mapped events first (`pick_adoptable`, so Oculus never adopts Oculus
+    Classes), never one another export row holds, and the run adopts it with
+    its mappings, removing an Off row the import listed for it. Only when
+    there is none (the student deleted it) does it make the calendar again,
+    drop that row's mappings and push everything; no note is deleted, and
+    the row says "Oculus made its calendar again: it was gone from Calendar"
+    until the next run. It first re-reads its own row by id and makes
+    nothing if that calendar was turned off meanwhile. Finding or making the
+    calendar and saving its identifier on the row run under
     `exclusiveMacRows`, as do the import's listing steps, so a refresh never
     adds the new calendar as an Off row with the export row's identifier.
-  - If more than half the mapped notes, and at least two, are missing at
-    once, nothing is deleted and no event becomes a note; edits still come
-    back, missing notes are not pushed again, and the row says "Oculus
-    paused syncing notes: many disappeared from Calendar" (`last_error`)
-    until a run finds them or export is turned off and on. One note deleted
-    on its own is deleted.
+  - If more than half of Oculus's mapped notes, and at least two, are
+    missing at once, nothing is deleted and no event becomes a note; edits
+    still come back, missing notes are not pushed again, and the Oculus row
+    says "Oculus paused syncing notes: many disappeared from Calendar"
+    (`last_error`) until a run finds them or it is turned off and on. One
+    note deleted on its own is deleted.
   - A pull deletes only mapped notes, never one created before export or
     whose push failed, and only one still going out (in the window, with
     the Notes layer on) whose event was saved: a mapping left behind for a
@@ -333,21 +373,23 @@ needs full access already and fails without it.
     it is written with) and takes the plans back if the batch fails. After a
     quit between the commit and the mappings, the next run adopts the event
     by that fingerprint even if the item changed since. An unmatched event
-    that reads exactly as a one-way event going out (a class's copy) is never
-    made a note. Each step's mapping writes (adoptions, the pull's, the
-    push's upserts and drops) land in one transaction
-    (`calendar_exports_write`).
-  - Every read, lookup and write is confined to the export row's calendar
+    in Oculus that reads exactly as any one-way event in the window, in any
+    layer and whichever calendars are on (`oneWayFingerprints`: a class or
+    deadline copy left behind by the split, or a recording's with Recordings
+    off), is never made a note and never deleted. Each step's mapping writes
+    (adoptions, the pull's, the push's upserts and drops) land in one
+    transaction (`calendar_exports_write`).
+  - Every read, lookup and write is confined to the row's own calendar
     identifier, in TypeScript (`ownEvents`) and in Rust (`pick_owned_item`).
   - A failed batch resets the `EKEventStore`, so nothing staged is committed
-    later, and records the error on the row.
+    later, and records the error on its row.
 - **When.** After each sync (`useScrapeEvents`), the calendar page's Refresh,
-  the Mac Calendar group's Refresh and the row's Refresh now, turning export
-  on, changing its layers, and 2 s after the last write to `local_events` in
-  the app (`LOCAL_EVENT_WRITTEN_EVENT`, raised by `localEvents.ts` and by an
-  accepted or undone chat proposal, debounced in `AppLayout`). Never on a
-  timer. Runs never overlap (`runQueue`): a call during one queues one more
-  after it, which runs even if that one fails.
+  the Mac Calendar group's Refresh and a row's Refresh now, turning a
+  calendar on, changing its layers, and 2 s after the last write to
+  `local_events` in the app (`LOCAL_EVENT_WRITTEN_EVENT`, raised by
+  `localEvents.ts` and by an accepted or undone chat proposal, debounced in
+  `AppLayout`). Never on a timer. Runs never overlap (`runQueue`): a call
+  during one queues one more after it, which runs even if that one fails.
 
 ## Teaching weeks are shared across a term
 
