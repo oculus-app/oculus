@@ -69,6 +69,9 @@ pub struct Engine {
     download_budget: u64,
     /// The download pool while `scrape` runs.
     download_pool: Mutex<Option<Arc<Pool>>>,
+    /// The last run's byte reservations, for tests.
+    #[cfg(test)]
+    budget_log: Mutex<Vec<i64>>,
 }
 
 impl Engine {
@@ -107,6 +110,8 @@ impl Engine {
             download_workers: crate::sync::downloads::WORKERS,
             download_budget: crate::sync::downloads::BUDGET,
             download_pool: Mutex::new(None),
+            #[cfg(test)]
+            budget_log: Mutex::default(),
         }
     }
 
@@ -267,6 +272,16 @@ impl Engine {
     pub(crate) fn with_download_workers(mut self, n: usize) -> Self {
         self.download_workers = n;
         self
+    }
+
+    /// Every reservation the last run's download pool granted (+bytes) and
+    /// released (-bytes), in order.
+    #[cfg(test)]
+    pub(crate) fn budget_log(&self) -> Vec<i64> {
+        self.budget_log
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     #[cfg(test)]
@@ -643,6 +658,14 @@ impl Drop for ClosePool<'_> {
             .unwrap_or_else(PoisonError::into_inner)
             .take();
         self.1.close();
+        #[cfg(test)]
+        {
+            *self
+                .0
+                .budget_log
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = self.1.budget_log();
+        }
     }
 }
 

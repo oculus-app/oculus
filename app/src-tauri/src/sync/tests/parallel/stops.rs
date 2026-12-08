@@ -61,9 +61,45 @@ fn a_dead_session_in_course_three_stops_every_worker_and_says_so_once() {
     // Saved on the way out, and every worker is back: nothing else is asked.
     let manifest: serde_json::Value = serde_json::from_slice(&rig.manifest()).unwrap();
     assert!(manifest.is_object());
+    rig.assert_consistent();
     let asked = rig.paths().len();
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(rig.paths().len(), asked);
+}
+
+#[test]
+fn a_session_that_dies_mid_downloads_starts_no_more_and_leaves_nothing_half_written() {
+    let rig = Rig::new(
+        "parallel-expiry-downloads",
+        Twists {
+            seed: 17,
+            expire_after_downloads: Some(6),
+            ..Twists::default()
+        },
+    );
+    let began = Instant::now();
+    rig.engine(4).scrape(&subjects());
+    assert!(
+        began.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        began.elapsed()
+    );
+
+    assert_eq!(rig.seen.expired.lock().unwrap().len(), 1);
+    // Six landed; at most the pool's width were already under way.
+    let downloads = rig
+        .paths()
+        .iter()
+        .filter(|p| p.starts_with("/download/"))
+        .count();
+    assert!(
+        downloads <= 6 + crate::sync::downloads::WORKERS,
+        "{downloads} downloads"
+    );
+    rig.assert_consistent();
+    let asked = rig.paths().len();
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(rig.paths().len(), asked, "every worker is back");
 }
 
 #[test]
@@ -95,12 +131,14 @@ fn a_cancel_stops_the_running_courses_and_starts_no_more() {
             .all(|p| p.phase != "complete"),
         "a cancelled course does not complete"
     );
-    // A course stops at its next item: far short of the ~110 requests of a
-    // whole run, and well inside a second of fake latency.
-    assert!(paths.len() < 60, "{} requests", paths.len());
+    // A course stops at its next item, and queued downloads never start:
+    // far short of the ~200 requests of a whole run, and well inside a
+    // second of fake latency.
+    assert!(paths.len() < 120, "{} requests", paths.len());
     assert!(took < Duration::from_secs(5), "{took:?}");
     let manifest: serde_json::Value = serde_json::from_slice(&rig.manifest()).unwrap();
     assert!(manifest.is_object());
+    rig.assert_consistent();
 }
 
 #[test]
