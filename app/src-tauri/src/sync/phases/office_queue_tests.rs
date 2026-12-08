@@ -173,6 +173,16 @@ fn read_trace(dir: &Path) -> Vec<Value> {
         .collect()
 }
 
+/// How many files an `office_convert` span covers: "N files" for a batch,
+/// else one.
+fn span_files(span: &Value) -> usize {
+    span["label"]
+        .as_str()
+        .and_then(|l| l.strip_suffix(" files"))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(1)
+}
+
 #[test]
 fn office_conversions_run_off_thread_in_order_without_blocking_canvas_requests() {
     let files: Vec<Remote> = vec![
@@ -250,7 +260,9 @@ fn office_conversions_run_off_thread_in_order_without_blocking_canvas_requests()
         assert_ne!(*tid, scrape_thread, "conversion must run off scrape thread");
     }
 
-    // Trace carries 3 off-thread `office_convert` spans and 1 scrape-thread `office_wait`.
+    // Off-thread `office_convert` spans cover the 3 files (one span per
+    // LibreOffice run; files queued together share a "N files" span), and
+    // 1 scrape-thread `office_wait`.
     let events = read_trace(&trace_dir);
     let scrape_tid = events
         .iter()
@@ -263,7 +275,8 @@ fn office_conversions_run_off_thread_in_order_without_blocking_canvas_requests()
         .iter()
         .filter(|e| e["kind"] == "span" && e["name"] == "office_convert")
         .collect();
-    assert_eq!(convert_spans.len(), 3, "{convert_spans:?}");
+    let files_converted: usize = convert_spans.iter().map(|span| span_files(span)).sum();
+    assert_eq!(files_converted, 3, "{convert_spans:?}");
     for span in &convert_spans {
         assert_ne!(span["thread"].as_str().unwrap(), scrape_tid);
     }
@@ -575,4 +588,445 @@ fn expired_canvas_session_stops_queuing_and_drops_unstarted_conversions() {
     assert!(manifest.contains_key("61"));
     assert!(!manifest.contains_key("62"));
     assert!(!manifest.contains_key("63"));
+}
+
+/// A file's contents as a string: the fakes name files by their bytes.
+fn contents(path: &Path) -> String {
+    String::from_utf8_lossy(&std::fs::read(path).unwrap()).into_owned()
+}
+
+/// What `FakeOffice` was asked: `one` or `batch`, and each input's bytes.
+type Call = (&'static str, Vec<String>);
+
+/// A stand-in converter that sees each batch. A PDF is `%PDF-` and the
+/// input's bytes; a batch leaves `batch_fails` without one, a file alone
+/// fails with `alone_fails`' message, and `hold` waits for its gate.
+#[derive(Default)]
+struct FakeState {
+    calls: Mutex<Vec<Call>>,
+    hold: Mutex<Vec<(String, Gate)>>,
+    batch_fails: Vec<String>,
+    alone_fails: HashMap<String, String>,
+    not_installed: bool,
+}
+
+struct FakeOffice(Arc<FakeState>);
+
+impl FakeOffice {
+    fn wait_for_gates(&self, inputs: &[String]) {
+        let holds: Vec<Gate> = self
+            .0
+            .hold
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(held, _)| inputs.contains(held))
+            .map(|(_, gate)| Arc::clone(gate))
+            .collect();
+        for gate in holds {
+            wait(&gate);
+        }
+    }
+}
+
+impl crate::sync::phases::office_queue::OfficeConvert for FakeOffice {
+    fn one(&self, path: &Path, _ext: &str) -> Result<Vec<u8>, String> {
+        let input = contents(path);
+        self.0
+            .calls
+            .lock()
+            .unwrap()
+            .push(("one", vec![input.clone()]));
+        self.wait_for_gates(std::slice::from_ref(&input));
+        if self.0.not_installed {
+            return Err(NOT_INSTALLED.into());
+        }
+        match self.0.alone_fails.get(&input) {
+            Some(why) => Err(why.clone()),
+            None => Ok(format!("%PDF-{input}").into_bytes()),
+        }
+    }
+
+    fn batch(&self, inputs: &[(&Path, &str)]) -> Vec<Result<Vec<u8>, String>> {
+        let inputs: Vec<String> = inputs.iter().map(|(p, _)| contents(p)).collect();
+        self.0.calls.lock().unwrap().push(("batch", inputs.clone()));
+        self.wait_for_gates(&inputs);
+        inputs
+            .iter()
+            .map(|input| {
+                if self.0.not_installed {
+                    Err(NOT_INSTALLED.into())
+                } else if self.0.batch_fails.contains(input) {
+                    Err("no PDF produced: missing".into())
+                } else {
+                    Ok(format!("%PDF-{input}").into_bytes())
+                }
+            })
+            .collect()
+    }
+}
+
+fn gate() -> Gate {
+    Arc::new((Mutex::new(false), Condvar::new()))
+}
+
+fn open(gate: &Gate) {
+    let (lock, cv) = &**gate;
+    *lock.lock().unwrap() = true;
+    cv.notify_all();
+}
+
+fn wait(gate: &Gate) {
+    let (lock, cv) = &**gate;
+    let mut opened = lock.lock().unwrap();
+    while !*opened {
+        opened = cv.wait(opened).unwrap();
+    }
+}
+
+fn call(kind: &'static str, inputs: &[&str]) -> Call {
+    (kind, inputs.iter().map(|s| s.to_string()).collect())
+}
+
+/// Six Office files and a PDF after them; the first conversion is held until
+/// the PDF is requested, so the other five are queued by then.
+const SIX: [Remote; 7] = [
+    (71, "f1.docx", DOCX_CT, b"d1"),
+    (72, "f2.pptx", PPTX_CT, b"d2"),
+    (73, "f3.docx", DOCX_CT, b"d3"),
+    (74, "f4.docx", DOCX_CT, b"d4"),
+    (75, "f5.pptx", PPTX_CT, b"d5"),
+    (76, "f6.docx", DOCX_CT, b"d6"),
+    (77, "after.pdf", "application/pdf", b"%PDF-after"),
+];
+
+/// What a sync of `SIX` left: the data dir, what the converter was asked,
+/// the reporter, the failures emitted, and the trace.
+struct SixRun {
+    dir: Scratch,
+    fake: Arc<FakeState>,
+    spy: Arc<SpyState>,
+    failures: Vec<(String, ParseError)>,
+    trace: Vec<Value>,
+}
+
+/// Sync `SIX` with `fake`, holding `d1` until `after.pdf` is requested.
+fn sync_six(name: &str, fake: FakeState) -> SixRun {
+    let dir = setup_data_dir(name);
+    let trace_dir = Scratch::new(&format!("{name}-tr"));
+    let held = gate();
+    fake.hold
+        .lock()
+        .unwrap()
+        .push(("d1".into(), Arc::clone(&held)));
+    let fake = Arc::new(fake);
+    let _keyd = FakeKeyd::start(&dir, move |header, _| {
+        if header["op"] == "forward"
+            && header["path"].as_str() == Some("/api/v1/files/77/public_url")
+        {
+            open(&held);
+        }
+        serve_course(&SIX, header, None)
+    });
+    let spy = Arc::new(SpyState::default());
+    let failures = Arc::new(Mutex::new(Vec::new()));
+    let fail_ref = Arc::clone(&failures);
+    let guard = Trace::to(&trace_dir, false);
+    Engine::new(&dir, Box::new(Spy(Arc::clone(&spy))))
+        .with_options(modules_only())
+        .with_office_batches(FakeOffice(Arc::clone(&fake)))
+        .with_parse_failure_hook(move |rel, _, err| {
+            fail_ref
+                .lock()
+                .unwrap()
+                .push((rel.to_string(), err.clone()));
+        })
+        .scrape(&[subject()]);
+    guard.finish();
+    let failures = failures.lock().unwrap().clone();
+    let trace = read_trace(&trace_dir);
+    SixRun {
+        dir,
+        fake,
+        spy,
+        failures,
+        trace,
+    }
+}
+
+#[test]
+fn files_queued_while_libreoffice_runs_convert_as_one_batch_applied_in_order() {
+    let SixRun {
+        dir,
+        fake,
+        spy,
+        failures,
+        trace,
+    } = sync_six("oq-batch", FakeState::default());
+
+    assert_eq!(
+        *fake.calls.lock().unwrap(),
+        vec![
+            call("one", &["d1"]),
+            call("batch", &["d2", "d3", "d4", "d5", "d6"]),
+        ]
+    );
+    let manifest = manifest_map(&dir);
+    for (id, name, _, bytes) in &SIX[..6] {
+        let pdf = dir.join(format!("courses/SUBJ/Course/Files/{name}.pdf"));
+        let want = format!("%PDF-{}", String::from_utf8_lossy(bytes));
+        assert_eq!(std::fs::read(&pdf).unwrap(), want.as_bytes(), "{name}");
+        assert!(manifest.contains_key(&id.to_string()), "{name}");
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+    assert!(spy
+        .logs
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|(lvl, ..)| lvl != "warning"));
+
+    // Two LibreOffice runs; the derived PDFs were written in queue order.
+    let converts: Vec<&str> = trace
+        .iter()
+        .filter(|e| e["kind"] == "span" && e["name"] == "office_convert")
+        .map(|e| e["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(converts, ["f1.docx", "5 files"]);
+    let writes: Vec<&str> = trace
+        .iter()
+        .filter(|e| e["kind"] == "span" && e["name"] == "write")
+        .filter_map(|e| e["label"].as_str())
+        .filter(|l| l.ends_with(".pdf") && l.contains("/f"))
+        .collect();
+    let want: Vec<String> = SIX[..6]
+        .iter()
+        .map(|(_, name, ..)| format!("Course/Files/{name}.pdf"))
+        .collect();
+    assert_eq!(writes, want);
+}
+
+#[test]
+fn a_file_a_batch_leaves_without_a_pdf_converts_alone_and_reports_its_own_error() {
+    let fake = FakeState {
+        batch_fails: vec!["d4".into()],
+        alone_fails: HashMap::from([("d4".to_string(), "soffice exited with 77".to_string())]),
+        ..FakeState::default()
+    };
+    let SixRun {
+        dir,
+        fake,
+        spy,
+        failures,
+        ..
+    } = sync_six("oq-batch-fail", fake);
+
+    assert_eq!(
+        *fake.calls.lock().unwrap(),
+        vec![
+            call("one", &["d1"]),
+            call("batch", &["d2", "d3", "d4", "d5", "d6"]),
+            call("one", &["d4"]),
+        ]
+    );
+    let manifest = manifest_map(&dir);
+    for (id, name, ..) in &SIX[..6] {
+        let pdf = dir.join(format!("courses/SUBJ/Course/Files/{name}.pdf"));
+        assert_eq!(pdf.is_file(), *name != "f4.docx", "{name}");
+        assert_eq!(
+            manifest.contains_key(&id.to_string()),
+            *name != "f4.docx",
+            "{name}"
+        );
+    }
+    let logs = spy.logs.lock().unwrap();
+    let warnings: Vec<&str> = logs
+        .iter()
+        .filter(|(lvl, ..)| lvl == "warning")
+        .map(|(_, _, msg)| msg.as_str())
+        .collect();
+    assert_eq!(
+        warnings,
+        ["f4.docx: PDF conversion failed — stored original only (soffice exited with 77)"]
+    );
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0].0, "courses/SUBJ/Course/Files/f4.docx");
+    assert!(
+        matches!(&failures[0].1, ParseError::Document { code } if code == CONVERSION_FAILED),
+        "{failures:?}"
+    );
+}
+
+#[test]
+fn without_libreoffice_every_file_in_a_batch_reports_no_libreoffice() {
+    let fake = FakeState {
+        not_installed: true,
+        ..FakeState::default()
+    };
+    let SixRun {
+        dir,
+        fake,
+        failures,
+        ..
+    } = sync_six("oq-batch-nolo", fake);
+
+    // Nothing ran, so nothing is converted again alone.
+    assert_eq!(
+        *fake.calls.lock().unwrap(),
+        vec![
+            call("one", &["d1"]),
+            call("batch", &["d2", "d3", "d4", "d5", "d6"]),
+        ]
+    );
+    assert_eq!(failures.len(), 6);
+    for (_, err) in &failures {
+        assert!(
+            matches!(err, ParseError::Document { code } if code == NO_LIBREOFFICE),
+            "{err:?}"
+        );
+    }
+    let manifest = manifest_map(&dir);
+    for (id, name, ..) in &SIX[..6] {
+        assert!(!dir
+            .join(format!("courses/SUBJ/Course/Files/{name}.pdf"))
+            .exists());
+        assert!(!manifest.contains_key(&id.to_string()));
+    }
+}
+
+#[test]
+fn cancelling_during_a_batch_finishes_it_and_drops_the_rest() {
+    let files: Vec<Remote> = vec![
+        (81, "c1.docx", DOCX_CT, b"c1"),
+        (82, "c2.docx", DOCX_CT, b"c2"),
+        (83, "c3.docx", DOCX_CT, b"c3"),
+        (84, "c4.docx", DOCX_CT, b"c4"),
+        (85, "c5.docx", DOCX_CT, b"c5"),
+        (86, "c6.docx", DOCX_CT, b"c6"),
+    ];
+    let dir = setup_data_dir("oq-batch-cancel");
+    let spy = Arc::new(SpyState::default());
+    // c1 converts alone until c2 and c3 are queued; the batch [c2, c3] is
+    // held until c4 and c5 are queued, and the sync is cancelled at c6.
+    let first = gate();
+    let batch = gate();
+    let fake = Arc::new(FakeState {
+        hold: Mutex::new(vec![
+            ("c1".into(), Arc::clone(&first)),
+            ("c2".into(), Arc::clone(&batch)),
+        ]),
+        ..FakeState::default()
+    });
+    let spy_keyd = Arc::clone(&spy);
+    let fake_keyd = Arc::clone(&fake);
+    let served = files.clone();
+    let keyd = FakeKeyd::start(&dir, move |header, _| {
+        match header["path"].as_str() {
+            // c4 is not downloaded until the batch [c2, c3] has started.
+            Some("/api/v1/files/84/public_url") => {
+                open(&first);
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while fake_keyd.calls.lock().unwrap().len() < 2 && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+            Some("/api/v1/files/86/public_url") => {
+                spy_keyd.cancel.store(true, Ordering::SeqCst);
+                open(&batch);
+            }
+            _ => {}
+        }
+        serve_course(&served, header, None)
+    });
+    Engine::new(&dir, Box::new(Spy(Arc::clone(&spy))))
+        .with_pdf_parsing(false)
+        .with_options(modules_only())
+        .with_office_batches(FakeOffice(Arc::clone(&fake)))
+        .scrape(&[subject()]);
+
+    assert_eq!(
+        *fake.calls.lock().unwrap(),
+        vec![call("one", &["c1"]), call("batch", &["c2", "c3"])]
+    );
+    let manifest = manifest_map(&dir);
+    for (id, name, ..) in &files {
+        let done = matches!(*name, "c1.docx" | "c2.docx" | "c3.docx");
+        let pdf = dir.join(format!("courses/SUBJ/Course/Files/{name}.pdf"));
+        assert_eq!(pdf.is_file(), done, "{name}");
+        assert_eq!(manifest.contains_key(&id.to_string()), done, "{name}");
+    }
+    assert_eq!(download_count(&keyd, 85), 1);
+    assert_eq!(download_count(&keyd, 86), 0);
+}
+
+/// Serves course 1 and course 2, each its own files.
+fn serve_two(one: &[Remote], two: &[Remote], header: &Value) -> (Value, Vec<u8>) {
+    let path = header["path"].as_str().unwrap_or("");
+    if let Some(rest) = path.strip_prefix("/api/v1/courses/2") {
+        let mut header = header.clone();
+        header["path"] = json!(format!("/api/v1/courses/1{rest}"));
+        return serve_course(two, &header, None);
+    }
+    let all: Vec<Remote> = one.iter().chain(two).copied().collect();
+    serve_course(
+        if path.starts_with("/api/v1/courses/1") {
+            one
+        } else {
+            &all
+        },
+        header,
+        None,
+    )
+}
+
+#[test]
+fn same_named_files_from_two_courses_in_one_batch_each_get_their_own_pdf() {
+    let one: Vec<Remote> = vec![
+        (91, "first.docx", DOCX_CT, b"first"),
+        (92, "notes.docx", DOCX_CT, b"notes of course one"),
+    ];
+    let two: Vec<Remote> = vec![
+        (93, "notes.docx", DOCX_CT, b"notes of course two"),
+        (94, "after.pdf", "application/pdf", b"%PDF-after"),
+    ];
+    let dir = setup_data_dir("oq-batch-names");
+    let held = gate();
+    let fake = Arc::new(FakeState {
+        hold: Mutex::new(vec![("first".into(), Arc::clone(&held))]),
+        ..FakeState::default()
+    });
+    let (served_one, served_two) = (one.clone(), two.clone());
+    let _keyd = FakeKeyd::start(&dir, move |header, _| {
+        if header["path"].as_str() == Some("/api/v1/files/94/public_url") {
+            open(&held);
+        }
+        serve_two(&served_one, &served_two, header)
+    });
+    Engine::new(&dir, Box::new(Spy(Arc::new(SpyState::default()))))
+        .with_pdf_parsing(false)
+        .with_options(modules_only())
+        .with_office_batches(FakeOffice(Arc::clone(&fake)))
+        .scrape(&[
+            subject(),
+            Subject {
+                id: 2,
+                code: "OTHER".into(),
+            },
+        ]);
+
+    assert_eq!(
+        *fake.calls.lock().unwrap(),
+        vec![
+            call("one", &["first"]),
+            call("batch", &["notes of course one", "notes of course two"]),
+        ]
+    );
+    assert_eq!(
+        std::fs::read(dir.join("courses/SUBJ/Course/Files/notes.docx.pdf")).unwrap(),
+        b"%PDF-notes of course one"
+    );
+    assert_eq!(
+        std::fs::read(dir.join("courses/OTHER/Course/Files/notes.docx.pdf")).unwrap(),
+        b"%PDF-notes of course two"
+    );
 }

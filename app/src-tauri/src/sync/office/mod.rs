@@ -1,6 +1,6 @@
 //! File-type rules, and Office documents converted to PDF with LibreOffice:
 //! finding it (`find`), the copy Oculus downloads and manages (`managed`),
-//! the conversion itself, one at a time (`convert`), and the commands
+//! the conversion itself, one run at a time (`convert`), and the commands
 //! Settings and the viewer's card call (`commands`). See docs/parsing.md,
 //! "Office documents and LibreOffice".
 
@@ -11,7 +11,7 @@ mod managed;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use convert::{office_to_pdf, NOT_INSTALLED};
+pub(crate) use convert::{office_files_to_pdf, office_to_pdf, NOT_INSTALLED};
 pub use find::LibreOffice;
 
 use crate::library::paths;

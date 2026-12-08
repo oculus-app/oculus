@@ -191,6 +191,16 @@ impl Engine {
         mut self,
         convert: impl Fn(&[u8], &str) -> Result<Vec<u8>, String> + Send + Sync + 'static,
     ) -> Self {
+        self.office_convert = Arc::new(crate::sync::phases::office_queue::PerFile(convert));
+        self
+    }
+
+    /// A stand-in that sees each batch the Office worker converts.
+    #[cfg(test)]
+    pub(crate) fn with_office_batches(
+        mut self,
+        convert: impl crate::sync::phases::office_queue::OfficeConvert + 'static,
+    ) -> Self {
         self.office_convert = Arc::new(convert);
         self
     }

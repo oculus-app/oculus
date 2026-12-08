@@ -1,3 +1,4 @@
+mod batch_live;
 mod find;
 #[cfg(target_os = "macos")]
 mod live;
