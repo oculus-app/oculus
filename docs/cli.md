@@ -112,7 +112,10 @@ which brings an existing database's schema up before rewriting its paths
   documents (made first when it is missing) and keeping the Office file as
   the library row. `--no-embed`
   leaves the parse step enabled. `--no-parse` ends the run after the scrape
-  and calendar refresh.
+  and calendar refresh. Subjects scrape up to four at once
+  ([sync.md](./sync.md)): each prints its name when it starts, and a file line
+  names its phase and, while another subject runs beside it, its subject's
+  short code.
 - Subject codes match on prefix (`MULT20015` finds `MULT20015_2026_SM2`),
   with space, `-` and `_` alike (`paths::fold_code`), so `cs-101` finds
   `CS 101 Fall 2026` and its `CS_101_Fall_2026` folder; lecture ids match on a
