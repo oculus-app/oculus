@@ -33,19 +33,58 @@ describe("the export's run queue", () => {
     expect(g.log).toEqual(["start 1", "end 1", "start 2", "end 2"]);
   });
 
-  test("turning off waits out the run in flight and starts none meanwhile", async () => {
+  test("turning off waits out the run in flight, starts none meanwhile, and runs once after what was asked", async () => {
     const g = gatedRuns();
     const q = runQueue(g.run);
     q.sync();
+    let asked: Promise<void> | null = null;
     const off = q.whilePaused(async () => {
       g.log.push("step");
-      await q.sync();
+      asked = q.sync();
+      q.sync();
       g.log.push("step done");
     });
-    q.sync();
     await g.release();
     await off;
-    expect(g.log).toEqual(["start 1", "end 1", "step", "step done"]);
+    expect(g.log).toEqual(["start 1", "end 1", "step", "step done", "start 2"]);
+    await g.release();
+    await asked;
+    expect(g.log).toEqual(["start 1", "end 1", "step", "step done", "start 2", "end 2"]);
+  });
+
+  test("a run owed when the pause began still happens after it", async () => {
+    const g = gatedRuns();
+    const q = runQueue(g.run);
+    q.sync();
+    q.sync();
+    const off = q.whilePaused(async () => {
+      g.log.push("step");
+    });
+    await g.release();
+    await off;
+    await g.release();
+    expect(g.log).toEqual(["start 1", "end 1", "step", "start 2", "end 2"]);
+  });
+
+  test("a pause with nothing asked runs nothing after it", async () => {
+    const g = gatedRuns();
+    const q = runQueue(g.run);
+    await q.whilePaused(async () => {
+      g.log.push("step");
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(g.log).toEqual(["step"]);
+  });
+
+  test("a run asked for during a pause raises its own failure to its caller", async () => {
+    const q = runQueue(async () => {
+      throw new Error("Couldn't save to Calendar");
+    });
+    let asked: Promise<void> | null = null;
+    await q.whilePaused(async () => {
+      asked = q.sync();
+    });
+    await expect(asked!).rejects.toThrow("Couldn't save to Calendar");
   });
 
   test("a run asked for during one that fails still happens", async () => {

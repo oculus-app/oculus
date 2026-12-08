@@ -324,7 +324,9 @@ already and fails without it.
 - **Turning one off.** `disableMacExport(calendar)` (`turnOffRow`) never
   deletes an event Oculus did not write, and changes nothing else in Oculus
   or in the other two. It waits out a run in flight and starts none until it
-  is done (`runQueue`'s `whilePaused`), and under `exclusiveMacRows` it
+  is done (`runQueue`'s `whilePaused`); a run asked for meanwhile, or still
+  owed when it began (a note's 2 s debounce keeps going), starts right
+  after, so the other two end as a run leaves them. Under `exclusiveMacRows` it
   re-reads the row by id (the list's identifier can be stale; a row already
   gone is left alone). With full access, Oculus first syncs one last time
   (`finalSync`): it adopts lost copies and pulls, so an event the student

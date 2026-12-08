@@ -154,9 +154,9 @@ export async function enableMacExport(slot?: ExportSlot): Promise<void> {
 
 /** Turns one calendar off (`turnOffRow`) and resolves with what left
  *  Calendar; nothing else in Oculus and no other calendar changes. It waits
- *  out a run in flight and starts none until it is done. */
+ *  out a run in flight and starts none until it is done; a run asked for
+ *  meanwhile (a note's debounce, which keeps going) starts right after. */
 export async function disableMacExport(calendar: DbExternalCalendar): Promise<ExportTurnOff> {
-  cancelScheduledMacExport();
   return queue.whilePaused(() => turnOffRow(io, calendar.id));
 }
 

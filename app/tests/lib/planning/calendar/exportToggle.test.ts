@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { Database as SQLite } from "bun:sqlite";
 import { readFileSync } from "node:fs";
 import type Database from "@tauri-apps/plugin-sql";
@@ -24,6 +24,8 @@ const calls: { command: string; args?: Record<string, unknown> }[] = [];
 /** What `mac_calendar_status` answers, in turn; then "denied". */
 let statuses: string[] = [];
 const failCreate = new Set<string>();
+/** Runs while Calendar removes a calendar, in the middle of a turn-off. */
+let onDelete: (() => void) | null = null;
 const restores: (() => void)[] = [];
 let exp: typeof import("@/lib/planning/calendar");
 let list: () => Promise<DbExternalCalendar[]>;
@@ -47,7 +49,10 @@ beforeAll(async () => {
       if (failCreate.has(slot)) throw new Error(`Couldn't create the ${slot} calendar`);
       return { identifier: `EK-${slot}`, title: "", sourceTitle: "iCloud", sourceType: "caldav", account: "iCloud", color: null, allowsContentModifications: true };
     }
-    if (command === "mac_calendar_delete_export") return "removed";
+    if (command === "mac_calendar_delete_export") {
+      onDelete?.();
+      return "removed";
+    }
     throw new Error(`unexpected ${command}`);
   }) as typeof core.invoke);
   restores.push(() => db.mockRestore(), () => invoke.mockRestore());
@@ -59,6 +64,7 @@ beforeEach(() => {
   calls.length = 0;
   statuses = [];
   failCreate.clear();
+  onDelete = null;
   sqlite.exec("DELETE FROM calendar_exports; DELETE FROM external_events; DELETE FROM external_calendars;");
 });
 
@@ -158,6 +164,32 @@ describe("turning one calendar off", () => {
     await exp.disableMacExport(classes);
     const own = (await list()).find((c) => c.export_slot === "own")!;
     expect(JSON.parse(own.export_layers!)).toEqual(["due", "note", "task"]);
+  });
+
+  test("a note's edit whose debounce ends during a turn-off still goes out once it is done", async () => {
+    seedThree();
+    statuses = ["full", "full"];
+    const classes = (await list()).find((c) => c.export_slot === "classes")!;
+    jest.useFakeTimers();
+    try {
+      exp.scheduleMacExport();
+      onDelete = () => {
+        jest.advanceTimersByTime(exp.EXPORT_DEBOUNCE_MS);
+        calls.push({ command: "debounce ended" });
+      };
+      await exp.disableMacExport(classes);
+    } finally {
+      jest.useRealTimers();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(calls.map((c) => (c.command === "mac_calendar_export_read" ? `read ${c.args!.calendarIdentifier}` : c.command))).toEqual([
+      "mac_calendar_status",
+      "mac_calendar_delete_export",
+      "debounce ended",
+      "mac_calendar_status",
+      "read EK-deadlines",
+      "read EK-own",
+    ]);
   });
 
   test("Oculus off leaves Oculus Classes and Oculus Deadlines running", async () => {
