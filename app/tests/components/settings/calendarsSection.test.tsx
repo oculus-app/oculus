@@ -50,6 +50,7 @@ function migration(version: number): string {
 const sqlite = new SQLite(":memory:");
 sqlite.exec("CREATE TABLE local_events (id INTEGER PRIMARY KEY)");
 sqlite.exec(migration(78));
+sqlite.exec(migration(79));
 
 let createRoot: typeof import("react-dom/client").createRoot;
 let CalendarsSection: typeof import("@/components/settings/calendars/CalendarsSection").CalendarsSection;

@@ -1266,6 +1266,26 @@ ALTER TABLE local_events ADD COLUMN updated_at TEXT;
                         "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 79,
+            description: "calendar: three export calendars",
+            // Which Oculus calendar an export row is (`docs/calendar.md`). The
+            // oldest export row becomes `own`; any other one, which nothing
+            // made before, turns into an ordinary Off calendar.
+            sql: r#"
+ALTER TABLE external_calendars
+    ADD COLUMN export_slot TEXT CHECK (export_slot IN ('own', 'classes', 'deadlines'));
+UPDATE external_calendars SET export_slot = 'own'
+ WHERE id = (SELECT MIN(id) FROM external_calendars WHERE role = 'export');
+DELETE FROM calendar_exports
+ WHERE calendar_id IN (SELECT id FROM external_calendars WHERE role = 'export' AND export_slot IS NULL);
+UPDATE external_calendars SET role = 'off', export_layers = NULL
+ WHERE role = 'export' AND export_slot IS NULL;
+CREATE UNIQUE INDEX idx_external_calendars_export_slot
+    ON external_calendars(export_slot) WHERE export_slot IS NOT NULL;
+                        "#,
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -1703,5 +1723,97 @@ mod tests {
         assert_eq!(std_cols[4]["kind"], "canceled");
         assert_eq!(cols(2).await, custom, "already has a canceled column");
         assert_eq!(cols(3).await, "not json", "malformed JSON passes through");
+    }
+
+    type CalendarRow = (i64, String, Option<String>, Option<String>);
+
+    /// Runs 79 over `seed` (rows in `external_calendars` and
+    /// `calendar_exports`), returning every calendar and the mapped ids.
+    async fn export_slots_after(seed: &str) -> (Vec<CalendarRow>, Vec<(i64, String)>) {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let (before, after): (Vec<_>, Vec<_>) = super::all()
+            .into_iter()
+            .partition(|migration| migration.version < 79);
+        for migration in before {
+            sqlx::raw_sql(migration.sql).execute(&pool).await.unwrap();
+        }
+        if !seed.is_empty() {
+            sqlx::raw_sql(seed).execute(&pool).await.unwrap();
+        }
+        for migration in after {
+            sqlx::raw_sql(migration.sql).execute(&pool).await.unwrap();
+        }
+        let calendars = sqlx::query_as(
+            "SELECT id, role, export_slot, export_layers FROM external_calendars ORDER BY id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let mappings = sqlx::query_as(
+            "SELECT calendar_id, oculus_id FROM calendar_exports ORDER BY calendar_id, oculus_id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        // One slot can never have two rows.
+        let second_own = sqlx::query(
+            "INSERT INTO external_calendars (source, external_id, name, color, role, export_slot)
+             VALUES ('mac', 'cal-extra', 'Oculus', 'indigo', 'export', 'own')",
+        )
+        .execute(&pool)
+        .await;
+        let any_own = calendars
+            .iter()
+            .any(|c: &CalendarRow| c.2.as_deref() == Some("own"));
+        assert_eq!(second_own.is_err(), any_own);
+        (calendars, mappings)
+    }
+
+    #[tokio::test]
+    async fn the_oldest_export_row_becomes_oculus_and_any_other_an_off_calendar() {
+        let personal = "INSERT INTO external_calendars (id, source, external_id, name, color, role)
+                        VALUES (1, 'mac', 'cal-personal', 'Personal', 'green', 'import');";
+        let (none, _) = export_slots_after(personal).await;
+        assert_eq!(none, vec![(1, "import".into(), None, None)]);
+
+        let layers = r#"["class","due","note","task"]"#;
+        let one = format!(
+            "{personal}
+             INSERT INTO external_calendars (id, source, external_id, name, color, role, export_layers)
+             VALUES (4, 'mac', 'cal-oculus', 'Oculus', 'indigo', 'export', '{layers}');
+             INSERT INTO calendar_exports (calendar_id, oculus_id, external_id, fingerprint)
+             VALUES (4, 'local_1', 'item-1', 'fp');"
+        );
+        let (rows, mappings) = export_slots_after(&one).await;
+        assert_eq!(
+            rows,
+            vec![
+                (1, "import".into(), None, None),
+                (4, "export".into(), Some("own".into()), Some(layers.into())),
+            ]
+        );
+        assert_eq!(mappings, vec![(4, "local_1".into())]);
+
+        let two = format!(
+            "{one}
+             INSERT INTO external_calendars (id, source, external_id, name, color, role, export_layers)
+             VALUES (7, 'mac', 'cal-oculus-2', 'Oculus', 'indigo', 'export', '{layers}');
+             INSERT INTO calendar_exports (calendar_id, oculus_id, external_id, fingerprint)
+             VALUES (7, 'local_1', 'item-9', 'fp'), (7, 'evt_1', 'item-8', 'fp');"
+        );
+        let (rows, mappings) = export_slots_after(&two).await;
+        assert_eq!(
+            rows,
+            vec![
+                (1, "import".into(), None, None),
+                (4, "export".into(), Some("own".into()), Some(layers.into())),
+                (7, "off".into(), None, None),
+            ]
+        );
+        assert_eq!(mappings, vec![(4, "local_1".into())]);
     }
 }

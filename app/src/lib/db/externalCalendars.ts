@@ -4,9 +4,13 @@ import { getDb } from "./connection";
 /** Where an imported calendar comes from: a pasted `.ics` link or the Mac's Calendar. */
 export type ExternalSource = "link" | "mac";
 
-/** `import` draws its events; `off` is listed but not read; `export` is the
+/** `import` draws its events; `off` is listed but not read; `export` is a
  *  calendar Oculus writes into. */
 export type ExternalRole = "import" | "off" | "export";
+
+/** Which of Oculus's three calendars an export row is (migration 79): Oculus,
+ *  Oculus Classes or Oculus Deadlines. */
+export type ExportSlot = "own" | "classes" | "deadlines";
 
 /** An `external_calendars` row (migration 78), with how many events it holds. */
 export interface DbExternalCalendar {
@@ -21,8 +25,10 @@ export interface DbExternalCalendar {
   color: string;
   role: ExternalRole;
   agent_visible: number;
-  /** JSON array of `CalKind`; the export calendar only. */
+  /** JSON array of `CalKind`; export rows only. */
   export_layers: string | null;
+  /** NULL for every row but an export row. */
+  export_slot: ExportSlot | null;
   synced_at: string | null;
   last_error: string | null;
   created_at: string;
@@ -34,7 +40,7 @@ export async function listExternalCalendars(): Promise<DbExternalCalendar[]> {
   const db = await getDb();
   return db.select<DbExternalCalendar[]>(
     `SELECT c.id, c.source, c.external_id, c.name, c.account, c.color, c.role,
-            c.agent_visible, c.export_layers, c.synced_at, c.last_error, c.created_at,
+            c.agent_visible, c.export_layers, c.export_slot, c.synced_at, c.last_error, c.created_at,
             (SELECT COUNT(*) FROM external_events e WHERE e.calendar_id = c.id) AS event_count
        FROM external_calendars c
       ORDER BY c.source, c.id`,
@@ -50,6 +56,7 @@ export interface NewExternalCalendar {
   role: ExternalRole;
   agentVisible?: boolean;
   exportLayers?: string[] | null;
+  exportSlot?: ExportSlot | null;
 }
 
 /** Add a calendar and return its id (from `execute()`, for the pooled-
@@ -58,8 +65,8 @@ export async function insertExternalCalendar(input: NewExternalCalendar): Promis
   const db = await getDb();
   const res = await db.execute(
     `INSERT INTO external_calendars
-       (source, external_id, name, account, color, role, agent_visible, export_layers)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+       (source, external_id, name, account, color, role, agent_visible, export_layers, export_slot)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       input.source,
       input.externalId ?? null,
@@ -69,6 +76,7 @@ export async function insertExternalCalendar(input: NewExternalCalendar): Promis
       input.role,
       input.agentVisible ? 1 : 0,
       input.exportLayers ? JSON.stringify(input.exportLayers) : null,
+      input.exportSlot ?? null,
     ],
   );
   if (res.lastInsertId == null) throw new Error("calendar insert returned no id");

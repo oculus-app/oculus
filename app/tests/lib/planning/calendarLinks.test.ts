@@ -5,7 +5,7 @@ import type Database from "@tauri-apps/plugin-sql";
 import * as tauriCore from "@tauri-apps/api/core";
 import type { ExternalEventData } from "@/lib/db";
 
-// Calendar link flows over a real SQLite schema (migration 78) and mocked
+// Calendar link flows over a real SQLite schema (migrations 78, 79) and mocked
 // Tauri commands: probe-before-save, X-WR-CALNAME fallback, rollback on secret
 // storage failure, Change address without touching old data on failure, and
 // refresh recording per-calendar errors while keeping old events.
@@ -19,6 +19,7 @@ function migration(version: number): string {
 const sqlite = new SQLite(":memory:");
 sqlite.exec("CREATE TABLE local_events (id INTEGER PRIMARY KEY)");
 sqlite.exec(migration(78));
+sqlite.exec(migration(79));
 
 type InvokeHandler = (cmd: string, args?: Record<string, unknown>) => unknown;
 let invokeHandler: InvokeHandler = () => {

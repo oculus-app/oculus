@@ -10,7 +10,7 @@ a sync; the page only reads the database, so it works offline.
 | --- | --- |
 | Canvas calendar fetch + Tauri command | `app/src-tauri/src/sources/calendar/` |
 | Calendar link (`.ics`) fetch, parse, recurrence expansion + Tauri commands | `app/src-tauri/src/sources/ics/`, `app/keyd/core/src/link.rs`, `app/src/lib/planning/calendar/links.ts` |
-| `calendar_events` (migration 19), `local_events` (22), `projects.event_id` (33), `external_calendars`, `external_events`, `calendar_exports` and `local_events.updated_at` (78) | `app/src-tauri/src/db/migrations.rs` |
+| `calendar_events` (migration 19), `local_events` (22), `projects.event_id` (33), `external_calendars`, `external_events`, `calendar_exports` and `local_events.updated_at` (78), `external_calendars.export_slot` (79) | `app/src-tauri/src/db/migrations.rs` |
 | Headless writes (CLI) | `app/src-tauri/src/db/store/calendar.rs`, `app/src-tauri/src/db/store/external_calendars.rs` |
 | Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts`, `app/src/lib/db/externalCalendars.ts` |
 | The app's transactional writers: imported events (`external_events_replace`) and export mappings (`calendar_exports_write`) | `app/src-tauri/src/sources/calendar/command.rs` |
@@ -93,8 +93,8 @@ a pasted `.ics` address, `mac` for one of the Mac's calendars, keyed by
 `external_id`), name, account, colour (a tag palette key), `role` and
 whether the agent sees it (`agent_visible`, off by default).
 `role = 'import'` draws its events, `off` lists it in Settings and nothing
-more, and `export` is the calendar Oculus writes into (`export_layers`,
-`calendar_exports`). Every note writer sets `local_events.updated_at` on
+more, and `export` is a calendar Oculus writes into (`export_slot`,
+`export_layers`, `calendar_exports`; [below](#oculus-in-the-macs-calendar)). Every note writer sets `local_events.updated_at` on
 insert, on each edit and when Undo puts a note back; NULL is an older row
 never edited.
 

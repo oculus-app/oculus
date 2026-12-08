@@ -16,7 +16,8 @@ const connection = await import("@/lib/db/connection");
 const store = await import("@/lib/db/externalCalendars");
 const { createLocalEvent, updateLocalEvent } = await import("@/lib/db/localEvents");
 
-/** The schema as the app migrates it: `local_events` (22) and the sync tables (78). */
+/** The schema as the app migrates it: `local_events` (22), the sync tables
+ *  (78) and the export slot (79). */
 function migration(version: number): string {
   const rust = readFileSync(new URL("../../../src-tauri/src/db/migrations.rs", import.meta.url), "utf8");
   const at = rust.indexOf(`version: ${version},`);
@@ -28,6 +29,7 @@ const sqlite = new SQLite(":memory:");
 sqlite.exec("CREATE TABLE subjects (id INTEGER PRIMARY KEY, code TEXT)");
 sqlite.exec(migration(22));
 sqlite.exec(migration(78));
+sqlite.exec(migration(79));
 const db = spyOn(connection, "getDb").mockResolvedValue({
   execute: async (sql: string, bindings: (string | number | null)[] = []) => {
     const result = sqlite.query(sql).run(...bindings);
@@ -46,7 +48,7 @@ test("calendars are added, listed with their event counts, edited field by field
     color: "amber", role: "import", agentVisible: true,
   });
   const out = await store.insertExternalCalendar({
-    source: "mac", externalId: "EK-2", name: "Oculus", color: "purple", role: "export", exportLayers: ["class", "due"],
+    source: "mac", externalId: "EK-2", name: "Oculus Deadlines", color: "rose", role: "export", exportLayers: ["due"], exportSlot: "deadlines",
   });
   sqlite.exec(`INSERT INTO external_events (id, calendar_id, title, start_at) VALUES
     ('ext_${mac}_a', ${mac}, 'Shift', '2026-10-14T07:00:00Z'), ('ext_${mac}_b', ${mac}, 'Shift', '2026-10-15T07:00:00Z'),
@@ -57,10 +59,14 @@ test("calendars are added, listed with their event counts, edited field by field
   expect(listed.map((c) => [c.source, c.name, c.event_count])).toEqual([
     ["link", "University timetable", 1],
     ["mac", "Work shifts", 2],
-    ["mac", "Oculus", 0],
+    ["mac", "Oculus Deadlines", 0],
   ]);
   expect(listed[1]).toMatchObject({ external_id: "EK-1", account: "Google · sam@example.com", agent_visible: 1 });
-  expect(listed[2].export_layers).toBe('["class","due"]');
+  expect(listed[2]).toMatchObject({ export_layers: '["due"]', export_slot: "deadlines" });
+  expect(listed[1].export_slot).toBeNull();
+  await expect(
+    store.insertExternalCalendar({ source: "mac", externalId: "EK-3", name: "Oculus Deadlines", color: "rose", role: "export", exportSlot: "deadlines" }),
+  ).rejects.toThrow();
 
   await store.updateExternalCalendar(mac, { name: "Shifts", color: "rose" });
   expect(row(mac)).toMatchObject({ name: "Shifts", color: "rose", role: "import", agent_visible: 1 });
