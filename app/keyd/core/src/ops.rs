@@ -15,7 +15,7 @@ use crate::clock::Clock;
 use crate::forward::{Routes, Upstream};
 use crate::names;
 use crate::platform::{Caller, Role};
-use crate::vault::{KeyError, KeySource, LegacySource, MasterKey, Vault, VaultError};
+use crate::vault::{Entries, KeyError, KeySource, LegacySource, MasterKey, Vault, VaultError};
 
 /// What `ping` reports: keyd's version and the source hash its build script
 /// computed, which only the binary knows.
@@ -293,8 +293,12 @@ impl State {
             "has" => {
                 let name = secret_name(req)?;
                 let vault = self.vault()?;
-                self.import_once(&vault, name)?;
-                Ok(json!({"has": vault.has(name)?}).into())
+                let loaded = self.import_once(&vault, name)?;
+                let has = match loaded {
+                    Some(entries) => entries.contains(name),
+                    None => vault.has(name)?,
+                };
+                Ok(json!({"has": has}).into())
             }
             "store" => {
                 let name = secret_name(req)?;
@@ -354,9 +358,11 @@ impl State {
     /// imported. Copy-only: the old item stays, because the app still reads it
     /// when keyd is absent. A value already in the vault wins, and is never
     /// read over. A refused read of the old item is a `keychain` error.
-    fn import_once(&self, vault: &Vault, name: &str) -> Result<(), OpError> {
+    /// Returns the loaded entries when already marked imported, so the caller
+    /// need not decrypt `vault.bin` a second time for the same request.
+    fn import_once(&self, vault: &Vault, name: &str) -> Result<Option<Entries>, OpError> {
         let Some(marker) = imported_marker(name) else {
-            return Ok(());
+            return Ok(None);
         };
         let item = names::LEGACY
             .iter()
@@ -365,7 +371,7 @@ impl State {
         let _one = self.importing.lock().unwrap_or_else(|p| p.into_inner());
         let entries = vault.load()?;
         if entries.contains(&marker) {
-            return Ok(());
+            return Ok(Some(entries));
         }
         // May prompt, so it runs outside the vault's lock.
         let old = if entries.contains(name) {
@@ -389,7 +395,7 @@ impl State {
             }
             e.insert(&marker, "1");
         })?;
-        Ok(())
+        Ok(None)
     }
 }
 

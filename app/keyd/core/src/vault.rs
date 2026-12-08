@@ -24,4 +24,4 @@ pub use master_key::{KeyError, MasterKey, MASTER_ACCOUNT, MASTER_LABEL, MASTER_S
 #[cfg(debug_assertions)]
 pub use sources::NoLegacy;
 pub use sources::{KeySource, LegacySource, StaticKey};
-pub use store::{Vault, VaultError};
+pub use store::{Stamp, Vault, VaultError};

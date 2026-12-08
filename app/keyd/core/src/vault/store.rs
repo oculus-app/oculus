@@ -1,5 +1,5 @@
 use std::fmt;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use super::sealed::{open_sealed, seal};
@@ -25,6 +25,38 @@ impl fmt::Display for VaultError {
                 f.write_str("vault.bin does not decrypt with the master key (a different key, or altered bytes)")
             }
         }
+    }
+}
+
+/// File identity of a `vault.bin` snapshot from its opened descriptor, used
+/// only to confirm the file was not replaced before skipping a no-op lock.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stamp {
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+    #[cfg(unix)]
+    len: u64,
+    #[cfg(unix)]
+    modified: Option<std::time::SystemTime>,
+}
+
+impl Stamp {
+    #[cfg(unix)]
+    fn from_metadata(meta: &std::fs::Metadata) -> Self {
+        use std::os::unix::fs::MetadataExt;
+        Stamp {
+            dev: meta.dev(),
+            ino: meta.ino(),
+            len: meta.len(),
+            modified: meta.modified().ok(),
+        }
+    }
+
+    #[cfg(not(unix))]
+    fn from_metadata(_meta: &std::fs::Metadata) -> Self {
+        Stamp {}
     }
 }
 
@@ -62,6 +94,45 @@ impl Vault {
                 "reading {}: {e}",
                 self.path.display()
             ))),
+        }
+    }
+
+    /// `load`, together with the opened file's `Stamp` (`None` when missing).
+    pub fn load_stamped(&self) -> Result<(Entries, Option<Stamp>), VaultError> {
+        let mut file = match std::fs::File::open(&self.path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((Entries::default(), None));
+            }
+            Err(e) => {
+                return Err(VaultError::Io(format!(
+                    "reading {}: {e}",
+                    self.path.display()
+                )));
+            }
+        };
+        let stamp = file.metadata().ok().map(|m| Stamp::from_metadata(&m));
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)
+            .map_err(|e| VaultError::Io(format!("reading {}: {e}", self.path.display())))?;
+        Ok((open_sealed(&self.key, &bytes)?, stamp))
+    }
+
+    /// True when `vault.bin` on disk is still the same file instance as
+    /// `stamp` (Unix `dev`/`ino`/`len`/`mtime`; always false off Unix).
+    pub fn stamp_unchanged(&self, stamp: &Stamp) -> bool {
+        #[cfg(unix)]
+        {
+            std::fs::metadata(&self.path)
+                .ok()
+                .map(|m| Stamp::from_metadata(&m))
+                .as_ref()
+                == Some(stamp)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = stamp;
+            false
         }
     }
 
