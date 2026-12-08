@@ -424,8 +424,9 @@ starts nothing.
 - **Callers.** After each course sync (`useScrapeEvents`, under the
   `calendar` sync option: `all`), the calendar page's Refresh (`all`), the
   Calendar link group's Refresh in Settings (`links`), the Mac Calendar
-  group's Refresh (`mac`), and Settings finding Calendar access turned on
-  when the window comes back (`mac`). These run whatever the switch says.
+  group's Refresh (`mac`), Sync now in Settings → Calendars (`all`), and
+  Settings finding Calendar access turned on when the window comes back
+  (`mac`). These run whatever the switch says.
 - **On their own** while Oculus is open and "Sync automatically" is on
   (`startAutoSync`, mounted once by `useCalendarAutoSync` in `AppLayout`
   after the store has read `settings`):
@@ -456,6 +457,12 @@ starts nothing.
   "Sync automatically" switch is `calendar.autoSync` (on unless `off`;
   `getCalendarAutoSync`, `setCalendarAutoSync`): `autoSyncCalendars` starts
   nothing while it is off, and drops a run of its own queued when it goes off.
+- **In Settings.** The row under Settings → Calendars' title (`SyncRow`) is
+  "Sync automatically" over "Syncing…" while a run is in flight or queued,
+  else "Synced 2 min ago" from the store's last finish (relative, on the
+  minute clock `useNow`; nothing before the first sync), then Sync now
+  (disabled while one runs; a failure shows in the page's error line) and
+  the switch. Neither says more, on or off.
 
 ## Teaching weeks are shared across a term
 

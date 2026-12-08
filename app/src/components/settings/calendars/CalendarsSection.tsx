@@ -33,6 +33,7 @@ import { CalendarGroup } from "./CalendarGroup";
 import { CALENDAR_COLUMNS } from "./CalendarRow";
 import { ExportEnableRow } from "./ExportEnableRow";
 import { MacCalendarDenied } from "./MacCalendarDenied";
+import { SyncRow } from "./SyncRow";
 import { ADD_CALENDAR_ITEMS, CALENDAR_SOURCES, SOURCE_ORDER } from "./sources";
 
 /** Tell every calendar view (and this page) to read again. */
@@ -151,13 +152,12 @@ export function CalendarsSection() {
 
   return (
     <section id={settingsSectionId("Calendars")}>
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold text-foreground">Calendars</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">Your other calendars in Oculus, and Oculus in them.</p>
-        </div>
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="min-w-0 truncate text-[15px] font-semibold text-foreground">Calendars</h2>
         {offered.length > 0 && <AddCalendarMenu items={offered} onError={setError} />}
       </div>
+
+      <SyncRow onError={setError} />
 
       {calendars != null && groups.length === 0 && (
         <p className="mt-4 text-xs text-muted-foreground">

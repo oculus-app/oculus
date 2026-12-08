@@ -49,6 +49,7 @@ function migration(version: number): string {
 }
 const sqlite = new SQLite(":memory:");
 sqlite.exec("CREATE TABLE local_events (id INTEGER PRIMARY KEY)");
+sqlite.exec("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))");
 sqlite.exec(migration(78));
 sqlite.exec(migration(79));
 
@@ -56,6 +57,8 @@ let createRoot: typeof import("react-dom/client").createRoot;
 let CalendarsSection: typeof import("@/components/settings/calendars/CalendarsSection").CalendarsSection;
 let AddCalendarMenu: typeof import("@/components/settings/calendars/AddCalendarMenu").AddCalendarMenu;
 let TooltipProvider: typeof import("@/components/ui/tooltip").TooltipProvider;
+let syncStore: typeof import("@/stores/planning/calendarSyncStore").useCalendarSyncStore;
+let initialSync: ReturnType<typeof import("@/stores/planning/calendarSyncStore").useCalendarSyncStore.getState>;
 let restoreDb: () => void;
 let root: Root;
 let host: HTMLElement;
@@ -78,9 +81,12 @@ beforeAll(async () => {
   ({ CalendarsSection } = await import("@/components/settings/calendars/CalendarsSection"));
   ({ AddCalendarMenu } = await import("@/components/settings/calendars/AddCalendarMenu"));
   ({ TooltipProvider } = await import("@/components/ui/tooltip"));
+  ({ useCalendarSyncStore: syncStore } = await import("@/stores/planning/calendarSyncStore"));
+  initialSync = syncStore.getState();
 });
 
 beforeEach(() => {
+  syncStore.setState(initialSync, true);
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -115,6 +121,65 @@ async function mount(node: React.ReactNode) {
 
 const text = () => host.textContent ?? "";
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
+const click = (el: Element) => act(async () => {
+  el.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
+});
+const button = (label: string) =>
+  [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
+const onPlatform = async (platform: string, run: () => Promise<void>) => {
+  const set = (value: string) =>
+    Object.defineProperty(globalThis, "navigator", { value: { platform: value, userAgent: "test" }, configurable: true, writable: true });
+  set(platform);
+  try {
+    await run();
+  } finally {
+    set("MacIntel");
+  }
+};
+
+describe("Sync automatically", () => {
+  const row = () => host.querySelector("[data-calendar-sync-row]")!;
+
+  test("says nothing under the label before the first sync", async () => {
+    await mount(<CalendarsSection />);
+    expect(row().textContent).toBe("Sync automaticallySync now");
+  });
+
+  test("says when the last sync finished", async () => {
+    syncStore.setState({ lastSyncedAt: Date.now() - 2 * 60_000 });
+    await mount(<CalendarsSection />);
+    expect(row().textContent).toContain("Synced 2 min ago");
+  });
+
+  test("says Syncing… and holds Sync now while a sync runs", async () => {
+    syncStore.setState({ syncing: true, lastSyncedAt: Date.now() - 2 * 60_000 });
+    await mount(<CalendarsSection />);
+    expect(row().textContent).toContain("Syncing…");
+    expect(row().textContent).not.toContain("Synced");
+    expect(button("Sync now")!.disabled).toBe(true);
+  });
+
+  test("Sync now runs a sync, which records when it finished", async () => {
+    await onPlatform("Win32", async () => {
+      await mount(<CalendarsSection />);
+      await click(button("Sync now")!);
+      await settle();
+      expect(syncStore.getState().lastSyncedAt).not.toBeNull();
+      expect(row().textContent).toContain("Synced just now");
+    });
+  });
+
+  test("the switch turns automatic syncing off and saves it", async () => {
+    await mount(<CalendarsSection />);
+    const sw = host.querySelector('[aria-label="Sync automatically"]')!;
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    await click(sw);
+    await settle();
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+    expect(syncStore.getState().autoSync).toBe(false);
+    expect(sqlite.query("SELECT value FROM settings WHERE key = 'calendar.autoSync'").get()).toEqual({ value: "off" });
+  });
+});
 
 describe("Settings → Calendars", () => {
   test("with nothing connected on macOS it says what the page is for and offers Add calendar", async () => {
