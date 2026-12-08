@@ -1012,6 +1012,9 @@ fn same_named_files_from_two_courses_in_one_batch_each_get_their_own_pdf() {
         serve_two(&served_one, &served_two, header)
     });
     Engine::new(&dir, Box::new(Spy(Arc::new(SpyState::default()))))
+        // One file at a time, so course two's notes are queued before 94's
+        // URL opens the held conversion.
+        .with_download_workers(0)
         .with_pdf_parsing(false)
         .with_options(modules_only())
         .with_office_batches(FakeOffice(Arc::clone(&fake)))
