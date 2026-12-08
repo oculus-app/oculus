@@ -26,13 +26,13 @@ impl Engine {
         files: &FileListing,
     ) -> Result<Fetched, String> {
         if let Some(info) = files.get(file_id) {
-            return self.fetch_described_file(c, file_id, info, display);
+            return self.fetch_described_file(c, file_id, info, display, files);
         }
         let r = self.canvas.get(&format!("/api/v1/files/{file_id}"))?;
         if !r.ok() {
             return Ok(Fetched::Skipped);
         }
-        self.fetch_described_file(c, file_id, &r.json()?, display)
+        self.fetch_described_file(c, file_id, &r.json()?, display, files)
     }
 
     /// [`Engine::fetch_file`] for a file whose Canvas description is already
@@ -43,6 +43,7 @@ impl Engine {
         file_id: i64,
         info: &serde_json::Value,
         display: Option<&str>,
+        files: &FileListing,
     ) -> Result<Fetched, String> {
         let name = file_name(info, display);
 
@@ -81,7 +82,7 @@ impl Engine {
         } else {
             SyncedKind::Files
         };
-        let Some(inner) = self.place_file(c, file_id, kind, &name)? else {
+        let Some(inner) = self.place_file(c, file_id, kind, &name, files)? else {
             return Ok(Fetched::Skipped);
         };
         let Some(rel) = paths::course_rel_path(&c.code, &inner) else {
@@ -259,7 +260,7 @@ impl Engine {
             if !ctx.crawl.seen_files.insert(id.to_string()) {
                 continue;
             }
-            if let Err(e) = self.fetch_described_file(c, id, info, None) {
+            if let Err(e) = self.fetch_described_file(c, id, info, None, &ctx.files) {
                 self.reporter
                     .log("warning", &c.code, &format!("file {id}: {e}"));
             }

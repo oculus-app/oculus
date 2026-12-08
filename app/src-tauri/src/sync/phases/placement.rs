@@ -10,7 +10,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::library::layout::{self, SyncedKind};
 use crate::library::paths;
 use crate::sync::render::file_name;
-use crate::sync::{Engine, Subject};
+use crate::sync::{Engine, FileListing, Subject};
 
 /// A sync and the video downloads beside it choose paths one at a time.
 static CHOOSING: Mutex<()> = Mutex::new(());
@@ -37,6 +37,7 @@ impl Engine {
         id: i64,
         kind: SyncedKind,
         name: &str,
+        files: &FileListing,
     ) -> Result<Option<String>, String> {
         let plain = layout::synced(kind, name);
         let Some(plain_rel) = paths::course_rel_path(&c.code, &plain) else {
@@ -67,14 +68,14 @@ impl Engine {
         let take_plain = if self.data_dir.join(&other_rel).is_file() {
             false
         } else if let Some(&owner) = owners.get(&plain_key) {
-            let gone = !self.still_named(c, owner, kind, &plain_key)?;
+            let gone = !self.still_named(c, owner, kind, &plain_key, files)?;
             // The departed owner's bytes are there, whatever the manifest says.
             if gone && occupied {
                 self.forget_download(id);
             }
             gone
         } else if occupied {
-            self.adopt(c, id, kind, &plain_rel)?
+            self.adopt(c, id, kind, &plain_rel, files)?
         } else {
             true
         };
@@ -92,7 +93,14 @@ impl Engine {
     /// Whether the file on disk at a path nobody is recorded for is to be
     /// `id`'s. The manifest's sizes say whose bytes it holds; where they
     /// cannot, `id` is forgotten so that it downloads again.
-    fn adopt(&self, c: &Subject, id: i64, kind: SyncedKind, rel: &str) -> Result<bool, String> {
+    fn adopt(
+        &self,
+        c: &Subject,
+        id: i64,
+        kind: SyncedKind,
+        rel: &str,
+        files: &FileListing,
+    ) -> Result<bool, String> {
         let size = std::fs::metadata(self.data_dir.join(rel))
             .map_err(|e| e.to_string())?
             .len();
@@ -124,7 +132,7 @@ impl Engine {
             None => {
                 let key = folded(rel);
                 for rival in rivals {
-                    if self.still_named(c, rival, kind, &key)? {
+                    if self.still_named(c, rival, kind, &key, files)? {
                         return Ok(false);
                     }
                 }
@@ -141,19 +149,28 @@ impl Engine {
         id: i64,
         kind: SyncedKind,
         key: &str,
+        files: &FileListing,
     ) -> Result<bool, String> {
-        let r = self.canvas.get(&format!("/api/v1/files/{id}"))?;
-        match r.status {
-            401 | 403 => return Ok(true),
-            404 => return Ok(false),
-            _ if !r.ok() => return Err(format!("Canvas answered HTTP {} for file {id}", r.status)),
-            _ => {}
-        }
-        let info = r.json()?;
+        let fetched;
+        let info = if let Some(entry) = files.complete_get(id) {
+            entry
+        } else {
+            let r = self.canvas.get(&format!("/api/v1/files/{id}"))?;
+            match r.status {
+                401 | 403 => return Ok(true),
+                404 => return Ok(false),
+                _ if !r.ok() => {
+                    return Err(format!("Canvas answered HTTP {} for file {id}", r.status))
+                }
+                _ => {}
+            }
+            fetched = r.json()?;
+            &fetched
+        };
         if info["id"].as_i64().is_some_and(|answered| answered != id) {
             return Ok(false);
         }
-        let inner = layout::synced(kind, &file_name(&info, None));
+        let inner = layout::synced(kind, &file_name(info, None));
         Ok(paths::course_rel_path(&c.code, &inner).is_some_and(|rel| folded(&rel) == key))
     }
 }

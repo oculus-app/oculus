@@ -240,7 +240,6 @@ impl FileListing {
         }
     }
 
-    #[allow(dead_code)]
     pub(in crate::sync) fn complete_get(&self, id: i64) -> Option<&serde_json::Value> {
         match self {
             FileListing::Loaded {
