@@ -17,12 +17,7 @@ pub(super) struct Token {
 
 impl Credentials {
     pub(super) fn load() -> Option<Self> {
-        #[cfg(target_os = "macos")]
-        if let Some(secret) = keychain() {
-            return Self::parse(&decode_keyring(&secret)?, Utc::now());
-        }
-        let path = dirs::home_dir()?.join(".gemini/antigravity-cli/antigravity-oauth-token");
-        Self::parse(&std::fs::read(path).ok()?, Utc::now())
+        Self::parse(&stored()?, Utc::now())
     }
 
     pub(super) fn parse(bytes: &[u8], now: DateTime<Utc>) -> Option<Self> {
@@ -36,6 +31,16 @@ impl Credentials {
         }
         Some(credentials)
     }
+}
+
+/// agy's saved sign-in as JSON, fresh or not; `None` when it has none.
+pub(super) fn stored() -> Option<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    if let Some(secret) = keychain() {
+        return decode_keyring(&secret);
+    }
+    let path = dirs::home_dir()?.join(".gemini/antigravity-cli/antigravity-oauth-token");
+    std::fs::read(path).ok()
 }
 
 #[cfg(target_os = "macos")]
