@@ -21,6 +21,7 @@ pub mod subjects;
 pub mod terms;
 #[cfg(test)]
 mod tests;
+pub mod trace;
 
 pub use dates::SourceDates;
 pub use engine::Engine;
