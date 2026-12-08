@@ -6,6 +6,7 @@ mod direct;
 mod download;
 mod expiry;
 mod governor;
+mod listing_cache;
 mod redirects;
 mod requests;
 mod run;

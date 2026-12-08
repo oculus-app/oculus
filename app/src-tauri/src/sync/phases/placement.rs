@@ -13,7 +13,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::library::layout::{self, SyncedKind};
 use crate::library::paths;
 use crate::sync::render::file_name;
-use crate::sync::{Engine, Subject};
+use crate::sync::{Engine, FileListing, Subject};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct FileStamp {
@@ -159,6 +159,7 @@ impl Engine {
         id: i64,
         kind: SyncedKind,
         name: &str,
+        files: &FileListing,
     ) -> Result<Option<String>, String> {
         let plain = layout::synced(kind, name);
         let Some(plain_rel) = paths::course_rel_path(&c.code, &plain) else {
@@ -215,7 +216,7 @@ impl Engine {
             // lock afterwards in case another thread or process changed state.
             match probe {
                 Probe::Owner(owner) => {
-                    let gone = !self.still_named(c, owner, kind, &plain_key)?;
+                    let gone = !self.still_named(c, owner, kind, &plain_key, files)?;
                     let mut guard = CHOOSING.lock().unwrap_or_else(PoisonError::into_inner);
                     let entry = cache_for(&mut guard, &self.data_dir, &record);
                     if entry.owners.get(&other_key) == Some(&id) {
@@ -245,7 +246,7 @@ impl Engine {
                 Probe::Rivals { size, ids } => {
                     let mut rival_keeps = false;
                     for rival in ids {
-                        if self.still_named(c, rival, kind, &plain_key)? {
+                        if self.still_named(c, rival, kind, &plain_key, files)? {
                             rival_keeps = true;
                             break;
                         }
@@ -319,19 +320,28 @@ impl Engine {
         id: i64,
         kind: SyncedKind,
         key: &str,
+        files: &FileListing,
     ) -> Result<bool, String> {
-        let r = self.canvas.get(&format!("/api/v1/files/{id}"))?;
-        match r.status {
-            401 | 403 => return Ok(true),
-            404 => return Ok(false),
-            _ if !r.ok() => return Err(format!("Canvas answered HTTP {} for file {id}", r.status)),
-            _ => {}
-        }
-        let info = r.json()?;
+        let fetched;
+        let info = if let Some(entry) = files.complete_get(id) {
+            entry
+        } else {
+            let r = self.canvas.get(&format!("/api/v1/files/{id}"))?;
+            match r.status {
+                401 | 403 => return Ok(true),
+                404 => return Ok(false),
+                _ if !r.ok() => {
+                    return Err(format!("Canvas answered HTTP {} for file {id}", r.status))
+                }
+                _ => {}
+            }
+            fetched = r.json()?;
+            &fetched
+        };
         if info["id"].as_i64().is_some_and(|answered| answered != id) {
             return Ok(false);
         }
-        let inner = layout::synced(kind, &file_name(&info, None));
+        let inner = layout::synced(kind, &file_name(info, None));
         Ok(paths::course_rel_path(&c.code, &inner).is_some_and(|rel| folded(&rel) == key))
     }
 }
@@ -344,7 +354,7 @@ mod tests {
 
     use crate::library::layout::SyncedKind;
     use crate::library::paths;
-    use crate::sync::{Engine, Silent, Subject};
+    use crate::sync::{Engine, FileListing, Silent, Subject};
     use crate::test_support::{FakeKeyd, Scratch};
 
     #[test]
@@ -362,11 +372,23 @@ mod tests {
         };
 
         let a_path = eng_a
-            .place_file(&subject, 10, SyncedKind::Files, "notes.pdf")
+            .place_file(
+                &subject,
+                10,
+                SyncedKind::Files,
+                "notes.pdf",
+                &FileListing::Unfetched,
+            )
             .unwrap()
             .unwrap();
         let b_path = eng_b
-            .place_file(&subject, 20, SyncedKind::Files, "notes.pdf")
+            .place_file(
+                &subject,
+                20,
+                SyncedKind::Files,
+                "notes.pdf",
+                &FileListing::Unfetched,
+            )
             .unwrap()
             .unwrap();
         assert_eq!(a_path, "Course/Files/notes.pdf");
@@ -398,7 +420,13 @@ mod tests {
         };
 
         engine
-            .place_file(&subject, 10, SyncedKind::Files, "local.pdf")
+            .place_file(
+                &subject,
+                10,
+                SyncedKind::Files,
+                "local.pdf",
+                &FileListing::Unfetched,
+            )
             .unwrap();
 
         // Simulate another process (e.g. CLI) writing a different entry to disk.
@@ -466,7 +494,13 @@ mod tests {
                 code: "SUBJ".into(),
             };
             let chosen = eng
-                .place_file(&subject, 22, SyncedKind::Files, "notes.pdf")
+                .place_file(
+                    &subject,
+                    22,
+                    SyncedKind::Files,
+                    "notes.pdf",
+                    &FileListing::Unfetched,
+                )
                 .unwrap()
                 .unwrap();
             eng.flush_file_paths().unwrap();
@@ -484,7 +518,13 @@ mod tests {
         };
         assert_eq!(
             other_eng
-                .place_file(&other_sub, 1, SyncedKind::Files, "a.pdf")
+                .place_file(
+                    &other_sub,
+                    1,
+                    SyncedKind::Files,
+                    "a.pdf",
+                    &FileListing::Unfetched
+                )
                 .unwrap()
                 .as_deref(),
             Some("Course/Files/a.pdf")
@@ -517,7 +557,13 @@ mod tests {
         for i in 0..n {
             let name = format!("lecture_{i:04}.pdf");
             let placed = engine
-                .place_file(&subject, i as i64 + 1, SyncedKind::Files, &name)
+                .place_file(
+                    &subject,
+                    i as i64 + 1,
+                    SyncedKind::Files,
+                    &name,
+                    &FileListing::Unfetched,
+                )
                 .unwrap();
             assert!(placed.is_some());
         }

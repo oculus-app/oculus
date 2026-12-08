@@ -203,6 +203,87 @@ impl LinkCrawl {
     }
 }
 
+/// Cached result of one course's `/api/v1/courses/{id}/files` walk.
+#[derive(Debug, Default)]
+pub(in crate::sync) enum FileListing {
+    /// Not fetched upfront (on-demand video download, or cache off in tests).
+    #[default]
+    Unfetched,
+    /// Fetched; `complete` is true only when every page answered 2xx.
+    Loaded {
+        entries: Vec<serde_json::Value>,
+        by_id: HashMap<i64, usize>,
+        complete: bool,
+    },
+    /// Listing failed with a non-401/403/404 error, remembered so the `files`
+    /// phase logs the warning without sending the request again.
+    Failed(String),
+}
+
+impl FileListing {
+    pub(in crate::sync) fn from_pages(entries: Vec<serde_json::Value>, complete: bool) -> Self {
+        let mut by_id = HashMap::with_capacity(entries.len());
+        for (i, entry) in entries.iter().enumerate() {
+            if let Some(id) = entry["id"].as_i64() {
+                by_id.entry(id).or_insert(i);
+            }
+        }
+        FileListing::Loaded {
+            entries,
+            by_id,
+            complete,
+        }
+    }
+
+    pub(in crate::sync) fn get(&self, id: i64) -> Option<&serde_json::Value> {
+        match self {
+            FileListing::Loaded { entries, by_id, .. } => by_id.get(&id).map(|&i| &entries[i]),
+            _ => None,
+        }
+    }
+
+    pub(in crate::sync) fn complete_get(&self, id: i64) -> Option<&serde_json::Value> {
+        match self {
+            FileListing::Loaded {
+                entries,
+                by_id,
+                complete: true,
+            } => by_id.get(&id).map(|&i| &entries[i]),
+            _ => None,
+        }
+    }
+}
+
+/// Key for the per-course inline-image memo.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(in crate::sync) enum ImageKey {
+    File(i64),
+    Endpoint(String),
+}
+
+/// Per-course scrape state so courses share no mutable caches on `Engine`.
+#[derive(Debug, Default)]
+pub(in crate::sync) struct CourseCtx {
+    pub(in crate::sync) crawl: LinkCrawl,
+    pub(in crate::sync) files: FileListing,
+    /// Inline images already resolved in this run: key → subject-relative path,
+    /// or `None` when skipped.
+    pub(in crate::sync) images: HashMap<ImageKey, Option<String>>,
+    /// Front page `(slug, json)` fetched by `scrape_home`, reused by
+    /// `fetch_page` so a module item or link to it avoids a second request.
+    pub(in crate::sync) front_page: Option<(String, serde_json::Value)>,
+    pub(in crate::sync) use_cache: bool,
+}
+
+impl CourseCtx {
+    pub(in crate::sync) fn new(use_cache: bool) -> Self {
+        CourseCtx {
+            use_cache,
+            ..Self::default()
+        }
+    }
+}
+
 /// A course as Canvas describes it, plus whether it belongs to the newest term.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Course {

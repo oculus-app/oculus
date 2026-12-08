@@ -113,6 +113,17 @@ gives each term a `YYYY-MM` key, `subjects.term_sort`:
 
 ## Modules drive the scrape, and every body feeds one link crawl
 
+- At the start of each course (before `home`), `fetch_file_listing`
+  (`app/src-tauri/src/sync/phases/files.rs`) pages through
+  `/api/v1/courses/<id>/files?per_page=100` once into a per-course `CourseCtx`
+  (`FileListing`), recording whether every page answered 2xx or a 401/403/404
+  ended pagination early; any other error is remembered without aborting the
+  course. `fetch_file`, `fetch_image` (for same-course or `/api/v1/files/<id>`
+  endpoints) and `place_file`'s `still_named` (when the listing is complete and
+  holds the owner) read metadata from that cache and fall back to per-file
+  requests on a miss. `CourseCtx` also memoizes resolved inline images for the
+  run and keeps `scrape_home`'s front-page payload so a module item or link to
+  the front page writes `Course/Pages/<title>.md` without a second page GET.
 - The engine walks each course's modules and fetches pages and files through
   them, writing everything under the subject's `courses/<code>/Course/`
   (`library::layout::synced`): `Files/`, `Media/`, `Pages/`, `Assignments/`,
@@ -121,19 +132,19 @@ gives each term a `YYYY-MM` key, `subjects.term_sort`:
   files land flat in `Files/`. A TOC or page links what it names relative to
   itself (`layout::link_between`: `../Files/x.pdf`, `../Images/<id>.png`).
 - Every phase that converts an HTML body (home/syllabus, announcements,
-  assignment/quiz descriptions, pages) reports the pages and files it links
-  into a per-course `LinkCrawl`, drained depth-first after the content phases
-  with `seen` sets breaking cycles. Anything reachable from any scraped body
-  lands on disk.
+  assignment/quiz descriptions, pages) reports the same-course pages and files
+  it links into the per-course `LinkCrawl`, drained depth-first after the
+  content phases with `seen` sets breaking cycles. Anything reachable from any
+  scraped body lands on disk.
 - The `files` phase runs after the link crawl and before Ed when
   `SyncOptions.modules` is enabled. `scrape_file_listing`
-  (`app/src-tauri/src/sync/phases/files.rs`) pages through the course's Files
-  listing (`/api/v1/courses/<id>/files`) and downloads eligible non-video
+  (`app/src-tauri/src/sync/phases/files.rs`) iterates the cached listing
+  entries without requesting the listing again and downloads eligible non-video
   files even when nothing links to them from modules or scraped pages.
   It shares the crawl's file-ID set, so a file named in a module keeps that
   title. Listing entries supply the metadata directly and go through the
-  same download, manifest and skip rules. A 401, 403 or 404 ends pagination.
-  Other listing errors are logged as warnings and sync can proceed to Ed.
+  same download, manifest and skip rules. A remembered listing error is logged
+  as a warning and sync proceeds to Ed.
 - `SyncOptions` (announcements, assignments+quizzes, modules, Ed threads,
   Ed lessons) gates the phases; the app persists the choice from `SyncSettings.tsx`, the CLI syncs
   everything. The "Lectures" and "Calendar" toggles are not Rust phases: the
@@ -256,7 +267,8 @@ after each course, at the end of a run and after on-demand video placements.
 Paths compare as the macOS disk does, ignoring case and Unicode form.
 
 - The first id to ask takes a free plain path.
-- When another id asks for a taken one, Canvas is asked for the recorded owner.
+- When another id asks for a taken one, `still_named` checks the recorded owner
+  in the course's complete file listing first, else asks Canvas for it.
   A file that is deleted, replaced (the old id answers 404 or as another file)
   or renamed gives the path up, so a re-upload overwrites it as an `updated`
   file. One that still has the name, or that the student may not read (401,
@@ -786,7 +798,7 @@ All timestamps are monotonic milliseconds since the trace opened:
 
 - `{"kind":"start","wall":"<RFC 3339 UTC>","version":1,"record":true|false}` and `{"kind":"end","t":…}` bracket the run.
 - `{"kind":"req","t":…,"route":"canvas"|"direct"|"ed"|"ed-direct","method":…,"url":…,"status":…,"ttfb_ms":…,"total_ms":…,"bytes":…,"attempt":…,"headers":{…},"body":"bodies/<sha256>.bin"|null,"error":null|…,"thread":…}` (plus `req_bytes` and, when recording, `req_body` on non-GET requests) records every HTTP attempt and redirect hop across Canvas, direct file hosts and Ed. `headers` retains only `content-type`, `content-length`, `link`, `location`, `retry-after`, `x-request-cost`, `x-rate-limit-remaining`, `x-runtime`, `etag`, `last-modified` and `content-disposition`. Workspace and socket tickets in URLs are replaced with `<ticket>`.
-- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses, phases (`list_courses`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Canvas throttle waits (`canvas_throttle_wait`), Ed 429 waits (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), and the whole CLI run (`run`).
+- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses, phases (`list_courses`, `file_listing`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Canvas throttle waits (`canvas_throttle_wait`), Ed 429 waits (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), and the whole CLI run (`run`).
 
 Trace files hold course content and signed download URLs; they are written only under the directory named by `OCULUS_SYNC_TRACE` and never reach `elog!`. Summarise a trace with `bun app/scripts/sync-bench/summarise.ts <trace dir> [--json]`, which prints wall time, per-course and per-phase spans, per-route request time and bytes, unexplained wall time, top 20 endpoint patterns and slowest requests (query values stripped), Canvas request-cost and rate-limit headroom, time-weighted `direct` throughput, work-span totals, and lower bounds (longest single request, total request time divided by 4/8/16, and Canvas cost divided by 10 units/s).
 
