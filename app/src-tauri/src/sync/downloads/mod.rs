@@ -3,7 +3,10 @@
 //! workers: the signed URL, the file-host hops, the save, its event and the
 //! Office or spreadsheet follow-up. Whatever reads a download's outcome, a
 //! module's TOC line, waits for that file alone, and a course waits for all
-//! of its downloads before it moves past its Canvas phases.
+//! of its downloads before it moves past its Canvas phases. What the
+//! downloads hold in memory is bounded by [`budget`].
+
+mod budget;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
@@ -11,6 +14,8 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use crate::providers::ratelimit::hold;
 use crate::sync::phases::FileJob;
 use crate::sync::{trace, Engine, Fetched};
+use budget::Budget;
+pub(in crate::sync) use budget::BUDGET;
 
 /// Downloads in flight for the whole run. The file host is not Canvas and
 /// the governor does not pace it; each download's `public_url` request is
@@ -143,14 +148,27 @@ struct Queue {
 }
 
 /// The queue the run's download workers take from, in the order files were
-/// decided.
-#[derive(Default)]
+/// decided, and the bytes they may hold at once.
 pub(in crate::sync) struct Pool {
     queue: Mutex<Queue>,
     wake: Condvar,
+    budget: Budget,
 }
 
 impl Pool {
+    pub(in crate::sync) fn new(budget: u64) -> Self {
+        Pool {
+            queue: Mutex::default(),
+            wake: Condvar::new(),
+            budget: Budget::new(budget),
+        }
+    }
+
+    #[cfg(test)]
+    pub(in crate::sync) fn budget_log(&self) -> Vec<i64> {
+        self.budget.log()
+    }
+
     /// Queues `job`, or hands it back once the pool has closed.
     pub(in crate::sync) fn submit(
         &self,
@@ -222,6 +240,10 @@ impl Engine {
                 fetched: None,
             };
             let _span = trace::span("download", job.code(), job.inner());
+            // Held until the bytes are saved and dropped.
+            let Some(_bytes) = pool.budget.reserve(job.size(), &|| self.stopped()) else {
+                continue;
+            };
             let run = std::panic::AssertUnwindSafe(|| self.land_file(job));
             match std::panic::catch_unwind(run) {
                 Ok(fetched) => landed.fetched = Some(fetched),

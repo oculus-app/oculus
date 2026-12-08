@@ -65,6 +65,8 @@ pub struct Engine {
     /// The run's download workers; 0 downloads each file on its course's
     /// thread as it is decided.
     download_workers: usize,
+    /// Bytes the download pool may hold in memory at once.
+    download_budget: u64,
     /// The download pool while `scrape` runs.
     download_pool: Mutex<Option<Arc<Pool>>>,
 }
@@ -103,6 +105,7 @@ impl Engine {
             file_listing_cache: true,
             prefetch_workers: crate::sync::phases::prefetch::PREFETCH_WORKERS,
             download_workers: crate::sync::downloads::WORKERS,
+            download_budget: crate::sync::downloads::BUDGET,
             download_pool: Mutex::new(None),
         }
     }
@@ -267,6 +270,12 @@ impl Engine {
     }
 
     #[cfg(test)]
+    pub(crate) fn with_download_budget(mut self, bytes: u64) -> Self {
+        self.download_budget = bytes;
+        self
+    }
+
+    #[cfg(test)]
     pub(crate) fn with_prefetch_workers(mut self, n: usize) -> Self {
         self.prefetch_workers = n;
         self
@@ -373,7 +382,7 @@ impl Engine {
         let work = || self.course_worker(subjects, &next, &expiry_said);
         std::thread::scope(|scope| {
             let trace = trace::active();
-            let pool = Arc::new(Pool::default());
+            let pool = Arc::new(Pool::new(self.download_budget));
             let mut downloaders = 0;
             for n in 0..self.download_workers {
                 let (pool, trace) = (Arc::clone(&pool), trace.clone());

@@ -431,6 +431,11 @@ impl FileJob {
         &self.subject.code
     }
 
+    /// What its bytes cost in memory, by the size Canvas declares.
+    pub(in crate::sync) fn size(&self) -> u64 {
+        self.meta_size
+    }
+
     pub(in crate::sync) fn inner(&self) -> &str {
         &self.inner
     }
