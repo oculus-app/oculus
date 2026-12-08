@@ -111,13 +111,13 @@ pub fn canvas_links(html: &str, course_id: i64) -> (Vec<String>, Vec<String>) {
         };
         let href = href.as_str();
 
-        if let Some(slug) = after_marker(href, "/pages/") {
-            let slug = slug.split(['?', '#', '/']).next().unwrap_or("");
-            if !slug.is_empty() && href.contains("/courses/") && !pages.iter().any(|p| p == slug) {
-                pages.push(slug.to_string());
-            }
-        }
         if href.contains(&prefix) {
+            if let Some(slug) = after_marker(href, "/pages/") {
+                let slug = slug.split(['?', '#', '/']).next().unwrap_or("");
+                if !slug.is_empty() && !pages.iter().any(|p| p == slug) {
+                    pages.push(slug.to_string());
+                }
+            }
             if let Some(rest) = after_marker(href, "/files/") {
                 let id: String = rest.chars().take_while(char::is_ascii_digit).collect();
                 if !id.is_empty() && !files.iter().any(|f| f == &id) {
