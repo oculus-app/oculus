@@ -148,19 +148,33 @@ impl RawResponse {
     }
 }
 
-/// Why one attempt on a connection failed. `DeadBeforeReply` is a write error
-/// or a close/reset before any reply byte arrived (never a timeout), which on
-/// a pooled connection means keyd exited idle and a fresh connect is safe.
+/// Why one attempt on a connection failed. `Unsent` is a write that keyd
+/// never took whole; `ClosedBeforeReply` is a close or reset before any reply
+/// byte, after a request keyd may have read. Neither is a timeout.
 enum AttemptError {
-    DeadBeforeReply(KeydError),
+    Unsent(KeydError),
+    ClosedBeforeReply(KeydError),
     Other(KeydError),
 }
 
 impl AttemptError {
     fn into_error(self) -> KeydError {
         match self {
-            AttemptError::DeadBeforeReply(e) | AttemptError::Other(e) => e,
+            AttemptError::Unsent(e)
+            | AttemptError::ClosedBeforeReply(e)
+            | AttemptError::Other(e) => e,
         }
+    }
+}
+
+/// Whether sending `header` a second time changes nothing: a read-only op, or
+/// a `forward` of a GET. keyd killed mid-request closes the connection with
+/// no reply, and a POST it had already sent upstream must not go twice.
+fn repeatable(header: &Value) -> bool {
+    match header["op"].as_str() {
+        Some("ping" | "has" | "okta_status" | "session_get" | "session_status") => true,
+        Some("forward") => header["method"].as_str() == Some("GET"),
+        _ => false,
     }
 }
 
@@ -381,9 +395,13 @@ impl Client {
                     }
                     return Ok((reply, out));
                 }
-                Err(AttemptError::DeadBeforeReply(_)) => {
-                    // Other pooled connections were likely to the same exited keyd.
+                // The other pooled connections were to the same keyd.
+                Err(AttemptError::Unsent(_)) => self.clear_idle(),
+                Err(AttemptError::ClosedBeforeReply(e)) => {
                     self.clear_idle();
+                    if !repeatable(header) {
+                        return Err(e);
+                    }
                 }
                 Err(AttemptError::Other(e)) => return Err(e),
             }
@@ -441,7 +459,7 @@ impl Client {
             return Err(if is_timeout(&e) {
                 AttemptError::Other(err)
             } else {
-                AttemptError::DeadBeforeReply(err)
+                AttemptError::Unsent(err)
             });
         }
 
@@ -450,7 +468,7 @@ impl Client {
         loop {
             match stream.fill_buf() {
                 Ok(&[]) => {
-                    return Err(AttemptError::DeadBeforeReply(KeydError::Broken(
+                    return Err(AttemptError::ClosedBeforeReply(KeydError::Broken(
                         "the connection closed without a reply".into(),
                     )));
                 }
@@ -459,7 +477,7 @@ impl Client {
                 Err(e) => {
                     let err = KeydError::Broken(format!("reading the reply: read: {e}"));
                     return Err(if is_dead_peer(&e) {
-                        AttemptError::DeadBeforeReply(err)
+                        AttemptError::ClosedBeforeReply(err)
                     } else {
                         AttemptError::Other(err)
                     });
@@ -1134,6 +1152,55 @@ mod tests {
         // once on a fresh connection, and gets the reply.
         assert!(!client.has("mineru").unwrap());
         assert_eq!(connects.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_write_keyd_may_have_read_is_not_sent_twice() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let connects = Arc::new(AtomicUsize::new(0));
+        let (listener, connector) = memory::listener();
+        std::thread::spawn(move || {
+            // Answers the first op, then reads the second and closes with no
+            // reply, as a keyd killed mid-request does.
+            let mut first = BufReader::new(listener.accept().unwrap());
+            let line = framing::read_line(&mut first, framing::MAX_LINE)
+                .unwrap()
+                .unwrap();
+            let (_, len) = framing::parse_header(&line).unwrap();
+            let _ = framing::read_body(&mut first, len).unwrap();
+            framing::write_frame(first.get_mut(), &json!({"has": true}), &[]).unwrap();
+            let _ = framing::read_line(&mut first, framing::MAX_LINE);
+            drop(first);
+        });
+
+        let c = connects.clone();
+        let client = Client::with_connector(
+            PathBuf::from("memory"),
+            Arc::new(move || {
+                c.fetch_add(1, Ordering::SeqCst);
+                Ok(connector.connect())
+            }),
+        );
+        assert!(client.has("voyage").unwrap());
+
+        let err = client.store("voyage", "pa-x").unwrap_err();
+        assert_eq!(
+            err,
+            KeydError::Broken("the connection closed without a reply".into())
+        );
+        assert_eq!(connects.load(Ordering::SeqCst), 1);
+        assert_eq!(client.idle_count(), 0);
+    }
+
+    #[test]
+    fn only_reads_and_forwarded_gets_are_repeatable() {
+        assert!(repeatable(&json!({"op": "has", "secret": "voyage"})));
+        assert!(repeatable(&json!({"op": "forward", "method": "GET"})));
+        assert!(!repeatable(&json!({"op": "forward", "method": "POST"})));
+        assert!(!repeatable(&json!({"op": "forward"})));
+        assert!(!repeatable(&json!({"op": "store"})));
+        assert!(!repeatable(&json!({"op": "ensure_signed_in"})));
     }
 
     #[test]

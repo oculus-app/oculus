@@ -256,9 +256,12 @@ with the app's icon.
   buffered reply returns its connection to the pool, while `send_stream`
   always opens and closes its own. When keyd exits idle while the client
   holds pooled connections, the next call hits a write error or a zero-byte
-  close or reset before any reply byte arrives, clears the pool, and retries
-  once on a fresh connection (which starts keyd again through launchd); a
-  failure on a fresh connection surfaces as it is. It treats a missing socket or a refused connect as keyd not
+  close or reset before any reply byte arrives and clears the pool. A write
+  keyd never took is sent once more on a fresh connection (which starts keyd
+  again through launchd); a close after the write is retried only for a
+  read-only op or a forwarded GET, since a keyd killed mid-request may
+  already have sent a POST upstream. A failure on a fresh connection
+  surfaces as it is. It treats a missing socket or a refused connect as keyd not
   installed (`KeydError::Absent`), the only case in which a caller reads the
   keychain itself; every other error surfaces. The Voyage and MinerU clients,
   Groq transcription, the three keys' Settings commands
