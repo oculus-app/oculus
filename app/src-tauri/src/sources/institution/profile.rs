@@ -54,32 +54,66 @@ pub fn save(data_dir: &Path, inst: &Institution) -> Result<(), String> {
     crate::library::paths::ensure_state_dir(data_dir).map_err(|e| e.to_string())?;
     let body = serde_json::to_vec_pretty(inst).map_err(|e| e.to_string())?;
     let target = path(data_dir);
-    crate::runtime::atomic_write::write(&target, &target.with_extension("json.tmp"), &body)
+    crate::runtime::atomic_write::write(&target, &target.with_extension("json.tmp"), &body)?;
+    if data_dir == crate::library::paths::data_dir() {
+        CACHE.clear();
+    }
+    Ok(())
 }
 
-/// Keyed on the file's mtime, so a profile the CLI writes reaches a running
-/// app (and the reverse) on the next read.
-static CACHE: RwLock<Option<(SystemTime, Option<Institution>)>> = RwLock::new(None);
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct FileStamp {
+    modified: SystemTime,
+    len: u64,
+    #[cfg(unix)]
+    ino: u64,
+}
+
+fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let meta = std::fs::metadata(path).ok()?;
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
+    Some(FileStamp {
+        modified: meta.modified().ok()?,
+        len: meta.len(),
+        #[cfg(unix)]
+        ino: meta.ino(),
+    })
+}
+
+pub(super) struct CachedProfile(RwLock<Option<(FileStamp, Option<Institution>)>>);
+
+impl CachedProfile {
+    pub(super) const fn new() -> Self {
+        Self(RwLock::new(None))
+    }
+
+    pub(super) fn clear(&self) {
+        *self.0.write().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    pub(super) fn get(&self, dir: &Path) -> Option<Institution> {
+        let file = path(dir);
+        if let Some(stamp) = file_stamp(&file) {
+            let cache = self.0.read().unwrap_or_else(|e| e.into_inner());
+            if let Some((_, inst)) = cache.as_ref().filter(|(cached, _)| *cached == stamp) {
+                return inst.clone();
+            }
+        }
+        let inst = load(dir);
+        let entry = file_stamp(&file).map(|stamp| (stamp, inst.clone()));
+        *self.0.write().unwrap_or_else(|e| e.into_inner()) = entry;
+        inst
+    }
+}
+
+/// Keyed on the file's mtime, length and inode, so a profile the CLI writes
+/// reaches a running app (and the reverse) on the next read.
+static CACHE: CachedProfile = CachedProfile::new();
 
 /// The profile for the app's data dir.
 pub fn current() -> Option<Institution> {
-    let dir = crate::library::paths::data_dir();
-    let mtime = || {
-        std::fs::metadata(path(&dir))
-            .and_then(|m| m.modified())
-            .ok()
-    };
-    if let Some(m) = mtime() {
-        let cache = CACHE.read().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, inst)) = cache.as_ref().filter(|(cached, _)| *cached == m) {
-            return inst.clone();
-        }
-    }
-    let inst = load(&dir);
-    if let Some(m) = mtime() {
-        *CACHE.write().unwrap_or_else(|e| e.into_inner()) = Some((m, inst.clone()));
-    }
-    inst
+    CACHE.get(&crate::library::paths::data_dir())
 }
 
 /// `https://host` of the university's Canvas.

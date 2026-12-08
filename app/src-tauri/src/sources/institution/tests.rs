@@ -234,3 +234,25 @@ fn a_shared_identity_provider_is_not_the_universitys_session_host() {
     assert_eq!(okta.session_domain(), None, "okta.com is shared");
     assert_eq!(unimelb().session_sso_host(), Some("sso.unimelb.edu.au"));
 }
+
+#[test]
+fn cached_profile_reloads_on_save_and_removal() {
+    let dir = Scratch::new("inst-cache");
+    let cache = profile::CachedProfile::new();
+
+    assert_eq!(cache.get(&dir), None);
+
+    save(&dir, &unimelb()).unwrap();
+    assert_eq!(cache.get(&dir), Some(unimelb()));
+
+    // A mid-run rewrite (e.g. learning Ed's region) is seen on the next read.
+    let mut moved = unimelb();
+    moved.ed_api = Some("https://us.edstem.org/api".to_string());
+    moved.ed_region = Some("us".to_string());
+    save(&dir, &moved).unwrap();
+    assert_eq!(cache.get(&dir), Some(moved));
+
+    // Removing the file clears the cached profile.
+    std::fs::remove_file(path(&dir)).unwrap();
+    assert_eq!(cache.get(&dir), None);
+}
