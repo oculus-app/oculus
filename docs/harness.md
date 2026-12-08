@@ -782,11 +782,12 @@ still update the picker.
   them (`useRateLimits`): on mount, every two minutes, on window focus and
   when a window's reset passes, one poller per agent however many composers
   are open. A window past its reset reads 0% until the re-read lands
-  (`currentWindows`). The re-read is `harness_refresh_rate_limits`: Codex
-  asks a server already up and never starts one (windows are also read on
-  server start); Claude asks a throwaway CLI's `get_usage` control request
-  (`claude/usage.rs`, through `control_probe`), the account quota `/usage`
-  shows, with no turn and nothing billed, one read at a time.
+  (`currentWindows`). The re-read is `harness_refresh_rate_limits`, nothing
+  billed and one at a time per agent: Codex asks `account/rateLimits/read`
+  of the shared server when it is up, else of a throwaway `codex app-server`
+  killed after the read (windows are also read on server start); Claude
+  asks a throwaway CLI's `get_usage` control request (`claude/usage.rs`,
+  through `control_probe`), the account quota `/usage` shows.
 
   Antigravity's windows are one 5-hour and one weekly quota per model family
   (Gemini, Claude & GPT, Argon), read after each agy turn and on each re-read

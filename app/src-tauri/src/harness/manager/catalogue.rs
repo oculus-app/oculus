@@ -18,8 +18,10 @@ use super::instructions::thread_cwd;
 use super::raw_log::RawLog;
 use super::Harness;
 
-/// A Claude usage read in flight; a refresh meanwhile is dropped.
+/// A throwaway usage read in flight, per agent; a refresh meanwhile is
+/// dropped.
 static CLAUDE_USAGE_READING: AtomicBool = AtomicBool::new(false);
+static CODEX_USAGE_READING: AtomicBool = AtomicBool::new(false);
 
 pub(super) struct ClaudeCatalogue {
     bin: PathBuf,
@@ -55,13 +57,39 @@ impl Harness {
         Ok(server)
     }
 
-    /// Re-read the windows on a server that is already up. Never starts one:
-    /// a page visit is not a reason to spawn a CLI.
+    /// Re-read the windows: on the shared server when it is up, else on a
+    /// throwaway `codex app-server` killed after the read, so a usage check
+    /// never leaves the shared server running. One throwaway at a time.
     pub fn refresh_codex_rate_limits(&self) {
         if let Some(s) = self.codex_server_if_running() {
             if let Err(e) = s.read_rate_limits() {
                 elog!("[oculus] codex rate limits: {e}");
             }
+            return;
+        }
+        let Some(sink) = self.codex_account_sink.lock().unwrap().clone() else {
+            return;
+        };
+        let Ok(bin) = discover::binary(Provider::Codex) else {
+            return;
+        };
+        if CODEX_USAGE_READING.swap(true, Ordering::Acquire) {
+            return;
+        }
+        let read = CodexServer::spawn(CodexSpawn {
+            bin,
+            env: discover::child_env(),
+            raw_log: None,
+            account_sink: Some(sink),
+        })
+        .and_then(|server| {
+            let read = server.read_rate_limits();
+            server.kill();
+            read
+        });
+        CODEX_USAGE_READING.store(false, Ordering::Release);
+        if let Err(e) = read {
+            elog!("[oculus] codex rate limits: {e}");
         }
     }
 
