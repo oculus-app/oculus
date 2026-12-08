@@ -173,6 +173,16 @@ fn the_pool_and_prefetch_leave_what_one_request_at_a_time_leaves() {
         assert!(one
             .tree
             .contains_key(&format!("{code}/Course/Images/{img}.png")));
+        let page2 =
+            String::from_utf8(one.tree[&format!("{code}/Course/Pages/page-2.md")].clone()).unwrap();
+        assert!(
+            page2.contains(&format!(
+                "/courses/{course}/files/{}/preview",
+                course * 100 + 13
+            )),
+            "a failed image keeps its remote link: {page2}"
+        );
+        assert!(page2.contains(&format!("../Images/{img}.png")), "{page2}");
         let broken = format!("courses/{code}/Course/Files/broken.pdf");
         let events = &one.per_course[&course];
         assert!(events.contains(&format!("start {broken}")));

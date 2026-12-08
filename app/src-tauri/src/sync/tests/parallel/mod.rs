@@ -1,7 +1,8 @@
 //! Several courses scraped at once against one fake Canvas: six courses with
-//! modules, ten pages sharing an inline image, colliding file names, an
-//! Office file, a spreadsheet, a download that fails, a locked file, one over
-//! the size cap, module items the walk skips, announcements and assignments,
+//! modules, ten pages sharing an inline image, an image whose download fails,
+//! colliding file names, an Office file, a spreadsheet, a download that
+//! fails, a locked file, one over the size cap, module items the walk skips,
+//! announcements and assignments,
 //! one course whose file listing answers 403, and every request delayed
 //! 1–20 ms by a seeded generator. Each run gets its own data dir and fake
 //! oculus-keyd.
@@ -130,6 +131,12 @@ fn remote_files(course: i64) -> Vec<Remote> {
         (id(10), "broken.pdf".into(), "application/pdf", pdf(id(10))),
         (id(11), "locked.pdf".into(), "application/pdf", pdf(id(11))),
         (id(12), "huge.pdf".into(), "application/pdf", pdf(id(12))),
+        (
+            id(13),
+            "broken.png".into(),
+            "image/png",
+            format!("PNG-{}", id(13)).into_bytes(),
+        ),
         (id(1), "notes.pdf".into(), "application/pdf", pdf(id(1))),
         (id(2), "notes.pdf".into(), "application/pdf", pdf(id(2))),
         (
@@ -266,8 +273,11 @@ fn serve(course: i64, path: &str) -> Option<(Value, Vec<u8>)> {
         Value::Array(files.iter().map(file_json).collect())
     } else if let Some(slug) = path.strip_prefix(&format!("{base}/pages/")) {
         let extra = if slug == "page-2" {
+            let broken = course * 100 + 13;
             format!(
-                "<p><a href=\"/courses/{course}/files/{}\">Extra</a></p>",
+                "<p><a href=\"/courses/{course}/files/{}\">Extra</a></p>\
+                 <img data-api-endpoint=\"/api/v1/courses/{course}/files/{broken}\" \
+                 src=\"/courses/{course}/files/{broken}/preview\" alt=\"x\">",
                 course * 100 + 7
             )
         } else {
@@ -284,7 +294,7 @@ fn serve(course: i64, path: &str) -> Option<(Value, Vec<u8>)> {
         }
     } else {
         let (_, name, ct, bytes) = find(path.strip_prefix("/download/")?)?;
-        if name == "broken.pdf" {
+        if name.starts_with("broken.") {
             return Some(reply(500, &[], b"{}"));
         }
         return Some(reply(200, &[("content-type", ct)], bytes));
