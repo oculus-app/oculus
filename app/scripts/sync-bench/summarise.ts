@@ -111,6 +111,8 @@ const WORK_SPAN_NAMES = [
   "agent_docs",
   "ed_429_wait",
   "ed_ws_connect",
+  "download",
+  "downloads_wait",
 ];
 
 /** Normalise a URL into a pattern: numeric path segments become `:id`, query values are dropped. */
