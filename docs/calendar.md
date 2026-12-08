@@ -17,7 +17,7 @@ a sync; the page only reads the database, so it works offline.
 | macOS Calendar bridge over EventKit (`mac_calendar_*`, macOS only) and its change notice (`notice.rs`) | `app/src-tauri/src/sources/mac_calendar/` |
 | When calendars sync: `syncCalendars`, its queue, state and automatic triggers | `app/src/lib/planning/calendar/sync/`, `app/src/stores/planning/calendarSyncStore.ts`, `app/src/hooks/backend/useCalendarAutoSync.ts` |
 | Mac Calendar sync planner, EventKit colour mapping and Settings UI | `app/src/lib/planning/calendar/macCalendar.ts`, `macColor.ts`, `app/src/components/settings/calendars/` (`MacCalendarDenied.tsx`, `CalendarGroupMenu.tsx`) |
-| Export into Oculus's three calendars: EventKit writes (`mac_calendar_*_export`, `mac_calendar_export_*`), the slots (`slots.ts`), the split (`split.ts`), the merge, the run and its triggers, the Settings rows | `app/src-tauri/src/sources/mac_calendar/export/`, `app/src/lib/planning/calendar/export/`, `app/src/lib/db/calendarExports.ts`, `app/src/components/settings/calendars/` (`ExportEnableRow.tsx`, `ExportRowMenu.tsx`) |
+| Export into Oculus's three calendars: EventKit writes (`mac_calendar_*_export`, `mac_calendar_export_*`), the slots (`slots.ts`), the split (`split.ts`), the merge, the run and its triggers, the Settings rows | `app/src-tauri/src/sources/mac_calendar/export/`, `app/src/lib/planning/calendar/export/`, `app/src/lib/db/calendarExports.ts`, `app/src/components/settings/calendars/` (`OculusCalendars.tsx`, `ExportRowMenu.tsx`) |
 | Settings → Calendars, its link dialogs and the slots its sources fill | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` (`sources.tsx`, `AddLinkDialog.tsx`, `ChangeLinkDialog.tsx`) |
 | The subject, Personal or calendar mark before an event's subject line | `app/src/components/calendar/EventSubjectIcon.tsx` |
 | Accepted chat proposals and reversible local-event writes | `app/src-tauri/src/db/proposals/` |
@@ -137,9 +137,7 @@ never edited.
 - **Settings → Calendars** (`CalendarsSection`) groups calendars by source,
   each row with its colour, name and account (or event count), its
   direction (a link is "Import only", a Mac calendar a `Select` of Import or
-  Off, Oculus "Export · notes both ways", Oculus Classes and Oculus
-  Deadlines "Export"), the agent switch (a dash for Oculus's calendars), the
-  synced time,
+  Off), the agent switch, the synced time,
   the last error under the name, and a ⋯ popover to rename, recolour,
   refresh now (when importing), replace a link's address ("Change
   address…") or remove it (links only; Mac Calendar disconnects as a group
@@ -197,7 +195,8 @@ errors.
 On macOS, `app/src-tauri/src/sources/mac_calendar/` reads every account added in
 System Settings → Internet Accounts (iCloud, Google, Exchange, On My Mac)
 through `objc2-event-kit`. The module compiles out on other platforms, and
-neither the Mac Calendar group nor its Add calendar item renders on Windows.
+neither the Mac Calendar group, "Oculus in your calendar" nor the Mac
+Calendar Add calendar item renders on Windows.
 
 - **Permission and entitlements.** `app/src-tauri/Info.plist` supplies
   `NSCalendarsFullAccessUsageDescription` and `NSCalendarsUsageDescription`;
@@ -206,9 +205,11 @@ neither the Mac Calendar group nor its Add calendar item renders on Windows.
   bundle. `mac_calendar_status` reads `authorizationStatusForEntityType` without
   prompting or creating a store; `mac_calendar_connect` requests full access
   through `requestFullAccessToEventsWithCompletion:` (macOS 14+) with a
-  `requestAccessToEntityType:completion:` fallback before 14. Denied, restricted
-  or write-only access renders the Mac Calendar group with "Oculus can't read
-  your calendars" and an "Open Privacy settings" button opening
+  `requestAccessToEntityType:completion:` fallback before 14
+  (`requestMacCalendarAccess`; `connectMacCalendar` asks through it, then
+  lists the calendars). Denied, restricted or write-only access renders
+  "Oculus in your calendar" as "Oculus can't read your calendars" and an
+  "Open Privacy settings" button (`MacCalendarDenied`) opening
   `x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars`
   through the opener (allowed in `app/src-tauri/capabilities/default.json`).
   Returning to the window re-checks the status without prompting.
@@ -274,11 +275,18 @@ and its `export_layers`; the slot's title and colour come from Rust's
 Calendar access: every `mac_calendar_*export*` command needs full access
 already and fails without it.
 
-- **Turning them on.** While no export row exists, the Mac Calendar group
-  ends with "Put Oculus in your calendar" and Turn on (`ExportEnableRow`),
-  which makes all three (`enableMacExport()`); once one exists, each calendar
-  that is off gets its own Turn on row with its name and colour
-  (`enableMacExport(slot)`). Each `EKCalendar` goes in the iCloud account when there is one,
+- **Turning them on.** Settings → Calendars lists all three under "Oculus
+  in your calendar" (`OculusCalendars`), whatever is on: a colour dot, the
+  name, a switch and a ⋯. One that is off keeps its row, its name muted,
+  its switch off and its ⋯ disabled. Its switch calls
+  `enableMacExport(slot)`, which makes that calendar (with no slot and no
+  Oculus calendar yet, it makes all three). While macOS has not yet asked for
+  Calendar access the switch asks first (`requestMacCalendarAccess`, the
+  request Add calendar → Mac Calendar makes) and goes on only once it is
+  granted; with access denied, restricted or write-only the section shows
+  `MacCalendarDenied` in place of the three rows. A switch is disabled while
+  its action runs and then shows what is true; a failure shows in the
+  page's error line. Each `EKCalendar` goes in the iCloud account when there is one,
   else On My Mac, else the default or any writable account
   (`pick_export_source`), and is made with its row under `exclusiveMacRows`
   (`makeSlotCalendar`). One that can't be made leaves the others made, and
@@ -289,12 +297,13 @@ already and fails without it.
   `calendar_exports` rows, then the calendar Oculus made, and changes nothing
   in Oculus or in the other two. It waits out a run in flight and starts none
   until it is done (`runQueue`'s `whilePaused`), and the row goes first, so
-  no run can make the calendar again. Each row's ⋯ (`ExportRowMenu`) holds a
-  checkbox per layer its slot carries (Oculus: Notes, Tasks; Oculus Classes:
-  Classes, Recordings; none for Oculus Deadlines), Refresh now and Turn off,
-  which says in a toast whether the calendar left Calendar (without full
-  access it is still there to delete). Oculus's calendars are listed last in
-  the Mac Calendar group, in that order.
+  no run can make the calendar again. The row's switch turns it off, and a
+  toast says whether the calendar left Calendar (without full access it is
+  still there to delete). Each row's ⋯ (`ExportRowMenu`) holds a checkbox
+  per layer its slot carries (Oculus: Notes, Tasks; Oculus Classes:
+  Classes, Recordings; none for Oculus Deadlines) and Refresh now. A row
+  has no second line but its `last_error`: the paused notes
+  (`NOTES_PAUSED_MESSAGE`) as an amber warning, anything else as an error.
 - **An install from before the three calendars** has one Oculus row whose
   layers may include classes, recordings and deadlines. The next run splits
   it first (`splitLegacyLayers`, under `exclusiveMacRows`): for each slot

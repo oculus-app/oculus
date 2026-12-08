@@ -201,6 +201,7 @@ describe("Settings → Calendars", () => {
       await mount(<CalendarsSection />);
       expect(text()).toContain("Nothing connected yet");
       expect(text()).not.toContain("Mac Calendar");
+      expect(text()).not.toContain("Oculus in your calendar");
       expect(text()).toContain("Add calendar"); // the link item; the Mac one is not offered
     } finally {
       sqlite.exec("DELETE FROM external_calendars WHERE id = 99");
@@ -218,7 +219,6 @@ describe("Settings → Calendars", () => {
       window.dispatchEvent(new dom.window.CustomEvent("oculus:mac-calendar-status", { detail: "denied" }));
     });
     await settle();
-    expect(text()).toContain("Mac Calendar");
     expect(text()).toContain("Oculus can't read your calendars");
     expect(text()).toContain("Open Privacy settings");
     expect(text()).toContain("Add calendar");
@@ -285,46 +285,176 @@ describe("Settings → Calendars", () => {
   });
 });
 
-describe("Oculus's calendars in Settings", () => {
-  const open = async (label: string) => {
-    const trigger = host.querySelector(`[aria-label="${label}"]`)!;
-    await act(async () => {
-      trigger.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
-    });
-    await settle();
+describe("Oculus in your calendar", () => {
+  type Cal = typeof import("@/lib/planning/calendar");
+  let cal: Cal;
+  let spies: { mockRestore(): void }[] = [];
+  const spy = <K extends keyof Cal>(name: K) => {
+    const s = spyOn(cal, name);
+    spies.push(s);
+    return s;
   };
-  const layersIn = (name: string) =>
-    [...document.body.querySelectorAll(`[aria-label="Layers in ${name}"] label`)].map((l) => l.textContent?.replace("Both ways", ""));
-
-  test("with none yet, one row turns all three on", async () => {
-    sqlite.exec("DELETE FROM external_calendars");
-    sqlite.exec(`INSERT INTO external_calendars (id, source, external_id, name, color, role) VALUES (2, 'mac', 'EK-1', 'Personal', 'green', 'import')`);
-    await mount(<CalendarsSection />);
-    expect([...host.querySelectorAll("[data-export-enable-row]")].map((r) => r.getAttribute("data-export-enable-row"))).toEqual(["all"]);
-    expect(text()).toContain("Put Oculus in your calendar");
+  beforeAll(async () => {
+    cal = await import("@/lib/planning/calendar");
+  });
+  beforeEach(() => {
+    sqlite.exec("DELETE FROM external_events; DELETE FROM external_calendars;");
+    sqlite.exec(`INSERT INTO external_calendars (id, source, external_id, name, account, color, role, export_layers, export_slot, last_error) VALUES
+      (2, 'mac', 'EK-1', 'Personal', 'iCloud', 'green', 'import', NULL, NULL, NULL),
+      (10, 'mac', 'EK-own', 'Oculus', NULL, 'indigo', 'export', '["note"]', 'own', NULL),
+      (11, 'mac', 'EK-deadlines', 'Oculus Deadlines', NULL, 'rose', 'export', '["due"]', 'deadlines', NULL)`);
+  });
+  afterEach(() => {
+    for (const s of spies) s.mockRestore();
+    spies = [];
   });
 
-  test("each calendar's ⋯ lists only its slot's layers, and a calendar turned off gets its own Turn on", async () => {
+  const slotRows = () => [...host.querySelectorAll("[data-export-slot]")];
+  const slotSwitch = (name: string) => host.querySelector(`[aria-label="${name} in Calendar"]`) as HTMLButtonElement;
+  const menu = (name: string) => host.querySelector(`[aria-label="${name} options"]`) as HTMLButtonElement;
+  const layersIn = (name: string) =>
+    [...document.body.querySelectorAll(`[aria-label="Layers in ${name}"] label`)].map((l) => l.textContent);
+  const status = (detail: string) =>
+    act(async () => {
+      window.dispatchEvent(new dom.window.CustomEvent("oculus:mac-calendar-status", { detail }));
+    });
+  const classesRow = () =>
     sqlite.exec(`INSERT INTO external_calendars (id, source, external_id, name, color, role, export_layers, export_slot) VALUES
-      (10, 'mac', 'EK-own', 'Oculus', 'indigo', 'export', '["note"]', 'own'),
-      (11, 'mac', 'EK-deadlines', 'Oculus Deadlines', 'rose', 'export', '["due"]', 'deadlines')`);
-    await mount(<CalendarsSection />);
-    const t = text();
-    expect(t.indexOf("Personal")).toBeLessThan(t.indexOf("Oculus Deadlines"));
-    expect(t.indexOf("Oculus")).toBeLessThan(t.indexOf("Oculus Deadlines"));
-    expect([...host.querySelectorAll("[data-export-enable-row]")].map((r) => r.getAttribute("data-export-enable-row"))).toEqual(["classes"]);
-    expect(t).not.toContain("Put Oculus in your calendar");
+      (12, 'mac', 'EK-classes', 'Oculus Classes', 'teal', 'export', '["class"]', 'classes')`);
 
-    await open("Oculus options");
+  test("lists all three in order, one that is off muted with its switch off and its ⋯ disabled", async () => {
+    await mount(<CalendarsSection />);
+    expect(slotRows().map((r) => r.getAttribute("data-export-slot"))).toEqual(["own", "classes", "deadlines"]);
+    expect(slotRows().map((r) => r.textContent)).toEqual(["Oculus", "Oculus Classes", "Oculus Deadlines"]);
+    expect(slotSwitch("Oculus").getAttribute("aria-checked")).toBe("true");
+    expect(slotSwitch("Oculus Classes").getAttribute("aria-checked")).toBe("false");
+    expect(slotSwitch("Oculus Classes").disabled).toBe(false);
+    expect(menu("Oculus Classes").disabled).toBe(true);
+    expect(menu("Oculus").disabled).toBe(false);
+    expect(slotRows()[1].querySelector(".text-muted-foreground")?.textContent).toBe("Oculus Classes");
+    // Oculus's calendars are not listed again among the Mac's.
+    expect(host.querySelectorAll('[aria-label="Oculus options"]').length).toBe(1);
+    expect(text()).not.toContain("Export");
+    expect(text()).not.toContain("Turn on");
+  });
+
+  test("each ⋯ holds its slot's layers and Refresh now, and never Turn off", async () => {
+    classesRow();
+    const layers = spy("setMacExportLayers").mockResolvedValue(undefined);
+    const refresh = spy("syncMacExport").mockResolvedValue(undefined);
+    await mount(<CalendarsSection />);
+
+    await click(menu("Oculus"));
+    await settle();
     expect(layersIn("Oculus")).toEqual(["Notes", "Tasks"]);
-    const ticked = [...document.body.querySelectorAll('[aria-label="Layers in Oculus"] button[role="checkbox"]')].map((b) => b.getAttribute("aria-checked"));
-    expect(ticked).toEqual(["true", "false"]);
-    await open("Oculus options");
-    await open("Oculus Deadlines options");
+    const boxes = () => [...document.body.querySelectorAll('[aria-label="Layers in Oculus"] button[role="checkbox"]')];
+    expect(boxes().map((b) => b.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+    expect(button("Turn off")).toBeUndefined();
+    await click(boxes()[1]);
+    await settle();
+    expect(layers).toHaveBeenCalledTimes(1);
+    expect(layers.mock.calls[0][0].id).toBe(10);
+    expect(layers.mock.calls[0][1]).toEqual(["note", "task"]);
+    await click(menu("Oculus"));
+    await settle();
+
+    await click(menu("Oculus Classes"));
+    await settle();
+    expect(layersIn("Oculus Classes")).toEqual(["Classes", "Recordings"]);
+    await click(menu("Oculus Classes"));
+    await settle();
+
+    await click(menu("Oculus Deadlines"));
+    await settle();
     expect(document.body.querySelector('[aria-label="Layers in Oculus Deadlines"]')).toBeNull();
-    const actions = [...document.body.querySelectorAll("button")].map((b) => b.textContent);
-    expect(actions).toContain("Turn off");
-    expect(actions).toContain("Refresh now");
+    expect(button("Turn off")).toBeUndefined();
+    await click(button("Refresh now")!);
+    await settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test("a switch turned on makes that calendar, and is held while it does", async () => {
+    let finish = () => {};
+    const enable = spy("enableMacExport").mockImplementation(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    await mount(<CalendarsSection />);
+    await click(slotSwitch("Oculus Classes"));
+    expect(enable).toHaveBeenCalledWith("classes");
+    expect(slotSwitch("Oculus Classes").getAttribute("aria-checked")).toBe("true");
+    expect(slotSwitch("Oculus Classes").disabled).toBe(true);
+
+    classesRow();
+    await act(async () => {
+      window.dispatchEvent(new dom.window.CustomEvent("oculus:calendar-updated"));
+      finish();
+    });
+    await settle();
+    expect(slotSwitch("Oculus Classes").getAttribute("aria-checked")).toBe("true");
+    expect(slotSwitch("Oculus Classes").disabled).toBe(false);
+    expect(menu("Oculus Classes").disabled).toBe(false);
+  });
+
+  test("a calendar that can't be made says why, and its switch goes back off", async () => {
+    spy("enableMacExport").mockRejectedValue(new Error("Calendar refused the calendar"));
+    await mount(<CalendarsSection />);
+    await click(slotSwitch("Oculus Classes"));
+    await settle();
+    expect(text()).toContain("Calendar refused the calendar");
+    expect(slotSwitch("Oculus Classes").getAttribute("aria-checked")).toBe("false");
+    expect(slotSwitch("Oculus Classes").disabled).toBe(false);
+  });
+
+  test("a switch turned off deletes that calendar, which stays listed, off", async () => {
+    const disable = spy("disableMacExport").mockResolvedValue(true as never);
+    await mount(<CalendarsSection />);
+    await click(slotSwitch("Oculus Deadlines"));
+    await settle();
+    expect(disable).toHaveBeenCalledTimes(1);
+    expect(disable.mock.calls[0][0].id).toBe(11);
+    expect(slotSwitch("Oculus Deadlines").getAttribute("aria-checked")).toBe("false");
+    expect(slotRows().map((r) => r.getAttribute("data-export-slot"))).toEqual(["own", "classes", "deadlines"]);
+  });
+
+  test("while macOS has not asked, turning one on asks for access first", async () => {
+    const enable = spy("enableMacExport").mockResolvedValue(undefined);
+    const ask = spy("requestMacCalendarAccess").mockResolvedValue("full");
+    await mount(<CalendarsSection />);
+    await status("notDetermined");
+    await click(slotSwitch("Oculus Classes"));
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(enable).toHaveBeenCalledWith("classes");
+  });
+
+  test("access refused at the ask makes nothing", async () => {
+    const enable = spy("enableMacExport").mockResolvedValue(undefined);
+    spy("requestMacCalendarAccess").mockResolvedValue("denied");
+    await mount(<CalendarsSection />);
+    await status("notDetermined");
+    await click(slotSwitch("Oculus Classes"));
+    await settle();
+    expect(enable).not.toHaveBeenCalled();
+    expect(slotSwitch("Oculus Classes").getAttribute("aria-checked")).toBe("false");
+  });
+
+  test("with access denied the section shows the denied notice in place of the switches", async () => {
+    await mount(<CalendarsSection />);
+    await status("denied");
+    await settle();
+    expect(text()).toContain("Oculus in your calendar");
+    expect(text()).toContain("Oculus can't read your calendars");
+    expect(text()).toContain("Open Privacy settings");
+    expect(slotRows()).toEqual([]);
+  });
+
+  test("the paused notes show as a warning and any other message as an error, under the name", async () => {
+    sqlite.exec(`UPDATE external_calendars SET last_error = '${cal.NOTES_PAUSED_MESSAGE}' WHERE id = 10`);
+    sqlite.exec(`UPDATE external_calendars SET last_error = 'Calendar can''t find "Oculus Deadlines"' WHERE id = 11`);
+    await mount(<CalendarsSection />);
+    const [own, , deadlines] = slotRows();
+    expect(own.querySelector(".text-warning")?.textContent).toBe(cal.NOTES_PAUSED_MESSAGE);
+    expect(deadlines.querySelector(".text-destructive")?.textContent).toBe('Calendar can\'t find "Oculus Deadlines"');
   });
 });
 

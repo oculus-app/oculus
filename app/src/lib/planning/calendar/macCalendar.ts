@@ -213,10 +213,17 @@ export function exclusiveMacRows<T>(step: () => Promise<T>): Promise<T> {
   return turn;
 }
 
-/** Prompts for macOS Calendar access and seeds all visible calendars as Off. */
-export async function connectMacCalendar(): Promise<MacCalendarStatus> {
+/** Asks macOS for full Calendar access (the prompt shows only while it is
+ *  undetermined) and says what access Oculus has now. */
+export async function requestMacCalendarAccess(): Promise<MacCalendarStatus> {
   const status = await invoke<MacCalendarStatus>("mac_calendar_connect");
   notifyStatus(status);
+  return status;
+}
+
+/** Prompts for macOS Calendar access and seeds all visible calendars as Off. */
+export async function connectMacCalendar(): Promise<MacCalendarStatus> {
+  const status = await requestMacCalendarAccess();
   if (status !== "full") return status;
 
   await exclusiveMacRows(async () => {

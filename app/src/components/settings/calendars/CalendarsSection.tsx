@@ -16,13 +16,12 @@ import {
   connectMacCalendar,
   disableMacExport,
   enableMacExport,
-  EXPORT_SLOTS,
   getMacCalendarStatus,
   isMacAccessDenied,
   isMacOS,
   raiseFirstFailure,
+  requestMacCalendarAccess,
   setMacExportLayers,
-  slotRow,
   syncCalendars,
   type ExportLayer,
   type ExportSlot,
@@ -31,8 +30,8 @@ import {
 import { AddCalendarMenu } from "./AddCalendarMenu";
 import { CalendarGroup } from "./CalendarGroup";
 import { CALENDAR_COLUMNS } from "./CalendarRow";
-import { ExportEnableRow } from "./ExportEnableRow";
 import { MacCalendarDenied } from "./MacCalendarDenied";
+import { OculusCalendars } from "./OculusCalendars";
 import { SyncRow } from "./SyncRow";
 import { ADD_CALENDAR_ITEMS, CALENDAR_SOURCES, SOURCE_ORDER } from "./sources";
 
@@ -40,10 +39,11 @@ import { ADD_CALENDAR_ITEMS, CALENDAR_SOURCES, SOURCE_ORDER } from "./sources";
 const changed = () => window.dispatchEvent(new CustomEvent(CALENDAR_UPDATED_EVENT));
 
 /**
- * Settings → Calendars: the student's other calendars, grouped by source, each
- * with its direction, whether the agent sees it and when it last synced. The
- * Add calendar button appears once a source offers an item (`ADD_CALENDAR_ITEMS`).
- * Failed writes are said in a line under the list, never in a toast.
+ * Settings → Calendars: the sync row, Oculus's three calendars in the Mac's
+ * Calendar (macOS only), then the student's other calendars grouped by
+ * source. The Add calendar button appears once a source offers an item
+ * (`ADD_CALENDAR_ITEMS`). Failed writes are said in a line under the lists,
+ * never in a toast; the toast says where a calendar turned off went.
  */
 export function CalendarsSection() {
   const [calendars, setCalendars] = useState<DbExternalCalendar[] | null>(null);
@@ -120,9 +120,16 @@ export function CalendarsSection() {
     const before = CALENDAR_SOURCES[c.source].onRemove;
     write((before ? before(c) : Promise.resolve()).then(() => deleteExternalCalendar(c.id)));
   };
-  const enableExport = (slot?: ExportSlot) => {
+  /** Asks for Calendar access first while macOS has not asked yet; a refusal
+   *  shows the denied notice in place of the switches. */
+  const enableExport = async (slot: ExportSlot) => {
     setError(null);
-    return enableMacExport(slot);
+    try {
+      if (macStatus === "notDetermined" && (await requestMacCalendarAccess()) !== "full") return;
+      await enableMacExport(slot);
+    } catch (e) {
+      setError(String(e));
+    }
   };
   const changeExportLayers = (c: DbExternalCalendar, layers: ExportLayer[]) => {
     const export_layers = JSON.stringify(layers);
@@ -132,7 +139,7 @@ export function CalendarsSection() {
   const turnOffExport = (c: DbExternalCalendar) => {
     setCalendars((list) => list?.filter((x) => x.id !== c.id) ?? list);
     setError(null);
-    disableMacExport(c)
+    return disableMacExport(c)
       .then((removed) => setTurnedOff({ name: c.name, removed }))
       .catch((e) => setError(String(e)));
   };
@@ -145,9 +152,9 @@ export function CalendarsSection() {
   const groups = SOURCE_ORDER.filter((source) => source !== "mac" || isMacOS())
     .map((source) => ({
       source,
-      rows: (calendars ?? []).filter((c) => c.source === source),
+      rows: (calendars ?? []).filter((c) => c.source === source && c.role !== "export"),
     }))
-    .filter((g) => g.rows.length > 0 || (g.source === "mac" && macDenied));
+    .filter((g) => g.rows.length > 0);
   const hasRows = groups.some((g) => g.rows.length > 0);
 
   return (
@@ -158,6 +165,19 @@ export function CalendarsSection() {
       </div>
 
       <SyncRow onError={setError} />
+
+      {isMacOS() && (
+        <OculusCalendars
+          calendars={calendars ?? []}
+          denied={
+            macDenied && macStatus ? <MacCalendarDenied status={macStatus} onError={setError} /> : undefined
+          }
+          onTurnOn={enableExport}
+          onTurnOff={turnOffExport}
+          onChangeLayers={changeExportLayers}
+          onRefresh={(c) => write(CALENDAR_SOURCES.mac.refresh!([c], "row"))}
+        />
+      )}
 
       {calendars != null && groups.length === 0 && (
         <p className="mt-4 text-xs text-muted-foreground">
@@ -177,43 +197,16 @@ export function CalendarsSection() {
             </div>
           )}
           <div className={!hasRows ? "mt-4 border-t border-border-subtle" : undefined}>
-            {groups.map((g) => {
-              // None of Oculus's calendars yet: one row makes all three;
-              // otherwise each one turned off gets its own.
-              const offSlots =
-                g.source === "mac" && !macDenied ? EXPORT_SLOTS.filter((s) => !slotRow(g.rows, s)) : [];
-              const enableRows =
-                offSlots.length === EXPORT_SLOTS.length ? [undefined] : offSlots;
-              return (
-                <CalendarGroup
-                  key={g.source}
-                  spec={CALENDAR_SOURCES[g.source]}
-                  calendars={g.rows}
-                  banner={
-                    g.source === "mac" && macDenied && macStatus ? (
-                      <MacCalendarDenied status={macStatus} onError={setError} />
-                    ) : undefined
-                  }
-                  footer={
-                    enableRows.length > 0
-                      ? enableRows.map((slot) => (
-                          <ExportEnableRow
-                            key={slot ?? "all"}
-                            slot={slot}
-                            onEnable={() => enableExport(slot)}
-                            onError={setError}
-                          />
-                        ))
-                      : undefined
-                  }
-                  onChange={change}
-                  onRemove={remove}
-                  onChangeLayers={g.source === "mac" ? changeExportLayers : undefined}
-                  onTurnOffExport={g.source === "mac" ? turnOffExport : undefined}
-                  onError={setError}
-                />
-              );
-            })}
+            {groups.map((g) => (
+              <CalendarGroup
+                key={g.source}
+                spec={CALENDAR_SOURCES[g.source]}
+                calendars={g.rows}
+                onChange={change}
+                onRemove={remove}
+                onError={setError}
+              />
+            ))}
           </div>
           {hasRows && (
             <p className="mt-2.5 text-[11.5px] text-muted-foreground">
