@@ -241,10 +241,11 @@ describe("genui sanitize", () => {
     expect(html).toContain("money $5 and unclosed $5.");
   });
 
-  test("does not run maths inside code or svg text", () => {
-    const html = sanitizeHtml(`<p><code>$x^2$</code></p><svg><text>$y$</text></svg>`);
+  test("does not run maths inside code or kbd, and renders SVG text maths without genui-math", () => {
+    const html = sanitizeHtml(`<p><code>$x^2$</code><kbd>$z$</kbd></p><svg><text>$y$</text></svg>`);
     expect(html).toContain("<code>$x^2$</code>");
-    expect(html).toContain("<text>$y$</text>");
+    expect(html).toContain("<kbd>$z$</kbd>");
+    expect(html).toContain("<text>y</text>");
     expect(html).not.toContain("genui-math");
   });
 

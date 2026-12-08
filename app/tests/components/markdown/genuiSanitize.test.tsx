@@ -376,7 +376,7 @@ describe("Finding 11: closed class vocabulary, closed ARIA allowlist and brief e
   test("every ```ui example in HARNESS.template.md passes the sanitiser with nothing stripped", () => {
     const brief = readFileSync(new URL("../../../src-tauri/templates/HARNESS.template.md", import.meta.url), "utf8");
     const examples = [...brief.matchAll(/```ui\n([\s\S]*?)\n```/g)].map((m) => m[1]);
-    expect(examples.length).toBeGreaterThanOrEqual(2);
+    expect(examples.length).toBeGreaterThanOrEqual(3);
 
     for (const example of examples) {
       const raw = document.createElement("template");
@@ -385,7 +385,10 @@ describe("Finding 11: closed class vocabulary, closed ARIA allowlist and brief e
 
       const rawEls = Array.from(raw.content.querySelectorAll("*"));
       const cleanedEls = Array.from(cleaned.querySelectorAll("*")).filter(
-        (el) => !el.classList.contains("genui-math") && !el.closest(".genui-math"),
+        (el) =>
+          !el.classList.contains("genui-math") &&
+          !el.closest(".genui-math") &&
+          !(el.localName.toLowerCase() === "tspan" && el.hasAttribute("baseline-shift")),
       );
       expect(cleanedEls.length).toBe(rawEls.length);
 

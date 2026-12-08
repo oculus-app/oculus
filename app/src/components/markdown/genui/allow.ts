@@ -52,7 +52,7 @@ const SVG_ATTRS = new Set([
   "viewbox", "width", "height", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "d", "points",
   "transform", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray",
   "opacity", "fill-opacity", "stroke-opacity", "font-size", "font-weight", "font-style", "text-anchor",
-  "dominant-baseline", "dx", "dy", "preserveaspectratio", "offset", "stop-color", "stop-opacity",
+  "dominant-baseline", "baseline-shift", "dx", "dy", "preserveaspectratio", "offset", "stop-color", "stop-opacity",
   "gradientunits", "gradienttransform", "markerwidth", "markerheight", "refx", "refy", "orient", "markerunits",
   "clip-path", "marker-start", "marker-mid", "marker-end", "pathlength", "vector-effect", "xmlns",
 ]);
@@ -95,6 +95,7 @@ const TRANSFORM_ARG = `${NUM}(?:px|%|deg|rad|turn)?`;
 const TRANSFORM_FN = `(?:translate|scale|rotate|skewX|skewY|matrix)\\( ?${TRANSFORM_ARG}(?:(?: ?, ?| )${TRANSFORM_ARG}){0,5} ?\\)`;
 const TRANSFORM = new RegExp(`^(?:none|${TRANSFORM_FN}(?:(?: ?, ?| )${TRANSFORM_FN})*)$`, "i");
 const KEYWORD = /^[a-zA-Z0-9][a-zA-Z0-9 -]*$/;
+const BASELINE_SHIFT = /^(?:baseline|sub|super)$/i;
 const ORIENT = new RegExp(`^(?:auto|auto-start-reverse|${NUM}(?:deg|rad|grad|turn)?)$`, "i");
 const REF_X = new RegExp(`^(?:left|center|right|${NUM}${UNIT}?)$`, "i");
 const REF_Y = new RegExp(`^(?:top|center|bottom|${NUM}${UNIT}?)$`, "i");
@@ -292,6 +293,7 @@ function cleanSvgAttr(name: string, value: string, prefix: string): string {
   if (name === "fill" || name === "stroke") return cleanPaint(v, prefix, true);
   if (name === "stop-color") return cleanPaint(v, prefix, false);
   if (SVG_REFS.has(name)) return cleanRef(v, prefix);
+  if (name === "baseline-shift") return BASELINE_SHIFT.test(v) ? v.toLowerCase() : "";
   if (SVG_KEYWORDS.has(name)) return KEYWORD.test(v) ? v : "";
   if (name === "xmlns") return v === "http://www.w3.org/2000/svg" ? v : "";
   return "";
