@@ -5,6 +5,7 @@
 
 mod download;
 mod error;
+mod governor;
 mod transport;
 
 #[cfg(test)]
