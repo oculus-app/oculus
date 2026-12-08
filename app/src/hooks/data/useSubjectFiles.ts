@@ -5,10 +5,13 @@ import { WHITEBOARDS_CHANGED_EVENT } from "@/lib/whiteboard/files";
 import { DOCUMENTS_CHANGED_EVENT } from "@/lib/notes/documents";
 import { DRIVE_CHANGED_EVENT } from "@/lib/drive/listing";
 import { WORKSPACE_RESYNCED_EVENT } from "@/lib/ed/workspace";
+import { FILE_SCRAPED_EVENT, type FileScraped } from "@/lib/pipeline/syncRunner";
 import { useWindowEvent } from "@/hooks/backend/useEvents";
+import { useReloadScheduler } from "@/hooks/data/useReloadScheduler";
 import { createPendingReader } from "@/lib/platform/pendingRead";
 
 const readFiles = createPendingReader(getFilesForSubject);
+const SCRAPE_RELOAD_MS = 400;
 
 /** The `files.category` values (`category_of` in
  *  `app/src-tauri/src/library/layout/category.rs`), each always listed. */
@@ -22,17 +25,22 @@ export function useSubjectFiles(subjectId: number | null) {
   const [files, setFiles] = useState<DbFile[]>([]);
   const [loadedSubjectId, setLoadedSubjectId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
-  const [refresh, setRefresh] = useState(0);
   const [failure, setFailure] = useState<{ subjectId: number; error: string } | null>(null);
 
   const run = useRef(0);
-  const load = useCallback(async (id: number, fresh: boolean) => {
+  const load = useCallback(async (id: number, fresh: boolean, background = false) => {
     const token = ++run.current;
-    setLoading(true);
-    setFailure(null);
+    if (!background) {
+      setLoading(true);
+      setFailure(null);
+    }
     try {
       const rows = await readFiles(id, fresh);
-      if (token === run.current) { setFiles(rows); setLoadedSubjectId(id); }
+      if (token === run.current) {
+        setFiles(rows);
+        setLoadedSubjectId(id);
+        setFailure(null);
+      }
       return rows;
     } catch (error) {
       if (token === run.current) setFailure({ subjectId: id, error: String(error) });
@@ -44,22 +52,42 @@ export function useSubjectFiles(subjectId: number | null) {
 
   useEffect(() => {
     if (subjectId == null) {
+      run.current++;
       setFiles([]);
+      setLoadedSubjectId(null);
       setLoading(false);
       return;
     }
-    void load(subjectId, refresh > 0).catch((e) => console.error("read subject files failed", e));
+    void load(subjectId, false, false).catch((e) => console.error("read subject files failed", e));
     return () => { run.current++; };
-  }, [subjectId, refresh, load]);
+  }, [subjectId, load]);
 
-  const reload = useCallback(() => setRefresh((r) => r + 1), []);
+  const reloadBackground = useCallback(() => {
+    if (subjectId == null) return;
+    return load(subjectId, true, true).catch((e) => console.error("read subject files failed", e));
+  }, [subjectId, load]);
+
+  const reload = useCallback(() => {
+    void reloadBackground();
+  }, [reloadBackground]);
+
+  const scheduleScrapeReload = useReloadScheduler(
+    reloadBackground,
+    { intervalMs: SCRAPE_RELOAD_MS, leading: true },
+    subjectId,
+  );
 
   // These events change `files` rows (an open stamps last_accessed_at, Drive
   // moves and renames, a challenge's resync), so every list of a subject's
   // files refetches here rather than page by page.
   useWindowEvent([FILE_ACCESSED_EVENT, DOCUMENTS_CHANGED_EVENT, WHITEBOARDS_CHANGED_EVENT, DRIVE_CHANGED_EVENT, WORKSPACE_RESYNCED_EVENT], (event) => {
     const changedId = (event as CustomEvent<{ subjectId?: number } | undefined>).detail?.subjectId;
-    if (changedId == null || changedId === subjectId) reload();
+    if (subjectId != null && (changedId == null || changedId === subjectId)) reload();
+  });
+
+  useWindowEvent(FILE_SCRAPED_EVENT, (event) => {
+    const changedId = (event as CustomEvent<FileScraped | undefined>).detail?.subject_id;
+    if (subjectId != null && (changedId == null || changedId === subjectId)) scheduleScrapeReload();
   });
 
   // Every category gets a list, the ones pages read always present; one
