@@ -242,8 +242,8 @@ function Chip({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{chip}</PopoverTrigger>
-      <PopoverContent side="right" align="start" className="w-80 p-0">
-        <FoldedList events={events} today={today} colors={colors} />
+      <PopoverContent side="right" align="start" className="w-auto overflow-hidden p-0">
+        <FoldedList events={events} today={today} colors={colors} onClose={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   );
@@ -272,8 +272,8 @@ function MoreLink({
           +{hidden} more
         </button>
       </PopoverTrigger>
-      <PopoverContent side="right" align="start" className="w-80 p-0">
-        <FoldedList events={events} today={now} colors={colors} />
+      <PopoverContent side="right" align="start" className="w-auto overflow-hidden p-0">
+        <FoldedList events={events} today={now} colors={colors} onClose={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   );

@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 mock.module("@/components/calendar/EventPopover", () => ({
   EventPopover: ({ children }: { children: ReactNode }) => children,
 }));
+mock.module("@/components/calendar/EventCard", () => ({ EventCard: () => null }));
 const { WeekView } = await import("@/components/calendar/WeekView");
 const { DayView } = await import("@/components/calendar/DayView");
 const { MonthView } = await import("@/components/calendar/MonthView");
@@ -134,7 +135,7 @@ describe("calendar view placement", () => {
     ];
     expect(foldSummary(items)).toBe("1 deadline · 2 tasks");
     const html = renderToStaticMarkup(
-      <FoldedList events={items} today={at(9, 0)} colors={colors} />,
+      <FoldedList events={items} today={at(9, 0)} colors={colors} onClose={() => {}} />,
     );
     expect(html).toContain("1 deadline · 2 tasks");
     expect(html).toContain("Project 2: report");
@@ -209,7 +210,7 @@ describe("calendar view placement", () => {
       { ...event("Write summary", 23, undefined, "task"), start: at(23, 59) },
     ];
     const html = renderToStaticMarkup(
-      <FoldedList events={items} today={at(9, 0)} colors={colors} title="Friday 26 Oct" />,
+      <FoldedList events={items} today={at(9, 0)} colors={colors} title="Friday 26 Oct" onClose={() => {}} />,
     );
     expect(html).toContain("Friday 26 Oct");
     expect(html).toContain("11:59");

@@ -155,8 +155,8 @@ export function InstantChip({
       ) : (
         trigger
       )}
-      <PopoverContent side="left" align="start" className="w-80 p-0">
-        <FoldedList events={events} today={today} colors={colors} />
+      <PopoverContent side="left" align="start" className="w-auto overflow-hidden p-0">
+        <FoldedList events={events} today={today} colors={colors} onClose={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   );

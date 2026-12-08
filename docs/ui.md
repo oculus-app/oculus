@@ -440,6 +440,15 @@ composer's (`PageFrame`, `SettingsRow`): 32px rows of icon, setting, muted
 value and chevron, each opening its page in place
 ([harness.md](./harness.md#the-chat-settings-hold-what-the-chat-runs-under)).
 
+A popover that drills into pages uses `PageGlide`
+(`app/src/components/ui/layout/PageGlide.tsx`), never a second popover
+beside the first: the frame eases to each page's size, the page is pinned to
+the corner nearest the trigger (read from the popover's `data-side` and
+`data-align`), and after the first page each slides in, from the right going
+in and from the left coming back. The popover is `w-auto overflow-hidden
+p-0` and the pages carry their width. The chat settings menu and the
+calendar's folded lists use it.
+
 A new chat shows the same three modes as cards under its headline
 (`TutorModeCards`): a radio group of `rounded-xl` hairline `card`s, 640px at
 most inside the 760px column, each the mode's icon and name in `font-display`

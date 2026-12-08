@@ -429,6 +429,24 @@ note, outline checkbox for a task, a calendar page for an imported event, dot
 for anything else with duration — so a task's date never reads as a
 submission cutoff.
 
+## One card, one popover
+
+`EventCard` (`app/src/components/calendar/EventCard.tsx`) is what an event
+says and offers; `EventPopover` holds it behind a chip. A folded list
+(`FoldedList`) never stacks a second popover: a row swaps the list for that
+row's card, with a back row naming what the list holds, through the same
+`PageGlide` the chat settings menu uses: the popover eases to the card's size
+and the card slides in (the list slides back the other way, focus on the row
+left). Every action closes the holding popover first.
+
+A Canvas deadline's card offers **Open assignment**: the subject's synced
+assignment or quiz page in Oculus (`findAssignmentFile` in
+`app/src/lib/planning/calendar/assignmentFile.ts` matches the document whose
+Open in Canvas link is the event's URL, else its title, since a quiz's entry
+links to its assignment shell). With no synced page yet, it opens the Canvas
+page in the app. Other links on a card open in the app too; ⌘-click opens a
+tab of its own.
+
 ## The hour grid fits its hours and hides nothing
 
 Week and Day draw the same grid, `TimeGrid` (`app/src/components/calendar/week/TimeGrid.tsx`), with seven columns or one; with `hourRange` in `app/src/lib/planning/calendar/query.ts` and `layoutDay` in `app/src/lib/planning/calendar/layout.ts`:

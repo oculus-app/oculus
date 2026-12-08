@@ -1,4 +1,5 @@
-import { CaretRight } from "@phosphor-icons/react";
+import { useState } from "react";
+import { CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import {
   calTone,
@@ -13,7 +14,8 @@ import { sameDay } from "@/lib/format/format";
 import { displayLocale } from "@/lib/format/locale";
 import { EventMark } from "./EventMark";
 import { EventSubjectIcon } from "./EventSubjectIcon";
-import { EventPopover } from "./EventPopover";
+import { PageGlide } from "@/components/ui/layout/PageGlide";
+import { EventCard } from "./EventCard";
 
 const NOUN_ORDER: CalKind[] = ["due", "task", "note", "class", "lecture", "external"];
 
@@ -52,20 +54,74 @@ export function foldSummary(events: CalEvent[], order: readonly CalKind[] = NOUN
 /**
  * The list behind a folded calendar marker (week grid, strip, or month "+N"):
  * the day (and shared minute, when all items share one), a kind summary, and
- * one row per item that opens its `EventPopover`.
+ * one row per item. A row opens its `EventCard` in the same popover, with a
+ * way back to the list, as the chat settings menu does (`PageGlide`: the
+ * popover eases to each page's size and the page slides in). `onClose`
+ * closes the popover that holds it, which should be `w-auto p-0`.
  */
 export function FoldedList({
   events,
   today,
   colors,
   title,
+  onClose,
 }: {
   events: CalEvent[];
   today: Date;
   colors: Map<number, string>;
   title?: string;
+  onClose: () => void;
 }) {
+  const [shown, setShown] = useState<CalEvent | null>(null);
+  const [left, setLeft] = useState<string | null>(null);
+  const [moved, setMoved] = useState(false);
   if (events.length === 0) return null;
+  const open = (e: CalEvent | null) => {
+    setLeft(shown?.id ?? null);
+    setShown(e);
+    setMoved(true);
+  };
+  return (
+    <PageGlide page={shown?.id ?? "list"} slide={moved} from={shown ? "right" : "left"}>
+      <div className="w-80">
+        {shown ? (
+          <>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => open(null)}
+              className="flex w-full items-center gap-1.5 border-b border-border-subtle px-3 py-2 text-left text-[11px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-accent"
+            >
+              <CaretLeft size={11} className="shrink-0" />
+              <span className="tabular-nums">{foldSummary(events)}</span>
+            </button>
+            <EventCard event={shown} onClose={onClose} />
+          </>
+        ) : (
+          <FoldedRows events={events} today={today} colors={colors} title={title} left={left} onOpen={open} />
+        )}
+      </div>
+    </PageGlide>
+  );
+}
+
+/** The list page: the header and one row per item; the row the student
+ *  came back from takes focus. */
+function FoldedRows({
+  events,
+  today,
+  colors,
+  title,
+  left,
+  onOpen,
+}: {
+  events: CalEvent[];
+  today: Date;
+  colors: Map<number, string>;
+  title?: string;
+  left: string | null;
+  onOpen: (e: CalEvent) => void;
+}) {
   const lead = events[0];
   const leadMin = minutesFromMidnight(lead.start);
   const sameMinute =
@@ -109,41 +165,42 @@ export function FoldedList({
           const gone = isPast(e, today);
           const t = calTone(eventColor(e, colors), gone);
           return (
-            <EventPopover key={e.id} event={e}>
-              <button
-                type="button"
-                className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+            <button
+              key={e.id}
+              type="button"
+              autoFocus={e.id === left}
+              onClick={() => onOpen(e)}
+              className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+            >
+              <span
+                data-gone={t["data-gone"]}
+                className={cn("inline-flex shrink-0", t.className)}
+                style={t.style}
               >
+                <EventMark kind={e.kind} color="var(--tone-bar)" size={12} />
+              </span>
+              <span className="min-w-0 flex-1">
                 <span
-                  data-gone={t["data-gone"]}
-                  className={cn("inline-flex shrink-0", t.className)}
-                  style={t.style}
+                  className={cn(
+                    "block truncate text-[12.5px]",
+                    e.kind === "due" && "font-medium",
+                    gone ? "text-muted-foreground" : "text-foreground",
+                  )}
                 >
-                  <EventMark kind={e.kind} color="var(--tone-bar)" size={12} />
+                  {e.title}
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span
-                    className={cn(
-                      "block truncate text-[12.5px]",
-                      e.kind === "due" && "font-medium",
-                      gone ? "text-muted-foreground" : "text-foreground",
-                    )}
-                  >
-                    {e.title}
+                <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <EventSubjectIcon event={e} size={11} />
+                  <span className="min-w-0 truncate">
+                    {e.subjectCode} · {sourceLabel(e)}
                   </span>
-                  <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-                    <EventSubjectIcon event={e} size={11} />
-                    <span className="min-w-0 truncate">
-                      {e.subjectCode} · {sourceLabel(e)}
-                    </span>
-                    {!showSharedTime && (
-                      <span className="shrink-0 tabular-nums">· {fmtEventTime(e)}</span>
-                    )}
-                  </span>
+                  {!showSharedTime && (
+                    <span className="shrink-0 tabular-nums">· {fmtEventTime(e)}</span>
+                  )}
                 </span>
-                <CaretRight size={11} className="shrink-0 text-muted-foreground" />
-              </button>
-            </EventPopover>
+              </span>
+              <CaretRight size={11} className="shrink-0 text-muted-foreground" />
+            </button>
           );
         })}
       </div>
