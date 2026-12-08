@@ -68,7 +68,7 @@ impl Canvas {
             let resp = if self.is_canvas(&url) {
                 self.hop_stream(&url, cancelled)?
             } else {
-                transport::direct_stream(&url)?
+                transport::direct_stream(&self.file_hosts, &url)?
             };
             let Some(next) = transport::redirect(resp.status, resp.header("location"), &url)?
             else {

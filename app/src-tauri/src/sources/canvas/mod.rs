@@ -107,6 +107,8 @@ pub struct Canvas {
     institution: Option<crate::sources::institution::Institution>,
     /// The profile's Canvas origin.
     base: Option<url::Url>,
+    /// Pooled clients for the hosts a download leaves Canvas for.
+    file_hosts: transport::FileHosts,
 }
 
 /// Outcome of pinging Canvas through the saved session.
@@ -146,6 +148,7 @@ impl Canvas {
                 .as_ref()
                 .and_then(|i| url::Url::parse(&i.canvas).ok()),
             institution,
+            file_hosts: transport::FileHosts::new(),
         }
     }
 
@@ -236,14 +239,14 @@ impl Canvas {
     /// GET an absolute URL or a Canvas-relative path, following up to five
     /// redirects. A Canvas URL goes through oculus-keyd, which attaches the
     /// cookie; any other host (a `public_url` is a pre-signed S3 link) is
-    /// fetched directly with none.
+    /// fetched directly, over this client's pooled connections, without it.
     pub fn get(&self, url_or_path: &str) -> Result<Res, CanvasError> {
         let mut url = self.resolve(url_or_path)?;
         for followed in 0.. {
             let hop = if self.is_canvas(&url) {
                 self.get_hop(&url)?
             } else {
-                transport::direct(&url)?
+                transport::direct(&self.file_hosts, &url)?
             };
             let Some(next) = hop.redirect_from(&url)? else {
                 return Ok(hop.into());
