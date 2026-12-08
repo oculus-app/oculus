@@ -236,8 +236,11 @@ Drive's rail section at `/drive/*` and the Files tab at
   flat list, every home below it), by `relative_path`. A file's name is
   its row's (`fileTitle`), its parse state `ParseStateBadge` and
   `useFileParseState` (the parse store over `files.parse_status`), its new dot
-  `RecencyDot`. Listings and rows re-read on `DRIVE_CHANGED_EVENT` and the
-  upload, note, whiteboard and scrape events, once they stop for 300 ms. The PDFs
+  `RecencyDot`. Listings and rows re-read through `useReloadScheduler`
+  (`app/src/hooks/data/useReloadScheduler.ts`, `app/src/lib/platform/reloadScheduler.ts`)
+  on `DRIVE_CHANGED_EVENT` and the upload, note, whiteboard and scrape events:
+  debounced for 300 ms, capped at 800 ms during continuous bursts, with no
+  overlapping reads. The PDFs
   on screen have their parse state read back from disk
   (`useReconcileParseStatus`), for a parse an earlier session finished, and a
   folder in a subject or at the top level asks for its own files' rows
@@ -679,7 +682,9 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
   immediately. Scrape insertion and reset share that queue; only an update
   that found its row counts as persisted, so failed and early writes can retry.
 - **A page reloads on the hook's own window event** (e.g.
-  `FILE_SCRAPED_EVENT` in `app/src/lib/pipeline/syncRunner.ts`), never on the Tauri
+  `FILE_SCRAPED_EVENT` in `app/src/lib/pipeline/syncRunner.ts`, and
+  `LECTURES_CHANGED_EVENT` dispatched by `app/src/hooks/backend/useScrapeEvents.ts`
+  after each subject's `echo360_sync_lectures`), never on the Tauri
   event, which races the upsert. Subscribe with `useTauriEvent` /
   `useWindowEvent`.
 - **Project writes refresh through `PROJECTS_UPDATED_EVENT`, not the store**,
@@ -865,9 +870,14 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
 - **Subject and file lists share in-flight reads**: concurrent subject reads
   and each subject's initial file reads share one query, without caching
   completed rows. Explicit reloads read fresh rows; obsolete replies cannot
-  replace a newer subject or refresh. File-access and document-change events
-  carry their subject id, so unrelated mounted file lists do not requery;
-  events without an id refresh every list.
+  replace a newer subject or refresh. File-access, document-change and scrape
+  events carry their subject id (`subjectId`, or `subject_id` on
+  `FILE_SCRAPED_EVENT`), so unrelated mounted file lists do not requery;
+  events without an id refresh every list. `useSubjectFiles` routes
+  `FILE_SCRAPED_EVENT` through `useReloadScheduler` (leading call, at most
+  every 400 ms, guaranteed trailing rerun, no overlapping in-flight reads),
+  and background reloads keep the current rows on screen without flipping
+  `loading`.
 - **A chat output saved to Drive is an upload with a link back**
   ([harness.md](./harness.md#saving-a-chat-output-to-drive)): Rust copies it
   (`drive_save_copy`), `recordUploads` writes the row, and `chat_saves`
