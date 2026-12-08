@@ -62,7 +62,7 @@ fn errors(seen: &Seen) -> Vec<(String, String, String)> {
 fn a_sync_stops_at_the_first_dead_session_and_says_so_once() {
     let r = rig(|_, _| refused(401, &[], b"{}", LoginError::Paused("a bad password".into())));
     let seen = Arc::new(Seen::default());
-    let engine = Engine::new(&r.dir, Box::new(Spy(seen.clone())));
+    let engine = Engine::new(&r.dir, Box::new(Spy(seen.clone()))).with_courses_in_flight(1);
 
     let attempted = engine.scrape(&subjects());
 
@@ -101,8 +101,7 @@ fn a_failing_course_that_is_not_an_expiry_does_not_stop_the_run() {
     assert!(seen.expired.lock().unwrap().is_empty());
     let errors = errors(&seen);
     assert_eq!(errors.len(), 3, "{errors:?}");
-    assert_eq!(
-        errors.iter().map(|e| e.1.as_str()).collect::<Vec<_>>(),
-        ["COMP1", "COMP2", "COMP3"]
-    );
+    let mut failed: Vec<&str> = errors.iter().map(|e| e.1.as_str()).collect();
+    failed.sort();
+    assert_eq!(failed, ["COMP1", "COMP2", "COMP3"]);
 }
