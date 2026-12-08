@@ -2,6 +2,7 @@
 
 use crate::library::layout::{self, SyncedFile};
 use crate::pages::md;
+use crate::sources::canvas::CanvasError;
 use crate::sync::{Engine, LinkCrawl, SourceDates, Subject};
 
 impl Engine {
@@ -10,14 +11,18 @@ impl Engine {
         c: &Subject,
         crawl: &mut LinkCrawl,
     ) -> Result<(), String> {
-        let course = self
-            .canvas
-            .get_json(&format!(
-                "/api/v1/courses/{}?include[]=syllabus_body&include[]=public_description\
-                 &include[]=teachers&include[]=term",
-                c.id
-            ))
-            .unwrap_or(serde_json::Value::Null);
+        let course = match self.canvas.get_json(&format!(
+            "/api/v1/courses/{}?include[]=syllabus_body&include[]=public_description\
+             &include[]=teachers&include[]=term",
+            c.id
+        )) {
+            Ok(v) => v,
+            Err(e @ CanvasError::Throttled) => {
+                self.reporter.log("warning", &c.code, &format!("home: {e}"));
+                serde_json::Value::Null
+            }
+            Err(_) => serde_json::Value::Null,
+        };
 
         let name = course["name"].as_str().unwrap_or(&c.code).to_string();
         let term = course["term"]["name"].as_str().unwrap_or("");
@@ -68,6 +73,11 @@ impl Engine {
                 },
                 Err(_) => (String::new(), "", SourceDates::default()),
             },
+            Err(e @ CanvasError::Throttled) => {
+                self.reporter
+                    .log("warning", &c.code, &format!("front page: {e}"));
+                (String::new(), "", SourceDates::default())
+            }
             _ => (String::new(), "", SourceDates::default()),
         };
         let (body, source, dates) = if body.is_empty() {

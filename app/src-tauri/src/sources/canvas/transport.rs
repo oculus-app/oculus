@@ -13,10 +13,14 @@ use url::{Position, Url};
 
 use crate::sync::trace::{self, ReqRecord, StreamMeta};
 
+use super::governor::Permit;
 use super::{Canvas, CanvasError, RETRIES, TIMEOUT};
 
 /// Redirects followed before a request is called a loop.
 pub(super) const MAX_REDIRECTS: usize = 5;
+
+/// Total attempts for a throttled Canvas request before failing with `Throttled`.
+const MAX_THROTTLE_TRIES: u32 = 8;
 
 /// How much of a 401's body is read to tell a dead session from a forbidden
 /// one.
@@ -213,10 +217,56 @@ fn retried(
     }
 }
 
+/// Whether a Canvas answer is rate-limiting rather than an ordinary denial.
+/// A locked module or hidden tab answers 403 with JSON and a positive bucket.
+pub(super) fn is_throttled(status: u16, remaining: Option<f64>, body: &[u8]) -> bool {
+    if status == 429 {
+        return true;
+    }
+    if status != 403 {
+        return false;
+    }
+    if remaining.is_some_and(|r| r <= 0.0) {
+        return true;
+    }
+    contains_ascii_case_insensitive(body, b"rate limit exceeded")
+}
+
+fn contains_ascii_case_insensitive(haystack: &[u8], needle_lower: &[u8]) -> bool {
+    haystack
+        .windows(needle_lower.len())
+        .any(|w| w.eq_ignore_ascii_case(needle_lower))
+}
+
+/// Holds a governor permit while a Canvas-hosted streamed body is read,
+/// releasing it on EOF or early drop.
+struct PermitReader {
+    inner: Box<dyn Read + Send>,
+    permit: Option<Permit>,
+}
+
+impl Read for PermitReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self.inner.read(buf) {
+            Ok(0) => {
+                self.permit = None;
+                Ok(0)
+            }
+            other => other,
+        }
+    }
+}
+
+enum StreamOutcome {
+    Ready(Streamed),
+    Throttled(u16),
+}
+
 impl Canvas {
     /// One request to Canvas through oculus-keyd, redirects not followed.
     /// `Err(Expired)` when the session is dead after oculus-keyd's own
-    /// sign-in and retry. Retries a GET that got no answer or a 5xx.
+    /// sign-in and retry. Waits out and retries throttles (GET and POST, up to
+    /// 8 tries), and retries a GET that got no answer or a 5xx.
     pub(crate) fn hop(
         &self,
         method: &str,
@@ -227,7 +277,17 @@ impl Canvas {
         if let Some(expired) = self.expired() {
             return Err(expired);
         }
-        self.latch(retried(method == "GET", |attempt| {
+        let stop = || self.is_cancelled() || self.expired().is_some();
+        let is_get = method == "GET";
+        let mut total_attempt = 0u32;
+        let mut transient_tries = 0u32;
+        let mut throttle_tries = 0u32;
+
+        let result = loop {
+            let permit = match self.governor.acquire(&stop) {
+                Ok(p) => p,
+                Err(_) => break Err(self.stop_error()),
+            };
             let active = trace::active();
             let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
             let sent = self
@@ -236,6 +296,7 @@ impl Canvas {
                 .map_err(CanvasError::from_keyd);
             match sent {
                 Err(e) => {
+                    drop(permit);
                     if let (Some(t), Some((start_ms, started))) = (active, timing) {
                         let err = e.to_string();
                         t.record_req(ReqRecord {
@@ -249,11 +310,23 @@ impl Canvas {
                             headers: &[],
                             body: None,
                             req_body: Some(body),
-                            attempt,
+                            attempt: total_attempt,
                             error: Some(&err),
                         });
                     }
-                    Err(e)
+                    if is_get
+                        && matches!(e, CanvasError::Unreachable(_))
+                        && transient_tries < RETRIES
+                    {
+                        backoff(transient_tries);
+                        if stop() {
+                            break Err(self.stop_error());
+                        }
+                        transient_tries += 1;
+                        total_attempt += 1;
+                        continue;
+                    }
+                    break Err(e);
                 }
                 Ok(r) => {
                     let judged = self.judge(
@@ -263,9 +336,16 @@ impl Canvas {
                         r.signin,
                         at,
                     );
+                    let remaining = parse_rate_header(header(&r.headers, "x-rate-limit-remaining"));
+                    let throttled = judged.is_ok() && is_throttled(r.status, remaining, &r.body);
+                    let exhausted = throttled && throttle_tries + 1 >= MAX_THROTTLE_TRIES;
                     if let (Some(t), Some((start_ms, started))) = (active, timing) {
                         let total_ms = trace::duration_ms(started.elapsed());
-                        let err = judged.as_ref().err().map(ToString::to_string);
+                        let err = judged
+                            .as_ref()
+                            .err()
+                            .map(ToString::to_string)
+                            .or_else(|| exhausted.then(|| CanvasError::Throttled.to_string()));
                         t.record_req(ReqRecord {
                             route: "canvas",
                             method,
@@ -277,28 +357,71 @@ impl Canvas {
                             headers: &r.headers,
                             body: Some(&r.body),
                             req_body: Some(body),
-                            attempt,
+                            attempt: total_attempt,
                             error: err.as_deref(),
                         });
                     }
-                    judged?;
-                    Ok(Hop {
+                    if let Err(e) = judged {
+                        drop(permit);
+                        break Err(e);
+                    }
+                    if throttled {
+                        self.note_throttle(r.status);
+                        let retry_after = header(&r.headers, "retry-after").map(str::to_string);
+                        permit.throttled(remaining, retry_after.as_deref(), throttle_tries);
+                        if exhausted {
+                            break Err(CanvasError::Throttled);
+                        }
+                        let waited = {
+                            let _span = trace::span("canvas_throttle_wait", "", target(at));
+                            self.governor.wait_pause(&stop)
+                        };
+                        if waited.is_err() {
+                            break Err(self.stop_error());
+                        }
+                        throttle_tries += 1;
+                        total_attempt += 1;
+                        continue;
+                    }
+                    permit.complete(remaining);
+                    if is_get && r.status >= 500 && transient_tries < RETRIES {
+                        backoff(transient_tries);
+                        if stop() {
+                            break Err(self.stop_error());
+                        }
+                        transient_tries += 1;
+                        total_attempt += 1;
+                        continue;
+                    }
+                    break Ok(Hop {
                         status: r.status,
                         headers: r.headers,
                         body: r.body,
-                    })
+                    });
                 }
             }
-        }))
+        };
+        self.latch(result)
     }
 
     /// `hop`, but the body is left on the wire. A GET only.
-    pub(super) fn hop_stream(&self, at: &Url) -> Result<Streamed, CanvasError> {
+    pub(super) fn hop_stream(
+        &self,
+        at: &Url,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Streamed, CanvasError> {
         if let Some(expired) = self.expired() {
             return Err(expired);
         }
-        let mut tries = 0;
+        let stop = || cancelled() || self.is_cancelled() || self.expired().is_some();
+        let mut total_attempt = 0u32;
+        let mut transient_tries = 0u32;
+        let mut throttle_tries = 0u32;
         let streamed = loop {
+            let permit = match self.governor.acquire(&stop) {
+                Ok(p) => p,
+                Err(_) => break Err(self.stop_error()),
+            };
             let active = trace::active();
             let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
             let sent = self
@@ -307,6 +430,7 @@ impl Canvas {
                 .map_err(CanvasError::from_keyd);
             match sent {
                 Err(e) => {
+                    drop(permit);
                     if let (Some(t), Some((start_ms, started))) = (active, timing) {
                         let err = e.to_string();
                         t.record_req(ReqRecord {
@@ -320,13 +444,17 @@ impl Canvas {
                             headers: &[],
                             body: None,
                             req_body: None,
-                            attempt: tries,
+                            attempt: total_attempt,
                             error: Some(&err),
                         });
                     }
-                    if matches!(e, CanvasError::Unreachable(_)) && tries < RETRIES {
-                        backoff(tries);
-                        tries += 1;
+                    if matches!(e, CanvasError::Unreachable(_)) && transient_tries < RETRIES {
+                        backoff(transient_tries);
+                        if stop() {
+                            break Err(self.stop_error());
+                        }
+                        transient_tries += 1;
+                        total_attempt += 1;
                         continue;
                     }
                     break Err(e);
@@ -334,9 +462,30 @@ impl Canvas {
                 Ok(r) => {
                     let stream_trace = active.zip(timing).map(|(t, (start_ms, started))| {
                         let ttfb_ms = trace::duration_ms(started.elapsed());
-                        (t, start_ms, started, ttfb_ms, tries)
+                        (t, start_ms, started, ttfb_ms, total_attempt)
                     });
-                    break self.judged_stream(r, at, stream_trace);
+                    let exhausted = throttle_tries + 1 >= MAX_THROTTLE_TRIES;
+                    match self.judged_stream(r, at, stream_trace, permit, throttle_tries, exhausted)
+                    {
+                        Ok(StreamOutcome::Ready(s)) => break Ok(s),
+                        Ok(StreamOutcome::Throttled(status)) => {
+                            self.note_throttle(status);
+                            if exhausted {
+                                break Err(CanvasError::Throttled);
+                            }
+                            let waited = {
+                                let _span = trace::span("canvas_throttle_wait", "", target(at));
+                                self.governor.wait_pause(&stop)
+                            };
+                            if waited.is_err() {
+                                break Err(self.stop_error());
+                            }
+                            throttle_tries += 1;
+                            total_attempt += 1;
+                            continue;
+                        }
+                        Err(e) => break Err(e),
+                    }
                 }
             }
         };
@@ -348,21 +497,26 @@ impl Canvas {
         r: StreamedResponse,
         at: &Url,
         stream_trace: Option<(std::sync::Arc<trace::Trace>, f64, Instant, f64, u32)>,
-    ) -> Result<Streamed, CanvasError> {
+        permit: Permit,
+        throttle_tries: u32,
+        exhausted: bool,
+    ) -> Result<StreamOutcome, CanvasError> {
         let StreamedResponse {
             status,
             headers,
             signin,
             mut body,
         } = r;
+        let remaining = parse_rate_header(header(&headers, "x-rate-limit-remaining"));
         let mut head = Vec::new();
-        if status == 401 {
+        if status == 401 || (status == 403 && !remaining.is_some_and(|v| v <= 0.0)) {
             body.by_ref()
                 .take(REJECTION_BODY)
                 .read_to_end(&mut head)
                 .ok();
         }
         if let Err(e) = self.judge(status, header(&headers, "location"), &head, signin, at) {
+            drop(permit);
             if let Some((t, start_ms, started, ttfb_ms, attempt)) = stream_trace {
                 let err = e.to_string();
                 t.record_req(ReqRecord {
@@ -382,29 +536,63 @@ impl Canvas {
             }
             return Err(e);
         }
-        let reader: Box<dyn Read + Send> = match stream_trace {
-            Some((t, start_ms, started, ttfb_ms, attempt)) => t.wrap_stream(
-                Box::new(body),
-                StreamMeta {
+        if is_throttled(status, remaining, &head) {
+            if let Some((t, start_ms, started, ttfb_ms, attempt)) = stream_trace {
+                let err = exhausted.then(|| CanvasError::Throttled.to_string());
+                t.record_req(ReqRecord {
                     route: "canvas",
-                    method: "GET".to_string(),
-                    url: at.as_str().to_string(),
-                    status,
-                    headers: headers.clone(),
-                    attempt,
-                    started,
+                    method: "GET",
+                    url: at.as_str(),
                     start_ms,
-                    ttfb_ms,
-                    initial_bytes: head,
-                },
-            ),
-            None => Box::new(body),
+                    ttfb_ms: Some(ttfb_ms),
+                    total_ms: trace::duration_ms(started.elapsed()),
+                    status: Some(status),
+                    headers: &headers,
+                    body: Some(&head),
+                    req_body: None,
+                    attempt,
+                    error: err.as_deref(),
+                });
+            }
+            let retry_after = header(&headers, "retry-after").map(str::to_string);
+            permit.throttled(remaining, retry_after.as_deref(), throttle_tries);
+            return Ok(StreamOutcome::Throttled(status));
+        }
+        permit.observe(remaining);
+        let reader: Box<dyn Read + Send> = match stream_trace {
+            Some((t, start_ms, started, ttfb_ms, attempt)) => {
+                let traced = t.wrap_stream(
+                    Box::new(body),
+                    StreamMeta {
+                        route: "canvas",
+                        method: "GET".to_string(),
+                        url: at.as_str().to_string(),
+                        status,
+                        headers: headers.clone(),
+                        attempt,
+                        started,
+                        start_ms,
+                        ttfb_ms,
+                        initial_bytes: head.clone(),
+                    },
+                );
+                if head.is_empty() {
+                    traced
+                } else {
+                    Box::new(std::io::Cursor::new(head).chain(traced))
+                }
+            }
+            None if head.is_empty() => Box::new(body),
+            None => Box::new(std::io::Cursor::new(head).chain(body)),
         };
-        Ok(Streamed {
+        Ok(StreamOutcome::Ready(Streamed {
             status,
             headers,
-            body: reader,
-        })
+            body: Box::new(PermitReader {
+                inner: reader,
+                permit: Some(permit),
+            }),
+        }))
     }
 }
 

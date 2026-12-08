@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::agents;
 use crate::sources::canvas::Canvas;
@@ -11,7 +12,7 @@ pub struct Engine {
     pub canvas: Canvas,
     pub ed: crate::sources::ed::Ed,
     pub(super) data_dir: PathBuf,
-    pub(super) reporter: Box<dyn Reporter>,
+    pub(super) reporter: Arc<dyn Reporter>,
     pub(super) parse_pdfs: bool,
     pub(super) options: SyncOptions,
     /// Canvas file id → (modified_at, size) at last download
@@ -25,12 +26,15 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(data_dir: &Path, reporter: Box<dyn Reporter>) -> Self {
+        let reporter: Arc<dyn Reporter> = Arc::from(reporter);
+        let cancel_reporter = Arc::clone(&reporter);
         let manifest = std::fs::read_to_string(crate::library::paths::file_manifest_path(data_dir))
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
         Engine {
-            canvas: Canvas::open(data_dir),
+            canvas: Canvas::open(data_dir)
+                .with_cancel(Arc::new(move || cancel_reporter.cancelled())),
             ed: crate::sources::ed::Ed::open(data_dir),
             data_dir: data_dir.to_path_buf(),
             reporter,
@@ -156,6 +160,10 @@ impl Engine {
                 let message = format!("Sync stopped at {}: {expired}", c.code);
                 self.reporter.log("error", "", &message);
                 self.reporter.canvas_expired(&message);
+                self.save_manifest();
+                return i + 1;
+            }
+            if self.reporter.cancelled() {
                 self.save_manifest();
                 return i + 1;
             }

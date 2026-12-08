@@ -13,11 +13,12 @@ mod tests;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::providers::credentials::Credentialed;
 
 pub use error::CanvasError;
+use governor::Governor;
 pub(crate) use transport::Hop;
 
 /// Bounds a request to a host other than Canvas. Canvas requests are bounded
@@ -73,9 +74,13 @@ impl From<Hop> for Res {
 /// sign in again for each request left. Open a new `Canvas` per run.
 pub struct Canvas {
     keyd: Credentialed,
+    governor: Arc<Governor>,
+    cancel: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     expired: Mutex<Option<CanvasError>>,
     /// Set once a 404 has made this client check the session ([`Canvas::get_hop`]).
     session_checked: AtomicBool,
+    /// Set once this client has logged its first throttled answer.
+    throttle_logged: AtomicBool,
     /// The institution profile this run is for; `None` before a Canvas
     /// address is set, and then every Canvas request fails with that.
     institution: Option<crate::sources::institution::Institution>,
@@ -105,14 +110,52 @@ impl Canvas {
     /// institution profile names.
     pub fn open(data_dir: &Path) -> Self {
         let institution = crate::sources::institution::load(data_dir);
+        #[cfg(not(test))]
+        let governor = Governor::shared();
+        #[cfg(test)]
+        let governor = Governor::for_tests();
         Canvas {
             keyd: Credentialed::at(data_dir),
+            governor,
+            cancel: None,
             expired: Mutex::new(None),
             session_checked: AtomicBool::new(false),
+            throttle_logged: AtomicBool::new(false),
             base: institution
                 .as_ref()
                 .and_then(|i| url::Url::parse(&i.canvas).ok()),
             institution,
+        }
+    }
+
+    /// Attach a cancellation predicate polled during governor waits.
+    pub fn with_cancel(mut self, cancel: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
+        self.cancel = Some(cancel);
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_governor(mut self, governor: Arc<Governor>) -> Self {
+        self.governor = governor;
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn governor(&self) -> &Arc<Governor> {
+        &self.governor
+    }
+
+    pub(super) fn is_cancelled(&self) -> bool {
+        self.cancel.as_ref().is_some_and(|c| c())
+    }
+
+    pub(super) fn stop_error(&self) -> CanvasError {
+        self.expired().unwrap_or(CanvasError::Cancelled)
+    }
+
+    pub(super) fn note_throttle(&self, status: u16) {
+        if !self.throttle_logged.swap(true, Ordering::Relaxed) {
+            elog!("[oculus] canvas rate-limited (HTTP {status}); pacing requests");
         }
     }
 
