@@ -329,7 +329,9 @@ already and fails without it.
   has no second line but its `last_error`: the paused notes
   (`NOTES_PAUSED_MESSAGE`) as an amber warning, anything else as an error.
 - **An install from before the three calendars** has one Oculus row whose
-  layers may include classes, recordings and deadlines. The next run splits
+  layers may include classes, recordings and deadlines; one that stored none
+  (or unreadable ones) meant the four defaults, which migration 79 writes
+  out (`["class","due","note","task"]`) before it sets the slot. The next run splits
   it first (`splitLegacyLayers`, under `exclusiveMacRows`): for each slot
   whose layers the Oculus row holds, it makes that calendar with exactly
   those layers if no row holds the slot, then cuts them from the Oculus row.

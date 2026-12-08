@@ -1271,10 +1271,16 @@ ALTER TABLE local_events ADD COLUMN updated_at TEXT;
             description: "calendar: three export calendars",
             // Which Oculus calendar an export row is (`docs/calendar.md`). The
             // oldest export row becomes `own`; any other one, which nothing
-            // made before, turns into an ordinary Off calendar.
+            // made before, turns into an ordinary Off calendar. Unset or
+            // unreadable layers meant the four defaults, which the split moves.
             sql: r#"
 ALTER TABLE external_calendars
     ADD COLUMN export_slot TEXT CHECK (export_slot IN ('own', 'classes', 'deadlines'));
+UPDATE external_calendars SET export_layers = '["class","due","note","task"]'
+ WHERE role = 'export'
+   AND CASE WHEN export_layers IS NULL THEN 1
+            WHEN json_valid(export_layers) THEN json_type(export_layers) <> 'array'
+            ELSE 1 END;
 UPDATE external_calendars SET export_slot = 'own'
  WHERE id = (SELECT MIN(id) FROM external_calendars WHERE role = 'export');
 DELETE FROM calendar_exports
@@ -1815,5 +1821,41 @@ mod tests {
             ]
         );
         assert_eq!(mappings, vec![(4, "local_1".into())]);
+    }
+
+    #[tokio::test]
+    async fn an_oculus_row_with_unset_or_unreadable_layers_keeps_the_old_four_defaults() {
+        let defaults = r#"["class","due","note","task"]"#;
+        for stored in ["NULL", "'not json'", "'{}'"] {
+            let seed = format!(
+                "INSERT INTO external_calendars (id, source, external_id, name, color, role, export_layers)
+                 VALUES (4, 'mac', 'cal-oculus', 'Oculus', 'indigo', 'export', {stored});"
+            );
+            let (rows, _) = export_slots_after(&seed).await;
+            assert_eq!(
+                rows,
+                vec![(
+                    4,
+                    "export".into(),
+                    Some("own".into()),
+                    Some(defaults.into())
+                )],
+                "{stored}"
+            );
+        }
+        let chosen = r#"["note"]"#;
+        let seed = format!(
+            "INSERT INTO external_calendars (id, source, external_id, name, color, role, export_layers)
+             VALUES (4, 'mac', 'cal-oculus', 'Oculus', 'indigo', 'export', '{chosen}'),
+                    (5, 'mac', 'cal-work', 'Work', 'green', 'import', NULL);"
+        );
+        let (rows, _) = export_slots_after(&seed).await;
+        assert_eq!(
+            rows,
+            vec![
+                (4, "export".into(), Some("own".into()), Some(chosen.into())),
+                (5, "import".into(), None, None),
+            ]
+        );
     }
 }
