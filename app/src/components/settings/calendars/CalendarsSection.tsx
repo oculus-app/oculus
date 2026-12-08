@@ -189,7 +189,7 @@ export function CalendarsSection() {
           <CalendarX size={14} className="shrink-0 text-muted-foreground" />
           <span className="text-foreground">
             {turnedOff?.outcome === "removed"
-              ? `Removed ${turnedOff.name} from Calendar. Nothing in Oculus changed.`
+              ? `Removed ${turnedOff.name} from Calendar.`
               : turnedOff?.outcome === "kept"
                 ? `${turnedOff.name} is off. It stays in Calendar with the events you added.`
                 : `${turnedOff?.name} is off. Delete it in Calendar.`}
