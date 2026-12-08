@@ -15,7 +15,7 @@ a sync; the page only reads the database, so it works offline.
 | Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts`, `app/src/lib/db/externalCalendars.ts` |
 | The app's transactional writers: imported events (`external_events_replace`) and export mappings (`calendar_exports_write`) | `app/src-tauri/src/sources/calendar/command.rs` |
 | macOS Calendar bridge over EventKit (`mac_calendar_*`, macOS only) and its change notice (`notice.rs`) | `app/src-tauri/src/sources/mac_calendar/` |
-| When calendars sync: `syncCalendars`, its queue and state | `app/src/lib/planning/calendar/sync/`, `app/src/stores/planning/calendarSyncStore.ts` |
+| When calendars sync: `syncCalendars`, its queue, state and automatic triggers | `app/src/lib/planning/calendar/sync/`, `app/src/stores/planning/calendarSyncStore.ts`, `app/src/hooks/backend/useCalendarAutoSync.ts` |
 | Mac Calendar sync planner, EventKit colour mapping and Settings UI | `app/src/lib/planning/calendar/macCalendar.ts`, `macColor.ts`, `app/src/components/settings/calendars/` (`MacCalendarDenied.tsx`, `CalendarGroupMenu.tsx`) |
 | Export into Oculus's three calendars: EventKit writes (`mac_calendar_*_export`, `mac_calendar_export_*`), the slots (`slots.ts`), the split (`split.ts`), the merge, the run and its triggers, the Settings rows | `app/src-tauri/src/sources/mac_calendar/export/`, `app/src/lib/planning/calendar/export/`, `app/src/lib/db/calendarExports.ts`, `app/src/components/settings/calendars/` (`ExportEnableRow.tsx`, `ExportRowMenu.tsx`) |
 | Settings → Calendars, its link dialogs and the slots its sources fill | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` (`sources.tsx`, `AddLinkDialog.tsx`, `ChangeLinkDialog.tsx`) |
@@ -406,7 +406,8 @@ already and fails without it.
   on turning a calendar on, on changing its layers, and 2 s after the last write
   to `local_events` in the app (`LOCAL_EVENT_WRITTEN_EVENT`, raised by
   `localEvents.ts` and by an accepted or undone chat proposal, debounced in
-  `AppLayout`). Export runs never overlap (`runQueue`): a call during one
+  `AppLayout`; it is the app's own edit, so it runs whatever "Sync
+  automatically" says). Export runs never overlap (`runQueue`): a call during one
   queues one more after it, which runs even if that one fails.
 
 ## When calendars sync
@@ -422,7 +423,24 @@ by the calendar page's Refresh.
   `calendar` sync option: `all`), the calendar page's Refresh (`all`), the
   Calendar link group's Refresh in Settings (`links`), the Mac Calendar
   group's Refresh (`mac`), and Settings finding Calendar access turned on
-  when the window comes back (`mac`). Nothing runs on a timer.
+  when the window comes back (`mac`). These run whatever the switch says.
+- **On their own** while Oculus is open and "Sync automatically" is on
+  (`startAutoSync`, mounted once by `useCalendarAutoSync` in `AppLayout`
+  after the store has read `settings`):
+  - everything (`all`) once at launch, after the first page has painted;
+  - the Mac's calendars (`mac`) 3 s after Calendar's last change notice
+    (`mac-calendar-changed`, see [the change notice](#the-macs-calendar)),
+    with notice-driven runs at least 30 s apart; a notice inside the gap
+    runs when it ends. The run the export's own commit sets off finds
+    nothing to change and commits nothing, so the notices stop there, and a
+    refresh that finds the stored events writes nothing;
+  - calendar links (`links`) every hour, and when the window comes back
+    with the last link refresh over an hour old, since a sleeping Mac skips
+    timers.
+
+  Each trigger reads the switch when it fires: turning it off lets a run in
+  flight finish and starts nothing new. Nothing runs while Oculus is closed,
+  and the CLI syncs links only in `oculus run`.
 - **One at a time.** Runs never overlap (`scopeQueue`): calls during a run
   queue one more after it, covering every scope they asked for (`links` and
   `mac` make `all`), and each resolves with the failures of the run that

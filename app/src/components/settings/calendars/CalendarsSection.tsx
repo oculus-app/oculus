@@ -217,7 +217,7 @@ export function CalendarsSection() {
           </div>
           {hasRows && (
             <p className="mt-2.5 text-[11.5px] text-muted-foreground">
-              Imports refresh with each sync and from the calendar page's Refresh. Oculus never changes an event in a calendar it did not create.
+              Imports refresh while Oculus is open, with each sync and from the calendar page's Refresh. Oculus never changes an event in a calendar it did not create.
             </p>
           )}
         </>

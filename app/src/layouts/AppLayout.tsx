@@ -14,6 +14,7 @@ import {
   stepZoom,
 } from "@/lib/browser";
 import { useActivityPing } from "@/hooks/backend/useActivityPing";
+import { useCalendarAutoSync } from "@/hooks/backend/useCalendarAutoSync";
 import { useJobAudit } from "@/hooks/agents/useJobAudit";
 import { useBrowserTabs } from "@/hooks/shell/useBrowserTabs";
 import { useBrowserDownloads } from "@/hooks/shell/useBrowserDownloads";
@@ -75,6 +76,8 @@ export default function AppLayout() {
   // The Oculus calendar catches up 2 s after the last note written here.
   useWindowEvent(LOCAL_EVENT_WRITTEN_EVENT, scheduleMacExport);
   useEffect(() => cancelScheduledMacExport, []);
+  // The other calendars sync on their own while the switch is on.
+  useCalendarAutoSync();
 
   // Capture-phase net: every external `<a href>` opens as an in-app page in
   // the side panel; ⌘-click opens it as a tab of its own (`openLink`).

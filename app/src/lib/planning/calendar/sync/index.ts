@@ -6,6 +6,7 @@ import { scopeQueue, type CalendarSyncScope } from "./queue";
 import { runScope } from "./run";
 
 export { mergeScopes, type CalendarSyncScope } from "./queue";
+export * from "./triggers";
 export { useCalendarSyncStore } from "@/stores/planning/calendarSyncStore";
 
 const store = () => useCalendarSyncStore.getState();
