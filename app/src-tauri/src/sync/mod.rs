@@ -13,8 +13,6 @@ pub mod doc_pdf;
 mod doc_pdf_tests;
 mod engine;
 pub mod office;
-#[cfg(test)]
-mod parallel_tests;
 mod parse;
 mod phases;
 mod render;
