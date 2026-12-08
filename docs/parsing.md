@@ -122,8 +122,9 @@ was still progressing.
 - **Progress is counted, never inferred**: cloud sums per-task page counts;
   local reports a page count and then a finish, with no estimated bar between.
 - **A running parse names its phase** (`parse::Phase`, the `phase` field of a
-  `running` event): `converting` first, only for an Office file whose PDF
-  was missing or older than the original (`parse::events::converting`), then `upload_wait` (its batch is submitted, another file is
+  `running` event): `converting` first, for an Office file converting during a
+  sync or before a parse when its PDF is missing or older than the original
+  (`parse::events::converting`), then `upload_wait` (its batch is submitted, another file is
   uploading first; carries `bytes_total`), `uploading` (`bytes_done` and
   `bytes_total`, at most two events a second plus the final 100%), then
   `processing`. A document over several tasks uploads its file once per task,
@@ -256,7 +257,9 @@ templates, so the two are not tested on a real course file.
 
 ## An Office file without its PDF is converted first
 
-An import and a sync convert an Office file at once (`office_to_pdf`). One
+An import converts an Office file at once (`office_to_pdf`), and a sync queues
+it on its background FIFO worker (`app/src-tauri/src/sync/phases/office_queue.rs`)
+and waits for it before returning. One
 that arrives any other way — dropped in with Finder, written by a chat agent,
 carried by the library move — gets a row from `reconcile_own_files` but no
 `<name>.docx.pdf`. So `run_parse` converts a missing PDF itself
