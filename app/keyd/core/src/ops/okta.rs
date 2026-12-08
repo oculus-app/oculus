@@ -210,7 +210,7 @@ impl State {
     fn import_okta(&self, vault: &Vault) -> Result<(), OpError> {
         names::OKTA
             .iter()
-            .try_for_each(|name| self.import_once(vault, name))
+            .try_for_each(|name| self.import_once(vault, name).map(|_| ()))
     }
 
     /// `{username, password, totp_secret}` in, `{"saved": true}` out. Invalid

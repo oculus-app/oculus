@@ -33,10 +33,10 @@ fn serve(role: Role, routes: Routes, dir: &Scratch) -> Client {
         Duration::from_secs(60),
     ));
     std::thread::spawn(move || server.run(&[listener]));
-    Client {
-        endpoint: PathBuf::from("memory"),
-        connect: Arc::new(move || Ok(connector.connect())),
-    }
+    Client::with_connector(
+        PathBuf::from("memory"),
+        Arc::new(move || Ok(connector.connect())),
+    )
 }
 
 fn routes(canvas: &FakeOrigin, ed: &FakeOrigin) -> Routes {
@@ -309,10 +309,10 @@ fn a_stream_with_a_refusal_or_no_session_is_an_error_not_a_body() {
         cli.send_stream("canvas", "GET", "/api/%2e%2e/x", &[], b"", WAIT),
         Err(KeydError::Request(_))
     ));
-    let absent = Client {
-        endpoint: PathBuf::from("/d/keyd.sock"),
-        connect: Arc::new(|| Err(ConnectError::Absent("ENOENT".into()))),
-    };
+    let absent = Client::with_connector(
+        PathBuf::from("/d/keyd.sock"),
+        Arc::new(|| Err(ConnectError::Absent("ENOENT".into()))),
+    );
     assert!(matches!(
         absent.send_stream("canvas", "GET", "/", &[], b"", WAIT),
         Err(KeydError::Absent)
@@ -518,4 +518,374 @@ fn the_markers_round_trip_through_session_mark_sign_out_and_session_status() {
     // A person signing in lifts the marker.
     app.session_mark(true).unwrap();
     assert_eq!(flags(&app), (true, false));
+}
+
+#[test]
+fn fifty_sequential_requests_reuse_one_connection_and_run_one_caller_check() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let canvas = FakeOrigin::start_keep_alive(|_| ok(b"{\"ok\":true}"));
+    let ed = FakeOrigin::start(|_| ok(b""));
+    let dir = Scratch::new("client-reuse-50");
+    let state = State::new(
+        BUILD,
+        dir.0.clone(),
+        Box::new(StaticKey(MasterKey::from_bytes([6; 32]))),
+        Box::new(NoLegacy),
+    )
+    .with_routes(routes(&canvas, &ed));
+    let peers = Peers::admit_as(Role::Cli);
+    let inspected = peers.seen.clone();
+    let (listener, connector) = memory::listener();
+    let server = Arc::new(Server::new(state, Box::new(peers), Duration::from_secs(60)));
+    std::thread::spawn(move || server.run(&[listener]));
+
+    let connects = Arc::new(AtomicUsize::new(0));
+    let c = connects.clone();
+    let cli = Client::with_connector(
+        PathBuf::from("memory"),
+        Arc::new(move || {
+            c.fetch_add(1, Ordering::SeqCst);
+            Ok(connector.connect())
+        }),
+    );
+
+    cli.session_put(SessionKind::Canvas, COOKIE).unwrap();
+    for i in 0..50 {
+        let got = cli
+            .send(
+                "canvas",
+                "GET",
+                &format!("/api/v1/courses/{i}"),
+                &[],
+                b"",
+                WAIT,
+            )
+            .unwrap();
+        assert_eq!(got.status, 200);
+        assert_eq!(got.body, b"{\"ok\":true}");
+    }
+    assert_eq!(connects.load(Ordering::SeqCst), 1);
+    assert_eq!(inspected.load(Ordering::SeqCst), 1);
+    assert_eq!(cli.idle_count(), 1);
+}
+
+#[test]
+fn parallel_threads_cap_idle_connections_at_eight_and_streams_do_not_pool() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Barrier;
+
+    let canvas = FakeOrigin::start_keep_alive(|_| ok(b"ok"));
+    let ed = FakeOrigin::start(|_| ok(b""));
+    let dir = Scratch::new("client-reuse-par");
+    let state = State::new(
+        BUILD,
+        dir.0.clone(),
+        Box::new(StaticKey(MasterKey::from_bytes([6; 32]))),
+        Box::new(NoLegacy),
+    )
+    .with_routes(routes(&canvas, &ed));
+    let peers = Peers::admit_as(Role::Cli);
+    let inspected = peers.seen.clone();
+    let (listener, connector) = memory::listener();
+    let server = Arc::new(Server::new(state, Box::new(peers), Duration::from_secs(60)));
+    std::thread::spawn(move || server.run(&[listener]));
+
+    let connects = Arc::new(AtomicUsize::new(0));
+    let c = connects.clone();
+    let cli = Client::with_connector(
+        PathBuf::from("memory"),
+        Arc::new(move || {
+            c.fetch_add(1, Ordering::SeqCst);
+            Ok(connector.connect())
+        }),
+    );
+    cli.session_put(SessionKind::Canvas, COOKIE).unwrap();
+
+    // 12 concurrent threads can open up to 12 connections, but the pool caps
+    // idle connections at 8.
+    let gate = Arc::new(Barrier::new(12));
+    let handles: Vec<_> = (0..12)
+        .map(|_| {
+            let (c, gate) = (cli.clone(), gate.clone());
+            std::thread::spawn(move || {
+                gate.wait();
+                for _ in 0..10 {
+                    let got = c
+                        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+                        .unwrap();
+                    assert_eq!(got.status, 200);
+                }
+            })
+        })
+        .collect();
+    for h in handles {
+        h.join().unwrap();
+    }
+    assert!(cli.idle_count() <= 8, "idle={}", cli.idle_count());
+    assert!(cli.idle_count() >= 1);
+
+    // 8 threads in parallel also leave at most 8 idle.
+    let handles: Vec<_> = (0..8)
+        .map(|_| {
+            let c = cli.clone();
+            std::thread::spawn(move || {
+                for _ in 0..20 {
+                    let got = c
+                        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+                        .unwrap();
+                    assert_eq!(got.status, 200);
+                }
+            })
+        })
+        .collect();
+    for h in handles {
+        h.join().unwrap();
+    }
+    assert!(cli.idle_count() <= 8, "idle={}", cli.idle_count());
+
+    // Streamed requests always use their own fresh connection and never return
+    // it to the pool or consume an idle pooled connection.
+    let idle_before = cli.idle_count();
+    let connects_before = connects.load(Ordering::SeqCst);
+    let inspected_before = inspected.load(Ordering::SeqCst);
+    let mut streamed = cli
+        .send_stream("canvas", "GET", "/files/1/download", &[], b"", WAIT)
+        .unwrap();
+    let mut buf = Vec::new();
+    streamed.body.read_to_end(&mut buf).unwrap();
+    assert_eq!(buf, b"ok");
+    drop(streamed);
+    assert_eq!(connects.load(Ordering::SeqCst), connects_before + 1);
+    assert_eq!(inspected.load(Ordering::SeqCst), inspected_before + 1);
+    assert_eq!(cli.idle_count(), idle_before);
+}
+
+#[test]
+fn an_idle_pooled_connection_does_not_keep_keyd_alive_and_recovers_after_restart() {
+    let canvas = FakeOrigin::start_keep_alive(|_| ok(b"alive"));
+    let ed = FakeOrigin::start(|_| ok(b""));
+    let dir = Scratch::new("client-idle-exit");
+    let make_state = || {
+        State::new(
+            BUILD,
+            dir.0.clone(),
+            Box::new(StaticKey(MasterKey::from_bytes([6; 32]))),
+            Box::new(NoLegacy),
+        )
+        .with_routes(routes(&canvas, &ed))
+    };
+
+    let (listener, connector) = memory::listener();
+    let listeners = Arc::new(vec![listener]);
+
+    let first = Arc::new(Server::new(
+        make_state(),
+        Box::new(Peers::admit_as(Role::Cli)),
+        Duration::from_secs(1),
+    ));
+    let l1 = listeners.clone();
+    let first_handle = std::thread::spawn(move || first.run(&l1));
+
+    let cli = Client::with_connector(
+        PathBuf::from("memory"),
+        Arc::new(move || Ok(connector.connect())),
+    );
+    cli.session_put(SessionKind::Canvas, COOKIE).unwrap();
+    let got = cli
+        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+        .unwrap();
+    assert_eq!(got.body, b"alive");
+    assert_eq!(
+        cli.idle_count(),
+        1,
+        "client holds an idle pooled connection"
+    );
+
+    // The server must still exit after its 1 s idle window even though the
+    // client holds an open idle connection in its pool.
+    let started = Instant::now();
+    first_handle.join().unwrap();
+    assert!(started.elapsed() < Duration::from_secs(5));
+
+    // A replacement server starts on the same listener (as launchd restarts
+    // keyd on the next connect); the client transparently drops the dead
+    // pooled connection and succeeds on a fresh one.
+    let second = Arc::new(Server::new(
+        make_state(),
+        Box::new(Peers::admit_as(Role::Cli)),
+        Duration::from_secs(60),
+    ));
+    let l2 = listeners.clone();
+    std::thread::spawn(move || second.run(&l2));
+
+    let got = cli
+        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+        .unwrap();
+    assert_eq!(got.body, b"alive");
+    assert_eq!(cli.idle_count(), 1);
+}
+
+/// Runs the real platform peer check while assigning `Role::Cli`, counting
+/// inspections so the measurement sees the real OS caller-check cost.
+struct RealPeers {
+    inner: Box<dyn crate::platform::PeerCheck>,
+    seen: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl crate::platform::PeerCheck for RealPeers {
+    fn inspect(&self, conn: &crate::platform::Conn) -> crate::platform::Caller {
+        self.seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        crate::platform::Caller {
+            role: Role::Cli,
+            ..self.inner.inspect(conn)
+        }
+    }
+
+    fn admit(&self, caller: &crate::platform::Caller) -> Result<(), String> {
+        self.inner.admit(caller)
+    }
+}
+
+fn summarize_us(label: &str, times: &mut [Duration], extra: &str) {
+    times.sort();
+    let n = times.len();
+    let total_us: f64 = times.iter().map(|d| d.as_secs_f64() * 1e6).sum();
+    let mean = total_us / n as f64;
+    let median = times[n / 2].as_secs_f64() * 1e6;
+    let p95 = times[n * 95 / 100].as_secs_f64() * 1e6;
+    println!("{label}: n={n} mean={mean:.1}us median={median:.1}us p95={p95:.1}us{extra}");
+}
+
+/// End-to-end `forward` overhead over a real OS endpoint against a keep-alive
+/// fake Canvas origin: `cargo test --all-features -- --ignored --nocapture
+/// forward_overhead_per_request`.
+#[test]
+#[ignore = "a timing measurement, run by hand"]
+fn forward_overhead_per_request() {
+    let canvas = FakeOrigin::start_keep_alive(|hit| {
+        let mut headers = vec![("Content-Type", "application/json".into())];
+        if hit.path.contains("cookie=1") {
+            headers.push(("Set-Cookie", "_csrf_token=csrf1; Path=/".into()));
+        }
+        Answer {
+            status: 200,
+            headers,
+            body: br#"{"id":1,"name":"ok"}"#.to_vec(),
+        }
+    });
+    let ed = FakeOrigin::start(|_| ok(b""));
+    // Short path, because a unix socket path is limited to 104 bytes.
+    struct TempDir(PathBuf);
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+    let dir = TempDir(PathBuf::from(format!(
+        "/tmp/keyd-perf-{}",
+        std::process::id()
+    )));
+    std::fs::remove_dir_all(&dir.0).ok();
+    paths::ensure_state_dir(&dir.0).unwrap();
+    let sock = paths::socket(&dir.0);
+    let listener = crate::platform::Listener::bind(&sock).unwrap();
+    #[cfg(all(windows, feature = "test-support"))]
+    let _reg = crate::platform::register_test_broker(&sock).unwrap();
+
+    let state = State::new(
+        BUILD,
+        dir.0.clone(),
+        Box::new(StaticKey(MasterKey::from_bytes([6; 32]))),
+        Box::new(NoLegacy),
+    )
+    .with_routes(routes(&canvas, &ed));
+    let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let peers = RealPeers {
+        inner: crate::platform::peer_check(crate::platform::Policy::SameUser),
+        seen: seen.clone(),
+    };
+    let server = Arc::new(Server::new(state, Box::new(peers), Duration::from_secs(60)));
+    std::thread::spawn(move || server.run(&[listener]));
+
+    let client = Client::at(&dir.0);
+    client.session_put(SessionKind::Canvas, COOKIE).unwrap();
+    // Warm up one request so one-time setup does not skew the sample.
+    client
+        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+        .unwrap();
+
+    let keyd_before = seen.load(std::sync::atomic::Ordering::SeqCst);
+    let tcp_before = canvas.connections();
+    let mut seq = Vec::with_capacity(300);
+    for _ in 0..300 {
+        let t = Instant::now();
+        let res = client
+            .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+            .unwrap();
+        assert_eq!(res.status, 200);
+        seq.push(t.elapsed());
+    }
+    let keyd_seq = seen.load(std::sync::atomic::Ordering::SeqCst) - keyd_before;
+    let tcp_seq = canvas.connections() - tcp_before;
+    summarize_us(
+        "seq 300",
+        &mut seq,
+        &format!(" keyd_conns={keyd_seq} origin_tcp={tcp_seq}"),
+    );
+
+    let keyd_before = seen.load(std::sync::atomic::Ordering::SeqCst);
+    let tcp_before = canvas.connections();
+    let mut seq_cookie = Vec::with_capacity(300);
+    for _ in 0..300 {
+        let t = Instant::now();
+        let res = client
+            .send("canvas", "GET", "/api/v1/courses?cookie=1", &[], b"", WAIT)
+            .unwrap();
+        assert_eq!(res.status, 200);
+        seq_cookie.push(t.elapsed());
+    }
+    let keyd_cookie = seen.load(std::sync::atomic::Ordering::SeqCst) - keyd_before;
+    let tcp_cookie = canvas.connections() - tcp_before;
+    summarize_us(
+        "seq 300 (unchanged Set-Cookie)",
+        &mut seq_cookie,
+        &format!(" keyd_conns={keyd_cookie} origin_tcp={tcp_cookie}"),
+    );
+
+    let keyd_before = seen.load(std::sync::atomic::Ordering::SeqCst);
+    let tcp_before = canvas.connections();
+    let wall_start = Instant::now();
+    let handles: Vec<_> = (0..8)
+        .map(|_| {
+            let c = client.clone();
+            std::thread::spawn(move || {
+                let mut local = Vec::with_capacity(100);
+                for _ in 0..100 {
+                    let t = Instant::now();
+                    let res = c
+                        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+                        .unwrap();
+                    assert_eq!(res.status, 200);
+                    local.push(t.elapsed());
+                }
+                local
+            })
+        })
+        .collect();
+    let mut par = Vec::with_capacity(800);
+    for h in handles {
+        par.extend(h.join().unwrap());
+    }
+    let wall = wall_start.elapsed();
+    let keyd_par = seen.load(std::sync::atomic::Ordering::SeqCst) - keyd_before;
+    let tcp_par = canvas.connections() - tcp_before;
+    summarize_us(
+        "par 8x100",
+        &mut par,
+        &format!(
+            " wall={:.2}ms keyd_conns={keyd_par} origin_tcp={tcp_par}",
+            wall.as_secs_f64() * 1000.0
+        ),
+    );
 }

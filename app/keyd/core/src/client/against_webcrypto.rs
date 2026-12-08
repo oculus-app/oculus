@@ -26,10 +26,10 @@ fn serve(peers: Peers, dir: &Scratch, items: OldItems) -> Client {
     let (listener, connector) = memory::listener();
     let server = Arc::new(Server::new(state, Box::new(peers), Duration::from_secs(60)));
     std::thread::spawn(move || server.run(&[listener]));
-    Client {
-        endpoint: PathBuf::from("memory"),
-        connect: Arc::new(move || Ok(connector.connect())),
-    }
+    Client::with_connector(
+        PathBuf::from("memory"),
+        Arc::new(move || Ok(connector.connect())),
+    )
 }
 
 fn webkit(account: &'static str, text: &str) -> OldItems {
