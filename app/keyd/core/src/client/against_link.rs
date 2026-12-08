@@ -25,10 +25,10 @@ fn start_server(
     }
     let server = Arc::new(Server::new(state, Box::new(peers), Duration::from_secs(60)));
     let handle = std::thread::spawn(move || server.run(&[listener]));
-    let client = Client {
-        endpoint: dir.0.join("memory"),
-        connect: Arc::new(move || Ok(connector.connect())),
-    };
+    let client = Client::with_connector(
+        dir.0.join("memory"),
+        Arc::new(move || Ok(connector.connect())),
+    );
     (client, handle)
 }
 

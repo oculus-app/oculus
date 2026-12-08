@@ -3,8 +3,8 @@
 //! `ensure_signed_in` for the Okta sign-in, `session_*` for the login
 //! sessions (`session`), `site_set` for the university (`site`), the check
 //! every credential call passes first (`bound`),
-//! `webcrypto_key` for WebKit's master key (`webcrypto`), one connection per
-//! call, and the `ping` that
+//! `webcrypto_key` for WebKit's master key (`webcrypto`), pooling idle
+//! connections across calls, and the `ping` that
 //! `oculus keyd status` sends. The app re-exports it as
 //! `credentials::Credentialed`.
 //!
@@ -16,9 +16,9 @@
 //! `Ok(Err(LoginError))`.
 
 use std::fmt;
-use std::io::BufReader;
+use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -65,12 +65,16 @@ pub use webcrypto::ServedKey;
 
 pub use crate::session::Kind as SessionKind;
 
+/// Maximum idle connections held per `Client` (shared across clones).
+const MAX_IDLE: usize = 8;
+
 type Connect = dyn Fn() -> Result<Conn, ConnectError> + Send + Sync;
 
 #[derive(Clone)]
 pub struct Client {
     endpoint: PathBuf,
     connect: Arc<Connect>,
+    pool: Arc<Mutex<Vec<Conn>>>,
 }
 
 impl fmt::Debug for Client {
@@ -144,15 +148,68 @@ impl RawResponse {
     }
 }
 
+/// Why one attempt on a connection failed. `DeadBeforeReply` is a write error
+/// or a close/reset before any reply byte arrived (never a timeout), which on
+/// a pooled connection means keyd exited idle and a fresh connect is safe.
+enum AttemptError {
+    DeadBeforeReply(KeydError),
+    Other(KeydError),
+}
+
+impl AttemptError {
+    fn into_error(self) -> KeydError {
+        match self {
+            AttemptError::DeadBeforeReply(e) | AttemptError::Other(e) => e,
+        }
+    }
+}
+
+fn is_timeout(e: &io::Error) -> bool {
+    matches!(
+        e.kind(),
+        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+    )
+}
+
+fn is_dead_peer(e: &io::Error) -> bool {
+    matches!(
+        e.kind(),
+        io::ErrorKind::ConnectionReset
+            | io::ErrorKind::BrokenPipe
+            | io::ErrorKind::ConnectionAborted
+            | io::ErrorKind::UnexpectedEof
+    )
+}
+
 impl Client {
     /// keyd serving `data_dir`, at its endpoint (`paths::socket`).
     pub fn at(data_dir: &Path) -> Self {
         let endpoint = paths::socket(data_dir);
         let target = endpoint.clone();
+        Self::with_connector(endpoint, Arc::new(move || platform::connect(&target)))
+    }
+
+    fn with_connector(endpoint: PathBuf, connect: Arc<Connect>) -> Self {
         Client {
             endpoint,
-            connect: Arc::new(move || platform::connect(&target)),
+            connect,
+            pool: Arc::new(Mutex::new(Vec::new())),
         }
+    }
+
+    fn take_idle(&self) -> Option<Conn> {
+        self.pool.lock().unwrap_or_else(|p| p.into_inner()).pop()
+    }
+
+    fn put_idle(&self, conn: Conn) {
+        let mut pool = self.pool.lock().unwrap_or_else(|p| p.into_inner());
+        if pool.len() < MAX_IDLE {
+            pool.push(conn);
+        }
+    }
+
+    fn clear_idle(&self) {
+        self.pool.lock().unwrap_or_else(|p| p.into_inner()).clear();
     }
 
     pub fn has(&self, secret: &str) -> Result<bool, KeydError> {
@@ -281,8 +338,11 @@ impl Client {
     /// OS has it registered; keyd answers without opening the vault.
     pub fn ping(&self) -> Result<Value, String> {
         let conn = (self.connect)().map_err(|e| format!("{}: {e}", self.endpoint.display()))?;
-        match self.over(conn, &json!({"op": "ping"}), &[], Some(PING_TIMEOUT)) {
-            Ok((reply, _)) => Ok(reply),
+        match self
+            .over(conn, &json!({"op": "ping"}), &[], Some(PING_TIMEOUT))
+            .map_err(AttemptError::into_error)
+        {
+            Ok((reply, _, _)) => Ok(reply),
             Err(KeydError::Broken(d)) => Err(d),
             Err(e) => Err(format!("keyd refused ping ({}): {}", e.kind(), e.detail())),
         }
@@ -299,15 +359,38 @@ impl Client {
     }
 
     /// Writes the header line and `body` straight from the caller's buffer,
-    /// then reads the reply's header line and body.
+    /// then reads the reply's header line and body. Reuses an idle pooled
+    /// connection when one is available, retrying once on a fresh connection
+    /// if a pooled connection died before any reply byte arrived.
     fn exchange(
         &self,
         header: &Value,
         body: &[u8],
         timeout: Option<Duration>,
     ) -> Result<(Value, Vec<u8>), KeydError> {
+        if let Some(conn) = self.take_idle() {
+            match self.over(conn, header, body, timeout) {
+                Ok((reply, out, reusable)) => {
+                    if let Some(conn) = reusable {
+                        self.put_idle(conn);
+                    }
+                    return Ok((reply, out));
+                }
+                Err(AttemptError::DeadBeforeReply(_)) => {
+                    // Other pooled connections were likely to the same exited keyd.
+                    self.clear_idle();
+                }
+                Err(AttemptError::Other(e)) => return Err(e),
+            }
+        }
         let conn = self.connect()?;
-        self.over(conn, header, body, timeout)
+        let (reply, out, reusable) = self
+            .over(conn, header, body, timeout)
+            .map_err(AttemptError::into_error)?;
+        if let Some(conn) = reusable {
+            self.put_idle(conn);
+        }
+        Ok((reply, out))
     }
 
     fn over(
@@ -316,11 +399,13 @@ impl Client {
         header: &Value,
         body: &[u8],
         timeout: Option<Duration>,
-    ) -> Result<(Value, Vec<u8>), KeydError> {
-        let (reply, len, mut stream) = self.request(conn, header, body, timeout)?;
-        let out = framing::read_body(&mut stream, len)
-            .map_err(|e| KeydError::Broken(format!("reading the reply: {e}")))?;
-        Ok((reply, out))
+    ) -> Result<(Value, Vec<u8>, Option<Conn>), AttemptError> {
+        let (reply, len, mut stream) = self.send_head(conn, header, body, timeout)?;
+        let out = framing::read_body(&mut stream, len).map_err(|e| {
+            AttemptError::Other(KeydError::Broken(format!("reading the reply: {e}")))
+        })?;
+        let reusable = stream.buffer().is_empty().then(|| stream.into_inner());
+        Ok((reply, out, reusable))
     }
 
     /// Sends the request and reads the reply's header line, turning keyd's
@@ -333,23 +418,66 @@ impl Client {
         body: &[u8],
         timeout: Option<Duration>,
     ) -> Result<(Value, u64, BufReader<Conn>), KeydError> {
+        self.send_head(conn, header, body, timeout)
+            .map_err(AttemptError::into_error)
+    }
+
+    fn send_head(
+        &self,
+        conn: Conn,
+        header: &Value,
+        body: &[u8],
+        timeout: Option<Duration>,
+    ) -> Result<(Value, u64, BufReader<Conn>), AttemptError> {
         conn.set_timeout(timeout).ok();
         let mut stream = BufReader::new(conn);
-        framing::write_frame(stream.get_mut(), header, body)
-            .map_err(|e| KeydError::Broken(format!("sending: {e}")))?;
+        if let Err(e) = framing::write_frame(stream.get_mut(), header, body) {
+            let err = KeydError::Broken(format!("sending: {e}"));
+            return Err(if is_timeout(&e) {
+                AttemptError::Other(err)
+            } else {
+                AttemptError::DeadBeforeReply(err)
+            });
+        }
+
+        // Peek the first reply chunk while the buffer is empty so we can tell
+        // a dead peer (0 bytes / reset) from a mid-reply failure or timeout.
+        loop {
+            match stream.fill_buf() {
+                Ok(&[]) => {
+                    return Err(AttemptError::DeadBeforeReply(KeydError::Broken(
+                        "the connection closed without a reply".into(),
+                    )));
+                }
+                Ok(_) => break,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => {
+                    let err = KeydError::Broken(format!("reading the reply: read: {e}"));
+                    return Err(if is_dead_peer(&e) {
+                        AttemptError::DeadBeforeReply(err)
+                    } else {
+                        AttemptError::Other(err)
+                    });
+                }
+            }
+        }
 
         let line = framing::read_line(&mut stream, MAX_REPLY_LINE)
-            .map_err(|e| KeydError::Broken(format!("reading the reply: {e}")))?
-            .ok_or_else(|| KeydError::Broken("the connection closed without a reply".into()))?;
+            .map_err(|e| AttemptError::Other(KeydError::Broken(format!("reading the reply: {e}"))))?
+            .ok_or_else(|| {
+                AttemptError::Other(KeydError::Broken(
+                    "the connection closed without a reply".into(),
+                ))
+            })?;
         let (reply, len) = framing::parse_header(&line)
-            .map_err(|e| KeydError::Broken(format!("the reply: {e}")))?;
+            .map_err(|e| AttemptError::Other(KeydError::Broken(format!("the reply: {e}"))))?;
         if let Some(kind) = reply.get("error").and_then(Value::as_str) {
             let detail = reply
                 .get("detail")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_string();
-            return Err(match kind {
+            return Err(AttemptError::Other(match kind {
                 "keychain" => KeydError::Keychain(detail),
                 "missing" => match refused_signin_from_wire(&reply) {
                     Some(why) => KeydError::NoSession(detail, why),
@@ -361,7 +489,7 @@ impl Client {
                 "vault" => KeydError::Vault(detail),
                 "site" => KeydError::Site(detail),
                 other => KeydError::Broken(format!("{other}: {detail}")),
-            });
+            }));
         }
         Ok((reply, len, stream))
     }
@@ -496,19 +624,19 @@ mod tests {
                 framing::write_frame(stream.get_mut(), &reply, &out).ok();
             }
         });
-        let client = Client {
-            endpoint: PathBuf::from("memory"),
-            connect: Arc::new(move || Ok(connector.connect())),
-        };
+        let client = Client::with_connector(
+            PathBuf::from("memory"),
+            Arc::new(move || Ok(connector.connect())),
+        );
         (client, seen, timeouts)
     }
 
     /// A client whose every connect fails with `error`.
     fn unreachable(error: ConnectError) -> Client {
-        Client {
-            endpoint: PathBuf::from("/d/keyd.sock"),
-            connect: Arc::new(move || Err(error.clone())),
-        }
+        Client::with_connector(
+            PathBuf::from("/d/keyd.sock"),
+            Arc::new(move || Err(error.clone())),
+        )
     }
 
     #[test]
@@ -646,10 +774,10 @@ mod tests {
             framing::read_line(&mut stream, framing::MAX_LINE).unwrap();
             stream.get_mut().write_all(reply).unwrap();
         });
-        Client {
-            endpoint: PathBuf::from("memory"),
-            connect: Arc::new(move || Ok(connector.connect())),
-        }
+        Client::with_connector(
+            PathBuf::from("memory"),
+            Arc::new(move || Ok(connector.connect())),
+        )
     }
 
     #[test]
@@ -676,10 +804,10 @@ mod tests {
     fn a_reply_that_never_comes_times_out_as_broken() {
         let (listener, connector) = memory::listener();
         let held = std::thread::spawn(move || listener.accept().unwrap());
-        let client = Client {
-            endpoint: PathBuf::from("memory"),
-            connect: Arc::new(move || Ok(connector.connect())),
-        };
+        let client = Client::with_connector(
+            PathBuf::from("memory"),
+            Arc::new(move || Ok(connector.connect())),
+        );
         let started = std::time::Instant::now();
         let err = client
             .send(
@@ -929,10 +1057,10 @@ mod against_keyd {
             Duration::from_secs(60),
         ));
         std::thread::spawn(move || server.run(&[listener]));
-        Client {
-            endpoint: PathBuf::from("memory"),
-            connect: Arc::new(move || Ok(connector.connect())),
-        }
+        Client::with_connector(
+            PathBuf::from("memory"),
+            Arc::new(move || Ok(connector.connect())),
+        )
     }
 
     #[test]

@@ -33,10 +33,10 @@ fn serve(role: Role, routes: Routes, dir: &Scratch) -> Client {
         Duration::from_secs(60),
     ));
     std::thread::spawn(move || server.run(&[listener]));
-    Client {
-        endpoint: PathBuf::from("memory"),
-        connect: Arc::new(move || Ok(connector.connect())),
-    }
+    Client::with_connector(
+        PathBuf::from("memory"),
+        Arc::new(move || Ok(connector.connect())),
+    )
 }
 
 fn routes(canvas: &FakeOrigin, ed: &FakeOrigin) -> Routes {
@@ -309,10 +309,10 @@ fn a_stream_with_a_refusal_or_no_session_is_an_error_not_a_body() {
         cli.send_stream("canvas", "GET", "/api/%2e%2e/x", &[], b"", WAIT),
         Err(KeydError::Request(_))
     ));
-    let absent = Client {
-        endpoint: PathBuf::from("/d/keyd.sock"),
-        connect: Arc::new(|| Err(ConnectError::Absent("ENOENT".into()))),
-    };
+    let absent = Client::with_connector(
+        PathBuf::from("/d/keyd.sock"),
+        Arc::new(|| Err(ConnectError::Absent("ENOENT".into()))),
+    );
     assert!(matches!(
         absent.send_stream("canvas", "GET", "/", &[], b"", WAIT),
         Err(KeydError::Absent)
