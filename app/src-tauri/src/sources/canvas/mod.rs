@@ -215,12 +215,23 @@ impl Canvas {
     /// Follow `rel="next"` and concatenate every page; a 401, 403 or 404
     /// mid-walk (Canvas's "you may not see this") stops with what we have.
     pub fn get_all(&self, url_or_path: &str) -> Result<Vec<serde_json::Value>, CanvasError> {
+        self.get_all_checked(url_or_path).map(|(items, _)| items)
+    }
+
+    /// [`Canvas::get_all`], also reporting whether every page answered 2xx
+    /// (`false` when a 401, 403 or 404 ended the walk early).
+    pub fn get_all_checked(
+        &self,
+        url_or_path: &str,
+    ) -> Result<(Vec<serde_json::Value>, bool), CanvasError> {
         let mut out = Vec::new();
+        let mut complete = true;
         let mut next = Some(url_or_path.to_string());
         while let Some(url) = next {
             let r = self.get(&url)?;
             if !r.ok() {
                 if matches!(r.status, 401 | 403 | 404) {
+                    complete = false;
                     break;
                 }
                 return Err(CanvasError::Http {
@@ -234,7 +245,7 @@ impl Canvas {
             }
             next = r.next.clone();
         }
-        Ok(out)
+        Ok((out, complete))
     }
 
     /// Ping Canvas and classify the answer. Only `Rejected` means the session

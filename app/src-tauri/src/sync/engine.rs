@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::agents;
 use crate::sources::canvas::Canvas;
-use crate::sync::{trace, Course, LinkCrawl, Progress, Reporter, Subject, SyncOptions, TaskDocs};
+use crate::sync::{trace, Course, CourseCtx, Progress, Reporter, Subject, SyncOptions, TaskDocs};
 
 pub struct Engine {
     pub canvas: Canvas,
@@ -21,6 +21,10 @@ pub struct Engine {
     /// Local edits to Ed challenge files this run replaced with Ed's copy
     /// (`phases::ed_workspace`), said once at the end.
     pub(super) replaced_edits: std::cell::Cell<usize>,
+    /// Test-only switch to compare cached and uncached runs against the same
+    /// fixture.
+    #[cfg(test)]
+    pub(super) file_listing_cache: bool,
 }
 
 impl Engine {
@@ -38,6 +42,8 @@ impl Engine {
             options: SyncOptions::default(),
             manifest: std::cell::RefCell::new(manifest),
             replaced_edits: std::cell::Cell::new(0),
+            #[cfg(test)]
+            file_listing_cache: true,
         }
     }
 
@@ -65,6 +71,12 @@ impl Engine {
 
     pub fn with_options(mut self, options: SyncOptions) -> Self {
         self.options = options;
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_file_listing_cache(mut self, on: bool) -> Self {
+        self.file_listing_cache = on;
         self
     }
 
@@ -195,7 +207,28 @@ impl Engine {
             })
         };
 
-        let mut crawl = LinkCrawl::default();
+        let use_cache = {
+            #[cfg(test)]
+            {
+                self.file_listing_cache
+            }
+            #[cfg(not(test))]
+            {
+                true
+            }
+        };
+        let mut ctx = CourseCtx::new(use_cache);
+
+        if self.stopped() {
+            return Ok(());
+        }
+        if ctx.use_cache {
+            let _s = trace::span("phase", &c.code, "file_listing");
+            ctx.files = self.fetch_file_listing(c);
+            if self.stopped() {
+                return Ok(());
+            }
+        }
 
         phase("home");
         if self.stopped() {
@@ -203,7 +236,7 @@ impl Engine {
         }
         {
             let _s = trace::span("phase", &c.code, "home");
-            self.scrape_home(c, &mut crawl)?;
+            self.scrape_home(c, &mut ctx)?;
         }
 
         if self.options.announcements {
@@ -212,7 +245,7 @@ impl Engine {
                 return Ok(());
             }
             let _s = trace::span("phase", &c.code, "announcements");
-            self.scrape_announcements(c, &mut crawl)?;
+            self.scrape_announcements(c, &mut ctx)?;
         }
 
         // A failed assignments fetch must not cost the modules walk; the TOCs
@@ -223,7 +256,7 @@ impl Engine {
                 return Ok(());
             }
             let _s = trace::span("phase", &c.code, "assignments");
-            self.scrape_assignments(c, &mut crawl).unwrap_or_else(|e| {
+            self.scrape_assignments(c, &mut ctx).unwrap_or_else(|e| {
                 self.reporter
                     .log("warning", &c.code, &format!("assignments: {e}"));
                 TaskDocs::default()
@@ -238,7 +271,7 @@ impl Engine {
                 return Ok(());
             }
             let _s = trace::span("phase", &c.code, "modules");
-            self.scrape_modules(c, &tasks, &mut crawl)?;
+            self.scrape_modules(c, &tasks, &mut ctx)?;
         }
 
         if self.stopped() {
@@ -246,7 +279,7 @@ impl Engine {
         }
         {
             let _s = trace::span("phase", &c.code, "crawl_links");
-            self.crawl_links(c, &mut crawl);
+            self.crawl_links(c, &mut ctx);
         }
 
         // After the crawl, so a file a module names keeps the module's title;
@@ -257,7 +290,7 @@ impl Engine {
                 return Ok(());
             }
             let _s = trace::span("phase", &c.code, "files");
-            if let Err(e) = self.scrape_file_listing(c, &mut crawl) {
+            if let Err(e) = self.scrape_file_listing(c, &mut ctx) {
                 self.reporter
                     .log("warning", &c.code, &format!("files: {e}"));
             }

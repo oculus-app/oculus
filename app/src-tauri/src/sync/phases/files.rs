@@ -11,8 +11,8 @@ use crate::sync::office::{
 };
 use crate::sync::render::{content_type_of, file_name, locked_until, modified_of};
 use crate::sync::{
-    Engine, Fetched, FileEvent, FileFailed, FileStart, LinkCrawl, SourceDates, Subject,
-    DOWNLOADABLE_TYPES, MAX_FILE_BYTES,
+    CourseCtx, Engine, Fetched, FileEvent, FileFailed, FileListing, FileStart, SourceDates,
+    Subject, DOWNLOADABLE_TYPES, MAX_FILE_BYTES,
 };
 
 impl Engine {
@@ -214,25 +214,45 @@ impl Engine {
         Ok(Fetched::Saved(rel))
     }
 
+    /// Page through the course's Files listing once at the start of a course.
+    /// A failure is stored rather than raised so other phases still run.
+    pub(in crate::sync) fn fetch_file_listing(&self, c: &Subject) -> FileListing {
+        match self
+            .canvas
+            .get_all_checked(&format!("/api/v1/courses/{}/files?per_page=100", c.id))
+        {
+            Ok((entries, complete)) => FileListing::from_pages(entries, complete),
+            Err(e) => FileListing::Failed(e.to_string()),
+        }
+    }
+
     /// Fetch every file in the course's Files listing that the modules walk
-    /// and the link crawl did not reach. A course that hides Files from
-    /// students answers 401/403/404, which `get_all` reads as an empty list.
+    /// and the link crawl did not reach. Reuses the listing cached at the start
+    /// of the course, or logs the remembered failure without requesting again.
     pub(in crate::sync) fn scrape_file_listing(
         &self,
         c: &Subject,
-        crawl: &mut LinkCrawl,
+        ctx: &mut CourseCtx,
     ) -> Result<(), String> {
-        let listing = self
-            .canvas
-            .get_all(&format!("/api/v1/courses/{}/files?per_page=100", c.id))?;
-        for info in &listing {
+        let fetched;
+        let listing: &[serde_json::Value] = match &ctx.files {
+            FileListing::Failed(e) => return Err(e.clone()),
+            FileListing::Loaded { entries, .. } => entries,
+            FileListing::Unfetched => {
+                fetched = self
+                    .canvas
+                    .get_all(&format!("/api/v1/courses/{}/files?per_page=100", c.id))?;
+                &fetched
+            }
+        };
+        for info in listing {
             if self.reporter.cancelled() {
                 break;
             }
             let Some(id) = info["id"].as_i64() else {
                 continue;
             };
-            if !crawl.seen_files.insert(id.to_string()) {
+            if !ctx.crawl.seen_files.insert(id.to_string()) {
                 continue;
             }
             if let Err(e) = self.fetch_described_file(c, id, info, None) {

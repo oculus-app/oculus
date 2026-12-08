@@ -4,14 +4,14 @@ use crate::library::layout::{self, SyncedKind};
 use crate::pages::md;
 use crate::sync::render::{escape_md, file_toc_line, items_of, slug};
 use crate::sync::SourceDates;
-use crate::sync::{Engine, Fetched, LinkCrawl, Progress, Subject, TaskDocs};
+use crate::sync::{CourseCtx, Engine, Fetched, Progress, Subject, TaskDocs};
 
 impl Engine {
     pub(in crate::sync) fn scrape_modules(
         &self,
         c: &Subject,
         tasks: &TaskDocs,
-        crawl: &mut LinkCrawl,
+        ctx: &mut CourseCtx,
     ) -> Result<(), String> {
         let modules = self.canvas.get_all(&format!(
             "/api/v1/courses/{}/modules?include[]=items&per_page=100",
@@ -69,9 +69,9 @@ impl Engine {
                         let Some(page_url) = item["page_url"].as_str() else {
                             continue;
                         };
-                        if crawl.seen_pages.insert(page_url.to_string()) {
+                        if ctx.crawl.seen_pages.insert(page_url.to_string()) {
                             match self.fetch_page(c, page_url, title) {
-                                Ok(Some(links)) => crawl.absorb(links),
+                                Ok(Some(links)) => ctx.crawl.absorb(links),
                                 Ok(None) => {}
                                 Err(e) => self.reporter.log(
                                     "warning",
@@ -93,7 +93,7 @@ impl Engine {
                             continue;
                         };
                         let mut fetched = Fetched::Skipped;
-                        if crawl.seen_files.insert(id.to_string()) {
+                        if ctx.crawl.seen_files.insert(id.to_string()) {
                             match self.fetch_file(c, id, Some(title)) {
                                 Ok(f) => fetched = f,
                                 Err(e) => self.reporter.log(
@@ -152,17 +152,17 @@ impl Engine {
 
     /// Drain the link crawl depth-first; the `seen_*` sets stop repeats and
     /// cycles. No progress — these are not module items.
-    pub(in crate::sync) fn crawl_links(&self, c: &Subject, crawl: &mut LinkCrawl) {
-        while !crawl.pages.is_empty() || !crawl.files.is_empty() {
+    pub(in crate::sync) fn crawl_links(&self, c: &Subject, ctx: &mut CourseCtx) {
+        while !ctx.crawl.pages.is_empty() || !ctx.crawl.files.is_empty() {
             if self.reporter.cancelled() {
                 break;
             }
-            if let Some(page_url) = crawl.pages.pop() {
-                if !crawl.seen_pages.insert(page_url.clone()) {
+            if let Some(page_url) = ctx.crawl.pages.pop() {
+                if !ctx.crawl.seen_pages.insert(page_url.clone()) {
                     continue;
                 }
                 match self.fetch_page(c, &page_url, &page_url) {
-                    Ok(Some(links)) => crawl.absorb(links),
+                    Ok(Some(links)) => ctx.crawl.absorb(links),
                     Ok(None) => {}
                     Err(e) => {
                         self.reporter
@@ -171,11 +171,12 @@ impl Engine {
                 }
                 continue;
             }
-            let id = crawl
+            let id = ctx
+                .crawl
                 .files
                 .pop()
                 .expect("loop guard: one stack is non-empty");
-            if !crawl.seen_files.insert(id.clone()) {
+            if !ctx.crawl.seen_files.insert(id.clone()) {
                 continue;
             }
             let Ok(fid) = id.parse::<i64>() else { continue };

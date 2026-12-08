@@ -2,13 +2,13 @@
 
 use crate::library::layout::{self, SyncedFile};
 use crate::pages::md;
-use crate::sync::{Engine, LinkCrawl, SourceDates, Subject};
+use crate::sync::{CourseCtx, Engine, SourceDates, Subject};
 
 impl Engine {
     pub(in crate::sync) fn scrape_home(
         &self,
         c: &Subject,
-        crawl: &mut LinkCrawl,
+        ctx: &mut CourseCtx,
     ) -> Result<(), String> {
         let course = self
             .canvas
@@ -45,7 +45,7 @@ impl Engine {
         // A course can have both a syllabus and a front page. Course timestamps
         // date the shell, not the syllabus body, so its source dates stay unknown.
         if let Some(syllabus) = course["syllabus_body"].as_str().filter(|s| !s.is_empty()) {
-            crawl.absorb(md::canvas_links(syllabus, c.id));
+            ctx.crawl.absorb(md::canvas_links(syllabus, c.id));
             let syllabus_path = layout::synced_file(SyncedFile::Syllabus);
             let body = self.convert(syllabus, c, &syllabus_path);
             let md = format!(
@@ -86,7 +86,7 @@ impl Engine {
             return Ok(());
         }
 
-        crawl.absorb(md::canvas_links(&body, c.id));
+        ctx.crawl.absorb(md::canvas_links(&body, c.id));
         let home_path = layout::synced_file(SyncedFile::Home);
         let converted = self.convert(&body, c, &home_path);
         let md = format!(

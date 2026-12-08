@@ -6,7 +6,7 @@ use crate::library::layout::SyncedKind;
 use crate::pages::md;
 use crate::sync::render::{fmt_points, push_ts, submission_status, task_path};
 use crate::sync::SourceDates;
-use crate::sync::{Engine, LinkCrawl, Progress, Subject, TaskDocs};
+use crate::sync::{CourseCtx, Engine, Progress, Subject, TaskDocs};
 
 impl Engine {
     /// Writes `Course/Assignments/*.md` and `Course/Quizzes/*.md`; returns where each landed
@@ -14,7 +14,7 @@ impl Engine {
     pub(in crate::sync) fn scrape_assignments(
         &self,
         c: &Subject,
-        crawl: &mut LinkCrawl,
+        ctx: &mut CourseCtx,
     ) -> Result<TaskDocs, String> {
         let mut docs = TaskDocs::default();
         let mut used_paths: HashSet<String> = HashSet::new();
@@ -79,7 +79,7 @@ impl Engine {
             }
 
             let path = task_path(SyncedKind::Quizzes, title, id, &mut used_paths);
-            self.write_task_doc(c, &path, title, &meta, q, crawl)?;
+            self.write_task_doc(c, &path, title, &meta, q, ctx)?;
             docs.quizzes.insert(id, path.clone());
             // A graded quiz also exists as an assignment; either id reaches it.
             if let Some(aid) = q["assignment_id"].as_i64() {
@@ -131,7 +131,7 @@ impl Engine {
             }
 
             let path = task_path(SyncedKind::Assignments, title, id, &mut used_paths);
-            self.write_task_doc(c, &path, title, &meta, a, crawl)?;
+            self.write_task_doc(c, &path, title, &meta, a, ctx)?;
             docs.assignments.insert(id, path);
         }
         Ok(docs)
@@ -144,7 +144,7 @@ impl Engine {
         title: &str,
         meta: &[String],
         item: &serde_json::Value,
-        crawl: &mut LinkCrawl,
+        ctx: &mut CourseCtx,
     ) -> Result<(), String> {
         let mut md = format!("# {title}\n\n");
         for m in meta {
@@ -158,7 +158,7 @@ impl Engine {
 
         match item["description"].as_str().filter(|s| !s.is_empty()) {
             Some(desc) => {
-                crawl.absorb(md::canvas_links(desc, c.id));
+                ctx.crawl.absorb(md::canvas_links(desc, c.id));
                 md.push_str(&self.convert(desc, c, path));
             }
             None => md.push_str("_No description._"),
