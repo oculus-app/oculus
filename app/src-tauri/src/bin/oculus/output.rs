@@ -173,7 +173,9 @@ impl Reporter for TermReporter {
     fn file(&self, f: &FileEvent) {
         let (done, total) = *self.counter.lock().unwrap();
         let phase = self.phase.lock().unwrap().clone();
-        let counter = if phase == "modules" && total > 0 {
+        // The phases that count their items as they go.
+        let counted = matches!(phase.as_str(), "modules" | "ed" | "ed_lessons");
+        let counter = if counted && total > 0 {
             format!("{done}/{total}")
         } else {
             String::new()
