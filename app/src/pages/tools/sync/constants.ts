@@ -1,9 +1,3 @@
-export const PHASE_LABEL: Record<string, string> = {
-  home: "overview",
-  announcements: "announcements",
-  modules: "modules",
-};
-
 export type ActivityView = "history" | "pipeline";
 export const VIEW_KEY = "oculus-sync-view";
 /** How long a failed pipeline seed waits before trying again. */
