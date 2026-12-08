@@ -178,6 +178,23 @@ fn a_file_host_gets_back_only_its_own_cookie_and_only_within_one_canvas() {
 }
 
 #[test]
+fn a_parent_domain_cookie_stays_with_the_origin_that_set_it() {
+    let hosts = FileHosts::new();
+    let source = Url::parse("https://files.example.com/").unwrap();
+    let sibling = Url::parse("https://media.example.com/").unwrap();
+    for streaming in [false, true] {
+        let agent = hosts.agent(&source, streaming);
+        let same = hosts.agent(&source, streaming);
+        let other = hosts.agent(&sibling, streaming);
+        assert!(std::ptr::eq(&*agent.cookie_store(), &*same.cookie_store()));
+        assert!(!std::ptr::eq(
+            &*agent.cookie_store(),
+            &*other.cookie_store()
+        ));
+    }
+}
+
+#[test]
 fn fifty_file_host_requests_from_twelve_threads_share_at_most_twelve_connections() {
     let server = CountingServer::start("", b"bytes", false);
     let dir = Scratch::new("canvas-file-host-pool");

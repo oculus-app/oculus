@@ -100,7 +100,7 @@ follow up to five themselves. A `Location` on the Canvas host goes through
 keyd again; one anywhere else (a pre-signed S3 `public_url`, a file CDN, an
 Ed lesson PDF or workspace zip) is fetched directly without the Canvas
 session, so it never reaches a second host. Each `Canvas` value (one per
-run) fetches those hosts through its own two ureq agents
+run) keeps separate ureq agents for every file origin and timeout mode
 (`transport::FileHosts`: a whole-request timeout for `Canvas::get`, a
 per-read one for `download_to`) that keep up to 16 idle connections per
 host, so a run's downloads reuse their TCP and TLS connections rather than
