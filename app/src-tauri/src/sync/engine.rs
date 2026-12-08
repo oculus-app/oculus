@@ -72,7 +72,10 @@ impl Engine {
         Engine {
             canvas: Canvas::open(data_dir)
                 .with_cancel(Arc::new(move || cancel_reporter.cancelled())),
-            ed: crate::sources::ed::Ed::open(data_dir),
+            ed: crate::sources::ed::Ed::open(data_dir).with_cancel({
+                let reporter = Arc::clone(&reporter);
+                Arc::new(move || reporter.cancelled())
+            }),
             data_dir: data_dir.to_path_buf(),
             reporter,
             tally,

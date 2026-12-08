@@ -2,6 +2,8 @@ mod announcements;
 mod assignments;
 mod ed;
 mod ed_lessons;
+#[cfg(test)]
+mod ed_tests;
 mod ed_workspace;
 #[cfg(test)]
 mod ed_workspace_tests;

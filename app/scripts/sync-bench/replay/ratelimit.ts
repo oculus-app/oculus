@@ -90,8 +90,8 @@ export class EdTokenBucket {
   private throttled = 0;
 
   constructor(
-    readonly capacity = 250,
-    readonly refillPerSec = 4.3,
+    readonly capacity = 240,
+    readonly refillPerSec = 4.0,
   ) {
     this.tokens = capacity;
   }

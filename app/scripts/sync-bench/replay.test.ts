@@ -212,7 +212,7 @@ describe("rate-limit models", () => {
   });
 
   test("Ed token bucket reproduces first 429 near 290-320 at 20 req/s and ~10 per 2.3s cycle", () => {
-    const bucket = new EdTokenBucket(250, 4.3);
+    const bucket = new EdTokenBucket(240, 4.0);
     let t = 0;
     let first429Req = -1;
     for (let req = 1; req <= 400; req++) {
@@ -223,7 +223,7 @@ describe("rate-limit models", () => {
       }
       t += 50; // 20 req/s
     }
-    // 250 / (20 - 4.3) * 20 ≈ 318 requests at 20 req/s.
+    // 240 / (20 - 4.0) * 20 = 300 requests at 20 req/s.
     expect(first429Req).toBeGreaterThanOrEqual(280);
     expect(first429Req).toBeLessThanOrEqual(330);
 

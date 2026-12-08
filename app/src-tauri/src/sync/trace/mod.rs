@@ -130,6 +130,13 @@ pub fn span(name: &'static str, course: &str, label: &str) -> SpanGuard {
 
 pub struct SpanGuard(Option<ActiveSpan>);
 
+impl SpanGuard {
+    /// End the span without recording it, for one too short to be worth a line.
+    pub fn discard(mut self) {
+        self.0 = None;
+    }
+}
+
 struct ActiveSpan {
     trace: Arc<Trace>,
     started: Instant,

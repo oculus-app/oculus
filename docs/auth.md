@@ -681,7 +681,9 @@ weeks, are renewed with `POST /api/renew_token` on each sync, and a dead one
 is re-minted. The token lives in keyd's vault (`session.ed`) and is attached by
 keyd's `ed` route, the one route that also takes a PUT (completing a lesson
 slide, [sync.md](./sync.md)); `ed.rs` never reads it back, except that a
-renewal's body carries the new token, which it hands to `session_put`. The Canvas legs of the
+renewal's body carries the new token, which it hands to `session_put`. Every
+`ed`-route request, the renewal included, waits at the process-wide Ed pacer
+([sync.md](./sync.md#ed-requests-are-paced)); the two direct requests do not. The Canvas legs of the
 walk go through the `canvas` route, the other hosts' cookies are jarred in the
 process, and `POST /api/login_token`, which has no session to attach, is a
 direct request. `oculus auth ed <TOKEN>` is a manual override: the token is
