@@ -1,11 +1,13 @@
-//! Oculus's own calendar in the Mac's Calendar ("Oculus"): create it, read
-//! it, and write a batch of creates, updates and deletes to it.
+//! Oculus's own calendars in the Mac's Calendar (Oculus, Oculus Classes,
+//! Oculus Deadlines): create one, read it, and write a batch of creates,
+//! updates and deletes to it.
 //!
 //! The merge (what to pull, what to push) is TypeScript over plain objects
 //! (`lib/planning/calendar/export/`); this side only carries it out. Every
-//! lookup and write is confined to the export calendar's identifier
-//! (`pick_owned_item`), so no other calendar's events are ever touched.
-//! Nothing here requests access: every command checks the status first.
+//! lookup and write is confined to the one calendar identifier it is given
+//! (`pick_owned_item`), so no other calendar's events are ever touched, the
+//! other Oculus calendars' included. Nothing here requests access: every
+//! command checks the status first.
 
 pub mod command;
 pub mod plan;
@@ -22,10 +24,38 @@ pub const EXPORT_DAYS_AHEAD: i64 = 400;
 /// What a timed instant (deadline, note, task) lasts in Calendar.
 pub const INSTANT_DURATION_SECS: i64 = 15 * 60;
 
-/// The title Oculus gives the calendar it creates.
-pub const EXPORT_CALENDAR_TITLE: &str = "Oculus";
+/// Which of Oculus's calendars a command means: `external_calendars.export_slot`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportSlot {
+    /// Notes and tasks.
+    Own,
+    Classes,
+    Deadlines,
+}
 
-/// One event read from the export calendar.
+impl ExportSlot {
+    /// The calendar's title, which adoption matches exactly (`pick_adoptable`).
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Own => "Oculus",
+            Self::Classes => "Oculus Classes",
+            Self::Deadlines => "Oculus Deadlines",
+        }
+    }
+
+    /// The calendar's colour in Calendar, as sRGB bytes: the tag palette's
+    /// indigo, teal and rose, which its `external_calendars` row names too.
+    pub fn rgb(self) -> (u8, u8, u8) {
+        match self {
+            Self::Own => (0x5e, 0x6a, 0xd2),
+            Self::Classes => (0x2f, 0x9a, 0x9a),
+            Self::Deadlines => (0xd0, 0x58, 0x6f),
+        }
+    }
+}
+
+/// One event read from an export calendar.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MacExportEvent {

@@ -1,4 +1,4 @@
-//! Tauri commands for the export calendar. Each needs full access and
+//! Tauri commands for the export calendars. Each needs full access and
 //! returns an error without it; none of them asks for access.
 
 use chrono::Utc;
@@ -8,8 +8,8 @@ use super::store::{
     find_export_calendar_in_store, read_export_calendar_in_store,
 };
 use super::{
-    MacExportApplyResult, MacExportBatch, MacExportKnownRef, MacExportReadResult,
-    EXPORT_CALENDAR_TITLE, EXPORT_DAYS_AHEAD, EXPORT_DAYS_BACK,
+    ExportSlot, MacExportApplyResult, MacExportBatch, MacExportKnownRef, MacExportReadResult,
+    EXPORT_DAYS_AHEAD, EXPORT_DAYS_BACK,
 };
 use crate::sources::mac_calendar::store::{authorization_status, with_store};
 use crate::sources::mac_calendar::{MacCalendarInfo, MacCalendarStatus};
@@ -22,31 +22,32 @@ fn require_full_access() -> Result<(), String> {
     }
 }
 
-/// Creates the "Oculus" calendar.
+/// Creates the slot's calendar.
 #[tauri::command]
-pub async fn mac_calendar_create_export() -> Result<MacCalendarInfo, String> {
-    crate::runtime::blocking::run(|| {
+pub async fn mac_calendar_create_export(slot: ExportSlot) -> Result<MacCalendarInfo, String> {
+    crate::runtime::blocking::run(move || {
         require_full_access()?;
-        with_store(|store| create_export_calendar_in_store(store, EXPORT_CALENDAR_TITLE))
+        with_store(|store| create_export_calendar_in_store(store, slot))
     })
     .await
 }
 
-/// Finds the "Oculus" calendar under a new identifier, if there is one.
+/// Finds the slot's calendar under a new identifier, if there is one.
 #[tauri::command]
 pub async fn mac_calendar_find_export(
+    slot: ExportSlot,
     known: Vec<MacExportKnownRef>,
 ) -> Result<Option<MacCalendarInfo>, String> {
     crate::runtime::blocking::run(move || {
         require_full_access()?;
         Ok(with_store(|store| {
-            find_export_calendar_in_store(store, EXPORT_CALENDAR_TITLE, &known)
+            find_export_calendar_in_store(store, slot.title(), &known)
         }))
     })
     .await
 }
 
-/// Deletes the "Oculus" calendar and its events.
+/// Deletes one export calendar and its events.
 #[tauri::command]
 pub async fn mac_calendar_delete_export(calendar_identifier: String) -> Result<bool, String> {
     crate::runtime::blocking::run(move || {
@@ -56,7 +57,7 @@ pub async fn mac_calendar_delete_export(calendar_identifier: String) -> Result<b
     .await
 }
 
-/// Reads the export calendar over its window plus every mapped event.
+/// Reads one export calendar over its window plus every mapped event.
 #[tauri::command]
 pub async fn mac_calendar_export_read(
     calendar_identifier: String,
@@ -76,7 +77,7 @@ pub async fn mac_calendar_export_read(
     .await
 }
 
-/// Writes one batch to the export calendar with a single commit.
+/// Writes one batch to one export calendar with a single commit.
 #[tauri::command]
 pub async fn mac_calendar_export_apply(
     calendar_identifier: String,

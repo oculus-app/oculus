@@ -4,7 +4,7 @@ use super::plan::{
     belongs_to_calendar, export_write_bounds, pick_adoptable, pick_export_source, pick_owned_item,
     AdoptCandidate, ExportSourceCandidate, ItemRef,
 };
-use super::INSTANT_DURATION_SECS;
+use super::{ExportSlot, INSTANT_DURATION_SECS};
 use crate::sources::mac_calendar::mapping::normalize_event_times;
 use crate::sources::mac_calendar::MacSourceType;
 
@@ -167,4 +167,58 @@ fn a_calendar_with_a_new_identifier_is_adopted_by_title_and_mapped_events() {
     let ties = [candidate("Oculus", true, 0), candidate(" Oculus ", true, 0)];
     assert_eq!(pick_adoptable(&ties, "Oculus"), Some(0));
     assert_eq!(pick_adoptable(&cands[..2], "Oculus"), None);
+}
+
+const SLOTS: [ExportSlot; 3] = [ExportSlot::Own, ExportSlot::Classes, ExportSlot::Deadlines];
+
+#[test]
+fn each_slot_has_its_title_and_tag_palette_colour() {
+    let titles: Vec<_> = SLOTS.iter().map(|s| s.title()).collect();
+    assert_eq!(titles, ["Oculus", "Oculus Classes", "Oculus Deadlines"]);
+    // indigo, teal and rose in `styles/colors.css` and `macColor.ts`.
+    let hex = |s: ExportSlot| {
+        let (r, g, b) = s.rgb();
+        format!("#{r:02x}{g:02x}{b:02x}")
+    };
+    let colours: Vec<_> = SLOTS.into_iter().map(hex).collect();
+    assert_eq!(colours, ["#5e6ad2", "#2f9a9a", "#d0586f"]);
+    let named: Vec<ExportSlot> = serde_json::from_str(r#"["own","classes","deadlines"]"#).unwrap();
+    assert_eq!(named, SLOTS);
+}
+
+#[test]
+fn each_slot_adopts_only_a_calendar_with_exactly_its_title() {
+    let cands = [
+        candidate("Oculus Classes", true, 5),
+        candidate("Oculus Deadlines", true, 4),
+        candidate("Oculus", true, 0),
+        candidate("Oculus Classes (old)", true, 9),
+    ];
+    let picked: Vec<_> = SLOTS
+        .iter()
+        .map(|s| pick_adoptable(&cands, s.title()))
+        .collect();
+    assert_eq!(picked, [Some(2), Some(0), Some(1)]);
+    assert_eq!(pick_adoptable(&cands[..2], ExportSlot::Own.title()), None);
+}
+
+#[test]
+fn a_lookup_never_returns_an_event_from_another_oculus_calendar() {
+    // A class moved between Oculus calendars can keep its server UID.
+    let items = [
+        item("cal-oculus", "item-1", Some("uid-1")),
+        item("cal-classes", "item-2", Some("uid-1")),
+    ];
+    assert_eq!(
+        pick_owned_item(&items, "item-2", Some("uid-1"), "cal-oculus"),
+        Some(0)
+    );
+    assert_eq!(
+        pick_owned_item(&items, "item-1", Some("uid-1"), "cal-classes"),
+        Some(1)
+    );
+    assert_eq!(
+        pick_owned_item(&items[1..], "item-2", Some("uid-1"), "cal-deadlines"),
+        None
+    );
 }

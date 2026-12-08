@@ -1,4 +1,4 @@
-//! EventKit calls for the export calendar, run inside `store::with_store`.
+//! EventKit calls for the export calendars, run inside `store::with_store`.
 //! Writes are staged with `commit: false` and committed once per batch; a
 //! failed batch resets the store so nothing half-done is committed later.
 
@@ -16,8 +16,8 @@ use super::plan::{
     AdoptCandidate, ExportSourceCandidate, ItemRef,
 };
 use super::{
-    MacExportApplyResult, MacExportBatch, MacExportEvent, MacExportKnownRef, MacExportReadResult,
-    MacExportSaved, MacExportWriteEvent,
+    ExportSlot, MacExportApplyResult, MacExportBatch, MacExportEvent, MacExportKnownRef,
+    MacExportReadResult, MacExportSaved, MacExportWriteEvent,
 };
 use crate::sources::mac_calendar::mapping::{
     non_empty_trimmed, normalize_event_times, source_type_from_ek, split_spans, unix_to_utc_rfc3339,
@@ -25,17 +25,15 @@ use crate::sources::mac_calendar::mapping::{
 use crate::sources::mac_calendar::store::read_calendar;
 use crate::sources::mac_calendar::{MacCalendarInfo, MAX_PREDICATE_SPAN_DAYS};
 
-/// The calendar's colour in Calendar: the app's indigo, `#5e6ad2`.
-const OCULUS_RGB: (f64, f64, f64) = (94.0 / 255.0, 106.0 / 255.0, 210.0 / 255.0);
-
 fn describe(e: Retained<NSError>) -> String {
     e.localizedDescription().to_string()
 }
 
-/// Creates the calendar in the account `pick_export_source` chooses.
+/// Creates the slot's calendar, in its title and colour, in the account
+/// `pick_export_source` chooses.
 pub fn create_export_calendar_in_store(
     store: &EKEventStore,
-    title: &str,
+    slot: ExportSlot,
 ) -> Result<MacCalendarInfo, String> {
     let sources: Vec<Retained<EKSource>> = unsafe { store.sources() }.iter().collect();
     let candidates: Vec<ExportSourceCandidate> = sources
@@ -59,18 +57,21 @@ pub fn create_export_calendar_in_store(
 
     let calendar =
         unsafe { EKCalendar::calendarForEntityType_eventStore(EKEntityType::Event, store) };
-    let color = CGColor::new_srgb(OCULUS_RGB.0, OCULUS_RGB.1, OCULUS_RGB.2, 1.0);
+    let (r, g, b) = slot.rgb();
+    let channel = |c: u8| f64::from(c) / 255.0;
+    let color = CGColor::new_srgb(channel(r), channel(g), channel(b), 1.0);
+    let title = slot.title();
     unsafe {
         calendar.setTitle(&NSString::from_str(title));
         calendar.setSource(Some(&sources[chosen]));
         calendar.setCGColor(Some(&color));
         store.saveCalendar_commit_error(&calendar, true)
     }
-    .map_err(|e| format!("Couldn't create the Oculus calendar: {}", describe(e)))?;
+    .map_err(|e| format!("Couldn't create the {title} calendar: {}", describe(e)))?;
     Ok(read_calendar(&calendar))
 }
 
-/// The calendar to adopt when the export row's identifier finds none
+/// The calendar to adopt when an export row's identifier finds none
 /// (`pick_adoptable`): a writable one titled `title`, preferring the one
 /// holding the most `known` events.
 pub fn find_export_calendar_in_store(
@@ -122,11 +123,11 @@ pub fn delete_export_calendar_in_store(
         return Ok(false);
     };
     unsafe { store.removeCalendar_commit_error(&calendar, true) }
-        .map_err(|e| format!("Couldn't delete the Oculus calendar: {}", describe(e)))?;
+        .map_err(|e| format!("Couldn't delete the calendar: {}", describe(e)))?;
     Ok(true)
 }
 
-/// Every event in the export calendar over `[start, end]`, plus each mapped
+/// Every event in one export calendar over `[start, end]`, plus each mapped
 /// event looked up directly, so a note moved outside the window, or one
 /// whose item identifier a CalDAV sync changed, is still found.
 pub fn read_export_calendar_in_store(
@@ -187,7 +188,7 @@ pub fn read_export_calendar_in_store(
     }
 }
 
-/// Applies a batch to the export calendar with one commit. An update whose
+/// Applies a batch to one export calendar with one commit. An update whose
 /// event is gone is created again; a delete whose event is gone counts as
 /// done. Any failure resets the store and nothing is written.
 pub fn apply_export_batch_in_store(
@@ -231,7 +232,7 @@ fn stage_batch(
     let calendar = (!calendar_identifier.is_empty())
         .then(|| unsafe { store.calendarWithIdentifier(&NSString::from_str(calendar_identifier)) })
         .flatten()
-        .ok_or("The Oculus calendar is not in Calendar")?;
+        .ok_or("Oculus's calendar is not in Calendar")?;
     let mut staged = Vec::new();
     let mut deleted = Vec::new();
     let save = |ev: &EKEvent, id: &str| {
@@ -331,7 +332,7 @@ fn item_ref(item: &EKCalendarItem) -> ItemRef {
 }
 
 /// Looks an event up by item identifier, then by external identifier, and
-/// returns it only if it is in the export calendar (`pick_owned_item`).
+/// returns it only if it is in `calendar_identifier` (`pick_owned_item`).
 fn find_owned_event(
     store: &EKEventStore,
     calendar_identifier: &str,

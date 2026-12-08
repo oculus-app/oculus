@@ -15,7 +15,7 @@ pub struct ExportSourceCandidate {
     pub is_delegate: bool,
 }
 
-/// The account the Oculus calendar goes in: iCloud first, so it reaches the
+/// The account an Oculus calendar goes in: iCloud first, so it reaches the
 /// phone; else On My Mac; else the default calendar's account, or any other
 /// writable one (a Mac with only a Google or Exchange account has no local
 /// source to fall back on).
@@ -59,7 +59,7 @@ pub struct ItemRef {
     pub external_id: Option<String>,
 }
 
-/// True only for the export calendar itself.
+/// True only for the one export calendar a read or write is confined to.
 pub fn belongs_to_calendar(calendar_id: Option<&str>, export_calendar_id: &str) -> bool {
     !export_calendar_id.is_empty() && calendar_id == Some(export_calendar_id)
 }
@@ -89,7 +89,7 @@ pub fn pick_owned_item(
         .position(|c| owned(c) && c.external_id.as_deref() == Some(ext))
 }
 
-/// A calendar that may be the Oculus calendar under a new identifier.
+/// A calendar that may be one of Oculus's under a new identifier.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdoptCandidate {
     pub title: String,

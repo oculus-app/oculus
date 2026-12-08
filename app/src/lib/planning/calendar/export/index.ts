@@ -40,8 +40,8 @@ const status = () => invoke<MacCalendarStatus>("mac_calendar_status");
 
 const io: ExportIo = {
   status,
-  createCalendar: () => invoke<MacCalendarInfo>("mac_calendar_create_export"),
-  findCalendar: (known) => invoke<MacCalendarInfo | null>("mac_calendar_find_export", { known }),
+  createCalendar: () => invoke<MacCalendarInfo>("mac_calendar_create_export", { slot: "own" }),
+  findCalendar: (known) => invoke<MacCalendarInfo | null>("mac_calendar_find_export", { slot: "own", known }),
   read: (calendarIdentifier, known) => invoke("mac_calendar_export_read", { calendarIdentifier, known }),
   apply: (calendarIdentifier, batch) => invoke("mac_calendar_export_apply", { calendarIdentifier, batch }),
   listCalendars: listExternalCalendars,
