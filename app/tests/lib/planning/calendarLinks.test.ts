@@ -281,6 +281,24 @@ describe("calendar links", () => {
     expect(updatedCount).toBe(1);
   });
 
+  test("a link switched off is skipped by a refresh and drawn nowhere, and keeps its events", async () => {
+    sqlite.exec(`INSERT INTO external_calendars (id, source, name, color, role) VALUES
+      (1, 'link', 'Timetable', 'indigo', 'import'),
+      (2, 'link', 'Paused', 'slate', 'off')`);
+    sqlite.exec(`INSERT INTO external_events (id, calendar_id, title, start_at) VALUES
+      ('ext_1_a', 1, 'Lecture', '2026-10-14T01:00:00Z'),
+      ('ext_2_a', 2, 'Shift', '2026-10-14T02:00:00Z')`);
+    invokeHandler = (cmd) => {
+      if (cmd === "calendar_link_fetch") return { truncated: false, events: [] };
+      throw new Error(`unexpected ${cmd}`);
+    };
+    await refreshLinkCalendars();
+    expect(invokeLog.filter((c) => c.cmd === "calendar_link_fetch").map((c) => c.args?.calendarId)).toEqual([1]);
+    expect(evRows().map((r) => r.id)).toEqual(["ext_2_a"]);
+    const { getImportedEvents } = await import("@/lib/db");
+    expect((await getImportedEvents()).map((e) => e.id)).toEqual([]);
+  });
+
   test("formatLinkDialogError uses the inline copy prefix", () => {
     expect(formatLinkDialogError(new Error("the server answered HTTP 404"))).toBe(
       "Oculus couldn't read that calendar: the server answered HTTP 404",

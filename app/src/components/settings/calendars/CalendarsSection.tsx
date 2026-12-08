@@ -28,8 +28,7 @@ import {
   type MacCalendarStatus,
 } from "@/lib/planning/calendar";
 import { AddCalendarMenu } from "./AddCalendarMenu";
-import { CalendarGroup } from "./CalendarGroup";
-import { CALENDAR_COLUMNS } from "./CalendarRow";
+import { ImportedCalendars } from "./ImportedCalendars";
 import { MacCalendarDenied } from "./MacCalendarDenied";
 import { OculusCalendars } from "./OculusCalendars";
 import { SyncRow } from "./SyncRow";
@@ -111,7 +110,7 @@ export function CalendarsSection() {
       patch.role === "import" && c.role !== "import" && CALENDAR_SOURCES[c.source].refresh;
     write(
       updateExternalCalendar(c.id, patch).then(() =>
-        shouldFetch ? CALENDAR_SOURCES[c.source].refresh!([updated], "row") : undefined,
+        shouldFetch ? CALENDAR_SOURCES[c.source].refresh!([updated]) : undefined,
       ),
     );
   };
@@ -155,7 +154,6 @@ export function CalendarsSection() {
       rows: (calendars ?? []).filter((c) => c.source === source && c.role !== "export"),
     }))
     .filter((g) => g.rows.length > 0);
-  const hasRows = groups.some((g) => g.rows.length > 0);
 
   return (
     <section id={settingsSectionId("Calendars")}>
@@ -175,45 +173,12 @@ export function CalendarsSection() {
           onTurnOn={enableExport}
           onTurnOff={turnOffExport}
           onChangeLayers={changeExportLayers}
-          onRefresh={(c) => write(CALENDAR_SOURCES.mac.refresh!([c], "row"))}
+          onRefresh={(c) => write(CALENDAR_SOURCES.mac.refresh!([c]))}
         />
       )}
 
-      {calendars != null && groups.length === 0 && (
-        <p className="mt-4 text-xs text-muted-foreground">
-          Nothing connected yet. A calendar added here shows beside your classes, so you can plan around shifts and other commitments.
-        </p>
-      )}
-
       {groups.length > 0 && (
-        <>
-          {hasRows && (
-            <div className={`${CALENDAR_COLUMNS} mt-4 border-b border-border-subtle pb-1.5 text-[11px] text-muted-foreground`}>
-              <span>Calendar</span>
-              <span>Direction</span>
-              <span>Agent sees it</span>
-              <span className="text-right">Synced</span>
-              <span />
-            </div>
-          )}
-          <div className={!hasRows ? "mt-4 border-t border-border-subtle" : undefined}>
-            {groups.map((g) => (
-              <CalendarGroup
-                key={g.source}
-                spec={CALENDAR_SOURCES[g.source]}
-                calendars={g.rows}
-                onChange={change}
-                onRemove={remove}
-                onError={setError}
-              />
-            ))}
-          </div>
-          {hasRows && (
-            <p className="mt-2.5 text-[11.5px] text-muted-foreground">
-              Imports refresh while Oculus is open, with each sync and from the calendar page's Refresh. Oculus never changes an event in a calendar it did not create.
-            </p>
-          )}
-        </>
+        <ImportedCalendars groups={groups} onChange={change} onRemove={remove} onError={setError} />
       )}
 
       {error && <p className="mt-2 text-[11.5px] text-destructive">{error}</p>}

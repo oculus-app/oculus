@@ -181,102 +181,183 @@ describe("Sync automatically", () => {
   });
 });
 
-describe("Settings → Calendars", () => {
-  test("with nothing connected on macOS it says what the page is for and offers Add calendar", async () => {
-    await mount(<CalendarsSection />);
-    expect(text()).toContain("Nothing connected yet");
-    expect(text()).toContain("Add calendar");
-    expect(text()).not.toContain("Agent sees it");
+describe("Your calendars in Oculus", () => {
+  type Cal = typeof import("@/lib/planning/calendar");
+  let cal: Cal;
+  let spies: { mockRestore(): void }[] = [];
+  beforeAll(async () => {
+    cal = await import("@/lib/planning/calendar");
   });
-
-  test("on Windows neither the Mac Calendar menu item nor the Mac Calendar group renders", async () => {
-    Object.defineProperty(globalThis, "navigator", {
-      value: { platform: "Win32", userAgent: "test" },
-      configurable: true,
-      writable: true,
-    });
-    sqlite.exec(`INSERT INTO external_calendars (id, source, external_id, name, account, color, role, agent_visible) VALUES
-      (99, 'mac', 'EK-win', 'Personal', 'iCloud', 'green', 'import', 0)`);
-    try {
-      await mount(<CalendarsSection />);
-      expect(text()).toContain("Nothing connected yet");
-      expect(text()).not.toContain("Mac Calendar");
-      expect(text()).not.toContain("Oculus in your calendar");
-      expect(text()).toContain("Add calendar"); // the link item; the Mac one is not offered
-    } finally {
-      sqlite.exec("DELETE FROM external_calendars WHERE id = 99");
-      Object.defineProperty(globalThis, "navigator", {
-        value: { platform: "MacIntel", userAgent: "test" },
-        configurable: true,
-        writable: true,
-      });
-    }
+  beforeEach(() => {
+    sqlite.exec("DELETE FROM external_events; DELETE FROM external_calendars;");
   });
-
-  test("when Mac Calendar access is denied it shows the denied notice and Open Privacy settings", async () => {
-    await mount(<CalendarsSection />);
-    await act(async () => {
-      window.dispatchEvent(new dom.window.CustomEvent("oculus:mac-calendar-status", { detail: "denied" }));
-    });
-    await settle();
-    expect(text()).toContain("Oculus can't read your calendars");
-    expect(text()).toContain("Open Privacy settings");
-    expect(text()).toContain("Add calendar");
+  afterEach(() => {
+    for (const s of spies) s.mockRestore();
+    spies = [];
   });
-
-  test("lists calendars under their source with direction, agent switch and synced time", async () => {
+  const seed = () => {
     sqlite.exec(`INSERT INTO external_calendars (id, source, external_id, name, account, color, role, agent_visible, synced_at, last_error) VALUES
       (1, 'link', NULL, 'University timetable', NULL, 'indigo', 'import', 0, '2026-10-14 08:42:00', NULL),
       (2, 'mac', 'EK-1', 'Personal', 'iCloud', 'green', 'import', 0, NULL, NULL),
-      (3, 'mac', 'EK-2', 'Work shifts', 'Google · sam@example.com', 'amber', 'off', 1, NULL, 'The calendar is gone')`);
-    sqlite.exec(`INSERT INTO external_events (id, calendar_id, title, start_at) VALUES ('ext_1_a', 1, 'Lecture', '2026-10-14T01:00:00Z')`);
+      (3, 'mac', 'EK-2', 'Work shifts', 'Google · sam@example.com', 'amber', 'off', 1, NULL, NULL),
+      (4, 'mac', 'EK-3', 'Work', 'iCloud', 'purple', 'import', 1, NULL, 'Calendar can''t find "Work"')`);
+    sqlite.exec(`INSERT INTO external_events (id, calendar_id, title, start_at) VALUES
+      ('ext_1_a', 1, 'Lecture', '2026-10-14T01:00:00Z'), ('ext_1_b', 1, 'Tutorial', '2026-10-15T01:00:00Z')`);
+  };
+  const sw = (label: string) => host.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement;
+  const row = (id: number) => host.querySelector(`[data-calendar-row="${id}"]`)!;
+
+  test("with nothing connected on macOS it lists Oculus's calendars and offers Add calendar, and no other list", async () => {
+    await mount(<CalendarsSection />);
+    expect(text()).toContain("Add calendar");
+    expect(text()).toContain("Oculus in your calendar");
+    expect(text()).not.toContain("Your calendars in Oculus");
+    expect(text()).not.toContain("Nothing connected yet");
+  });
+
+  test("on Windows neither the Mac Calendar menu item, the Mac Calendar group nor Oculus's calendars render", async () => {
+    sqlite.exec(`INSERT INTO external_calendars (id, source, external_id, name, account, color, role, agent_visible) VALUES
+      (99, 'mac', 'EK-win', 'Personal', 'iCloud', 'green', 'import', 0)`);
+    await onPlatform("Win32", async () => {
+      await mount(<CalendarsSection />);
+      expect(text()).not.toContain("Mac Calendar");
+      expect(text()).not.toContain("Oculus in your calendar");
+      expect(text()).not.toContain("Your calendars in Oculus");
+      expect(text()).toContain("Add calendar"); // the link item; the Mac one is not offered
+      expect(text()).toContain("Sync automatically");
+    });
+  });
+
+  test("lists calendars under their source with Show and Agent sees it, and nothing more", async () => {
+    seed();
     await mount(<CalendarsSection />);
     const t = text();
+    expect(t).toContain("Your calendars in OculusShowAgent sees it");
     expect(t.indexOf("Calendar link")).toBeLessThan(t.indexOf("Mac Calendar"));
-    expect(t).toContain("1 event");
-    expect(t).toContain("Import only");
-    expect(t).toContain("iCloud");
-    expect(t).toContain("The calendar is gone");
-    expect(t).toContain("Not yet");
-    expect(host.querySelector('[aria-label="Personal direction"]')).not.toBeNull();
-    expect(host.querySelector('[aria-label="University timetable direction"]')).toBeNull();
-    expect(host.querySelector('[aria-label="The agent sees Work shifts"]')?.getAttribute("aria-checked")).toBe("true");
-    expect(host.querySelector('[aria-label="Refresh Calendar link"]')).not.toBeNull();
-    expect(host.querySelector('[aria-label="Refresh Mac Calendar"]')).not.toBeNull();
+    expect(row(1).textContent).toBe("University timetable2 events");
+    expect(row(2).textContent).toBe("PersonaliCloud");
+    expect(sw("Show University timetable").getAttribute("aria-checked")).toBe("true");
+    expect(sw("Show Work shifts").getAttribute("aria-checked")).toBe("false");
+    expect(sw("The agent sees Work").getAttribute("aria-checked")).toBe("true");
     expect(host.querySelector('[aria-label="Mac Calendar options"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Calendar link options"]')).toBeNull();
+    for (const gone of ["Import only", "Direction", "Synced", "Not yet", "Read on each sync", "Internet Accounts", "never changes an event"]) {
+      expect(t).not.toContain(gone);
+    }
+    expect(host.querySelector('[aria-label="Refresh Calendar link"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Refresh Mac Calendar"]')).toBeNull();
+    expect(host.querySelector('[data-slot="select-trigger"]')).toBeNull();
+  });
+
+  test("an error shows under the name in place of the account", async () => {
+    seed();
+    await mount(<CalendarsSection />);
+    expect(row(4).textContent).toBe('WorkCalendar can\'t find "Work"');
+    expect(row(4).querySelector(".text-destructive")?.textContent).toBe('Calendar can\'t find "Work"');
+  });
+
+  test("the agent switch is off and disabled while Show is off, and keeps its value for when Show is back", async () => {
+    seed();
+    const fetch = spyOn(cal, "fetchMacCalendarRows").mockResolvedValue(false);
+    spies.push(fetch);
+    await mount(<CalendarsSection />);
+    expect(sw("The agent sees Work shifts").getAttribute("aria-checked")).toBe("false");
+    expect(sw("The agent sees Work shifts").disabled).toBe(true);
+    expect(row(3).querySelector(".text-muted-foreground")?.textContent).toBe("Work shifts");
+
+    await click(sw("Show Work shifts"));
+    await settle();
+    expect(sqlite.query("SELECT role, agent_visible FROM external_calendars WHERE id = 3").get()).toEqual({ role: "import", agent_visible: 1 });
+    expect(sw("The agent sees Work shifts").getAttribute("aria-checked")).toBe("true");
+    expect(sw("The agent sees Work shifts").disabled).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0].map((c) => c.id)).toEqual([3]);
+
+    await click(sw("Show Work shifts"));
+    await settle();
+    expect(sqlite.query("SELECT role, agent_visible FROM external_calendars WHERE id = 3").get()).toEqual({ role: "off", agent_visible: 1 });
+    expect(sw("The agent sees Work shifts").disabled).toBe(true);
   });
 
   test("the agent switch writes through and tells the calendar views", async () => {
+    seed();
     let told = 0;
     const listen = () => told++;
     window.addEventListener("oculus:calendar-updated", listen);
     await mount(<CalendarsSection />);
-    const sw = host.querySelector('[aria-label="The agent sees Personal"]')!;
-    await act(async () => {
-      sw.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
-    });
+    await click(sw("The agent sees Personal"));
     await settle();
     expect(sqlite.query("SELECT agent_visible FROM external_calendars WHERE id = 2").get()).toEqual({ agent_visible: 1 });
     expect(told).toBeGreaterThan(0);
     window.removeEventListener("oculus:calendar-updated", listen);
   });
 
-  test("Disconnect in the Mac Calendar group menu removes Mac rows and events and keeps links", async () => {
-    sqlite.exec(`INSERT INTO external_events (id, calendar_id, title, start_at) VALUES ('ext_2_a', 2, 'Dentist', '2026-10-15T01:00:00Z')`);
+  test("a link switched off keeps its address and events, and switched back on refreshes at once", async () => {
+    seed();
+    const refresh = spyOn(cal, "refreshLinkCalendars").mockResolvedValue([]);
+    const forget = spyOn(cal, "deleteCalendarLinkUrl").mockResolvedValue(undefined);
+    spies.push(refresh, forget);
     await mount(<CalendarsSection />);
-    const trigger = host.querySelector('[aria-label="Mac Calendar options"]')!;
+    await click(sw("Show University timetable"));
+    await settle();
+    expect(sqlite.query("SELECT role FROM external_calendars WHERE id = 1").get()).toEqual({ role: "off" });
+    expect(sqlite.query("SELECT COUNT(*) AS n FROM external_events WHERE calendar_id = 1").get()).toEqual({ n: 2 });
+    expect(forget).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(sw("The agent sees University timetable").disabled).toBe(true);
+
+    await click(sw("Show University timetable"));
+    await settle();
+    expect(sqlite.query("SELECT role FROM external_calendars WHERE id = 1").get()).toEqual({ role: "import" });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh.mock.calls[0][0]!.map((c) => c.id)).toEqual([1]);
+  });
+
+  test("a link's ⋯ renames, recolours, changes its address, refreshes and removes; one that is off has no Refresh now", async () => {
+    seed();
+    await mount(<CalendarsSection />);
+    await click(sw("University timetable options"));
+    await settle();
+    const items = () => [...document.body.querySelectorAll("[data-slot=popover-content] button")].map((b) => b.textContent?.trim());
+    expect(document.body.querySelector('[aria-label="Calendar name"]')).not.toBeNull();
+    expect(document.body.querySelector('[aria-label="Calendar colour"]')).not.toBeNull();
+    expect(items()).toEqual(expect.arrayContaining(["Change address…", "Refresh now", "Remove"]));
+    await click(sw("University timetable options"));
+    await settle();
+
+    sqlite.exec("UPDATE external_calendars SET role = 'off' WHERE id = 1");
     await act(async () => {
-      trigger.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
+      window.dispatchEvent(new dom.window.CustomEvent("oculus:calendar-updated"));
     });
     await settle();
+    await click(sw("University timetable options"));
+    await settle();
+    expect(items()).toEqual(expect.arrayContaining(["Change address…", "Remove"]));
+    expect(items()).not.toContain("Refresh now");
+  });
+
+  test("a Mac calendar's ⋯ refreshes it but has no Remove", async () => {
+    seed();
+    const fetch = spyOn(cal, "fetchMacCalendarRows").mockResolvedValue(false);
+    spies.push(fetch);
+    await mount(<CalendarsSection />);
+    await click(sw("Personal options"));
+    await settle();
+    expect(button("Remove")).toBeUndefined();
+    expect(button("Change address…")).toBeUndefined();
+    await click(button("Refresh now")!);
+    await settle();
+    expect(fetch.mock.calls[0][0].map((c) => c.id)).toEqual([2]);
+  });
+
+  test("Disconnect in the Mac Calendar group menu removes Mac rows and events and keeps links", async () => {
+    seed();
+    sqlite.exec(`INSERT INTO external_events (id, calendar_id, title, start_at) VALUES ('ext_2_a', 2, 'Dentist', '2026-10-15T01:00:00Z')`);
+    await mount(<CalendarsSection />);
+    await click(sw("Mac Calendar options"));
+    await settle();
     expect(document.body.textContent).toContain("System Settings → Privacy & Security → Calendars");
-    const disconnectBtn = [...document.body.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("Disconnect"),
-    );
-    expect(disconnectBtn).toBeDefined();
-    await act(async () => {
-      disconnectBtn!.dispatchEvent(new dom.window.Event("click", { bubbles: true }));
-    });
+    await click(button("Disconnect")!);
     await settle();
     const remaining = sqlite.query("SELECT id, source FROM external_calendars ORDER BY id").all();
     expect(remaining).toEqual([{ id: 1, source: "link" }]);

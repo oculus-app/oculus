@@ -17,7 +17,7 @@ function deniedCopy(status: MacCalendarStatus): string {
 }
 
 /**
- * Shown inside the Mac Calendar group when macOS Calendar permission is denied,
+ * Shown in place of "Oculus in your calendar" when macOS Calendar access is denied,
  * restricted or write-only. Opens System Settings → Privacy & Security → Calendars.
  */
 export function MacCalendarDenied({
@@ -28,7 +28,7 @@ export function MacCalendarDenied({
   onError: (message: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 py-2 pl-[34px]">
+    <div className="flex flex-wrap items-center justify-between gap-2 py-2">
       <span className="text-xs text-muted-foreground">{deniedCopy(status)}</span>
       <Button
         variant="outline"

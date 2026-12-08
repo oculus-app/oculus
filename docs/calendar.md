@@ -18,7 +18,7 @@ a sync; the page only reads the database, so it works offline.
 | When calendars sync: `syncCalendars`, its queue, state and automatic triggers | `app/src/lib/planning/calendar/sync/`, `app/src/stores/planning/calendarSyncStore.ts`, `app/src/hooks/backend/useCalendarAutoSync.ts` |
 | Mac Calendar sync planner, EventKit colour mapping and Settings UI | `app/src/lib/planning/calendar/macCalendar.ts`, `macColor.ts`, `app/src/components/settings/calendars/` (`MacCalendarDenied.tsx`, `CalendarGroupMenu.tsx`) |
 | Export into Oculus's three calendars: EventKit writes (`mac_calendar_*_export`, `mac_calendar_export_*`), the slots (`slots.ts`), the split (`split.ts`), the merge, the run and its triggers, the Settings rows | `app/src-tauri/src/sources/mac_calendar/export/`, `app/src/lib/planning/calendar/export/`, `app/src/lib/db/calendarExports.ts`, `app/src/components/settings/calendars/` (`OculusCalendars.tsx`, `ExportRowMenu.tsx`) |
-| Settings → Calendars, its link dialogs and the slots its sources fill | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` (`sources.tsx`, `AddLinkDialog.tsx`, `ChangeLinkDialog.tsx`) |
+| Settings → Calendars: the sync row, the two lists and their shared columns, the rows' menus, the link dialogs and the slots its sources fill | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` (`CalendarsSection.tsx`, `SyncRow.tsx`, `OculusCalendars.tsx`, `ImportedCalendars.tsx`, `CalendarGroup.tsx`, `CalendarRow.tsx`, `RowLabel.tsx`, `columns.ts`, `CalendarRowMenu.tsx`, `sources.tsx`, `AddLinkDialog.tsx`, `ChangeLinkDialog.tsx`) |
 | The subject, Personal or calendar mark before an event's subject line | `app/src/components/calendar/EventSubjectIcon.tsx` |
 | Accepted chat proposals and reversible local-event writes | `app/src-tauri/src/db/proposals/` |
 | Event model, `loadCalendar`, colours (`useCalendarColors`, `calTone`, `instantFill`), date maths, day layout | `app/src/lib/planning/calendar/` |
@@ -46,7 +46,7 @@ a sync; the page only reads the database, so it works offline.
 | `lecture` | The `lectures` table synced from Echo360 | The fallback timetable for a subject Canvas is silent about |
 | `note` | `local_events` | Rows the user writes in Oculus |
 | `task` | `project_tasks`, read live | A dated, unfinished task, on a board or unfiled ([projects.md](./projects.md)) |
-| `external` | `external_events` of calendars set to Import | The student's other calendars (shifts, a timetable link), so work is planned around them ([below](#imported-calendars-are-read-only-and-replaced-per-calendar)) |
+| `external` | `external_events` of calendars shown (`role = 'import'`) | The student's other calendars (shifts, a timetable link), so work is planned around them ([below](#imported-calendars-are-read-only-and-replaced-per-calendar)) |
 
 - **Canvas rows are neither editable nor deletable** — a sync writes them
   straight back. **Notes are both**, because nothing else will clean them up.
@@ -134,20 +134,33 @@ never edited.
   adds the events of calendars with `role = 'import' AND agent_visible = 1`,
   kind `external`, naming the calendar where the subject goes (`calendar`
   in `--json`). A calendar the student keeps from the agent never appears.
-- **Settings → Calendars** (`CalendarsSection`) groups calendars by source,
-  each row with its colour, name and account (or event count), its
-  direction (a link is "Import only", a Mac calendar a `Select` of Import or
-  Off), the agent switch, the synced time,
-  the last error under the name, and a ⋯ popover to rename, recolour,
-  refresh now (when importing), replace a link's address ("Change
-  address…") or remove it (links only; Mac Calendar disconnects as a group
-  from its ⋯ menu). Remove deletes the row, its events and a link's stored
-  address without asking, since the source still has them. Every write raises
-  `CALENDAR_UPDATED_EVENT`, which the page reloads on too. Sources plug in
-  through `sources.tsx`: a group's Refresh (and the row's Refresh now) appear
-  once its source has a `refresh`, `onRemove` runs before a row goes,
-  `onDisconnect` adds the group's ⋯ menu, and the Add calendar button appears
-  once `ADD_CALENDAR_ITEMS` offers an item.
+- **Settings → Calendars** (`CalendarsSection`) is one column with no
+  scroller of its own: the title and Add calendar (once
+  `ADD_CALENDAR_ITEMS` offers an item), the "Sync automatically" row
+  ([When calendars sync](#when-calendars-sync)), "Oculus in your calendar"
+  on macOS ([below](#oculus-in-the-macs-calendar)), then "Your calendars in
+  Oculus" once a calendar is connected: a title line carrying the **Show**
+  and **Agent sees it** column labels, then a group per source with a
+  calendar (Calendar link, then Mac Calendar), each under its mark and
+  name. A row is its colour dot, its name over its account (or its event
+  count, "28 events"), a Show switch (`role` `import` or `off`), an Agent
+  sees it switch (`agent_visible`; drawn off and disabled while Show is
+  off, keeping its stored value for when Show is back) and a ⋯ popover to
+  rename, recolour, Refresh now (while shown), replace a link's address
+  ("Change address…") or remove it (links only; Mac Calendar disconnects as
+  a group from the group's ⋯). A row that is off has its name muted, and an
+  error takes the account line's place. Both lists share one grid
+  (`SWITCH_COLUMNS` in `columns.ts`): the name column truncates and the
+  switch columns keep their width, so the switches line up down the page
+  (an Oculus calendar's switch sits under Show) in a narrow pane and at
+  page zoom. The page says nothing else: no subtitle, group descriptions,
+  direction, synced time or footer. Remove deletes the row, its events and
+  a link's stored address without asking, since the source still has them.
+  Every write raises `CALENDAR_UPDATED_EVENT`, which the page reloads on
+  too; a failed write is said in a line under the lists. Sources plug in
+  through `sources.tsx`: a row's Refresh now appears once its source has a
+  `refresh`, `onRemove` runs before a row goes, and `onDisconnect` adds the
+  group's ⋯.
 
 ## Calendar links (`.ics`)
 
@@ -189,6 +202,13 @@ errors.
   ([When calendars sync](#when-calendars-sync)), and during the CLI's
   `oculus run` calendar step (`bin/oculus/commands/run/scrape.rs`). A failed
   refresh records `last_error` and keeps the previous events.
+- **Off.** A link's Show switch in Settings sets `role = 'off'`: its events
+  are kept but drawn nowhere (`getImportedEvents`), not listed in Display,
+  never given to the agent, and every refresh skips it
+  (`refreshLinkCalendars`, and `store::link_calendars` for `oculus run`,
+  both read `role = 'import'` only). Its stored address stays, so Change
+  address… and Remove work as on a shown link, and switching it back on
+  refreshes it at once.
 
 ## The Mac's Calendar
 
@@ -228,8 +248,8 @@ Calendar Add calendar item renders on Windows.
   identifier, title, source title and type, formatted account label, `CGColor`
   converted to sRGB `#rrggbb`, and `allowsContentModifications`. Connecting
   inserts every visible calendar as `role = 'off'` with its colour mapped to the
-  nearest `TAG_COLORS` entry in OKLab (`nearestTagColor`); switching a row to
-  Import fetches its events immediately. Any calendar owned by a `role = 'export'`
+  nearest `TAG_COLORS` entry in OKLab (`nearestTagColor`); switching a row's
+  Show on fetches its events immediately. Any calendar owned by a `role = 'export'`
   row is skipped, so none of Oculus's own three calendars is ever imported back
   or removed by a refresh.
 - **Window, spans and stable ids.** `mac_calendar_events` reads 180 days back
@@ -432,10 +452,8 @@ starts nothing.
 
 - **Callers.** After each course sync (`useScrapeEvents`, under the
   `calendar` sync option: `all`), the calendar page's Refresh (`all`), the
-  Calendar link group's Refresh in Settings (`links`), the Mac Calendar
-  group's Refresh (`mac`), Sync now in Settings → Calendars (`all`), and
-  Settings finding Calendar access turned on when the window comes back
-  (`mac`). These run whatever the switch says.
+  Sync now in Settings → Calendars (`all`), and Settings finding Calendar
+  access turned on when the window comes back (`mac`). These run whatever the switch says.
 - **On their own** while Oculus is open and "Sync automatically" is on
   (`startAutoSync`, mounted once by `useCalendarAutoSync` in `AppLayout`
   after the store has read `settings`):
@@ -688,7 +706,7 @@ menu has a key, because the calendar has no list keys.
   of that default. A subject the subjects table does not know shows.
 - **Display holds the view, the layers and 24 hours**: the five layers are
   toggle chips with the marks the grid draws them with (Recordings a play
-  glyph); under them, once a calendar is set to Import, a "Calendars" group
+  glyph); under them, once a calendar is shown, a "Calendars" group
   with one chip per imported calendar in its colour; and "Show all 24 hours"
   shows on Week and Day. Reset puts these back and leaves the subject filter
   alone.

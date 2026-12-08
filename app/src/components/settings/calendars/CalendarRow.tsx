@@ -1,91 +1,48 @@
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { TagDot } from "@/components/projects/tags/TagDot";
-import { calendarTagColor } from "@/lib/planning/calendar";
-import { fmtClock, fmtFullStamp, sqliteUtcToMs } from "@/lib/format/format";
-import type { DbExternalCalendar, ExternalCalendarPatch, ExternalRole } from "@/lib/db";
+import type { DbExternalCalendar, ExternalCalendarPatch } from "@/lib/db";
+import { SWITCH_COLUMNS } from "./columns";
 import { CalendarRowMenu } from "./CalendarRowMenu";
+import { RowLabel } from "./RowLabel";
 
-/** Calendar, Direction, Agent sees it, Synced, then the row's ⋯; the header
- *  row uses the same template so the columns line up. */
-export const CALENDAR_COLUMNS = "grid grid-cols-[minmax(0,1fr)_9.5rem_5.5rem_4.5rem_1.5rem] items-center gap-x-4";
-
-const ROLE_LABEL: Record<ExternalRole, string> = { import: "Import", off: "Off", export: "Export" };
-
-/** What the second line says: the account a Mac calendar lives in, or how
- *  many events a link holds. */
+/** The second line: the account a Mac calendar lives in, or how many events
+ *  a link holds. */
 function note(c: DbExternalCalendar): string {
   if (c.account) return c.account;
   return `${c.event_count} ${c.event_count === 1 ? "event" : "events"}`;
 }
 
 /**
- * One connected calendar: its colour and name, which way it goes (a link is
- * only ever read; a Mac calendar is Import or Off), whether the agent sees
- * its events, and when it last synced. A failed refresh says why under the
- * name.
+ * One of the student's calendars: its colour and name over its account (or
+ * an error), Show (`role` `import` or `off`), Agent sees it and a ⋯. The
+ * agent switch is drawn off and disabled while Show is off, keeping its
+ * stored value for when Show comes back.
  */
-export function CalendarRow({
-  calendar: c,
-  onChange,
-  onRefresh,
-  onRemove,
-}: {
+export function CalendarRow({ calendar: c, onChange, onRefresh, onRemove }: {
   calendar: DbExternalCalendar;
   onChange: (patch: ExternalCalendarPatch) => void;
   onRefresh?: () => void;
   onRemove?: () => void;
 }) {
-  const synced = sqliteUtcToMs(c.synced_at);
+  const shown = c.role === "import";
   return (
-    <div data-calendar-row={c.id} className={`${CALENDAR_COLUMNS} py-1.5 pl-[34px]`}>
-      <span className="flex min-w-0 items-center gap-2">
-        <TagDot color={calendarTagColor(c.color)} className="size-2.5" />
-        <span className="min-w-0">
-          <span className="block truncate text-[12.5px] text-foreground">{c.name}</span>
-          {c.last_error ? (
-            <span className="block text-[11px] leading-snug text-destructive" title={c.last_error}>
-              {c.last_error}
-            </span>
-          ) : (
-            <span className="block truncate text-[11px] text-muted-foreground">{note(c)}</span>
-          )}
-        </span>
-      </span>
-      {c.source === "mac" ? (
-        <Select value={c.role} onValueChange={(role) => onChange({ role: role as ExternalRole })}>
-          <SelectTrigger aria-label={`${c.name} direction`} size="sm" className="h-7 w-32 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(["import", "off"] as const).map((role) => (
-              <SelectItem key={role} value={role} className="text-xs">
-                {ROLE_LABEL[role]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : (
-        <span className="pl-2.5 text-xs text-muted-foreground">{ROLE_LABEL[c.role]} only</span>
-      )}
-      <span>
-        <Switch
-          aria-label={`The agent sees ${c.name}`}
-          checked={c.agent_visible === 1}
-          onCheckedChange={(agentVisible) => onChange({ agentVisible })}
-        />
-      </span>
-      <span
-        className="truncate text-right text-[11.5px] tabular-nums text-muted-foreground"
-        title={synced ? fmtFullStamp(synced) : undefined}
-      >
-        {synced ? fmtClock(synced) : "Not yet"}
-      </span>
+    <div data-calendar-row={c.id} className={`${SWITCH_COLUMNS} py-1 pl-[34px]`}>
+      <RowLabel color={c.color} name={c.name} off={!shown} detail={note(c)} error={c.last_error} />
+      <Switch
+        aria-label={`Show ${c.name}`}
+        checked={shown}
+        onCheckedChange={(on) => onChange({ role: on ? "import" : "off" })}
+      />
+      <Switch
+        aria-label={`The agent sees ${c.name}`}
+        checked={shown && c.agent_visible === 1}
+        disabled={!shown}
+        onCheckedChange={(agentVisible) => onChange({ agentVisible })}
+      />
       <CalendarRowMenu
         calendar={c}
         onRename={(name) => onChange({ name })}
         onRecolor={(color) => onChange({ color })}
-        onRefresh={onRefresh}
+        onRefresh={shown ? onRefresh : undefined}
         onRemove={onRemove}
       />
     </div>
