@@ -11,6 +11,7 @@ use crate::sync::{
     Engine, FileEvent, FileFailed, FileStart, Progress, Reporter, Subject, SyncOptions,
 };
 
+pub mod db_batch;
 pub mod embeds;
 pub mod videos;
 pub mod workspace;
@@ -60,6 +61,7 @@ pub async fn scrape_content(
     app: AppHandle,
     subjects: Vec<ScrapeSubject>,
     options: Option<SyncOptions>,
+    run_id: Option<i64>,
     cancel: tauri::State<'_, ScrapeCancel>,
 ) -> Result<(), String> {
     let claim = ScrapeClaim::take()?;
@@ -90,14 +92,17 @@ pub async fn scrape_content(
     // Returns immediately; the frontend follows the events.
     std::thread::spawn(move || {
         let _claim = claim;
+        let batcher = db_batch::FileBatcher::start(app.clone(), &data_dir, run_id);
         let reporter = AppReporter {
             app: app.clone(),
             cancel: Arc::clone(&flag),
             run_id: None,
+            batcher: Some(Arc::clone(&batcher)),
         };
         let engine =
             Engine::new(&data_dir, Box::new(reporter)).with_options(options.unwrap_or_default());
         let count = engine.scrape(&targets);
+        batcher.finish();
         crate::sync::trace::finish();
         let cancelled = flag.load(Ordering::SeqCst);
 
@@ -126,6 +131,7 @@ struct AppReporter {
     app: AppHandle,
     cancel: Arc<AtomicBool>,
     run_id: Option<i64>,
+    batcher: Option<Arc<db_batch::FileBatcher>>,
 }
 
 impl Reporter for AppReporter {
@@ -157,7 +163,11 @@ impl Reporter for AppReporter {
             f.relative_path,
             f.size_bytes
         );
-        self.app.emit("scrape-file", f).ok();
+        if let Some(batcher) = &self.batcher {
+            batcher.push_file(f.clone());
+        } else {
+            self.app.emit("scrape-file", f).ok();
+        }
     }
 
     fn file_failed(&self, f: &FileFailed) {
@@ -180,6 +190,20 @@ impl Reporter for AppReporter {
 
     fn canvas_expired(&self, message: &str) {
         self.app.emit("canvas-auth-expired", message).ok();
+    }
+
+    fn flush(&self) {
+        if let Some(batcher) = &self.batcher {
+            batcher.flush();
+        }
+    }
+
+    fn queue_parse(&self, data_dir: std::path::PathBuf, rel: String, subject_id: i64) {
+        if let Some(batcher) = &self.batcher {
+            batcher.queue_parse(data_dir, rel, subject_id);
+        } else {
+            crate::sync::phases::output::spawn_parse(data_dir, rel, subject_id);
+        }
     }
 }
 
@@ -332,14 +356,18 @@ where
     app.emit("scrape-started",serde_json::json!({"runId":run_id,"subjects":targets.iter().map(|s|serde_json::json!({"id":s.id,"code":s.code})).collect::<Vec<_>>()})).ok();
     let completion = app.clone();
     let outcome = crate::runtime::blocking::run(move || {
+        let data_dir = crate::library::paths::data_dir();
+        let batcher = db_batch::FileBatcher::start(app.clone(), &data_dir, Some(run_id));
         let reporter = AppReporter {
             app: app.clone(),
             cancel: flag.clone(),
             run_id: Some(run_id),
+            batcher: Some(Arc::clone(&batcher)),
         };
-        let engine = Engine::new(&crate::library::paths::data_dir(), Box::new(reporter));
+        let engine = Engine::new(&data_dir, Box::new(reporter));
         engine.canvas.check_keyd().map_err(|e| e.to_string())?;
         let count = engine.scrape(&targets);
+        batcher.finish();
         crate::sync::trace::finish();
         let cancelled = flag.load(Ordering::SeqCst);
         app.emit(

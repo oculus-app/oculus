@@ -96,7 +96,11 @@ export function watchNewFiles(): () => void {
     // Lets the other listener's DB upsert for this event land before counting.
     timer = setTimeout(refresh, 1500);
   };
-  const unsubs = [listen("scrape-file", debounced), listen("scrape-complete", debounced)];
+  const unsubs = [
+    listen("scrape-file", debounced),
+    listen("scrape-files-batch", debounced),
+    listen("scrape-complete", debounced),
+  ];
 
   return () => {
     window.removeEventListener(FILE_ACCESSED_EVENT, refresh);

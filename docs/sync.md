@@ -54,8 +54,17 @@ others carry on.
 The engine is plain Rust on a thread because a hidden WebView is suspended by
 macOS (see [architecture.md](./architecture.md)). Progress leaves through the
 `Reporter` trait in `app/src-tauri/src/sync/mod.rs`: `app/src-tauri/src/sync/scrape/mod.rs`
-emits Tauri events, the CLI prints. A file announced as downloading
-(`scrape-file-start`) always ends in `scrape-file` or, when its download or
+emits Tauri events, the CLI prints. During an app sync run,
+`app/src-tauri/src/sync/scrape/db_batch.rs` (`FileBatcher`) buffers file events
+and commits `files`, `sync_run_files` and updated-PDF pipeline resets in batched
+SQLite transactions (`db::store::upsert_files_batch`, up to 32 files or 150 ms
+per batch, flushed before spreadsheet conversion and before `scrape-complete`),
+emits `scrape-files-batch` (`{ events, removedIds }`) after commit, and spawns
+that batch's PDF parses right after commit so every row exists before
+`parse-status` or `record_pages` runs. One-off downloads (`canvas_download_video`,
+`ed_resync_workspace`, `echo360_embed_download`) emit single `scrape-file`
+events. A file announced as downloading (`scrape-file-start`) always ends in
+`scrape-files-batch` (or `scrape-file` for one-off commands) or, when its download or
 save fails, `scrape-file-failed` (`{ subject_id, relative_path, error }`, a
 sentence that never carries the signed URL), each from the download worker
 that fetched it. A subject's files download side by side, so different
@@ -441,9 +450,10 @@ and updates do not date those bodies. A syllabus saved as an ordinary Canvas
 page uses that page's dates. Ed post edits, endorsements and user-profile dates
 never count as reply activity.
 
-Every `scrape-file` event carries the dates, including manifest skips and
-byte-identical bodies. Both the frontend's `upsertFile` and the CLI's
-`db::store::upsert_file` write them on every event, independently of the
+Every file event carries the dates, including manifest skips and
+byte-identical bodies. Both batched sync commits (`db::store::upsert_files_batch`,
+used by the app's `FileBatcher` and the CLI) and the frontend's `upsertFile`
+(for one-off `scrape-file` events) write them on every event, independently of the
 content-change flag, so the next sync backfills existing rows without
 re-downloading unchanged files or changing `first_seen_at` and
 `content_changed_at`. Unknown incoming dates preserve known values; undated

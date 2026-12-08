@@ -922,7 +922,7 @@ Readers subscribe narrowly (`useSyncCount`, `useSubjectProgress(code)`,
   [sync.md](./sync.md#a-sync-lists-module-videos-and-the-student-downloads-them)).
   Both use `videoDownloadStore`, which keys state by Canvas file id so a
   download outlives the page and the two agree, and subscribes to
-  `canvas-video-progress` on its first download. The row comes from the ordinary `scrape-file` handler, which can land after the
+  `canvas-video-progress` on its first download. The row comes from the one-off `scrape-file` handler (sync runs commit rows in Rust and emit `scrape-files-batch`, which updates `pipelineStore` in one write and dispatches `FILE_SCRAPED_EVENT`), which can land after the
   command resolves, so the store waits for `FILE_SCRAPED_EVENT`
   (`scrapedRow`) before the row opens the file.
 - **An Echo360 video embedded in a page downloads from its card**

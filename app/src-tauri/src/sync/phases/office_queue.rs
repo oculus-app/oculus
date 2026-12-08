@@ -241,7 +241,8 @@ fn run_batch(cfg: &OfficeWorkerConfig, updates: &Mutex<Vec<ManifestUpdate>>, job
             }
             drop(claim);
             if cfg.parse_pdfs {
-                super::output::spawn_parse(cfg.data_dir.clone(), job.rel, job.subject_id);
+                cfg.reporter
+                    .queue_parse(cfg.data_dir.clone(), job.rel, job.subject_id);
             }
             continue;
         }
@@ -302,7 +303,8 @@ fn finish_job(
             }
             drop(claim);
             if cfg.parse_pdfs {
-                super::output::spawn_parse(cfg.data_dir.clone(), job.rel, job.subject_id);
+                cfg.reporter
+                    .queue_parse(cfg.data_dir.clone(), job.rel, job.subject_id);
             }
         }
         Err(e) => {

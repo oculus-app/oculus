@@ -21,7 +21,7 @@ export async function triggerSync(): Promise<number> {
   const runId = await startSyncRun(sel.map((s) => s.code));
   useSyncStore.getState().begin(runId, sel);
   try {
-    await invoke("scrape_content", { subjects: sel, options });
+    await invoke("scrape_content", { subjects: sel, options, runId });
   } catch (err) {
     useSyncStore.getState().fail(String(err));
     throw err;

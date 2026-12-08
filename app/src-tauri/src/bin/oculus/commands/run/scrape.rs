@@ -266,27 +266,13 @@ impl Ctx {
         let written = sink.lock().unwrap().clone();
         if let Some(p) = &pool {
             self.rt.block_on(async {
-                for f in &written {
-                    if f.action == "removed" {
-                        let _s = sync::trace::span("db_write", &f.code, &f.relative_path);
-                        if let Err(e) = remove_row(p, f.subject_id, &f.relative_path).await {
-                            eprintln!("{} {e}", paint("db:", YELLOW));
-                        }
-                        continue;
-                    }
-                    let row = store::FileRow {
-                        subject_id: f.subject_id,
-                        relative_path: &f.relative_path,
-                        size_bytes: f.size_bytes,
-                        category: &f.category,
-                        canvas_id: f.canvas_id,
-                        source_url: f.source_url.as_deref(),
-                        source_created_at: f.source_dates.source_created_at.as_deref(),
-                        source_updated_at: f.source_dates.source_updated_at.as_deref(),
-                        changed: f.action != "unchanged",
-                    };
-                    let _s = sync::trace::span("db_write", &f.code, &f.relative_path);
-                    if let Err(e) = store::upsert_file(p, &row).await {
+                {
+                    let _s = sync::trace::span(
+                        "db_write",
+                        "",
+                        &format!("upsert_files_batch ({})", written.len()),
+                    );
+                    if let Err(e) = store::upsert_files_batch(p, run_id, &written).await {
                         eprintln!("{} {e}", paint("db:", YELLOW));
                     }
                 }
@@ -405,17 +391,5 @@ impl Ctx {
             .filter(|key| eligible.contains(key))
             .collect();
         self.index_pdfs(p, &pdfs, !args.no_embed, false)
-    }
-}
-
-/// The row of a file the sync deleted from disk, if it has one.
-async fn remove_row(
-    pool: &sqlx::SqlitePool,
-    subject_id: i64,
-    relative_path: &str,
-) -> Result<(), String> {
-    match store::file_id(pool, subject_id, relative_path).await? {
-        Some(id) => store::delete_file_row(pool, id).await,
-        None => Ok(()),
     }
 }

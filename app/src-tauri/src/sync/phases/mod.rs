@@ -14,7 +14,7 @@ mod modules;
 pub(in crate::sync) mod office_queue;
 #[cfg(test)]
 mod office_queue_tests;
-mod output;
+pub(in crate::sync) mod output;
 mod placement;
 pub(in crate::sync) mod prefetch;
 mod videos;

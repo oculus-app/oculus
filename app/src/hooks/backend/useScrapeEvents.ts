@@ -11,6 +11,65 @@ import { FILE_SCRAPED_EVENT, type FileScraped } from "@/lib/pipeline/syncRunner"
 import { forgetPageSnapshots } from "@/lib/whiteboard/snapshots";
 import { useTauriEvent } from "@/hooks/backend/useEvents";
 import { STAGES_RESTARTED, parseStatuses, pipeline } from "./pipelineEvents";
+import type { PipelineBatchUpdate } from "@/stores/sync/pipelineStore";
+
+export interface ScrapeFilePayload {
+  subject_id: number;
+  relative_path: string;
+  size_bytes: number;
+  category: string | null;
+  canvas_id: number | null;
+  source_url: string | null;
+  source_created_at: string | null;
+  source_updated_at: string | null;
+  action: SyncFileAction | "removed";
+}
+
+export interface ScrapeFilesBatchPayload {
+  events: ScrapeFilePayload[];
+  removedIds?: Record<string, number>;
+}
+
+/** Apply a `scrape-files-batch` payload whose DB rows Rust has already
+ *  committed: updates the pipeline table in one write, forgets snapshots of
+ *  deleted rows, and notifies subject/folder views. */
+export function applyScrapedBatch(
+  payload: ScrapeFilesBatchPayload,
+  forget: (fileId: number) => void = forgetPageSnapshots,
+  dispatch: (detail: FileScraped) => void = (detail) =>
+    window.dispatchEvent(new CustomEvent<FileScraped>(FILE_SCRAPED_EVENT, { detail })),
+): void {
+  const now = Date.now();
+  const updates: PipelineBatchUpdate[] = [];
+  for (const f of payload.events) {
+    if (f.action === "removed") continue;
+    if (!isPipelineFile(f.relative_path)) continue;
+    if (f.action === "unchanged") {
+      updates.push({ kind: "confirm", relativePath: f.relative_path });
+    } else if (f.action === "updated") {
+      updates.push({
+        kind: "touch",
+        relativePath: f.relative_path,
+        subjectId: f.subject_id,
+        patch: { download: "done", downloadedAt: now, ...STAGES_RESTARTED },
+      });
+    } else {
+      updates.push({
+        kind: "touch",
+        relativePath: f.relative_path,
+        subjectId: f.subject_id,
+        patch: { download: "done", downloadedAt: now },
+      });
+    }
+  }
+  if (updates.length > 0) pipeline().touchBatch(updates);
+  if (payload.removedIds) {
+    for (const id of Object.values(payload.removedIds)) forget(id);
+  }
+  for (const f of payload.events) {
+    dispatch({ subject_id: f.subject_id, canvas_id: f.canvas_id, relative_path: f.relative_path });
+  }
+}
 
 /** Sync (scrape) events: progress, per-file results, the run's end. */
 export function useScrapeEvents() {
@@ -53,7 +112,10 @@ export function useScrapeEvents() {
       });
     },
   );
-  useTauriEvent<{ subject_id: number; relative_path: string; size_bytes: number; category: string | null; canvas_id: number | null; source_url: string | null; source_created_at: string | null; source_updated_at: string | null; action: SyncFileAction | "removed" }>(
+  useTauriEvent<ScrapeFilesBatchPayload>("scrape-files-batch", (e) => {
+    applyScrapedBatch(e.payload);
+  });
+  useTauriEvent<ScrapeFilePayload>(
     "scrape-file",
     async (e) => {
       const { subject_id, relative_path, size_bytes, category, canvas_id, source_url, source_created_at, source_updated_at, action } = e.payload;

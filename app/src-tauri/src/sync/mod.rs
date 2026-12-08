@@ -159,6 +159,13 @@ pub trait Reporter: Send + Sync {
     /// The run stopped because Canvas rejected the session and oculus-keyd
     /// could not sign in again; `message` says why.
     fn canvas_expired(&self, _message: &str) {}
+    /// Flush any buffered file events to storage before a follow-up reads them.
+    fn flush(&self) {}
+    /// Start a PDF parse once its file row is committed. Defaults to spawning
+    /// immediately; a batching reporter defers until its batch commits.
+    fn queue_parse(&self, data_dir: std::path::PathBuf, rel: String, subject_id: i64) {
+        phases::output::spawn_parse(data_dir, rel, subject_id);
+    }
 }
 
 /// Discards everything.

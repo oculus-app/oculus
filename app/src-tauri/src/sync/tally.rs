@@ -118,6 +118,12 @@ impl Reporter for Tally {
     fn canvas_expired(&self, message: &str) {
         self.inner.canvas_expired(message)
     }
+    fn flush(&self) {
+        self.inner.flush()
+    }
+    fn queue_parse(&self, data_dir: std::path::PathBuf, rel: String, subject_id: i64) {
+        self.inner.queue_parse(data_dir, rel, subject_id)
+    }
 }
 
 #[cfg(test)]

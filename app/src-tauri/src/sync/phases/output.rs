@@ -147,6 +147,7 @@ impl Engine {
     /// A failure is the row's parse error; the bytes stay in the manifest,
     /// since a re-download cannot change them.
     pub(in crate::sync) fn convert_sheet(&self, code: &str, rel: &str, subject_id: i64) {
+        self.reporter.flush();
         let _s = crate::sync::trace::span("sheet_convert", code, rel);
         if let Err(e) = crate::pages::sheets::index(&self.data_dir, rel, subject_id) {
             let name = rel.rsplit('/').next().unwrap_or(rel);
@@ -156,6 +157,7 @@ impl Engine {
     }
 
     pub(in crate::sync) fn trigger_parse(&self, rel: &str, subject_id: i64) {
-        spawn_parse(self.data_dir.clone(), rel.to_string(), subject_id);
+        self.reporter
+            .queue_parse(self.data_dir.clone(), rel.to_string(), subject_id);
     }
 }
