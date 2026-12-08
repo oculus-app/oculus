@@ -30,6 +30,17 @@ pub fn bind_layers() {
     });
 }
 
+mod commands {
+    /// Returns the `tauri-plugin-sql` connection URL matching the migrations
+    /// registered in [`crate::run`].
+    #[tauri::command]
+    pub fn get_db_url() -> String {
+        crate::library::paths::db_url(&crate::library::paths::data_dir())
+    }
+}
+
+pub use commands::get_db_url;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     bind_layers();
@@ -150,10 +161,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_sql::Builder::new()
-                .add_migrations(library::paths::DB_URL, db::migrations::all())
+                .add_migrations(
+                    &library::paths::db_url(&library::paths::data_dir()),
+                    db::migrations::all(),
+                )
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
+            commands::get_db_url,
             proposals::proposal_open,
             proposals::proposal_edit,
             proposals::proposal_apply,

@@ -1,6 +1,8 @@
 import { afterAll, expect, spyOn, test } from "bun:test";
+import * as core from "@tauri-apps/api/core";
 import { Database as SQLite } from "bun:sqlite";
 import Database from "@tauri-apps/plugin-sql";
+import { DB_URL } from "@/lib/db/connection";
 import { searchLibraryFiles } from "@/lib/db/search";
 import { getDb, getSubjects, getSyncRunSummaries, setParseStatus } from "@/lib/db";
 
@@ -15,15 +17,26 @@ const fakeDb = {
 afterAll(() => sqlite.close());
 
 test("concurrent database users share initialization and recover from a failed load", async () => {
+  const windowsUrl = "sqlite:C:\\Users\\x\\Oculus\\.oculus\\oculus.db";
   let rejectLoad!: (error: Error) => void;
-  const load = spyOn(Database, "load").mockImplementationOnce(() => new Promise((_, reject) => {
-    rejectLoad = reject;
-  })).mockResolvedValue(fakeDb);
+  let loadCalled!: () => void;
+  const loadReady = new Promise<void>((resolve) => { loadCalled = resolve; });
+  const load = spyOn(Database, "load").mockImplementationOnce(() => {
+    loadCalled();
+    return new Promise((_, reject) => {
+      rejectLoad = reject;
+    });
+  }).mockResolvedValue(fakeDb);
+  const invoke = spyOn(core, "invoke")
+    .mockResolvedValueOnce(windowsUrl)
+    .mockRejectedValueOnce(new Error("no tauri"));
   try {
     const first = getDb();
     const second = getDb();
     expect(first).toBe(second);
+    await loadReady;
     expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenLastCalledWith(windowsUrl);
     const rejected = Promise.allSettled([first, second]);
     rejectLoad(new Error("unavailable"));
     expect((await rejected).every((result) => result.status === "rejected")).toBe(true);
@@ -32,7 +45,9 @@ test("concurrent database users share initialization and recover from a failed l
     expect(await retry).toBe(fakeDb);
     expect(await getDb()).toBe(fakeDb);
     expect(load).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenLastCalledWith(DB_URL);
   } finally {
+    invoke.mockRestore();
     load.mockRestore();
   }
 });

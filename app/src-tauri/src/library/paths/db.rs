@@ -1,10 +1,33 @@
 use std::path::PathBuf;
 
-/// The database as `tauri-plugin-sql` names it, relative to the data dir.
-/// The plugin keys its migrations by this exact string, so the frontend's
-/// `Database.load` (`app/src/lib/db/connection.ts`) spells it the same; a
-/// repo test holds the two together.
+/// The database as `tauri-plugin-sql` names it on Unix, relative to the data
+/// dir. The plugin keys its migrations by the registered URL string, so
+/// [`db_url`] returns this on Unix and the frontend's fallback
+/// (`app/src/lib/db/connection.ts`) spells it the same; a repo test holds them
+/// together.
 pub const DB_URL: &str = "sqlite:.oculus/oculus.db";
+
+/// The `tauri-plugin-sql` connection URL for `data_dir`.
+///
+/// Unix keeps the relative [`DB_URL`] so existing macOS migration keys stay
+/// untouched. Windows passes `sqlite:<abs>` so `tauri-plugin-sql`'s
+/// `PathBuf::push` replaces `%APPDATA%\com.tchan.oculus` with `db_path`.
+pub fn db_url(data_dir: &std::path::Path) -> String {
+    #[cfg(windows)]
+    {
+        db_url_absolute(data_dir)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = data_dir;
+        DB_URL.to_string()
+    }
+}
+
+#[cfg(any(windows, test))]
+pub(super) fn db_url_absolute(data_dir: &std::path::Path) -> String {
+    format!("sqlite:{}", db_path(data_dir).to_string_lossy())
+}
 
 pub fn db_path(data_dir: &std::path::Path) -> PathBuf {
     super::state_dir(data_dir).join("oculus.db")

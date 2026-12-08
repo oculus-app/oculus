@@ -64,14 +64,28 @@ function payload() {
   return { content, release, binaries, distributionDir, assetsDir, template, identity: readMsixIdentity(configured).identity };
 }
 
-test("payload stages all four executables together with distribution notices", () => {
+test("payload stages all four executables together with Oculus LICENSE and distribution notices", () => {
   const input = payload();
   writeFileSync(join(input.content, "stale"), "old build");
   stageMsix(input);
   for (const exe of ["oculus-app.exe", "oculus.exe", "oculus-keyd.exe", "ffmpeg.exe"]) expect(readFileSync(join(input.content, exe), "utf8")).toBe("MZfixture");
+  expect(readFileSync(join(input.content, "LICENSE"), "utf8")).toBe(readFileSync(new URL("../../LICENSE", import.meta.url), "utf8"));
   expect(readFileSync(join(input.content, "FFMPEG-README.txt"), "utf8")).toBe("Fixture notice: FFMPEG-README.txt");
   expect(readFileSync(join(input.content, "AppxManifest.xml"), "utf8")).toContain('Version="1.2.3.0"');
   expect(readFileSync(join(input.content, "Assets", "StoreLogo.scale-100.png"), "utf8")).toBe("fixture logo");
+});
+
+test("payload stages optional THIRD-PARTY-NOTICES.txt when present", () => {
+  const input = payload();
+  writeFileSync(join(input.distributionDir, "THIRD-PARTY-NOTICES.txt"), "Third-party notice");
+  stageMsix(input);
+  expect(readFileSync(join(input.content, "THIRD-PARTY-NOTICES.txt"), "utf8")).toBe("Third-party notice");
+
+  const fromRust = payload();
+  const rustDir = scratch();
+  writeFileSync(join(rustDir, "THIRD-PARTY-NOTICES.txt"), "Rust notice");
+  stageMsix({ ...fromRust, rustDir });
+  expect(readFileSync(join(fromRust.content, "THIRD-PARTY-NOTICES.txt"), "utf8")).toBe("Rust notice");
 });
 
 test("missing logos fail before replacing a previous staged payload", () => {
@@ -164,11 +178,17 @@ test("Windows bundle keeps custom chrome, separate GUI and CLI names, and all re
   expect(config.bundle.icon).toEqual(["windows/icon.ico"]);
   expect(config.bundle.windows.nsis.installMode).toBe("currentUser");
   expect(config.bundle.externalBin.slice().sort()).toEqual(["binaries/ffmpeg", "binaries/oculus", "binaries/oculus-keyd"]);
-  expect(config.app.security.assetProtocol.scope).toEqual([
-    "$HOME/Oculus/[!.]*",
-    "$HOME/Oculus/[!.]*/**",
-    "$HOME/Oculus/.assets/**",
-    "$HOME/Oculus/.oculus/agents/**",
-    "$HOME/Oculus/.oculus/view-cache/**",
-  ]);
+  expect(config.app.security.assetProtocol.scope).toEqual({
+    allow: [
+      "$HOME/Oculus/[!.]*",
+      "$HOME/Oculus/[!.]*/**",
+      "$HOME/Oculus/.assets/**",
+      "$HOME/Oculus/.oculus/agents/**",
+      "$HOME/Oculus/.oculus/whiteboard-pages/**",
+      "$HOME/Oculus/.oculus/studio/videos/**",
+      "$HOME/Oculus/.oculus/view-cache/**",
+    ],
+    requireLiteralLeadingDot: false,
+  });
+  expect(config.bundle.resources["ffmpeg-notices/FFMPEG-SOURCE-OFFER.txt"]).toBe("FFMPEG-SOURCE-OFFER.txt");
 });
