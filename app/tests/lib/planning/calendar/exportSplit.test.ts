@@ -124,6 +124,36 @@ describe("splitting an install that exports to one calendar", () => {
   });
 });
 
+describe("a split whose second layer cut fails", () => {
+  test("sends each layer once meanwhile, and the next run finishes the cut without making anything", async () => {
+    const { w } = await legacy(["class", "due", "note", "task"]);
+    const update = w.io.updateCalendar;
+    let cuts = 0;
+    w.io.updateCalendar = async (id, patch) => {
+      if (patch.exportLayers && ++cuts === 2) throw new Error("database is locked");
+      return update(id, patch);
+    };
+    const before = w.noteState();
+    await expect(w.run()).rejects.toThrow("database is locked");
+    expect(slots(w)).toEqual([["own", ["due", "note", "task"]], ["classes", ["class"]], ["deadlines", ["due"]]]);
+    expect(w.row("own")!.last_error).toContain("database is locked");
+    // Its row exists, so Oculus no longer sends deadlines even before the cut.
+    expect(w.titles("cal-oculus")).toEqual(["Revise"]);
+    expect(w.titles("cal-new-classes")).toEqual(["MULT20015 · Tutorial"]);
+    expect(w.titles("cal-new-deadlines")).toEqual(["MULT20015 · Problem set 4"]);
+
+    w.io.updateCalendar = update;
+    w.log.length = 0;
+    await w.run();
+    expect(w.log.filter((l) => l.startsWith("create"))).toEqual([]);
+    expect(slots(w)).toEqual([["own", ["note", "task"]], ["classes", ["class"]], ["deadlines", ["due"]]]);
+    expect(w.titles("cal-oculus")).toEqual(["Revise"]);
+    expect(w.titles("cal-new-deadlines")).toEqual(["MULT20015 · Problem set 4"]);
+    expect(w.row("own")!.last_error).toBeNull();
+    expect(w.noteState()).toEqual(before);
+  });
+});
+
 describe("a stray one-way copy in Oculus", () => {
   /** Unmapped copies of a class, a deadline and a recording sitting in Oculus. */
   const strays = (w: World) => {
