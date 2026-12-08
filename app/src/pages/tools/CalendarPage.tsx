@@ -21,11 +21,9 @@ import {
   loadCalendar,
   pastCodes,
   readCalDisplay,
-  refreshLinkCalendars,
-  refreshMacCalendars,
-  syncMacExport,
   subjectKey,
   syncCalendar,
+  syncCalendars,
   useCalendarColors,
   writeCalDisplay,
   type CalEvent,
@@ -118,8 +116,8 @@ export default function CalendarPage() {
     return { listed: filterSubjects(events ?? [], subjects, display.filter), counts };
   }, [nav, anchor, dayKey, layered, codeById, events, subjects, display.filter]);
 
-  /** Re-fetch the selected subjects' calendars; failures are collected so one
-   *  subject can't cost the rest. */
+  /** Re-fetch the selected subjects' calendars, then the other calendars
+   *  (`syncCalendars`); failures are collected so one can't cost the rest. */
   const refresh = () => {
     setRefreshing(true);
     setError(null);
@@ -134,20 +132,10 @@ export default function CalendarPage() {
             failures.push(`${s.code}: ${e}`);
           }
         }
-        failures.push(...(await refreshLinkCalendars()));
       } catch (e) {
         failures.push(String(e));
       }
-      try {
-        await refreshMacCalendars();
-      } catch (e) {
-        failures.push(`Mac Calendar: ${e}`);
-      }
-      try {
-        await syncMacExport();
-      } catch (e) {
-        failures.push(`Oculus calendar: ${e}`);
-      }
+      failures.push(...(await syncCalendars("all")));
       if (failures.length > 0) setError(failures[0]);
       reload();
       setRefreshing(false);

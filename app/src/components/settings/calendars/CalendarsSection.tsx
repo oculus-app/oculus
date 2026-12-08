@@ -20,10 +20,10 @@ import {
   getMacCalendarStatus,
   isMacAccessDenied,
   isMacOS,
-  refreshMacCalendars,
+  raiseFirstFailure,
   setMacExportLayers,
   slotRow,
-  syncMacExport,
+  syncCalendars,
   type ExportLayer,
   type ExportSlot,
   type MacCalendarStatus,
@@ -88,7 +88,7 @@ export function CalendarsSection() {
         setMacStatus(next);
         if (next === "full") {
           const hasMac = (calendars ?? []).some((c) => c.source === "mac");
-          void (hasMac ? refreshMacCalendars().finally(syncMacExport) : connectMacCalendar()).catch(
+          void (hasMac ? syncCalendars("mac").then(raiseFirstFailure) : connectMacCalendar()).catch(
             (e) => setError(String(e)),
           );
         }

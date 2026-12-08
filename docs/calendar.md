@@ -15,6 +15,7 @@ a sync; the page only reads the database, so it works offline.
 | Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts`, `app/src/lib/db/externalCalendars.ts` |
 | The app's transactional writers: imported events (`external_events_replace`) and export mappings (`calendar_exports_write`) | `app/src-tauri/src/sources/calendar/command.rs` |
 | macOS Calendar bridge over EventKit (`mac_calendar_*`, macOS only) | `app/src-tauri/src/sources/mac_calendar/` |
+| When calendars sync: `syncCalendars`, its queue and state | `app/src/lib/planning/calendar/sync/`, `app/src/stores/planning/calendarSyncStore.ts` |
 | Mac Calendar sync planner, EventKit colour mapping and Settings UI | `app/src/lib/planning/calendar/macCalendar.ts`, `macColor.ts`, `app/src/components/settings/calendars/` (`MacCalendarDenied.tsx`, `CalendarGroupMenu.tsx`) |
 | Export into Oculus's three calendars: EventKit writes (`mac_calendar_*_export`, `mac_calendar_export_*`), the slots (`slots.ts`), the split (`split.ts`), the merge, the run and its triggers, the Settings rows | `app/src-tauri/src/sources/mac_calendar/export/`, `app/src/lib/planning/calendar/export/`, `app/src/lib/db/calendarExports.ts`, `app/src/components/settings/calendars/` (`ExportEnableRow.tsx`, `ExportRowMenu.tsx`) |
 | Settings → Calendars, its link dialogs and the slots its sources fill | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` (`sources.tsx`, `AddLinkDialog.tsx`, `ChangeLinkDialog.tsx`) |
@@ -185,12 +186,11 @@ errors.
   creating a row. After saving, the address is never shown again; **Change
   address…** (`ChangeLinkDialog`) validates a new address before replacing the
   stored secret and events.
-- **Refresh**: no background timer. Link calendars refresh on adding, on
-  changing address, from the Calendar link group's or row's Refresh in
-  Settings, from the Calendar page's Refresh button, after `scrape-complete`
-  in `useScrapeEvents.ts` (under the `calendar` sync option), and during the
-  CLI's `oculus run` calendar step (`bin/oculus/commands/run/scrape.rs`). A
-  failed refresh records `last_error` and keeps the previous events.
+- **Refresh**: link calendars refresh on adding, on changing address, from a
+  row's Refresh now in Settings, with every calendar sync that covers links
+  ([When calendars sync](#when-calendars-sync)), and during the CLI's
+  `oculus run` calendar step (`bin/oculus/commands/run/scrape.rs`). A failed
+  refresh records `last_error` and keeps the previous events.
 
 ## The Mac's Calendar
 
@@ -231,8 +231,8 @@ neither the Mac Calendar group nor its Add calendar item renders on Windows.
   into `ext_<calendar_id>_<24-hex>`. An identifier EventKit can't resolve
   comes back in `missing` (`MacCalendarEvents`), and `planMacImport` gives
   that row `Calendar can't find "<name>"` and keeps its events.
-- **Refresh and disconnect.** Post-sync (`useScrapeEvents`), the calendar page's
-  Refresh and the group's Refresh call `refreshMacCalendars`, which re-lists
+- **Refresh and disconnect.** Every calendar sync that covers the Mac
+  ([When calendars sync](#when-calendars-sync)) calls `refreshMacCalendars`, which re-lists
   calendars (new ones arrive as Off, vanished ones are removed with their
   events, unless the list comes back empty) and re-imports every `import` row through `replaceExternalEvents`.
   It lists only while Mac Calendar is connected for import, meaning an Import or
@@ -393,13 +393,41 @@ already and fails without it.
   - A row's sync that finds nothing to change makes no EventKit commit (a
     batch is applied only when it holds a write) and, unless its row's
     message changes, raises no `CALENDAR_UPDATED_EVENT` (`trackWrites`).
-- **When.** After each sync (`useScrapeEvents`), the calendar page's Refresh,
-  the Mac Calendar group's Refresh and a row's Refresh now, turning a
-  calendar on, changing its layers, and 2 s after the last write to
-  `local_events` in the app (`LOCAL_EVENT_WRITTEN_EVENT`, raised by
+- **When.** With every calendar sync that covers the Mac
+  ([When calendars sync](#when-calendars-sync)), from a row's Refresh now,
+  on turning a calendar on, on changing its layers, and 2 s after the last write
+  to `local_events` in the app (`LOCAL_EVENT_WRITTEN_EVENT`, raised by
   `localEvents.ts` and by an accepted or undone chat proposal, debounced in
-  `AppLayout`). Never on a timer. Runs never overlap (`runQueue`): a call
-  during one queues one more after it, which runs even if that one fails.
+  `AppLayout`). Export runs never overlap (`runQueue`): a call during one
+  queues one more after it, which runs even if that one fails.
+
+## When calendars sync
+
+`syncCalendars(scope)` (`app/src/lib/planning/calendar/sync/`) syncs every
+calendar that isn't Canvas's: `links` refreshes calendar links
+(`refreshLinkCalendars`), `mac` the Mac's imported calendars
+(`refreshMacCalendars`) and then the export (`syncMacExport`), `all` both.
+Canvas's own rows are fetched per subject before it, by the course sync and
+by the calendar page's Refresh.
+
+- **Callers.** After each course sync (`useScrapeEvents`, under the
+  `calendar` sync option: `all`), the calendar page's Refresh (`all`), the
+  Calendar link group's Refresh in Settings (`links`), the Mac Calendar
+  group's Refresh (`mac`), and Settings finding Calendar access turned on
+  when the window comes back (`mac`). Nothing runs on a timer.
+- **One at a time.** Runs never overlap (`scopeQueue`): calls during a run
+  queue one more after it, covering every scope they asked for (`links` and
+  `mac` make `all`), and each resolves with the failures of the run that
+  covered it. A step that fails is named (`Mac Calendar: …`) and the next
+  still runs; it has already recorded its error on its calendar's row and
+  kept the old events.
+- **State.** `useCalendarSyncStore` (`app/src/stores/planning/calendarSyncStore.ts`)
+  holds whether a run is in flight or queued, when the last one finished
+  (saved as `calendar.lastSyncedAt` in `settings` and read at launch), its
+  first failure, and when calendar links last refreshed this session. The
+  "Sync automatically" switch is `calendar.autoSync` (on unless `off`;
+  `getCalendarAutoSync`, `setCalendarAutoSync`): `autoSyncCalendars` starts
+  nothing while it is off, and drops a run of its own queued when it goes off.
 
 ## Teaching weeks are shared across a term
 

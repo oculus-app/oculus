@@ -13,3 +13,4 @@ export * from "./macCalendar";
 export * from "./links";
 export * from "./export";
 export * from "./assignmentFile";
+export * from "./sync";

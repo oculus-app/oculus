@@ -8,8 +8,9 @@ import {
   fetchMacCalendarRows,
   isMacImportConnected,
   isMacOS,
+  raiseFirstFailure,
   refreshLinkCalendars,
-  refreshMacCalendars,
+  syncCalendars,
   syncMacExport,
 } from "@/lib/planning/calendar";
 import { AddLinkDialog } from "./AddLinkDialog";
@@ -42,8 +43,9 @@ export const CALENDAR_SOURCES: Record<ExternalSource, CalendarSourceSpec> = {
     label: "Calendar link",
     detail: "Read on each sync; Oculus never writes to it",
     icon: LinkSimple,
-    refresh: async (calendars) => {
-      await refreshLinkCalendars(calendars);
+    refresh: async (calendars, scope) => {
+      if (scope === "row") await refreshLinkCalendars(calendars);
+      else await syncCalendars("links");
     },
     onRemove: (calendar) => deleteCalendarLinkUrl(calendar.id),
   },
@@ -54,7 +56,7 @@ export const CALENDAR_SOURCES: Record<ExternalSource, CalendarSourceSpec> = {
     iconWeight: "fill",
     refresh: (calendars, scope) =>
       scope !== "row"
-        ? refreshMacCalendars().finally(syncMacExport)
+        ? syncCalendars("mac").then(raiseFirstFailure)
         : calendars.every((c) => c.role === "export")
           ? syncMacExport()
           : fetchMacCalendarRows(calendars).then(() => {}),
