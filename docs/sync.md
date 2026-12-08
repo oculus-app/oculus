@@ -25,7 +25,7 @@ inside the app (on a plain thread, reporting through Tauri events) and in the
 | Sync trace writer, body recorder, summariser and offline replay bench | `app/src-tauri/src/sync/trace/`, `app/scripts/sync-bench/` |
 | Chronological term ordering (`term_sort`) | `app/src-tauri/src/sync/terms.rs` |
 | Agent docs written into the library | `app/src-tauri/src/agents/mod.rs` |
-| Frontend sync page, runner, options | `app/src/pages/tools/SyncPage.tsx`, `app/src/lib/pipeline/syncRunner.ts`, `app/src/components/sync/SyncSettings.tsx` |
+| Frontend sync page, runner, options; lecture lists and calendars beside the scrape | `app/src/pages/tools/SyncPage.tsx`, `app/src/lib/pipeline/syncRunner.ts`, `app/src/components/sync/SyncSettings.tsx`, `app/src/lib/pipeline/alongside.ts` |
 
 ## Scraping lives in Rust, never in a WebView
 
@@ -147,9 +147,20 @@ gives each term a `YYYY-MM` key, `subjects.term_sort`:
   as a warning and sync proceeds to Ed.
 - `SyncOptions` (announcements, assignments+quizzes, modules, Ed threads,
   Ed lessons) gates the phases; the app persists the choice from `SyncSettings.tsx`, the CLI syncs
-  everything. The "Lectures" and "Calendar" toggles are not Rust phases: the
-  frontend refreshes Echo360 lecture lists and the calendar
-  ([calendar.md](./calendar.md)) after `scrape-complete`, database-only.
+  everything. The "Lectures" and "Calendar" toggles are not Rust phases and
+  write only the database. Neither reads what the scrape writes (lecture
+  lists come from Echo360, the calendar from Canvas's calendar API, paced by
+  the governor with the scrape), so `triggerSync` starts them with the run
+  (`startAlongside` in `app/src/lib/pipeline/alongside.ts`): each subject's
+  lecture list, two subjects at a time, raising `LECTURES_CHANGED_EVENT` as
+  each lands, and each subject's Canvas calendar, two at a time, raising
+  `CALENDAR_UPDATED_EVENT` likewise ([calendar.md](./calendar.md)). On
+  `scrape-complete`, `afterScrape` waits for the subjects still going, then
+  syncs the other calendars and the export, which read every subject's rows.
+  A subject that fails logs a warning and is not tried again. Cancel on the
+  Sync page (`cancelSync`) and a cancelled `scrape-complete` start no further
+  subject; those under way finish. A run that began without them (a
+  confirmed job's) has them started at `scrape-complete`.
 
 ## Canvas HTML becomes markdown with a few kept tags
 
@@ -613,6 +624,12 @@ leaves the last whole lesson.
 The app's Echo360 commands run synchronous HTTP, file I/O and ffmpeg on
 blocking workers, leaving async runtime threads available for other commands.
 Workers share the course session cache and source-qualified cancellation flags.
+A lecture sync's Echo360 requests (the launch, the syllabus, the classroom
+page, the intro clip and the second-source probes) each hold one of four
+slots shared by the process (`sources/echo360/slots.rs`), so courses syncing
+side by side never have more than four in flight. Nothing else serialises a
+lecture sync: it takes no sync claim, so the Lectures page's Sync lectures
+works while a scrape runs.
 
 - Canvas mints an OAuth-signed form on the course's external-tool page, which
   `echo360::connect` fetches through keyd; POSTing it to Echo360 (directly,
@@ -650,9 +667,13 @@ Workers share the course session cache and source-qualified cancellation flags.
   than the new download), `sibling_cut` drops the difference from the new
   one, so the pair still shares a clock.
 - A sync fetches only source 1; the camera downloads per lecture from the
-  player. Its existence is probed — the syllabus here carries no
-  `secondaryFiles`, so each lecture asks for `hd2.mp4`, which 500s if absent
-  (a `warn` line says the fallback is in use).
+  player, which offers it when the row's `has_source2` is set. The syllabus
+  says so in `secondaryFiles` when it carries file lists; when it carries
+  none, each such lecture's download endpoint is asked for `hd2.mp4` with
+  redirects off (`syllabus::in_parallel`, four at a time): a redirect to the
+  CDN means a camera, a 500 means none, and nothing is downloaded. A probe
+  that fails any other way reads as no camera for that lecture alone. A
+  `warn` line says the fallback is in use.
 - A sync stores every lecture through `echo360::save_lectures`
   (`sources/echo360/store.rs`): the app's `echo360_sync_lectures` and the
   scrape's lecture pass through `cache::sync_lectures`, the CLI's
@@ -696,8 +717,12 @@ with no intro reads.
   JSON string, and `playerBranding.branding[]`'s `Intro` entry gives an
   ISO-8601 `duration` in whole seconds and `variants[]` of the clip under
   `baseUri`. The smallest variant is public and a few hundred KB, so the sync
-  downloads it and ffmpeg reads its exact length; without ffmpeg or the clip,
-  the stated `duration` stands. A player with no branding or no `Intro` entry
+  downloads it and ffmpeg reads its exact length, once per process: the
+  length is kept by the clip's URL and stated `duration`
+  (`intro::measured_once`), and every other course of the institution plays
+  the same clip, so it reuses it, waiting if one is being measured. A
+  measurement that fails is not kept. Without ffmpeg or the clip, the stated
+  `duration` stands. A player with no branding or no `Intro` entry
   gives 0. A page that fails to load or parse gives NULL with a `warn` line,
   and leaves a known value standing; the lecture sync carries on.
 - `capture_secs` is the capture's length to the millisecond, from the same
@@ -798,7 +823,7 @@ All timestamps are monotonic milliseconds since the trace opened:
 
 - `{"kind":"start","wall":"<RFC 3339 UTC>","version":1,"record":true|false}` and `{"kind":"end","t":…}` bracket the run.
 - `{"kind":"req","t":…,"route":"canvas"|"direct"|"ed"|"ed-direct","method":…,"url":…,"status":…,"ttfb_ms":…,"total_ms":…,"bytes":…,"attempt":…,"headers":{…},"body":"bodies/<sha256>.bin"|null,"error":null|…,"thread":…}` (plus `req_bytes` and, when recording, `req_body` on non-GET requests) records every HTTP attempt and redirect hop across Canvas, direct file hosts and Ed. `headers` retains only `content-type`, `content-length`, `link`, `location`, `retry-after`, `x-request-cost`, `x-rate-limit-remaining`, `x-runtime`, `etag`, `last-modified` and `content-disposition`. Workspace and socket tickets in URLs are replaced with `<ticket>`.
-- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses, phases (`list_courses`, `file_listing`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Canvas throttle waits (`canvas_throttle_wait`), Ed 429 waits (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), and the whole CLI run (`run`).
+- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses, phases (`list_courses`, `file_listing`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Canvas throttle waits (`canvas_throttle_wait`), Ed 429 waits (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), lecture syncs (`lectures`, labelled `connect`, `syllabus`, `probes`, `intro` and `save`, with the Canvas course id as their course), and the whole CLI run (`run`). `oculus run -l` traces too: its `run` is `oculus_run_lectures`, and each subject is a `course` span named by its code and labelled with its id.
 
 Trace files hold course content and signed download URLs; they are written only under the directory named by `OCULUS_SYNC_TRACE` and never reach `elog!`. Summarise a trace with `bun app/scripts/sync-bench/summarise.ts <trace dir> [--json]`, which prints wall time, per-course and per-phase spans, per-route request time and bytes, unexplained wall time, top 20 endpoint patterns and slowest requests (query values stripped), Canvas request-cost and rate-limit headroom, time-weighted `direct` throughput, work-span totals, and lower bounds (longest single request, total request time divided by 4/8/16, and Canvas cost divided by 10 units/s).
 
