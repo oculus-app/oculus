@@ -43,6 +43,7 @@ Rust 1.100's layout.
 | Measures Studio videos and agent token use ([studio-eval.md](./studio-eval.md)) | `app/scripts/studio-eval/` |
 | Replays chat history through the reply's maths pipeline and lists what fails ([viewers.md](./viewers.md)) | `app/scripts/maths-lint.ts` |
 | Summarises a sync trace ([sync.md](./sync.md#tracing-a-sync)) | `app/scripts/sync-bench/summarise.ts` |
+| Offline sync replay bench, fake servers, keyd seeder and library digest ([sync.md](./sync.md#replaying-a-recorded-sync)) | `app/scripts/sync-bench/bench.ts`, `app/scripts/sync-bench/digest.ts`, `app/scripts/sync-bench/keyd-client.ts`, `app/scripts/sync-bench/replay/` |
 | How an agent thread finds `oculus` | `app/src-tauri/src/harness/cli/discover/` |
 | Windows native manifest, Store manifest template and MSIX packaging | `app/src-tauri/windows-app-manifest.xml`, `app/src-tauri/windows/AppxManifest.xml`, `app/src-tauri/windows/logo.svg`, `app/scripts/windows-icons.mjs`, `app/scripts/package-msix.mjs`, `app/scripts/package-msix.ps1`, `app/scripts/package-msix.test.mjs` |
 | ffmpeg licence notices, source offer and the Windows release gate | `app/src-tauri/ffmpeg-notices/README.md` |
