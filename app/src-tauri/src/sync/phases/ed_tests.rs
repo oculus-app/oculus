@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 
@@ -177,10 +179,13 @@ struct Seen {
     files: Vec<FileEvent>,
     progress: Vec<(usize, usize, String)>,
     warnings: Vec<String>,
+    /// The run is cancelled once Ed has answered this many details.
+    cancel_at: Option<usize>,
 }
 
+/// What the run reported, and how many details Ed has answered.
 #[derive(Clone, Default)]
-struct Recorder(Arc<Mutex<Seen>>);
+struct Recorder(Arc<Mutex<Seen>>, Arc<AtomicUsize>);
 
 impl Reporter for Recorder {
     fn progress(&self, p: &Progress) {
@@ -194,6 +199,10 @@ impl Reporter for Recorder {
         if level == "warning" {
             self.0.lock().unwrap().warnings.push(message.to_string());
         }
+    }
+    fn cancelled(&self) -> bool {
+        let at = self.0.lock().unwrap().cancel_at;
+        at.is_some_and(|n| self.1.load(Ordering::SeqCst) >= n)
     }
 }
 
@@ -219,9 +228,11 @@ fn board() -> Vec<Value> {
 }
 
 /// Ed behind a fake oculus-keyd: the board's listing (stripped of
-/// `reply_count` when `blind`) and each thread's detail.
-fn serve_board(dir: &Path, blind: bool) -> FakeKeyd {
+/// `reply_count` when `blind`) and each thread's detail. Thread `held`'s
+/// detail is answered only after three others, so it arrives out of order.
+fn serve_board(dir: &Path, blind: bool, held: Option<i64>, details: Arc<AtomicUsize>) -> FakeKeyd {
     let threads = board();
+    let answered = Arc::new((Mutex::new(0usize), Condvar::new()));
     FakeKeyd::start_concurrent(dir, move |header, _| {
         if header["op"] != "forward" {
             return (json!({}), vec![]);
@@ -244,10 +255,21 @@ fn serve_board(dir: &Path, blind: bool) -> FakeKeyd {
         }
         if let Some(id) = path.strip_prefix("/api/threads/") {
             let id: i64 = id.parse().unwrap();
+            let (count, changed) = &*answered;
+            if held == Some(id) {
+                let others = changed
+                    .wait_timeout_while(count.lock().unwrap(), Duration::from_secs(5), |n| *n < 3)
+                    .unwrap();
+                assert!(!others.1.timed_out(), "the other workers never ran");
+            } else {
+                *count.lock().unwrap() += 1;
+                changed.notify_all();
+            }
             let mut t = threads.iter().find(|t| t["id"] == id).unwrap().clone();
             // The detail always carries the body, whatever the listing lacked.
             t["content"] = listing_thread(id, 0, 0)["content"].clone();
             t["document"] = listing_thread(id, 0, 0)["document"].clone();
+            details.fetch_add(1, Ordering::SeqCst);
             return ok(detail_of(&t));
         }
         if path == "/api/user" {
@@ -282,10 +304,11 @@ struct Run {
     seen: Seen,
 }
 
-fn scrape(name: &str, blind: bool) -> Run {
+fn scrape(name: &str, blind: bool, held: Option<i64>, cancel_at: Option<usize>) -> Run {
     let dir = Scratch::new(name);
-    let keyd = serve_board(&dir, blind);
     let seen = Recorder::default();
+    let keyd = serve_board(&dir, blind, held, Arc::clone(&seen.1));
+    seen.0.lock().unwrap().cancel_at = cancel_at;
     let mut engine = Engine::new(&dir, Box::new(seen.clone()));
     engine.parse_pdfs = false;
     let subject = Subject {
@@ -314,8 +337,9 @@ fn scrape(name: &str, blind: bool) -> Run {
 
 #[test]
 fn a_board_reads_the_detail_only_of_threads_with_replies_and_writes_the_same_files() {
-    let fast = scrape("ed-board-listing", false);
-    let slow = scrape("ed-board-details", true);
+    // The first thread that needs its detail gets it last of four.
+    let fast = scrape("ed-board-listing", false, Some(999), None);
+    let slow = scrape("ed-board-details", true, None, None);
 
     let mut want: Vec<i64> = board()
         .iter()
@@ -340,5 +364,32 @@ fn a_board_reads_the_detail_only_of_threads_with_replies_and_writes_the_same_fil
     };
     assert_eq!(events(&fast), events(&slow));
     assert_eq!(fast.seen.progress, slow.seen.progress);
+    // In the listing's order, newest first, whatever order the details came in.
+    let numbers: Vec<String> = board()
+        .iter()
+        .map(|t| format!("{:04}-", t["number"].as_i64().unwrap()))
+        .collect();
+    let written: Vec<String> = fast
+        .seen
+        .files
+        .iter()
+        .map(|f| f.relative_path.rsplit('/').next().unwrap()[..5].to_string())
+        .collect();
+    assert_eq!(written, numbers);
+    let done: Vec<usize> = fast.seen.progress.iter().map(|p| p.0).collect();
+    assert_eq!(done, (1..=20).collect::<Vec<_>>());
     assert!(fast.seen.warnings.is_empty(), "{:?}", fast.seen.warnings);
+}
+
+#[test]
+fn a_cancelled_board_stops_its_workers_and_warns_of_nothing() {
+    let run = scrape("ed-board-cancel", true, None, Some(4));
+    // A worker that took a thread before the cancel still asks for it.
+    assert!(
+        run.detail_requests.len() <= 4 + crate::sources::ed::MAX_IN_FLIGHT,
+        "{:?}",
+        run.detail_requests
+    );
+    assert!(run.files.len() <= run.detail_requests.len());
+    assert!(run.seen.warnings.is_empty(), "{:?}", run.seen.warnings);
 }
