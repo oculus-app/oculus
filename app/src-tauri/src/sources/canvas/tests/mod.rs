@@ -2,6 +2,7 @@
 //! HTTP server for the hosts a redirect leaves Canvas for.
 
 mod calendar;
+mod direct;
 mod download;
 mod expiry;
 mod redirects;
