@@ -234,7 +234,7 @@ impl Courses {
 fn short_code(code: &str) -> &str {
     code.match_indices('_')
         .find(|&(i, _)| {
-            let year = code[i + 1..].as_bytes();
+            let year = &code.as_bytes()[i + 1..];
             year.len() >= 4
                 && (year.starts_with(b"19") || year.starts_with(b"20"))
                 && year[..4].iter().all(u8::is_ascii_digit)
