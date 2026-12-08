@@ -160,7 +160,7 @@ impl Engine {
         mut self,
         convert: impl Fn(&[u8], &str) -> Result<Vec<u8>, String> + Send + Sync + 'static,
     ) -> Self {
-        self.office_convert = Arc::new(convert);
+        self.office_convert = Arc::new(crate::sync::phases::office_queue::PerFile(convert));
         self
     }
 

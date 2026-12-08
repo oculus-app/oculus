@@ -173,6 +173,16 @@ fn read_trace(dir: &Path) -> Vec<Value> {
         .collect()
 }
 
+/// How many files an `office_convert` span covers: "N files" for a batch,
+/// else one.
+fn span_files(span: &Value) -> usize {
+    span["label"]
+        .as_str()
+        .and_then(|l| l.strip_suffix(" files"))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(1)
+}
+
 #[test]
 fn office_conversions_run_off_thread_in_order_without_blocking_canvas_requests() {
     let files: Vec<Remote> = vec![
@@ -250,7 +260,9 @@ fn office_conversions_run_off_thread_in_order_without_blocking_canvas_requests()
         assert_ne!(*tid, scrape_thread, "conversion must run off scrape thread");
     }
 
-    // Trace carries 3 off-thread `office_convert` spans and 1 scrape-thread `office_wait`.
+    // Off-thread `office_convert` spans cover the 3 files (one span per
+    // LibreOffice run; files queued together share a "N files" span), and
+    // 1 scrape-thread `office_wait`.
     let events = read_trace(&trace_dir);
     let scrape_tid = events
         .iter()
@@ -263,7 +275,8 @@ fn office_conversions_run_off_thread_in_order_without_blocking_canvas_requests()
         .iter()
         .filter(|e| e["kind"] == "span" && e["name"] == "office_convert")
         .collect();
-    assert_eq!(convert_spans.len(), 3, "{convert_spans:?}");
+    let files_converted: usize = convert_spans.iter().map(|span| span_files(span)).sum();
+    assert_eq!(files_converted, 3, "{convert_spans:?}");
     for span in &convert_spans {
         assert_ne!(span["thread"].as_str().unwrap(), scrape_tid);
     }
@@ -462,7 +475,9 @@ fn cancellation_drops_unstarted_conversions_and_keeps_manifest_consistent() {
     let spy_keyd = Arc::clone(&spy);
     let served = files.clone();
     let keyd = FakeKeyd::start(&dir, move |header, _| {
-        if header["op"] == "forward" && header["path"].as_str() == Some("/api/v1/files/53/public_url") {
+        if header["op"] == "forward"
+            && header["path"].as_str() == Some("/api/v1/files/53/public_url")
+        {
             spy_keyd.cancel.store(true, Ordering::SeqCst);
             let (lock, cv) = &*gate_keyd;
             *lock.lock().unwrap() = true;
@@ -538,7 +553,9 @@ fn expired_canvas_session_stops_queuing_and_drops_unstarted_conversions() {
     *spy.on_expired.lock().unwrap() = Some(Arc::clone(&gate));
     let served = files.clone();
     let _keyd = FakeKeyd::start(&dir, move |header, _| {
-        if header["op"] == "forward" && header["path"].as_str() == Some("/api/v1/files/63/public_url") {
+        if header["op"] == "forward"
+            && header["path"].as_str() == Some("/api/v1/files/63/public_url")
+        {
             return refused(401, LoginError::Paused("bad password".into()));
         }
         serve_course(&served, header, None)

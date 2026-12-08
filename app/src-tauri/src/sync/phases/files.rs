@@ -197,7 +197,7 @@ impl Engine {
                     inner: inner.clone(),
                     rel: rel.clone(),
                     ext,
-                    bytes,
+                    size: bytes.len() as u64,
                     action,
                     file_id: file_id.to_string(),
                     manifest_entry,
