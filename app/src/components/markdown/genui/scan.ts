@@ -20,14 +20,15 @@ const isWs = (c: string) => c === " " || c === "\t" || c === "\n" || c === "\r" 
 
 /**
  * Shared markup scanner for streaming prefix repair and pre-parse formula
- * protection. Tracks comments, tags, quoted attributes, `<svg>`/`<code>`/`<kbd>`
- * depth and per-run maths spans; an unmatched `$` becomes literal when a
- * complete tag or comment closes its run, and is held back only in the last
- * still-open text run.
+ * protection. Tracks comments, tags, quoted attributes, `<svg>` (with nested
+ * `<text>`/`<tspan>`), `<code>`/`<kbd>` depth and per-run maths spans; an
+ * unmatched `$` becomes literal when a complete tag or comment closes its run,
+ * and is held back only in the last still-open text run.
  */
 export function scanMarkup(s: string): ScanResult {
   const formulas: { start: number; end: number }[] = [];
   let svgDepth = 0;
+  let svgTextDepth = 0;
   let codeDepth = 0;
   let kbdDepth = 0;
   let runStart = 0;
@@ -35,7 +36,7 @@ export function scanMarkup(s: string): ScanResult {
 
   const flushRun = (runEnd: number, closedByTag: boolean): number => {
     if (runEnd <= runStart) return -1;
-    const eligible = svgDepth === 0 && codeDepth === 0 && kbdDepth === 0;
+    const eligible = codeDepth === 0 && kbdDepth === 0 && (svgDepth === 0 || svgTextDepth > 0);
     let cut = -1;
     const text = s.slice(runStart, runEnd);
     if (eligible && text.includes("$")) {
@@ -74,11 +75,16 @@ export function scanMarkup(s: string): ScanResult {
     flushRun(i, true);
     if (tag.kind === "open" && !tag.selfClosing) {
       if (tag.name === "svg") svgDepth++;
+      else if (svgDepth > 0 && (tag.name === "text" || tag.name === "tspan")) svgTextDepth++;
       else if (tag.name === "code") codeDepth++;
       else if (tag.name === "kbd") kbdDepth++;
     } else if (tag.kind === "close") {
-      if (tag.name === "svg") svgDepth = Math.max(0, svgDepth - 1);
-      else if (tag.name === "code") codeDepth = Math.max(0, codeDepth - 1);
+      if (tag.name === "svg") {
+        svgDepth = Math.max(0, svgDepth - 1);
+        if (svgDepth === 0) svgTextDepth = 0;
+      } else if (svgDepth > 0 && (tag.name === "text" || tag.name === "tspan")) {
+        svgTextDepth = Math.max(0, svgTextDepth - 1);
+      } else if (tag.name === "code") codeDepth = Math.max(0, codeDepth - 1);
       else if (tag.name === "kbd") kbdDepth = Math.max(0, kbdDepth - 1);
     }
     i = tag.end;

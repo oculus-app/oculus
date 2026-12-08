@@ -16,7 +16,7 @@ script, no external styles and no iframe.
 | Streaming prefix repair and shared markup scanner | `app/src/components/markdown/genui/repair.ts`, `app/src/components/markdown/genui/scan.ts` |
 | Inert sanitiser and allow-list | `app/src/components/markdown/genui/sanitize.ts`, `app/src/components/markdown/genui/allow.ts` |
 | In-place DOM morph | `app/src/components/markdown/genui/morph.ts` |
-| Inline and display `$…$` maths | `app/src/components/markdown/genui/maths.ts`, `app/src/lib/markdown/mathScan.ts` |
+| Inline, display and SVG `$…$` maths | `app/src/components/markdown/genui/maths.ts`, `app/src/components/markdown/genui/svgMaths.ts`, `app/src/lib/markdown/mathScan.ts` |
 | Closing-fence detection and reply index | `app/src/components/markdown/genui/remarkUi.ts` |
 | Interactive runtime and control styles | `app/src/components/markdown/genui/runtime.ts`, `app/src/components/markdown/genui/controls.css`, `app/src/stores/chat/widgetStore.ts` |
 | Declarative charts (`data-chart`) and height reservation | `app/src/components/markdown/genui/ChartHost.tsx`, `app/src/components/markdown/genui/chartData.ts`, `app/src/components/markdown/genui/charts.css` |
@@ -54,15 +54,16 @@ Each pass runs three steps in order:
 1. **Repair (`repairPrefix`).** While open, strips a half-arrived closing fence
    (trailing backticks or tildes on the last line), then runs the shared markup
    scanner (`scanMarkup` in `scan.ts`) across HTML comments, tags, quoted
-   attribute values, `<svg>`/`<code>`/`<kbd>` depth, entities and per-run
-   `$…$`/`$$…$$` formulas in maths-eligible text, cutting before any unclosed
-   trailing construct. A formula opens and closes within one text run: a
-   complete tag or comment ends the run and finalises any unmatched `$` as
-   literal text, so only an unmatched `$` in the last, still-open text run is
-   held back, and `$` inside attributes, comments, `<svg>`, `<code>` and `<kbd>`
-   never opens or closes maths. Open ancestor tags are left for the HTML parser
-   to close, so half-built rows (such as a stat tile with only its label) appear
-   as they arrive without shifting content above the block.
+   attribute values, `<svg>` (and nested `<text>`/`<tspan>`), `<code>` and
+   `<kbd>` depth, entities and per-run `$…$`/`$$…$$` formulas in maths-eligible
+   text, cutting before any unclosed trailing construct. A formula opens and
+   closes within one text run: a complete tag or comment ends the run and
+   finalises any unmatched `$` as literal text, so only an unmatched `$` in the
+   last, still-open text run is held back, and `$` inside attributes, comments,
+   `<code>`, `<kbd>` and non-text SVG elements never opens or closes maths. Open
+   ancestor tags are left for the HTML parser to close, so half-built rows (such
+   as a stat tile with only its label) appear as they arrive without shifting
+   content above the block.
 2. **Sanitise (`sanitize`).** Runs `protectMaths` (`scan.ts`) over the markup
    first so `<`, `>` and bare `&` inside recognised formulas (without
    double-escaping existing character references) are entity-escaped before HTML
@@ -110,9 +111,9 @@ nothing.
   `refY`, `pathLength` and `font-size`) collapse runs of spaces, tabs and
   newlines to single ASCII spaces and trim before validation while still
   rejecting all other control characters, and write the canonical value back;
-  keywords admit only their syntax characters; `font-size` admits only
-  non-compounding units (`px`, `pt` and `rem`, plus unitless numbers on SVG)
-  clamped to bounded ranges. `id` values (`[\w-]+`) are prefixed with the
+  keywords admit only their syntax characters; `baseline-shift` admits only
+  `baseline`, `sub` and `super`; `font-size` admits only non-compounding units
+  (`px`, `pt` and `rem`, plus unitless numbers on SVG) clamped to bounded ranges. `id` values (`[\w-]+`) are prefixed with the
   block's React `useId` prefix and local `url(#id)` references are rewritten to
   match. Only `aria-label` and `aria-hidden` are admitted from `aria-*`.
   Text-valued attributes (`title`, `aria-label`, chart text attributes and
@@ -194,7 +195,7 @@ and rewind alongside cards and widgets.
 
 ## Maths and tables follow the reply's rules
 
-Text nodes outside `<svg>`, `<code>` and `<kbd>` run through `mathify`
+HTML text nodes outside `<code>` and `<kbd>` run through `mathify`
 (`maths.ts`), which joins adjacent text siblings first so text split around
 decoded entities stays intact. `splitMaths` reads delimiters with `scanMaths`
 (`app/src/lib/markdown/mathScan.ts`), the reading the reply pipeline
@@ -206,11 +207,22 @@ a line of text is inline; a blank line ends an inline candidate; any inline `$`
 run closes on the next run of the exact same length, allowing spaces inside
 `$…$` and trailing digits such as `$x$2`, stripping one paired outer space or
 line ending, and keeping unclosed `$` literal.
-Each formula renders through the app's `renderToString` (`app/src/lib/maths/`),
+Each HTML formula renders through the app's `renderToString` (`app/src/lib/maths/`),
 strict first and lenient on error, wrapped in `<span class="genui-math"
 data-tex="…">`. Cached fragments are cloned per formula, and `morph` compares
 formulas by `data-tex` and `className` alone so unchanged maths is never walked
 again while pending formulas swap in once `useMathsReady` flips true.
+
+Text nodes inside SVG `<text>` and `<tspan>` run through `svgMathify`
+(`svgMaths.ts`), using the same `scanMaths` delimiter scan. Supported TeX
+(Greek letters, Dirac brackets, common operators, arrows and symbols, degree
+superscripts, simple `\sqrt` and combining accents, `\text`/`\mathrm`/`\mathbf`,
+and `_`/`^` scripts) is built with DOM APIs as SVG text and `<tspan
+baseline-shift="sub|super" font-size="…">` children, scaling the nearest
+ancestor SVG `font-size` in non-compounding units so re-sanitising is
+idempotent. Anything the converter cannot express (such as `\frac`, `\sum` with
+limits, or matrices) falls back to the raw TeX text without `$` delimiters;
+unclosed `$` stays literal text.
 
 Every bare `<table>` is wrapped once in `<div class="g-table">` by `sanitize`,
 matching markdown tables in `MdComponents.tsx`. `.genui .g-table` scrolls
@@ -334,7 +346,7 @@ holds back an unclosed `$…$` formula during streaming.
 The ` ```ui ` fence grammar and visual routing live in
 `app/src-tauri/templates/HARNESS.template.md` rather than a skill, so every
 provider sees the exact closed vocabulary, three behaviours, chart attributes,
-derivation markup and two short examples without opening a skill first
+derivation markup and three short examples without opening a skill first
 ([harness.md](./harness.md#the-brief-is-appended-except-on-opencode)).
 
 "Showing a picture or a page" makes prose the default and routes shapes,

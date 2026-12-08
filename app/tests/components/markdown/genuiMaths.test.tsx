@@ -317,13 +317,16 @@ describe("finding 6: splitMaths matches the reply remark-math pipeline on spans 
     }
   });
 
-  test("the two HARNESS.template.md ```ui examples sanitise with nothing stripped and typeset every formula", () => {
+  test("the three HARNESS.template.md ```ui examples sanitise with nothing stripped and typeset every formula", () => {
     const brief = readFileSync(new URL("../../../src-tauri/templates/HARNESS.template.md", import.meta.url), "utf8");
     const examples = [...brief.matchAll(/```ui\n([\s\S]*?)\n```/g)].map((m) => m[1]);
-    expect(examples.length).toBeGreaterThanOrEqual(2);
+    expect(examples.length).toBeGreaterThanOrEqual(3);
     for (const example of examples) {
       const host = sanitizeDom(example, "h1");
       expect(mathEligibleText(host)).not.toContain("$");
+      for (const t of Array.from(host.querySelectorAll("svg text"))) {
+        expect(t.textContent).not.toContain("$");
+      }
       expect(host.querySelectorAll("[data-tex]").length).toBeGreaterThan(0);
       expect(host.querySelector(".katex-error")).toBeNull();
     }

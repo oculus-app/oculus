@@ -403,13 +403,15 @@ describe("finding 8: reused elements clear obsolete runtime-owned attributes", (
 });
 
 describe("finding 9: repairPrefix state machine and remark-math parity", () => {
-  test("handles inequalities in maths, quoted attributes, and literal dollars in code, kbd and SVG", () => {
+  test("handles inequalities in maths, quoted attributes, SVG text maths, and literal dollars in code, kbd and non-text SVG", () => {
     expect(repairPrefix("<p>$x > 0")).toBe("<p>");
     expect(repairPrefix("<p>$x < y$")).toBe("<p>$x < y$");
     expect(repairPrefix("<p>$x < y")).toBe("<p>");
     expect(repairPrefix("<code>$5")).toBe("<code>$5");
     expect(repairPrefix("<kbd>$5")).toBe("<kbd>$5");
-    expect(repairPrefix("<svg><text>$5")).toBe("<svg><text>$5");
+    expect(repairPrefix("<svg><desc>$5")).toBe("<svg><desc>$5");
+    expect(repairPrefix("<svg><text>$5")).toBe("<svg><text>");
+    expect(repairPrefix("<svg><text>$5</text></svg>")).toBe("<svg><text>$5</text></svg>");
     expect(repairPrefix("<code>$5</code>$x > 0")).toBe("<code>$5</code>");
     expect(repairPrefix('<div title="a > b">ok</div>')).toBe('<div title="a > b">ok</div>');
     expect(repairPrefix('<div title="a > b')).toBe("");

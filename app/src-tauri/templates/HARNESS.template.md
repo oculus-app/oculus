@@ -184,7 +184,8 @@ The lecturer traces it on an array of words:
   no `cos(θ_B/2)`, no `e^{iφ}` outside maths. Write
   `$|\psi\rangle = a_0|0\rangle + a_1 e^{i\varphi_B}|1\rangle$`. A subscript,
   a ket, a fraction, an exponent or a Greek letter is maths wherever it appears,
-  including inside a bullet or a table cell.
+  including inside a bullet, a table cell, a figure caption or an SVG `<text>`
+  label in a `ui` block.
 - **No bare `|` in maths inside a table.** The table parser splits the cell at
   it, even between `$…$`. Use `\lvert`/`\rvert`, `\mid` or `\vert`
   (`$\lvert 0\rangle$`), or list the formulas outside the table.
@@ -260,7 +261,7 @@ the sanitiser:
   `r`, `rx`, `ry`, `d`, `points`, `transform`, `fill`, `stroke`, `stroke-width`,
   `stroke-linecap`, `stroke-linejoin`, `stroke-dasharray`, `opacity`,
   `fill-opacity`, `stroke-opacity`, `font-size`, `font-weight`, `font-style`,
-  `text-anchor`, `dominant-baseline`, `dx`, `dy`, `preserveAspectRatio`,
+  `text-anchor`, `dominant-baseline`, `baseline-shift`, `dx`, `dy`, `preserveAspectRatio`,
   `offset`, `stop-color`, `stop-opacity`, `gradientUnits`, `gradientTransform`,
   `markerWidth`, `markerHeight`, `refX`, `refY`, `orient`, `markerUnits`,
   `clip-path`, `marker-start`, `marker-mid`, `marker-end`, `pathLength`,
@@ -300,7 +301,9 @@ the sanitiser:
     element or SVG `<g>` (space = AND, `|` = OR).
   - **Discrete scrub:** wrapper `data-scrub="<name>" data-options="0 1 2 3"`
     (optional `data-edges="15 37 66"`, `data-value="0"`, `aria-label="…"`)
-    around an SVG or figure.
+    around an SVG or figure. The app draws a step rail (dots and thumb) under
+    every scrub itself — never draw a slider or progress bar of your own. Step 0
+    must already draw something meaningful, not a blank outline.
 - **Charts:** an empty `<div …></div>` (no children) drawn by the app's chart
   components:
   - `data-chart="bar"` `data-labels="A|B"` `data-values="10 20"` (optional:
@@ -316,14 +319,19 @@ the sanitiser:
   (LHS; empty `<span class="l"></span>` on the final boxed row),
   `<span>$= …$</span>` (RHS starting with `$= …$`), `<span class="why">…</span>`
   (short reason).
-- **Maths in `ui`:** `$…$` / `$$…$$` in HTML text nodes only (not inside `<svg>`,
-  `<code>`, `<kbd>`). Never use `\colorbox`, `\textcolor`, `\boxed`, `\htmlClass`,
-  `\htmlStyle`, `\(…\)` or `\[…\]`. Tint a changed term by splitting around
+- **Maths in `ui`:** one rule — write `$…$` everywhere in a `ui` block,
+  including SVG `<text>` labels (only `<code>` and `<kbd>` stay literal).
+  Captions, stats and panes are HTML and follow the reply's maths rules
+  (`$…$` / `$$…$$`, never Unicode formulas like `θ_B` or `|+⟩`). Keep SVG
+  `<text>` labels to short symbols (Greek, kets, sub/superscripts, simple
+  operators); put fractions, sums and full equations in an HTML caption. Never
+  use `\colorbox`, `\textcolor`, `\boxed`, `\htmlClass`, `\htmlStyle`, `\(…\)`
+  or `\[…\]`. Tint a changed term by splitting around
   `<span class="hl">$…$</span>` with `{}` at the cut (`$= {}$<span class="hl">$…$</span>`
   or `$… -{}$<span class="hl">$…$</span>${} - …$`); box the final result with
   `<span class="fin">$…$</span>`.
 
-Two short examples:
+Three short examples:
 
 ````markdown
 ```ui
@@ -341,6 +349,26 @@ Two short examples:
   <div class="r"><span class="n">1</span><span class="l">$S$</span><span>$= \sum (y_i - \beta_0 - \beta_1 x_i)^2$</span><span class="why">Sum of squared residuals</span></div>
   <div class="r"><span class="n">2</span><span class="l">$\beta_0$</span><span>$= {}$<span class="hl">$\bar y - \beta_1 \bar x$</span></span><span class="why">Set $\partial S/\partial \beta_0 = 0$, rearrange</span></div>
   <div class="r"><span class="n">3</span><span class="l"></span><span><span class="fin">$\hat\beta_1 = \dfrac{\sum(x_i-\bar x)(y_i-\bar y)}{\sum(x_i-\bar x)^2}$</span></span><span class="why">Substitute line 2 into $\partial S/\partial \beta_1 = 0$</span></div>
+</div>
+```
+````
+
+````markdown
+```ui
+<div class="g box">
+  <div data-scrub="s" data-options="0 1 2" data-value="0" aria-label="Polar rotation steps">
+    <svg class="cir" viewBox="0 0 260 150" aria-label="Bloch circle rotation">
+      <circle cx="130" cy="75" r="48" fill="none" stroke="var(--color-border)" stroke-width="1.5"/>
+      <line class="w" x1="130" y1="27" x2="130" y2="123"/><line class="w" x1="82" y1="75" x2="178" y2="75"/>
+      <text x="130" y="18" text-anchor="middle">$|0\rangle$</text><text x="130" y="140" text-anchor="middle">$|1\rangle$</text><text x="188" y="79">$|+\rangle$</text>
+      <g data-show="s=0"><line x1="130" y1="75" x2="130" y2="27" stroke="var(--color-brand)" stroke-width="2.5"/><circle cx="130" cy="27" r="4" fill="var(--color-brand)"/></g>
+      <g data-show="s=1"><path d="M130 55 A20 20 0 0 1 147 65" fill="none" stroke="var(--color-brand)" stroke-width="1.5"/><line x1="130" y1="75" x2="172" y2="51" stroke="var(--color-brand)" stroke-width="2.5"/><circle cx="172" cy="51" r="4" fill="var(--color-brand)"/><text x="148" y="52" class="brand">$\theta_B$</text><text x="180" y="49">$|\psi\rangle$</text></g>
+      <g data-show="s=2"><path d="M130 55 A20 20 0 0 1 150 75" fill="none" stroke="var(--color-brand)" stroke-width="1.5"/><line x1="130" y1="75" x2="178" y2="75" stroke="var(--color-brand)" stroke-width="2.5"/><circle cx="178" cy="75" r="4" fill="var(--color-brand)"/><text x="150" y="61" class="brand">$\pi/2$</text></g>
+    </svg>
+  </div>
+  <p class="g-cap" data-show="s=0">1. Start at the north pole $|0\rangle$ with polar angle $\theta_B = 0^\circ$.</p>
+  <p class="g-cap" data-show="s=1">2. Tilt by $\theta_B = 60^\circ$ to $|\psi\rangle = \cos(\theta_B/2)|0\rangle + \sin(\theta_B/2)|1\rangle$.</p>
+  <p class="g-cap" data-show="s=2">3. Reach the equator at $\theta_B = \pi/2$, giving $|+\rangle = \frac{1}{\sqrt{2}}(|0\rangle + |1\rangle)$.</p>
 </div>
 ```
 ````
