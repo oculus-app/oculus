@@ -1,5 +1,6 @@
 /* Interactive controls for ```ui fences: choice groups, show-when panes and
- * discrete figure scrubs. Scoped under `.genui` on semantic tokens only. */
+ * discrete figure scrubs with their host-drawn step rail. Scoped under
+ * `.genui` on semantic tokens only. */
 .genui [data-show][data-off] {
   display: none !important;
 }
@@ -61,6 +62,73 @@
   outline-offset: 2px;
 }
 
+/* The rail spans the scrub's full width so each dot sits mid-way across the
+ * drag region of its step; `runtime.ts` sets every `left`/`width`. */
+.genui .g-rail {
+  position: relative;
+  height: 20px;
+  margin-top: 6px;
+  pointer-events: none;
+}
+
+.genui .g-rail > span,
+.genui .g-rail-dots > i {
+  position: absolute;
+  top: 50%;
+}
+
+.genui .g-rail-track,
+.genui .g-rail-fill {
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 999px;
+}
+
+.genui .g-rail-track {
+  background: var(--color-border);
+}
+
+.genui .g-rail-fill {
+  background: var(--color-brand);
+  transition: width 140ms ease;
+}
+
+.genui .g-rail > .g-rail-dots {
+  inset: 0;
+}
+
+.genui .g-rail-dots > i {
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 999px;
+  background: var(--color-border);
+  transition: background-color 140ms ease;
+}
+
+.genui .g-rail-dots > i[data-on] {
+  background: var(--color-brand);
+}
+
+.genui .g-rail-thumb {
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 999px;
+  background: var(--color-brand);
+  box-shadow: 0 0 0 3px var(--color-card), 0 1px 4px 3px rgb(0 0 0 / 0.18);
+  transition: left 140ms ease, transform 120ms ease;
+}
+
+.genui [data-scrub]:not([inert]):hover .g-rail-thumb,
+.genui [data-scrub]:focus-visible .g-rail-thumb {
+  transform: scale(1.15);
+}
+
+.genui [data-scrub][inert] .g-rail {
+  opacity: 0.5;
+}
+
 .genui [data-choice][inert],
 .genui [data-option][inert],
 .genui [data-scrub][inert] {
@@ -70,7 +138,8 @@
 @media (prefers-reduced-motion: reduce) {
   .genui [data-option],
   .genui [data-scrub],
-  .genui [data-show] {
+  .genui [data-show],
+  .genui .g-rail * {
     transition: none !important;
     animation: none !important;
   }
