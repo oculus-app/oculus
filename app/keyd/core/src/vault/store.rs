@@ -28,35 +28,25 @@ impl fmt::Display for VaultError {
     }
 }
 
-/// File identity of a `vault.bin` snapshot from its opened descriptor, used
-/// only to confirm the file was not replaced before skipping a no-op lock.
+/// Which file a `vault.bin` snapshot was read from, and its length and
+/// mtime: enough to tell that nothing replaced it before a no-op lock is
+/// skipped.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stamp {
-    #[cfg(unix)]
-    dev: u64,
-    #[cfg(unix)]
-    ino: u64,
-    #[cfg(unix)]
+    id: (u64, u64),
     len: u64,
-    #[cfg(unix)]
     modified: Option<std::time::SystemTime>,
 }
 
 impl Stamp {
-    #[cfg(unix)]
-    fn from_metadata(meta: &std::fs::Metadata) -> Self {
-        use std::os::unix::fs::MetadataExt;
-        Stamp {
-            dev: meta.dev(),
-            ino: meta.ino(),
+    /// `None` where the platform gives a file no identity; nothing is then
+    /// skipped on its strength.
+    fn from_metadata(meta: &std::fs::Metadata) -> Option<Self> {
+        Some(Stamp {
+            id: files::identity(meta)?,
             len: meta.len(),
             modified: meta.modified().ok(),
-        }
-    }
-
-    #[cfg(not(unix))]
-    fn from_metadata(_meta: &std::fs::Metadata) -> Self {
-        Stamp {}
+        })
     }
 }
 
@@ -111,29 +101,21 @@ impl Vault {
                 )));
             }
         };
-        let stamp = file.metadata().ok().map(|m| Stamp::from_metadata(&m));
+        let stamp = file.metadata().ok().and_then(|m| Stamp::from_metadata(&m));
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)
             .map_err(|e| VaultError::Io(format!("reading {}: {e}", self.path.display())))?;
         Ok((open_sealed(&self.key, &bytes)?, stamp))
     }
 
-    /// True when `vault.bin` on disk is still the same file instance as
-    /// `stamp` (Unix `dev`/`ino`/`len`/`mtime`; always false off Unix).
+    /// Whether `vault.bin` on disk is still the file `stamp` was read from,
+    /// unchanged.
     pub fn stamp_unchanged(&self, stamp: &Stamp) -> bool {
-        #[cfg(unix)]
-        {
-            std::fs::metadata(&self.path)
-                .ok()
-                .map(|m| Stamp::from_metadata(&m))
-                .as_ref()
-                == Some(stamp)
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = stamp;
-            false
-        }
+        std::fs::metadata(&self.path)
+            .ok()
+            .and_then(|m| Stamp::from_metadata(&m))
+            .as_ref()
+            == Some(stamp)
     }
 
     pub fn has(&self, name: &str) -> Result<bool, VaultError> {

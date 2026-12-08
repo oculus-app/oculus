@@ -141,6 +141,11 @@ pub fn hide(path: &Path) -> io::Result<()> {
     }
     Ok(())
 }
+/// Windows metadata names no file identity without an open handle.
+pub fn identity(_meta: &std::fs::Metadata) -> Option<(u64, u64)> {
+    None
+}
+
 // File contents are flushed before the MOVEFILE_WRITE_THROUGH rename. Windows
 // does not provide POSIX directory fsync on an ordinary directory handle.
 pub fn sync_dir(_dir: &Path) -> io::Result<()> {
