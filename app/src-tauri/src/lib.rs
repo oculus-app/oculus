@@ -81,6 +81,9 @@ pub fn run() {
             // A delete's Undo toast hears when the delete is final.
             library::drive::ops::delete::bind(app.handle().clone());
             embed::events::bind(app.handle().clone());
+            // Calendar's change notice starts a sync of the Mac's calendars.
+            #[cfg(target_os = "macos")]
+            sources::mac_calendar::notice::bind(app.handle().clone());
 
             // WebKit won't play <video> from the asset protocol (see lectures/media.rs).
             app.manage(lectures::media::start_media_server(

@@ -1,6 +1,6 @@
 //! Thin EventKit adapter: one lazily created `EKEventStore` for the app's
-//! life, serialized through a mutex so blocking calls and Stage 4's writes
-//! never race on the store.
+//! life, serialized through a mutex so blocking calls and the export's writes
+//! never race on the store, with Calendar's change notice (`notice`) on it.
 
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -16,6 +16,7 @@ use super::mapping::{
     occurrence_key, resolve_each, source_type_from_ek, split_spans, status_from_ek,
     unix_to_utc_rfc3339,
 };
+use super::notice::{observe_store, Observer};
 use super::{
     MacCalendarEvent, MacCalendarEvents, MacCalendarInfo, MacCalendarStatus,
     MAX_PREDICATE_SPAN_DAYS,
@@ -23,7 +24,12 @@ use super::{
 
 /// Wraps the process-wide `EKEventStore`. Access is always serialized through
 /// `STORE`'s mutex, off the main thread.
-struct StoreHandle(Retained<EKEventStore>);
+struct StoreHandle {
+    store: Retained<EKEventStore>,
+    /// Calendar's change notice, added once access is full and kept as long
+    /// as the store.
+    observer: Option<Observer>,
+}
 
 // SAFETY: `EKEventStore` is thread-safe for serialized use from worker threads
 // when access is guarded by `STORE`'s mutex.
@@ -33,14 +39,23 @@ static STORE: OnceLock<Mutex<StoreHandle>> = OnceLock::new();
 
 /// Runs `f` with the process-wide `EKEventStore`, creating it lazily on first
 /// use, inside an autorelease pool: the blocking pool's threads live on and
-/// never drain one of their own.
+/// never drain one of their own. The first use with full access adds the
+/// change notice, which connecting (made before access) reaches on its reset.
 pub fn with_store<T>(f: impl FnOnce(&EKEventStore) -> T) -> T {
     let lock = STORE.get_or_init(|| {
         let store = unsafe { EKEventStore::init(EKEventStore::alloc()) };
-        Mutex::new(StoreHandle(store))
+        Mutex::new(StoreHandle {
+            store,
+            observer: None,
+        })
     });
-    let guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-    autoreleasepool(|_| f(&guard.0))
+    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    autoreleasepool(|_| {
+        if guard.observer.is_none() && authorization_status() == MacCalendarStatus::Full {
+            guard.observer = Some(observe_store());
+        }
+        f(&guard.store)
+    })
 }
 
 /// Reads the current Calendar permission status without instantiating

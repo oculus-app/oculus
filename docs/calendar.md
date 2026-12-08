@@ -14,7 +14,7 @@ a sync; the page only reads the database, so it works offline.
 | Headless writes (CLI) | `app/src-tauri/src/db/store/calendar.rs`, `app/src-tauri/src/db/store/external_calendars.rs` |
 | Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts`, `app/src/lib/db/externalCalendars.ts` |
 | The app's transactional writers: imported events (`external_events_replace`) and export mappings (`calendar_exports_write`) | `app/src-tauri/src/sources/calendar/command.rs` |
-| macOS Calendar bridge over EventKit (`mac_calendar_*`, macOS only) | `app/src-tauri/src/sources/mac_calendar/` |
+| macOS Calendar bridge over EventKit (`mac_calendar_*`, macOS only) and its change notice (`notice.rs`) | `app/src-tauri/src/sources/mac_calendar/` |
 | When calendars sync: `syncCalendars`, its queue and state | `app/src/lib/planning/calendar/sync/`, `app/src/stores/planning/calendarSyncStore.ts` |
 | Mac Calendar sync planner, EventKit colour mapping and Settings UI | `app/src/lib/planning/calendar/macCalendar.ts`, `macColor.ts`, `app/src/components/settings/calendars/` (`MacCalendarDenied.tsx`, `CalendarGroupMenu.tsx`) |
 | Export into Oculus's three calendars: EventKit writes (`mac_calendar_*_export`, `mac_calendar_export_*`), the slots (`slots.ts`), the split (`split.ts`), the merge, the run and its triggers, the Settings rows | `app/src-tauri/src/sources/mac_calendar/export/`, `app/src/lib/planning/calendar/export/`, `app/src/lib/db/calendarExports.ts`, `app/src/components/settings/calendars/` (`ExportEnableRow.tsx`, `ExportRowMenu.tsx`) |
@@ -215,6 +215,14 @@ neither the Mac Calendar group nor its Add calendar item renders on Windows.
 - **One lazy store, off the main thread.** `store::with_store` keeps one
   process-wide `EKEventStore` behind a mutex, created lazily on first use,
   accessed through `runtime::blocking::run` inside an autorelease pool.
+- **The change notice.** The first time the store is used with full access,
+  `with_store` adds an observer on `EKEventStoreChangedNotification`
+  (`notice.rs`), kept for the store's life, so it never makes a store or asks
+  for access, and connecting gets one on the reset after access is granted.
+  The observer listens to any object (nil), so `reset()` after a failed
+  batch, which keeps the same store, changes nothing. It runs on whichever
+  thread posts the notice and only emits `mac-calendar-changed` to the
+  window (bound in `setup`; the CLI never binds, so it goes nowhere there).
 - **Listing and colour mapping.** `mac_calendar_list` returns each calendar's
   identifier, title, source title and type, formatted account label, `CGColor`
   converted to sRGB `#rrggbb`, and `allowsContentModifications`. Connecting
