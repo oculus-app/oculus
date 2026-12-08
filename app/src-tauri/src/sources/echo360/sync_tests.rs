@@ -1,5 +1,5 @@
 //! A course's lecture sync against a fake Echo360: the second-source probes
-//! side by side.
+//! side by side, and the intro clip measured once for every course.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -184,4 +184,90 @@ async fn parallel_probes_store_the_rows_one_at_a_time_probes_would() {
     let rows = saved(&parallel).await;
     assert_eq!(rows.len(), 25);
     assert_eq!(rows, saved(&sequential).await);
+}
+
+/// An ffmpeg that reports every input as `secs` long.
+#[cfg(unix)]
+fn fake_ffmpeg(dir: &std::path::Path, secs: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("ffmpeg");
+    std::fs::write(
+        &path,
+        format!("#!/bin/sh\necho \"  Duration: 00:00:{secs}, start: 0.000000\" >&2\nexit 1\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+#[cfg(unix)]
+#[test]
+fn two_courses_of_one_institution_measure_its_intro_clip_once() {
+    let server = FakeServer::start_concurrent(|hit: &Hit| {
+        if hit.url.ends_with("/classroom") {
+            let html = super::tests::classroom(super::tests::branding(serde_json::json!([{
+                "brandingType": "Intro",
+                "duration": "PT14S",
+                "baseUri": format!("{}/branding/intro", hit.origin),
+                "variants": [{ "fileName": "s0q0.mp4", "sizeInBytes": 300000 }],
+            }])));
+            return Reply::bytes(html.into_bytes());
+        }
+        if hit.url == "/branding/intro/s0q0.mp4" {
+            // Slow, so the two courses ask while it is still downloading.
+            std::thread::sleep(Duration::from_millis(150));
+            return Reply::bytes(vec![0; 64]);
+        }
+        Reply::status(404, serde_json::json!({}))
+    });
+    let dir = Scratch::new("echo360-intro");
+    let ffmpeg = fake_ffmpeg(&dir, "14.08");
+    let a = session(&server.origin());
+    let b = Session {
+        section_id: "section-2".into(),
+        ..a.clone_fields()
+    };
+
+    let (first, second) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| super::intro::course_intro(&a, "lesson-a", Some(&ffmpeg)));
+        let second = scope.spawn(|| super::intro::course_intro(&b, "lesson-b", Some(&ffmpeg)));
+        (first.join().unwrap(), second.join().unwrap())
+    });
+    let third = super::intro::course_intro(&b, "lesson-c", Some(&ffmpeg));
+    assert_eq!(
+        (first, second, third),
+        (Some(14.08), Some(14.08), Some(14.08))
+    );
+
+    let hits = server.hits();
+    let count = |suffix: &str| hits.iter().filter(|h| h.url.ends_with(suffix)).count();
+    assert_eq!(
+        count("/classroom"),
+        3,
+        "each course still reads its own page"
+    );
+    assert_eq!(count("/s0q0.mp4"), 1, "the clip is downloaded once");
+}
+
+#[test]
+fn a_failed_measurement_is_tried_again_by_the_next_course() {
+    let url = "https://intro.example/failed-once.mp4";
+    let tries = AtomicUsize::new(0);
+    let measure = || {
+        if tries.fetch_add(1, Ordering::SeqCst) == 0 {
+            Err("unreachable".to_string())
+        } else {
+            Ok(14.08)
+        }
+    };
+    assert!(super::intro::measured_once(url, 14.0, measure).is_err());
+    assert_eq!(
+        super::intro::measured_once(url, 14.0, measure),
+        Ok((14.08, false))
+    );
+    assert_eq!(
+        super::intro::measured_once(url, 14.0, measure),
+        Ok((14.08, true))
+    );
+    assert_eq!(tries.load(Ordering::SeqCst), 2);
 }

@@ -304,7 +304,7 @@ fn durations_read_every_timestamp_shape_echo360_sends() {
 
 /// A classroom page whose player config is `config`, written the way the page
 /// writes it: a JSON string literal handed to the player inside a script.
-fn classroom(config: serde_json::Value) -> String {
+pub(super) fn classroom(config: serde_json::Value) -> String {
     let literal = serde_json::to_string(&config.to_string()).unwrap();
     format!(
         "<html><head><script>window.Echo = window.Echo || {{}};</script></head><body>\n\
@@ -313,7 +313,7 @@ fn classroom(config: serde_json::Value) -> String {
     )
 }
 
-fn branding(entries: serde_json::Value) -> serde_json::Value {
+pub(super) fn branding(entries: serde_json::Value) -> serde_json::Value {
     serde_json::json!({
         "video": { "duration": "PT2243.047S", "title": "Lecture \"one\" </script>" },
         "playerBranding": { "name": "Player", "branding": entries },

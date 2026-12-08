@@ -5,14 +5,19 @@
 //! intro_secs`. Echo360's player streams the capture alone and plays the intro
 //! as a separate clip, but the `hd1`/`hd2` downloads have it baked in. The
 //! classroom page's player config states the intro, which belongs to the
-//! institution, so a sync reads it once per course (docs/sync.md).
+//! institution, so a sync reads it once per course and measures its clip once
+//! per process (docs/sync.md).
 
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use super::ffmpeg::duration_of;
 use super::slots::slot;
 use super::Session;
+use crate::providers::ratelimit::hold;
 
 /// A whole download's intro and the one the classroom page states should
 /// agree this closely; further apart is worth a warning.
@@ -62,29 +67,60 @@ pub fn course_intro(session: &Session, lesson_id: &str, ffmpeg: Option<&Path>) -
         }
     };
     let measured = match (&clip.clip_url, ffmpeg) {
-        (Some(url), Some(ffmpeg)) => measure_clip(ffmpeg, url)
-            .map_err(|e| elog!("[oculus] warn: echo360 intro clip not measured: {e}"))
-            .ok(),
+        (Some(url), Some(ffmpeg)) => {
+            measured_once(url, clip.stated_secs, || measure_clip(ffmpeg, url))
+                .map_err(|e| elog!("[oculus] warn: echo360 intro clip not measured: {e}"))
+                .ok()
+        }
         _ => None,
     };
-    let secs = measured.unwrap_or(clip.stated_secs);
+    let secs = measured.map_or(clip.stated_secs, |(secs, _)| secs);
     elog!(
         "[oculus] echo360 intro: {secs:.3} s ({})",
-        if measured.is_some() {
-            "measured"
-        } else {
-            "as stated"
+        match measured {
+            Some((_, false)) => "measured",
+            Some((_, true)) => "measured earlier",
+            None => "as stated",
         }
     );
     Some(secs)
 }
 
+/// Intro clips measured in this process, by URL and stated length. Every
+/// course of an institution plays the same clip, so the next course reuses
+/// its length rather than downloading it again; a failure is not kept.
+type Measured = HashMap<(String, u64), Arc<Mutex<Option<f64>>>>;
+static MEASURED: LazyLock<Mutex<Measured>> = LazyLock::new(Default::default);
+
+/// `measure`'s answer for this clip, run at most once per process even when
+/// two courses ask at the same time; `true` when it was measured before.
+pub(super) fn measured_once(
+    url: &str,
+    stated_secs: f64,
+    measure: impl FnOnce() -> Result<f64, String>,
+) -> Result<(f64, bool), String> {
+    let entry = hold(&MEASURED)
+        .entry((url.to_string(), stated_secs.to_bits()))
+        .or_default()
+        .clone();
+    let mut known = hold(&entry);
+    if let Some(secs) = *known {
+        return Ok((secs, true));
+    }
+    let secs = measure()?;
+    *known = Some(secs);
+    Ok((secs, false))
+}
+
 /// Download the intro clip to a temporary file and read its duration.
 fn measure_clip(ffmpeg: &Path, url: &str) -> Result<f64, String> {
+    // Courses sync side by side, so two clips can be measured in one second.
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
     let tmp = std::env::temp_dir().join(format!(
-        "oculus-echo-intro-{}-{}.mp4",
+        "oculus-echo-intro-{}-{}-{}.mp4",
         std::process::id(),
-        crate::runtime::clock::now_secs()
+        crate::runtime::clock::now_secs(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     let result = (|| {
         let mut bytes = Vec::new();
