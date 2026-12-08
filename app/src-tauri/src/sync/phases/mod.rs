@@ -14,3 +14,5 @@ mod placement;
 mod videos;
 
 pub use ed_workspace::Mirrored;
+#[cfg(test)]
+pub(crate) use placement::clear_cache as clear_file_paths_cache;
