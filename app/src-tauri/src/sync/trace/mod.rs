@@ -200,7 +200,9 @@ impl Trace {
 
     pub fn record_req(&self, req: ReqRecord<'_>) {
         let bytes = req.body.map_or(0, |b| b.len() as u64);
-        let body = if self.record {
+        // The Ed sign-in's bodies are the login token and the session token it buys.
+        let record = self.record && req.route != "ed-direct";
+        let body = if record {
             req.body
                 .and_then(|b| save_body(&self.bodies_dir, &self.seq, b))
         } else {
@@ -209,7 +211,7 @@ impl Trace {
         let is_non_get = !req.method.eq_ignore_ascii_case("GET");
         let (req_bytes, req_body) = if is_non_get {
             let slice = req.req_body.unwrap_or(&[]);
-            let saved = if self.record {
+            let saved = if record {
                 save_body(&self.bodies_dir, &self.seq, slice)
             } else {
                 None
