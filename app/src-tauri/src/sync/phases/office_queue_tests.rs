@@ -1044,3 +1044,61 @@ fn same_named_files_from_two_courses_in_one_batch_each_get_their_own_pdf() {
         b"%PDF-notes of course two"
     );
 }
+
+#[test]
+fn office_queue_skips_file_already_converted_on_demand_while_queued() {
+    let files: Vec<Remote> = vec![
+        (101, "first.docx", DOCX_CT, b"first"),
+        (102, "opened.docx", DOCX_CT, b"opened"),
+    ];
+    let dir = setup_data_dir("oq-ondemand");
+    let held = gate();
+    let fake = Arc::new(FakeState {
+        hold: Mutex::new(vec![("first".into(), Arc::clone(&held))]),
+        ..FakeState::default()
+    });
+    let served = files.clone();
+    let _keyd = FakeKeyd::start(&dir, move |header, _| serve_course(&served, header, None));
+
+    let dir_watch = dir.to_path_buf();
+    let held_watch = Arc::clone(&held);
+    let viewer = std::thread::spawn(move || {
+        // Wait until the sync has written the second file while file 1 is held.
+        let rel = "courses/SUBJ/Course/Files/opened.docx";
+        let orig = dir_watch.join(rel);
+        for _ in 0..200 {
+            if orig.is_file() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(orig.is_file(), "opened.docx never landed");
+        crate::sync::doc_pdf::ensure(
+            &dir_watch,
+            rel,
+            &|bytes, _| Ok(format!("%PDF-ondemand-{}", String::from_utf8_lossy(bytes)).into_bytes()),
+            &|| {},
+        )
+        .unwrap();
+        open(&held_watch);
+    });
+
+    Engine::new(&dir, Box::new(Spy(Arc::new(SpyState::default()))))
+        .with_download_workers(0)
+        .with_pdf_parsing(false)
+        .with_options(modules_only())
+        .with_office_batches(FakeOffice(Arc::clone(&fake)))
+        .scrape(&[subject()]);
+    viewer.join().unwrap();
+
+    // Only `first.docx` ran through `office_queue`; `opened.docx` kept its
+    // on-demand PDF and still entered the manifest.
+    assert_eq!(*fake.calls.lock().unwrap(), vec![call("one", &["first"])]);
+    assert_eq!(
+        std::fs::read(dir.join("courses/SUBJ/Course/Files/opened.docx.pdf")).unwrap(),
+        b"%PDF-ondemand-opened"
+    );
+    let manifest = manifest_map(&dir);
+    assert!(manifest.contains_key("101"));
+    assert!(manifest.contains_key("102"));
+}

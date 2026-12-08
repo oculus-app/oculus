@@ -1,29 +1,61 @@
 //! The result archive: page counts, safe extraction, and finding the content list.
 
 use crate::parse::ParseError;
+use crate::providers::ratelimit::Permits;
 use std::fs;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// Caps concurrent full-PDF reads and `hayro` page-tree parses so a burst of
+/// downloaded PDFs does not spike RAM and CPU all at once.
+pub(in crate::parse::mineru) const PAGE_COUNT_PERMITS: usize = 2;
+
+fn page_count_permits() -> &'static Permits {
+    static PERMITS: OnceLock<Permits> = OnceLock::new();
+    PERMITS.get_or_init(|| Permits::new(PAGE_COUNT_PERMITS))
+}
+
+struct PermitGuard<'a>(&'a Permits);
+
+impl Drop for PermitGuard<'_> {
+    fn drop(&mut self) {
+        self.0.release();
+    }
+}
+
+pub(in crate::parse::mineru) fn with_page_count_permit<T>(
+    permits: &Permits,
+    f: impl FnOnce() -> T,
+) -> T {
+    permits.acquire();
+    let _guard = PermitGuard(permits);
+    f()
+}
 
 /// The renderer's count (`pdf_render::page_count`), which the embedder
 /// rasterises against, since `page_no` is the join key. It opens a PDF
 /// encrypted with an empty user password.
 pub(in crate::parse::mineru) fn page_count(pdf: &Path) -> Result<u32, ParseError> {
-    use crate::library::pdf_render::{self, OpenError};
-    let document = |code: &str| ParseError::Document { code: code.into() };
-    let pages = pdf_render::page_count(pdf).map_err(|error| match error {
-        OpenError::Read(message) => ParseError::Io(format!("read {}: {message}", pdf.display())),
-        OpenError::Encrypted => document("encrypted-pdf"),
-        OpenError::Invalid => document("unreadable-pdf"),
-        // What `sync::parse_pdf_reporting` says of any panic on this thread.
-        OpenError::Panicked => ParseError::Io("the parser crashed on this file".into()),
-    })?;
-    if pages == 0 {
-        return Err(ParseError::Document {
-            code: "empty-pdf".into(),
-        });
-    }
-    Ok(pages)
+    with_page_count_permit(page_count_permits(), || {
+        use crate::library::pdf_render::{self, OpenError};
+        let document = |code: &str| ParseError::Document { code: code.into() };
+        let pages = pdf_render::page_count(pdf).map_err(|error| match error {
+            OpenError::Read(message) => {
+                ParseError::Io(format!("read {}: {message}", pdf.display()))
+            }
+            OpenError::Encrypted => document("encrypted-pdf"),
+            OpenError::Invalid => document("unreadable-pdf"),
+            // What `sync::parse_pdf_reporting` says of any panic on this thread.
+            OpenError::Panicked => ParseError::Io("the parser crashed on this file".into()),
+        })?;
+        if pages == 0 {
+            return Err(ParseError::Document {
+                code: "empty-pdf".into(),
+            });
+        }
+        Ok(pages)
+    })
 }
 
 /// Extract with a zip-slip guard: every member must resolve inside the

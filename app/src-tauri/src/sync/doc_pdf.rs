@@ -8,8 +8,10 @@
 //! artifacts with it, and `READY_EVENT` says it was replaced, so the frontend
 //! parses it again.
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
@@ -36,6 +38,34 @@ pub(crate) struct Ready<'a> {
 }
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
+
+static CONVERT_SEQ: AtomicU64 = AtomicU64::new(0);
+static CONVERTED_AT: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
+
+/// Current monotonic counter for on-demand conversions; callers pass this to
+/// [`converted_since`] to tell whether a PDF landed after their job queued.
+pub(crate) fn conversion_stamp() -> u64 {
+    CONVERT_SEQ.load(Ordering::SeqCst)
+}
+
+fn record_converted(rel: &str) {
+    let seq = CONVERT_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+    let map = CONVERTED_AT.get_or_init(Default::default);
+    map.lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .insert(rel.to_string(), seq);
+}
+
+/// True when `convert_due` wrote a fresh PDF for `rel` after `since`.
+pub(crate) fn converted_since(rel: &str, since: u64) -> bool {
+    let Some(map) = CONVERTED_AT.get() else {
+        return false;
+    };
+    map.lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get(rel)
+        .is_some_and(|&seq| seq > since)
+}
 
 /// Bind once in app setup; the CLI leaves it unbound.
 pub fn bind(app: AppHandle) {
@@ -138,6 +168,7 @@ pub(crate) fn convert_due(
         elog!("[oculus] convert {rel}: converted PDF written");
     }
     notify_ready(rel, replaced);
+    record_converted(rel);
     Ok(Some(due))
 }
 

@@ -87,6 +87,8 @@ pub(in crate::sync) struct OfficeJob {
     pub action: paths::WriteAction,
     pub file_id: String,
     pub manifest_entry: Option<(String, u64)>,
+    /// `doc_pdf::conversion_stamp` when queued, to detect on-demand conversion.
+    pub enqueued_at: u64,
 }
 
 pub(in crate::sync) enum ManifestUpdate {
@@ -228,6 +230,20 @@ fn run_batch(cfg: &OfficeWorkerConfig, updates: &Mutex<Vec<ManifestUpdate>>, job
                 drop_queued_job(&cfg.data_dir, updates, job);
                 continue;
             }
+        }
+        let already_converted = !crate::sync::doc_pdf::needs_conversion(&cfg.data_dir, &job.rel)
+            && (job.action == paths::WriteAction::New
+                || crate::sync::doc_pdf::converted_since(&job.rel, job.enqueued_at));
+        if already_converted {
+            // Converted on demand (e.g. opened in `file_view`) while queued.
+            if let Some(entry) = job.manifest_entry {
+                record(updates, ManifestUpdate::Insert(job.file_id, entry));
+            }
+            drop(claim);
+            if cfg.parse_pdfs {
+                super::output::spawn_parse(cfg.data_dir.clone(), job.rel, job.subject_id);
+            }
+            continue;
         }
         let keep_existing_on_fail = job.action == paths::WriteAction::Unchanged && key.is_file();
         if cfg.parse_pdfs && !keep_existing_on_fail {

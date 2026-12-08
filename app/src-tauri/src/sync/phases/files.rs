@@ -261,6 +261,7 @@ impl Engine {
                     action,
                     file_id: file_id.to_string(),
                     manifest_entry,
+                    enqueued_at: crate::sync::doc_pdf::conversion_stamp(),
                 });
             }
         }

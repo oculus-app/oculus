@@ -535,7 +535,9 @@ alone. A file the batch leaves without a PDF converts again alone
 (`office_to_pdf`), so the failure reported is that file's and never its
 neighbours'. Runs still go one at a time through the process-wide `TURN`
 lock. Each file in a batch holds `parse::InFlight` until its own result is in
-(so opening it joins the run), reports the `converting` parse phase when the
+(so opening it joins the run), skips LibreOffice when an on-demand `file_view`
+already wrote a fresh PDF while it was queued (still recording its manifest
+entry and starting its parse), reports the `converting` parse phase when the
 batch starts, and then, in the order the originals landed, has its PDF
 written atomically
 (`doc-pdf-ready` redraws its Drive card), enters `file-manifest.json` only once

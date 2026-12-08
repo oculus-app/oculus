@@ -1,15 +1,48 @@
 //! Skipping a file's parse.
 
 use super::ParseError;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+type Waker = Arc<dyn Fn() + Send + Sync>;
+
+#[derive(Default)]
+struct SkipState {
+    marked: BTreeSet<PathBuf>,
+    next_id: u64,
+    waiters: BTreeMap<PathBuf, Vec<(u64, Waker)>>,
+}
 
 /// PDFs the user skipped this session, keyed like `InFlight`. Memory only:
 /// across restarts the frontend's `files.parse_status = 'skipped'` holds it.
-/// Engines poll `is_marked` and end the parse as `ParseError::Cancelled`.
+/// Engines check `is_marked` or register a waiter via [`Skips::watch`] and end
+/// the parse as `ParseError::Cancelled`.
 pub struct Skips {
-    marked: Mutex<BTreeSet<PathBuf>>,
+    state: Mutex<SkipState>,
+}
+
+/// Removes a registered skip waiter when dropped.
+pub struct SkipWatch<'a> {
+    skips: &'a Skips,
+    pdf: PathBuf,
+    id: u64,
+}
+
+impl Drop for SkipWatch<'_> {
+    fn drop(&mut self) {
+        let mut state = self.skips.state.lock().unwrap_or_else(|p| p.into_inner());
+        let remove_key = match state.waiters.get_mut(&self.pdf) {
+            Some(list) => {
+                list.retain(|(id, _)| *id != self.id);
+                list.is_empty()
+            }
+            None => false,
+        };
+        if remove_key {
+            state.waiters.remove(&self.pdf);
+        }
+    }
 }
 
 impl Default for Skips {
@@ -21,7 +54,11 @@ impl Default for Skips {
 impl Skips {
     pub const fn new() -> Self {
         Self {
-            marked: Mutex::new(BTreeSet::new()),
+            state: Mutex::new(SkipState {
+                marked: BTreeSet::new(),
+                next_id: 0,
+                waiters: BTreeMap::new(),
+            }),
         }
     }
 
@@ -30,25 +67,54 @@ impl Skips {
         &SHARED
     }
 
+    /// Mark `pdf` as skipped and wake every caller waiting on it.
     pub fn mark(&self, pdf: &Path) {
-        self.marked
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .insert(pdf.to_path_buf());
+        let wakers: Vec<Waker> = {
+            let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            state.marked.insert(pdf.to_path_buf());
+            state
+                .waiters
+                .get(pdf)
+                .map(|list| list.iter().map(|(_, wake)| Arc::clone(wake)).collect())
+                .unwrap_or_default()
+        };
+        // Woken outside the lock so a waiter's mutex never nests with ours.
+        for wake in wakers {
+            wake();
+        }
     }
 
     pub fn clear(&self, pdf: &Path) {
-        self.marked
+        self.state
             .lock()
             .unwrap_or_else(|p| p.into_inner())
+            .marked
             .remove(pdf);
     }
 
     pub fn is_marked(&self, pdf: &Path) -> bool {
-        self.marked
+        self.state
             .lock()
             .unwrap_or_else(|p| p.into_inner())
+            .marked
             .contains(pdf)
+    }
+
+    /// Invoke `wake` whenever `pdf` is marked skipped until the guard drops.
+    pub fn watch(&self, pdf: &Path, wake: Waker) -> SkipWatch<'_> {
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let id = state.next_id;
+        state.next_id += 1;
+        state
+            .waiters
+            .entry(pdf.to_path_buf())
+            .or_default()
+            .push((id, wake));
+        SkipWatch {
+            skips: self,
+            pdf: pdf.to_path_buf(),
+            id,
+        }
     }
 }
 

@@ -141,6 +141,7 @@ pub async fn parse_set_engine(engine: String) -> Result<ParseSettings, String> {
     .await;
     db.close().await;
     result?;
+    super::config::invalidate_config_cache();
 
     Ok(view())
 }
@@ -174,6 +175,7 @@ pub async fn parse_set_engine_url(url: String) -> Result<ParseSettings, String> 
     .await;
     db.close().await;
     result?;
+    super::config::invalidate_config_cache();
 
     Ok(view())
 }
@@ -188,6 +190,7 @@ pub async fn parse_set_accept_expired_result_cert(accept: bool) -> Result<ParseS
     .await;
     db.close().await;
     result?;
+    super::config::invalidate_config_cache();
     Ok(view())
 }
 

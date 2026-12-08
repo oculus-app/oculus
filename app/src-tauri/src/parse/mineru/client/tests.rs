@@ -1091,3 +1091,46 @@ fn clients_through_keyd_share_a_batch_and_direct_ones_go_by_token() {
     assert_ne!(direct("a"), direct("b"));
     assert_ne!(direct("a"), keyd_client(&scratch).batch_key());
 }
+
+#[test]
+fn shared_broker_reuses_one_client_per_data_dir() {
+    let a = Scratch::new("mk-broker-a");
+    let b = Scratch::new("mk-broker-b");
+    let first = shared_broker(&a);
+    let second = shared_broker(&a);
+    let other = shared_broker(&b);
+    assert!(Arc::ptr_eq(&first, &second));
+    assert!(!Arc::ptr_eq(&first, &other));
+}
+
+#[test]
+fn page_count_permits_cap_concurrent_pdf_reads() {
+    use crate::providers::ratelimit::Permits;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let permits = Arc::new(Permits::new(super::archive::PAGE_COUNT_PERMITS));
+    let active = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            let (permits, active, peak) =
+                (Arc::clone(&permits), Arc::clone(&active), Arc::clone(&peak));
+            scope.spawn(move || {
+                super::archive::with_page_count_permit(&permits, || {
+                    let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(now, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(25));
+                    active.fetch_sub(1, Ordering::SeqCst);
+                });
+            });
+        }
+    });
+
+    assert!(
+        peak.load(Ordering::SeqCst) <= super::archive::PAGE_COUNT_PERMITS,
+        "peak concurrency exceeded cap: {}",
+        peak.load(Ordering::SeqCst)
+    );
+    assert_eq!(active.load(Ordering::SeqCst), 0);
+}

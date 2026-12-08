@@ -151,7 +151,9 @@ that crashes hayro fails alone rather than through its batch.
 
 **Pages are counted by the renderer** (`client::page_count`, used by both
 engines, over `pdf_render::page_count`), the same count the embedder
-rasterises against, since `page_no` is the join key. It opens a PDF encrypted
+rasterises against, since `page_no` is the join key. At most
+`PAGE_COUNT_PERMITS` (2) PDFs are read and parsed by hayro concurrently so a
+burst of downloaded PDFs does not spike memory and CPU. It opens a PDF encrypted
 with an empty user password; a real password fails as `Document`
 `encrypted-pdf`. `parse_file` reports its own refusals (not a parseable file,
 not on disk) as `Io` too, so a sweep kick never vanishes.
@@ -376,8 +378,9 @@ can and without artifacts always:
 - **Cloud**: a marked document leaves its batch before the ledger reservation
   and the submit, is checked again before each `PUT`, and fails its upload
   body's next read mid-`PUT`. A skip while its batch polls drops it, and its
-  result is never fetched. The waiting caller re-checks every 300 ms, so the
-  thread ends promptly; the document is then abandoned, so clearing the mark
+  result is never fetched. `CloudDocument::wait` registers a waiter with
+  `Skips::watch`, so `Skips::mark` wakes the waiting thread directly without
+  periodic polling; the document is then abandoned, so clearing the mark
   for a fresh parse cannot revive it.
 - **Local**: a blocking `/file_parse` cannot be aborted cleanly, so the mark is
   checked before and after taking `PARSE_GATE` and after the request returns.
@@ -489,7 +492,10 @@ So the engine select has **no confirmation, and none should be added** for
 symmetry with the embedding select, whose engines are different vector spaces
 ([retrieval.md](./retrieval.md#one-space-or-the-ranking-is-noise)).
 `parse_config()` reads the `parse` settings row — `engine` (`cloud` | `local`)
-and an optional `engineUrl` — and anything missing means `Cloud`.
+and an optional `engineUrl` — and caches it in memory per database path
+(invalidated by the `parse_set_*` commands); anything missing means `Cloud`.
+`parse::backend()` hands the resolved `ParseConfig` directly to the chosen
+engine.
 
 - **Both engines are always offered**: someone must be able to select Local and
   *then* start their server. Reachability is a status line, not a gate.
@@ -578,7 +584,9 @@ shows in place of "no token".
 
 ## With `oculus-keyd` installed, no Oculus process holds the MinerU token
 
-`MinerUCloud::with_config` picks the route once per client, as Voyage's does
+`MinerUCloud::with_config` picks the route once per client, sharing one
+`Credentialed` broker per library folder (`shared_broker`) so concurrent parses
+reuse pooled `oculus-keyd` connections, as Voyage's does
 ([retrieval.md](./retrieval.md#with-oculus-keyd-installed-no-oculus-process-holds-the-voyage-key)).
 If the API root is MinerU's own (`https://mineru.net/api/v4`) and keyd answers
 `has mineru`, the two token-bearing calls (the batch submit and the poll) are
