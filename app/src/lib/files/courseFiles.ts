@@ -29,6 +29,11 @@ export function parsePrioritise(relativePath: string) {
   return invoke("parse_prioritise", { relativePath });
 }
 
+/** Set or clear the single auto-priority slot for the currently open file. */
+export function parseSetViewed(relativePath: string | null) {
+  return invoke("parse_set_viewed", { relativePath });
+}
+
 /** "Parse now" on a skipped file: lift the mark, then queue the parse. */
 export async function parseSkipped(subjectId: number, subjectCode: string, relativePath: string) {
   await parseSkip(subjectId, relativePath, false);

@@ -143,4 +143,12 @@ mod tests {
         drop(held);
         let _next = gate.acquire(Path::new("/urgent.pdf"), &priority);
     }
+
+    #[test]
+    fn viewed_waiter_sorts_between_manual_and_background() {
+        let priority = Arc::new(Priority::new());
+        priority.prioritise(Path::new("/c.pdf"));
+        priority.set_viewed(Some(Path::new("/b.pdf")));
+        assert_eq!(seated_order(&priority, &["a", "b", "c"]), ["c", "b", "a"]);
+    }
 }

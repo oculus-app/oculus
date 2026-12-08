@@ -26,7 +26,7 @@ either. MinerU is ~100× faster than docling with formula enrichment, with 1% vs
 | Opening any file by path (`file_view`): the guard, an Office file's PDF, a spreadsheet's text, the view cache | `app/src-tauri/src/library/files/view/` |
 | Spreadsheets to text: conversion, page rows, startup reconcile | `app/src-tauri/src/pages/sheets/` |
 | Skipping a file: the `parse_skip` command and its marks | `app/src-tauri/src/sync/scrape/mod.rs`, `app/src-tauri/src/parse/skips.rs` (`Skips`) |
-| Prioritising a waiting file: the `parse_prioritise` command, the ranks, the local engine's gate | `app/src-tauri/src/sync/scrape/mod.rs`, `app/src-tauri/src/parse/priority.rs` (`Priority`), `app/src-tauri/src/parse/mineru/local/gate.rs` |
+| Prioritising a waiting file: `parse_prioritise` and `parse_set_viewed`, the two-tier ranks, the local engine's gate | `app/src-tauri/src/sync/scrape/mod.rs`, `app/src-tauri/src/parse/priority.rs` (`Priority`), `app/src-tauri/src/parse/mineru/local/gate.rs`, `app/src/hooks/sync/useViewedPriority.ts` |
 | Artifact names and purging | `app/src-tauri/src/library/layout/derived.rs`, `app/src-tauri/src/library/paths/course.rs` |
 | MinerU token commands (through `oculus-keyd`, else the keychain) + the pre-store token probe | `app/src-tauri/src/providers/mineru.rs`, `app/src-tauri/src/providers/credentials/` (`CloudKey`) |
 | Engine selection, endpoint override, local probe | `app/src-tauri/src/parse/commands.rs` |
@@ -387,11 +387,19 @@ can and without artifacts always:
 
 ## A waiting parse can be pushed to the front
 
-`parse_prioritise(relativePath)` resolves the same PDF key used by
-`InFlight` and `Skips` and gives it the next in-memory `Priority` rank.
-Prioritised files keep their press order. The rank is cleared when the
-parse ends. Active work continues while rank determines which waiter goes
-next.
+`Priority` (`app/src-tauri/src/parse/priority.rs`) ranks waiting parses in two
+tiers ahead of arrival order, keyed by the same PDF path used by `InFlight` and
+`Skips`:
+
+1. **Manual (`parse_prioritise`)**: explicit student presses, kept in press
+   order.
+2. **Viewed (`parse_set_viewed`)**: a single replaceable slot for the
+   PDF-backed file currently open in a viewer (`useViewedPriority`), so
+   browsing replaces the viewed slot without accumulating a queue or burying
+   manual presses.
+
+Either rank is cleared when the parse ends. Active work continues while rank
+determines which waiter goes next.
 
 - **Cloud batches** are selected when an in-flight slot frees. Files above
   the solo-upload threshold go first, ranked within that group. For a

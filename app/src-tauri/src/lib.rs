@@ -211,6 +211,7 @@ pub fn run() {
             library::drive::ops::commands::copy_to_own,
             library::drive::ops::reconcile::reconcile_own_files,
             sync::scrape::parse_prioritise,
+            sync::scrape::parse_set_viewed,
             library::files::commands::read_course_file,
             library::files::commands::course_file_has_content,
             library::files::commands::scan_parsed_files,

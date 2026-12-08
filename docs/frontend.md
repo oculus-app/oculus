@@ -834,7 +834,11 @@ Readers subscribe narrowly (`useSyncCount`, `useSubjectProgress(code)`,
   **Prioritise** appears for a queued parse, a parse waiting to upload or a
   queued embed. It puts the file behind any already prioritised in that
   queue. The action gives way to a “prioritised” caption until the file
-  starts. See [parse ordering](./parsing.md#a-waiting-parse-can-be-pushed-to-the-front)
+  starts. Opening a PDF-backed file whose parse (`queued` or `upload_wait`) or
+  embed (`queued`) is waiting also sets the single replaceable viewed slot
+  (`useViewedPriority` in `app/src/hooks/sync/useViewedPriority.ts`), sorting
+  behind manual presses and ahead of background work without marking the row
+  manually prioritised. See [parse ordering](./parsing.md#a-waiting-parse-can-be-pushed-to-the-front)
   and [embed ordering](./retrieval.md#ingest-follows-a-parse-through-one-queue).
   **Skip** is offered until the parse finishes, and **Parse now** undoes it.
   The expanded row shows each step's clock time, upload size, the full

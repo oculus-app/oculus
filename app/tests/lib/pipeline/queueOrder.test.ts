@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { prioritiseJob } from "@/lib/pipeline/queueOrder";
+import { prioritiseJob, takeNextJob } from "@/lib/pipeline/queueOrder";
 
 const job = (relativePath: string) => ({ relativePath });
 const paths = (queue: { relativePath: string }[]) => queue.map((j) => j.relativePath);
@@ -34,5 +34,27 @@ describe("prioritiseJob", () => {
 
   test("a file that is not waiting changes nothing", () => {
     expect(prioritiseJob(queue, [], "running")).toBeNull();
+  });
+});
+
+describe("takeNextJob", () => {
+  test("picks manual pushes first, then viewed, then arrival order without reordering background", () => {
+    const manual = prioritiseJob(queue, [], "d")!;
+    const first = takeNextJob(manual.queue, manual.pushed, "c")!;
+    expect(first.job.relativePath).toBe("d");
+    expect(first.viewed).toBe("c");
+
+    const second = takeNextJob(first.queue, first.pushed, first.viewed)!;
+    expect(second.job.relativePath).toBe("c");
+    expect(second.viewed).toBeNull();
+    expect(paths(second.queue)).toEqual(["a", "b"]);
+
+    const third = takeNextJob(second.queue, second.pushed, second.viewed)!;
+    expect(third.job.relativePath).toBe("a");
+  });
+
+  test("clearing viewed leaves arrival order untouched", () => {
+    const first = takeNextJob(queue, [], null)!;
+    expect(first.job.relativePath).toBe("a");
   });
 });

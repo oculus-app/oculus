@@ -43,8 +43,8 @@ impl Queued {
         self.document.bytes() > SOLO_UPLOAD_BYTES
     }
 
-    /// Prioritised files first, in press order.
-    fn precedence(&self) -> u64 {
+    /// Prioritised files first, in press order, then the currently viewed file.
+    fn precedence(&self) -> (u8, u64) {
         sort_key(Priority::shared().rank(self.document.path()))
     }
 }

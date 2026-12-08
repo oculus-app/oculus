@@ -366,7 +366,7 @@ impl MinerUCloud {
 /// Take the next file to upload: the one pushed ahead longest ago, else the
 /// smallest (extraction starts only once every PUT is in, so the small ones
 /// must not queue behind a slow large upload), else the earliest listed.
-fn take_next_upload<T>(waiting: &mut Vec<T>, key: impl Fn(&T) -> (u64, u64)) -> Option<T> {
+fn take_next_upload<T, K: Ord>(waiting: &mut Vec<T>, key: impl Fn(&T) -> K) -> Option<T> {
     let index = waiting
         .iter()
         .enumerate()

@@ -301,6 +301,18 @@ pub fn parse_prioritise(relative_path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Set or clear the single auto-priority slot for the file the student
+/// currently has open. Sorts behind explicit `parse_prioritise` presses and
+/// ahead of unprioritised parses.
+#[tauri::command]
+pub fn parse_set_viewed(relative_path: Option<String>) -> Result<(), String> {
+    let key = relative_path
+        .as_deref()
+        .map(|rel| crate::sync::parse_key(&crate::library::paths::data_dir(), rel));
+    crate::parse::Priority::shared().set_viewed(key.as_deref());
+    Ok(())
+}
+
 /// Await the same native work for a confirmed job card, so its durable result
 /// reflects completion rather than the point at which a worker was spawned.
 pub async fn confirmed<F, Fut>(
