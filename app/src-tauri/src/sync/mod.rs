@@ -11,6 +11,7 @@ mod dates_tests;
 pub mod doc_pdf;
 #[cfg(test)]
 mod doc_pdf_tests;
+mod downloads;
 mod engine;
 pub mod office;
 mod parse;
@@ -281,6 +282,10 @@ pub(in crate::sync) struct CourseCtx {
     /// Module pages and files requested ahead of the modules walk, while it
     /// runs (`phases::prefetch`).
     pub(in crate::sync) prefetch: Option<std::sync::Arc<phases::prefetch::Prefetch>>,
+    /// This course's files still downloading (`downloads`).
+    pub(in crate::sync) downloads: std::sync::Arc<downloads::Group>,
+    /// Module TOCs, in module order, written once their files have landed.
+    pub(in crate::sync) tocs: Vec<phases::PendingToc>,
     pub(in crate::sync) use_cache: bool,
 }
 

@@ -10,7 +10,10 @@ struct Outcome {
     manifest: Vec<u8>,
     file_paths: Vec<u8>,
     files: Vec<String>,
+    /// Each course's events in arrival order.
     per_course: BTreeMap<i64, Vec<String>>,
+    /// The same, sorted.
+    per_course_sorted: BTreeMap<i64, Vec<String>>,
 }
 
 fn run(name: &str, workers: usize, twists: Twists) -> (Rig, Outcome) {
@@ -37,6 +40,7 @@ fn run(name: &str, workers: usize, twists: Twists) -> (Rig, Outcome) {
         file_paths: rig.file_paths(),
         files,
         per_course: rig.per_course(),
+        per_course_sorted: rig.per_course_sorted(),
     };
     (rig, outcome)
 }
@@ -62,8 +66,8 @@ fn assert_same(one: &Outcome, many: &Outcome, label: &str) {
     );
     assert_eq!(one.files, many.files, "{label}: the file events");
     assert_eq!(
-        one.per_course, many.per_course,
-        "{label}: each course's order"
+        one.per_course_sorted, many.per_course_sorted,
+        "{label}: each course's events"
     );
 }
 

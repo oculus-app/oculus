@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::agents;
 use crate::sources::canvas::Canvas;
+use crate::sync::downloads::{Pool, WaitOnDrop};
 #[cfg(test)]
 use crate::sync::phases::office_queue::ParseFailureHook;
 use crate::sync::phases::office_queue::{
@@ -61,6 +62,11 @@ pub struct Engine {
     /// Threads per course that request module items ahead of the walk; 0
     /// turns the prefetch off.
     pub(super) prefetch_workers: usize,
+    /// The run's download workers; 0 downloads each file on its course's
+    /// thread as it is decided.
+    download_workers: usize,
+    /// The download pool while `scrape` runs.
+    download_pool: Mutex<Option<Arc<Pool>>>,
 }
 
 impl Engine {
@@ -96,6 +102,8 @@ impl Engine {
             #[cfg(test)]
             file_listing_cache: true,
             prefetch_workers: crate::sync::phases::prefetch::PREFETCH_WORKERS,
+            download_workers: crate::sync::downloads::WORKERS,
+            download_pool: Mutex::new(None),
         }
     }
 
@@ -103,6 +111,14 @@ impl Engine {
     /// no longer accepts the session.
     pub(super) fn stopped(&self) -> bool {
         self.reporter.cancelled() || self.canvas.expired().is_some()
+    }
+
+    /// The pool a decided file's download goes to, while a scrape runs.
+    pub(super) fn download_pool(&self) -> Option<Arc<Pool>> {
+        self.download_pool
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// The run's manifest. Held only for memory and local file work.
@@ -245,6 +261,12 @@ impl Engine {
     }
 
     #[cfg(test)]
+    pub(crate) fn with_download_workers(mut self, n: usize) -> Self {
+        self.download_workers = n;
+        self
+    }
+
+    #[cfg(test)]
     pub(crate) fn with_prefetch_workers(mut self, n: usize) -> Self {
         self.prefetch_workers = n;
         self
@@ -351,17 +373,44 @@ impl Engine {
         let work = || self.course_worker(subjects, &next, &expiry_said);
         std::thread::scope(|scope| {
             let trace = trace::active();
+            let pool = Arc::new(Pool::default());
+            let mut downloaders = 0;
+            for n in 0..self.download_workers {
+                let (pool, trace) = (Arc::clone(&pool), trace.clone());
+                let spawned = std::thread::Builder::new()
+                    .name(format!("oculus-download-{n}"))
+                    .spawn_scoped(scope, move || {
+                        let _trace = trace::bind_thread(trace);
+                        self.download_worker(&pool);
+                    });
+                downloaders += usize::from(spawned.is_ok());
+            }
+            // With no download worker, each course downloads its own files.
+            if downloaders > 0 {
+                *self
+                    .download_pool
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&pool));
+            }
+            // Closed however this closure ends: download workers drain the
+            // queue and leave, and a course still running downloads inline.
+            let _close = ClosePool(self, &pool);
+            let mut courses = Vec::new();
             for n in 1..self.courses_in_flight.min(total) {
                 let trace = trace.clone();
                 // A worker the OS refuses leaves the others, and this thread, to it.
-                let _ = std::thread::Builder::new()
+                let spawned = std::thread::Builder::new()
                     .name(format!("oculus-course-{n}"))
                     .spawn_scoped(scope, move || {
                         let _trace = trace::bind_thread(trace);
                         work();
                     });
+                courses.extend(spawned.ok());
             }
             work();
+            for course in courses {
+                let _ = course.join();
+            }
         });
 
         let stopped = self.stopped();
@@ -431,17 +480,6 @@ impl Engine {
         if let Some(hook) = &self.on_course {
             hook(c);
         }
-        // Names the phase; one with items then counts them itself.
-        let phase = |name: &str| {
-            self.reporter.progress(&Progress {
-                done: 0,
-                total: 0,
-                course: c.code.clone(),
-                phase: name.into(),
-                label: String::new(),
-            })
-        };
-
         let use_cache = {
             #[cfg(test)]
             {
@@ -453,7 +491,36 @@ impl Engine {
             }
         };
         let mut ctx = CourseCtx::new(use_cache);
+        let _downloads = WaitOnDrop(Arc::clone(&ctx.downloads));
+        let phases = self.course_phases(c, &mut ctx);
+        let settled = self.settle_downloads(c, &mut ctx);
+        phases.and(settled)
+    }
 
+    /// Waits for the course's downloads, then writes the module TOCs that
+    /// list them.
+    fn settle_downloads(&self, c: &Subject, ctx: &mut CourseCtx) -> Result<(), String> {
+        {
+            let _s = trace::span("downloads_wait", &c.code, "");
+            ctx.downloads.wait_or_unwind();
+        }
+        self.write_tocs(c, ctx, true)
+    }
+
+    /// The course's phases in order. Files download beside the modules walk
+    /// and the link crawl; the course waits for them before the `files`
+    /// phase, and for that phase's before Ed.
+    fn course_phases(&self, c: &Subject, ctx: &mut CourseCtx) -> Result<(), String> {
+        // Names the phase; one with items then counts them itself.
+        let phase = |name: &str| {
+            self.reporter.progress(&Progress {
+                done: 0,
+                total: 0,
+                course: c.code.clone(),
+                phase: name.into(),
+                label: String::new(),
+            })
+        };
         if self.stopped() {
             return Ok(());
         }
@@ -471,7 +538,7 @@ impl Engine {
         }
         {
             let _s = trace::span("phase", &c.code, "home");
-            self.scrape_home(c, &mut ctx)?;
+            self.scrape_home(c, ctx)?;
         }
 
         if self.options.announcements {
@@ -480,7 +547,7 @@ impl Engine {
                 return Ok(());
             }
             let _s = trace::span("phase", &c.code, "announcements");
-            self.scrape_announcements(c, &mut ctx)?;
+            self.scrape_announcements(c, ctx)?;
         }
 
         // A failed assignments fetch must not cost the modules walk; the TOCs
@@ -491,7 +558,7 @@ impl Engine {
                 return Ok(());
             }
             let _s = trace::span("phase", &c.code, "assignments");
-            self.scrape_assignments(c, &mut ctx).unwrap_or_else(|e| {
+            self.scrape_assignments(c, ctx).unwrap_or_else(|e| {
                 self.reporter
                     .log("warning", &c.code, &format!("assignments: {e}"));
                 TaskDocs::default()
@@ -506,7 +573,7 @@ impl Engine {
                 return Ok(());
             }
             let _s = trace::span("phase", &c.code, "modules");
-            self.scrape_modules(c, &tasks, &mut ctx)?;
+            self.scrape_modules(c, &tasks, ctx)?;
         }
 
         if self.stopped() {
@@ -514,8 +581,9 @@ impl Engine {
         }
         {
             let _s = trace::span("phase", &c.code, "crawl_links");
-            self.crawl_links(c, &mut ctx);
+            self.crawl_links(c, ctx);
         }
+        self.settle_downloads(c, ctx)?;
 
         // After the crawl, so a file a module names keeps the module's title;
         // a failed listing must not cost the Ed phase.
@@ -525,11 +593,12 @@ impl Engine {
                 return Ok(());
             }
             let _s = trace::span("phase", &c.code, "files");
-            if let Err(e) = self.scrape_file_listing(c, &mut ctx) {
+            if let Err(e) = self.scrape_file_listing(c, ctx) {
                 self.reporter
                     .log("warning", &c.code, &format!("files: {e}"));
             }
         }
+        self.settle_downloads(c, ctx)?;
 
         if self.options.ed || self.options.ed_lessons {
             phase("ed");
@@ -552,6 +621,19 @@ pub(super) fn write_manifest(data_dir: &Path, manifest: &Manifest) {
             &crate::runtime::atomic_write::unique_tmp(&path),
             &json,
         );
+    }
+}
+
+struct ClosePool<'a>(&'a Engine, &'a Pool);
+
+impl Drop for ClosePool<'_> {
+    fn drop(&mut self) {
+        self.0
+            .download_pool
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        self.1.close();
     }
 }
 

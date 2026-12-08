@@ -2,8 +2,10 @@
 
 use crate::library::layout::{self, SyncedKind};
 use crate::pages::md;
+use crate::sync::downloads::Pending;
 use crate::sync::phases::prefetch::Key;
-use crate::sync::render::{escape_md, file_toc_line, items_of, slug};
+use crate::sync::phases::{PendingToc, TocLine};
+use crate::sync::render::{escape_md, items_of, slug};
 use crate::sync::SourceDates;
 use crate::sync::{CourseCtx, Engine, Fetched, Progress, Subject, TaskDocs};
 
@@ -23,7 +25,8 @@ impl Engine {
         })
     }
 
-    /// Each module's items in order, then its TOC.
+    /// Each module's items in order, then its TOC, which waits in `ctx.tocs`
+    /// for the module's downloads.
     fn walk_modules(
         &self,
         c: &Subject,
@@ -53,7 +56,7 @@ impl Engine {
                 SyncedKind::Modules,
                 &format!("{pos:02}-{}.md", slug(mod_name)),
             );
-            let mut toc = vec![format!("# {mod_name}\n")];
+            let mut toc = vec![TocLine::Text(format!("# {mod_name}\n"))];
 
             for item in items_of(m) {
                 if self.reporter.cancelled() {
@@ -64,7 +67,7 @@ impl Engine {
                 let indent = "  ".repeat(item["indent"].as_u64().unwrap_or(0) as usize);
 
                 if ty == "SubHeader" {
-                    toc.push(format!("{indent}## {}", escape_md(title)));
+                    toc.push(TocLine::Text(format!("{indent}## {}", escape_md(title))));
                     continue;
                 }
 
@@ -95,17 +98,17 @@ impl Engine {
                         }
                         let page =
                             layout::synced(SyncedKind::Pages, &format!("{}.md", slug(title)));
-                        toc.push(format!(
+                        toc.push(TocLine::Text(format!(
                             "{indent}- [{}]({})",
                             escape_md(title),
                             layout::link_between(&path, &page)
-                        ));
+                        )));
                     }
                     "File" => {
                         let Some(id) = item["content_id"].as_i64() else {
                             continue;
                         };
-                        let mut fetched = Fetched::Skipped;
+                        let mut fetched = Pending::Now(Fetched::Skipped);
                         if ctx.crawl.seen_files.insert(id.to_string()) {
                             match self.fetch_file(c, id, Some(title), ctx) {
                                 Ok(f) => fetched = f,
@@ -116,7 +119,11 @@ impl Engine {
                                 ),
                             }
                         }
-                        toc.push(file_toc_line(&path, &indent, title, &fetched));
+                        toc.push(TocLine::File {
+                            indent,
+                            title: title.to_string(),
+                            fetched,
+                        });
                     }
                     "Assignment" | "Quiz" => {
                         let kind = if ty == "Quiz" { "quiz" } else { "assignment" };
@@ -126,7 +133,7 @@ impl Engine {
                             &tasks.assignments
                         };
                         let local = item["content_id"].as_i64().and_then(|id| map.get(&id));
-                        toc.push(match local {
+                        toc.push(TocLine::Text(match local {
                             Some(task) => format!(
                                 "{indent}- [{}]({}) _({kind})_",
                                 escape_md(title),
@@ -137,28 +144,29 @@ impl Engine {
                                 escape_md(title),
                                 item["html_url"].as_str().unwrap_or("")
                             ),
-                        });
+                        }));
                     }
-                    "ExternalUrl" => toc.push(format!(
+                    "ExternalUrl" => toc.push(TocLine::Text(format!(
                         "{indent}- [{}]({}) _(external)_",
                         escape_md(title),
                         item["external_url"]
                             .as_str()
                             .or(item["html_url"].as_str())
                             .unwrap_or("")
-                    )),
+                    ))),
                     _ => {
                         let url = item["html_url"].as_str().unwrap_or("");
-                        toc.push(if url.is_empty() {
+                        toc.push(TocLine::Text(if url.is_empty() {
                             format!("{indent}- {}", escape_md(title))
                         } else {
                             format!("{indent}- [{}]({url})", escape_md(title))
-                        });
+                        }));
                     }
                 }
             }
 
-            self.write(c, &path, format!("{}\n", toc.join("\n")).as_bytes(), None)?;
+            ctx.tocs.push(PendingToc { path, lines: toc });
+            self.write_tocs(c, ctx, false)?;
         }
         Ok(())
     }

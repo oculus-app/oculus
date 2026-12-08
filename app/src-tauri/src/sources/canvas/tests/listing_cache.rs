@@ -219,11 +219,20 @@ fn collect_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
     out
 }
 
-fn event_tuples(events: &[FileEvent]) -> Vec<Value> {
-    events
+/// Sorted: files download side by side, so events arrive in any order.
+fn event_tuples(events: &[FileEvent]) -> Vec<String> {
+    let mut out: Vec<String> = events
         .iter()
-        .map(|e| serde_json::to_value(e).unwrap())
-        .collect()
+        .map(|e| serde_json::to_string(e).unwrap())
+        .collect();
+    out.sort();
+    out
+}
+
+fn sorted<T: Ord + Clone>(items: &[T]) -> Vec<T> {
+    let mut out = items.to_vec();
+    out.sort();
+    out
 }
 
 #[test]
@@ -330,8 +339,8 @@ fn cached_scrape_is_byte_identical_to_uncached_scrape() {
     let uncached_events = event_tuples(&uncached_cap.files.lock().unwrap());
     assert_eq!(cached_events, uncached_events);
     assert_eq!(
-        *cached_cap.logs.lock().unwrap(),
-        *uncached_cap.logs.lock().unwrap()
+        sorted(&cached_cap.logs.lock().unwrap()),
+        sorted(&uncached_cap.logs.lock().unwrap())
     );
 }
 
@@ -367,8 +376,8 @@ fn forbidden_files_tab_falls_back_cleanly_and_requests_listing_once() {
         event_tuples(&uncached_cap.files.lock().unwrap())
     );
     assert_eq!(
-        *cached_cap.logs.lock().unwrap(),
-        *uncached_cap.logs.lock().unwrap()
+        sorted(&cached_cap.logs.lock().unwrap()),
+        sorted(&uncached_cap.logs.lock().unwrap())
     );
 }
 
@@ -404,8 +413,8 @@ fn failed_listing_logs_the_same_warning_without_requesting_twice() {
         "failed listing is tried once (with retries), never repeated in the files phase"
     );
     assert_eq!(
-        *cached_cap.logs.lock().unwrap(),
-        *uncached_cap.logs.lock().unwrap()
+        sorted(&cached_cap.logs.lock().unwrap()),
+        sorted(&uncached_cap.logs.lock().unwrap())
     );
     assert!(
         cached_cap

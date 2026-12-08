@@ -144,8 +144,8 @@ fn a_course_that_panics_costs_only_itself() {
             .collect::<Vec<_>>()
     };
     assert_eq!(others(reference.tree()), others(rig.tree()));
-    let mut per_course = rig.per_course();
-    let mut expected = reference.per_course();
+    let mut per_course = rig.per_course_sorted();
+    let mut expected = reference.per_course_sorted();
     per_course.remove(&2);
     expected.remove(&2);
     assert_eq!(per_course, expected);

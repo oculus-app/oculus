@@ -8,6 +8,9 @@ use crate::sync::engine::{write_manifest, Manifest};
 use crate::sync::office::{
     is_csv_type, is_generic_binary, is_sheet_type, is_video, office_ext, office_ext_of,
 };
+use std::sync::Arc;
+
+use crate::sync::downloads::{Group, Pending};
 use crate::sync::phases::prefetch::Key;
 use crate::sync::render::{content_type_of, file_name, locked_until, modified_of};
 use crate::sync::{
@@ -24,7 +27,7 @@ impl Engine {
         file_id: i64,
         display: Option<&str>,
         ctx: &CourseCtx,
-    ) -> Result<Fetched, String> {
+    ) -> Result<Pending, String> {
         if let Some(info) = ctx.files.get(file_id) {
             return self.fetch_described_file(c, file_id, info, display, ctx);
         }
@@ -37,13 +40,15 @@ impl Engine {
             None => self.canvas.get(&format!("/api/v1/files/{file_id}"))?,
         };
         if !r.ok() {
-            return Ok(Fetched::Skipped);
+            return Ok(Pending::Now(Fetched::Skipped));
         }
         self.fetch_described_file(c, file_id, &r.json()?, display, ctx)
     }
 
     /// [`Engine::fetch_file`] for a file whose Canvas description is already
-    /// in hand, as the course file listing returns it.
+    /// in hand, as the course file listing returns it. Everything that
+    /// decides where the file goes happens here, in the caller's order; the
+    /// download is [`Engine::land_file`]'s.
     pub(in crate::sync) fn fetch_described_file(
         &self,
         c: &Subject,
@@ -51,7 +56,7 @@ impl Engine {
         info: &serde_json::Value,
         display: Option<&str>,
         ctx: &CourseCtx,
-    ) -> Result<Fetched, String> {
+    ) -> Result<Pending, String> {
         let name = file_name(info, display);
 
         // Canvas serves some uploads as a generic binary (whatever the
@@ -67,7 +72,7 @@ impl Engine {
         let downloadable = DOWNLOADABLE_TYPES.contains(&ct.as_str())
             || (is_generic_binary(&ct) && paths::is_pdf(&name));
         if !video && !downloadable && office.is_none() && !sheet {
-            return Ok(Fetched::Skipped);
+            return Ok(Pending::Now(Fetched::Skipped));
         }
         if !video && info["size"].as_u64().unwrap_or(0) > MAX_FILE_BYTES {
             self.reporter.log(
@@ -75,13 +80,13 @@ impl Engine {
                 &c.code,
                 &format!("file {file_id}: over size cap, skipped"),
             );
-            return Ok(Fetched::Skipped);
+            return Ok(Pending::Now(Fetched::Skipped));
         }
         if let Some(until) = locked_until(info) {
             let name = info["display_name"].as_str().or(display).unwrap_or("file");
             self.reporter
                 .log("info", &c.code, &format!("{name}: locked{until}, skipped"));
-            return Ok(Fetched::Skipped);
+            return Ok(Pending::Now(Fetched::Skipped));
         }
         // A module video lands where the app's download will put it.
         let kind = if video {
@@ -90,10 +95,10 @@ impl Engine {
             SyncedKind::Files
         };
         let Some(inner) = self.place_file(c, file_id, kind, &name, &ctx.files)? else {
-            return Ok(Fetched::Skipped);
+            return Ok(Pending::Now(Fetched::Skipped));
         };
         let Some(rel) = paths::course_rel_path(&c.code, &inner) else {
-            return Ok(Fetched::Skipped);
+            return Ok(Pending::Now(Fetched::Skipped));
         };
 
         // Unchanged since last time and on disk (derived PDF too) → skip.
@@ -128,10 +133,10 @@ impl Engine {
                     unchanged(metadata.len());
                 }
             }
-            return Ok(Fetched::Video {
+            return Ok(Pending::Now(Fetched::Video {
                 rel,
                 canvas_id: file_id,
-            });
+            }));
         }
 
         if known && on_disk {
@@ -141,9 +146,69 @@ impl Engine {
             if sheet && crate::pages::sheets::needs_conversion(&self.data_dir, &rel) {
                 self.convert_sheet(&c.code, &rel, c.id);
             }
-            return Ok(Fetched::Saved(rel));
+            return Ok(Pending::Now(Fetched::Saved(rel)));
         }
 
+        Ok(self.download(
+            FileJob {
+                subject: c.clone(),
+                file_id,
+                info: info.clone(),
+                name,
+                inner,
+                rel,
+                meta_size,
+                modified,
+                office,
+                sheet,
+            },
+            &ctx.downloads,
+        ))
+    }
+
+    /// `job` on the run's download pool, or here and now when there is none.
+    fn download(&self, job: FileJob, group: &Arc<Group>) -> Pending {
+        let job = match self.download_pool() {
+            Some(pool) => match pool.submit(job, group) {
+                Ok(pending) => return pending,
+                Err(job) => job,
+            },
+            None => job,
+        };
+        Pending::Now(self.land_file(job))
+    }
+
+    /// The network and disk half of one file, on a download worker: its URL,
+    /// its bytes, the save and its event, the Office or spreadsheet follow-up
+    /// and the manifest. A failure is logged here and reads as `Skipped`.
+    pub(in crate::sync) fn land_file(&self, job: FileJob) -> Fetched {
+        let (code, file_id) = (job.subject.code.clone(), job.file_id);
+        self.try_land_file(job).unwrap_or_else(|e| {
+            self.reporter
+                .log("warning", &code, &format!("file {file_id}: {e}"));
+            Fetched::Skipped
+        })
+    }
+
+    fn try_land_file(&self, job: FileJob) -> Result<Fetched, String> {
+        // A file not yet started when the run stops is left for next time,
+        // unannounced.
+        if self.stopped() {
+            return Ok(Fetched::Skipped);
+        }
+        let FileJob {
+            subject: c,
+            file_id,
+            info,
+            name,
+            inner,
+            rel,
+            meta_size,
+            modified,
+            office,
+            sheet,
+        } = job;
+        let (c, info) = (&c, &info);
         // Resolved before the announcement: no URL means nothing to download,
         // and a file announced as downloading must end in an event.
         let Some(url) = self.download_url(info, file_id)? else {
@@ -344,5 +409,29 @@ impl Engine {
             return Err("got HTML instead of the file — session or URL problem".to_string());
         }
         Ok(r.body)
+    }
+}
+
+/// One file decided and placed, for a download worker to fetch and save.
+pub(in crate::sync) struct FileJob {
+    subject: Subject,
+    file_id: i64,
+    info: serde_json::Value,
+    name: String,
+    inner: String,
+    rel: String,
+    meta_size: u64,
+    modified: String,
+    office: Option<&'static str>,
+    sheet: bool,
+}
+
+impl FileJob {
+    pub(in crate::sync) fn code(&self) -> &str {
+        &self.subject.code
+    }
+
+    pub(in crate::sync) fn inner(&self) -> &str {
+        &self.inner
     }
 }

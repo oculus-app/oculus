@@ -367,6 +367,16 @@ impl Rig {
         }
         out
     }
+
+    /// [`Rig::per_course`], each course's sorted: its files download side
+    /// by side, so their events interleave.
+    pub fn per_course_sorted(&self) -> BTreeMap<i64, Vec<String>> {
+        let mut out = self.per_course();
+        for events in out.values_mut() {
+            events.sort();
+        }
+        out
+    }
 }
 
 fn collect_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {

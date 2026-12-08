@@ -1,3 +1,7 @@
+//! The Office queue as a sync feeds it. Files download on the course's
+//! thread here (`with_download_workers(0)`) where a test needs them queued in
+//! the order they were found.
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -209,6 +213,7 @@ fn office_conversions_run_off_thread_in_order_without_blocking_canvas_requests()
     let guard = Trace::to(&trace_dir, false);
     let spy = Arc::new(SpyState::default());
     Engine::new(&dir, Box::new(Spy(Arc::clone(&spy))))
+        .with_download_workers(0)
         .with_pdf_parsing(false)
         .with_options(modules_only())
         .with_office_converter(move |bytes, ext| {
@@ -490,6 +495,7 @@ fn cancellation_drops_unstarted_conversions_and_keeps_manifest_consistent() {
     let conv_ref = Arc::clone(&converted);
     let gate_conv = Arc::clone(&gate);
     Engine::new(&dir, Box::new(Spy(Arc::clone(&spy))))
+        .with_download_workers(0)
         .with_pdf_parsing(false)
         .with_options(modules_only())
         .with_office_converter(move |bytes, _| {
@@ -566,6 +572,7 @@ fn expired_canvas_session_stops_queuing_and_drops_unstarted_conversions() {
     let gate_conv = Arc::clone(&gate);
     Engine::new(&dir, Box::new(Spy(Arc::clone(&spy))))
         .with_pdf_parsing(false)
+        .with_download_workers(0)
         .with_options(modules_only())
         .with_office_converter(move |bytes, _| {
             if bytes == b"doc-a" {
@@ -733,6 +740,7 @@ fn sync_six(name: &str, fake: FakeState) -> SixRun {
     let fail_ref = Arc::clone(&failures);
     let guard = Trace::to(&trace_dir, false);
     Engine::new(&dir, Box::new(Spy(Arc::clone(&spy))))
+        .with_download_workers(0)
         .with_options(modules_only())
         .with_office_batches(FakeOffice(Arc::clone(&fake)))
         .with_parse_failure_hook(move |rel, _, err| {
@@ -939,6 +947,7 @@ fn cancelling_during_a_batch_finishes_it_and_drops_the_rest() {
         serve_course(&served, header, None)
     });
     Engine::new(&dir, Box::new(Spy(Arc::clone(&spy))))
+        .with_download_workers(0)
         .with_pdf_parsing(false)
         .with_options(modules_only())
         .with_office_batches(FakeOffice(Arc::clone(&fake)))
