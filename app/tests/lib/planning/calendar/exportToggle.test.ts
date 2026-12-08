@@ -47,7 +47,7 @@ beforeAll(async () => {
       if (failCreate.has(slot)) throw new Error(`Couldn't create the ${slot} calendar`);
       return { identifier: `EK-${slot}`, title: "", sourceTitle: "iCloud", sourceType: "caldav", account: "iCloud", color: null, allowsContentModifications: true };
     }
-    if (command === "mac_calendar_delete_export") return true;
+    if (command === "mac_calendar_delete_export") return "removed";
     throw new Error(`unexpected ${command}`);
   }) as typeof core.invoke);
   restores.push(() => db.mockRestore(), () => invoke.mockRestore());
@@ -140,9 +140,9 @@ describe("turning one calendar off", () => {
     seedThree();
     statuses = ["full"];
     const classes = (await list()).find((c) => c.export_slot === "classes")!;
-    expect(await exp.disableMacExport(classes)).toBe(true);
-    const deleted = calls.filter((c) => c.command === "mac_calendar_delete_export").map((c) => c.args!.calendarIdentifier);
-    expect(deleted).toEqual(["EK-classes"]);
+    expect(await exp.disableMacExport(classes)).toBe("removed");
+    const deleted = calls.filter((c) => c.command === "mac_calendar_delete_export").map((c) => c.args);
+    expect(deleted).toEqual([{ calendarIdentifier: "EK-classes", known: [{ itemId: "item-2", externalId: "item-2" }] }]);
     expect((await rows()).map((r) => r[0])).toEqual(["own", "deadlines"]);
     expect(sqlite.query("SELECT calendar_id, oculus_id FROM calendar_exports ORDER BY calendar_id").all()).toEqual([
       { calendar_id: 1, oculus_id: "local_1" },
@@ -165,6 +165,7 @@ describe("turning one calendar off", () => {
     statuses = ["full"];
     const own = (await list()).find((c) => c.export_slot === "own")!;
     await exp.disableMacExport(own);
+    calls.length = 0;
     statuses = ["full"];
     await exp.syncMacExport().catch(() => {});
     expect((await rows()).map((r) => r[0])).toEqual(["classes", "deadlines"]);

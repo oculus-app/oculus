@@ -13,11 +13,12 @@ use objc2_foundation::{NSArray, NSDate, NSError, NSString, NSURL};
 
 use super::plan::{
     belongs_to_calendar, export_write_bounds, pick_adoptable, pick_export_source, pick_owned_item,
-    AdoptCandidate, ExportSourceCandidate, ItemRef,
+    plan_turn_off, AdoptCandidate, ExportSourceCandidate, ItemRef, TurnOffPlan,
 };
 use super::{
     ExportSlot, MacExportApplyResult, MacExportBatch, MacExportEvent, MacExportKnownRef,
-    MacExportReadResult, MacExportSaved, MacExportWriteEvent,
+    MacExportReadResult, MacExportSaved, MacExportWriteEvent, TurnOffOutcome,
+    TURN_OFF_PREDICATE_DAYS,
 };
 use crate::sources::mac_calendar::mapping::{
     non_empty_trimmed, normalize_event_times, source_type_from_ek, split_spans, unix_to_utc_rfc3339,
@@ -109,22 +110,79 @@ pub fn find_export_calendar_in_store(
     pick_adoptable(&candidates, title, known.len()).map(|i| read_calendar(&calendars[i]))
 }
 
-/// Deletes the calendar; `Ok(false)` when it was already gone.
-pub fn delete_export_calendar_in_store(
+/// Turns one export calendar off in Calendar: reads every event in it over
+/// `[start, end]` plus each `known` one by id, then removes the calendar if
+/// all of them are Oculus's, else only Oculus's, in one commit
+/// (`plan_turn_off`). A failed removal resets the store.
+pub fn turn_off_export_calendar_in_store(
     store: &EKEventStore,
     calendar_identifier: &str,
-) -> Result<bool, String> {
-    if calendar_identifier.is_empty() {
-        return Ok(false);
-    }
-    let Some(calendar) =
-        (unsafe { store.calendarWithIdentifier(&NSString::from_str(calendar_identifier)) })
+    known: &[MacExportKnownRef],
+    start_unix: i64,
+    end_unix: i64,
+) -> Result<TurnOffOutcome, String> {
+    let Some(calendar) = (!calendar_identifier.is_empty())
+        .then(|| unsafe { store.calendarWithIdentifier(&NSString::from_str(calendar_identifier)) })
+        .flatten()
     else {
-        return Ok(false);
+        return Ok(TurnOffOutcome::Gone);
     };
-    unsafe { store.removeCalendar_commit_error(&calendar, true) }
-        .map_err(|e| format!("Couldn't delete the calendar: {}", describe(e)))?;
-    Ok(true)
+    let calendars = NSArray::from_retained_slice(std::slice::from_ref(&calendar));
+    let mut seen = HashSet::new();
+    let mut events: Vec<Retained<EKEvent>> = Vec::new();
+    let mut keep = |ev: Retained<EKEvent>| {
+        if seen.insert(unsafe { ev.calendarItemIdentifier() }.to_string()) {
+            events.push(ev);
+        }
+    };
+    let span = TURN_OFF_PREDICATE_DAYS * 86_400;
+    for (from, to) in split_spans(start_unix, end_unix, span) {
+        let predicate = unsafe {
+            store.predicateForEventsWithStartDate_endDate_calendars(
+                &NSDate::dateWithTimeIntervalSince1970(from as f64),
+                &NSDate::dateWithTimeIntervalSince1970(to as f64),
+                Some(&calendars),
+            )
+        };
+        for ev in unsafe { store.eventsMatchingPredicate(&predicate) }.iter() {
+            keep(ev);
+        }
+    }
+    for k in known {
+        if let Some(ev) = find_owned_event(
+            store,
+            calendar_identifier,
+            &k.item_id,
+            k.external_id.as_deref(),
+        ) {
+            keep(ev);
+        }
+    }
+    let refs: Vec<ItemRef> = events.iter().map(|e| item_ref(e)).collect();
+    match plan_turn_off(&refs, known, calendar_identifier) {
+        TurnOffPlan::RemoveCalendar => {
+            unsafe { store.removeCalendar_commit_error(&calendar, true) }
+                .map_err(|e| format!("Couldn't delete the calendar: {}", describe(e)))?;
+            Ok(TurnOffOutcome::Removed)
+        }
+        TurnOffPlan::RemoveEvents(ours) => {
+            if ours.is_empty() {
+                return Ok(TurnOffOutcome::Kept);
+            }
+            let removed = ours.iter().try_for_each(|&i| {
+                unsafe { store.removeEvent_span_commit_error(&events[i], EKSpan::ThisEvent, false) }
+                    .map_err(|e| format!("Couldn't remove Oculus's events: {}", describe(e)))
+            });
+            if let Err(e) = removed.and_then(|()| {
+                unsafe { store.commit() }
+                    .map_err(|e| format!("Couldn't save to Calendar: {}", describe(e)))
+            }) {
+                unsafe { store.reset() };
+                return Err(e);
+            }
+            Ok(TurnOffOutcome::Kept)
+        }
+    }
 }
 
 /// Every event in one export calendar over `[start, end]`, plus each mapped

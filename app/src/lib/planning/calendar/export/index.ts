@@ -24,6 +24,7 @@ import {
   type MacCalendarStatus,
 } from "../macCalendar";
 import { CALENDAR_UPDATED_EVENT } from "../model";
+import type { MacExportTurnOff } from "./bridge";
 import { storedExportLayers } from "./desired";
 import { runQueue } from "./queue";
 import { runExport, type ExportIo } from "./run";
@@ -37,7 +38,8 @@ import {
   type ExportLayer,
   type ExportSlot,
 } from "./slots";
-import { makeSlotCalendar } from "./split";
+import { cutFromOwn, makeSlotCalendar } from "./split";
+import { turnOffRow, type ExportTurnOff } from "./turnOff";
 
 export { parseExportLayers } from "./desired";
 export {
@@ -51,6 +53,7 @@ export {
 } from "./slots";
 export { NOTES_PAUSED_MESSAGE } from "./pull";
 export { EXPORT_DENIED_MESSAGE } from "./run";
+export type { ExportTurnOff } from "./turnOff";
 
 /** A pulled note is written without raising `LOCAL_EVENT_WRITTEN_EVENT`, or
  *  each pull would schedule another run. */
@@ -80,6 +83,8 @@ const io: ExportIo = {
   loadCalendar,
   changed: () => window.dispatchEvent(new CustomEvent(CALENDAR_UPDATED_EVENT)),
   exclusive: exclusiveMacRows,
+  removeCalendar: (calendarIdentifier, known) =>
+    invoke<MacExportTurnOff>("mac_calendar_delete_export", { calendarIdentifier, known }),
 };
 
 const queue = runQueue(() => runExport(io));
@@ -106,17 +111,6 @@ export function scheduleMacExport(): void {
 export function cancelScheduledMacExport(): void {
   if (timer) clearTimeout(timer);
   timer = null;
-}
-
-/** Cuts `slot`'s layers from the Oculus row's stored ones, so a layer from
- *  before the split never brings back a calendar that is off or sends twice.
- *  Run it under `exclusiveMacRows`. */
-async function cutFromOwn(rows: readonly DbExternalCalendar[], slot: ExportSlot): Promise<void> {
-  const own = slotRow(rows, "own");
-  if (!own || slot === "own") return;
-  const stored = storedExportLayers(own.export_layers, "own");
-  const kept = stored.filter((l) => slotOfLayer(l) !== slot);
-  if (kept.length !== stored.length) await updateExternalCalendar(own.id, { exportLayers: kept });
 }
 
 /**
@@ -146,7 +140,7 @@ export async function enableMacExport(slot?: ExportSlot): Promise<void> {
         first ??= { error };
         continue;
       }
-      await cutFromOwn(await listExternalCalendars(), s);
+      await cutFromOwn(io, s);
     }
     return first;
   });
@@ -158,28 +152,12 @@ export async function enableMacExport(slot?: ExportSlot): Promise<void> {
   }
 }
 
-/** Turns one calendar off: deletes its row and its mappings, then the
- *  calendar Oculus made; nothing in Oculus and no other calendar changes. The
- *  row goes first and no run starts meanwhile, so none can make the calendar
- *  again; Oculus Classes or Oculus Deadlines also leaves the Oculus row's
- *  layers from before the split. Says whether the calendar left Calendar,
- *  which needs full access. */
-export async function disableMacExport(calendar: DbExternalCalendar): Promise<boolean> {
+/** Turns one calendar off (`turnOffRow`) and resolves with what left
+ *  Calendar; nothing else in Oculus and no other calendar changes. It waits
+ *  out a run in flight and starts none until it is done. */
+export async function disableMacExport(calendar: DbExternalCalendar): Promise<ExportTurnOff> {
   cancelScheduledMacExport();
-  return queue.whilePaused(async () => {
-    await exclusiveMacRows(async () => {
-      await deleteExternalCalendar(calendar.id);
-      if (calendar.export_slot) await cutFromOwn(await listExternalCalendars(), calendar.export_slot);
-    });
-    io.changed();
-    if (!calendar.external_id || (await status()) !== "full") return false;
-    try {
-      return await invoke<boolean>("mac_calendar_delete_export", { calendarIdentifier: calendar.external_id });
-    } catch (err) {
-      console.error(`deleting ${calendar.name} failed`, err);
-      return false;
-    }
-  });
+  return queue.whilePaused(() => turnOffRow(io, calendar.id));
 }
 
 /** Changes which of its slot's layers a calendar sends, then runs. An Oculus

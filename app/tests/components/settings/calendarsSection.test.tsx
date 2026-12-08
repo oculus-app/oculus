@@ -487,7 +487,7 @@ describe("Oculus in your calendar", () => {
   });
 
   test("a switch turned off deletes that calendar, which stays listed, off", async () => {
-    const disable = spy("disableMacExport").mockResolvedValue(true as never);
+    const disable = spy("disableMacExport").mockResolvedValue("removed");
     await mount(<CalendarsSection />);
     await click(slotSwitch("Oculus Deadlines"));
     await settle();

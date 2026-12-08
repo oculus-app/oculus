@@ -71,6 +71,7 @@ function world() {
     loadCalendar: async () => [tutorial],
     changed: () => log.push("changed"),
     exclusive: (step) => step(),
+    removeCalendar: async () => "removed",
   };
   return { row, remote, log, io, tutorial, run: () => runExport(io, NOW) };
 }

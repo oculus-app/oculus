@@ -2,9 +2,9 @@ use chrono::{DateTime, Local, TimeZone, Utc};
 
 use super::plan::{
     belongs_to_calendar, export_write_bounds, pick_adoptable, pick_export_source, pick_owned_item,
-    AdoptCandidate, ExportSourceCandidate, ItemRef,
+    plan_turn_off, AdoptCandidate, ExportSourceCandidate, ItemRef, TurnOffPlan,
 };
-use super::{ExportSlot, INSTANT_DURATION_SECS};
+use super::{ExportSlot, MacExportKnownRef, INSTANT_DURATION_SECS};
 use crate::sources::mac_calendar::mapping::normalize_event_times;
 use crate::sources::mac_calendar::MacSourceType;
 
@@ -235,5 +235,78 @@ fn a_lookup_never_returns_an_event_from_another_oculus_calendar() {
     assert_eq!(
         pick_owned_item(&items[1..], "item-2", Some("uid-1"), "cal-deadlines"),
         None
+    );
+}
+
+fn known(item_id: &str, external_id: Option<&str>) -> MacExportKnownRef {
+    MacExportKnownRef {
+        item_id: item_id.into(),
+        external_id: external_id.map(Into::into),
+    }
+}
+
+#[test]
+fn a_calendar_holding_only_oculus_events_is_removed_whole() {
+    let events = [
+        item("cal-classes", "item-1", Some("uid-1")),
+        // Its item identifier changed in a CalDAV sync; the UID still finds it.
+        item("cal-classes", "item-2b", Some("uid-2")),
+    ];
+    let refs = [
+        known("item-1", Some("uid-1")),
+        known("item-2", Some("uid-2")),
+    ];
+    assert_eq!(
+        plan_turn_off(&events, &refs, "cal-classes"),
+        TurnOffPlan::RemoveCalendar
+    );
+    assert_eq!(
+        plan_turn_off(&[], &[], "cal-classes"),
+        TurnOffPlan::RemoveCalendar
+    );
+}
+
+#[test]
+fn a_calendar_with_an_event_oculus_did_not_write_keeps_it_and_loses_only_oculus_events() {
+    let events = [
+        item("cal-classes", "item-1", Some("uid-1")),
+        item("cal-classes", "mine", Some("uid-mine")),
+        item("cal-classes", "item-3", Some("uid-3")),
+    ];
+    let refs = [
+        known("item-1", Some("uid-1")),
+        known("item-3", None),
+        known("item-gone", Some("uid-gone")),
+    ];
+    assert_eq!(
+        plan_turn_off(&events, &refs, "cal-classes"),
+        TurnOffPlan::RemoveEvents(vec![0, 2])
+    );
+    assert_eq!(
+        plan_turn_off(&events[1..2], &refs, "cal-classes"),
+        TurnOffPlan::RemoveEvents(vec![])
+    );
+}
+
+#[test]
+fn a_turn_off_matches_known_events_only_inside_its_own_calendar() {
+    // The student's copy in Personal shares the UID of a mapped event.
+    let events = [
+        item("cal-personal", "copy", Some("uid-1")),
+        item("cal-classes", "mine", Some("uid-mine")),
+    ];
+    let refs = [known("item-1", Some("uid-1"))];
+    assert_eq!(
+        plan_turn_off(&events, &refs, "cal-classes"),
+        TurnOffPlan::RemoveEvents(vec![])
+    );
+    // An event that is the mapping's by UID alone is still Oculus's.
+    let shared = [
+        item("cal-personal", "copy", Some("uid-1")),
+        item("cal-classes", "item-1b", Some("uid-1")),
+    ];
+    assert_eq!(
+        plan_turn_off(&shared, &refs, "cal-classes"),
+        TurnOffPlan::RemoveCalendar
     );
 }

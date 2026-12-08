@@ -14,6 +14,7 @@ import {
   type MacExportBatch,
   type MacExportKnownRef,
   type MacExportReadResult,
+  type MacExportTurnOff,
 } from "./bridge";
 import { desiredEvents, oneWayFingerprints, type DesiredEvent } from "./desired";
 import { adoptByFingerprint, mappingFor, ownEvents, withMappings } from "./match";
@@ -51,6 +52,9 @@ export interface ExportIo {
   changed(): void;
   /** Runs `step` while nothing lists Mac calendars into rows (`exclusiveMacRows`). */
   exclusive<T>(step: () => Promise<T>): Promise<T>;
+  /** Removes a turned-off calendar, or only `known` when it holds an event
+   *  Oculus did not write (`mac_calendar_delete_export`). */
+  removeCalendar(calendarIdentifier: string, known: MacExportKnownRef[]): Promise<MacExportTurnOff>;
 }
 
 export const EXPORT_DENIED_MESSAGE = "Oculus can't write to your calendars";
@@ -107,11 +111,23 @@ export async function runExport(io: ExportIo, nowMs = Date.now()): Promise<void>
   if (first) throw first.error;
 }
 
+/**
+ * A row's last sync before it is turned off: adopts lost copies of its own
+ * events and, on Oculus, pulls what was added or changed in Calendar into
+ * notes with mappings, so every event Oculus has a note or item for is known.
+ * It makes or adopts no calendar and pushes nothing.
+ */
+export async function finalSync(io: ExportIo, row: DbExternalCalendar, nowMs = Date.now()): Promise<void> {
+  const rows = exportRows(await io.listCalendars());
+  await sync(io, row, effectiveLayers(row, rows), nowMs, true);
+}
+
 async function sync(
   untracked: ExportIo,
   row: DbExternalCalendar,
   layers: readonly ExportLayer[],
   nowMs: number,
+  final = false,
 ): Promise<void> {
   const io = trackWrites(untracked);
   let identifier = row.external_id ?? "";
@@ -121,6 +137,7 @@ async function sync(
 
   let recreated = false;
   if (!remote.calendarExists) {
+    if (final) return;
     const claimed = await claimCalendar(io, row, known());
     if (!claimed) return;
     identifier = claimed.calendar.identifier;
@@ -182,6 +199,7 @@ async function sync(
       if (pull.updates.length + pull.creates.length + pull.deletes.length > 0) io.changed();
     }
   }
+  if (final) return;
 
   const desired = desiredEvents(await io.loadCalendar(), layers, nowMs);
   const push = planPush({

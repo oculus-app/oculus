@@ -83,6 +83,24 @@ pub struct MacExportReadResult {
     pub events: Vec<MacExportEvent>,
 }
 
+/// What `mac_calendar_delete_export` did to the calendar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TurnOffOutcome {
+    /// The calendar left Calendar.
+    Removed,
+    /// Oculus's events left it; it stays with events Oculus did not write.
+    Kept,
+    /// No calendar has that identifier.
+    Gone,
+}
+
+/// How far either side of now a turn-off looks for events Oculus did not
+/// write, and the span of each EventKit predicate it reads them with (its cap
+/// is four years per predicate).
+pub const TURN_OFF_YEARS: i64 = 50;
+pub const TURN_OFF_PREDICATE_DAYS: i64 = 1_400;
+
 /// The identifiers a `calendar_exports` row holds for one mapped event.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

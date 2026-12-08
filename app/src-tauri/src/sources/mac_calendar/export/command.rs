@@ -4,12 +4,12 @@
 use chrono::Utc;
 
 use super::store::{
-    apply_export_batch_in_store, create_export_calendar_in_store, delete_export_calendar_in_store,
-    find_export_calendar_in_store, read_export_calendar_in_store,
+    apply_export_batch_in_store, create_export_calendar_in_store, find_export_calendar_in_store,
+    read_export_calendar_in_store, turn_off_export_calendar_in_store,
 };
 use super::{
     ExportSlot, MacExportApplyResult, MacExportBatch, MacExportKnownRef, MacExportReadResult,
-    EXPORT_DAYS_AHEAD, EXPORT_DAYS_BACK,
+    TurnOffOutcome, EXPORT_DAYS_AHEAD, EXPORT_DAYS_BACK, TURN_OFF_YEARS,
 };
 use crate::sources::mac_calendar::store::{authorization_status, with_store};
 use crate::sources::mac_calendar::{MacCalendarInfo, MacCalendarStatus};
@@ -47,12 +47,26 @@ pub async fn mac_calendar_find_export(
     .await
 }
 
-/// Deletes one export calendar and its events.
+/// Turns one export calendar off: removes it if every event in it, 50 years
+/// either side of now, is one of `known` (its mapped events), else only those.
 #[tauri::command]
-pub async fn mac_calendar_delete_export(calendar_identifier: String) -> Result<bool, String> {
+pub async fn mac_calendar_delete_export(
+    calendar_identifier: String,
+    known: Vec<MacExportKnownRef>,
+) -> Result<TurnOffOutcome, String> {
     crate::runtime::blocking::run(move || {
         require_full_access()?;
-        with_store(|store| delete_export_calendar_in_store(store, &calendar_identifier))
+        let now = Utc::now().timestamp();
+        let years = TURN_OFF_YEARS * 365 * 86_400;
+        with_store(|store| {
+            turn_off_export_calendar_in_store(
+                store,
+                &calendar_identifier,
+                &known,
+                now - years,
+                now + years,
+            )
+        })
     })
     .await
 }

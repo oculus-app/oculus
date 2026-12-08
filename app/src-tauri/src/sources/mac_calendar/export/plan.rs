@@ -4,7 +4,7 @@
 
 use chrono::{DateTime, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 
-use super::INSTANT_DURATION_SECS;
+use super::{MacExportKnownRef, INSTANT_DURATION_SECS};
 use crate::sources::mac_calendar::MacSourceType;
 
 /// An `EKSource` reduced to what `pick_export_source` reads.
@@ -87,6 +87,41 @@ pub fn pick_owned_item(
     candidates
         .iter()
         .position(|c| owned(c) && c.external_id.as_deref() == Some(ext))
+}
+
+/// What turning an export calendar off removes from Calendar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TurnOffPlan {
+    /// Every event in it is one Oculus wrote: the calendar goes.
+    RemoveCalendar,
+    /// It holds an event Oculus did not write: only these indices go, and
+    /// the calendar stays with the student's events.
+    RemoveEvents(Vec<usize>),
+}
+
+/// Which of `events` (every event found in the calendar) are Oculus's: those
+/// a `known` mapping picks inside `calendar_id` (`pick_owned_item`). The
+/// calendar is removed only when nothing else is in it.
+pub fn plan_turn_off(
+    events: &[ItemRef],
+    known: &[MacExportKnownRef],
+    calendar_id: &str,
+) -> TurnOffPlan {
+    let mut ours: Vec<usize> = known
+        .iter()
+        .filter_map(|k| pick_owned_item(events, &k.item_id, k.external_id.as_deref(), calendar_id))
+        .collect();
+    ours.sort_unstable();
+    ours.dedup();
+    let all_ours = events
+        .iter()
+        .enumerate()
+        .all(|(i, e)| !belongs_to_calendar(Some(&e.calendar_id), calendar_id) || ours.contains(&i));
+    if all_ours {
+        TurnOffPlan::RemoveCalendar
+    } else {
+        TurnOffPlan::RemoveEvents(ours)
+    }
 }
 
 /// A calendar that may be one of Oculus's under a new identifier.

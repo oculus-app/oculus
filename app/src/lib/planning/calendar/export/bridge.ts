@@ -64,6 +64,9 @@ export interface MacExportSaved {
   lastModifiedAt: string | null;
 }
 
+/** `mac_calendar_delete_export`'s `TurnOffOutcome`. */
+export type MacExportTurnOff = "removed" | "kept" | "gone";
+
 export interface MacExportApplyResult {
   saved: MacExportSaved[];
   deleted: string[];

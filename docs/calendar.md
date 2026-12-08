@@ -321,15 +321,31 @@ already and fails without it.
   Deadlines: Deadlines), unless the Oculus row still holds that slot's
   layers from before the split: then it starts with those, and they leave
   the Oculus row in the same step.
-- **Turning one off.** `disableMacExport(calendar)` deletes that row and its
-  `calendar_exports` rows, then the calendar Oculus made, and changes nothing
-  in Oculus or in the other two. It waits out a run in flight and starts none
-  until it is done (`runQueue`'s `whilePaused`), and the row goes first, so
-  no run can make the calendar again. Turning off Oculus Classes or Oculus
-  Deadlines also cuts that slot's layers from an Oculus row that still holds
-  them from before the split, or the next split would make it again. The
-  row's switch turns it off, and a toast says whether the calendar left
-  Calendar (without full access it is still there to delete). Each row's ⋯
+- **Turning one off.** `disableMacExport(calendar)` (`turnOffRow`) never
+  deletes an event Oculus did not write, and changes nothing else in Oculus
+  or in the other two. It waits out a run in flight and starts none until it
+  is done (`runQueue`'s `whilePaused`), and under `exclusiveMacRows` it
+  re-reads the row by id (the list's identifier can be stale; a row already
+  gone is left alone). With full access, Oculus first syncs one last time
+  (`finalSync`): it adopts lost copies and pulls, so an event the student
+  added in Calendar becomes a note with a mapping, but makes or adopts no
+  calendar and pushes nothing; a pull that fails or pauses only means more
+  stays in Calendar. Then the row and its `calendar_exports` rows go, so no
+  run can make the calendar again, and `mac_calendar_delete_export` gets the
+  row's mapped identifiers. It reads every event in the calendar 50 years
+  either side of now (EventKit caps a predicate at four years, so it asks in
+  1,400-day spans) plus each mapped event by id, and removes the calendar
+  only if every one is mapped, matched inside that calendar by item
+  identifier then UID (`plan_turn_off`). Otherwise it removes only Oculus's
+  events, in one commit, and the calendar stays with what the student added
+  (a student can add events to any of the three on their phone). It resolves
+  with `ExportTurnOff`: `removed` (the calendar left Calendar), `kept`
+  (Oculus's events left, the calendar stays with the student's) or
+  `unreachable` (no full access, or Calendar refused, so it is all still
+  there). Turning off Oculus Classes or Oculus Deadlines also cuts that
+  slot's layers from an Oculus row that still holds them from before the
+  split, or the next split would make it again. The row's switch
+  turns it off, and a toast says which of the three happened. Each row's ⋯
   (`ExportRowMenu`) holds a checkbox per layer its slot carries (Oculus:
   Notes, Tasks; Oculus Classes: Classes, Recordings; none for Oculus
   Deadlines) and Refresh now. A row has no second line but its `last_error`:

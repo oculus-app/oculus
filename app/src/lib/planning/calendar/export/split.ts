@@ -21,6 +21,20 @@ export function effectiveLayers(row: DbExternalCalendar, rows: readonly DbExtern
   });
 }
 
+/** Cuts `slot`'s layers from the Oculus row's stored ones, so a layer from
+ *  before the split never brings back a calendar that is off or sends twice.
+ *  Run it under `exclusive`. */
+export async function cutFromOwn(
+  io: Pick<ExportIo, "listCalendars" | "updateCalendar">,
+  slot: ExportSlot,
+): Promise<void> {
+  const own = slotRow(await io.listCalendars(), "own");
+  if (!own || slot === "own") return;
+  const stored = storedExportLayers(own.export_layers, "own");
+  const kept = stored.filter((l) => slotOfLayer(l) !== slot);
+  if (kept.length !== stored.length) await io.updateCalendar(own.id, { exportLayers: kept });
+}
+
 /** Makes a slot's calendar in Calendar and its export row. Run it under
  *  `exclusive`, or an import listing could add the calendar as an Off row. */
 export async function makeSlotCalendar(

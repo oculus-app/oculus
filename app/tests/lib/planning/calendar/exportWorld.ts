@@ -180,6 +180,23 @@ export function world(opts: { status?: MacCalendarStatus; rows?: RowSpec[] } = {
     loadCalendar: async () => [events.cls, events.due, events.lecture, ...[...notes.values()].map((n) => fromLocalRow(n)!)],
     changed: () => {},
     exclusive: (step) => step(),
+    removeCalendar: async (id, known) => {
+      log.push(`remove ${id}`);
+      const cal = calendars.get(id);
+      if (!cal) return "gone";
+      // `plan_turn_off`: each known ref picks its event by item id, then UID.
+      const ours = new Set(known.flatMap((k) => {
+        const hit = [...cal.values()].find((e) => k.itemId && e.itemId === k.itemId)
+          ?? [...cal.values()].find((e) => k.externalId && e.externalId === k.externalId);
+        return hit ? [hit.itemId] : [];
+      }));
+      if ([...cal.keys()].every((item) => ours.has(item))) {
+        calendars.delete(id);
+        return "removed";
+      }
+      for (const item of ours) cal.delete(item);
+      return "kept";
+    },
   };
 
   const row = (slot: ExportSlot) => rows.find((r) => r.export_slot === slot);

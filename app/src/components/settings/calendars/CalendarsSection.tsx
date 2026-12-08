@@ -25,6 +25,7 @@ import {
   syncCalendars,
   type ExportLayer,
   type ExportSlot,
+  type ExportTurnOff,
   type MacCalendarStatus,
 } from "@/lib/planning/calendar";
 import { AddCalendarMenu } from "./AddCalendarMenu";
@@ -49,7 +50,7 @@ export function CalendarsSection() {
   const [macStatus, setMacStatus] = useState<MacCalendarStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** After Turn off: the calendar, and whether it left Calendar too (`null`: no toast). */
-  const [turnedOff, setTurnedOff] = useState<{ name: string; removed: boolean } | null>(null);
+  const [turnedOff, setTurnedOff] = useState<{ name: string; outcome: ExportTurnOff } | null>(null);
 
   const reload = useCallback(() => {
     listExternalCalendars()
@@ -139,7 +140,7 @@ export function CalendarsSection() {
     setCalendars((list) => list?.filter((x) => x.id !== c.id) ?? list);
     setError(null);
     return disableMacExport(c)
-      .then((removed) => setTurnedOff({ name: c.name, removed }))
+      .then((outcome) => setTurnedOff({ name: c.name, outcome }))
       .catch((e) => setError(String(e)));
   };
 
@@ -187,9 +188,11 @@ export function CalendarsSection() {
         <div className="flex items-center gap-2.5 py-1.5 pr-1.5 pl-2.5 text-[13px]">
           <CalendarX size={14} className="shrink-0 text-muted-foreground" />
           <span className="text-foreground">
-            {turnedOff?.removed
+            {turnedOff?.outcome === "removed"
               ? `Removed ${turnedOff.name} from Calendar. Nothing in Oculus changed.`
-              : `${turnedOff?.name} is off. Delete it in Calendar.`}
+              : turnedOff?.outcome === "kept"
+                ? `${turnedOff.name} is off. It stays in Calendar with the events you added.`
+                : `${turnedOff?.name} is off. Delete it in Calendar.`}
           </span>
           <ToastClose label="Dismiss" />
         </div>
