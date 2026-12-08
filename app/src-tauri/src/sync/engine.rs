@@ -521,14 +521,15 @@ impl Engine {
         phases.and(settled)
     }
 
-    /// Waits for the course's downloads, then writes the module TOCs that
-    /// list them.
+    /// Waits for the course's downloads, then writes the documents that show
+    /// them.
     fn settle_downloads(&self, c: &Subject, ctx: &mut CourseCtx) -> Result<(), String> {
         {
             let _s = trace::span("downloads_wait", &c.code, "");
             ctx.downloads.wait_or_unwind();
         }
-        self.write_tocs(c, ctx, true)
+        self.write_docs(c, ctx, true);
+        ctx.write_error.take().map_or(Ok(()), Err)
     }
 
     /// The course's phases in order. Files download beside the modules walk

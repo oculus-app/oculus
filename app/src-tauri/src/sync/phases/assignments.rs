@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use crate::library::layout::SyncedKind;
 use crate::pages::md;
+use crate::sync::phases::{Doc, Part};
 use crate::sync::render::{fmt_points, push_ts, submission_status, task_path};
 use crate::sync::SourceDates;
 use crate::sync::{CourseCtx, Engine, Progress, Subject, TaskDocs};
@@ -156,22 +157,24 @@ impl Engine {
         }
         md.push_str("\n---\n\n");
 
+        let mut parts = Vec::new();
         match item["description"].as_str().filter(|s| !s.is_empty()) {
             Some(desc) => {
                 ctx.crawl.absorb(md::canvas_links(desc, c.id));
-                md.push_str(&self.convert(desc, c, path, ctx));
+                parts.push(Part::Text(md));
+                parts.push(Part::Body(self.convert(desc, c, path, ctx)));
             }
-            None => md.push_str("_No description._"),
+            None => {
+                md.push_str("_No description._");
+                parts.push(Part::Text(md));
+            }
         }
-        md.push('\n');
-        self.write_from(
-            c,
-            path,
-            md.as_bytes(),
-            None,
-            None,
-            SourceDates::assignment(item),
-        )?;
+        parts.push(Part::Text("\n".into()));
+        let doc = Doc {
+            dates: SourceDates::assignment(item),
+            ..Doc::new(path, parts)
+        };
+        self.queue_doc(c, ctx, doc);
         Ok(())
     }
 }

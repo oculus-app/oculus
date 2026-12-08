@@ -4,7 +4,7 @@ use crate::library::layout::{self, SyncedKind};
 use crate::pages::md;
 use crate::sync::downloads::Pending;
 use crate::sync::phases::prefetch::Key;
-use crate::sync::phases::{PendingToc, TocLine};
+use crate::sync::phases::{Doc, Part};
 use crate::sync::render::{escape_md, items_of, slug};
 use crate::sync::SourceDates;
 use crate::sync::{CourseCtx, Engine, Fetched, Progress, Subject, TaskDocs};
@@ -56,7 +56,7 @@ impl Engine {
                 SyncedKind::Modules,
                 &format!("{pos:02}-{}.md", slug(mod_name)),
             );
-            let mut toc = vec![TocLine::Text(format!("# {mod_name}\n"))];
+            let mut toc = vec![Part::Text(format!("# {mod_name}\n"))];
 
             for item in items_of(m) {
                 if self.reporter.cancelled() {
@@ -67,7 +67,7 @@ impl Engine {
                 let indent = "  ".repeat(item["indent"].as_u64().unwrap_or(0) as usize);
 
                 if ty == "SubHeader" {
-                    toc.push(TocLine::Text(format!("{indent}## {}", escape_md(title))));
+                    toc.push(Part::Text(format!("{indent}## {}", escape_md(title))));
                     continue;
                 }
 
@@ -98,7 +98,7 @@ impl Engine {
                         }
                         let page =
                             layout::synced(SyncedKind::Pages, &format!("{}.md", slug(title)));
-                        toc.push(TocLine::Text(format!(
+                        toc.push(Part::Text(format!(
                             "{indent}- [{}]({})",
                             escape_md(title),
                             layout::link_between(&path, &page)
@@ -108,7 +108,7 @@ impl Engine {
                         let Some(id) = item["content_id"].as_i64() else {
                             continue;
                         };
-                        let mut fetched = Pending::Now(Fetched::Skipped);
+                        let mut fetched = Pending::now(Fetched::Skipped);
                         if ctx.crawl.seen_files.insert(id.to_string()) {
                             match self.fetch_file(c, id, Some(title), ctx) {
                                 Ok(f) => fetched = f,
@@ -119,7 +119,8 @@ impl Engine {
                                 ),
                             }
                         }
-                        toc.push(TocLine::File {
+                        toc.push(Part::File {
+                            toc: path.clone(),
                             indent,
                             title: title.to_string(),
                             fetched,
@@ -133,7 +134,7 @@ impl Engine {
                             &tasks.assignments
                         };
                         let local = item["content_id"].as_i64().and_then(|id| map.get(&id));
-                        toc.push(TocLine::Text(match local {
+                        toc.push(Part::Text(match local {
                             Some(task) => format!(
                                 "{indent}- [{}]({}) _({kind})_",
                                 escape_md(title),
@@ -146,7 +147,7 @@ impl Engine {
                             ),
                         }));
                     }
-                    "ExternalUrl" => toc.push(TocLine::Text(format!(
+                    "ExternalUrl" => toc.push(Part::Text(format!(
                         "{indent}- [{}]({}) _(external)_",
                         escape_md(title),
                         item["external_url"]
@@ -156,7 +157,7 @@ impl Engine {
                     ))),
                     _ => {
                         let url = item["html_url"].as_str().unwrap_or("");
-                        toc.push(TocLine::Text(if url.is_empty() {
+                        toc.push(Part::Text(if url.is_empty() {
                             format!("{indent}- {}", escape_md(title))
                         } else {
                             format!("{indent}- [{}]({url})", escape_md(title))
@@ -165,8 +166,16 @@ impl Engine {
                 }
             }
 
-            ctx.tocs.push(PendingToc { path, lines: toc });
-            self.write_tocs(c, ctx, false)?;
+            // One line per item, and the file ends in a newline.
+            let mut parts = Vec::with_capacity(2 * toc.len());
+            for (i, line) in toc.into_iter().enumerate() {
+                if i > 0 {
+                    parts.push(Part::Text("\n".into()));
+                }
+                parts.push(line);
+            }
+            parts.push(Part::Text("\n".into()));
+            self.queue_doc(c, ctx, Doc::new(&path, parts));
         }
         Ok(())
     }
@@ -249,26 +258,25 @@ impl Engine {
         let updated = full["updated_at"].as_str().unwrap_or("");
 
         let out = layout::synced(SyncedKind::Pages, &format!("{}.md", slug(page_title)));
-        let md_body = format!(
-            "# {page_title}\n\n{}---\n\n{}",
+        let head = format!(
+            "# {page_title}\n\n{}---\n\n",
             if updated.is_empty() {
                 String::new()
             } else {
                 format!("_Updated: {updated}_\n\n")
             },
-            self.convert(body, c, &out, ctx)
         );
+        let body = self.convert(body, c, &out, ctx);
         // The *requested* slug, not canonical `full["url"]`: old body links to
         // a renamed page still use it, and Canvas still resolves it.
         let source = format!("{}/courses/{}/pages/{page_url}", self.canvas.base()?, c.id);
-        self.write_from(
-            c,
-            &out,
-            md_body.as_bytes(),
-            None,
-            Some(source),
-            SourceDates::page(&full),
-        )?;
+        let doc = Doc {
+            source_url: Some(source),
+            dates: SourceDates::page(&full),
+            warn: Some(format!("page {page_url}")),
+            ..Doc::new(&out, vec![Part::Text(head), Part::Body(body)])
+        };
+        self.queue_doc(c, ctx, doc);
         Ok(Some(links))
     }
 }

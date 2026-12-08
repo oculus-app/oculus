@@ -273,9 +273,12 @@ pub(in crate::sync) enum ImageKey {
 pub(in crate::sync) struct CourseCtx {
     pub(in crate::sync) crawl: LinkCrawl,
     pub(in crate::sync) files: FileListing,
-    /// Inline images already resolved in this run: key → subject-relative path,
-    /// or `None` when skipped.
-    pub(in crate::sync) images: HashMap<ImageKey, Option<String>>,
+    /// Inline images already decided in this course, by how a body names
+    /// them.
+    pub(in crate::sync) images: HashMap<ImageKey, phases::ImageAt>,
+    /// The same, by Canvas file id, so an image on its way is never fetched
+    /// twice whatever the endpoint.
+    pub(in crate::sync) image_files: HashMap<i64, phases::ImageAt>,
     /// Front page `(slug, json)` fetched by `scrape_home`, reused by
     /// `fetch_page` so a module item or link to it avoids a second request.
     pub(in crate::sync) front_page: Option<(String, serde_json::Value)>,
@@ -284,8 +287,11 @@ pub(in crate::sync) struct CourseCtx {
     pub(in crate::sync) prefetch: Option<std::sync::Arc<phases::prefetch::Prefetch>>,
     /// This course's files still downloading (`downloads`).
     pub(in crate::sync) downloads: std::sync::Arc<downloads::Group>,
-    /// Module TOCs, in module order, written once their files have landed.
-    pub(in crate::sync) tocs: Vec<phases::PendingToc>,
+    /// Documents in the order the course made them, written once the
+    /// downloads they show have landed (`phases::writes`).
+    pub(in crate::sync) writes: std::collections::VecDeque<phases::Doc>,
+    /// The first queued write that failed without a warning label.
+    pub(in crate::sync) write_error: Option<String>,
     pub(in crate::sync) use_cache: bool,
 }
 

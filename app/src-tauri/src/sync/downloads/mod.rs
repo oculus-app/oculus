@@ -1,10 +1,11 @@
-//! The run's download pool. A course decides each Canvas file in order (its
-//! metadata, its path, the manifest check) and hands the rest to these
-//! workers: the signed URL, the file-host hops, the save, its event and the
-//! Office or spreadsheet follow-up. Whatever reads a download's outcome, a
-//! module's TOC line, waits for that file alone, and a course waits for all
-//! of its downloads before it moves past its Canvas phases. What the
-//! downloads hold in memory is bounded by [`budget`].
+//! The run's download pool. A course decides each Canvas file and inline
+//! image in order (its metadata, its path, the manifest check) and hands the
+//! rest to these workers: the signed URL, the file-host hops, the save, its
+//! event and a file's Office or spreadsheet follow-up. Whatever reads a
+//! download's outcome, a module's TOC line or a page's image link, waits for
+//! that download alone, and a course waits for all of its downloads before
+//! it moves past its Canvas phases. What the downloads hold in memory is
+//! bounded by [`budget`].
 
 mod budget;
 
@@ -12,7 +13,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use crate::providers::ratelimit::hold;
-use crate::sync::phases::FileJob;
+use crate::sync::phases::{FileJob, ImageJob};
 use crate::sync::{trace, Engine, Fetched};
 use budget::Budget;
 pub(in crate::sync) use budget::BUDGET;
@@ -23,28 +24,56 @@ pub(in crate::sync) use budget::BUDGET;
 /// answer busy, at well under the governor's eight Canvas requests a second.
 pub(in crate::sync) const WORKERS: usize = 12;
 
+/// What a download came to: `Skipped` with `failed` set when it went wrong
+/// (already logged), so a later page showing the same image tries again.
+#[derive(Debug, Clone)]
+pub(in crate::sync) struct Landed {
+    pub(in crate::sync) fetched: Fetched,
+    pub(in crate::sync) failed: bool,
+}
+
+impl Landed {
+    pub(in crate::sync) fn ok(fetched: Fetched) -> Self {
+        Landed {
+            fetched,
+            failed: false,
+        }
+    }
+
+    pub(in crate::sync) fn failed() -> Self {
+        Landed {
+            fetched: Fetched::Skipped,
+            failed: true,
+        }
+    }
+}
+
 /// One download's outcome, for the step that waits on it.
 #[derive(Debug, Default)]
 pub(in crate::sync) struct Slot {
-    value: Mutex<Option<Fetched>>,
+    value: Mutex<Option<Landed>>,
     ready: Condvar,
 }
 
 impl Slot {
-    fn set(&self, fetched: Fetched) {
-        *hold(&self.value) = Some(fetched);
+    fn set(&self, landed: Landed) {
+        *hold(&self.value) = Some(landed);
         self.ready.notify_all();
     }
 }
 
-/// A file's outcome: known now, or once its download lands.
-#[derive(Debug)]
+/// A download's outcome: known now, or once it lands.
+#[derive(Debug, Clone)]
 pub(in crate::sync) enum Pending {
-    Now(Fetched),
+    Now(Landed),
     Later(Arc<Slot>),
 }
 
 impl Pending {
+    pub(in crate::sync) fn now(fetched: Fetched) -> Self {
+        Pending::Now(Landed::ok(fetched))
+    }
+
     pub(in crate::sync) fn is_settled(&self) -> bool {
         match self {
             Pending::Now(_) => true,
@@ -52,14 +81,22 @@ impl Pending {
         }
     }
 
+    /// Settled, and it went wrong.
+    pub(in crate::sync) fn has_failed(&self) -> bool {
+        match self {
+            Pending::Now(landed) => landed.failed,
+            Pending::Later(slot) => hold(&slot.value).as_ref().is_some_and(|l| l.failed),
+        }
+    }
+
     pub(in crate::sync) fn wait(&self) -> Fetched {
         match self {
-            Pending::Now(fetched) => fetched.clone(),
+            Pending::Now(landed) => landed.fetched.clone(),
             Pending::Later(slot) => {
                 let mut value = hold(&slot.value);
                 loop {
-                    if let Some(fetched) = value.as_ref() {
-                        return fetched.clone();
+                    if let Some(landed) = value.as_ref() {
+                        return landed.fetched.clone();
                     }
                     value = slot
                         .ready
@@ -67,6 +104,35 @@ impl Pending {
                         .unwrap_or_else(PoisonError::into_inner);
                 }
             }
+        }
+    }
+}
+
+/// What a download worker fetches.
+pub(in crate::sync) enum Job {
+    File(Box<FileJob>),
+    Image(Box<ImageJob>),
+}
+
+impl Job {
+    fn code(&self) -> &str {
+        match self {
+            Job::File(job) => job.code(),
+            Job::Image(job) => job.code(),
+        }
+    }
+
+    fn inner(&self) -> &str {
+        match self {
+            Job::File(job) => job.inner(),
+            Job::Image(job) => job.inner(),
+        }
+    }
+
+    fn size(&self) -> u64 {
+        match self {
+            Job::File(job) => job.size(),
+            Job::Image(job) => job.size(),
         }
     }
 }
@@ -136,7 +202,7 @@ impl Drop for WaitOnDrop {
 }
 
 struct Queued {
-    job: FileJob,
+    job: Job,
     slot: Arc<Slot>,
     group: Arc<Group>,
 }
@@ -170,11 +236,7 @@ impl Pool {
     }
 
     /// Queues `job`, or hands it back once the pool has closed.
-    pub(in crate::sync) fn submit(
-        &self,
-        job: FileJob,
-        group: &Arc<Group>,
-    ) -> Result<Pending, FileJob> {
+    pub(in crate::sync) fn submit(&self, job: Job, group: &Arc<Group>) -> Result<Pending, Job> {
         let mut queue = hold(&self.queue);
         if queue.closed {
             return Err(job);
@@ -216,39 +278,58 @@ impl Pool {
 
 /// Resolves a download's slot and its course's count even if the download
 /// panics.
-struct Landed {
+struct Settle {
     slot: Arc<Slot>,
     group: Arc<Group>,
-    fetched: Option<Fetched>,
+    landed: Option<Landed>,
 }
 
-impl Drop for Landed {
+impl Drop for Settle {
     fn drop(&mut self) {
         self.slot
-            .set(self.fetched.take().unwrap_or(Fetched::Skipped));
+            .set(self.landed.take().unwrap_or_else(Landed::failed));
         self.group.done();
     }
 }
 
 impl Engine {
+    /// `job` on the run's download pool, or here and now when there is none.
+    pub(in crate::sync) fn download(&self, job: Job, group: &Arc<Group>) -> Pending {
+        let job = match self.download_pool() {
+            Some(pool) => match pool.submit(job, group) {
+                Ok(pending) => return pending,
+                Err(job) => job,
+            },
+            None => job,
+        };
+        Pending::Now(self.land(job))
+    }
+
+    fn land(&self, job: Job) -> Landed {
+        match job {
+            Job::File(job) => self.land_file(*job),
+            Job::Image(job) => self.land_image(*job),
+        }
+    }
+
     /// One download worker: takes files until the pool closes.
     pub(in crate::sync) fn download_worker(&self, pool: &Pool) {
         while let Some(Queued { job, slot, group }) = pool.next() {
-            let mut landed = Landed {
+            let mut settle = Settle {
                 slot,
                 group,
-                fetched: None,
+                landed: None,
             };
             let _span = trace::span("download", job.code(), job.inner());
             // Held until the bytes are saved and dropped.
             let Some(_bytes) = pool.budget.reserve(job.size(), &|| self.stopped()) else {
                 continue;
             };
-            let run = std::panic::AssertUnwindSafe(|| self.land_file(job));
+            let run = std::panic::AssertUnwindSafe(|| self.land(job));
             match std::panic::catch_unwind(run) {
-                Ok(fetched) => landed.fetched = Some(fetched),
+                Ok(landed) => settle.landed = Some(landed),
                 Err(panic) => {
-                    hold(&landed.group.panic).get_or_insert(panic);
+                    hold(&settle.group.panic).get_or_insert(panic);
                 }
             }
         }
