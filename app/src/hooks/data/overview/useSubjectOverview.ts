@@ -4,7 +4,6 @@ import { useSubjectWeeks } from "@/hooks/data/useSubjectWeeks";
 import { useWindowEvent } from "@/hooks/backend/useEvents";
 import { useNow } from "@/hooks/ui/useNow";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
-import { FILE_SCRAPED_EVENT, type FileScraped } from "@/lib/pipeline/syncRunner";
 import { UPLOADS_CHANGED_EVENT } from "@/lib/files/uploads";
 import { LECTURE_PROGRESS_EVENT } from "@/lib/lectures/playback/progress";
 import { LECTURE_DOWNLOADED_EVENT } from "@/stores/lectures/lectureDownloadStore";
@@ -35,10 +34,6 @@ export function useSubjectOverview(subjectId: number, weekKey: number | null = n
     [weeksData.weeks, weeksData.current, weeksData.source]);
   const key = weekKey ?? weeks.weeks[weeks.current]?.key ?? null;
 
-  useWindowEvent(FILE_SCRAPED_EVENT, (event) => {
-    const changed = (event as CustomEvent<FileScraped>).detail?.subject_id;
-    if (changed == null || changed === subjectId) filesData.reload();
-  });
   useWindowEvent([LECTURE_PROGRESS_EVENT, LECTURE_DOWNLOADED_EVENT], () => { void weeksData.reload(); });
   useWindowEvent(UPLOADS_CHANGED_EVENT, filesData.reload);
 
