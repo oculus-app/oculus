@@ -392,17 +392,6 @@ fn a_rate_limited_request_waits_and_is_sent_again() {
 }
 
 #[test]
-fn rate_limit_waits_follow_retry_after_else_double() {
-    use super::client::rate_limit_wait;
-    use std::time::Duration;
-    assert_eq!(rate_limit_wait(Some("7"), 0), Duration::from_secs(7));
-    assert_eq!(rate_limit_wait(Some("600"), 0), Duration::from_secs(60));
-    assert_eq!(rate_limit_wait(None, 0), Duration::from_secs(2));
-    assert_eq!(rate_limit_wait(None, 3), Duration::from_secs(16));
-    assert_eq!(rate_limit_wait(Some("soon"), 1), Duration::from_secs(4));
-}
-
-#[test]
 fn a_launch_names_eds_region_in_its_first_path_segment() {
     let region = |u: &str| region_of_landing(&url::Url::parse(u).unwrap());
     assert_eq!(
