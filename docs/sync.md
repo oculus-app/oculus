@@ -22,6 +22,7 @@ inside the app (on a plain thread, reporting through Tauri events) and in the
 | Where every phase writes (`synced`, `SyncedKind`), lecture folders, and the category each file gets | `app/src-tauri/src/library/layout/` ([architecture.md](./architecture.md#one-module-owns-every-path-shape-in-the-library)) |
 | App-side entry: thread + `AppReporter`; on-demand module videos and page embeds; one challenge workspace's Resync | `app/src-tauri/src/sync/scrape/`, `app/src/lib/ed/workspace.ts` |
 | Headless DB writes, subject list state | `app/src-tauri/src/db/store/`, `app/src-tauri/src/sync/subjects.rs` |
+| Sync trace writer, body recorder and trace summariser | `app/src-tauri/src/sync/trace/`, `app/scripts/sync-bench/summarise.ts` |
 | Chronological term ordering (`term_sort`) | `app/src-tauri/src/sync/terms.rs` |
 | Agent docs written into the library | `app/src-tauri/src/agents/mod.rs` |
 | Frontend sync page, runner, options | `app/src/pages/tools/SyncPage.tsx`, `app/src/lib/pipeline/syncRunner.ts`, `app/src/components/sync/SyncSettings.tsx` |
@@ -751,6 +752,18 @@ seam in `app/src-tauri/src/parse/mod.rs` for as long as the engine takes
 `db::store::upsert_pages` so `oculus grep` never waits on the vector index, and
 queues its embedding ([retrieval.md](./retrieval.md)). Hitting an
 already-parsed file with no page rows folds its `.pages.json` in.
+
+## Tracing a sync
+
+Setting `OCULUS_SYNC_TRACE=<dir>` records a run to `<dir>/trace.ndjson` (newline-delimited JSON, appended under one `Mutex<BufWriter<File>>`, flushed at `end` and on drop). Setting `OCULUS_SYNC_RECORD=1` alongside it also writes response bodies and non-GET request bodies to `<dir>/bodies/<sha256>.bin`, deduplicated by hash through a temp file and atomic rename (streamed downloads tee to a temp file as they read and emit their event on EOF or drop). With `OCULUS_SYNC_TRACE` unset, every hook reads one `OnceLock` and returns with no allocations or behaviour change.
+
+All timestamps are monotonic milliseconds since the trace opened:
+
+- `{"kind":"start","wall":"<RFC 3339 UTC>","version":1,"record":true|false}` and `{"kind":"end","t":…}` bracket the run.
+- `{"kind":"req","t":…,"route":"canvas"|"direct"|"ed"|"ed-direct","method":…,"url":…,"status":…,"ttfb_ms":…,"total_ms":…,"bytes":…,"attempt":…,"headers":{…},"body":"bodies/<sha256>.bin"|null,"error":null|…,"thread":…}` (plus `req_bytes` and, when recording, `req_body` on non-GET requests) records every HTTP attempt and redirect hop across Canvas, direct file hosts and Ed. `headers` retains only `content-type`, `content-length`, `link`, `location`, `retry-after`, `x-request-cost`, `x-rate-limit-remaining`, `x-runtime`, `etag`, `last-modified` and `content-disposition`. Workspace and socket tickets in URLs are replaced with `<ticket>`.
+- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses, phases (`list_courses`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert`, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Ed 429 waits (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), and the whole CLI run (`run`).
+
+Trace files hold course content and signed download URLs; they are written only under the directory named by `OCULUS_SYNC_TRACE` and never reach `elog!`. Summarise a trace with `bun app/scripts/sync-bench/summarise.ts <trace dir> [--json]`, which prints wall time, per-course and per-phase spans, per-route request time and bytes, unexplained wall time, top 20 endpoint patterns and slowest requests (query values stripped), Canvas request-cost and rate-limit headroom, time-weighted `direct` throughput, work-span totals, and lower bounds (longest single request, total request time divided by 4/8/16, and Canvas cost divided by 10 units/s).
 
 ## Gotchas
 
