@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import {
   afterScrape,
+  CALENDAR_LANES,
   LECTURE_LANES,
   startAlongside,
   stopAlongside,
@@ -11,6 +12,8 @@ import { CALENDAR_UPDATED_EVENT } from "@/lib/planning/calendar/model";
 import { useSyncStore } from "@/stores/sync/syncStore";
 
 const SUBJECTS = [1, 2, 3, 4, 5].map((id) => ({ id, code: `S${id}` }));
+/** The subject whose calendar fetch fails. */
+const failingCalendar = 4;
 
 /** A side whose lecture syncs wait until the test settles them. */
 function fakeSide(options = { lectures: true, calendar: true }) {
@@ -18,6 +21,8 @@ function fakeSide(options = { lectures: true, calendar: true }) {
   const pending = new Map<number, { resolve: () => void; reject: (e: unknown) => void }>();
   let inFlight = 0;
   let peak = 0;
+  let calendarsInFlight = 0;
+  let calendarPeak = 0;
   const side: SideWork = {
     options: async () => options,
     lectures: (id) => {
@@ -30,6 +35,11 @@ function fakeSide(options = { lectures: true, calendar: true }) {
     },
     calendar: async (id) => {
       log.push(`calendar ${id}`);
+      calendarsInFlight += 1;
+      calendarPeak = Math.max(calendarPeak, calendarsInFlight);
+      await flush();
+      calendarsInFlight -= 1;
+      if (id === failingCalendar) throw "Canvas is limiting requests";
     },
     others: async () => {
       log.push("others");
@@ -42,6 +52,7 @@ function fakeSide(options = { lectures: true, calendar: true }) {
     side,
     log,
     peak: () => peak,
+    calendarPeak: () => calendarPeak,
     started: () => [...pending.keys()],
     /** Settle subject `id`'s lecture sync, then let the lanes move on. */
     settle: async (id: number, error?: string) => {
@@ -158,8 +169,39 @@ describe("lecture lists beside the scrape", () => {
   });
 });
 
+describe("calendars beside the scrape", () => {
+  test("each subject's calendar lands during the run, two at a time, with its own update", async () => {
+    const fake = fakeSide();
+    const runId = begun();
+    startAlongside(runId, SUBJECTS, { lectures: false, calendar: true }, fake.side);
+    for (let i = 0; i < 6; i++) await flush();
+    expect(fake.log.filter((l) => l.startsWith("calendar "))).toHaveLength(5);
+    expect(fake.calendarPeak()).toBe(CALENDAR_LANES);
+    expect(fake.log.filter((l) => l === CALENDAR_UPDATED_EVENT)).toHaveLength(4);
+    expect(fake.log).toContain("warn calendar S4: Canvas is limiting requests");
+    expect(fake.log).not.toContain("others");
+  });
+
+  test("do not start when the Calendar option is off", async () => {
+    const fake = fakeSide({ lectures: false, calendar: false });
+    const runId = begun();
+    startAlongside(runId, SUBJECTS, { lectures: false, calendar: false }, fake.side);
+    await afterScrape(runId, SUBJECTS, false, fake.side);
+    expect(fake.log.filter((l) => l.startsWith("calendar") || l === "others")).toEqual([]);
+  });
+
+  test("a cancelled run starts no further calendar", async () => {
+    const fake = fakeSide();
+    const runId = begun();
+    startAlongside(runId, SUBJECTS, { lectures: false, calendar: true }, fake.side);
+    stopAlongside(runId);
+    for (let i = 0; i < 6; i++) await flush();
+    expect(fake.log.filter((l) => l.startsWith("calendar "))).toEqual(["calendar 1", "calendar 2"]);
+  });
+});
+
 describe("the run's end", () => {
-  test("waits for every lecture list, then each calendar, the others and one update", async () => {
+  test("waits for every subject, then syncs the other calendars once, in order", async () => {
     const fake = fakeSide();
     const runId = begun();
     startAlongside(runId, SUBJECTS, { lectures: true, calendar: true }, fake.side);
@@ -169,13 +211,25 @@ describe("the run's end", () => {
       await fake.settle(id);
     }
     await finished;
-    const end = fake.log.slice(fake.log.lastIndexOf(LECTURES_CHANGED_EVENT) + 1);
-    expect(end).toEqual([
-      "calendar 1",
-      "calendar 2",
-      "calendar 3",
-      "calendar 4",
-      "calendar 5",
+    expect(fake.log.filter((l) => l.startsWith("calendar "))).toHaveLength(5);
+    expect(fake.log.filter((l) => l === "others")).toHaveLength(1);
+    const others = fake.log.indexOf("others");
+    expect(others).toBeGreaterThan(fake.log.lastIndexOf(LECTURES_CHANGED_EVENT));
+    expect(others).toBeGreaterThan(fake.log.lastIndexOf("calendar 5"));
+    expect(fake.log.slice(others)).toEqual([
+      "others",
+      "warn calendar Mac Calendar: denied",
+      CALENDAR_UPDATED_EVENT,
+    ]);
+  });
+
+  test("a run that began without them syncs each subject, then the other calendars", async () => {
+    const fake = fakeSide({ lectures: false, calendar: true });
+    const runId = begun();
+    useSyncStore.getState().complete(5, false);
+    await afterScrape(runId, SUBJECTS, false, fake.side);
+    expect(fake.log.filter((l) => l.startsWith("calendar "))).toHaveLength(5);
+    expect(fake.log.slice(fake.log.indexOf("others"))).toEqual([
       "others",
       "warn calendar Mac Calendar: denied",
       CALENDAR_UPDATED_EVENT,

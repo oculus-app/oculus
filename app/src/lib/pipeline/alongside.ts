@@ -1,6 +1,7 @@
-// Lecture lists sync per subject beside the scrape, started with it
-// (`startAlongside`); `scrape-complete` waits for them, then syncs the
-// calendars (`afterScrape`). See docs/sync.md.
+// Lecture lists and Canvas calendars sync per subject beside the scrape,
+// started with it (`startAlongside`); `scrape-complete` waits for them, then
+// syncs the other calendars and the export, which read every subject's rows
+// (`afterScrape`). See docs/sync.md.
 import { invoke } from "@tauri-apps/api/core";
 import { addLog, getSyncOptions, type SyncOptions } from "@/lib/db";
 import { LECTURES_CHANGED_EVENT } from "@/lib/lectures/download";
@@ -11,6 +12,8 @@ import { useSyncStore } from "@/stores/sync/syncStore";
 /** Subjects whose lecture lists sync at once. Rust caps their Echo360
  *  requests across the app (`sources/echo360/slots.rs`). */
 export const LECTURE_LANES = 2;
+/** Subjects whose Canvas calendars sync at once; the governor paces Canvas. */
+export const CALENDAR_LANES = 2;
 
 type Subject = { id: number; code: string };
 type Options = Pick<SyncOptions, "lectures" | "calendar">;
@@ -66,12 +69,22 @@ function begin(subjects: Subject[], options: Options, side: SideWork): Run {
         }
       })
     : null;
-  run.done = Promise.resolve(lectures).then(() => {});
+  const calendars = options.calendar
+    ? inLanes(run, subjects, CALENDAR_LANES, async (s) => {
+        try {
+          await side.calendar(s.id);
+          side.dispatch(CALENDAR_UPDATED_EVENT);
+        } catch (err) {
+          side.warn(`calendar ${s.code}: ${err}`);
+        }
+      })
+    : null;
+  run.done = Promise.all([lectures, calendars]).then(() => {});
   return run;
 }
 
-/** Start a run's per-subject lecture lists, as its scrape starts. A run
- *  already started is left alone. */
+/** Start a run's per-subject lecture lists and calendars, as its scrape
+ *  starts. A run already started is left alone. */
 export function startAlongside(runId: number, subjects: Subject[], options: Options, side = live): void {
   // A run whose scrape already completed has its subjects started by `afterScrape`.
   if (runs.has(runId) || useSyncStore.getState().runId !== runId) return;
@@ -85,10 +98,9 @@ export function stopAlongside(runId: number | null): void {
 }
 
 /**
- * A run's end, from `scrape-complete`: wait for its lecture lists (started
- * now for a run that began without them, such as a confirmed job's), then
- * sync each subject's calendar, the other calendars and the export. A
- * cancelled run starts nothing more.
+ * A run's end, from `scrape-complete`: wait for its subjects (started now for
+ * a run that began without them, such as a confirmed job's), then sync the
+ * other calendars and the export. A cancelled run starts nothing more.
  */
 export async function afterScrape(
   runId: number | null,
@@ -106,13 +118,6 @@ export async function afterScrape(
   const run = early ?? begin(subjects, await side.options(), side);
   await run.done;
   if (!run.options.calendar) return;
-  for (const s of subjects) {
-    try {
-      await side.calendar(s.id);
-    } catch (err) {
-      side.warn(`calendar ${s.code}: ${err}`);
-    }
-  }
   for (const failure of await side.others()) side.warn(`calendar ${failure}`);
   side.dispatch(CALENDAR_UPDATED_EVENT);
 }

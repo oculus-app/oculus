@@ -8,7 +8,7 @@ import { startAlongside, stopAlongside } from "./alongside";
 export const FILE_SCRAPED_EVENT = "oculus:file-scraped";
 export type FileScraped = { subject_id: number; canvas_id: number | null; relative_path: string };
 
-/** Syncs the selected subjects, their lecture lists alongside
+/** Syncs the selected subjects, their lecture lists and calendars alongside
  *  (`startAlongside`); returns the run id its file ledger is keyed under. */
 export async function triggerSync(): Promise<number> {
   if (useSyncStore.getState().scraping) throw new Error("A sync is already running");
@@ -30,7 +30,8 @@ export async function triggerSync(): Promise<number> {
   return runId;
 }
 
-/** Cancels the running sync; its lecture lists start no further subject. */
+/** Cancels the running sync; its lecture lists and calendars start no
+ *  further subject. */
 export async function cancelSync(): Promise<void> {
   stopAlongside(useSyncStore.getState().runId);
   await invoke("cancel_scrape");
