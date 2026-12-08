@@ -7,6 +7,7 @@ import { fmtSynced, sqliteUtcToMs } from "@/lib/format/format";
 import { triggerSync } from "@/lib/pipeline/syncRunner";
 import { useInstitution } from "@/stores/sync/institutionStore";
 import { useSyncStore } from "@/stores/sync/syncStore";
+import { SyncLine } from "@/components/sync/progress/SyncLine";
 import { useHomeSection } from "./useHomeSection";
 
 /** A finished run bumps `completedAt` instead; see the effect below. */
@@ -16,8 +17,8 @@ const EVENTS: string[] = [];
 const STALE_MS = 3 * 24 * 60 * 60 * 1000;
 
 /**
- * When the library last synced, with a Sync now pill — or the run's progress
- * while one is in flight. One quiet colour change when stale (sync is manual);
+ * When the library last synced, with a Sync now pill — or, while a run is in
+ * flight, its one line (`SyncLine`). One quiet colour change when stale (sync is manual);
  * a refused start or sign-in shows its reason inline.
  */
 export function SyncControl() {
@@ -25,7 +26,6 @@ export function SyncControl() {
   const [run, setRun] = useState<SyncRun | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const scraping = useSyncStore((s) => s.scraping);
-  const progress = useSyncStore((s) => s.progress);
   const completedAt = useSyncStore((s) => s.completedAt);
   const { status: authStatus, error: authError, connect } = useAuth();
   const institution = useInstitution();
@@ -72,15 +72,7 @@ export function SyncControl() {
         {fmtSynced(run?.finished_at ?? null)}
       </span>
       {scraping ? (
-        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-          <ArrowsClockwise size={12} className="animate-spin" />
-          Syncing…
-          {progress && progress.total > 0 && (
-            <span className="tabular-nums">
-              {progress.done}/{progress.total}
-            </span>
-          )}
-        </span>
+        <SyncLine className="text-[13px]" />
       ) : (
         <Button variant="outline" size="xs" onClick={start}>
           <ArrowsClockwise />
