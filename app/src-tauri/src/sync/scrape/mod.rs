@@ -98,6 +98,7 @@ pub async fn scrape_content(
         let engine =
             Engine::new(&data_dir, Box::new(reporter)).with_options(options.unwrap_or_default());
         let count = engine.scrape(&targets);
+        crate::sync::trace::finish();
         let cancelled = flag.load(Ordering::SeqCst);
 
         elog!("[oculus] scrape finished: {count} subject(s), cancelled={cancelled}");
@@ -320,6 +321,7 @@ where
         let engine = Engine::new(&crate::library::paths::data_dir(), Box::new(reporter));
         engine.canvas.check_keyd().map_err(|e| e.to_string())?;
         let count = engine.scrape(&targets);
+        crate::sync::trace::finish();
         let cancelled = flag.load(Ordering::SeqCst);
         app.emit(
             "scrape-complete",

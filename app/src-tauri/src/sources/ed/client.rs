@@ -5,11 +5,12 @@ use super::{api_base, Ed, ED_API, TIMEOUT};
 
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use keyd_core::client::{SessionKind, SESSION_TIMEOUT};
 
 use crate::providers::credentials::{Credentialed, KeydError};
+use crate::sync::trace::{self, ReqRecord};
 
 /// Why an Ed request has no answer, in words for the log and the CLI.
 pub(super) fn keyd_failure(error: KeydError) -> String {
@@ -101,7 +102,9 @@ impl Ed {
     ) -> Result<(u16, Vec<u8>), String> {
         let mut tries = 0;
         loop {
-            let reply = self
+            let active = trace::active();
+            let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
+            let sent = self
                 .keyd
                 .send(
                     "ed",
@@ -111,26 +114,116 @@ impl Ed {
                     body,
                     SESSION_TIMEOUT,
                 )
-                .map_err(keyd_failure)?;
+                .map_err(keyd_failure);
+            let reply = match sent {
+                Ok(reply) => {
+                    if let (Some(t), Some((start_ms, started))) = (active, timing) {
+                        let total_ms = trace::duration_ms(started.elapsed());
+                        let url = format!("{}{path}", self.api.lock().unwrap());
+                        t.record_req(ReqRecord {
+                            route: "ed",
+                            method,
+                            url: &url,
+                            start_ms,
+                            ttfb_ms: Some(total_ms),
+                            total_ms,
+                            status: Some(reply.status),
+                            headers: &reply.headers,
+                            body: Some(&reply.body),
+                            req_body: Some(body),
+                            attempt: tries,
+                            error: None,
+                        });
+                    }
+                    reply
+                }
+                Err(err) => {
+                    if let (Some(t), Some((start_ms, started))) = (active, timing) {
+                        let url = format!("{}{path}", self.api.lock().unwrap());
+                        t.record_req(ReqRecord {
+                            route: "ed",
+                            method,
+                            url: &url,
+                            start_ms,
+                            ttfb_ms: None,
+                            total_ms: trace::duration_ms(started.elapsed()),
+                            status: None,
+                            headers: &[],
+                            body: None,
+                            req_body: Some(body),
+                            attempt: tries,
+                            error: Some(&err),
+                        });
+                    }
+                    return Err(err);
+                }
+            };
             if reply.status != 429 || tries >= RATE_LIMIT_RETRIES {
                 return Ok((reply.status, reply.body));
             }
-            pause(rate_limit_wait(reply.header("retry-after"), tries));
+            {
+                let _wait = trace::span("ed_429_wait", "", path);
+                pause(rate_limit_wait(reply.header("retry-after"), tries));
+            }
             tries += 1;
         }
     }
 
     /// Extend the session and keep the fresh token. Best-effort.
     pub(super) fn renew(&self) {
-        let Ok(reply) = self.keyd.send(
+        let active = trace::active();
+        let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
+        let sent = self.keyd.send(
             "ed",
             "POST",
             &format!("{ED_API}/renew_token"),
             &[],
             b"",
             SESSION_TIMEOUT,
-        ) else {
-            return;
+        );
+        let reply = match sent {
+            Ok(reply) => {
+                if let (Some(t), Some((start_ms, started))) = (active, timing) {
+                    let total_ms = trace::duration_ms(started.elapsed());
+                    let url = format!("{}/renew_token", self.api.lock().unwrap());
+                    t.record_req(ReqRecord {
+                        route: "ed",
+                        method: "POST",
+                        url: &url,
+                        start_ms,
+                        ttfb_ms: Some(total_ms),
+                        total_ms,
+                        status: Some(reply.status),
+                        headers: &reply.headers,
+                        body: Some(&reply.body),
+                        req_body: Some(b""),
+                        attempt: 0,
+                        error: None,
+                    });
+                }
+                reply
+            }
+            Err(e) => {
+                if let (Some(t), Some((start_ms, started))) = (active, timing) {
+                    let url = format!("{}/renew_token", self.api.lock().unwrap());
+                    let err = e.to_string();
+                    t.record_req(ReqRecord {
+                        route: "ed",
+                        method: "POST",
+                        url: &url,
+                        start_ms,
+                        ttfb_ms: None,
+                        total_ms: trace::duration_ms(started.elapsed()),
+                        status: None,
+                        headers: &[],
+                        body: None,
+                        req_body: Some(b""),
+                        attempt: 0,
+                        error: Some(&err),
+                    });
+                }
+                return;
+            }
         };
         if !(200..300).contains(&reply.status) {
             return;

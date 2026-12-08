@@ -20,6 +20,7 @@ pub(in crate::sync) fn write_synced(
     if layout::zone_of(&rel) != Zone::Synced || layout::split_course(&rel).is_none() {
         return Err(format!("the sync writes only into Course, not {rel}"));
     }
+    let _s = crate::sync::trace::span("write", code, rel_path);
     paths::write_course_bytes(data_dir, code, rel_path, data)
 }
 
@@ -86,6 +87,7 @@ impl Engine {
     /// A failure is the row's parse error; the bytes stay in the manifest,
     /// since a re-download cannot change them.
     pub(in crate::sync) fn convert_sheet(&self, code: &str, rel: &str, subject_id: i64) {
+        let _s = crate::sync::trace::span("sheet_convert", code, rel);
         if let Err(e) = crate::pages::sheets::index(&self.data_dir, rel, subject_id) {
             let name = rel.rsplit('/').next().unwrap_or(rel);
             self.reporter

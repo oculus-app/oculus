@@ -119,7 +119,14 @@ pub(crate) fn convert_due(
     let ext = super::office_ext_of(rel).ok_or_else(|| ParseError::Document {
         code: CONVERSION_FAILED.into(),
     })?;
-    let made = convert(&bytes, ext).map_err(|e| conversion_failure(rel, &e))?;
+    let course = crate::library::layout::split_course(rel)
+        .map(|(code, _)| code)
+        .unwrap_or("");
+    let made = {
+        let _s = crate::sync::trace::span("office_convert", course, rel);
+        convert(&bytes, ext)
+    }
+    .map_err(|e| conversion_failure(rel, &e))?;
     write_atomically(&pdf, &made)
         .map_err(|e| ParseError::Io(format!("could not save the converted PDF: {e}")))?;
     let replaced = due == Due::Stale;

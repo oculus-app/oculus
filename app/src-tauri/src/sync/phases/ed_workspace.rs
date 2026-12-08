@@ -205,20 +205,24 @@ impl Engine {
         path: &str,
         bytes: &[u8],
     ) -> Result<paths::WriteAction, String> {
-        let root = self.data_dir.join(dir);
-        std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-        let target = workspace::resolve(&root, path)?;
-        let action = match std::fs::read(&target) {
-            Ok(existing) if existing == bytes => paths::WriteAction::Unchanged,
-            Ok(_) => paths::WriteAction::Updated,
-            Err(_) => paths::WriteAction::New,
-        };
-        if action != paths::WriteAction::Unchanged {
-            if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let action = {
+            let _s = crate::sync::trace::span("write", &c.code, path);
+            let root = self.data_dir.join(dir);
+            std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+            let target = workspace::resolve(&root, path)?;
+            let action = match std::fs::read(&target) {
+                Ok(existing) if existing == bytes => paths::WriteAction::Unchanged,
+                Ok(_) => paths::WriteAction::Updated,
+                Err(_) => paths::WriteAction::New,
+            };
+            if action != paths::WriteAction::Unchanged {
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                std::fs::write(&target, bytes).map_err(|e| e.to_string())?;
             }
-            std::fs::write(&target, bytes).map_err(|e| e.to_string())?;
-        }
+            action
+        };
         let rel = format!("{dir}/{path}");
         if action == paths::WriteAction::Updated {
             paths::purge_parse_artifacts(&self.data_dir, &rel);

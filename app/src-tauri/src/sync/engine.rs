@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::agents;
 use crate::sources::canvas::Canvas;
-use crate::sync::{Course, LinkCrawl, Progress, Reporter, Subject, SyncOptions, TaskDocs};
+use crate::sync::{trace, Course, LinkCrawl, Progress, Reporter, Subject, SyncOptions, TaskDocs};
 
 pub struct Engine {
     pub canvas: Canvas,
@@ -49,6 +49,7 @@ impl Engine {
 
     /// Best-effort; a lost manifest only costs re-downloads, never data.
     fn save_manifest(&self) {
+        let _s = trace::span("manifest_save", "", "file-manifest.json");
         if let Ok(json) = serde_json::to_string(&*self.manifest.borrow()) {
             let _ = std::fs::write(
                 crate::library::paths::file_manifest_path(&self.data_dir),
@@ -136,7 +137,11 @@ impl Engine {
         let total = subjects.len();
 
         // Before the per-course links below, so they never dangle.
-        if let Err(e) = agents::ensure_library_docs(&self.data_dir) {
+        let docs_res = {
+            let _s = trace::span("agent_docs", "", "ensure_library_docs");
+            agents::ensure_library_docs(&self.data_dir)
+        };
+        if let Err(e) = docs_res {
             self.reporter
                 .log("warning", "", &format!("agent docs: {e}"));
         }
@@ -145,6 +150,7 @@ impl Engine {
             if self.reporter.cancelled() {
                 return i;
             }
+            let _course_span = trace::span("course", &c.code, &c.code);
             let result = self.scrape_course(c, i, total);
             if let Some(expired) = self.canvas.expired() {
                 let message = format!("Sync stopped at {}: {expired}", c.code);
@@ -157,7 +163,11 @@ impl Engine {
                 self.reporter.log("error", &c.code, &e);
             }
             // Idempotent; gives a newly scraped subject its agent scaffold.
-            if let Err(e) = agents::link_course(&self.data_dir, &c.code) {
+            let link_res = {
+                let _s = trace::span("agent_docs", &c.code, "link_course");
+                agents::link_course(&self.data_dir, &c.code)
+            };
+            if let Err(e) = link_res {
                 self.reporter
                     .log("warning", &c.code, &format!("agent docs: {e}"));
             }
@@ -191,13 +201,17 @@ impl Engine {
         if self.stopped() {
             return Ok(());
         }
-        self.scrape_home(c, &mut crawl)?;
+        {
+            let _s = trace::span("phase", &c.code, "home");
+            self.scrape_home(c, &mut crawl)?;
+        }
 
         if self.options.announcements {
             phase("announcements");
             if self.stopped() {
                 return Ok(());
             }
+            let _s = trace::span("phase", &c.code, "announcements");
             self.scrape_announcements(c, &mut crawl)?;
         }
 
@@ -208,6 +222,7 @@ impl Engine {
             if self.stopped() {
                 return Ok(());
             }
+            let _s = trace::span("phase", &c.code, "assignments");
             self.scrape_assignments(c, &mut crawl).unwrap_or_else(|e| {
                 self.reporter
                     .log("warning", &c.code, &format!("assignments: {e}"));
@@ -222,13 +237,17 @@ impl Engine {
             if self.stopped() {
                 return Ok(());
             }
+            let _s = trace::span("phase", &c.code, "modules");
             self.scrape_modules(c, &tasks, &mut crawl)?;
         }
 
         if self.stopped() {
             return Ok(());
         }
-        self.crawl_links(c, &mut crawl);
+        {
+            let _s = trace::span("phase", &c.code, "crawl_links");
+            self.crawl_links(c, &mut crawl);
+        }
 
         // After the crawl, so a file a module names keeps the module's title;
         // a failed listing must not cost the Ed phase.
@@ -237,6 +256,7 @@ impl Engine {
             if self.stopped() {
                 return Ok(());
             }
+            let _s = trace::span("phase", &c.code, "files");
             if let Err(e) = self.scrape_file_listing(c, &mut crawl) {
                 self.reporter
                     .log("warning", &c.code, &format!("files: {e}"));
@@ -248,6 +268,7 @@ impl Engine {
             if self.stopped() {
                 return Ok(());
             }
+            let _s = trace::span("phase", &c.code, "ed");
             self.scrape_ed(c);
         }
         Ok(())

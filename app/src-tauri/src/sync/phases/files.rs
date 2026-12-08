@@ -176,7 +176,11 @@ impl Engine {
         // A failed Office conversion stays out of the manifest so it retries.
         let mut complete = true;
         if let Some(ext) = office {
-            match office_to_pdf(&bytes, ext) {
+            let converted = {
+                let _s = crate::sync::trace::span("office_convert", &c.code, &name);
+                office_to_pdf(&bytes, ext)
+            };
+            match converted {
                 Ok(pdf) => {
                     super::output::write_synced(
                         &self.data_dir,

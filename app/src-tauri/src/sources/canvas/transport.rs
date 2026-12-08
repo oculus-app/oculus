@@ -5,11 +5,13 @@
 //! else (a signed S3 link, a file CDN) is fetched without a cookie.
 
 use std::io::Read;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use keyd_core::client::{StreamedResponse, SESSION_TIMEOUT};
 use keyd_core::okta::LoginError;
 use url::{Position, Url};
+
+use crate::sync::trace::{self, ReqRecord, StreamMeta};
 
 use super::{Canvas, CanvasError, RETRIES, TIMEOUT};
 
@@ -170,11 +172,11 @@ fn backoff(attempt: u32) {
 /// the host answers 5xx. Only a GET: a POST is not safe to send twice.
 fn retried(
     get: bool,
-    mut attempt: impl FnMut() -> Result<Hop, CanvasError>,
+    mut attempt: impl FnMut(u32) -> Result<Hop, CanvasError>,
 ) -> Result<Hop, CanvasError> {
     let mut tries = 0;
     loop {
-        let again = match attempt() {
+        let again = match attempt(tries) {
             Ok(hop) if hop.status >= 500 => Ok(hop),
             Err(CanvasError::Unreachable(why)) => Err(CanvasError::Unreachable(why)),
             done => return done,
@@ -201,23 +203,68 @@ impl Canvas {
         if let Some(expired) = self.expired() {
             return Err(expired);
         }
-        self.latch(retried(method == "GET", || {
-            let r = self
+        self.latch(retried(method == "GET", |attempt| {
+            let active = trace::active();
+            let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
+            let sent = self
                 .keyd
                 .send("canvas", method, target(at), headers, body, SESSION_TIMEOUT)
-                .map_err(CanvasError::from_keyd)?;
-            self.judge(
-                r.status,
-                header(&r.headers, "location"),
-                &r.body,
-                r.signin,
-                at,
-            )?;
-            Ok(Hop {
-                status: r.status,
-                headers: r.headers,
-                body: r.body,
-            })
+                .map_err(CanvasError::from_keyd);
+            match sent {
+                Err(e) => {
+                    if let (Some(t), Some((start_ms, started))) = (active, timing) {
+                        let err = e.to_string();
+                        t.record_req(ReqRecord {
+                            route: "canvas",
+                            method,
+                            url: at.as_str(),
+                            start_ms,
+                            ttfb_ms: None,
+                            total_ms: trace::duration_ms(started.elapsed()),
+                            status: None,
+                            headers: &[],
+                            body: None,
+                            req_body: Some(body),
+                            attempt,
+                            error: Some(&err),
+                        });
+                    }
+                    Err(e)
+                }
+                Ok(r) => {
+                    let judged = self.judge(
+                        r.status,
+                        header(&r.headers, "location"),
+                        &r.body,
+                        r.signin,
+                        at,
+                    );
+                    if let (Some(t), Some((start_ms, started))) = (active, timing) {
+                        let total_ms = trace::duration_ms(started.elapsed());
+                        let err = judged.as_ref().err().map(ToString::to_string);
+                        t.record_req(ReqRecord {
+                            route: "canvas",
+                            method,
+                            url: at.as_str(),
+                            start_ms,
+                            ttfb_ms: Some(total_ms),
+                            total_ms,
+                            status: Some(r.status),
+                            headers: &r.headers,
+                            body: Some(&r.body),
+                            req_body: Some(body),
+                            attempt,
+                            error: err.as_deref(),
+                        });
+                    }
+                    judged?;
+                    Ok(Hop {
+                        status: r.status,
+                        headers: r.headers,
+                        body: r.body,
+                    })
+                }
+            }
         }))
     }
 
@@ -228,23 +275,56 @@ impl Canvas {
         }
         let mut tries = 0;
         let streamed = loop {
+            let active = trace::active();
+            let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
             let sent = self
                 .keyd
                 .send_stream("canvas", "GET", target(at), &[], b"", SESSION_TIMEOUT)
                 .map_err(CanvasError::from_keyd);
             match sent {
-                Err(CanvasError::Unreachable(_)) if tries < RETRIES => {
-                    backoff(tries);
-                    tries += 1;
+                Err(e) => {
+                    if let (Some(t), Some((start_ms, started))) = (active, timing) {
+                        let err = e.to_string();
+                        t.record_req(ReqRecord {
+                            route: "canvas",
+                            method: "GET",
+                            url: at.as_str(),
+                            start_ms,
+                            ttfb_ms: None,
+                            total_ms: trace::duration_ms(started.elapsed()),
+                            status: None,
+                            headers: &[],
+                            body: None,
+                            req_body: None,
+                            attempt: tries,
+                            error: Some(&err),
+                        });
+                    }
+                    if matches!(e, CanvasError::Unreachable(_)) && tries < RETRIES {
+                        backoff(tries);
+                        tries += 1;
+                        continue;
+                    }
+                    break Err(e);
                 }
-                Err(e) => break Err(e),
-                Ok(r) => break self.judged_stream(r, at),
+                Ok(r) => {
+                    let stream_trace = active.zip(timing).map(|(t, (start_ms, started))| {
+                        let ttfb_ms = trace::duration_ms(started.elapsed());
+                        (t, start_ms, started, ttfb_ms, tries)
+                    });
+                    break self.judged_stream(r, at, stream_trace);
+                }
             }
         };
         self.latch(streamed)
     }
 
-    fn judged_stream(&self, r: StreamedResponse, at: &Url) -> Result<Streamed, CanvasError> {
+    fn judged_stream(
+        &self,
+        r: StreamedResponse,
+        at: &Url,
+        stream_trace: Option<(std::sync::Arc<trace::Trace>, f64, Instant, f64, u32)>,
+    ) -> Result<Streamed, CanvasError> {
         let StreamedResponse {
             status,
             headers,
@@ -258,11 +338,48 @@ impl Canvas {
                 .read_to_end(&mut head)
                 .ok();
         }
-        self.judge(status, header(&headers, "location"), &head, signin, at)?;
+        if let Err(e) = self.judge(status, header(&headers, "location"), &head, signin, at) {
+            if let Some((t, start_ms, started, ttfb_ms, attempt)) = stream_trace {
+                let err = e.to_string();
+                t.record_req(ReqRecord {
+                    route: "canvas",
+                    method: "GET",
+                    url: at.as_str(),
+                    start_ms,
+                    ttfb_ms: Some(ttfb_ms),
+                    total_ms: trace::duration_ms(started.elapsed()),
+                    status: Some(status),
+                    headers: &headers,
+                    body: Some(&head),
+                    req_body: None,
+                    attempt,
+                    error: Some(&err),
+                });
+            }
+            return Err(e);
+        }
+        let reader: Box<dyn Read + Send> = match stream_trace {
+            Some((t, start_ms, started, ttfb_ms, attempt)) => t.wrap_stream(
+                Box::new(body),
+                StreamMeta {
+                    route: "canvas",
+                    method: "GET".to_string(),
+                    url: at.as_str().to_string(),
+                    status,
+                    headers: headers.clone(),
+                    attempt,
+                    started,
+                    start_ms,
+                    ttfb_ms,
+                    initial_bytes: head,
+                },
+            ),
+            None => Box::new(body),
+        };
         Ok(Streamed {
             status,
             headers,
-            body: Box::new(body),
+            body: reader,
         })
     }
 }
@@ -300,17 +417,74 @@ fn headers_of(resp: &ureq::Response) -> Vec<(String, String)> {
 
 /// A GET to a host that is not Canvas: no cookie, no redirects followed.
 pub(super) fn direct(url: &Url) -> Result<Hop, CanvasError> {
-    retried(true, || {
+    retried(true, |attempt| {
+        let active = trace::active();
+        let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
         let resp = match agent(None).get(url.as_str()).call() {
             Ok(resp) => resp,
             Err(ureq::Error::Status(_, resp)) => resp,
-            Err(ureq::Error::Transport(t)) => return Err(unreachable(url, &t)),
+            Err(ureq::Error::Transport(t)) => {
+                let err = unreachable(url, &t);
+                if let (Some(tr), Some((start_ms, started))) = (active, timing) {
+                    let msg = err.to_string();
+                    tr.record_req(ReqRecord {
+                        route: "direct",
+                        method: "GET",
+                        url: url.as_str(),
+                        start_ms,
+                        ttfb_ms: None,
+                        total_ms: trace::duration_ms(started.elapsed()),
+                        status: None,
+                        headers: &[],
+                        body: None,
+                        req_body: None,
+                        attempt,
+                        error: Some(&msg),
+                    });
+                }
+                return Err(err);
+            }
         };
+        let ttfb_ms = timing.map(|(_, started)| trace::duration_ms(started.elapsed()));
         let (status, headers) = (resp.status(), headers_of(&resp));
         let mut body = Vec::new();
-        resp.into_reader()
-            .read_to_end(&mut body)
-            .map_err(|e| CanvasError::Unreachable(format!("the answer was cut off: {e}")))?;
+        if let Err(e) = resp.into_reader().read_to_end(&mut body) {
+            let err = CanvasError::Unreachable(format!("the answer was cut off: {e}"));
+            if let (Some(tr), Some((start_ms, started))) = (active, timing) {
+                let msg = err.to_string();
+                tr.record_req(ReqRecord {
+                    route: "direct",
+                    method: "GET",
+                    url: url.as_str(),
+                    start_ms,
+                    ttfb_ms,
+                    total_ms: trace::duration_ms(started.elapsed()),
+                    status: Some(status),
+                    headers: &headers,
+                    body: Some(&body),
+                    req_body: None,
+                    attempt,
+                    error: Some(&msg),
+                });
+            }
+            return Err(err);
+        }
+        if let (Some(tr), Some((start_ms, started))) = (active, timing) {
+            tr.record_req(ReqRecord {
+                route: "direct",
+                method: "GET",
+                url: url.as_str(),
+                start_ms,
+                ttfb_ms,
+                total_ms: trace::duration_ms(started.elapsed()),
+                status: Some(status),
+                headers: &headers,
+                body: Some(&body),
+                req_body: None,
+                attempt,
+                error: None,
+            });
+        }
         Ok(Hop {
             status,
             headers,
@@ -321,14 +495,59 @@ pub(super) fn direct(url: &Url) -> Result<Hop, CanvasError> {
 
 /// `direct`, with the body left on the wire; each read is bounded by `TIMEOUT`.
 pub(super) fn direct_stream(url: &Url) -> Result<Streamed, CanvasError> {
+    let active = trace::active();
+    let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
     let resp = match agent(Some(TIMEOUT)).get(url.as_str()).call() {
         Ok(resp) => resp,
         Err(ureq::Error::Status(_, resp)) => resp,
-        Err(ureq::Error::Transport(t)) => return Err(unreachable(url, &t)),
+        Err(ureq::Error::Transport(t)) => {
+            let err = unreachable(url, &t);
+            if let (Some(tr), Some((start_ms, started))) = (active, timing) {
+                let msg = err.to_string();
+                tr.record_req(ReqRecord {
+                    route: "direct",
+                    method: "GET",
+                    url: url.as_str(),
+                    start_ms,
+                    ttfb_ms: None,
+                    total_ms: trace::duration_ms(started.elapsed()),
+                    status: None,
+                    headers: &[],
+                    body: None,
+                    req_body: None,
+                    attempt: 0,
+                    error: Some(&msg),
+                });
+            }
+            return Err(err);
+        }
+    };
+    let status = resp.status();
+    let headers = headers_of(&resp);
+    let reader: Box<dyn Read + Send> = match (active, timing) {
+        (Some(tr), Some((start_ms, started))) => {
+            let ttfb_ms = trace::duration_ms(started.elapsed());
+            tr.wrap_stream(
+                Box::new(resp.into_reader()),
+                StreamMeta {
+                    route: "direct",
+                    method: "GET".to_string(),
+                    url: url.as_str().to_string(),
+                    status,
+                    headers: headers.clone(),
+                    attempt: 0,
+                    started,
+                    start_ms,
+                    ttfb_ms,
+                    initial_bytes: Vec::new(),
+                },
+            )
+        }
+        _ => Box::new(resp.into_reader()),
     };
     Ok(Streamed {
-        status: resp.status(),
-        headers: headers_of(&resp),
-        body: Box::new(resp.into_reader()),
+        status,
+        headers,
+        body: reader,
     })
 }

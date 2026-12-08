@@ -22,12 +22,14 @@ impl Engine {
         // Lessons first: a few dozen requests, where the board re-reads every
         // thread and is the half that meets Ed's rate limit.
         if self.options.ed_lessons {
+            let _s = crate::sync::trace::span("phase", &c.code, "ed_lessons");
             if let Err(e) = self.scrape_ed_lessons(c, course_id) {
                 self.reporter
                     .log("warning", &c.code, &format!("ed lessons: {e}"));
             }
         }
         if self.options.ed && !self.reporter.cancelled() {
+            let _s = crate::sync::trace::span("phase", &c.code, "ed_threads");
             if let Err(e) = self.scrape_ed_threads(c, course_id) {
                 self.reporter.log("warning", &c.code, &format!("ed: {e}"));
             }

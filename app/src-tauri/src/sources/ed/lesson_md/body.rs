@@ -20,10 +20,13 @@ pub(super) fn slide_body(slide: &serde_json::Value, title: &str, extra: &SlideEx
                 parts.push(question_md(n + 1, q));
             }
         }
-        "html" => parts.push(demote_headings(&crate::pages::md::to_markdown(
-            text("html"),
-            &crate::pages::md::ImageMap::new(),
-        ))),
+        "html" => {
+            let _s = crate::sync::trace::span("html_to_md", "", title);
+            parts.push(demote_headings(&crate::pages::md::to_markdown(
+                text("html"),
+                &crate::pages::md::ImageMap::new(),
+            )));
+        }
         "video" => {
             if !text("video_url").is_empty() {
                 parts.push(format!("[▶ {}]({})", link_text(title), text("video_url")));

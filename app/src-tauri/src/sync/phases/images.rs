@@ -26,6 +26,7 @@ impl Engine {
                     .log("warning", &c.code, &format!("image {endpoint}: {e}")),
             }
         }
+        let _s = crate::sync::trace::span("html_to_md", &c.code, out_path);
         md::to_markdown(html, &images)
     }
 
