@@ -10,6 +10,9 @@ pub(super) struct PacerState {
     /// When `tokens` was last brought up to date; during a pause, its end.
     updated: Duration,
     pause_until: Option<Duration>,
+    /// Counts overshoots; a request admitted before the latest one began
+    /// was part of it.
+    overshoots: u64,
     pub in_flight: usize,
     #[cfg(test)]
     pub admitted: u64,
@@ -22,6 +25,7 @@ impl PacerState {
             tokens: burst,
             updated: Duration::ZERO,
             pause_until: None,
+            overshoots: 0,
             in_flight: 0,
             #[cfg(test)]
             admitted: 0,
@@ -40,14 +44,16 @@ impl PacerState {
         Duration::from_secs_f64((1.0 - self.tokens) / REFILL_PER_SEC).max(Duration::from_micros(1))
     }
 
-    /// Spend a token; only after [`Self::wait`] answered zero.
-    pub(super) fn take(&mut self) {
+    /// Spend a token, only after [`Self::wait`] answered zero. The request's
+    /// overshoot count, for [`Self::refused`].
+    pub(super) fn take(&mut self) -> u64 {
         self.tokens = (self.tokens - 1.0).max(0.0);
         self.in_flight += 1;
         #[cfg(test)]
         {
             self.admitted += 1;
         }
+        self.overshoots
     }
 
     fn refill(&mut self, now: Duration) {
@@ -58,15 +64,22 @@ impl PacerState {
         }
     }
 
-    /// Ed refused a request: pause everyone, then refill from empty. The first
-    /// refusal of an overshoot also halves the burst; refusals of requests
-    /// already in flight then only extend the pause. Returns the pause.
-    pub(super) fn refused(&mut self, now: Duration, retry_after: Option<&str>) -> Duration {
-        let pause = parse_retry_after(retry_after).unwrap_or(REFUSED_PAUSE);
-        let newly = self.pause_until.is_none_or(|until| now >= until);
-        if newly {
-            self.burst = (self.burst / 2.0).max(MIN_BURST).min(self.burst);
+    /// Ed refused a request admitted at overshoot count `admitted`: pause
+    /// everyone, halve the burst, and refill from empty after the pause. A
+    /// request sent before the latest pause began belongs to that overshoot
+    /// and changes nothing. Returns how long callers now wait.
+    pub(super) fn refused(
+        &mut self,
+        now: Duration,
+        retry_after: Option<&str>,
+        admitted: u64,
+    ) -> Duration {
+        if admitted < self.overshoots {
+            return self.pause_wait(now);
         }
+        self.overshoots += 1;
+        let pause = parse_retry_after(retry_after).unwrap_or(REFUSED_PAUSE);
+        self.burst = (self.burst / 2.0).max(MIN_BURST).min(self.burst);
         let until = self.pause_until.map_or(now + pause, |p| p.max(now + pause));
         self.pause_until = Some(until);
         self.tokens = 0.0;

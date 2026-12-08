@@ -19,7 +19,7 @@ const PROMPTLY: Duration = Duration::from_secs(2);
 fn admit(state: &mut PacerState, now: Duration) -> Duration {
     let wait = state.wait(now);
     if wait.is_zero() {
-        state.take();
+        let _ = state.take();
         state.in_flight -= 1;
     }
     wait
@@ -134,6 +134,23 @@ fn a_refusal_pauses_every_caller_then_refills_from_empty_with_half_the_burst() {
 }
 
 #[test]
+fn a_late_refusal_of_a_request_sent_before_the_pause_changes_nothing() {
+    let mut state = PacerState::default();
+    let (first, second) = (state.take(), state.take());
+    state.refused(Duration::ZERO, None, first);
+    assert_eq!(state.burst, BURST / 2.0);
+    // Its answer arrives after the pause, when callers are going again.
+    let later = Duration::from_secs(10);
+    assert_eq!(state.refused(later, None, second), Duration::ZERO);
+    assert_eq!(state.burst, BURST / 2.0);
+    assert!(state.wait(later).is_zero());
+    // A request sent since is a new overshoot.
+    let third = state.take();
+    assert_eq!(state.refused(later, None, third), REFUSED_PAUSE);
+    assert_eq!(state.burst, BURST / 4.0);
+}
+
+#[test]
 fn retry_after_sets_the_pause_within_a_minute() {
     for (header, pause) in [
         (Some("5"), Duration::from_secs(5)),
@@ -144,7 +161,7 @@ fn retry_after_sets_the_pause_within_a_minute() {
     ] {
         let mut state = PacerState::default();
         let now = Duration::from_secs(3);
-        assert_eq!(state.refused(now, header), pause, "{header:?}");
+        assert_eq!(state.refused(now, header, 0), pause, "{header:?}");
         assert_eq!(state.wait(now), pause, "{header:?}");
     }
 }
@@ -247,13 +264,14 @@ impl EdModel {
     }
 }
 
-/// `details` thread reads through a pacer with `burst`, against [`EdModel`].
-fn run_against_model(burst: f64, details: usize) -> (EdModel, Arc<Pacer>) {
+/// `details` thread reads through a pacer with `burst`, against [`EdModel`],
+/// from `workers` threads at once.
+fn run_against_model(burst: f64, details: usize, workers: usize) -> (EdModel, Arc<Pacer>) {
     let dir = Scratch::new("ed-pacer-model");
     let (pacer, clock) = Pacer::on_virtual_time(burst, true);
     let model = Arc::new(Mutex::new(EdModel::new()));
     let seen = Arc::clone(&model);
-    let _keyd = FakeKeyd::start(&dir, move |header, _| {
+    let _keyd = FakeKeyd::start_concurrent(&dir, move |header, _| {
         match header["op"].as_str().unwrap() {
             "forward" if hold(&seen).admit(clock.now()) => {
                 (json!({"status": 200, "headers": []}), b"{}".to_vec())
@@ -266,25 +284,44 @@ fn run_against_model(burst: f64, details: usize) -> (EdModel, Arc<Pacer>) {
         }
     });
     let ed = Ed::open(&dir).with_pacer(Arc::clone(&pacer));
-    for id in 0..details {
-        ed.thread_detail(&json!({ "id": id })).unwrap();
-    }
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| {
+                while next.fetch_add(1, Ordering::SeqCst) < details {
+                    ed.thread_detail(&json!({ "id": 1 })).unwrap();
+                }
+            });
+        }
+    });
     let model = std::mem::replace(&mut *hold(&model), EdModel::new());
     (model, pacer)
 }
 
 #[test]
 fn eight_hundred_thread_reads_are_never_refused() {
-    let (model, pacer) = run_against_model(BURST, 800);
-    assert_eq!(model.refused, 0);
-    assert_eq!(model.answered, 800);
-    assert_eq!(pacer.burst(), BURST);
+    for workers in [1, MAX_IN_FLIGHT] {
+        let (model, pacer) = run_against_model(BURST, 800, workers);
+        assert_eq!(model.refused, 0, "{workers} workers");
+        assert_eq!(model.answered, 800);
+        assert_eq!(pacer.burst(), BURST);
+    }
 }
 
 #[test]
 fn a_burst_larger_than_eds_is_refused_once_and_then_halved() {
-    let (model, pacer) = run_against_model(400.0, 800);
+    let (model, pacer) = run_against_model(400.0, 800, 1);
     assert_eq!(model.refused, 1);
+    assert_eq!(model.answered, 800);
+    assert_eq!(pacer.burst(), 200.0);
+
+    // Requests already in flight may be refused with it, as one overshoot.
+    let (model, pacer) = run_against_model(400.0, 800, MAX_IN_FLIGHT);
+    assert!(
+        (1..=MAX_IN_FLIGHT).contains(&model.refused),
+        "{}",
+        model.refused
+    );
     assert_eq!(model.answered, 800);
     assert_eq!(pacer.burst(), 200.0);
 }

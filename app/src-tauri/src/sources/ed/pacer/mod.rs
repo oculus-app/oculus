@@ -114,9 +114,10 @@ impl Pacer {
                 state = self.clock.wait(&self.wake, state, wait);
                 continue;
             }
-            state.take();
+            let admitted = state.take();
             return Ok(Permit {
                 pacer: Arc::clone(self),
+                admitted,
                 active: true,
             });
         }
@@ -164,6 +165,8 @@ impl Pacer {
 /// never leaks it.
 pub(crate) struct Permit {
     pacer: Arc<Pacer>,
+    /// The pacer's overshoot count when this request was let through.
+    admitted: u64,
     active: bool,
 }
 
@@ -173,7 +176,7 @@ impl Permit {
         self.active = false;
         let mut state = hold(&self.pacer.state);
         state.in_flight = state.in_flight.saturating_sub(1);
-        let pause = state.refused(self.pacer.clock.now(), retry_after);
+        let pause = state.refused(self.pacer.clock.now(), retry_after, self.admitted);
         let burst = state.burst;
         drop(state);
         self.pacer.wake.notify_all();
