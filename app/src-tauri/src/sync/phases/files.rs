@@ -8,6 +8,7 @@ use crate::sync::engine::{write_manifest, Manifest};
 use crate::sync::office::{
     is_csv_type, is_generic_binary, is_sheet_type, is_video, office_ext, office_ext_of,
 };
+use crate::sync::phases::prefetch::Key;
 use crate::sync::render::{content_type_of, file_name, locked_until, modified_of};
 use crate::sync::{
     CourseCtx, Engine, Fetched, FileEvent, FileFailed, FileListing, FileStart, SourceDates,
@@ -22,16 +23,23 @@ impl Engine {
         c: &Subject,
         file_id: i64,
         display: Option<&str>,
-        files: &FileListing,
+        ctx: &CourseCtx,
     ) -> Result<Fetched, String> {
-        if let Some(info) = files.get(file_id) {
-            return self.fetch_described_file(c, file_id, info, display, files);
+        if let Some(info) = ctx.files.get(file_id) {
+            return self.fetch_described_file(c, file_id, info, display, ctx);
         }
-        let r = self.canvas.get(&format!("/api/v1/files/{file_id}"))?;
+        let prefetched = ctx
+            .prefetch
+            .as_ref()
+            .and_then(|p| p.take(&Key::File(file_id)));
+        let r = match prefetched {
+            Some(r) => r,
+            None => self.canvas.get(&format!("/api/v1/files/{file_id}"))?,
+        };
         if !r.ok() {
             return Ok(Fetched::Skipped);
         }
-        self.fetch_described_file(c, file_id, &r.json()?, display, files)
+        self.fetch_described_file(c, file_id, &r.json()?, display, ctx)
     }
 
     /// [`Engine::fetch_file`] for a file whose Canvas description is already
@@ -42,7 +50,7 @@ impl Engine {
         file_id: i64,
         info: &serde_json::Value,
         display: Option<&str>,
-        files: &FileListing,
+        ctx: &CourseCtx,
     ) -> Result<Fetched, String> {
         let name = file_name(info, display);
 
@@ -81,7 +89,7 @@ impl Engine {
         } else {
             SyncedKind::Files
         };
-        let Some(inner) = self.place_file(c, file_id, kind, &name, files)? else {
+        let Some(inner) = self.place_file(c, file_id, kind, &name, &ctx.files)? else {
             return Ok(Fetched::Skipped);
         };
         let Some(rel) = paths::course_rel_path(&c.code, &inner) else {
@@ -253,7 +261,7 @@ impl Engine {
             if !ctx.crawl.seen_files.insert(id.to_string()) {
                 continue;
             }
-            if let Err(e) = self.fetch_described_file(c, id, info, None, &ctx.files) {
+            if let Err(e) = self.fetch_described_file(c, id, info, None, ctx) {
                 self.reporter
                     .log("warning", &c.code, &format!("file {id}: {e}"));
             }

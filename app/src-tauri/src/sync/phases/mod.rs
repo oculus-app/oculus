@@ -16,6 +16,7 @@ pub(in crate::sync) mod office_queue;
 mod office_queue_tests;
 mod output;
 mod placement;
+pub(in crate::sync) mod prefetch;
 mod videos;
 
 pub use ed_workspace::Mirrored;

@@ -2,6 +2,7 @@
 
 use crate::library::layout::{self, SyncedKind};
 use crate::pages::md;
+use crate::sync::phases::prefetch::Key;
 use crate::sync::render::{escape_md, file_toc_line, items_of, slug};
 use crate::sync::SourceDates;
 use crate::sync::{CourseCtx, Engine, Fetched, Progress, Subject, TaskDocs};
@@ -17,7 +18,19 @@ impl Engine {
             "/api/v1/courses/{}/modules?include[]=items&per_page=100",
             c.id
         ))?;
+        self.with_prefetch(c, &modules, ctx, |ctx| {
+            self.walk_modules(c, tasks, &modules, ctx)
+        })
+    }
 
+    /// Each module's items in order, then its TOC.
+    fn walk_modules(
+        &self,
+        c: &Subject,
+        tasks: &TaskDocs,
+        modules: &[serde_json::Value],
+        ctx: &mut CourseCtx,
+    ) -> Result<(), String> {
         // Nested fetches are not counted, so the total holds still.
         let total_items: usize = modules
             .iter()
@@ -30,7 +43,7 @@ impl Engine {
             .sum();
         let mut processed = 0usize;
 
-        for m in &modules {
+        for m in modules {
             if self.reporter.cancelled() {
                 break;
             }
@@ -94,7 +107,7 @@ impl Engine {
                         };
                         let mut fetched = Fetched::Skipped;
                         if ctx.crawl.seen_files.insert(id.to_string()) {
-                            match self.fetch_file(c, id, Some(title), &ctx.files) {
+                            match self.fetch_file(c, id, Some(title), ctx) {
                                 Ok(f) => fetched = f,
                                 Err(e) => self.reporter.log(
                                     "warning",
@@ -180,7 +193,7 @@ impl Engine {
                 continue;
             }
             let Ok(fid) = id.parse::<i64>() else { continue };
-            if let Err(e) = self.fetch_file(c, fid, None, &ctx.files) {
+            if let Err(e) = self.fetch_file(c, fid, None, ctx) {
                 self.reporter
                     .log("warning", &c.code, &format!("file {id}: {e}"));
             }
@@ -204,9 +217,16 @@ impl Engine {
         {
             ctx.front_page.take().expect("checked above").1
         } else {
-            let r = self
-                .canvas
-                .get(&format!("/api/v1/courses/{}/pages/{page_url}", c.id))?;
+            let prefetched = ctx
+                .prefetch
+                .as_ref()
+                .and_then(|p| p.take(&Key::Page(page_url.to_string())));
+            let r = match prefetched {
+                Some(r) => r,
+                None => self
+                    .canvas
+                    .get(&format!("/api/v1/courses/{}/pages/{page_url}", c.id))?,
+            };
             if !r.ok() {
                 return Ok(None);
             }

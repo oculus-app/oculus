@@ -58,6 +58,9 @@ pub struct Engine {
     /// fixture.
     #[cfg(test)]
     pub(super) file_listing_cache: bool,
+    /// Threads per course that request module items ahead of the walk; 0
+    /// turns the prefetch off.
+    pub(super) prefetch_workers: usize,
 }
 
 impl Engine {
@@ -92,6 +95,7 @@ impl Engine {
             on_course: None,
             #[cfg(test)]
             file_listing_cache: true,
+            prefetch_workers: crate::sync::phases::prefetch::PREFETCH_WORKERS,
         }
     }
 
@@ -237,6 +241,12 @@ impl Engine {
     #[cfg(test)]
     pub(crate) fn with_file_listing_cache(mut self, on: bool) -> Self {
         self.file_listing_cache = on;
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_prefetch_workers(mut self, n: usize) -> Self {
+        self.prefetch_workers = n;
         self
     }
 

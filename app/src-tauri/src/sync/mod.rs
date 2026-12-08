@@ -278,6 +278,9 @@ pub(in crate::sync) struct CourseCtx {
     /// Front page `(slug, json)` fetched by `scrape_home`, reused by
     /// `fetch_page` so a module item or link to it avoids a second request.
     pub(in crate::sync) front_page: Option<(String, serde_json::Value)>,
+    /// Module pages and files requested ahead of the modules walk, while it
+    /// runs (`phases::prefetch`).
+    pub(in crate::sync) prefetch: Option<std::sync::Arc<phases::prefetch::Prefetch>>,
     pub(in crate::sync) use_cache: bool,
 }
 
