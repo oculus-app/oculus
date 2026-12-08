@@ -13,6 +13,7 @@ import {
   syncCalendars,
 } from "@/lib/planning/calendar";
 import { FILE_SCRAPED_EVENT, type FileScraped } from "@/lib/pipeline/syncRunner";
+import { LECTURES_CHANGED_EVENT } from "@/lib/lectures";
 import { forgetPageSnapshots } from "@/lib/whiteboard/snapshots";
 import { useTauriEvent } from "@/hooks/backend/useEvents";
 import { STAGES_RESTARTED, parseStatuses, pipeline } from "./pipelineEvents";
@@ -142,6 +143,7 @@ export function useScrapeEvents() {
         for (const s of subjects) {
           try {
             await invoke<number>("echo360_sync_lectures", { canvasCourseId: s.id });
+            window.dispatchEvent(new CustomEvent(LECTURES_CHANGED_EVENT));
           } catch (err) {
             addLog(`lectures ${s.code}: ${err}`, "warning").catch(() => {});
           }
