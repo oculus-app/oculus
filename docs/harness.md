@@ -799,9 +799,10 @@ still update the picker.
   token in the login keychain (`gemini` / `antigravity`) through go-keyring,
   whose item trusts only `/usr/bin/security`, so the probe runs that tool and
   no keychain prompt appears; elsewhere it reads the CLI's
-  `antigravity-oauth-token` file. The token is never refreshed: within a
-  minute of expiry the probe is skipped and the saved windows stay until
-  agy's next turn renews it.
+  `antigravity-oauth-token` file. The token lasts an hour and Oculus never
+  refreshes it itself: within a minute of expiry the probe runs `agy models`
+  (a listing, nothing billed), which renews and saves agy's sign-in, then
+  reads it again; a failed renewal is retried after ten minutes.
 
 **Names cost a turn outside the thread.** No CLI emits a title, so
 `Harness::name_thread` runs one on the `threadNaming` job's model;

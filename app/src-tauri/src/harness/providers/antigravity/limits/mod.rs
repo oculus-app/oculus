@@ -6,12 +6,13 @@ mod summary;
 mod tests;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use chrono::Utc;
 
-use crate::harness::event::RateWindow;
-use crate::harness::{HarnessEvent, Sink};
+use crate::harness::event::{Provider, RateWindow};
+use crate::harness::{discover, HarnessEvent, Sink};
 
 use credentials::Credentials;
 use summary::{map_windows, Summary};
@@ -50,8 +51,13 @@ pub(in crate::harness) fn refresh(sink: Sink) {
     }
 }
 
+/// An expired sign-in is renewed at most this often, so a broken one costs
+/// one `agy models` a while rather than one per read.
+const RENEW_GAP: Duration = Duration::from_secs(10 * 60);
+static LAST_RENEW: Mutex<Option<Instant>> = Mutex::new(None);
+
 fn probe() -> Vec<RateWindow> {
-    let Some(credentials) = Credentials::load() else {
+    let Some(credentials) = Credentials::load().or_else(renewed) else {
         return Vec::new();
     };
     let agent = ureq::AgentBuilder::new()
@@ -69,6 +75,35 @@ fn probe() -> Vec<RateWindow> {
             Some((summary, requested_at))
         });
     map_windows(summaries)
+}
+
+/// agy's access token lasts an hour and only agy renews it, so an expired
+/// one is handed to `agy models` (a listing, nothing billed), which renews
+/// and saves it on the way, and read again.
+fn renewed() -> Option<Credentials> {
+    credentials::stored()?;
+    {
+        let mut last = LAST_RENEW.lock().unwrap();
+        if last.is_some_and(|at| at.elapsed() < RENEW_GAP) {
+            return None;
+        }
+        *last = Some(Instant::now());
+    }
+    let bin = discover::binary(Provider::Antigravity).ok()?;
+    match crate::harness::antigravity::run_models(&bin, &discover::child_env()) {
+        Ok(run) if run.success => Credentials::load(),
+        Ok(run) => {
+            elog!(
+                "[oculus] antigravity sign-in renewal: {}",
+                run.stderr.trim()
+            );
+            None
+        }
+        Err(e) => {
+            elog!("[oculus] antigravity sign-in renewal: {e}");
+            None
+        }
+    }
 }
 
 fn hosts(auth_method: Option<&str>) -> [&'static str; 2] {
