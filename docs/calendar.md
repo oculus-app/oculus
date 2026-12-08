@@ -290,8 +290,10 @@ alerts in Calendar:
 
 A layer belongs to exactly one calendar (`SLOT_LAYERS` in `slots.ts`), so a
 note never has two two-way copies: `parseExportLayers(raw, slot)` drops any
-layer outside the row's slot, and `setMacExportLayers` stores only slot
-layers. An edit made to a one-way event in Calendar is overwritten. Each
+layer outside the row's slot, and `setMacExportLayers` stores only the
+slot's layers the student chose plus, on Oculus, any layer from before the
+split that hasn't moved yet (it reads and writes under `exclusiveMacRows`,
+so it never writes back a layer the split or a turn-off cut meanwhile). An edit made to a one-way event in Calendar is overwritten. Each
 calendar is an `external_calendars` row with `role = 'export'`, its slot
 (unique: one row per slot), its identifier as `external_id`, its tag colour
 and its `export_layers`; the slot's title and colour come from Rust's
@@ -316,18 +318,23 @@ already and fails without it.
   (`makeSlotCalendar`). One that can't be made leaves the others made, and
   its error is raised after they run. A row starts with its slot's default
   layers (Oculus: Notes and Tasks; Oculus Classes: Classes; Oculus
-  Deadlines: Deadlines).
+  Deadlines: Deadlines), unless the Oculus row still holds that slot's
+  layers from before the split: then it starts with those, and they leave
+  the Oculus row in the same step.
 - **Turning one off.** `disableMacExport(calendar)` deletes that row and its
   `calendar_exports` rows, then the calendar Oculus made, and changes nothing
   in Oculus or in the other two. It waits out a run in flight and starts none
   until it is done (`runQueue`'s `whilePaused`), and the row goes first, so
-  no run can make the calendar again. The row's switch turns it off, and a
-  toast says whether the calendar left Calendar (without full access it is
-  still there to delete). Each row's ⋯ (`ExportRowMenu`) holds a checkbox
-  per layer its slot carries (Oculus: Notes, Tasks; Oculus Classes:
-  Classes, Recordings; none for Oculus Deadlines) and Refresh now. A row
-  has no second line but its `last_error`: the paused notes
-  (`NOTES_PAUSED_MESSAGE`) as an amber warning, anything else as an error.
+  no run can make the calendar again. Turning off Oculus Classes or Oculus
+  Deadlines also cuts that slot's layers from an Oculus row that still holds
+  them from before the split, or the next split would make it again. The
+  row's switch turns it off, and a toast says whether the calendar left
+  Calendar (without full access it is still there to delete). Each row's ⋯
+  (`ExportRowMenu`) holds a checkbox per layer its slot carries (Oculus:
+  Notes, Tasks; Oculus Classes: Classes, Recordings; none for Oculus
+  Deadlines) and Refresh now. A row has no second line but its `last_error`:
+  the paused notes (`NOTES_PAUSED_MESSAGE`) as an amber warning, anything
+  else as an error.
 - **An install from before the three calendars** has one Oculus row whose
   layers may include classes, recordings and deadlines; one that stored none
   (or unreadable ones) meant the four defaults, which migration 79 writes

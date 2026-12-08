@@ -117,6 +117,17 @@ describe("turning Oculus's calendars on", () => {
     expect((await rows()).map((r) => r[0]).sort()).toEqual(["classes", "deadlines", "own"]);
   });
 
+  test("a slot made from layers Oculus still holds takes them off Oculus in the same step", async () => {
+    seedThree();
+    sqlite.exec(`UPDATE external_calendars SET export_layers = '["class","lecture","note","task"]' WHERE id = 1`);
+    sqlite.exec("DELETE FROM external_calendars WHERE id = 2");
+    statuses = ["full"];
+    await exp.enableMacExport("classes");
+    const layers = async (slot: string) => JSON.parse((await list()).find((c) => c.export_slot === slot)!.export_layers!);
+    expect(await layers("classes")).toEqual(["class", "lecture"]);
+    expect(await layers("own")).toEqual(["note", "task"]);
+  });
+
   test("without full access nothing is made", async () => {
     await expect(exp.enableMacExport()).rejects.toThrow();
     expect(made()).toEqual([]);
@@ -137,6 +148,16 @@ describe("turning one calendar off", () => {
       { calendar_id: 1, oculus_id: "local_1" },
       { calendar_id: 3, oculus_id: "asg_1" },
     ]);
+  });
+
+  test("Oculus Classes off also takes classes off an Oculus row that still holds them, so no run makes it again", async () => {
+    seedThree();
+    sqlite.exec(`UPDATE external_calendars SET export_layers = '["class","due","note","task"]' WHERE id = 1`);
+    statuses = ["full"];
+    const classes = (await list()).find((c) => c.export_slot === "classes")!;
+    await exp.disableMacExport(classes);
+    const own = (await list()).find((c) => c.export_slot === "own")!;
+    expect(JSON.parse(own.export_layers!)).toEqual(["due", "note", "task"]);
   });
 
   test("Oculus off leaves Oculus Classes and Oculus Deadlines running", async () => {
@@ -165,5 +186,23 @@ describe("changing a calendar's layers", () => {
     const deadlines = (await list()).find((c) => c.export_slot === "deadlines")!;
     await exp.setMacExportLayers(deadlines, ["class", "note"]);
     expect((await list()).find((c) => c.export_slot === "deadlines")!.export_layers).toBe("[]");
+  });
+
+  test("waits for a step that holds the Mac rows, so a layer cut meanwhile is not written back", async () => {
+    seedThree();
+    sqlite.exec(`UPDATE external_calendars SET export_layers = '["class","note","task"]' WHERE id = 1`);
+    const own = (await list()).find((c) => c.export_slot === "own")!;
+    let release = () => {};
+    const held = exp.exclusiveMacRows(async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      sqlite.exec(`UPDATE external_calendars SET export_layers = '["note","task"]' WHERE id = 1`);
+    });
+    const changing = exp.setMacExportLayers(own, ["note"]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(JSON.parse((await list()).find((c) => c.id === 1)!.export_layers!)).toEqual(["class", "note", "task"]);
+    release();
+    await held;
+    await changing;
+    expect(JSON.parse((await list()).find((c) => c.id === 1)!.export_layers!)).toEqual(["note"]);
   });
 });

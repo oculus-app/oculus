@@ -108,12 +108,24 @@ export function cancelScheduledMacExport(): void {
   timer = null;
 }
 
+/** Cuts `slot`'s layers from the Oculus row's stored ones, so a layer from
+ *  before the split never brings back a calendar that is off or sends twice.
+ *  Run it under `exclusiveMacRows`. */
+async function cutFromOwn(rows: readonly DbExternalCalendar[], slot: ExportSlot): Promise<void> {
+  const own = slotRow(rows, "own");
+  if (!own || slot === "own") return;
+  const stored = storedExportLayers(own.export_layers, "own");
+  const kept = stored.filter((l) => slotOfLayer(l) !== slot);
+  if (kept.length !== stored.length) await updateExternalCalendar(own.id, { exportLayers: kept });
+}
+
 /**
  * Turns export on: with no slot and no Oculus calendar yet, makes all three;
  * with a slot, makes that one if it is off. Each calendar and its row are made
  * together; one that can't be made leaves the others made and its error is
  * raised after they run. A slot whose layers an Oculus row from before the
- * split still holds starts with those layers.
+ * split still holds starts with those layers, which leave Oculus in the same
+ * step, as the split does.
  */
 export async function enableMacExport(slot?: ExportSlot): Promise<void> {
   const listed = await listExternalCalendars();
@@ -132,7 +144,9 @@ export async function enableMacExport(slot?: ExportSlot): Promise<void> {
         await makeSlotCalendar(io, s, held.length > 0 ? held : SLOT_DEFAULT_LAYERS[s]);
       } catch (error) {
         first ??= { error };
+        continue;
       }
+      await cutFromOwn(await listExternalCalendars(), s);
     }
     return first;
   });
@@ -147,11 +161,16 @@ export async function enableMacExport(slot?: ExportSlot): Promise<void> {
 /** Turns one calendar off: deletes its row and its mappings, then the
  *  calendar Oculus made; nothing in Oculus and no other calendar changes. The
  *  row goes first and no run starts meanwhile, so none can make the calendar
- *  again. Says whether the calendar left Calendar, which needs full access. */
+ *  again; Oculus Classes or Oculus Deadlines also leaves the Oculus row's
+ *  layers from before the split. Says whether the calendar left Calendar,
+ *  which needs full access. */
 export async function disableMacExport(calendar: DbExternalCalendar): Promise<boolean> {
   cancelScheduledMacExport();
   return queue.whilePaused(async () => {
-    await deleteExternalCalendar(calendar.id);
+    await exclusiveMacRows(async () => {
+      await deleteExternalCalendar(calendar.id);
+      if (calendar.export_slot) await cutFromOwn(await listExternalCalendars(), calendar.export_slot);
+    });
     io.changed();
     if (!calendar.external_id || (await status()) !== "full") return false;
     try {
@@ -164,13 +183,18 @@ export async function disableMacExport(calendar: DbExternalCalendar): Promise<bo
 }
 
 /** Changes which of its slot's layers a calendar sends, then runs. An Oculus
- *  row keeps any layer from before the split, which the run still moves. */
+ *  row keeps any layer from before the split, which the run still moves; the
+ *  read and the write share one `exclusiveMacRows` step, so neither the split
+ *  nor a turn-off can cut a layer in between that this write puts back. */
 export async function setMacExportLayers(calendar: DbExternalCalendar, layers: ExportLayer[]): Promise<void> {
   const slot = calendar.export_slot;
   if (!slot) return;
-  const current = (await listExternalCalendars()).find((c) => c.id === calendar.id) ?? calendar;
-  const chosen = layers.filter((l) => SLOT_LAYERS[slot].includes(l));
-  const pending = storedExportLayers(current.export_layers, slot).filter((l) => !SLOT_LAYERS[slot].includes(l));
-  await updateExternalCalendar(calendar.id, { exportLayers: [...chosen, ...pending] });
+  await exclusiveMacRows(async () => {
+    const current = (await listExternalCalendars()).find((c) => c.id === calendar.id);
+    if (!current) return;
+    const chosen = layers.filter((l) => SLOT_LAYERS[slot].includes(l));
+    const pending = storedExportLayers(current.export_layers, slot).filter((l) => !SLOT_LAYERS[slot].includes(l));
+    await updateExternalCalendar(calendar.id, { exportLayers: [...chosen, ...pending] });
+  });
   await syncMacExport();
 }
