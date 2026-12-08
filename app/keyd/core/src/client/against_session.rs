@@ -519,3 +519,167 @@ fn the_markers_round_trip_through_session_mark_sign_out_and_session_status() {
     app.session_mark(true).unwrap();
     assert_eq!(flags(&app), (true, false));
 }
+
+/// Runs the real platform peer check while assigning `Role::Cli`, counting
+/// inspections so the measurement sees the real OS caller-check cost.
+struct RealPeers {
+    inner: Box<dyn crate::platform::PeerCheck>,
+    seen: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl crate::platform::PeerCheck for RealPeers {
+    fn inspect(&self, conn: &crate::platform::Conn) -> crate::platform::Caller {
+        self.seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        crate::platform::Caller {
+            role: Role::Cli,
+            ..self.inner.inspect(conn)
+        }
+    }
+
+    fn admit(&self, caller: &crate::platform::Caller) -> Result<(), String> {
+        self.inner.admit(caller)
+    }
+}
+
+fn summarize_us(label: &str, times: &mut [Duration], extra: &str) {
+    times.sort();
+    let n = times.len();
+    let total_us: f64 = times.iter().map(|d| d.as_secs_f64() * 1e6).sum();
+    let mean = total_us / n as f64;
+    let median = times[n / 2].as_secs_f64() * 1e6;
+    let p95 = times[n * 95 / 100].as_secs_f64() * 1e6;
+    println!("{label}: n={n} mean={mean:.1}us median={median:.1}us p95={p95:.1}us{extra}");
+}
+
+/// End-to-end `forward` overhead over a real OS endpoint against a keep-alive
+/// fake Canvas origin: `cargo test --all-features -- --ignored --nocapture
+/// forward_overhead_per_request`.
+#[test]
+#[ignore = "a timing measurement, run by hand"]
+fn forward_overhead_per_request() {
+    let canvas = FakeOrigin::start_keep_alive(|hit| {
+        let mut headers = vec![("Content-Type", "application/json".into())];
+        if hit.path.contains("cookie=1") {
+            headers.push(("Set-Cookie", "_csrf_token=csrf1; Path=/".into()));
+        }
+        Answer {
+            status: 200,
+            headers,
+            body: br#"{"id":1,"name":"ok"}"#.to_vec(),
+        }
+    });
+    let ed = FakeOrigin::start(|_| ok(b""));
+    // Short path, because a unix socket path is limited to 104 bytes.
+    struct TempDir(PathBuf);
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+    let dir = TempDir(PathBuf::from(format!(
+        "/tmp/keyd-perf-{}",
+        std::process::id()
+    )));
+    std::fs::remove_dir_all(&dir.0).ok();
+    paths::ensure_state_dir(&dir.0).unwrap();
+    let sock = paths::socket(&dir.0);
+    let listener = crate::platform::Listener::bind(&sock).unwrap();
+    #[cfg(all(windows, feature = "test-support"))]
+    let _reg = crate::platform::register_test_broker(&sock).unwrap();
+
+    let state = State::new(
+        BUILD,
+        dir.0.clone(),
+        Box::new(StaticKey(MasterKey::from_bytes([6; 32]))),
+        Box::new(NoLegacy),
+    )
+    .with_routes(routes(&canvas, &ed));
+    let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let peers = RealPeers {
+        inner: crate::platform::peer_check(crate::platform::Policy::SameUser),
+        seen: seen.clone(),
+    };
+    let server = Arc::new(Server::new(state, Box::new(peers), Duration::from_secs(60)));
+    std::thread::spawn(move || server.run(&[listener]));
+
+    let client = Client::at(&dir.0);
+    client.session_put(SessionKind::Canvas, COOKIE).unwrap();
+    // Warm up one request so one-time setup does not skew the sample.
+    client
+        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+        .unwrap();
+
+    let keyd_before = seen.load(std::sync::atomic::Ordering::SeqCst);
+    let tcp_before = canvas.connections();
+    let mut seq = Vec::with_capacity(300);
+    for _ in 0..300 {
+        let t = Instant::now();
+        let res = client
+            .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+            .unwrap();
+        assert_eq!(res.status, 200);
+        seq.push(t.elapsed());
+    }
+    let keyd_seq = seen.load(std::sync::atomic::Ordering::SeqCst) - keyd_before;
+    let tcp_seq = canvas.connections() - tcp_before;
+    summarize_us(
+        "seq 300",
+        &mut seq,
+        &format!(" keyd_conns={keyd_seq} origin_tcp={tcp_seq}"),
+    );
+
+    let keyd_before = seen.load(std::sync::atomic::Ordering::SeqCst);
+    let tcp_before = canvas.connections();
+    let mut seq_cookie = Vec::with_capacity(300);
+    for _ in 0..300 {
+        let t = Instant::now();
+        let res = client
+            .send("canvas", "GET", "/api/v1/courses?cookie=1", &[], b"", WAIT)
+            .unwrap();
+        assert_eq!(res.status, 200);
+        seq_cookie.push(t.elapsed());
+    }
+    let keyd_cookie = seen.load(std::sync::atomic::Ordering::SeqCst) - keyd_before;
+    let tcp_cookie = canvas.connections() - tcp_before;
+    summarize_us(
+        "seq 300 (unchanged Set-Cookie)",
+        &mut seq_cookie,
+        &format!(" keyd_conns={keyd_cookie} origin_tcp={tcp_cookie}"),
+    );
+
+    let keyd_before = seen.load(std::sync::atomic::Ordering::SeqCst);
+    let tcp_before = canvas.connections();
+    let wall_start = Instant::now();
+    let handles: Vec<_> = (0..8)
+        .map(|_| {
+            let c = client.clone();
+            std::thread::spawn(move || {
+                let mut local = Vec::with_capacity(100);
+                for _ in 0..100 {
+                    let t = Instant::now();
+                    let res = c
+                        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+                        .unwrap();
+                    assert_eq!(res.status, 200);
+                    local.push(t.elapsed());
+                }
+                local
+            })
+        })
+        .collect();
+    let mut par = Vec::with_capacity(800);
+    for h in handles {
+        par.extend(h.join().unwrap());
+    }
+    let wall = wall_start.elapsed();
+    let keyd_par = seen.load(std::sync::atomic::Ordering::SeqCst) - keyd_before;
+    let tcp_par = canvas.connections() - tcp_before;
+    summarize_us(
+        "par 8x100",
+        &mut par,
+        &format!(
+            " wall={:.2}ms keyd_conns={keyd_par} origin_tcp={tcp_par}",
+            wall.as_secs_f64() * 1000.0
+        ),
+    );
+}
