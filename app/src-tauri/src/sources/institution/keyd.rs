@@ -126,7 +126,7 @@ fn outdated(canvas: &str) -> String {
 /// the profile, or why the call may not go.
 pub fn bound() -> Result<String, KeydError> {
     let dir = crate::library::paths::data_dir();
-    let Some(inst) = super::load(&dir) else {
+    let Some(inst) = super::current() else {
         return Err(KeydError::Site(super::NOT_CONFIGURED.to_string()));
     };
     let site = inst.site();

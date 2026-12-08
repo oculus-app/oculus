@@ -239,8 +239,11 @@ sanitise to one (`Week 1.pdf`, `week_1.pdf`). One id takes the plain path,
 (`app/src-tauri/src/sync/phases/placement.rs`) decides, for the sync and the
 video download alike, and records path → id in `.oculus/file-paths.json`
 (`library::paths::file_paths_path`), so the order Canvas lists files in never
-moves one. Paths compare as the macOS disk does, ignoring case and Unicode
-form.
+moves one. The map stays in memory per data dir behind `CHOOSING` (re-reading
+and merging whenever the file changes on disk), releases the lock during Canvas
+ownership checks and re-checks the owner afterwards, and flushes dirty entries
+after each course, at the end of a run and after on-demand video placements.
+Paths compare as the macOS disk does, ignoring case and Unicode form.
 
 - The first id to ask takes a free plain path.
 - When another id asks for a taken one, Canvas is asked for the recorded owner.

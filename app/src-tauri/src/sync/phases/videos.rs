@@ -51,6 +51,7 @@ impl Engine {
         let inner = self
             .place_file(c, file_id, SyncedKind::Media, name)?
             .ok_or_else(invalid)?;
+        self.flush_file_paths()?;
         let rel = paths::course_rel_path(&c.code, &inner).ok_or_else(invalid)?;
         let dest = self.data_dir.join(&rel);
         let part = dest.with_file_name(format!(

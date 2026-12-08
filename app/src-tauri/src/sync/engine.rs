@@ -58,6 +58,13 @@ impl Engine {
         }
     }
 
+    fn save_file_paths(&self) {
+        if let Err(e) = self.flush_file_paths() {
+            self.reporter
+                .log("warning", "", &format!("file-paths.json: {e}"));
+        }
+    }
+
     pub fn with_pdf_parsing(mut self, on: bool) -> Self {
         self.parse_pdfs = on;
         self
@@ -148,6 +155,7 @@ impl Engine {
 
         for (i, c) in subjects.iter().enumerate() {
             if self.reporter.cancelled() {
+                self.save_file_paths();
                 return i;
             }
             let _course_span = trace::span("course", &c.code, &c.code);
@@ -157,6 +165,7 @@ impl Engine {
                 self.reporter.log("error", "", &message);
                 self.reporter.canvas_expired(&message);
                 self.save_manifest();
+                self.save_file_paths();
                 return i + 1;
             }
             if let Err(e) = result {
@@ -172,6 +181,7 @@ impl Engine {
                     .log("warning", &c.code, &format!("agent docs: {e}"));
             }
             self.save_manifest();
+            self.save_file_paths();
             self.reporter.progress(&Progress {
                 done: i + 1,
                 total,
@@ -180,6 +190,7 @@ impl Engine {
                 label: String::new(),
             });
         }
+        self.save_file_paths();
         self.forget_edit_records();
         subjects.len()
     }
