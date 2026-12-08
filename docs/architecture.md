@@ -118,9 +118,10 @@ with the app's icon.
   (`app/keyd/core/src/platform/macos/registrar.rs`). One thread accepts and decides to exit
   (`app/keyd/core/src/server.rs`): it waits a tick for a client on any
   listener, and only when none came does it exit after 60 s with no request
-  in flight, so a client that arrives then stays queued in launchd's socket
-  for the next keyd instead of being dropped. A client that connects and
-  sends nothing does not keep it alive.
+  in flight, atomically refusing any new request on open idle connections so
+  a client that arrives then stays queued in launchd's socket for the next
+  keyd instead of being dropped. An idle connection — silent or waiting
+  between requests in a client's pool — does not keep keyd alive.
 - **One keychain item.** The master key, `com.tchan.oculus.keyd` / `master`,
   labelled "Oculus keys" because the access prompt quotes the label. keyd
   creates it on the first op that needs the vault and never rewrites it; it
@@ -183,7 +184,8 @@ with the app's icon.
   body, byte for byte, whatever the status: redirects come back unfollowed
   (so a cookie never reaches a second origin), and `upstream` means no answer arrived (DNS, connect,
   TLS, reset). A route with no session is `missing` (on `canvas`, after keyd
-  has tried to sign in). ureq runs without gzip or proxy variables.
+  has tried to sign in). ureq runs without gzip or proxy variables and keeps
+  up to 16 idle connections per host.
   - **Cloud routes** have no timeout past ureq's 30 s connect: an embed or a
     parse takes minutes. **Session routes** also fail a forward whose origin
     sends nothing for 180 s (`SESSION_READ_TIMEOUT`, one read, not a total),
@@ -223,7 +225,7 @@ with the app's icon.
   items are imported the same way, by `okta_status` and the sign-in, and
   `okta_save` marks them; `okta_forget` marks and removes them. Entries under
   `keyd.` are bookkeeping no op can name (`app/keyd/core/src/names.rs`).
-- **The caller check runs before any request is read.** The peer's uid must
+- **The caller check runs once per connection, before any request is read.** The peer's uid must
   be keyd's. A bundled keyd then admits only executables inside the outermost
   app bundle above it — Oculus.app, which its helper is nested in — while
   that bundle's seal, nested code included, verifies strictly
@@ -249,8 +251,14 @@ with the app's icon.
   owns the authenticated and signed-out markers
   ([auth.md](./auth.md#with-keyd-installed-keyd-holds-the-credentials-and-runs-the-sign-in)).
 - **Voyage, MinerU, Groq and the Okta sign-in go through it.** `credentials::Credentialed`
-  (`keyd_core::client::Client`, `app/keyd/core/src/client.rs`) is the client,
-  one connection per call. It treats a missing socket or a refused connect as keyd not
+  (`keyd_core::client::Client`, `app/keyd/core/src/client.rs`) is the client.
+  It shares a pool of up to 8 idle connections across its clones: a clean
+  buffered reply returns its connection to the pool, while `send_stream`
+  always opens and closes its own. When keyd exits idle while the client
+  holds pooled connections, the next call hits a write error or a zero-byte
+  close or reset before any reply byte arrives, clears the pool, and retries
+  once on a fresh connection (which starts keyd again through launchd); a
+  failure on a fresh connection surfaces as it is. It treats a missing socket or a refused connect as keyd not
   installed (`KeydError::Absent`), the only case in which a caller reads the
   keychain itself; every other error surfaces. The Voyage and MinerU clients,
   Groq transcription, the three keys' Settings commands
