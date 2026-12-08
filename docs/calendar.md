@@ -497,7 +497,17 @@ starts nothing.
     with notice-driven runs at least 30 s apart; a notice inside the gap
     runs when it ends. The run the export's own commit sets off finds
     nothing to change and commits nothing, so the notices stop there, and a
-    refresh that finds the stored events writes nothing;
+    refresh that finds the stored events writes nothing. If they don't stop
+    (an event whose fields EventKit or the server hands back differently
+    from how they were written never matches its fingerprint, or a batch
+    that fails each time resets the store and raises a notice), a breaker
+    holds: when a notice-driven run wrote to Calendar (a batch applied or a
+    calendar made) or its export failed, the gap doubles (30 s, 60 s, 2 min
+    … up to an hour), and one that did neither puts it back to 30 s. The
+    trigger learns this from `macExportActivity`, a count of the export's
+    Calendar writes and failed runs read before and after the run (a manual
+    run queued in between counts too). Manual syncs and the other triggers
+    keep their own timing;
   - calendar links (`links`) every hour, and when the window comes back
     with the last link refresh over an hour old, since a sleeping Mac skips
     timers.

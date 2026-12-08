@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   MAC_CALENDAR_CHANGED_EVENT,
   autoSyncCalendars,
+  macExportActivity,
   startAutoSync,
   useCalendarSyncStore,
   type AutoSyncTriggers,
@@ -32,7 +33,8 @@ export function useCalendarAutoSync() {
           afterPaint: (start) => requestAnimationFrame(() => window.setTimeout(start, 0)),
           enabled: () => state().autoSync,
           linksSyncedAt: () => state().linksSyncedAt,
-          sync: (scope) => void autoSyncCalendars(scope)?.catch((e) => console.error("calendar sync failed", e)),
+          sync: (scope) => autoSyncCalendars(scope)?.catch((e) => console.error("calendar sync failed", e)),
+          exportActivity: macExportActivity,
         });
       })
       .catch((e) => console.error("reading the calendar sync settings failed", e));

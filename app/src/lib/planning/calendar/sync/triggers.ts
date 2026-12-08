@@ -6,6 +6,8 @@ export const MAC_CALENDAR_CHANGED_EVENT = "mac-calendar-changed";
 export const NOTICE_DEBOUNCE_MS = 3_000;
 /** Runs started by notices begin at least this far apart. */
 export const NOTICE_GAP_MS = 30_000;
+/** The longest the gap grows while notice-driven runs keep writing. */
+export const NOTICE_GAP_MAX_MS = 60 * 60_000;
 /** How often calendar links refresh, and how old a refresh focus finds stale. */
 export const LINKS_EVERY_MS = 60 * 60_000;
 
@@ -24,7 +26,10 @@ export interface AutoSyncEnv {
   enabled(): boolean;
   /** When calendar links last finished refreshing, or null. */
   linksSyncedAt(): number | null;
-  sync(scope: CalendarSyncScope): void;
+  /** Starts a sync; settles when the run covering it has finished. */
+  sync(scope: CalendarSyncScope): Promise<unknown> | void;
+  /** `macExportActivity`: Calendar writes and failed export runs so far. */
+  exportActivity(): number;
 }
 
 export interface AutoSyncTriggers {
@@ -40,7 +45,10 @@ export interface AutoSyncTriggers {
  * paint, the Mac's calendars 3 s after Calendar's last change notice (runs at
  * least 30 s apart; a notice inside the gap runs when it ends), calendar links
  * every hour, and on focus when their last refresh is over an hour old (a
- * sleeping Mac skips timers). Each checks the switch when it fires.
+ * sleeping Mac skips timers). Each checks the switch when it fires. A
+ * notice-driven run that wrote to Calendar or whose export failed may have set
+ * off the next notice itself, so the gap doubles, up to an hour; one that did
+ * neither puts it back to 30 s.
  */
 export function startAutoSync(env: AutoSyncEnv): AutoSyncTriggers {
   let stopped = false;
@@ -49,23 +57,30 @@ export function startAutoSync(env: AutoSyncEnv): AutoSyncTriggers {
   let debounce: Timer | null = null;
   let gap: Timer | null = null;
   let noticeRanAt: number | null = null;
+  let noticeGap = NOTICE_GAP_MS;
 
-  const fire = (scope: CalendarSyncScope) => {
-    if (stopped || !env.enabled()) return false;
-    env.sync(scope);
-    return true;
+  const fire = (scope: CalendarSyncScope): Promise<unknown> | null => {
+    if (stopped || !env.enabled()) return null;
+    return Promise.resolve(env.sync(scope));
   };
   const links = () => {
     if (fire("links")) linksAskedAt = env.now();
   };
   const noticeRun = () => {
     gap = null;
-    if (fire("mac")) noticeRanAt = env.now();
+    const before = env.exportActivity();
+    const run = fire("mac");
+    if (!run) return;
+    noticeRanAt = env.now();
+    const settle = () => {
+      noticeGap = env.exportActivity() > before ? Math.min(noticeGap * 2, NOTICE_GAP_MAX_MS) : NOTICE_GAP_MS;
+    };
+    run.then(settle, settle);
   };
   const settled = () => {
     debounce = null;
     if (gap) return;
-    const wait = noticeRanAt == null ? 0 : noticeRanAt + NOTICE_GAP_MS - env.now();
+    const wait = noticeRanAt == null ? 0 : noticeRanAt + noticeGap - env.now();
     if (wait > 0) gap = env.setTimeout(noticeRun, wait);
     else noticeRun();
   };

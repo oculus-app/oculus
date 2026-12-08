@@ -61,12 +61,19 @@ const quiet = { skipExportDebounce: true };
 
 const status = () => invoke<MacCalendarStatus>("mac_calendar_status");
 
+/** Calendar writes and failed runs since launch (`macExportActivity`). */
+let activity = 0;
+const stir = <T>(work: Promise<T>): Promise<T> => {
+  activity++;
+  return work;
+};
+
 const io: ExportIo = {
   status,
-  createCalendar: (slot) => invoke<MacCalendarInfo>("mac_calendar_create_export", { slot }),
+  createCalendar: (slot) => stir(invoke<MacCalendarInfo>("mac_calendar_create_export", { slot })),
   findCalendar: (slot, known) => invoke<MacCalendarInfo | null>("mac_calendar_find_export", { slot, known }),
   read: (calendarIdentifier, known) => invoke("mac_calendar_export_read", { calendarIdentifier, known }),
-  apply: (calendarIdentifier, batch) => invoke("mac_calendar_export_apply", { calendarIdentifier, batch }),
+  apply: (calendarIdentifier, batch) => stir(invoke("mac_calendar_export_apply", { calendarIdentifier, batch })),
   listCalendars: listExternalCalendars,
   insertCalendar: insertExternalCalendar,
   updateCalendar: updateExternalCalendar,
@@ -92,7 +99,17 @@ const queue = runQueue(() => runExport(io));
 /** Runs the export once (`runQueue`: one at a time, none while turning off). */
 export async function syncMacExport(): Promise<void> {
   if (!isMacOS()) return;
-  return queue.sync();
+  return queue.sync().catch((error) => {
+    activity++;
+    throw error;
+  });
+}
+
+/** How many times the export has written to Calendar (a batch applied, a
+ *  calendar made) or failed since launch. A notice-driven run that moves it
+ *  may have set off the next notice itself (`startAutoSync` backs off). */
+export function macExportActivity(): number {
+  return activity;
 }
 
 export const EXPORT_DEBOUNCE_MS = 2000;

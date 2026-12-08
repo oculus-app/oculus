@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   LINKS_EVERY_MS,
   NOTICE_DEBOUNCE_MS,
+  NOTICE_GAP_MAX_MS,
   NOTICE_GAP_MS,
   startAutoSync,
   type AutoSyncEnv,
@@ -16,7 +17,14 @@ function rig(opts: { on?: boolean; painted?: boolean } = {}) {
   let next = 1;
   const timers = new Map<number, { at: number; run: () => void; every?: number }>();
   const runs: { at: number; scope: CalendarSyncScope }[] = [];
-  const state = { on: opts.on ?? true, linksSyncedAt: null as number | null };
+  const state = {
+    on: opts.on ?? true,
+    linksSyncedAt: null as number | null,
+    /** `macExportActivity`. */
+    activity: 0,
+    /** What a run does once it finishes: write to Calendar, say. */
+    afterRun: null as ((scope: CalendarSyncScope) => void) | null,
+  };
   let paint: (() => void) | null = null;
   const env: AutoSyncEnv = {
     now: () => now,
@@ -29,7 +37,11 @@ function rig(opts: { on?: boolean; painted?: boolean } = {}) {
     },
     enabled: () => state.on,
     linksSyncedAt: () => state.linksSyncedAt,
-    sync: (scope) => runs.push({ at: now, scope }),
+    sync: (scope) => {
+      runs.push({ at: now, scope });
+      return Promise.resolve().then(() => state.afterRun?.(scope));
+    },
+    exportActivity: () => state.activity,
   };
   const start = now;
   const triggers = startAutoSync(env);
@@ -47,8 +59,19 @@ function rig(opts: { on?: boolean; painted?: boolean } = {}) {
     }
     now = end;
   };
+  /** `advance`, letting each finished run report before the next timer. */
+  const advanceSettling = async (ms: number) => {
+    const end = now + ms;
+    for (;;) {
+      await new Promise((resolve) => setImmediate(resolve));
+      const due = [...timers.values()].filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      advance(due.at - now);
+    }
+    now = end;
+  };
   const since = () => runs.map((r) => ({ after: r.at - start, scope: r.scope }));
-  return { triggers, state, runs, advance, since, paint: () => paint!(), timers };
+  return { triggers, state, runs, advance, advanceSettling, since, paint: () => paint!(), timers };
 }
 
 describe("launch", () => {
@@ -118,6 +141,77 @@ describe("Calendar's change notice", () => {
     r.state.on = false;
     r.advance(MIN);
     expect(r.runs).toEqual([]);
+  });
+});
+
+describe("a notice-driven run that writes to Calendar", () => {
+  /** Gaps between the notice-driven runs, start to start. */
+  const intervals = (r: ReturnType<typeof rig>) => {
+    const at = r.runs.filter((x) => x.scope === "mac").map((x) => x.at);
+    return at.slice(1).map((t, i) => t - at[i]);
+  };
+
+  test("that commits on every notice backs off to once an hour, not every 30 s", async () => {
+    const r = rig();
+    r.state.afterRun = (scope) => {
+      if (scope === "all") return;
+      r.state.activity++;
+      r.triggers.notice();
+    };
+    r.triggers.notice();
+    await r.advanceSettling(6 * LINKS_EVERY_MS);
+    // 1, 2, 4 … 32 minutes, then the hour cap: 63 minutes, then hourly.
+    expect(intervals(r)).toEqual([
+      ...[2, 4, 8, 16, 32, 64].map((n) => n * NOTICE_GAP_MS),
+      ...[1, 2, 3, 4].map(() => NOTICE_GAP_MAX_MS),
+    ]);
+  });
+
+  test("one legitimate commit costs one doubled gap, then the gap is 30 s again", async () => {
+    const r = rig();
+    let writes = 1;
+    // The first run commits, and Calendar's notice of it follows.
+    r.state.afterRun = (scope) => {
+      if (scope === "all" || writes === 0) return;
+      writes--;
+      r.state.activity++;
+      r.triggers.notice();
+    };
+    r.triggers.notice();
+    await r.advanceSettling(70_000);
+    // A change the student made in Calendar.
+    r.triggers.notice();
+    await r.advanceSettling(2 * MIN);
+    // After the writing run: 60 s; after the quiet one: 30 s again.
+    expect(intervals(r)).toEqual([2 * NOTICE_GAP_MS, NOTICE_GAP_MS]);
+  });
+
+  test("a failing export backs off too, and the switch off still stops everything", async () => {
+    const r = rig();
+    r.state.afterRun = (scope) => {
+      if (scope === "all") return;
+      r.state.activity++;
+      r.triggers.notice();
+    };
+    r.triggers.notice();
+    await r.advanceSettling(10 * MIN);
+    expect(intervals(r)).toEqual([2, 4, 8].map((n) => n * NOTICE_GAP_MS));
+    const ran = r.runs.length;
+    r.state.on = false;
+    await r.advanceSettling(3 * LINKS_EVERY_MS);
+    expect(r.runs).toHaveLength(ran);
+  });
+
+  test("manual and other syncs are unaffected", async () => {
+    const r = rig();
+    r.state.afterRun = (scope) => {
+      if (scope !== "mac") return;
+      r.state.activity++;
+      r.triggers.notice();
+    };
+    r.triggers.notice();
+    await r.advanceSettling(2 * LINKS_EVERY_MS);
+    expect(r.runs.filter((x) => x.scope === "links").map((x) => x.at - r.runs[0].at)).toEqual([LINKS_EVERY_MS, 2 * LINKS_EVERY_MS]);
   });
 });
 

@@ -207,6 +207,22 @@ describe("turning one calendar off", () => {
   });
 });
 
+describe("the export's activity, which notice-driven syncs back off on", () => {
+  test("moves on a failed run and a calendar made, and not on a run with nothing to do", async () => {
+    const start = exp.macExportActivity();
+    await exp.syncMacExport();
+    expect(exp.macExportActivity()).toBe(start);
+    seedThree();
+    statuses = ["full"];
+    await expect(exp.syncMacExport()).rejects.toThrow("unexpected mac_calendar_export_read");
+    expect(exp.macExportActivity()).toBe(start + 1);
+    sqlite.exec("DELETE FROM external_calendars WHERE id = 2");
+    statuses = ["full"];
+    await exp.enableMacExport("classes").catch(() => {});
+    expect(exp.macExportActivity()).toBeGreaterThan(start + 1);
+  });
+});
+
 describe("changing a calendar's layers", () => {
   test("stores only its slot's layers, and Oculus keeps a layer the split hasn't moved yet", async () => {
     seedThree();
