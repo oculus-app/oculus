@@ -1,7 +1,10 @@
 //! A course's documents (home, syllabus, announcements, tasks, pages and
-//! module TOCs) are written in the order the course made them, each once the
-//! downloads it shows have landed: a TOC's file lines and a body's images.
-//! Two documents at one path keep today's last-writer order.
+//! module TOCs) are written as soon as the downloads they show have landed
+//! (a TOC's file lines and a body's images), without blocking unrelated paths
+//! behind a slow download. Two documents at the same path strictly keep
+//! last-writer order.
+
+use std::collections::{HashSet, VecDeque};
 
 use crate::sync::downloads::Pending;
 use crate::sync::phases::Body;
@@ -78,13 +81,11 @@ impl Engine {
         self.write_docs(c, ctx, false);
     }
 
-    /// Write queued documents in order: those already settled, or, with
-    /// `wait`, all of them once their downloads land.
+    /// Write queued documents whose downloads have landed (without blocking
+    /// unrelated paths behind an earlier unsettled document), or, with `wait`,
+    /// drain all remaining documents in order once their downloads land.
     pub(in crate::sync) fn write_docs(&self, c: &Subject, ctx: &mut CourseCtx, wait: bool) {
-        while ctx.writes.front().is_some_and(|doc| wait || doc.settled()) {
-            let Some(doc) = ctx.writes.pop_front() else {
-                break;
-            };
+        for doc in take_ready(&mut ctx.writes, wait) {
             let bytes = doc.render(&c.code);
             let written = self.write_from(
                 c,
@@ -105,5 +106,87 @@ impl Engine {
                 }
             }
         }
+    }
+}
+
+/// Pull documents ready to write from `writes`: with `wait`, everything in
+/// order; otherwise every settled document that has no earlier unsettled
+/// document targeting the same `path`.
+fn take_ready(writes: &mut VecDeque<Doc>, wait: bool) -> Vec<Doc> {
+    if wait {
+        return writes.drain(..).collect();
+    }
+    let mut ready = Vec::new();
+    let mut blocked_paths = HashSet::<String>::new();
+    let mut kept = VecDeque::with_capacity(writes.len());
+    while let Some(doc) = writes.pop_front() {
+        if !blocked_paths.contains(&doc.path) && doc.settled() {
+            ready.push(doc);
+        } else {
+            blocked_paths.insert(doc.path.clone());
+            kept.push_back(doc);
+        }
+    }
+    *writes = kept;
+    ready
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sync::downloads::{Landed, Slot};
+    use crate::sync::Fetched;
+    use std::sync::Arc;
+
+    fn text_doc(path: &str, text: &str) -> Doc {
+        Doc::new(path, vec![Part::Text(text.into())])
+    }
+
+    fn pending_doc(path: &str, title: &str) -> (Doc, Arc<Slot>) {
+        let slot = Arc::new(Slot::default());
+        let doc = Doc::new(
+            path,
+            vec![Part::File {
+                toc: path.into(),
+                indent: String::new(),
+                title: title.into(),
+                fetched: Pending::Later(Arc::clone(&slot)),
+            }],
+        );
+        (doc, slot)
+    }
+
+    #[test]
+    fn an_unsettled_doc_does_not_block_a_settled_doc_at_another_path() {
+        let (slow_a, _slot_a) = pending_doc("Course/Modules/01-week-1.md", "big.pdf");
+        let fast_b = text_doc("Course/Modules/02-week-2.md", "# Week 2\n");
+        let mut writes = VecDeque::from([slow_a, fast_b]);
+
+        let ready = take_ready(&mut writes, false);
+        assert_eq!(ready.len(), 1);
+        assert_eq!(ready[0].path, "Course/Modules/02-week-2.md");
+        assert_eq!(writes.len(), 1);
+        assert_eq!(writes[0].path, "Course/Modules/01-week-1.md");
+    }
+
+    #[test]
+    fn two_docs_at_the_same_path_keep_last_writer_order_even_when_second_settles_first() {
+        let (first, slot) = pending_doc("Course/Pages/same.md", "v1.pdf");
+        let second = text_doc("Course/Pages/same.md", "second version");
+        let mut writes = VecDeque::from([first, second]);
+
+        // Second is settled, but must wait behind first because both target the same path.
+        assert!(take_ready(&mut writes, false).is_empty());
+        assert_eq!(writes.len(), 2);
+
+        // Once first settles, both drain in original order so second writes last.
+        slot.set(Landed::ok(Fetched::Saved(
+            "courses/SUBJ/Course/Files/v1.pdf".into(),
+        )));
+        let ready = take_ready(&mut writes, false);
+        assert_eq!(ready.len(), 2);
+        assert!(ready[0].render("SUBJ").contains("v1.pdf"));
+        assert_eq!(ready[1].render("SUBJ"), "second version");
+        assert!(writes.is_empty());
     }
 }

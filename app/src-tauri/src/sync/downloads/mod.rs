@@ -56,7 +56,7 @@ pub(in crate::sync) struct Slot {
 }
 
 impl Slot {
-    fn set(&self, landed: Landed) {
+    pub(in crate::sync) fn set(&self, landed: Landed) {
         *hold(&self.value) = Some(landed);
         self.ready.notify_all();
     }

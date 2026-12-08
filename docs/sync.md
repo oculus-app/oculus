@@ -29,7 +29,7 @@ others carry on.
 | Piece | Location |
 | --- | --- |
 | Canvas scrape engine (modules driver, link crawl, Office conversion) | `app/src-tauri/src/sync/` |
-| A course's requests sent ahead of its modules walk; the run's download pool and byte budget; documents written in course order once their downloads land | `app/src-tauri/src/sync/phases/prefetch.rs`, `app/src-tauri/src/sync/downloads/`, `app/src-tauri/src/sync/phases/writes.rs` |
+| A course's requests sent ahead of its modules walk; the run's download pool and byte budget; documents written as their downloads land | `app/src-tauri/src/sync/phases/prefetch.rs`, `app/src-tauri/src/sync/downloads/`, `app/src-tauri/src/sync/phases/writes.rs` |
 | Canvas HTTP through keyd's `canvas` route: redirects, retries, pagination, streamed downloads, and the process-wide rate governor | `app/src-tauri/src/sources/canvas/`, `app/src-tauri/src/sources/canvas/governor/` |
 | Ed Discussion: courses, threads, XML→md; its requests through keyd's `ed` route | `app/src-tauri/src/sources/ed/` |
 | The process-wide Ed pacer every `ed`-route request waits at | `app/src-tauri/src/sources/ed/pacer/` |
@@ -242,8 +242,9 @@ gives each term a `YYYY-MM` key, `subjects.term_sort`:
   budget (`BUDGET`), granted in the order asked, so a file that does not fit
   waits and one larger than the budget goes alone. A course's documents
   (home, syllabus, announcements, tasks, pages and module TOCs) go into one
-  queue in the order the course made them (`phases/writes.rs`), each written
-  once the downloads it shows have landed: a TOC's file line reads its
+  queue (`phases/writes.rs`), each written as soon as the downloads it shows
+  have landed without blocking unrelated paths behind a slow download (two
+  documents at the same path strictly keep last-writer order): a TOC's file line reads its
   file's outcome (a failed download is a plain `_(file)_` line), and a page
   links a local image only if its download landed. The course waits for its
   downloads, then writes what is left, after the link crawl and again after
