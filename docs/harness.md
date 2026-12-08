@@ -783,12 +783,19 @@ still update the picker.
   shows no ring, and the context window lives in the settings list's strip
   and the thread info card. Its popover lists every window with its reset.
   Spend is hidden, as subscriptions aren't billed per token. Claude context
-  is the last `assistant` usage, since `result.usage` sums the turn. Codex
-  windows are read on server start and page open
-  (`harness_refresh_rate_limits`, which never starts a server).
+  is the last `assistant` usage, since `result.usage` sums the turn.
+  Windows arrive with turns and are also re-read while a composer shows
+  them (`useRateLimits`): on mount, every two minutes, on window focus and
+  when a window's reset passes, one poller per agent however many composers
+  are open. A window past its reset reads 0% until the re-read lands
+  (`currentWindows`). The re-read is `harness_refresh_rate_limits`: Codex
+  asks a server already up and never starts one (windows are also read on
+  server start); Claude asks a throwaway CLI's `get_usage` control request
+  (`claude/usage.rs`, through `control_probe`), the account quota `/usage`
+  shows, with no turn and nothing billed, one read at a time.
 
   Antigravity's windows are one 5-hour and one weekly quota per model family
-  (Gemini, Claude & GPT, Argon), read after each agy turn and on page open
+  (Gemini, Claude & GPT, Argon), read after each agy turn and on each re-read
   (`antigravity/limits/`, one probe at a time). It POSTs
   `v1internal:retrieveUserQuotaSummary` to Google's daily and production
   Cloud Code hosts with agy's own access token; the daily host's reading of

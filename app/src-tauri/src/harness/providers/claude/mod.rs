@@ -26,6 +26,7 @@ mod settings;
 mod skill;
 mod transcript;
 mod translate;
+mod usage;
 
 use std::path::PathBuf;
 
@@ -36,6 +37,7 @@ pub use models::{concrete_model, list_models, ModelInfo};
 pub use probe::{answer_of, control_probe, ProbeAnswers};
 pub use session::ClaudeSession;
 pub use skill::invoke_skill;
+pub use usage::read_usage;
 
 pub struct ClaudeSpawn {
     pub base: ThreadSpawn,

@@ -150,8 +150,9 @@ pub async fn harness_sign_in_cancel(provider: Provider) -> Result<(), String> {
     blocking(move || signin::cancel(provider)).await
 }
 
-/// Refresh Codex and Antigravity's account quota. Claude reports its
-/// windows with a turn.
+/// Re-read an agent's plan windows; the answer arrives as a `rate_limits`
+/// event. Codex asks a server that is already up and never starts one;
+/// Claude and Antigravity read the account's quota, nothing billed.
 #[tauri::command]
 pub async fn harness_refresh_rate_limits(
     state: State<'_, HarnessState>,
@@ -170,6 +171,10 @@ pub async fn harness_refresh_rate_limits(
             state.harness.refresh_antigravity_rate_limits();
             Ok(())
         }
-        _ => Ok(()),
+        Provider::Claude => {
+            state.harness.refresh_claude_rate_limits();
+            Ok(())
+        }
+        Provider::Opencode => Ok(()),
     }
 }

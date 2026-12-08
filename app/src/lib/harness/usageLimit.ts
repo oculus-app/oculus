@@ -19,6 +19,23 @@ export function fmtResets(unixSeconds: number | null, now = Date.now()): string 
   return `Resets ${d.toLocaleDateString([], { weekday: "short" })} ${fmtTime(ms)}`;
 }
 
+/** The windows as they stand at `now`: one whose reset has passed has
+ *  started over, so it reads 0% until the agent next reports it. */
+export function currentWindows(windows: RateWindow[], now = Date.now()): RateWindow[] {
+  if (!windows.some((w) => w.resets_at && w.resets_at * 1000 <= now)) return windows;
+  return windows.map((w) => (w.resets_at && w.resets_at * 1000 <= now ? { ...w, used_percent: 0, resets_at: null } : w));
+}
+
+/** The earliest reset still ahead of `now`, in ms, or null. */
+export function nextReset(windows: RateWindow[], now = Date.now()): number | null {
+  let next: number | null = null;
+  for (const w of windows) {
+    const at = w.resets_at ? w.resets_at * 1000 : 0;
+    if (at > now && (next === null || at < next)) next = at;
+  }
+  return next;
+}
+
 /** The plan window closest to running out (the highest share used),
  *  whichever it is: a 5-hour session or the week. Null with no windows. */
 export function nearestLimit(windows: RateWindow[]): RateWindow | null {

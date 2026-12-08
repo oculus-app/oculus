@@ -1,7 +1,8 @@
 //! A throwaway, inert `claude -p` that answers control requests and is
 //! killed afterwards: no turn, no model request, no hook (`disableAllHooks`),
 //! no MCP server (`--strict-mcp-config`), no session persisted. The model
-//! catalogue and Settings → Skills and MCP both ask through it.
+//! catalogue, the usage ring's windows and Settings → Skills and MCP ask
+//! through it.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
