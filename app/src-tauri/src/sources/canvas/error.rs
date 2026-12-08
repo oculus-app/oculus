@@ -18,6 +18,10 @@ pub enum CanvasError {
     Keyd(KeydError),
     /// No answer from Canvas, or from the file host a redirect led to.
     Unreachable(String),
+    /// Canvas rate-limited every retry of this request.
+    Throttled,
+    /// The caller cancelled the run while waiting to send the request.
+    Cancelled,
     /// A non-success status the caller asked to be an error.
     Http { status: u16, what: String },
     /// A reply that cannot be used: a redirect loop, a bad URL, bad JSON.
@@ -57,6 +61,10 @@ impl std::fmt::Display for CanvasError {
             ),
             CanvasError::Keyd(error) => error.fmt(f),
             CanvasError::Unreachable(detail) => write!(f, "could not reach Canvas: {detail}"),
+            CanvasError::Throttled => {
+                f.write_str("Canvas is limiting requests — try again in a minute.")
+            }
+            CanvasError::Cancelled => f.write_str(crate::runtime::stream::CANCELLED),
             CanvasError::Http { status, what } => write!(f, "HTTP {status} for {what}"),
             CanvasError::Failed(detail) => f.write_str(detail),
         }

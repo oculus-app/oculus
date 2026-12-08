@@ -512,9 +512,10 @@ fn cancellation_drops_unstarted_conversions_and_keeps_manifest_consistent() {
         .with_options(modules_only())
         .with_office_converter(|_, _| Ok(b"%PDF-ok".to_vec()))
         .scrape(&[subject()]);
+    // The cancel stopped file 3 before its download, so only this run fetched it.
     assert_eq!(download_count(&keyd, 51), 1);
     assert_eq!(download_count(&keyd, 52), 2);
-    assert_eq!(download_count(&keyd, 53), 2);
+    assert_eq!(download_count(&keyd, 53), 1);
     assert!(dir
         .join("courses/SUBJ/Course/Files/second.docx.pdf")
         .is_file());

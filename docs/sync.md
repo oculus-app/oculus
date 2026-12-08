@@ -9,7 +9,7 @@ inside the app (on a plain thread, reporting through Tauri events) and in the
 | Piece | Location |
 | --- | --- |
 | Canvas scrape engine (modules driver, link crawl, Office conversion) | `app/src-tauri/src/sync/` |
-| Canvas HTTP through keyd's `canvas` route: redirects, retries, pagination, streamed downloads | `app/src-tauri/src/sources/canvas/` |
+| Canvas HTTP through keyd's `canvas` route: redirects, retries, pagination, streamed downloads, and the process-wide rate governor | `app/src-tauri/src/sources/canvas/`, `app/src-tauri/src/sources/canvas/governor/` |
 | Ed Discussion: courses, threads, XML→md; its requests through keyd's `ed` route | `app/src-tauri/src/sources/ed/` |
 | Ed Lessons: lessons, quiz questions, challenge settings, workspace zips, the index and slide renderers | `app/src-tauri/src/sources/ed/lessons.rs`, `app/src-tauri/src/sources/ed/lesson_md/` |
 | A challenge workspace's download (connect, the live socket, the download ticket), unpack, path guard and prune | `app/src-tauri/src/sources/ed/workspace_api.rs`, `app/src-tauri/src/sources/ed/live.rs`, `app/src-tauri/src/sources/ed/workspace.rs` |
@@ -69,6 +69,16 @@ and then logged per course like any other failure (as is any Ed failure: Ed
 has its own token), and a probe reads it as `Unreachable`, never as an expired
 session. With keyd not installed every request fails with a plain "oculus-keyd
 is not running or not installed".
+
+## Canvas requests are paced
+
+Every `Canvas` client in the process — sync, calendar fetches, on-demand video downloads and LTI launch legs — shares one process-wide governor (`app/src-tauri/src/sources/canvas/governor/`). Downloads redirected onto a signed file host do not hit Canvas and bypass it.
+
+- **In-flight cap and bucket model.** Canvas's per-user leaky bucket defaults to 700 units, refills at 10 units/s and reserves 50 units up front per in-flight request. The governor caps concurrency at 8 in-flight Canvas requests (400 units reserved at most, leaving 300 above the 100-unit safety floor) and models the bucket from the last observed `X-Rate-Limit-Remaining` header: before admitting another request, it waits until `estimated_remaining - 50 × (in_flight + 1)` reaches 100. Observed headers always replace the estimate; deployments that send no rate headers are bounded only by the 8-request in-flight cap. Under sequential requests with a healthy bucket, the governor never waits.
+- **What counts as a throttle.** Only HTTP 429, HTTP 403 whose body contains `Rate Limit Exceeded` (case-insensitive), or HTTP 403 with `X-Rate-Limit-Remaining` parsing to 0 or less is a throttle. An ordinary permission 403 (a locked module or hidden Files tab with a JSON body and positive remaining headroom) is never retried and keeps its skip meaning.
+- **Shared pause and retries.** Both buffered (`Canvas::hop`, GET and POST alike — a throttled request was not processed) and streamed (`Canvas::hop_stream`) Canvas requests wait out and retry throttles up to 8 attempts inside `app/src-tauri/src/sources/canvas/transport.rs`. The caller releases its permit while waiting, and the governor holds every Canvas caller in the process for the refill time to `100 + 50 × (in_flight + 1)` when `X-Rate-Limit-Remaining` is known, else `Retry-After` or exponential backoff (2, 4, 8, 16, 30 s). Every wait polls the run's cancel flag and session expiry at least every 100 ms so cancellation or an expired session ends it promptly.
+- **When Canvas keeps throttling.** If all 8 attempts are throttled, the request fails with `CanvasError::Throttled` ("Canvas is limiting requests — try again in a minute."). Sync phases surface that sentence as a warning or course error for the item rather than silently truncating a list or skipping a page, file or image; `Canvas::probe` reads it as `Unreachable`, never as an expired session.
+- **Single-flight 404 session probe.** Concurrent API 404s share one `/api/v1/users/self` check (`Canvas::get_hop`) and wait for its outcome before retrying once on a 2xx or failing with `Expired`, instead of returning raw 404s while the probe is in flight.
 
 ## The current term is ranked, not compared as text
 
@@ -776,7 +786,7 @@ All timestamps are monotonic milliseconds since the trace opened:
 
 - `{"kind":"start","wall":"<RFC 3339 UTC>","version":1,"record":true|false}` and `{"kind":"end","t":…}` bracket the run.
 - `{"kind":"req","t":…,"route":"canvas"|"direct"|"ed"|"ed-direct","method":…,"url":…,"status":…,"ttfb_ms":…,"total_ms":…,"bytes":…,"attempt":…,"headers":{…},"body":"bodies/<sha256>.bin"|null,"error":null|…,"thread":…}` (plus `req_bytes` and, when recording, `req_body` on non-GET requests) records every HTTP attempt and redirect hop across Canvas, direct file hosts and Ed. `headers` retains only `content-type`, `content-length`, `link`, `location`, `retry-after`, `x-request-cost`, `x-rate-limit-remaining`, `x-runtime`, `etag`, `last-modified` and `content-disposition`. Workspace and socket tickets in URLs are replaced with `<ticket>`.
-- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses, phases (`list_courses`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Ed 429 waits (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), and the whole CLI run (`run`).
+- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses, phases (`list_courses`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Canvas throttle waits (`canvas_throttle_wait`), Ed 429 waits (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), and the whole CLI run (`run`).
 
 Trace files hold course content and signed download URLs; they are written only under the directory named by `OCULUS_SYNC_TRACE` and never reach `elog!`. Summarise a trace with `bun app/scripts/sync-bench/summarise.ts <trace dir> [--json]`, which prints wall time, per-course and per-phase spans, per-route request time and bytes, unexplained wall time, top 20 endpoint patterns and slowest requests (query values stripped), Canvas request-cost and rate-limit headroom, time-weighted `direct` throughput, work-span totals, and lower bounds (longest single request, total request time divided by 4/8/16, and Canvas cost divided by 10 units/s).
 

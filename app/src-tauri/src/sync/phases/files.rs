@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use crate::library::layout::{self, SyncedKind};
 use crate::library::paths;
+use crate::sources::canvas::CanvasError;
 use crate::sync::office::{
     is_csv_type, is_generic_binary, is_sheet_type, is_video, office_ext, office_ext_of,
 };
@@ -278,17 +279,20 @@ impl Engine {
         info: &serde_json::Value,
         file_id: i64,
     ) -> Result<Option<String>, String> {
-        if let Ok(r) = self
+        match self
             .canvas
             .get(&format!("/api/v1/files/{file_id}/public_url"))
         {
-            if r.ok() {
+            Ok(r) if r.ok() => {
                 if let Ok(j) = r.json() {
                     if let Some(u) = j["public_url"].as_str().filter(|u| !u.is_empty()) {
                         return Ok(Some(u.to_string()));
                     }
                 }
             }
+            Ok(_) => {}
+            Err(e @ (CanvasError::Expired(_) | CanvasError::Throttled)) => return Err(e.into()),
+            Err(_) => {}
         }
         Ok(info["url"]
             .as_str()
@@ -299,10 +303,10 @@ impl Engine {
     /// Errors never carry the URL: a download URL is signed, and these
     /// sentences reach the log and the UI.
     pub(in crate::sync) fn fetch_bytes(&self, url: &str) -> Result<Vec<u8>, String> {
-        let r = self
-            .canvas
-            .get(url)
-            .map_err(|_| "could not reach the file server".to_string())?;
+        let r = self.canvas.get(url).map_err(|e| match e {
+            CanvasError::Throttled => e.to_string(),
+            _ => "could not reach the file server".to_string(),
+        })?;
         if !r.ok() {
             return Err(format!("the file server answered HTTP {}", r.status));
         }

@@ -70,7 +70,7 @@ pub(crate) fn bind_thread(trace: Option<Arc<Trace>>) -> ThreadTraceGuard {
     #[cfg(not(any(test, feature = "test-support")))]
     {
         let _ = trace;
-        ThreadTraceGuard
+        ThreadTraceGuard {}
     }
 }
 

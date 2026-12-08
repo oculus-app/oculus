@@ -38,15 +38,18 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(data_dir: &Path, reporter: Box<dyn Reporter>) -> Self {
+        let reporter: Arc<dyn Reporter> = Arc::from(reporter);
+        let cancel_reporter = Arc::clone(&reporter);
         let manifest = std::fs::read_to_string(crate::library::paths::file_manifest_path(data_dir))
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
         Engine {
-            canvas: Canvas::open(data_dir),
+            canvas: Canvas::open(data_dir)
+                .with_cancel(Arc::new(move || cancel_reporter.cancelled())),
             ed: crate::sources::ed::Ed::open(data_dir),
             data_dir: data_dir.to_path_buf(),
-            reporter: Arc::from(reporter),
+            reporter,
             parse_pdfs: true,
             options: SyncOptions::default(),
             manifest: std::cell::RefCell::new(manifest),
@@ -277,6 +280,10 @@ impl Engine {
                 self.finish_office_queue(true);
                 self.save_manifest();
                 self.save_file_paths();
+                return i + 1;
+            }
+            if self.reporter.cancelled() {
+                self.save_manifest();
                 return i + 1;
             }
             if let Err(e) = result {

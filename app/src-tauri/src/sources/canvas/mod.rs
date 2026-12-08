@@ -5,6 +5,7 @@
 
 mod download;
 mod error;
+mod governor;
 mod transport;
 
 #[cfg(test)]
@@ -12,11 +13,13 @@ mod tests;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use crate::providers::credentials::Credentialed;
+use crate::providers::ratelimit::hold;
 
 pub use error::CanvasError;
+use governor::Governor;
 pub(crate) use transport::Hop;
 
 /// Bounds a request to a host other than Canvas. Canvas requests are bounded
@@ -36,6 +39,10 @@ pub struct Res {
     pub content_type: String,
     /// `rel="next"` target from the Link header, if any.
     pub next: Option<String>,
+    /// `X-Rate-Limit-Remaining` parsed from the response, if present and valid.
+    pub rate_limit_remaining: Option<f64>,
+    /// `X-Request-Cost` parsed from the response, if present and valid.
+    pub request_cost: Option<f64>,
 }
 
 impl Res {
@@ -53,10 +60,31 @@ impl From<Hop> for Res {
         Res {
             content_type: hop.header("content-type").unwrap_or_default().to_string(),
             next: hop.header("link").and_then(parse_next_link),
+            rate_limit_remaining: hop.rate_limit_remaining(),
+            request_cost: hop.request_cost(),
             status: hop.status,
             body: hop.body,
         }
     }
+}
+
+#[derive(Clone)]
+enum ProbeOutcome {
+    /// `/api/v1/users/self` answered 2xx: retry the 404ing request once.
+    Retry,
+    /// The probe found the session dead.
+    Expired(CanvasError),
+    /// The probe gave another non-2xx answer: keep the original 404.
+    Keep,
+}
+
+enum SessionCheck {
+    NotStarted,
+    InFlight {
+        #[cfg(test)]
+        waiters: usize,
+    },
+    Done(ProbeOutcome),
 }
 
 /// One run's view of Canvas. It holds no session: oculus-keyd does, and
@@ -66,9 +94,14 @@ impl From<Hop> for Res {
 /// sign in again for each request left. Open a new `Canvas` per run.
 pub struct Canvas {
     keyd: Credentialed,
+    governor: Arc<Governor>,
+    cancel: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     expired: Mutex<Option<CanvasError>>,
-    /// Set once a 404 has made this client check the session ([`Canvas::get_hop`]).
-    session_checked: AtomicBool,
+    /// Single-flight gate for the `/api/v1/users/self` probe triggered by an
+    /// API 404 ([`Canvas::get_hop`]); concurrent 404s wait on its outcome.
+    session_check: (Mutex<SessionCheck>, Condvar),
+    /// Set once this client has logged its first throttled answer.
+    throttle_logged: AtomicBool,
     /// The institution profile this run is for; `None` before a Canvas
     /// address is set, and then every Canvas request fails with that.
     institution: Option<crate::sources::institution::Institution>,
@@ -98,14 +131,60 @@ impl Canvas {
     /// institution profile names.
     pub fn open(data_dir: &Path) -> Self {
         let institution = crate::sources::institution::load(data_dir);
+        #[cfg(not(test))]
+        let governor = Governor::shared();
+        #[cfg(test)]
+        let governor = Governor::for_tests();
         Canvas {
             keyd: Credentialed::at(data_dir),
+            governor,
+            cancel: None,
             expired: Mutex::new(None),
-            session_checked: AtomicBool::new(false),
+            session_check: (Mutex::new(SessionCheck::NotStarted), Condvar::new()),
+            throttle_logged: AtomicBool::new(false),
             base: institution
                 .as_ref()
                 .and_then(|i| url::Url::parse(&i.canvas).ok()),
             institution,
+        }
+    }
+
+    /// Attach a cancellation predicate polled during governor waits.
+    pub fn with_cancel(mut self, cancel: Arc<dyn Fn() -> bool + Send + Sync>) -> Self {
+        self.cancel = Some(cancel);
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_governor(mut self, governor: Arc<Governor>) -> Self {
+        self.governor = governor;
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn governor(&self) -> &Arc<Governor> {
+        &self.governor
+    }
+
+    #[cfg(test)]
+    pub(crate) fn probe_waiters(&self) -> usize {
+        match *hold(&self.session_check.0) {
+            SessionCheck::InFlight { waiters } => waiters,
+            _ => 0,
+        }
+    }
+
+    pub(super) fn is_cancelled(&self) -> bool {
+        self.cancel.as_ref().is_some_and(|c| c())
+    }
+
+    pub(super) fn stop_error(&self) -> CanvasError {
+        self.expired().unwrap_or(CanvasError::Cancelled)
+    }
+
+    pub(super) fn note_throttle(&self, status: u16) {
+        if !self.throttle_logged.swap(true, Ordering::Relaxed) {
+            elog!("[oculus] canvas rate-limited (HTTP {status}); pacing requests");
         }
     }
 
@@ -180,25 +259,78 @@ impl Canvas {
         unreachable!("the loop returns")
     }
 
-    /// One GET to Canvas. Canvas answers some API requests (a course's tabs)
-    /// with a 404, not a 401, once the session has expired, so keyd does not
-    /// sign in for them. The first API 404 this client meets asks
-    /// `/api/v1/users/self`, whose 401 does make keyd sign in, then sends the
-    /// request once more; a sign-in keyd could not do is the error.
+    /// One GET to Canvas. The first API 404 probes `/api/v1/users/self` while
+    /// concurrent 404s wait on that one probe, then each retries once if it
+    /// answered 2xx (keyd omits `signin` on success, so we cannot skip it).
     fn get_hop(&self, url: &url::Url) -> Result<Hop, CanvasError> {
+        let checked_before = matches!(*hold(&self.session_check.0), SessionCheck::Done(_));
         let hop = self.hop("GET", url, &[], b"")?;
-        if hop.status != 404
-            || !url.path().starts_with("/api/")
-            || self.session_checked.swap(true, Ordering::Relaxed)
-        {
+        if hop.status != 404 || !url.path().starts_with("/api/") || checked_before {
             return Ok(hop);
         }
-        let probe = self.hop("GET", &self.resolve("/api/v1/users/self")?, &[], b"");
-        match probe {
-            Ok(me) if (200..300).contains(&me.status) => self.hop("GET", url, &[], b""),
-            Err(e @ CanvasError::Expired(_)) => Err(e),
-            _ => Ok(hop),
+        match self.await_session_probe()? {
+            ProbeOutcome::Retry => self.hop("GET", url, &[], b""),
+            ProbeOutcome::Expired(e) => Err(e),
+            ProbeOutcome::Keep => Ok(hop),
         }
+    }
+
+    fn await_session_probe(&self) -> Result<ProbeOutcome, CanvasError> {
+        let (lock, wake) = &self.session_check;
+        let mut state = hold(lock);
+        #[cfg(test)]
+        let mut counted = false;
+        loop {
+            match &mut *state {
+                SessionCheck::NotStarted => {
+                    *state = SessionCheck::InFlight {
+                        #[cfg(test)]
+                        waiters: 0,
+                    };
+                    drop(state);
+                    return Ok(self.run_session_probe());
+                }
+                SessionCheck::InFlight { .. } => {
+                    #[cfg(test)]
+                    if !counted {
+                        if let SessionCheck::InFlight { waiters } = &mut *state {
+                            *waiters += 1;
+                            counted = true;
+                        }
+                    }
+                    if self.is_cancelled() {
+                        return Err(CanvasError::Cancelled);
+                    }
+                    state = wake
+                        .wait_timeout(state, governor::POLL_INTERVAL)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0;
+                }
+                SessionCheck::Done(outcome) => return Ok(outcome.clone()),
+            }
+        }
+    }
+
+    fn run_session_probe(&self) -> ProbeOutcome {
+        struct Finish<'a>(&'a (Mutex<SessionCheck>, Condvar), Option<ProbeOutcome>);
+        impl Drop for Finish<'_> {
+            fn drop(&mut self) {
+                let outcome = self.1.take().unwrap_or(ProbeOutcome::Keep);
+                *hold(&self.0 .0) = SessionCheck::Done(outcome);
+                self.0 .1.notify_all();
+            }
+        }
+        let mut finish = Finish(&self.session_check, None);
+        let outcome = match self.resolve("/api/v1/users/self") {
+            Ok(probe_url) => match self.hop("GET", &probe_url, &[], b"") {
+                Ok(me) if (200..300).contains(&me.status) => ProbeOutcome::Retry,
+                Err(e @ CanvasError::Expired(_)) => ProbeOutcome::Expired(e),
+                _ => ProbeOutcome::Keep,
+            },
+            Err(_) => ProbeOutcome::Keep,
+        };
+        finish.1 = Some(outcome.clone());
+        outcome
     }
 
     pub fn get_json(&self, url_or_path: &str) -> Result<serde_json::Value, CanvasError> {
