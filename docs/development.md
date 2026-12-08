@@ -28,7 +28,7 @@ Rust 1.100's layout.
 | Compiles the on-device speech helper | `app/scripts/build-speech.mjs`, `app/src-tauri/speech/main.swift` |
 | Builds whisper.cpp's `whisper-cli` from a pinned release | `app/scripts/build-whisper.mjs` |
 | Builds llama.cpp's `llama-server`, which runs S1-mini, from a pinned release | `app/scripts/build-llama.mjs` |
-| Finds LibreOffice; the pinned release Oculus downloads on request, and its live test | `app/src-tauri/src/sync/office/find.rs`, `app/src-tauri/src/sync/office/managed/release.rs`, `app/src-tauri/src/sync/office/tests/live.rs` |
+| Finds LibreOffice; the pinned release Oculus downloads on request, and the live tests (the download, a batch run against each file alone) | `app/src-tauri/src/sync/office/find.rs`, `app/src-tauri/src/sync/office/managed/release.rs`, `app/src-tauri/src/sync/office/tests/live.rs`, `app/src-tauri/src/sync/office/tests/batch_live.rs` |
 | Builds, signs and (main checkout only) installs the dev `oculus-keyd` helper app | `app/scripts/build-keyd.mjs`, `app/scripts/keyd-build.mjs`, `app/keyd/.cargo/config.toml` |
 | The helper app's Info.plist | `app/keyd/bundle/Info.plist` |
 | Builds, signs and stages the release helper app the bundle ships | `app/scripts/stage-keyd.mjs`, `app/scripts/keyd-build.mjs` |

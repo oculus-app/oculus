@@ -159,17 +159,25 @@ not on disk) as `Io` too, so a sweep kick never vanishes.
 ## Office documents and LibreOffice
 
 Every Office conversion (an import, a sync, a parse, `file_view` in the
-library and in the agents' workspace) goes through `office_to_pdf`
-(`sync/office/convert.rs`): headless `soffice --convert-to pdf` on a copy in
-a scratch folder, with a private `-env:UserInstallation` per call, so it runs
-while the student has LibreOffice open and no copy writes a profile into
-their home.
+library and in the agents' workspace) goes through `sync/office/convert.rs`:
+headless `soffice --convert-to pdf` on copies in a scratch folder, with a
+private `-env:UserInstallation` per run, so it runs while the student has
+LibreOffice open and no copy writes a profile into their home.
+`office_to_pdf` converts one document; a sync's queue hands
+`office_files_to_pdf` several in one run, since starting LibreOffice is most
+of a small document's conversion time. Each input is copied in as
+`<index>.<ext>`, so two `notes.docx` from different courses cannot overwrite
+each other's PDF. LibreOffice skips a file it cannot load and still exits 0,
+so a missing PDF is that file's failure; a run that fails leaves every input
+without one, and the sync converts each such file again alone
+([sync.md](./sync.md#office-documents-are-stored-as-themselves-plus-a-derived-pdf)).
 
-- **One conversion at a time.** Each call waits its turn on one process-wide
-  lock (`convert::in_turn`); `soffice` holds several hundred MB. A viewer is
-  told `converting` before it waits (`doc_pdf::ensure`, `view/cache.rs`), so
-  a document queued behind another still says "Converting…".
-  `OFFICE_CONVERT_TIMEOUT` (180 s) covers the conversion, not the wait.
+- **One run at a time.** Each call waits its turn on one process-wide
+  lock (`convert::in_turn`); `soffice` holds several hundred MB, which
+  levels off a few documents into a batch. A viewer is told `converting` before it waits
+  (`doc_pdf::ensure`, `view/cache.rs`), so a document queued behind another
+  still says "Converting…". `OFFICE_CONVERT_TIMEOUT` (180 s) per document
+  covers the run, not the wait: a batch of N gets N times that.
 - **Which LibreOffice** (`find.rs`), looked for when the turn comes: the copy
   Oculus manages, then `OCULUS_SOFFICE`, then the places installers use
   (`/Applications` and `~/Applications/LibreOffice.app`, Homebrew's
@@ -258,8 +266,9 @@ templates, so the two are not tested on a real course file.
 ## An Office file without its PDF is converted first
 
 An import converts an Office file at once (`office_to_pdf`), and a sync queues
-it on its background FIFO worker (`app/src-tauri/src/sync/phases/office_queue.rs`)
-and waits for it before returning. One
+it on its background FIFO worker (`app/src-tauri/src/sync/phases/office_queue.rs`),
+which converts what is queued together in one LibreOffice run, and waits for
+it before returning. One
 that arrives any other way — dropped in with Finder, written by a chat agent,
 carried by the library move — gets a row from `reconcile_own_files` but no
 `<name>.docx.pdf`. So `run_parse` converts a missing PDF itself
@@ -303,8 +312,8 @@ after the Trash hold and the skip check, before anything else; every caller
 - **The viewer converts without parsing** (`file_view`, below): it tries the
   same claim without waiting, and while a parse holds it, looks for the PDF
   every 300 ms rather than wait minutes for the parse to end.
-- `OFFICE_CONVERT_TIMEOUT` (180 s) bounds LibreOffice, and nothing else is
-  layered on it.
+- `OFFICE_CONVERT_TIMEOUT` (180 s per document in the run) bounds
+  LibreOffice, and nothing else is layered on it.
 
 ## `file_view` opens any file by its path
 
