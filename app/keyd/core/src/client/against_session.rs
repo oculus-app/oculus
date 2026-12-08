@@ -520,6 +520,212 @@ fn the_markers_round_trip_through_session_mark_sign_out_and_session_status() {
     assert_eq!(flags(&app), (true, false));
 }
 
+#[test]
+fn fifty_sequential_requests_reuse_one_connection_and_run_one_caller_check() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let canvas = FakeOrigin::start_keep_alive(|_| ok(b"{\"ok\":true}"));
+    let ed = FakeOrigin::start(|_| ok(b""));
+    let dir = Scratch::new("client-reuse-50");
+    let state = State::new(
+        BUILD,
+        dir.0.clone(),
+        Box::new(StaticKey(MasterKey::from_bytes([6; 32]))),
+        Box::new(NoLegacy),
+    )
+    .with_routes(routes(&canvas, &ed));
+    let peers = Peers::admit_as(Role::Cli);
+    let inspected = peers.seen.clone();
+    let (listener, connector) = memory::listener();
+    let server = Arc::new(Server::new(state, Box::new(peers), Duration::from_secs(60)));
+    std::thread::spawn(move || server.run(&[listener]));
+
+    let connects = Arc::new(AtomicUsize::new(0));
+    let c = connects.clone();
+    let cli = Client::with_connector(
+        PathBuf::from("memory"),
+        Arc::new(move || {
+            c.fetch_add(1, Ordering::SeqCst);
+            Ok(connector.connect())
+        }),
+    );
+
+    cli.session_put(SessionKind::Canvas, COOKIE).unwrap();
+    for i in 0..50 {
+        let got = cli
+            .send(
+                "canvas",
+                "GET",
+                &format!("/api/v1/courses/{i}"),
+                &[],
+                b"",
+                WAIT,
+            )
+            .unwrap();
+        assert_eq!(got.status, 200);
+        assert_eq!(got.body, b"{\"ok\":true}");
+    }
+    assert_eq!(connects.load(Ordering::SeqCst), 1);
+    assert_eq!(inspected.load(Ordering::SeqCst), 1);
+    assert_eq!(cli.idle_count(), 1);
+}
+
+#[test]
+fn parallel_threads_cap_idle_connections_at_eight_and_streams_do_not_pool() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Barrier;
+
+    let canvas = FakeOrigin::start_keep_alive(|_| ok(b"ok"));
+    let ed = FakeOrigin::start(|_| ok(b""));
+    let dir = Scratch::new("client-reuse-par");
+    let state = State::new(
+        BUILD,
+        dir.0.clone(),
+        Box::new(StaticKey(MasterKey::from_bytes([6; 32]))),
+        Box::new(NoLegacy),
+    )
+    .with_routes(routes(&canvas, &ed));
+    let peers = Peers::admit_as(Role::Cli);
+    let inspected = peers.seen.clone();
+    let (listener, connector) = memory::listener();
+    let server = Arc::new(Server::new(state, Box::new(peers), Duration::from_secs(60)));
+    std::thread::spawn(move || server.run(&[listener]));
+
+    let connects = Arc::new(AtomicUsize::new(0));
+    let c = connects.clone();
+    let cli = Client::with_connector(
+        PathBuf::from("memory"),
+        Arc::new(move || {
+            c.fetch_add(1, Ordering::SeqCst);
+            Ok(connector.connect())
+        }),
+    );
+    cli.session_put(SessionKind::Canvas, COOKIE).unwrap();
+
+    // 12 concurrent threads can open up to 12 connections, but the pool caps
+    // idle connections at 8.
+    let gate = Arc::new(Barrier::new(12));
+    let handles: Vec<_> = (0..12)
+        .map(|_| {
+            let (c, gate) = (cli.clone(), gate.clone());
+            std::thread::spawn(move || {
+                gate.wait();
+                for _ in 0..10 {
+                    let got = c
+                        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+                        .unwrap();
+                    assert_eq!(got.status, 200);
+                }
+            })
+        })
+        .collect();
+    for h in handles {
+        h.join().unwrap();
+    }
+    assert!(cli.idle_count() <= 8, "idle={}", cli.idle_count());
+    assert!(cli.idle_count() >= 1);
+
+    // 8 threads in parallel also leave at most 8 idle.
+    let handles: Vec<_> = (0..8)
+        .map(|_| {
+            let c = cli.clone();
+            std::thread::spawn(move || {
+                for _ in 0..20 {
+                    let got = c
+                        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+                        .unwrap();
+                    assert_eq!(got.status, 200);
+                }
+            })
+        })
+        .collect();
+    for h in handles {
+        h.join().unwrap();
+    }
+    assert!(cli.idle_count() <= 8, "idle={}", cli.idle_count());
+
+    // Streamed requests always use their own fresh connection and never return
+    // it to the pool or consume an idle pooled connection.
+    let idle_before = cli.idle_count();
+    let connects_before = connects.load(Ordering::SeqCst);
+    let inspected_before = inspected.load(Ordering::SeqCst);
+    let mut streamed = cli
+        .send_stream("canvas", "GET", "/files/1/download", &[], b"", WAIT)
+        .unwrap();
+    let mut buf = Vec::new();
+    streamed.body.read_to_end(&mut buf).unwrap();
+    assert_eq!(buf, b"ok");
+    drop(streamed);
+    assert_eq!(connects.load(Ordering::SeqCst), connects_before + 1);
+    assert_eq!(inspected.load(Ordering::SeqCst), inspected_before + 1);
+    assert_eq!(cli.idle_count(), idle_before);
+}
+
+#[test]
+fn an_idle_pooled_connection_does_not_keep_keyd_alive_and_recovers_after_restart() {
+    let canvas = FakeOrigin::start_keep_alive(|_| ok(b"alive"));
+    let ed = FakeOrigin::start(|_| ok(b""));
+    let dir = Scratch::new("client-idle-exit");
+    let make_state = || {
+        State::new(
+            BUILD,
+            dir.0.clone(),
+            Box::new(StaticKey(MasterKey::from_bytes([6; 32]))),
+            Box::new(NoLegacy),
+        )
+        .with_routes(routes(&canvas, &ed))
+    };
+
+    let (listener, connector) = memory::listener();
+    let listeners = Arc::new(vec![listener]);
+
+    let first = Arc::new(Server::new(
+        make_state(),
+        Box::new(Peers::admit_as(Role::Cli)),
+        Duration::from_secs(1),
+    ));
+    let l1 = listeners.clone();
+    let first_handle = std::thread::spawn(move || first.run(&l1));
+
+    let cli = Client::with_connector(
+        PathBuf::from("memory"),
+        Arc::new(move || Ok(connector.connect())),
+    );
+    cli.session_put(SessionKind::Canvas, COOKIE).unwrap();
+    let got = cli
+        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+        .unwrap();
+    assert_eq!(got.body, b"alive");
+    assert_eq!(
+        cli.idle_count(),
+        1,
+        "client holds an idle pooled connection"
+    );
+
+    // The server must still exit after its 1 s idle window even though the
+    // client holds an open idle connection in its pool.
+    let started = Instant::now();
+    first_handle.join().unwrap();
+    assert!(started.elapsed() < Duration::from_secs(5));
+
+    // A replacement server starts on the same listener (as launchd restarts
+    // keyd on the next connect); the client transparently drops the dead
+    // pooled connection and succeeds on a fresh one.
+    let second = Arc::new(Server::new(
+        make_state(),
+        Box::new(Peers::admit_as(Role::Cli)),
+        Duration::from_secs(60),
+    ));
+    let l2 = listeners.clone();
+    std::thread::spawn(move || second.run(&l2));
+
+    let got = cli
+        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+        .unwrap();
+    assert_eq!(got.body, b"alive");
+    assert_eq!(cli.idle_count(), 1);
+}
+
 /// Runs the real platform peer check while assigning `Role::Cli`, counting
 /// inspections so the measurement sees the real OS caller-check cost.
 struct RealPeers {

@@ -212,6 +212,11 @@ impl Client {
         self.pool.lock().unwrap_or_else(|p| p.into_inner()).clear();
     }
 
+    #[cfg(test)]
+    pub(crate) fn idle_count(&self) -> usize {
+        self.pool.lock().unwrap_or_else(|p| p.into_inner()).len()
+    }
+
     pub fn has(&self, secret: &str) -> Result<bool, KeydError> {
         let (reply, _) = self.exchange(
             &json!({"op": "has", "secret": secret}),
@@ -1010,6 +1015,216 @@ mod tests {
             absent.okta_save("u", "p", "GEZD").unwrap_err(),
             KeydError::Absent
         );
+    }
+
+    #[test]
+    fn client_is_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<Client>();
+    }
+
+    #[test]
+    fn dead_pooled_connection_retries_once_and_clears_stale_pool() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let connects = Arc::new(AtomicUsize::new(0));
+        let handled = Arc::new(AtomicUsize::new(0));
+        let (listener, connector) = memory::listener();
+        let handled_srv = handled.clone();
+        // Server closes the connection right after answering one request on
+        // the first two connections (so the pooled conn dies on write or EOF),
+        // then answers normally on the replacement connection.
+        std::thread::spawn(move || {
+            for conn_idx in 0..3 {
+                let mut stream = BufReader::new(listener.accept().unwrap());
+                while let Ok(Some(line)) = framing::read_line(&mut stream, framing::MAX_LINE) {
+                    let (req, len) = framing::parse_header(&line).unwrap();
+                    let _ = framing::read_body(&mut stream, len).unwrap();
+                    handled_srv.fetch_add(1, Ordering::SeqCst);
+                    let reply = json!({"has": req["secret"] == "voyage"});
+                    framing::write_frame(stream.get_mut(), &reply, &[]).unwrap();
+                    if conn_idx < 2 {
+                        // Drop immediately after first reply so the pooled copy is dead.
+                        break;
+                    }
+                }
+            }
+        });
+
+        let c = connects.clone();
+        let client = Client::with_connector(
+            PathBuf::from("memory"),
+            Arc::new(move || {
+                c.fetch_add(1, Ordering::SeqCst);
+                Ok(connector.connect())
+            }),
+        );
+
+        // Seed two idle connections that the server closes right after replying.
+        assert!(client.has("voyage").unwrap());
+        assert_eq!(client.idle_count(), 1);
+        // Wait briefly so the server drops its half before the next write.
+        std::thread::sleep(Duration::from_millis(20));
+
+        // Next call pops the dead pooled connection, drops it, connects fresh
+        // once, and succeeds with exactly one server execution for this call.
+        let before = handled.load(Ordering::SeqCst);
+        assert!(client.has("voyage").unwrap());
+        assert_eq!(handled.load(Ordering::SeqCst) - before, 1);
+        assert_eq!(connects.load(Ordering::SeqCst), 2);
+
+        // Put a second dead connection in the pool beside a dummy dead one to
+        // prove `clear_idle` drops every stale connection on retry.
+        let (dead_client, dead_server) = memory::pair();
+        drop(dead_server);
+        client.put_idle(dead_client);
+        assert_eq!(client.idle_count(), 2);
+        std::thread::sleep(Duration::from_millis(20));
+
+        assert!(client.has("voyage").unwrap());
+        assert_eq!(connects.load(Ordering::SeqCst), 3);
+        assert_eq!(
+            client.idle_count(),
+            1,
+            "every stale pooled connection was cleared, leaving only the fresh one"
+        );
+    }
+
+    #[test]
+    fn dead_pooled_connection_eof_after_write_retries_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let connects = Arc::new(AtomicUsize::new(0));
+        let (listener, connector) = memory::listener();
+        std::thread::spawn(move || {
+            // Connection 1: answers the first op, then reads the second op's
+            // header and closes with zero reply bytes (simulating server exit).
+            let mut first = BufReader::new(listener.accept().unwrap());
+            let line = framing::read_line(&mut first, framing::MAX_LINE)
+                .unwrap()
+                .unwrap();
+            let (_, len) = framing::parse_header(&line).unwrap();
+            let _ = framing::read_body(&mut first, len).unwrap();
+            framing::write_frame(first.get_mut(), &json!({"has": true}), &[]).unwrap();
+            let _ = framing::read_line(&mut first, framing::MAX_LINE);
+            drop(first);
+
+            // Connection 2: serves the retried request cleanly.
+            let mut second = BufReader::new(listener.accept().unwrap());
+            let line = framing::read_line(&mut second, framing::MAX_LINE)
+                .unwrap()
+                .unwrap();
+            let (_, len) = framing::parse_header(&line).unwrap();
+            let _ = framing::read_body(&mut second, len).unwrap();
+            framing::write_frame(second.get_mut(), &json!({"has": false}), &[]).unwrap();
+        });
+
+        let c = connects.clone();
+        let client = Client::with_connector(
+            PathBuf::from("memory"),
+            Arc::new(move || {
+                c.fetch_add(1, Ordering::SeqCst);
+                Ok(connector.connect())
+            }),
+        );
+        assert!(client.has("voyage").unwrap());
+        assert_eq!(connects.load(Ordering::SeqCst), 1);
+
+        // Second call writes to the pooled connection, hits 0-byte EOF, retries
+        // once on a fresh connection, and gets the reply.
+        assert!(!client.has("mineru").unwrap());
+        assert_eq!(connects.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn failure_on_a_fresh_connection_is_not_retried() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let connects = Arc::new(AtomicUsize::new(0));
+        let (listener, connector) = memory::listener();
+        std::thread::spawn(move || {
+            let mut stream = BufReader::new(listener.accept().unwrap());
+            let _ = framing::read_line(&mut stream, framing::MAX_LINE);
+            // Close without replying.
+        });
+
+        let c = connects.clone();
+        let client = Client::with_connector(
+            PathBuf::from("memory"),
+            Arc::new(move || {
+                c.fetch_add(1, Ordering::SeqCst);
+                Ok(connector.connect())
+            }),
+        );
+        let err = client.has("voyage").unwrap_err();
+        assert_eq!(
+            err,
+            KeydError::Broken("the connection closed without a reply".into())
+        );
+        assert_eq!(connects.load(Ordering::SeqCst), 1);
+        assert_eq!(client.idle_count(), 0);
+    }
+
+    #[test]
+    fn timeout_or_partial_reply_on_a_pooled_connection_is_not_retried() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let connects = Arc::new(AtomicUsize::new(0));
+        let (listener, connector) = memory::listener();
+        std::thread::spawn(move || {
+            // Connection 1: answers once, then sends a truncated body on the second request.
+            let mut s1 = BufReader::new(listener.accept().unwrap());
+            let _ = framing::read_line(&mut s1, framing::MAX_LINE).unwrap();
+            framing::write_frame(s1.get_mut(), &json!({"has": true}), &[]).unwrap();
+            let _ = framing::read_line(&mut s1, framing::MAX_LINE).unwrap();
+            s1.get_mut()
+                .write_all(b"{\"status\":200,\"body_len\":10}\nabc")
+                .unwrap();
+            drop(s1);
+
+            // Connection 2: answers once, then stalls past timeout on the second request.
+            let mut s2 = BufReader::new(listener.accept().unwrap());
+            let _ = framing::read_line(&mut s2, framing::MAX_LINE).unwrap();
+            framing::write_frame(s2.get_mut(), &json!({"has": true}), &[]).unwrap();
+            let _ = framing::read_line(&mut s2, framing::MAX_LINE).unwrap();
+            std::thread::sleep(Duration::from_millis(250));
+        });
+
+        let c = connects.clone();
+        let client = Client::with_connector(
+            PathBuf::from("memory"),
+            Arc::new(move || {
+                c.fetch_add(1, Ordering::SeqCst);
+                Ok(connector.connect())
+            }),
+        );
+
+        assert!(client.has("voyage").unwrap());
+        let err = client
+            .send("voyage", "POST", "/v1/x", &[], b"", Some(OP_TIMEOUT))
+            .unwrap_err();
+        assert!(matches!(err, KeydError::Broken(_)), "{err:?}");
+        assert_eq!(
+            connects.load(Ordering::SeqCst),
+            1,
+            "truncated body never retries"
+        );
+        assert_eq!(client.idle_count(), 0);
+
+        assert!(client.has("voyage").unwrap());
+        let err = client
+            .send(
+                "voyage",
+                "POST",
+                "/v1/x",
+                &[],
+                b"",
+                Some(Duration::from_millis(80)),
+            )
+            .unwrap_err();
+        assert!(matches!(err, KeydError::Broken(_)), "{err:?}");
+        assert_eq!(connects.load(Ordering::SeqCst), 2, "timeout never retries");
+        assert_eq!(client.idle_count(), 0);
     }
 }
 
