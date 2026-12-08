@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use crate::harness::antigravity;
@@ -16,6 +17,9 @@ use crate::harness::{HarnessEvent, Provider, Sink};
 use super::instructions::thread_cwd;
 use super::raw_log::RawLog;
 use super::Harness;
+
+/// A Claude usage read in flight; a refresh meanwhile is dropped.
+static CLAUDE_USAGE_READING: AtomicBool = AtomicBool::new(false);
 
 pub(super) struct ClaudeCatalogue {
     bin: PathBuf,
@@ -70,6 +74,41 @@ impl Harness {
     pub fn refresh_antigravity_rate_limits(&self) {
         if let Some(sink) = self.antigravity_account_sink.lock().unwrap().clone() {
             antigravity::limits::refresh(sink);
+        }
+    }
+
+    /// Claude's windows between turns, from a throwaway CLI's `get_usage`
+    /// (`claude::read_usage`), off the caller's thread and one at a time. No
+    /// CLI installed, or no sink (headless), reads nothing.
+    pub fn refresh_claude_rate_limits(&self) {
+        let Some(sink) = self.claude_account_sink.lock().unwrap().clone() else {
+            return;
+        };
+        let Ok(bin) = discover::binary(Provider::Claude) else {
+            return;
+        };
+        if CLAUDE_USAGE_READING.swap(true, Ordering::Acquire) {
+            return;
+        }
+        let cwd = thread_cwd(&self.data_dir);
+        let spawned = std::thread::Builder::new()
+            .name("claude-usage".into())
+            .spawn(move || {
+                let read = std::fs::create_dir_all(&cwd)
+                    .map_err(|e| format!("cannot create {}: {e}", cwd.display()))
+                    .and_then(|_| claude::read_usage(&bin, &cwd, &discover::child_env()));
+                CLAUDE_USAGE_READING.store(false, Ordering::Release);
+                match read {
+                    Ok(windows) if !windows.is_empty() => {
+                        sink(HarnessEvent::RateLimits { windows })
+                    }
+                    Ok(_) => {}
+                    Err(e) => elog!("[oculus] claude usage: {e}"),
+                }
+            });
+        if let Err(e) = spawned {
+            CLAUDE_USAGE_READING.store(false, Ordering::Release);
+            elog!("[oculus] claude usage worker: {e}");
         }
     }
 

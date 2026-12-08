@@ -295,7 +295,7 @@ export function harnessUpdateRun(provider: Provider): Promise<void> {
   return invoke<void>("harness_update_run", { provider });
 }
 
-/** The answer arrives as a `rate_limits` event. Claude ignores it. */
+/** The answer arrives as a `rate_limits` event; opencode has none. */
 export function harnessRefreshRateLimits(provider: Provider): Promise<void> {
   return invoke<void>("harness_refresh_rate_limits", { provider });
 }

@@ -67,6 +67,7 @@ pub struct Harness {
     /// `None` headless, where nothing is listening.
     codex_account_sink: Mutex<Option<Sink>>,
     antigravity_account_sink: Mutex<Option<Sink>>,
+    claude_account_sink: Mutex<Option<Sink>>,
     /// opencode events that name no session; same role, same thread id 0.
     opencode_default_sink: Mutex<Option<Sink>>,
     /// Claude Code's last catalogue, keyed by the binary's resolved path and
@@ -92,6 +93,7 @@ impl Harness {
             opencode: Mutex::new(None),
             codex_account_sink: Mutex::new(None),
             antigravity_account_sink: Mutex::new(None),
+            claude_account_sink: Mutex::new(None),
             opencode_default_sink: Mutex::new(None),
             claude_models: Mutex::new(None),
             stoppable: Mutex::new(stoppable::Stoppable::default()),
@@ -105,6 +107,10 @@ impl Harness {
 
     pub fn set_antigravity_account_sink(&self, sink: Sink) {
         *self.antigravity_account_sink.lock().unwrap() = Some(sink);
+    }
+
+    pub fn set_claude_account_sink(&self, sink: Sink) {
+        *self.claude_account_sink.lock().unwrap() = Some(sink);
     }
 
     /// The same, for opencode's events that name no session.

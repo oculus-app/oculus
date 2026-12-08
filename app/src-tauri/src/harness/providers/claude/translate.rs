@@ -617,13 +617,7 @@ impl Translator {
                 {
                     let mut windows = Vec::new();
                     for (k, win) in w {
-                        let label = match k.as_str() {
-                            "five_hour" => "5-hour",
-                            "seven_day" => "Weekly",
-                            "seven_day_opus" => "Weekly Opus",
-                            "seven_day_sonnet" => "Weekly Sonnet",
-                            other => other,
-                        };
+                        let label = super::usage::window_label(k).unwrap_or(k);
                         windows.push(RateWindow {
                             label: label.to_string(),
                             used_percent: win

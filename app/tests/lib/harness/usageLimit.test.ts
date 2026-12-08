@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { fmtResets, nearestLimit, parseErrorMeta, usageLimitHit, type HarnessItem, type RateWindow } from "@/lib/harness";
+import { currentWindows, fmtResets, nearestLimit, nextReset, parseErrorMeta, usageLimitHit, type HarnessItem, type RateWindow } from "@/lib/harness";
 import { threadBannerItems } from "@/components/harness/composer/ThreadBanners";
 
 let id = 1;
@@ -84,5 +84,17 @@ describe("threadBannerItems", () => {
     let gone = "";
     threadBannerItems({ items: limited, windows: [], dismissed: [], onDismiss: (i) => (gone = i), now: NOW })[0].onDismiss?.();
     expect(gone).toBe("limit:run:9");
+  });
+
+  test("a window past its reset reads as started over", () => {
+    const windows = [window(89, -5), window(12, 60)];
+    expect(currentWindows(windows, NOW)).toEqual([{ ...windows[0], used_percent: 0, resets_at: null }, windows[1]]);
+    const live = [windows[1]];
+    expect(currentWindows(live, NOW)).toBe(live);
+  });
+
+  test("the next reset is the earliest still ahead", () => {
+    expect(nextReset([window(89, -5), window(12, 60), window(5, 300)], NOW)).toBe(NOW + 60 * 60_000);
+    expect(nextReset([window(89, -5), window(1, null)], NOW)).toBeNull();
   });
 });
