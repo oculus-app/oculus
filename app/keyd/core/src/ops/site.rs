@@ -31,7 +31,7 @@ fn stored(entries: &Entries) -> Result<Site, OpError> {
 /// serving another university, because it was never told or was moved since,
 /// must not take or send that university's session. A request that names
 /// none is judged by the site alone.
-pub(super) fn check_claim(site: &Site, req: &Value) -> Result<(), OpError> {
+fn check_claim(site: &Site, req: &Value) -> Result<(), OpError> {
     match req.get("canvas") {
         None | Some(Value::Null) => Ok(()),
         Some(Value::String(claimed)) if *claimed == site.canvas => Ok(()),
@@ -45,6 +45,13 @@ pub(super) fn check_claim(site: &Site, req: &Value) -> Result<(), OpError> {
         )),
         Some(_) => Err(OpError::new("request", "canvas must be an origin")),
     }
+}
+
+/// `check_claim` against the site `entries` holds. The claim names the
+/// university, so it is judged by the stored site, never by an origin a
+/// debug build moved (`with_origins`).
+pub(super) fn check_claim_in(entries: &Entries, req: &Value) -> Result<(), OpError> {
+    check_claim(&stored(entries)?, req)
 }
 
 /// `claimed` as it can be quoted in an error: what a client sent is not

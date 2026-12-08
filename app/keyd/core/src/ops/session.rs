@@ -13,7 +13,7 @@
 
 use serde_json::{json, Value};
 
-use super::site::check_claim;
+use super::site::check_claim_in;
 use super::{OpError, Reply, State};
 use crate::session::{check_value, markers, store, Kind};
 
@@ -40,7 +40,7 @@ impl State {
     /// Replaces the whole session `kind`. `value` rides in the header line.
     /// With `"canvas"`, the Canvas origin the session was made for, it is
     /// refused unless that is the site's, checked under the write's lock so a
-    /// `site_set` cannot slip between (`site::check_claim`).
+    /// `site_set` cannot slip between (`site::check_claim_in`).
     pub(super) fn session_put(&self, req: &Value) -> Result<Reply, OpError> {
         let kind = kind_of(req.get("kind").unwrap_or(&Value::Null))?;
         let value = req
@@ -51,7 +51,7 @@ impl State {
         let vault = self.vault()?;
         self.import_sessions(&vault)?;
         store::put_if(&vault, &self.generation, kind, value, |entries| {
-            check_claim(&self.site_in(entries)?, req)
+            check_claim_in(entries, req)
         })??;
         Ok(json!({"stored": true}).into())
     }

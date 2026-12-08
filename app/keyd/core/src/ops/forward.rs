@@ -19,7 +19,7 @@ use std::io::Cursor;
 
 use serde_json::{json, Value};
 
-use super::site::check_claim;
+use super::site::check_claim_in;
 use super::{BodyStream, OpError, Reply, State};
 use crate::forward::{read_capped, session_rejected, Auth, Call, Opened, Route};
 use crate::okta::{outcome_to_wire, Trigger};
@@ -91,8 +91,8 @@ impl State {
             // between the two counts as one.
             let seen = self.generation.get();
             let (entries, stamp) = vault.load_stamped()?;
+            check_claim_in(&entries, req)?;
             let site = self.site_in(&entries)?;
-            check_claim(&site, req)?;
             let route = route.at(&site);
             let sent = (&route, &site);
             let (opened, absorb, first_attempt) = self.send_session(

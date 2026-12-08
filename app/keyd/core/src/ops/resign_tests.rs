@@ -524,6 +524,29 @@ fn no_canvas_session_and_no_way_to_sign_in_is_missing_with_the_reason() {
 }
 
 #[test]
+fn a_claim_is_judged_by_the_stored_site_when_a_debug_build_moved_the_origin() {
+    let rig = rig_with(origin(|_| None), None, Some(COOKIE));
+    let stored = crate::site::Site::unimelb().canvas;
+    let forward = |canvas: &str| {
+        let req = json!({"op": "forward", "secret": "canvas", "method": "GET",
+            "path": "/api/v1/courses", "canvas": canvas});
+        rig.state.dispatch(&cli(), "forward", &req, b"")
+    };
+    assert_eq!(status(&forward(&stored).unwrap()), 200);
+    assert_eq!(
+        forward("https://canvas.example.edu").unwrap_err().kind,
+        "site"
+    );
+
+    let put = |canvas: &str| {
+        let req = json!({"kind": "canvas", "value": COOKIE, "canvas": canvas});
+        rig.state.dispatch(&cli(), "session_put", &req, b"")
+    };
+    assert!(put(&stored).is_ok());
+    assert_eq!(put("https://canvas.example.edu").unwrap_err().kind, "site");
+}
+
+#[test]
 fn a_signed_out_keyd_stands_forward_down() {
     let rig = rig(origin(|_| None));
     crate::session::markers::mark_signed_out(&rig.dir.0).unwrap();
