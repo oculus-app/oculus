@@ -35,6 +35,14 @@ impl Hop {
         header(&self.headers, name)
     }
 
+    pub fn rate_limit_remaining(&self) -> Option<f64> {
+        parse_rate_header(self.header("x-rate-limit-remaining"))
+    }
+
+    pub fn request_cost(&self) -> Option<f64> {
+        parse_rate_header(self.header("x-request-cost"))
+    }
+
     /// The `Location` of a redirect, resolved against the URL it answered.
     pub fn redirect_from(&self, at: &Url) -> Result<Option<Url>, CanvasError> {
         redirect(self.status, self.header("location"), at)
@@ -52,6 +60,22 @@ impl Streamed {
     pub fn header(&self, name: &str) -> Option<&str> {
         header(&self.headers, name)
     }
+
+    #[allow(dead_code)]
+    pub fn rate_limit_remaining(&self) -> Option<f64> {
+        parse_rate_header(self.header("x-rate-limit-remaining"))
+    }
+
+    #[allow(dead_code)]
+    pub fn request_cost(&self) -> Option<f64> {
+        parse_rate_header(self.header("x-request-cost"))
+    }
+}
+
+pub(super) fn parse_rate_header(value: Option<&str>) -> Option<f64> {
+    value
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite())
 }
 
 fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {

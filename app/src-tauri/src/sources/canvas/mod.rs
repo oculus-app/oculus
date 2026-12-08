@@ -36,6 +36,10 @@ pub struct Res {
     pub content_type: String,
     /// `rel="next"` target from the Link header, if any.
     pub next: Option<String>,
+    /// `X-Rate-Limit-Remaining` parsed from the response, if present and valid.
+    pub rate_limit_remaining: Option<f64>,
+    /// `X-Request-Cost` parsed from the response, if present and valid.
+    pub request_cost: Option<f64>,
 }
 
 impl Res {
@@ -53,6 +57,8 @@ impl From<Hop> for Res {
         Res {
             content_type: hop.header("content-type").unwrap_or_default().to_string(),
             next: hop.header("link").and_then(parse_next_link),
+            rate_limit_remaining: hop.rate_limit_remaining(),
+            request_cost: hop.request_cost(),
             status: hop.status,
             body: hop.body,
         }
