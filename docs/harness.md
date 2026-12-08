@@ -5508,10 +5508,11 @@ level, on any of the four agents.
   model picker's own `ModelMenu` (agents, models and level on one page,
   refusal and switch lock included), the mode choices
   (`PermissionModeChoices`; a pick closes the menu), or `UsageDetails`.
-  The frame eases between the pages' sizes, measured with
-  `offsetWidth`/`offsetHeight` (`settings/useLayoutSize.ts`), with the page
-  pinned to the corner nearest the trigger so the frame reveals it; after
-  the first page, each slides and fades in. Each page focuses its own
+  The frame (`PageGlide`, [ui.md](./ui.md)) eases between the pages'
+  sizes, measured with `offsetWidth`/`offsetHeight`
+  (`app/src/hooks/ui/useLayoutSize.ts`), with the page pinned to the corner
+  nearest the trigger so the frame reveals it; after the first page, each
+  slides and fades in. Each page focuses its own
   control (the search box or the chosen model, the chosen mode, the row
   just left); Up and Down walk the rows, Right opens one, and Escape or Left
   goes back a page before Escape closes (`settings/pages.ts`). `/model`

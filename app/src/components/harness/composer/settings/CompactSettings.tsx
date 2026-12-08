@@ -127,7 +127,7 @@ export const CompactSettings = memo(function CompactSettings({
         align="end"
         sideOffset={6}
         collisionPadding={8}
-        className="group/settings w-auto overflow-hidden p-0"
+        className="w-auto overflow-hidden p-0"
         // Each page focuses its own control (`PageFrame`).
         onOpenAutoFocus={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => {

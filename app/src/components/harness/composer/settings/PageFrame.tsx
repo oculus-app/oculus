@@ -1,16 +1,10 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import { PageGlide } from "@/components/ui/layout/PageGlide";
 import { pageKey, rowStep, slideFrom, type SettingsPage } from "./pages";
-import { useLayoutSize } from "./useLayoutSize";
 
 /**
- * The settings popover's body: one page at a time, in place. The frame is
- * sized to the page showing and eases to the next page's size, so the
- * popover grows or shrinks around it instead of jumping. The page is pinned
- * to the frame's corner nearest the trigger (`data-side`, `data-align` on
- * the popover, read through the `group/settings` it carries), so the frame
- * reveals the page rather than sliding it. Until the first page is measured
- * it sits in flow and gives the frame its size.
+ * The settings popover's body: one page at a time, in place (`PageGlide`,
+ * which sizes the frame to the page and slides a new one in).
  *
  * Each page takes focus as it shows (`focusPage`); Up and Down walk the
  * list's rows, Right opens one, Left goes back from a page. Escape is the
@@ -33,7 +27,6 @@ export function PageFrame({
   children: ReactNode;
 }) {
   const [pageEl, setPageEl] = useState<HTMLDivElement | null>(null);
-  const size = useLayoutSize(pageEl);
 
   useEffect(() => {
     if (pageEl) focusPage(pageEl, page, from);
@@ -65,27 +58,10 @@ export function PageFrame({
     }
   };
 
-  const side = slideFrom(page);
   return (
-    <div
-      className="relative overflow-hidden transition-[width,height] duration-200 ease-out motion-reduce:transition-none"
-      style={size ? { width: size.width, height: size.height } : undefined}
-    >
-      <div
-        key={page}
-        ref={setPageEl}
-        onKeyDown={onKeyDown}
-        className={cn(
-          size &&
-            "absolute group-data-[align=end]/settings:right-0 group-data-[align=start]/settings:left-0 group-data-[side=bottom]/settings:top-0 group-data-[side=top]/settings:bottom-0",
-          slide &&
-            "will-change-[opacity,transform] animate-in fade-in-0 duration-200 motion-reduce:animate-none",
-          slide && (side === "right" ? "slide-in-from-right-3" : "slide-in-from-left-3"),
-        )}
-      >
-        {children}
-      </div>
-    </div>
+    <PageGlide page={page} slide={slide} from={slideFrom(page)} pageRef={setPageEl} onKeyDown={onKeyDown}>
+      {children}
+    </PageGlide>
   );
 }
 
