@@ -94,7 +94,7 @@ impl Engine {
                         };
                         let mut fetched = Fetched::Skipped;
                         if ctx.crawl.seen_files.insert(id.to_string()) {
-                            match self.fetch_file(c, id, Some(title)) {
+                            match self.fetch_file(c, id, Some(title), &ctx.files) {
                                 Ok(f) => fetched = f,
                                 Err(e) => self.reporter.log(
                                     "warning",
@@ -180,7 +180,7 @@ impl Engine {
                 continue;
             }
             let Ok(fid) = id.parse::<i64>() else { continue };
-            if let Err(e) = self.fetch_file(c, fid, None) {
+            if let Err(e) = self.fetch_file(c, fid, None, &ctx.files) {
                 self.reporter
                     .log("warning", &c.code, &format!("file {id}: {e}"));
             }

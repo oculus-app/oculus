@@ -23,7 +23,11 @@ impl Engine {
         c: &Subject,
         file_id: i64,
         display: Option<&str>,
+        files: &FileListing,
     ) -> Result<Fetched, String> {
+        if let Some(info) = files.get(file_id) {
+            return self.fetch_described_file(c, file_id, info, display);
+        }
         let r = self.canvas.get(&format!("/api/v1/files/{file_id}"))?;
         if !r.ok() {
             return Ok(Fetched::Skipped);

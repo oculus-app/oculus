@@ -233,7 +233,6 @@ impl FileListing {
         }
     }
 
-    #[allow(dead_code)]
     pub(in crate::sync) fn get(&self, id: i64) -> Option<&serde_json::Value> {
         match self {
             FileListing::Loaded { entries, by_id, .. } => by_id.get(&id).map(|&i| &entries[i]),
