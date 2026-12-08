@@ -64,7 +64,6 @@ const ALLOWED: [file: string, text: string, why: string][] = [
   ["src/lib/files/libraryLinks.ts", "/\\/pages\\/([^/?#]+)/", "a Canvas URL"],
   ["src/lib/files/libraryLinks.ts", "`/pages/${slug}`", "a Canvas URL"],
   ["src-tauri/src/pages/md/mod.rs", "after_marker(href, \"/pages/\")", "a Canvas URL"],
-  ["src-tauri/src/pages/md/mod.rs", "href.contains(\"/courses/\")", "a Canvas URL"],
   ["src-tauri/src/pages/md/mod.rs", "after_marker(href, \"/files/\")", "a Canvas URL"],
   // Agent-facing examples of a citation, prose like the templates.
   ["src/components/markdown/openui/prompt.ts", "PageRef(\"courses/", "an example for agents"],
