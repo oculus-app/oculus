@@ -156,7 +156,7 @@ export function CalendarsSection() {
     .filter((g) => g.rows.length > 0);
 
   return (
-    <section id={settingsSectionId("Calendars")}>
+    <section id={settingsSectionId("Calendars")} className="@container">
       <div className="flex items-center justify-between gap-4">
         <h2 className="min-w-0 truncate text-[15px] font-semibold text-foreground">Calendars</h2>
         {offered.length > 0 && <AddCalendarMenu items={offered} onError={setError} />}

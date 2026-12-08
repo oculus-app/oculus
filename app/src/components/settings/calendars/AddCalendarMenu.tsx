@@ -20,7 +20,7 @@ export function AddCalendarMenu({ items, onError }: {
         <DropdownMenu.Trigger asChild>
           <Button variant="outline" size="sm" className="shrink-0 gap-1.5 font-normal">
             <Plus size={13} />
-            Add calendar
+            <span className="@max-[26rem]:sr-only">Add calendar</span>
             <CaretDown size={10} weight="bold" className="text-muted-foreground" />
           </Button>
         </DropdownMenu.Trigger>

@@ -45,7 +45,7 @@ export function OculusCalendars({ calendars, denied, onTurnOn, onTurnOff, onChan
   };
   return (
     <>
-      <h3 className="mt-6 text-[13px] font-semibold text-foreground">Oculus in your calendar</h3>
+      <h3 className="mt-6 truncate text-[13px] font-semibold text-foreground">Oculus in your calendar</h3>
       <div className="mt-1.5 divide-y divide-border-subtle border-t border-border-subtle">
         {denied ??
           EXPORT_SLOTS.map((slot) => {

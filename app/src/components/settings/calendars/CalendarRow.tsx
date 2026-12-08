@@ -1,6 +1,6 @@
 import { Switch } from "@/components/ui/switch";
 import type { DbExternalCalendar, ExternalCalendarPatch } from "@/lib/db";
-import { SWITCH_COLUMNS } from "./columns";
+import { ROW_INDENT, SWITCH_COLUMNS } from "./columns";
 import { CalendarRowMenu } from "./CalendarRowMenu";
 import { RowLabel } from "./RowLabel";
 
@@ -25,7 +25,7 @@ export function CalendarRow({ calendar: c, onChange, onRefresh, onRemove }: {
 }) {
   const shown = c.role === "import";
   return (
-    <div data-calendar-row={c.id} className={`${SWITCH_COLUMNS} py-1 pl-[34px]`}>
+    <div data-calendar-row={c.id} className={`${SWITCH_COLUMNS} ${ROW_INDENT} py-1`}>
       <RowLabel color={c.color} name={c.name} off={!shown} detail={note(c)} error={c.last_error} />
       <Switch
         aria-label={`Show ${c.name}`}

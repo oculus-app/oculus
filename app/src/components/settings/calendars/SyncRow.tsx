@@ -51,7 +51,8 @@ export function SyncRow({ onError }: { onError: (message: string | null) => void
       </div>
       <Button variant="outline" size="xs" disabled={syncing} onClick={syncNow} className="shrink-0 font-normal">
         <ArrowsClockwise size={13} className={cn(syncing && "animate-spin")} />
-        Sync now
+        {/* A narrow section keeps the icon; the name stays for assistive tech. */}
+        <span className="@max-[26rem]:sr-only">Sync now</span>
       </Button>
       <Switch
         aria-label="Sync automatically"

@@ -61,7 +61,7 @@ export const CALENDAR_SOURCES: Record<ExternalSource, CalendarSourceSpec> = {
 };
 
 /** The order groups are listed in. */
-export const SOURCE_ORDER: readonly ExternalSource[] = ["link", "mac"];
+export const SOURCE_ORDER: readonly ExternalSource[] = ["mac", "link"];
 
 /** Props of the dialog an Add calendar item opens. */
 export interface AddCalendarDialogProps {

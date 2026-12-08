@@ -233,7 +233,7 @@ describe("Your calendars in Oculus", () => {
     await mount(<CalendarsSection />);
     const t = text();
     expect(t).toContain("Your calendars in OculusShowAgent sees it");
-    expect(t.indexOf("Calendar link")).toBeLessThan(t.indexOf("Mac Calendar"));
+    expect(t.indexOf("Mac Calendar")).toBeLessThan(t.indexOf("Calendar link"));
     expect(row(1).textContent).toBe("University timetable2 events");
     expect(row(2).textContent).toBe("PersonaliCloud");
     expect(sw("Show University timetable").getAttribute("aria-checked")).toBe("true");

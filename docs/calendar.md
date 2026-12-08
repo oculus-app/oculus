@@ -141,7 +141,7 @@ never edited.
   on macOS ([below](#oculus-in-the-macs-calendar)), then "Your calendars in
   Oculus" once a calendar is connected: a title line carrying the **Show**
   and **Agent sees it** column labels, then a group per source with a
-  calendar (Calendar link, then Mac Calendar), each under its mark and
+  calendar (Mac Calendar, then Calendar link), each under its mark and
   name. A row is its colour dot, its name over its account (or its event
   count, "28 events"), a Show switch (`role` `import` or `off`), an Agent
   sees it switch (`agent_visible`; drawn off and disabled while Show is
@@ -152,8 +152,12 @@ never edited.
   error takes the account line's place. Both lists share one grid
   (`SWITCH_COLUMNS` in `columns.ts`): the name column truncates and the
   switch columns keep their width, so the switches line up down the page
-  (an Oculus calendar's switch sits under Show) in a narrow pane and at
-  page zoom. The page says nothing else: no subtitle, group descriptions,
+  (an Oculus calendar's switch sits under Show). In a section under 26rem
+  (a split pane, page zoom; `@container` on the section) the switch columns
+  close in to the switch's width, the rows' indent shrinks, the column label
+  reads "Agent", and Sync now and Add calendar keep only their icons (their
+  names stay for assistive tech), so nothing wraps or overflows down to the
+  narrowest pane. The page says nothing else: no subtitle, group descriptions,
   direction, synced time or footer. Remove deletes the row, its events and
   a link's stored address without asking, since the source still has them.
   Every write raises `CALENDAR_UPDATED_EVENT`, which the page reloads on
