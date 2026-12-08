@@ -37,7 +37,7 @@ panics, is logged as its own error and the others carry on.
 | Sync trace writer, body recorder, summariser and offline replay bench | `app/src-tauri/src/sync/trace/`, `app/scripts/sync-bench/` |
 | Chronological term ordering (`term_sort`) | `app/src-tauri/src/sync/terms.rs` |
 | Agent docs written into the library | `app/src-tauri/src/agents/mod.rs` |
-| Frontend sync page, runner, options; lecture lists and calendars beside the scrape | `app/src/pages/tools/SyncPage.tsx`, `app/src/lib/pipeline/syncRunner.ts`, `app/src/components/sync/SyncSettings.tsx`, `app/src/lib/pipeline/alongside.ts` |
+| Frontend sync page, its progress rows and one-line form, runner, options; lecture lists and calendars beside the scrape | `app/src/pages/tools/SyncPage.tsx`, `app/src/components/sync/progress/`, `app/src/stores/sync/syncStore.ts`, `app/src/lib/pipeline/syncRunner.ts`, `app/src/components/sync/SyncSettings.tsx`, `app/src/lib/pipeline/alongside.ts` |
 
 ## Scraping lives in Rust, never in a WebView
 
@@ -53,17 +53,34 @@ live only there, and both scraping and auth probing go through it. It holds no
 cookie: every request to the Canvas host is a `forward` to keyd's `canvas`
 route, which attaches the session and keeps it current from `Set-Cookie`.
 
-Every `scrape-progress` event (`Progress`) carries the run's course count:
-`done` is how many subjects have completed and `total` how many the run
-holds, so the count never goes back while subjects overlap
-(`app/src-tauri/src/sync/tally.rs`). `course`, `phase` and `label` are the
-event's own subject, phase and item. A subject ends with a `complete` event,
-the one that raises `done`. The sync page, the onboarding line and the job
-card show the newest event's subject and phase beside the count;
-`syncStore.setProgress` keeps a late event from lowering it. `oculus run`
+Progress comes in two parts, so neither hides the other while subjects
+overlap:
+
+- **A phase's own counts.** Every `scrape-progress` event (`Progress`) is one
+  subject (`course`), its `phase` and the phase's items: `done` of `total`
+  and the item in hand as `label`. The engine names each phase as it starts
+  with `0/0`; `announcements`, `assignments` and `modules` then count their
+  items, `ed_lessons` the course's lessons and `ed` the board's threads (Ed
+  threads are the long one, a minute past everything else for a big board).
+  `home` and `files` only announce themselves, and the link crawl after
+  `modules` sends nothing. `ed` is announced before the Ed course resolves,
+  then lessons count, then threads. A subject's last event is `complete`
+  (`0/0`), which fires whether or not it failed; a subject that failed has an
+  `error` log naming it just before. A cancelled or expired run sends no
+  `complete` for the subjects it stopped.
+- **The run's subject count.** `Reporter::subjects(done, total)` is called as
+  the run begins and after each `complete`, never going down and ending at the
+  total for a run that finishes (`app/src-tauri/src/sync/tally.rs`). The app
+  emits it as `scrape-subjects` (`{ done, total }`, with `runId` when a
+  confirmed job owns the run, as `scrape-progress` has).
+
+The frontend keeps a row per subject from these (`syncStore`,
+[frontend.md](./frontend.md#sync-progress-is-a-row-per-subject)). `oculus run`
 prints each subject's name once, when it starts, and keeps each subject's
-phase; a file line carries the subject's short code while another subject
-runs beside it.
+phase and count: a file line carries the phase, its count for `modules`,
+`ed` and `ed_lessons` (`120/403`), and the subject's short code while another
+subject runs beside it; each completion prints a `complete` line with the
+run's count (`2/4`).
 
 ## Redirects are followed here, not in keyd
 

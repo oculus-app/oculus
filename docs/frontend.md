@@ -698,6 +698,38 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
 - **Errors**: `errorElement` takes down one pane, `ErrorBoundary` the shell, and
   `app/src/main.tsx`'s overlay paints handler throws (no console in release).
 
+## Sync progress is a row per subject
+
+`syncStore` (`app/src/stores/sync/syncStore.ts`, its reducer in
+`syncRows.ts`) holds, for the run under way and then for the last one until
+the next begins (`rowsRunId`): the run's subject `count` from
+`scrape-subjects`, the subjects' `order` as `begin` received them (current
+term first), and `rows` keyed by code, each `{ phase, done, total, label,
+state }` with `state` one of `waiting` (no event yet), `running`, `done` (its
+`complete`) or `failed` (an `error` log naming it; final, like `done`).
+`lead` is the subject that has run longest, which changes only when it
+finishes. `useScrapeEvents` queues `scrape-progress`, `scrape-subjects` and
+the failures; the queue lands in one store update per 100 ms
+(`queueSyncEvent`, a timer rather than an animation frame, which a hidden
+window never fires), and a run's end applies what is queued first. A run
+ends `complete`, `cancelled`, `expired` (marked by `canvas-auth-expired`;
+the run still ends at `scrape-complete`) or `failed`, and its rows stay: a row still
+running reads Stopped, one still waiting Not started (`progress/status.ts`).
+Events with no run under way (a reload mid-sync) start one, rows in arrival
+order. Phase keys become words in one map, `SYNC_PHASE` in
+`app/src/lib/pipeline/syncPhase.ts`, which names a subject's tabs' words;
+a key it lacks shows nothing.
+
+Readers subscribe narrowly (`useSyncCount`, `useSubjectProgress(code)`,
+`useSyncLead`):
+
+| Reader | Shows |
+| --- | --- |
+| The Sync page's toolbar | A bar and `3/4`, beside Cancel |
+| The run's history row (`RunRow`, `components/sync/progress/SubjectRows.tsx`) | A 32px line per subject on the table's columns: a mark once settled, `SubjectIcon` + `displayCode`, the phase or state word, the count when the phase has one, and its bar (filled to the count, a `progress-sweep` without one, full and muted once done) |
+| Home's `SyncControl`, onboarding's `SyncProgressLine`, a confirmed sync's job card | `SyncLine` / `SyncLead`: `3/4` and the lead subject's code, phase word and count |
+| The rail's Sync item | The busy dot while `scraping` |
+
 ## Settings → Parsing and Embeddings: switching parser is free, switching embedder is not
 
 - **The parser select has no confirmation dialog, and must not get one**: both
