@@ -151,8 +151,9 @@ pub async fn harness_sign_in_cancel(provider: Provider) -> Result<(), String> {
 }
 
 /// Re-read an agent's plan windows; the answer arrives as a `rate_limits`
-/// event. Codex asks a server that is already up and never starts one;
-/// Claude and Antigravity read the account's quota, nothing billed.
+/// event. Each reads the account's quota with nothing billed: Codex on its
+/// shared server or a throwaway one, Claude through a throwaway CLI,
+/// Antigravity over HTTP.
 #[tauri::command]
 pub async fn harness_refresh_rate_limits(
     state: State<'_, HarnessState>,
