@@ -164,6 +164,16 @@ impl Engine {
         self
     }
 
+    /// A stand-in that sees each batch the Office worker converts.
+    #[cfg(test)]
+    pub(crate) fn with_office_batches(
+        mut self,
+        convert: impl crate::sync::phases::office_queue::OfficeConvert + 'static,
+    ) -> Self {
+        self.office_convert = Arc::new(convert);
+        self
+    }
+
     #[cfg(test)]
     pub(crate) fn with_parse_failure_hook(
         mut self,
