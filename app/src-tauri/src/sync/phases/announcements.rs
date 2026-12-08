@@ -2,6 +2,7 @@
 
 use crate::library::layout::{self, SyncedKind};
 use crate::pages::md;
+use crate::sync::phases::{Doc, Part};
 use crate::sync::render::slug;
 use crate::sync::SourceDates;
 use crate::sync::{CourseCtx, Engine, Progress, Subject};
@@ -59,15 +60,12 @@ impl Engine {
                 format!("{date}-{}.md", slug(title))
             };
             let name = layout::synced(SyncedKind::Announcements, &file);
-            let md = format!("{header}{}", self.convert(message, c, &name, ctx));
-            self.write_from(
-                c,
-                &name,
-                md.as_bytes(),
-                None,
-                None,
-                SourceDates::announcement(a),
-            )?;
+            let body = self.convert(message, c, &name, ctx);
+            let doc = Doc {
+                dates: SourceDates::announcement(a),
+                ..Doc::new(&name, vec![Part::Text(header), Part::Body(body)])
+            };
+            self.queue_doc(c, ctx, doc);
         }
         Ok(())
     }

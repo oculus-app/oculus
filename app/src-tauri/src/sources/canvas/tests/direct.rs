@@ -6,10 +6,13 @@ use std::time::{Duration, Instant};
 
 use url::Url;
 
-use crate::sources::canvas::transport::{direct, direct_stream};
+use crate::sources::canvas::transport::{direct, direct_stream, FileHosts};
+use crate::sources::canvas::Canvas;
+use crate::test_support::Scratch;
 
 /// Minimal loopback HTTP/1.1 server that counts accepted TCP connections,
-/// optionally closes the socket after each reply, and logs incoming headers.
+/// serves each on its own thread, optionally closes the socket after each
+/// reply, and logs each request's `Cookie` header.
 struct CountingServer {
     origin: String,
     accepted: Arc<AtomicUsize>,
@@ -20,10 +23,20 @@ struct CountingServer {
 
 impl CountingServer {
     fn start(extra_headers: &'static str, body: &'static [u8], close_after_reply: bool) -> Self {
+        Self::start_on("127.0.0.1", extra_headers, body, close_after_reply)
+    }
+
+    /// `host` names the server in its origin; it always listens on 127.0.0.1.
+    fn start_on(
+        host: &str,
+        extra_headers: &'static str,
+        body: &'static [u8],
+        close_after_reply: bool,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         listener.set_nonblocking(true).unwrap();
-        let origin = format!("http://127.0.0.1:{}", addr.port());
+        let origin = format!("http://{host}:{}", addr.port());
         let accepted = Arc::new(AtomicUsize::new(0));
         let cookies = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
@@ -42,49 +55,10 @@ impl CountingServer {
                         Err(_) => break,
                     };
                     accepted.fetch_add(1, Ordering::SeqCst);
-                    let _ = stream.set_nonblocking(false);
-                    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-                    let mut writer = stream.try_clone().unwrap();
-                    let mut reader = BufReader::new(stream);
-                    loop {
-                        let mut line = String::new();
-                        match reader.read_line(&mut line) {
-                            Ok(0) | Err(_) => break,
-                            Ok(_) => {}
-                        }
-                        let mut cookie = None;
-                        loop {
-                            line.clear();
-                            match reader.read_line(&mut line) {
-                                Ok(0) | Err(_) => break,
-                                Ok(_) => {
-                                    let trimmed = line.trim_end_matches(['\r', '\n']);
-                                    if trimmed.is_empty() {
-                                        break;
-                                    }
-                                    if let Some((name, val)) = trimmed.split_once(':') {
-                                        if name.eq_ignore_ascii_case("cookie") {
-                                            cookie = Some(val.trim().to_string());
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        cookies.lock().unwrap().push(cookie);
-                        let reply = format!(
-                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n{extra_headers}\r\n",
-                            body.len()
-                        );
-                        if writer.write_all(reply.as_bytes()).is_err()
-                            || writer.write_all(body).is_err()
-                            || writer.flush().is_err()
-                        {
-                            break;
-                        }
-                        if close_after_reply {
-                            break;
-                        }
-                    }
+                    let cookies = Arc::clone(&cookies);
+                    std::thread::spawn(move || {
+                        serve_connection(stream, extra_headers, body, close_after_reply, &cookies)
+                    });
                 }
             })
         };
@@ -110,6 +84,58 @@ impl CountingServer {
     }
 }
 
+fn serve_connection(
+    stream: std::net::TcpStream,
+    extra_headers: &str,
+    body: &[u8],
+    close_after_reply: bool,
+    cookies: &Mutex<Vec<Option<String>>>,
+) {
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let mut writer = stream.try_clone().unwrap();
+    let mut reader = BufReader::new(stream);
+    loop {
+        let mut line = String::new();
+        match reader.read_line(&mut line) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        let mut cookie = None;
+        loop {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    let trimmed = line.trim_end_matches(['\r', '\n']);
+                    if trimmed.is_empty() {
+                        break;
+                    }
+                    if let Some((name, val)) = trimmed.split_once(':') {
+                        if name.eq_ignore_ascii_case("cookie") {
+                            cookie = Some(val.trim().to_string());
+                        }
+                    }
+                }
+            }
+        }
+        cookies.lock().unwrap().push(cookie);
+        let reply = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n{extra_headers}\r\n",
+            body.len()
+        );
+        if writer.write_all(reply.as_bytes()).is_err()
+            || writer.write_all(body).is_err()
+            || writer.flush().is_err()
+        {
+            break;
+        }
+        if close_after_reply {
+            break;
+        }
+    }
+}
+
 impl Drop for CountingServer {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
@@ -119,27 +145,56 @@ impl Drop for CountingServer {
     }
 }
 
+/// A `Canvas` for a scratch library whose Canvas is not on loopback, so every
+/// loopback URL is a file host.
+fn canvas(dir: &Scratch) -> Canvas {
+    crate::sources::institution::save(dir, &crate::sources::institution::unimelb()).unwrap();
+    Canvas::open(dir)
+}
+
 #[test]
-fn a_direct_host_set_cookie_is_not_replayed() {
-    let server = CountingServer::start("Set-Cookie: cdn_id=secret; Path=/\r\n", b"payload", false);
-    let url = server.url("/file.pdf");
+fn a_file_host_gets_back_only_its_own_cookie_and_only_within_one_canvas() {
+    let a = CountingServer::start("Set-Cookie: cdn_id=secret; Path=/\r\n", b"payload", false);
+    let b = CountingServer::start_on("localhost", "", b"payload", false);
+    let dir = Scratch::new("canvas-file-host-cookies");
+    let one = canvas(&dir);
 
-    let first = direct(&url).unwrap();
-    assert_eq!(first.body, b"payload");
-    let second = direct(&url).unwrap();
-    assert_eq!(second.body, b"payload");
+    for url in [a.url("/a.pdf"), a.url("/b.pdf"), b.url("/c.pdf")] {
+        let res = one.get(url.as_str()).unwrap();
+        assert_eq!(res.body, b"payload");
+    }
+    let mut streamed = direct_stream(&one.file_hosts, &b.url("/d.pdf")).unwrap();
+    std::io::copy(&mut streamed.body, &mut std::io::sink()).unwrap();
 
-    let mut streamed = direct_stream(&url).unwrap();
-    let mut buf = Vec::new();
-    streamed.body.read_to_end(&mut buf).unwrap();
-    assert_eq!(buf, b"payload");
+    let two = canvas(&dir);
+    assert_eq!(two.get(a.url("/a.pdf").as_str()).unwrap().body, b"payload");
 
-    let mut streamed2 = direct_stream(&url).unwrap();
-    buf.clear();
-    streamed2.body.read_to_end(&mut buf).unwrap();
-    assert_eq!(buf, b"payload");
+    assert_eq!(
+        a.cookies(),
+        vec![None, Some("cdn_id=secret".to_string()), None],
+        "replayed to the host that set it, and a second Canvas starts empty"
+    );
+    assert_eq!(b.cookies(), vec![None, None], "never sent to another host");
+}
 
-    assert_eq!(server.cookies(), vec![None, None, None, None]);
+#[test]
+fn fifty_file_host_requests_from_twelve_threads_share_at_most_twelve_connections() {
+    let server = CountingServer::start("", b"bytes", false);
+    let dir = Scratch::new("canvas-file-host-pool");
+    let canvas = canvas(&dir);
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..12 {
+            scope.spawn(|| {
+                while next.fetch_add(1, Ordering::SeqCst) < 50 {
+                    let res = canvas.get(server.url("/f.pdf").as_str()).unwrap();
+                    assert_eq!(res.body, b"bytes");
+                }
+            });
+        }
+    });
+    assert_eq!(server.cookies().len(), 50);
+    assert!(server.accepted() <= 12, "{} connections", server.accepted());
 }
 
 #[test]
@@ -148,14 +203,15 @@ fn direct_and_direct_stream_survive_a_server_that_closes_each_connection() {
     // sending the body, so any pooled connection is dead on the next request.
     let server = CountingServer::start("", b"ok", true);
     let url = server.url("/chunk");
+    let hosts = FileHosts::new();
 
     for _ in 0..3 {
-        let hop = direct(&url).unwrap();
+        let hop = direct(&hosts, &url).unwrap();
         assert_eq!(hop.status, 200);
         assert_eq!(hop.body, b"ok");
     }
     for _ in 0..3 {
-        let mut streamed = direct_stream(&url).unwrap();
+        let mut streamed = direct_stream(&hosts, &url).unwrap();
         assert_eq!(streamed.status, 200);
         let mut body = Vec::new();
         streamed.body.read_to_end(&mut body).unwrap();
@@ -169,11 +225,12 @@ fn direct_and_direct_stream_survive_a_server_that_closes_each_connection() {
 fn direct_overhead_per_request() {
     let server = CountingServer::start("", b"small body", false);
     let url = server.url("/item");
+    let hosts = FileHosts::new();
     let n = 100;
 
     let started = Instant::now();
     for _ in 0..n {
-        let hop = direct(&url).unwrap();
+        let hop = direct(&hosts, &url).unwrap();
         assert_eq!(hop.status, 200);
         assert_eq!(hop.body, b"small body");
     }

@@ -596,15 +596,36 @@ impl Canvas {
     }
 }
 
-fn agent(read: Option<Duration>) -> ureq::Agent {
-    let builder = ureq::AgentBuilder::new()
-        .redirects(0)
-        .timeout_connect(Duration::from_secs(30));
-    match read {
-        Some(read) => builder.timeout_read(read),
-        None => builder.timeout(TIMEOUT),
+/// Idle connections one `Canvas` keeps per file host: more than the sync's
+/// download workers (`sync::downloads::WORKERS`), so each reuses its own.
+const FILE_HOST_IDLE_PER_HOST: usize = 16;
+
+/// One `Canvas`'s clients for hosts that are not Canvas, so a run's file
+/// downloads reuse their connections. ureq keeps a cookie jar per agent
+/// (the `cookies` feature cannot be turned off per agent), so a host gets
+/// back what it set, within this run only: Canvas's session never passes
+/// here (oculus-keyd holds it), and a new `Canvas` starts with an empty jar.
+pub(super) struct FileHosts {
+    /// `direct`: the whole request bounded by `TIMEOUT`.
+    whole: ureq::Agent,
+    /// `direct_stream`: each read bounded by `TIMEOUT`, the transfer not.
+    stream: ureq::Agent,
+}
+
+impl FileHosts {
+    pub(super) fn new() -> Self {
+        let builder = || {
+            ureq::AgentBuilder::new()
+                .redirects(0)
+                .timeout_connect(Duration::from_secs(30))
+                .max_idle_connections(4 * FILE_HOST_IDLE_PER_HOST)
+                .max_idle_connections_per_host(FILE_HOST_IDLE_PER_HOST)
+        };
+        FileHosts {
+            whole: builder().timeout(TIMEOUT).build(),
+            stream: builder().timeout_read(TIMEOUT).build(),
+        }
     }
-    .build()
 }
 
 /// Names the host and why, never the URL: a file link is signed.
@@ -627,12 +648,13 @@ fn headers_of(resp: &ureq::Response) -> Vec<(String, String)> {
     out
 }
 
-/// A GET to a host that is not Canvas: no cookie, no redirects followed.
-pub(super) fn direct(url: &Url) -> Result<Hop, CanvasError> {
+/// A GET to a host that is not Canvas: no Canvas cookie, no redirects
+/// followed.
+pub(super) fn direct(hosts: &FileHosts, url: &Url) -> Result<Hop, CanvasError> {
     retried(true, |attempt| {
         let active = trace::active();
         let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
-        let resp = match agent(None).get(url.as_str()).call() {
+        let resp = match hosts.whole.get(url.as_str()).call() {
             Ok(resp) => resp,
             Err(ureq::Error::Status(_, resp)) => resp,
             Err(ureq::Error::Transport(t)) => {
@@ -706,10 +728,10 @@ pub(super) fn direct(url: &Url) -> Result<Hop, CanvasError> {
 }
 
 /// `direct`, with the body left on the wire; each read is bounded by `TIMEOUT`.
-pub(super) fn direct_stream(url: &Url) -> Result<Streamed, CanvasError> {
+pub(super) fn direct_stream(hosts: &FileHosts, url: &Url) -> Result<Streamed, CanvasError> {
     let active = trace::active();
     let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
-    let resp = match agent(Some(TIMEOUT)).get(url.as_str()).call() {
+    let resp = match hosts.stream.get(url.as_str()).call() {
         Ok(resp) => resp,
         Err(ureq::Error::Status(_, resp)) => resp,
         Err(ureq::Error::Transport(t)) => {

@@ -2,7 +2,10 @@
 
 use crate::library::layout::{self, SyncedKind};
 use crate::pages::md;
-use crate::sync::render::{escape_md, file_toc_line, items_of, slug};
+use crate::sync::downloads::Pending;
+use crate::sync::phases::prefetch::Key;
+use crate::sync::phases::{Doc, Part};
+use crate::sync::render::{escape_md, items_of, slug};
 use crate::sync::SourceDates;
 use crate::sync::{CourseCtx, Engine, Fetched, Progress, Subject, TaskDocs};
 
@@ -17,7 +20,20 @@ impl Engine {
             "/api/v1/courses/{}/modules?include[]=items&per_page=100",
             c.id
         ))?;
+        self.with_prefetch(c, &modules, ctx, |ctx| {
+            self.walk_modules(c, tasks, &modules, ctx)
+        })
+    }
 
+    /// Each module's items in order, then its TOC, which waits in `ctx.tocs`
+    /// for the module's downloads.
+    fn walk_modules(
+        &self,
+        c: &Subject,
+        tasks: &TaskDocs,
+        modules: &[serde_json::Value],
+        ctx: &mut CourseCtx,
+    ) -> Result<(), String> {
         // Nested fetches are not counted, so the total holds still.
         let total_items: usize = modules
             .iter()
@@ -30,7 +46,7 @@ impl Engine {
             .sum();
         let mut processed = 0usize;
 
-        for m in &modules {
+        for m in modules {
             if self.reporter.cancelled() {
                 break;
             }
@@ -40,7 +56,7 @@ impl Engine {
                 SyncedKind::Modules,
                 &format!("{pos:02}-{}.md", slug(mod_name)),
             );
-            let mut toc = vec![format!("# {mod_name}\n")];
+            let mut toc = vec![Part::Text(format!("# {mod_name}\n"))];
 
             for item in items_of(m) {
                 if self.reporter.cancelled() {
@@ -51,7 +67,7 @@ impl Engine {
                 let indent = "  ".repeat(item["indent"].as_u64().unwrap_or(0) as usize);
 
                 if ty == "SubHeader" {
-                    toc.push(format!("{indent}## {}", escape_md(title)));
+                    toc.push(Part::Text(format!("{indent}## {}", escape_md(title))));
                     continue;
                 }
 
@@ -82,19 +98,19 @@ impl Engine {
                         }
                         let page =
                             layout::synced(SyncedKind::Pages, &format!("{}.md", slug(title)));
-                        toc.push(format!(
+                        toc.push(Part::Text(format!(
                             "{indent}- [{}]({})",
                             escape_md(title),
                             layout::link_between(&path, &page)
-                        ));
+                        )));
                     }
                     "File" => {
                         let Some(id) = item["content_id"].as_i64() else {
                             continue;
                         };
-                        let mut fetched = Fetched::Skipped;
+                        let mut fetched = Pending::now(Fetched::Skipped);
                         if ctx.crawl.seen_files.insert(id.to_string()) {
-                            match self.fetch_file(c, id, Some(title), &ctx.files) {
+                            match self.fetch_file(c, id, Some(title), ctx) {
                                 Ok(f) => fetched = f,
                                 Err(e) => self.reporter.log(
                                     "warning",
@@ -103,7 +119,12 @@ impl Engine {
                                 ),
                             }
                         }
-                        toc.push(file_toc_line(&path, &indent, title, &fetched));
+                        toc.push(Part::File {
+                            toc: path.clone(),
+                            indent,
+                            title: title.to_string(),
+                            fetched,
+                        });
                     }
                     "Assignment" | "Quiz" => {
                         let kind = if ty == "Quiz" { "quiz" } else { "assignment" };
@@ -113,7 +134,7 @@ impl Engine {
                             &tasks.assignments
                         };
                         let local = item["content_id"].as_i64().and_then(|id| map.get(&id));
-                        toc.push(match local {
+                        toc.push(Part::Text(match local {
                             Some(task) => format!(
                                 "{indent}- [{}]({}) _({kind})_",
                                 escape_md(title),
@@ -124,28 +145,37 @@ impl Engine {
                                 escape_md(title),
                                 item["html_url"].as_str().unwrap_or("")
                             ),
-                        });
+                        }));
                     }
-                    "ExternalUrl" => toc.push(format!(
+                    "ExternalUrl" => toc.push(Part::Text(format!(
                         "{indent}- [{}]({}) _(external)_",
                         escape_md(title),
                         item["external_url"]
                             .as_str()
                             .or(item["html_url"].as_str())
                             .unwrap_or("")
-                    )),
+                    ))),
                     _ => {
                         let url = item["html_url"].as_str().unwrap_or("");
-                        toc.push(if url.is_empty() {
+                        toc.push(Part::Text(if url.is_empty() {
                             format!("{indent}- {}", escape_md(title))
                         } else {
                             format!("{indent}- [{}]({url})", escape_md(title))
-                        });
+                        }));
                     }
                 }
             }
 
-            self.write(c, &path, format!("{}\n", toc.join("\n")).as_bytes(), None)?;
+            // One line per item, and the file ends in a newline.
+            let mut parts = Vec::with_capacity(2 * toc.len());
+            for (i, line) in toc.into_iter().enumerate() {
+                if i > 0 {
+                    parts.push(Part::Text("\n".into()));
+                }
+                parts.push(line);
+            }
+            parts.push(Part::Text("\n".into()));
+            self.queue_doc(c, ctx, Doc::new(&path, parts));
         }
         Ok(())
     }
@@ -180,7 +210,7 @@ impl Engine {
                 continue;
             }
             let Ok(fid) = id.parse::<i64>() else { continue };
-            if let Err(e) = self.fetch_file(c, fid, None, &ctx.files) {
+            if let Err(e) = self.fetch_file(c, fid, None, ctx) {
                 self.reporter
                     .log("warning", &c.code, &format!("file {id}: {e}"));
             }
@@ -204,9 +234,16 @@ impl Engine {
         {
             ctx.front_page.take().expect("checked above").1
         } else {
-            let r = self
-                .canvas
-                .get(&format!("/api/v1/courses/{}/pages/{page_url}", c.id))?;
+            let prefetched = ctx
+                .prefetch
+                .as_ref()
+                .and_then(|p| p.take(&Key::Page(page_url.to_string())));
+            let r = match prefetched {
+                Some(r) => r,
+                None => self
+                    .canvas
+                    .get(&format!("/api/v1/courses/{}/pages/{page_url}", c.id))?,
+            };
             if !r.ok() {
                 return Ok(None);
             }
@@ -221,26 +258,25 @@ impl Engine {
         let updated = full["updated_at"].as_str().unwrap_or("");
 
         let out = layout::synced(SyncedKind::Pages, &format!("{}.md", slug(page_title)));
-        let md_body = format!(
-            "# {page_title}\n\n{}---\n\n{}",
+        let head = format!(
+            "# {page_title}\n\n{}---\n\n",
             if updated.is_empty() {
                 String::new()
             } else {
                 format!("_Updated: {updated}_\n\n")
             },
-            self.convert(body, c, &out, ctx)
         );
+        let body = self.convert(body, c, &out, ctx);
         // The *requested* slug, not canonical `full["url"]`: old body links to
         // a renamed page still use it, and Canvas still resolves it.
         let source = format!("{}/courses/{}/pages/{page_url}", self.canvas.base()?, c.id);
-        self.write_from(
-            c,
-            &out,
-            md_body.as_bytes(),
-            None,
-            Some(source),
-            SourceDates::page(&full),
-        )?;
+        let doc = Doc {
+            source_url: Some(source),
+            dates: SourceDates::page(&full),
+            warn: Some(format!("page {page_url}")),
+            ..Doc::new(&out, vec![Part::Text(head), Part::Body(body)])
+        };
+        self.queue_doc(c, ctx, doc);
         Ok(Some(links))
     }
 }

@@ -1,9 +1,13 @@
 //! Several courses scraped at once against one fake Canvas: six courses with
-//! modules, pages sharing an inline image, colliding file names, an Office
-//! file, a spreadsheet, announcements and assignments, one course whose file
-//! listing answers 403, and every request delayed 1–20 ms by a seeded
-//! generator. Each run gets its own data dir and fake oculus-keyd.
+//! modules, ten pages sharing an inline image, an image whose download fails,
+//! colliding file names, an Office file, a spreadsheet, a download that
+//! fails, a locked file, one over the size cap, module items the walk skips,
+//! announcements and assignments,
+//! one course whose file listing answers 403, and every request delayed
+//! 1–20 ms by a seeded generator. Each run gets its own data dir and fake
+//! oculus-keyd.
 
+mod budget;
 mod equivalence;
 mod stops;
 
@@ -43,6 +47,12 @@ pub(super) struct Twists {
     pub throttle_once: Vec<String>,
     /// A course whose every request is refused with a failed sign-in.
     pub refuse_course: Option<i64>,
+    /// Paths answered 500 for their first three requests: one `Canvas::get`
+    /// and its two retries.
+    pub fail_thrice: Vec<String>,
+    /// Every request after this many downloads is refused with a failed
+    /// sign-in.
+    pub expire_after_downloads: Option<usize>,
 }
 
 /// Everything the reporter saw, in arrival order.
@@ -112,9 +122,21 @@ impl Reporter for Spy {
 /// One course's Canvas file: id, name, content type, bytes.
 type Remote = (i64, String, &'static str, Vec<u8>);
 
+/// Declared by `huge.pdf`, which is never downloaded.
+const OVER_CAP: u64 = crate::sync::MAX_FILE_BYTES + 1;
+
 fn remote_files(course: i64) -> Vec<Remote> {
     let id = |n: i64| course * 100 + n;
     vec![
+        (id(10), "broken.pdf".into(), "application/pdf", pdf(id(10))),
+        (id(11), "locked.pdf".into(), "application/pdf", pdf(id(11))),
+        (id(12), "huge.pdf".into(), "application/pdf", pdf(id(12))),
+        (
+            id(13),
+            "broken.png".into(),
+            "image/png",
+            format!("PNG-{}", id(13)).into_bytes(),
+        ),
         (id(1), "notes.pdf".into(), "application/pdf", pdf(id(1))),
         (id(2), "notes.pdf".into(), "application/pdf", pdf(id(2))),
         (
@@ -139,12 +161,12 @@ fn remote_files(course: i64) -> Vec<Remote> {
     ]
 }
 
-fn pdf(id: i64) -> Vec<u8> {
+pub(super) fn pdf(id: i64) -> Vec<u8> {
     format!("%PDF-1.4 file {id}").into_bytes()
 }
 
 fn file_json((id, name, ct, bytes): &Remote) -> Value {
-    json!({
+    let mut info = json!({
         "id": id,
         "filename": name,
         "display_name": name,
@@ -153,10 +175,19 @@ fn file_json((id, name, ct, bytes): &Remote) -> Value {
         "created_at": "2026-03-01T00:00:00Z",
         "modified_at": format!("2026-03-02T00:00:{:02}Z", id % 60),
         "updated_at": format!("2026-03-02T00:00:{:02}Z", id % 60),
-    })
+    });
+    match name.as_str() {
+        "locked.pdf" => {
+            info["locked_for_user"] = json!(true);
+            info["lock_info"] = json!({"unlock_at": "2026-12-01T00:00:00Z"});
+        }
+        "huge.pdf" => info["size"] = json!(OVER_CAP),
+        _ => {}
+    }
+    info
 }
 
-fn reply(status: u16, headers: &[(&str, &str)], body: &[u8]) -> (Value, Vec<u8>) {
+pub(super) fn reply(status: u16, headers: &[(&str, &str)], body: &[u8]) -> (Value, Vec<u8>) {
     let headers: Vec<[&str; 2]> = headers.iter().map(|(k, v)| [*k, *v]).collect();
     (json!({"status": status, "headers": headers}), body.to_vec())
 }
@@ -216,9 +247,20 @@ fn serve(course: i64, path: &str) -> Option<(Value, Vec<u8>)> {
         let file = |n: i64, title: &str| json!({"type": "File", "content_id": course * 100 + n, "title": title});
         let page =
             |slug: &str, title: &str| json!({"type": "Page", "page_url": slug, "title": title});
+        let shared: Vec<Value> = (3..=10)
+            .map(|n| page(&format!("page-{n}"), &format!("Page {n}")))
+            .collect();
         json!([
-            {"name": "Week 1", "position": 1, "items": [page("page-1", "Page 1"), file(1, "Notes"), file(5, "Deck")]},
-            {"name": "Week 2", "position": 2, "items": [page("page-2", "Page 2"), file(2, "More notes"), file(6, "Marks")]}
+            {"name": "Week 1", "position": 1, "items": [
+                page("page-1", "Page 1"), file(1, "Notes"), file(5, "Deck"),
+                file(10, "Broken"), file(11, "Locked")
+            ]},
+            {"name": "Week 2", "position": 2, "items": [
+                page("page-2", "Page 2"), file(2, "More notes"), file(6, "Marks"),
+                file(12, "Huge"), page("home", "Home"),
+                {"type": "File", "title": "Nowhere"}, file(1, "Notes again")
+            ]},
+            {"name": "Week 3", "position": 3, "items": shared}
         ])
     } else if path.starts_with(&format!("{base}/files?")) {
         if course == HIDDEN_FILES {
@@ -231,8 +273,11 @@ fn serve(course: i64, path: &str) -> Option<(Value, Vec<u8>)> {
         Value::Array(files.iter().map(file_json).collect())
     } else if let Some(slug) = path.strip_prefix(&format!("{base}/pages/")) {
         let extra = if slug == "page-2" {
+            let broken = course * 100 + 13;
             format!(
-                "<p><a href=\"/courses/{course}/files/{}\">Extra</a></p>",
+                "<p><a href=\"/courses/{course}/files/{}\">Extra</a></p>\
+                 <img data-api-endpoint=\"/api/v1/courses/{course}/files/{broken}\" \
+                 src=\"/courses/{course}/files/{broken}/preview\" alt=\"x\">",
                 course * 100 + 7
             )
         } else {
@@ -248,7 +293,10 @@ fn serve(course: i64, path: &str) -> Option<(Value, Vec<u8>)> {
             None => file_json(find(rest)?),
         }
     } else {
-        let (_, _, ct, bytes) = find(path.strip_prefix("/download/")?)?;
+        let (_, name, ct, bytes) = find(path.strip_prefix("/download/")?)?;
+        if name.starts_with("broken.") {
+            return Some(reply(500, &[], b"{}"));
+        }
         return Some(reply(200, &[("content-type", ct)], bytes));
     };
     Some(json_reply(&body))
@@ -270,6 +318,8 @@ impl Rig {
         let seen_paths = Arc::clone(&unexpected);
         let rng = Mutex::new(twists.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         let throttled = Mutex::new(BTreeSet::new());
+        let failed: Mutex<BTreeMap<String, usize>> = Mutex::default();
+        let downloads = AtomicUsize::new(0);
         let keyd = FakeKeyd::start_concurrent(&dir, move |header, _| {
             if header["op"] != "forward" {
                 return (
@@ -287,7 +337,13 @@ impl Rig {
             std::thread::sleep(Duration::from_millis(delay));
             let path = header["path"].as_str().unwrap_or("").to_string();
             let course = course_of(&path);
-            if course.is_some() && course == twists.refuse_course {
+            let expired = twists
+                .expire_after_downloads
+                .is_some_and(|n| downloads.load(Ordering::SeqCst) >= n);
+            if path.starts_with("/download/") {
+                downloads.fetch_add(1, Ordering::SeqCst);
+            }
+            if expired || (course.is_some() && course == twists.refuse_course) {
                 let (mut header, body) = reply(401, &[], b"{}");
                 header["signin"] =
                     outcome_to_wire(&Err(LoginError::Paused("a bad password".into())));
@@ -301,6 +357,14 @@ impl Rig {
                     &[("content-type", "text/plain")],
                     b"403 Forbidden (Rate Limit Exceeded)",
                 );
+            }
+            if twists.fail_thrice.contains(&path) {
+                let mut failed = failed.lock().unwrap();
+                let count = failed.entry(path.clone()).or_default();
+                *count += 1;
+                if *count <= 3 {
+                    return reply(500, &[], b"{}");
+                }
             }
             match course.and_then(|c| serve(c, &path)) {
                 Some(answer) => answer,
@@ -318,6 +382,8 @@ impl Rig {
         }
     }
 
+    /// Courses `workers` at a time, with the run's download pool and each
+    /// course's prefetch.
     pub fn engine(&self, workers: usize) -> Engine {
         Engine::new(&self.dir, Box::new(Spy(Arc::clone(&self.seen))))
             .with_pdf_parsing(false)
@@ -330,6 +396,14 @@ impl Rig {
                 Ok(format!("%PDF-1.4 converted {ext} {}", bytes.len()).into_bytes())
             })
             .with_courses_in_flight(workers)
+    }
+
+    /// One course at a time, every file downloaded on its course's thread
+    /// as it is decided, and nothing requested ahead.
+    pub fn sequential_engine(&self) -> Engine {
+        self.engine(1)
+            .with_download_workers(0)
+            .with_prefetch_workers(0)
     }
 
     /// Every Canvas path requested, in arrival order.
@@ -345,6 +419,49 @@ impl Rig {
     /// Every file under `courses/`, symlinks as their targets.
     pub fn tree(&self) -> BTreeMap<String, Vec<u8>> {
         collect_tree(&self.dir.join("courses"))
+    }
+
+    /// How often Canvas was asked for `path`.
+    pub fn asked(&self, path: &str) -> usize {
+        self.paths().iter().filter(|p| *p == path).count()
+    }
+
+    /// Fails unless nothing half-written is left and every manifest entry's
+    /// file is on disk: a placed file by `file-paths.json`, else an image.
+    pub fn assert_consistent(&self) {
+        let mut stack = vec![self.dir.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                assert!(
+                    !name.ends_with(".tmp") && !name.ends_with(".part"),
+                    "left behind: {}",
+                    entry.path().display()
+                );
+                if entry.file_type().unwrap().is_dir() {
+                    stack.push(entry.path());
+                }
+            }
+        }
+        let manifest: BTreeMap<String, Value> =
+            serde_json::from_slice(&self.manifest()).unwrap_or_default();
+        let placed: BTreeMap<String, i64> =
+            serde_json::from_slice(&self.file_paths()).unwrap_or_default();
+        let tree = self.tree();
+        let on_disk = |folded: &str| {
+            tree.keys()
+                .any(|k| format!("courses/{k}").to_lowercase() == folded)
+        };
+        for id in manifest.keys() {
+            let id_num: i64 = id.parse().unwrap();
+            let image = tree
+                .keys()
+                .any(|k| k.contains(&format!("/Course/Images/{id}.")));
+            let file = placed
+                .iter()
+                .any(|(path, owner)| *owner == id_num && on_disk(path));
+            assert!(image || file, "manifest holds {id} with nothing on disk");
+        }
     }
 
     pub fn state_file(&self, path: &Path) -> Vec<u8> {
@@ -364,6 +481,16 @@ impl Rig {
         let mut out: BTreeMap<i64, Vec<String>> = BTreeMap::new();
         for (course, event) in self.seen.events.lock().unwrap().iter() {
             out.entry(*course).or_default().push(event.clone());
+        }
+        out
+    }
+
+    /// [`Rig::per_course`], each course's sorted: its files download side
+    /// by side, so their events interleave.
+    pub fn per_course_sorted(&self) -> BTreeMap<i64, Vec<String>> {
+        let mut out = self.per_course();
+        for events in out.values_mut() {
+            events.sort();
         }
         out
     }

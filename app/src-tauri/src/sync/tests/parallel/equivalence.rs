@@ -1,21 +1,26 @@
-//! Four courses at once leave the same library, records and per-course
-//! events as one at a time.
+//! Four courses at once, their files on the download pool and their module
+//! items prefetched, leave the same library, records and events as one
+//! course at a time with every request made in turn.
 
 use std::collections::BTreeMap;
 
-use super::{subjects, Rig, Twists, COURSES};
+use super::{code, subjects, Rig, Twists, COURSES};
+use crate::sync::Engine;
 
 struct Outcome {
     tree: BTreeMap<String, Vec<u8>>,
     manifest: Vec<u8>,
     file_paths: Vec<u8>,
     files: Vec<String>,
+    /// Each course's events in arrival order.
     per_course: BTreeMap<i64, Vec<String>>,
+    /// The same, sorted.
+    per_course_sorted: BTreeMap<i64, Vec<String>>,
 }
 
-fn run(name: &str, workers: usize, twists: Twists) -> (Rig, Outcome) {
+fn run(name: &str, twists: Twists, engine: impl FnOnce(&Rig) -> Engine) -> (Rig, Outcome) {
     let rig = Rig::new(name, twists);
-    let started = rig.engine(workers).scrape(&subjects());
+    let started = engine(&rig).scrape(&subjects());
     assert_eq!(started, COURSES as usize);
     assert!(
         rig.unexpected.lock().unwrap().is_empty(),
@@ -37,8 +42,13 @@ fn run(name: &str, workers: usize, twists: Twists) -> (Rig, Outcome) {
         file_paths: rig.file_paths(),
         files,
         per_course: rig.per_course(),
+        per_course_sorted: rig.per_course_sorted(),
     };
     (rig, outcome)
+}
+
+fn sequential(name: &str) -> (Rig, Outcome) {
+    run(name, Twists::default(), Rig::sequential_engine)
 }
 
 fn assert_same(one: &Outcome, many: &Outcome, label: &str) {
@@ -62,12 +72,12 @@ fn assert_same(one: &Outcome, many: &Outcome, label: &str) {
     );
     assert_eq!(one.files, many.files, "{label}: the file events");
     assert_eq!(
-        one.per_course, many.per_course,
-        "{label}: each course's order"
+        one.per_course_sorted, many.per_course_sorted,
+        "{label}: each course's events"
     );
 }
 
-/// Every announced download ends in its file or its failure.
+/// Every announced download ends in its file or its failure, after it.
 fn assert_starts_end(outcome: &Outcome) {
     for (course, events) in &outcome.per_course {
         for (i, event) in events.iter().enumerate() {
@@ -81,17 +91,35 @@ fn assert_starts_end(outcome: &Outcome) {
                             .is_ok_and(|v| v["relative_path"] == path))
             });
             assert!(ended, "course {course}: {path} started and never ended");
+            let before = events[..i].iter().any(|e| {
+                e == &format!("failed {path}")
+                    || serde_json::from_str::<serde_json::Value>(e)
+                        .is_ok_and(|v| v["relative_path"] == path)
+            });
+            assert!(!before, "course {course}: {path} ended before it started");
         }
     }
 }
 
+fn errors(rig: &Rig) -> Vec<(String, String, String)> {
+    rig.seen
+        .logs
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(level, ..)| level == "error")
+        .cloned()
+        .collect()
+}
+
 #[test]
-fn four_courses_at_once_leave_what_one_at_a_time_leaves() {
-    let (one_rig, one) = run("parallel-one", 1, Twists::default());
+fn the_pool_and_prefetch_leave_what_one_request_at_a_time_leaves() {
+    let (one_rig, one) = sequential("parallel-one");
     assert_starts_end(&one);
-    // The fixture exercises what it claims to.
+    let asked = one_rig.paths();
     for course in 1..=COURSES {
-        let code = super::code(course);
+        let code = code(course);
+        // The fixture exercises what it claims to.
         for rel in [
             "Course/Files/notes.pdf",
             "Course/Files/deck.pptx",
@@ -99,6 +127,8 @@ fn four_courses_at_once_leave_what_one_at_a_time_leaves() {
             "Course/Files/marks.csv",
             "Course/Files/marks.csv.md",
             "Course/Pages/page-1.md",
+            "Course/Pages/page-10.md",
+            "Course/Pages/home.md",
             "Course/home.md",
         ] {
             assert!(
@@ -106,81 +136,150 @@ fn four_courses_at_once_leave_what_one_at_a_time_leaves() {
                 "{code}/{rel}"
             );
         }
-        assert!(
-            one.tree.contains_key(&format!(
-                "{code}/Course/Files/notes-{}.pdf",
-                course * 100 + 2
-            )),
+        let notes = |rel: &str| one.tree[&format!("{code}/Course/Files/{rel}")].clone();
+        assert_eq!(notes("notes.pdf"), super::pdf(course * 100 + 1));
+        assert_eq!(
+            notes(&format!("notes-{}.pdf", course * 100 + 2)),
+            super::pdf(course * 100 + 2),
             "{code}: the second notes.pdf takes its suffixed path"
         );
-        assert!(
-            one.tree
-                .keys()
-                .any(|k| k.starts_with(&format!("{code}/Course/Images/"))),
-            "{code}: the shared inline image"
-        );
-    }
+        for missing in ["broken.pdf", "locked.pdf", "huge.pdf"] {
+            assert!(!one
+                .tree
+                .contains_key(&format!("{code}/Course/Files/{missing}")));
+        }
+        let toc =
+            String::from_utf8(one.tree[&format!("{code}/Course/Modules/01-week-1.md")].clone())
+                .unwrap();
+        assert!(toc.contains("- Broken _(file)_"), "{toc}");
+        assert!(toc.contains("- Locked _(file)_"), "{toc}");
+        assert!(toc.contains("- [Notes](../Files/notes.pdf)"), "{toc}");
+        let week2 =
+            String::from_utf8(one.tree[&format!("{code}/Course/Modules/02-week-2.md")].clone())
+                .unwrap();
+        assert!(week2.contains("- Huge _(file)_"), "{week2}");
+        assert!(week2.contains("- Notes again _(file)_"), "{week2}");
 
-    // The hidden listing sends course 4 to Canvas file by file.
-    let asked = one_rig.paths();
-    assert!(
-        asked.contains(&"/api/v1/files/401".to_string()),
-        "{asked:?}"
-    );
-    assert!(
-        !asked.contains(&"/api/v1/files/101".to_string()),
-        "{asked:?}"
-    );
+        // Ten pages share one image: one download, and one description
+        // where the listing does not hold it.
+        let img = course * 100 + 9;
+        assert_eq!(
+            asked
+                .iter()
+                .filter(|p| **p == format!("/download/{img}"))
+                .count(),
+            1
+        );
+        assert!(one
+            .tree
+            .contains_key(&format!("{code}/Course/Images/{img}.png")));
+        let page2 =
+            String::from_utf8(one.tree[&format!("{code}/Course/Pages/page-2.md")].clone()).unwrap();
+        assert!(
+            page2.contains(&format!(
+                "/courses/{course}/files/{}/preview",
+                course * 100 + 13
+            )),
+            "a failed image keeps its remote link: {page2}"
+        );
+        assert!(page2.contains(&format!("../Images/{img}.png")), "{page2}");
+        let broken = format!("courses/{code}/Course/Files/broken.pdf");
+        let events = &one.per_course[&course];
+        assert!(events.contains(&format!("start {broken}")));
+        assert!(events.contains(&format!("failed {broken}")));
+    }
+    // The hidden listing sends course 4 to Canvas file by file: 401 for its
+    // description, then again when the second notes.pdf asks for its path.
+    assert_eq!(one_rig.asked("/api/v1/files/405"), 1);
+    assert_eq!(one_rig.asked("/api/v1/files/401"), 2);
+    assert_eq!(one_rig.asked("/api/v1/courses/4/files/409"), 1);
+    assert_eq!(one_rig.asked("/api/v1/files/101"), 0);
 
     for seed in 1..=5 {
-        let (rig, many) = run(
-            &format!("parallel-many-{seed}"),
-            4,
-            Twists {
-                seed,
-                ..Twists::default()
-            },
-        );
+        let twists = Twists {
+            seed,
+            ..Twists::default()
+        };
+        let (rig, many) = run(&format!("parallel-many-{seed}"), twists, |rig| {
+            rig.engine(4)
+        });
         assert_starts_end(&many);
         assert_same(&one, &many, &format!("seed {seed}"));
-        let errors: Vec<_> = rig
-            .seen
-            .logs
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(level, ..)| level == "error")
-            .cloned()
-            .collect();
-        assert!(errors.is_empty(), "{errors:?}");
+        assert!(errors(&rig).is_empty(), "{:?}", errors(&rig));
+        // Prefetched requests are the walk's own: nothing it skips is asked
+        // for, and nothing twice.
+        let mut sorted_one = one_rig.paths();
+        let mut sorted_many = rig.paths();
+        sorted_one.sort();
+        sorted_many.sort();
+        assert_eq!(sorted_one, sorted_many, "seed {seed}: the same requests");
+        for course in 1..=COURSES {
+            assert_eq!(
+                rig.asked(&format!("/api/v1/courses/{course}/pages/home")),
+                0
+            );
+        }
     }
+
+    // A narrow pool and no prefetch leave the same library too.
+    let (_rig, narrow) = run(
+        "parallel-narrow",
+        Twists {
+            seed: 9,
+            ..Twists::default()
+        },
+        |rig| {
+            rig.engine(2)
+                .with_download_workers(1)
+                .with_prefetch_workers(0)
+        },
+    );
+    assert_starts_end(&narrow);
+    assert_same(&one, &narrow, "one download worker");
+}
+
+#[test]
+fn a_prefetch_that_meets_a_5xx_leaves_the_page_to_the_walk() {
+    let (_one_rig, one) = sequential("parallel-flaky-ref");
+    let flaky = "/api/v1/courses/1/pages/page-2".to_string();
+    let (rig, many) = run(
+        "parallel-flaky",
+        Twists {
+            seed: 3,
+            fail_thrice: vec![flaky.clone()],
+            ..Twists::default()
+        },
+        |rig| rig.engine(4),
+    );
+    assert_same(&one, &many, "a failed prefetch");
+    assert_eq!(
+        rig.asked(&flaky),
+        4,
+        "three answers of 500 to the prefetch, then the walk's own"
+    );
 }
 
 #[test]
 fn a_throttled_answer_in_a_parallel_run_is_waited_out_and_nothing_is_skipped() {
-    let (_one_rig, one) = run("parallel-throttle-ref", 1, Twists::default());
+    let (_one_rig, one) = sequential("parallel-throttle-ref");
     let throttle_once = vec![
         "/api/v1/courses/2/pages/page-1".to_string(),
         "/api/v1/files/301/public_url".to_string(),
+        "/api/v1/files/405".to_string(),
         "/download/502".to_string(),
         "/api/v1/courses/6/modules?include[]=items&per_page=100".to_string(),
     ];
     let (rig, many) = run(
         "parallel-throttle",
-        4,
         Twists {
             seed: 7,
             throttle_once: throttle_once.clone(),
             ..Twists::default()
         },
+        |rig| rig.engine(4),
     );
     assert_same(&one, &many, "throttled");
-    let paths = rig.paths();
     for path in &throttle_once {
-        assert_eq!(
-            paths.iter().filter(|p| *p == path).count(),
-            2,
-            "{path} is answered on its retry: {paths:?}"
-        );
+        assert_eq!(rig.asked(path), 2, "{path} is answered on its retry");
     }
 }

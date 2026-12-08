@@ -3,6 +3,7 @@
 use crate::library::layout::{self, SyncedFile};
 use crate::pages::md;
 use crate::sources::canvas::CanvasError;
+use crate::sync::phases::{Doc, Part};
 use crate::sync::{CourseCtx, Engine, SourceDates, Subject};
 
 impl Engine {
@@ -53,11 +54,9 @@ impl Engine {
             ctx.crawl.absorb(md::canvas_links(syllabus, c.id));
             let syllabus_path = layout::synced_file(SyncedFile::Syllabus);
             let body = self.convert(syllabus, c, &syllabus_path, ctx);
-            let md = format!(
-                "{}\n---\n\n{body}",
-                header(&format!("{name} — Syllabus"), "")
-            );
-            self.write(c, &syllabus_path, md.as_bytes(), None)?;
+            let head = format!("{}\n---\n\n", header(&format!("{name} — Syllabus"), ""));
+            let parts = vec![Part::Text(head), Part::Body(body)];
+            self.queue_doc(c, ctx, Doc::new(&syllabus_path, parts));
         }
 
         let (body, source, dates) = match self
@@ -107,11 +106,15 @@ impl Engine {
         ctx.crawl.absorb(md::canvas_links(&body, c.id));
         let home_path = layout::synced_file(SyncedFile::Home);
         let converted = self.convert(&body, c, &home_path, ctx);
-        let md = format!(
-            "{}\n---\n\n{converted}",
+        let head = format!(
+            "{}\n---\n\n",
             header(&name, &format!("\n> Source: {source}\n"))
         );
-        self.write_from(c, &home_path, md.as_bytes(), None, None, dates)?;
+        let doc = Doc {
+            dates,
+            ..Doc::new(&home_path, vec![Part::Text(head), Part::Body(converted)])
+        };
+        self.queue_doc(c, ctx, doc);
         Ok(())
     }
 }
