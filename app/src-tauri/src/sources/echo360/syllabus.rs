@@ -9,14 +9,20 @@ use super::media::download_url;
 use super::slots::{slot, MAX_IN_FLIGHT};
 use super::{Lecture, Session};
 use crate::providers::ratelimit::hold;
+use crate::sync::trace::span;
 
 /// Every past lesson with a finished recording — one still processing has a
 /// media id but its download 404s — each with the course's intro, read from
 /// one lesson's classroom page (`intro::course_intro`; `ffmpeg` measures it
-/// exactly).
-pub fn syllabus(session: &Session, ffmpeg: Option<&Path>) -> Result<Vec<Lecture>, String> {
+/// exactly). `course` labels the trace's spans.
+pub fn syllabus(
+    session: &Session,
+    course: &str,
+    ffmpeg: Option<&Path>,
+) -> Result<Vec<Lecture>, String> {
     let url = format!("{}/section/{}/syllabus", session.base, session.section_id);
     let raw = {
+        let _span = span("lectures", course, "syllabus");
         let _slot = slot();
         ureq::get(&url)
             .set("Cookie", &session.cookie_header())
@@ -74,6 +80,7 @@ pub fn syllabus(session: &Session, ffmpeg: Option<&Path>) -> Result<Vec<Lecture>
         });
     }
     if !unknown.is_empty() {
+        let _span = span("lectures", course, "probes");
         let found = in_parallel(&unknown, |&i| {
             download_url(session, &out[i].id, &out[i].lesson_id, 2).is_ok()
         });
@@ -82,6 +89,7 @@ pub fn syllabus(session: &Session, ffmpeg: Option<&Path>) -> Result<Vec<Lecture>
         }
     }
     if let Some(first) = out.first() {
+        let _span = span("lectures", course, "intro");
         let intro = course_intro(session, &first.lesson_id, ffmpeg);
         for lecture in &mut out {
             lecture.echo_intro_secs = intro;

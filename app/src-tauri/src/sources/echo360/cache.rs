@@ -113,7 +113,7 @@ async fn sync_steps(
         step(SyncStep::Listing);
         let ffmpeg = echo360::find_ffmpeg(None);
         Ok((
-            echo360::syllabus(&session, ffmpeg.as_deref())?,
+            echo360::syllabus(&session, &canvas_course_id.to_string(), ffmpeg.as_deref())?,
             ffmpeg,
             step,
         ))

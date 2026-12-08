@@ -13,6 +13,8 @@ impl Ctx {
     /// Sync the Echo360 lecture list, optionally pulling media; one LTI launch per
     /// subject, since the Echo360 session is per course.
     fn run_lectures(&self, args: &RunArgs) -> Result<(), String> {
+        let _trace_finish = sync::trace::finish_on_drop();
+        let _run_span = sync::trace::span("run", "", "oculus_run_lectures");
         let pool = self.db().ok_or("lectures are stored in the database")?;
         let canvas = app_lib::sources::canvas::Canvas::open(&self.data_dir);
         // A missing session is not a stop: keyd signs in on demand.
@@ -33,6 +35,8 @@ impl Ctx {
 
         for s in &wanted {
             println!("{}", paint(&s.code, BOLD));
+            // The lecture steps' spans name the course by its Canvas id.
+            let _course_span = sync::trace::span("course", &s.code, &s.id.to_string());
             let session = match app_lib::sources::echo360::connect(&canvas, s.id) {
                 Ok(sess) => sess,
                 Err(e) => {
@@ -40,7 +44,11 @@ impl Ctx {
                     continue;
                 }
             };
-            let lectures = app_lib::sources::echo360::syllabus(&session, ffmpeg.as_deref())?;
+            let lectures = app_lib::sources::echo360::syllabus(
+                &session,
+                &s.id.to_string(),
+                ffmpeg.as_deref(),
+            )?;
             self.rt.block_on(app_lib::sources::echo360::save_lectures(
                 &pool,
                 &self.data_dir,

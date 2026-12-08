@@ -85,7 +85,7 @@ fn probe_server(n: usize, in_flight: Arc<AtomicUsize>, peak: Arc<AtomicUsize>) -
 fn probes_run_four_at_a_time_and_each_lecture_keeps_its_own_answer() {
     let (in_flight, peak) = (Arc::default(), Arc::<AtomicUsize>::default());
     let server = probe_server(25, Arc::clone(&in_flight), Arc::clone(&peak));
-    let lectures = syllabus(&session(&server.origin()), None).unwrap();
+    let lectures = syllabus(&session(&server.origin()), "course", None).unwrap();
 
     assert_eq!(lectures.len(), 25);
     for (i, l) in lectures.iter().enumerate() {
@@ -168,7 +168,7 @@ async fn saved(lectures: &[Lecture]) -> Vec<Row> {
 async fn parallel_probes_store_the_rows_one_at_a_time_probes_would() {
     let server = probe_server(25, Arc::default(), Arc::default());
     let session = session(&server.origin());
-    let parallel = syllabus(&session, None).unwrap();
+    let parallel = syllabus(&session, "course", None).unwrap();
     // The sequential path: one probe after another, in syllabus order.
     let sequential: Vec<Lecture> = parallel
         .iter()

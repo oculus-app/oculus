@@ -8,6 +8,7 @@ use super::{Session, NO_TOOL};
 pub(super) const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
 
 pub fn connect(canvas: &crate::sources::canvas::Canvas, course_id: i64) -> Result<Session, String> {
+    let _span = crate::sync::trace::span("lectures", &course_id.to_string(), "connect");
     first_launch(canvas, course_id, launch)
 }
 
