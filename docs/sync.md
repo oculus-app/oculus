@@ -7,19 +7,25 @@ inside the app (on a plain thread, reporting through Tauri events) and in the
 `Engine::scrape` (`app/src-tauri/src/sync/engine.rs`) syncs up to four
 subjects at once (`COURSES_IN_FLIGHT`) on scoped threads: each worker takes
 the next subject in list order, so the current term's subjects start first,
-and runs that subject's phases one after another. Subjects write to their own
-`courses/<code>/` folders; what they share is behind a lock:
-`file-manifest.json` and `file-paths.json` (below), the Office queue, keyd's
-one Ed session
+and runs that subject's phases one after another. Inside a subject the
+network legs run beside its phases (requests sent ahead of the modules walk,
+and every file and inline image downloaded on the run's download pool), while
+the phases make every decision in their own order
+([below](#modules-drive-the-scrape-and-every-body-feeds-one-link-crawl)).
+Subjects write to their own `courses/<code>/` folders; what they share is
+behind a lock: `file-manifest.json` and `file-paths.json` (below), the
+download pool, the Office queue, keyd's one Ed session
 ([Ed](#ed-lessons-are-an-index-per-lesson-and-a-file-per-slide)),
 `ed-courses.json` and the institution profile. A subject that fails, or
-panics, is logged as its own error and the others carry on.
+panics (in one of its downloads too), is logged as its own error and the
+others carry on.
 
 ## Where
 
 | Piece | Location |
 | --- | --- |
 | Canvas scrape engine (modules driver, link crawl, Office conversion) | `app/src-tauri/src/sync/` |
+| A course's requests sent ahead of its modules walk; the run's download pool and byte budget; documents written in course order once their downloads land | `app/src-tauri/src/sync/phases/prefetch.rs`, `app/src-tauri/src/sync/downloads/`, `app/src-tauri/src/sync/phases/writes.rs` |
 | Canvas HTTP through keyd's `canvas` route: redirects, retries, pagination, streamed downloads, and the process-wide rate governor | `app/src-tauri/src/sources/canvas/`, `app/src-tauri/src/sources/canvas/governor/` |
 | Ed Discussion: courses, threads, XML→md; its requests through keyd's `ed` route | `app/src-tauri/src/sources/ed/` |
 | The process-wide Ed pacer every `ed`-route request waits at | `app/src-tauri/src/sources/ed/pacer/` |
@@ -47,7 +53,12 @@ macOS (see [architecture.md](./architecture.md)). Progress leaves through the
 emits Tauri events, the CLI prints. A file announced as downloading
 (`scrape-file-start`) always ends in `scrape-file` or, when its download or
 save fails, `scrape-file-failed` (`{ subject_id, relative_path, error }`, a
-sentence that never carries the signed URL). `app/src-tauri/src/sources/canvas/` is the
+sentence that never carries the signed URL), each from the download worker
+that fetched it. A subject's files download side by side, so different
+files' events interleave in any order; every consumer keys them by
+`relative_path` (the app's pipeline and `files` rows, the sync history, the
+CLI's rows), and a subject's downloads all land before it reports its next
+phase, so the CLI's phase on a file line is still the one that found it. `app/src-tauri/src/sources/canvas/` is the
 entire Canvas HTTP surface — redirects, retry policy and Link-header pagination
 live only there, and both scraping and auth probing go through it. It holds no
 cookie: every request to the Canvas host is a `forward` to keyd's `canvas`
@@ -86,8 +97,18 @@ run's count (`2/4`).
 
 keyd never follows a redirect, so `Canvas::get` and `Canvas::download_to`
 follow up to five themselves. A `Location` on the Canvas host goes through
-keyd again; one anywhere else (a pre-signed S3 `public_url`, a file CDN) is
-fetched directly with no cookie, so the session never reaches a second host.
+keyd again; one anywhere else (a pre-signed S3 `public_url`, a file CDN, an
+Ed lesson PDF or workspace zip) is fetched directly without the Canvas
+session, so it never reaches a second host. Each `Canvas` value (one per
+run) fetches those hosts through its own two ureq agents
+(`transport::FileHosts`: a whole-request timeout for `Canvas::get`, a
+per-read one for `download_to`) that keep up to 16 idle connections per
+host, so a run's downloads reuse their TCP and TLS connections rather than
+opening one per request. ureq keeps a cookie jar per agent, which the
+workspace's `cookies` feature cannot turn off, so a file host is sent back
+the cookies it set itself, and only for the rest of that run: the Canvas
+session lives in keyd and never passes through these agents, and the next
+`Canvas` starts with an empty jar.
 A Link-header `next` is an absolute Canvas URL and is sent as its path and
 query, escapes such as `%5B` untouched. The Echo360 launch page and the Canvas
 legs of Ed's LTI walk use the same hop.
@@ -176,6 +197,38 @@ gives each term a `YYYY-MM` key, `subjects.term_sort`:
   requests on a miss. `CourseCtx` also memoizes resolved inline images for the
   run and keeps `scrape_home`'s front-page payload so a module item or link to
   the front page writes `Course/Pages/<title>.md` without a second page GET.
+- The modules listing names every module page and file before any is
+  fetched, so `with_prefetch` (`app/src-tauri/src/sync/phases/prefetch.rs`)
+  sends their requests ahead of the walk on up to eight threads per course
+  (`PREFETCH_WORKERS`; the governor holds the process to eight Canvas
+  requests in flight, so one course can fill it alone): each page not yet
+  fetched (and not the front page `scrape_home` holds) and each file the
+  course's listing does not describe, in module order. The walk takes each
+  answer as it reaches the item, waits for one in flight, and sends the
+  request itself for one never started or answered 5xx or not at all; a 4xx
+  is an answer (a locked page's 403 is skipped as it would be). Nothing the
+  walk would not ask for is asked, and nothing twice.
+- Every file and inline image a course decides to download goes to the
+  run's download pool (`app/src-tauri/src/sync/downloads/`): twelve workers
+  for the whole run (`WORKERS`; the file host is not paced by the governor,
+  each download's `public_url` request is). The course decides in its own
+  order (the description, `place_file`, the manifest check, a video's line)
+  and a worker does the rest: `public_url`, the file-host hops, the save and
+  its event, a file's Office or spreadsheet follow-up, and the manifest.
+  Each download first reserves the bytes Canvas declares from a 256 MB
+  budget (`BUDGET`), granted in the order asked, so a file that does not fit
+  waits and one larger than the budget goes alone. A course's documents
+  (home, syllabus, announcements, tasks, pages and module TOCs) go into one
+  queue in the order the course made them (`phases/writes.rs`), each written
+  once the downloads it shows have landed: a TOC's file line reads its
+  file's outcome (a failed download is a plain `_(file)_` line), and a page
+  links a local image only if its download landed. The course waits for its
+  downloads, then writes what is left, after the link crawl and again after
+  the `files` phase, before Ed; its `complete` event, agent links and saved
+  manifest and file paths come after. A download not yet started when the
+  run is cancelled or the session dies is dropped unannounced; one under way
+  finishes. Tests run a course with no pool (`with_download_workers(0)`) to
+  compare against one request at a time.
 - The engine walks each course's modules and fetches pages and files through
   them, writing everything under the subject's `courses/<code>/Course/`
   (`library::layout::synced`): `Files/`, `Media/`, `Pages/`, `Assignments/`,
@@ -310,7 +363,9 @@ cannot write it — see [cli.md](./cli.md).
   same pair and the file is on disk at that id's path, nothing is downloaded.
   The run holds it in memory behind one lock, saved after each subject, in
   key order through a unique temporary file. The lock is never held across a
-  request, and `CHOOSING` (below) is always taken before it, never after.
+  request, and `CHOOSING` (below) is always taken before it, never after. A
+  file enters it only once its bytes are on disk (an Office file once its
+  PDF is), on the download worker that saved it.
 - Bodies (pages, announcements, tasks, Ed threads and lessons) are always re-fetched;
   the byte-compare in `library::paths::write_course_bytes` decides new/updated/unchanged.
 - An `updated` write purges the parse/embed artifacts
@@ -453,7 +508,7 @@ Parsing and embedding are PDF-shaped, so Office documents
 kept intact and LibreOffice headless writes `deck.pptx.pdf` beside them
 (`office_to_pdf`; which LibreOffice, and the copy Oculus can download, are in
 [parsing.md](./parsing.md#office-documents-and-libreoffice)). During a sync,
-`fetch_described_file` stores the original, reports its `scrape-file` event,
+the download worker stores the original, reports its `scrape-file` event,
 and queues conversion on a single background FIFO worker
 (`app/src-tauri/src/sync/phases/office_queue.rs`) so downloads never wait on
 LibreOffice. A job carries the file's library path, not its bytes; the worker
@@ -467,7 +522,8 @@ alone. A file the batch leaves without a PDF converts again alone
 neighbours'. Runs still go one at a time through the process-wide `TURN`
 lock. Each file in a batch holds `parse::InFlight` until its own result is in
 (so opening it joins the run), reports the `converting` parse phase when the
-batch starts, and then, in download order, has its PDF written atomically
+batch starts, and then, in the order the originals landed, has its PDF
+written atomically
 (`doc-pdf-ready` redraws its Drive card), enters `file-manifest.json` only once
 that PDF lands, and starts parsing when PDF parsing is enabled.
 `Engine::scrape` waits for the worker before returning — dropping unstarted
@@ -904,7 +960,7 @@ All timestamps are monotonic milliseconds since the trace opened:
 
 - `{"kind":"start","wall":"<RFC 3339 UTC>","version":1,"record":true|false}` and `{"kind":"end","t":…}` bracket the run.
 - `{"kind":"req","t":…,"route":"canvas"|"direct"|"ed"|"ed-direct","method":…,"url":…,"status":…,"ttfb_ms":…,"total_ms":…,"bytes":…,"attempt":…,"headers":{…},"body":"bodies/<sha256>.bin"|null,"error":null|…,"thread":…}` (plus `req_bytes` and, when recording, `req_body` on non-GET requests) records every HTTP attempt and redirect hop across Canvas, direct file hosts and Ed. `headers` retains only `content-type`, `content-length`, `link`, `location`, `retry-after`, `x-request-cost`, `x-rate-limit-remaining`, `x-runtime`, `etag`, `last-modified` and `content-disposition`. Workspace and socket tickets in URLs are replaced with `<ticket>`.
-- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses (each on the thread of the worker that ran it), phases (`list_courses`, `file_listing`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, one per LibreOffice run: a batch is labelled `N files`, a file alone by its name, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Canvas throttle waits (`canvas_throttle_wait`), Ed pacer waits longer than 50 ms (`ed_pace_wait`), Ed 429 pauses (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), lecture syncs (`lectures`, labelled `connect`, `syllabus`, `probes`, `intro` and `save`, with the Canvas course id as their course), and the whole CLI run (`run`). `oculus run -l` traces too: its `run` is `oculus_run_lectures`, and each subject is a `course` span named by its code and labelled with its id.
+- `{"kind":"span","t":…,"dur_ms":…,"name":…,"course":…,"label":…,"thread":…}` records courses (each on the thread of the worker that ran it), phases (`list_courses`, `file_listing`, `home`, `announcements`, `assignments`, `modules`, `crawl_links`, `files`, `ed`, `ed_lessons`, `ed_threads`, `calendar`, `index_pdfs`), conversions (`office_convert` on the conversion worker thread, one per LibreOffice run: a batch is labelled `N files`, a file alone by its name, `office_wait` where the scrape waits for queued conversions to finish, `sheet_convert`, `html_to_md`), downloads (`download` on a download worker for one file or image, labelled with its library path; `downloads_wait` where a course waits for its own), disk and DB writes (`write`, `db_write`, `manifest_save`, `agent_docs`), Canvas throttle waits (`canvas_throttle_wait`), Ed pacer waits longer than 50 ms (`ed_pace_wait`), Ed 429 pauses (`ed_429_wait`), Ed workspace socket handshakes (`ed_ws_connect`), lecture syncs (`lectures`, labelled `connect`, `syllabus`, `probes`, `intro` and `save`, with the Canvas course id as their course), and the whole CLI run (`run`). `oculus run -l` traces too: its `run` is `oculus_run_lectures`, and each subject is a `course` span named by its code and labelled with its id.
 
 Trace files hold course content and signed download URLs; they are written only under the directory named by `OCULUS_SYNC_TRACE` and never reach `elog!`. Summarise a trace with `bun app/scripts/sync-bench/summarise.ts <trace dir> [--json]`, which prints wall time, per-course and per-phase spans, per-route request time and bytes, unexplained wall time, top 20 endpoint patterns and slowest requests (query values stripped), Canvas request-cost and rate-limit headroom, time-weighted `direct` throughput, work-span totals, and lower bounds (longest single request, total request time divided by 4/8/16, and Canvas cost divided by 10 units/s).
 
