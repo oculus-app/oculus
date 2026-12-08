@@ -390,6 +390,9 @@ already and fails without it.
     identifier, in TypeScript (`ownEvents`) and in Rust (`pick_owned_item`).
   - A failed batch resets the `EKEventStore`, so nothing staged is committed
     later, and records the error on its row.
+  - A row's sync that finds nothing to change makes no EventKit commit (a
+    batch is applied only when it holds a write) and, unless its row's
+    message changes, raises no `CALENDAR_UPDATED_EVENT` (`trackWrites`).
 - **When.** After each sync (`useScrapeEvents`), the calendar page's Refresh,
   the Mac Calendar group's Refresh and a row's Refresh now, turning a
   calendar on, changing its layers, and 2 s after the last write to

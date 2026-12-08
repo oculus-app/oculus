@@ -21,6 +21,7 @@ import { isTwoWayRow, NOTES_PAUSED_MESSAGE, planPull } from "./pull";
 import { planPush } from "./push";
 import { effectiveLayers, hasLegacyLayers, splitLegacyLayers } from "./split";
 import { exportRows, type ExportLayer, type ExportSlot } from "./slots";
+import { trackWrites } from "./tracked";
 
 /** Everything a run reads and writes, so tests can run it on a fake. */
 export interface ExportIo {
@@ -106,7 +107,13 @@ export async function runExport(io: ExportIo, nowMs = Date.now()): Promise<void>
   if (first) throw first.error;
 }
 
-async function sync(io: ExportIo, row: DbExternalCalendar, layers: readonly ExportLayer[], nowMs: number): Promise<void> {
+async function sync(
+  untracked: ExportIo,
+  row: DbExternalCalendar,
+  layers: readonly ExportLayer[],
+  nowMs: number,
+): Promise<void> {
+  const io = trackWrites(untracked);
   let identifier = row.external_id ?? "";
   let mappings = await io.listMappings(row.id);
   const known = () => mappings.map((m) => decodeRemoteIds(m.external_id));
@@ -196,8 +203,11 @@ async function sync(io: ExportIo, row: DbExternalCalendar, layers: readonly Expo
     }
   }
   await io.writeMappings(row.id, writes, push.dropped);
-  await io.markSynced(row.id, paused ? NOTES_PAUSED_MESSAGE : recreated ? EXPORT_RECREATED_MESSAGE : null);
-  io.changed();
+  const note = paused ? NOTES_PAUSED_MESSAGE : recreated ? EXPORT_RECREATED_MESSAGE : null;
+  await io.markSynced(row.id, note);
+  // Quiet when nothing changed: Calendar's notice of the last commit starts
+  // a run that finds nothing, and it must not reload every open calendar.
+  if (io.wrote || row.last_error !== note) io.changed();
 }
 
 /**
