@@ -159,7 +159,7 @@ impl Engine {
         match item["description"].as_str().filter(|s| !s.is_empty()) {
             Some(desc) => {
                 ctx.crawl.absorb(md::canvas_links(desc, c.id));
-                md.push_str(&self.convert(desc, c, path));
+                md.push_str(&self.convert(desc, c, path, ctx));
             }
             None => md.push_str("_No description._"),
         }

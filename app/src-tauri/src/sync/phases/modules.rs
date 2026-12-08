@@ -70,7 +70,7 @@ impl Engine {
                             continue;
                         };
                         if ctx.crawl.seen_pages.insert(page_url.to_string()) {
-                            match self.fetch_page(c, page_url, title) {
+                            match self.fetch_page(c, page_url, title, ctx) {
                                 Ok(Some(links)) => ctx.crawl.absorb(links),
                                 Ok(None) => {}
                                 Err(e) => self.reporter.log(
@@ -161,7 +161,7 @@ impl Engine {
                 if !ctx.crawl.seen_pages.insert(page_url.clone()) {
                     continue;
                 }
-                match self.fetch_page(c, &page_url, &page_url) {
+                match self.fetch_page(c, &page_url, &page_url, ctx) {
                     Ok(Some(links)) => ctx.crawl.absorb(links),
                     Ok(None) => {}
                     Err(e) => {
@@ -195,6 +195,7 @@ impl Engine {
         c: &Subject,
         page_url: &str,
         title: &str,
+        ctx: &mut CourseCtx,
     ) -> Result<Option<(Vec<String>, Vec<String>)>, String> {
         let r = self
             .canvas
@@ -219,7 +220,7 @@ impl Engine {
             } else {
                 format!("_Updated: {updated}_\n\n")
             },
-            self.convert(body, c, &out)
+            self.convert(body, c, &out, ctx)
         );
         // The *requested* slug, not canonical `full["url"]`: old body links to
         // a renamed page still use it, and Canvas still resolves it.

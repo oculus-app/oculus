@@ -253,11 +253,21 @@ impl FileListing {
     }
 }
 
+/// Key for the per-course inline-image memo.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(in crate::sync) enum ImageKey {
+    File(i64),
+    Endpoint(String),
+}
+
 /// Per-course scrape state so courses share no mutable caches on `Engine`.
 #[derive(Debug, Default)]
 pub(in crate::sync) struct CourseCtx {
     pub(in crate::sync) crawl: LinkCrawl,
     pub(in crate::sync) files: FileListing,
+    /// Inline images already resolved in this run: key → subject-relative path,
+    /// or `None` when skipped.
+    pub(in crate::sync) images: HashMap<ImageKey, Option<String>>,
     pub(in crate::sync) use_cache: bool,
 }
 

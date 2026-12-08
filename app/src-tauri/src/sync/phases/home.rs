@@ -47,7 +47,7 @@ impl Engine {
         if let Some(syllabus) = course["syllabus_body"].as_str().filter(|s| !s.is_empty()) {
             ctx.crawl.absorb(md::canvas_links(syllabus, c.id));
             let syllabus_path = layout::synced_file(SyncedFile::Syllabus);
-            let body = self.convert(syllabus, c, &syllabus_path);
+            let body = self.convert(syllabus, c, &syllabus_path, ctx);
             let md = format!(
                 "{}\n---\n\n{body}",
                 header(&format!("{name} — Syllabus"), "")
@@ -88,7 +88,7 @@ impl Engine {
 
         ctx.crawl.absorb(md::canvas_links(&body, c.id));
         let home_path = layout::synced_file(SyncedFile::Home);
-        let converted = self.convert(&body, c, &home_path);
+        let converted = self.convert(&body, c, &home_path, ctx);
         let md = format!(
             "{}\n---\n\n{converted}",
             header(&name, &format!("\n> Source: {source}\n"))

@@ -59,7 +59,7 @@ impl Engine {
                 format!("{date}-{}.md", slug(title))
             };
             let name = layout::synced(SyncedKind::Announcements, &file);
-            let md = format!("{header}{}", self.convert(message, c, &name));
+            let md = format!("{header}{}", self.convert(message, c, &name, ctx));
             self.write_from(
                 c,
                 &name,
