@@ -17,8 +17,8 @@ repository under app/scripts/ffmpeg/), the full configure lines, the
 configure logs and the toolchain versions. FFMPEG-README.txt lists the
 SHA-256 of each source tarball and of each ffmpeg binary.
 
-We will keep this source available there for at least three years from
-distribution and for as long as we offer support or distribute this build of
-ffmpeg. If the link does not work, open an issue at
+We will keep this source available there for at least three years from the
+date you received this copy, and for as long as we offer support or distribute
+this build of ffmpeg. If the link does not work, open an issue at
 https://github.com/Tchanwangsa/oculus/issues and we will provide the source
 another way.

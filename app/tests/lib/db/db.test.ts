@@ -2,7 +2,6 @@ import { afterAll, expect, spyOn, test } from "bun:test";
 import * as core from "@tauri-apps/api/core";
 import { Database as SQLite } from "bun:sqlite";
 import Database from "@tauri-apps/plugin-sql";
-import { DB_URL } from "@/lib/db/connection";
 import { searchLibraryFiles } from "@/lib/db/search";
 import { getDb, getSubjects, getSyncRunSummaries, setParseStatus } from "@/lib/db";
 
@@ -16,7 +15,7 @@ const fakeDb = {
 } as unknown as Database;
 afterAll(() => sqlite.close());
 
-test("concurrent database users share initialization and recover from a failed load", async () => {
+test("concurrent database users share initialization and recover from failed URL or load", async () => {
   const windowsUrl = "sqlite:C:\\Users\\x\\Oculus\\.oculus\\oculus.db";
   let rejectLoad!: (error: Error) => void;
   let loadCalled!: () => void;
@@ -28,9 +27,22 @@ test("concurrent database users share initialization and recover from a failed l
     });
   }).mockResolvedValue(fakeDb);
   const invoke = spyOn(core, "invoke")
-    .mockResolvedValueOnce(windowsUrl)
-    .mockRejectedValueOnce(new Error("no tauri"));
+    .mockRejectedValueOnce(new Error("ipc unavailable"))
+    .mockResolvedValueOnce("" as string)
+    .mockResolvedValue(windowsUrl);
   try {
+    // A rejected `get_db_url` leaves `_db` uncached and never calls `Database.load`.
+    const ipcFirst = getDb();
+    const ipcSecond = getDb();
+    expect(ipcFirst).toBe(ipcSecond);
+    expect((await Promise.allSettled([ipcFirst, ipcSecond])).every((r) => r.status === "rejected")).toBe(true);
+    expect(load).toHaveBeenCalledTimes(0);
+
+    // An empty URL also rejects without caching `_db`.
+    await expect(getDb()).rejects.toThrow("empty database URL");
+    expect(load).toHaveBeenCalledTimes(0);
+
+    // A valid URL is forwarded to `Database.load`, and a load failure recovers on retry.
     const first = getDb();
     const second = getDb();
     expect(first).toBe(second);
@@ -40,12 +52,13 @@ test("concurrent database users share initialization and recover from a failed l
     const rejected = Promise.allSettled([first, second]);
     rejectLoad(new Error("unavailable"));
     expect((await rejected).every((result) => result.status === "rejected")).toBe(true);
+
     const retry = getDb();
     expect(getDb()).toBe(retry);
     expect(await retry).toBe(fakeDb);
     expect(await getDb()).toBe(fakeDb);
     expect(load).toHaveBeenCalledTimes(2);
-    expect(load).toHaveBeenLastCalledWith(DB_URL);
+    expect(load).toHaveBeenLastCalledWith(windowsUrl);
   } finally {
     invoke.mockRestore();
     load.mockRestore();

@@ -24,9 +24,14 @@ pub fn db_url(data_dir: &std::path::Path) -> String {
     }
 }
 
+/// `sqlite:<abs>` with `%` percent-encoded as `%25` because `sqlx-sqlite`
+/// runs `percent_decode_str` on the path portion of `sqlite:` URLs.
 #[cfg(any(windows, test))]
 pub(super) fn db_url_absolute(data_dir: &std::path::Path) -> String {
-    format!("sqlite:{}", db_path(data_dir).to_string_lossy())
+    format!(
+        "sqlite:{}",
+        db_path(data_dir).to_string_lossy().replace('%', "%25")
+    )
 }
 
 pub fn db_path(data_dir: &std::path::Path) -> PathBuf {

@@ -117,6 +117,23 @@ fn db_url_matches_platform_path_mapping() {
         let mut app_path = PathBuf::from("/unrelated/app/config");
         app_path.push(abs.split_once(':').unwrap().1);
         assert_eq!(app_path, db_path(data));
+
+        for (raw, encoded) in [
+            (
+                "/Users/a%20b/Oculus",
+                "/Users/a%2520b/Oculus/.oculus/oculus.db",
+            ),
+            (
+                "/Users/100%Face/Oculus",
+                "/Users/100%25Face/Oculus/.oculus/oculus.db",
+            ),
+        ] {
+            let url = db::db_url_absolute(std::path::Path::new(raw));
+            assert_eq!(url, format!("sqlite:{encoded}"));
+            let mut mapped = PathBuf::from("/unrelated/app/config");
+            mapped.push(url.split_once(':').unwrap().1);
+            assert_eq!(mapped, std::path::Path::new(encoded));
+        }
     }
 
     #[cfg(windows)]
@@ -130,6 +147,23 @@ fn db_url_matches_platform_path_mapping() {
         let mut app_path = PathBuf::from(r"C:\Users\x\AppData\Roaming\com.tchan.oculus");
         app_path.push(url.split_once(':').unwrap().1);
         assert_eq!(app_path, db_path(data));
+
+        for (raw, encoded) in [
+            (
+                r"C:\Users\a%20b\Oculus",
+                r"C:\Users\a%2520b\Oculus\.oculus\oculus.db",
+            ),
+            (
+                r"C:\Users\100%Face\Oculus",
+                r"C:\Users\100%25Face\Oculus\.oculus\oculus.db",
+            ),
+        ] {
+            let url = db_url(std::path::Path::new(raw));
+            assert_eq!(url, format!("sqlite:{encoded}"));
+            let mut mapped = PathBuf::from(r"C:\Users\x\AppData\Roaming\com.tchan.oculus");
+            mapped.push(url.split_once(':').unwrap().1);
+            assert_eq!(mapped, std::path::Path::new(encoded));
+        }
     }
 }
 

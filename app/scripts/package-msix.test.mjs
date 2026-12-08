@@ -86,6 +86,15 @@ test("payload stages optional THIRD-PARTY-NOTICES.txt when present", () => {
   writeFileSync(join(rustDir, "THIRD-PARTY-NOTICES.txt"), "Rust notice");
   stageMsix({ ...fromRust, rustDir });
   expect(readFileSync(join(fromRust.content, "THIRD-PARTY-NOTICES.txt"), "utf8")).toBe("Rust notice");
+
+  const fromRepoRoot = payload();
+  const repoRoot = scratch();
+  const licensePath = join(repoRoot, "LICENSE");
+  writeFileSync(licensePath, "Fixture license");
+  writeFileSync(join(repoRoot, "THIRD-PARTY-NOTICES.txt"), "Root notice");
+  stageMsix({ ...fromRepoRoot, licensePath, rustDir: scratch() });
+  expect(readFileSync(join(fromRepoRoot.content, "LICENSE"), "utf8")).toBe("Fixture license");
+  expect(readFileSync(join(fromRepoRoot.content, "THIRD-PARTY-NOTICES.txt"), "utf8")).toBe("Root notice");
 });
 
 test("missing logos fail before replacing a previous staged payload", () => {

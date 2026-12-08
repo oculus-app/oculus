@@ -22,7 +22,7 @@ export function mediaServerInfo(): Promise<MediaServerInfo> {
  */
 export async function mediaSrc(path: string): Promise<string> {
   const info = mediaServerInfo();
-  const absolute = path.startsWith("/") ? path : `${await loadDataDir()}/${path}`;
+  const absolute = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(path) ? path : `${await loadDataDir()}/${path}`;
   const { port, token } = await info;
   return `http://127.0.0.1:${port}/${token}?path=${encodeURIComponent(absolute)}`;
 }

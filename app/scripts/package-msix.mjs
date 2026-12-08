@@ -103,6 +103,7 @@ export function stageMsix({
   const thirdPartyNotices = [
     join(distributionDir, "THIRD-PARTY-NOTICES.txt"),
     join(rustDir, "THIRD-PARTY-NOTICES.txt"),
+    join(dirname(licensePath), "THIRD-PARTY-NOTICES.txt"),
   ].find((path) => existsSync(path));
   rmSync(content, { recursive: true, force: true });
   mkdirSync(content, { recursive: true });
