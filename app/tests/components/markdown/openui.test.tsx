@@ -152,7 +152,7 @@ describe("proposal signatures", () => {
     `ProjectChanges([Change(12, {status: "active"}, {status: "archived"})])`,
     `EventChanges([Change("local_5", {start: "2026-10-27"}, {start: "2026-10-28"})])`,
     `TagChanges([NewTag("Exam", "indigo"), Change(2, {color: "slate"}, {color: "green"}), DeleteTag(3)])`,
-    `DeleteTasks([1, 2])`, `DeleteEvents(["local_5"])`, `Sync(["COMP30026"], null)`, `Reparse(["courses/COMP30026/Week1.pdf"])`, `Transcribe("courses/COMP30026/Week1.mp4")`, `LectureChapters("lecture-1")`, `LectureEnd("lecture-1")`, `Download("aligner")`,
+    `DeleteTasks([1, 2])`, `DeleteEvents(["local_5"])`, `Sync(["COMP30026"], null)`, `Reparse(["courses/COMP30026/Week1.pdf"])`, `Transcribe("courses/COMP30026/Week1.mp4")`, `LectureChapters("lecture-1")`, `LectureEnd("lecture-1")`,
     `Subagent("Week 3", "Read the week 3 PDFs and summarise them", "Use the summary")`,
   ];
   for (const component of examples) test(component.split("(")[0] + " signature parses, including null skips", () => {
@@ -178,19 +178,14 @@ describe("proposal signatures", () => {
     `NewEvents([Event("Wrong span", "2026-10-27", "2026-10-28", "note")])`,
     `NewTasks(null, [Task("Wrong date", "tomorrow")])`,
   ]) test("malformed final proposal is rejected: " + source.slice(0, 70), () => expect(parseProgram(`root = Stack([${source}])`).ok).toBe(false));
-  test("the oculus-studio skill's openui fences parse, its series part as a Subagent with a then", async () => {
-    const skill = await Bun.file(new URL("../../../src-tauri/templates/skills/oculus-studio/SKILL.md", import.meta.url)).text();
-    const fences = [...skill.matchAll(/```openui\n([\s\S]*?)```/g)].map((m) => m[1]);
-    expect(fences.length).toBeGreaterThan(0);
-    for (const source of fences) {
-      const verdict = parseProgram(source);
-      if (!verdict.ok) throw new Error(verdict.errors.join("; "));
+  test("a fence saved with a retired component is refused, never drawn", () => {
+    for (const source of [`StudioVideo("example")`, `Download("aligner")`]) {
+      expect(parseProgram(`root = Stack([${source}])`).ok).toBe(false);
     }
-    expect(fences.some((f) => /Subagent\("[^"]+", task, "[^"]+"\)/.test(f) && f.includes("series recap"))).toBe(true);
   });
   test("two proposals or jobs in one fence refuse the complete fence", () => {
     expect(parseProgram(`root = Stack([NewTasks(null, [Task("A")]), DeleteTasks([1])])`).ok).toBe(false);
-    expect(parseProgram(`root = Stack([Sync(["COMP30026"]), Download("aligner")])`).ok).toBe(false);
+    expect(parseProgram(`root = Stack([Sync(["COMP30026"]), Transcribe("a.mp4")])`).ok).toBe(false);
     expect(parseProgram(`root = Stack([Subagent("A", "One"), Subagent("B", "Two")])`).ok).toBe(false);
   });
   test("the required null-capable slots cannot be omitted from decoded state", () => {
@@ -246,7 +241,7 @@ describe("proposal signatures", () => {
 
 describe("Revision and live widgets",()=>{
  for(const [name,source] of Object.entries({
-  live:'root = Stack([Task(42), TaskList(12), Deadline("local_1"), Upcoming(null, 7), Lecture("abc", 723), StudioVideo("example"), CheatNote(1), ReviewDue(null)])',
+  live:'root = Stack([Task(42), TaskList(12), Deadline("local_1"), Upcoming(null, 7), Lecture("abc", 723), CheatNote(1), ReviewDue(null)])',
   cheat:'root = Stack([NewCheatNotes([CheatEntry("Chain rule", "Multiply by the inner derivative", "COMP10001", ["Calculus"])])])',
  })) test(`${name} parses`,()=>{const result=parseProgram(source);if(!result.ok)throw new Error(result.errors.join("; "));});
  test("cheat proposals require condensed content",()=>{expect(()=>validateProposal("NewCheatNotes",{notes:[{title:"",body:"text"}]})).toThrow();});
@@ -340,11 +335,11 @@ test("the oculus-ui skill matches its generated prompt, omits layout components,
     "Steps", "Step",
     "Explorer", "Slider", "Value", "Toggle", "Select", "Input", "Button",
     "Line", "Bar", "Histogram", "Scatter", "Series", "Distribution",
-    "TaskList", "Deadline", "Upcoming", "Lecture", "StudioVideo", "CheatNote", "ReviewDue",
+    "TaskList", "Deadline", "Upcoming", "Lecture", "CheatNote", "ReviewDue",
     "PageRef", "Ask",
     "NewTasks", "NewProject", "Task", "Under", "NewEvents", "Event", "NewNote", "NewCheatNotes", "CheatEntry",
     "Change", "TaskChanges", "ProjectChanges", "EventChanges", "TagChanges", "NewTag", "DeleteTag", "DeleteTasks", "DeleteEvents", "EditItems", "Edit",
-    "Sync", "Reparse", "Transcribe", "LectureChapters", "LectureEnd", "Download", "Subagent",
+    "Sync", "Reparse", "Transcribe", "LectureChapters", "LectureEnd", "Subagent",
   ];
   for (const kept of keptComponents) {
     expect(prompt).toContain(`${kept}(`);

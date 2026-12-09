@@ -16,7 +16,6 @@ mod release;
 mod session;
 mod sinks;
 mod stoppable;
-mod studio;
 pub(in crate::harness) mod transition;
 
 #[cfg(test)]
@@ -32,7 +31,6 @@ pub use raw_log::RawLog;
 pub use release::Release;
 pub use session::SendError;
 pub use sinks::{Generation, OneSink, Sinks};
-pub use studio::StudioBrief;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

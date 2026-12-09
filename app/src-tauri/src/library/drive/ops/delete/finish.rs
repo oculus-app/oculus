@@ -1,6 +1,5 @@
 //! The second step: the rows, with everything hung off them, then the app's
-//! own leftovers, a drawing's page pictures and the delete's own work
-//! (`Finally`), and the toast is told. What went to the Trash stays there,
+//! own leftovers and a drawing's page pictures, and the toast is told. What went to the Trash stays there,
 //! for Finder's Put Back.
 
 use std::path::Path;
@@ -46,9 +45,6 @@ pub(super) async fn finish(pool: &SqlitePool, pending: Pending) -> DriveResult<(
     let done = blocking(move || {
         for path in pending.items.iter().flat_map(|i| &i.leftovers) {
             remove(&pending.data_dir, path);
-        }
-        for work in pending.finally {
-            work();
         }
         for id in ids {
             if notebook_pages_dir(&pending.data_dir, id).is_dir() {

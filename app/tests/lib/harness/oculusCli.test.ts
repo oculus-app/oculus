@@ -90,19 +90,16 @@ describe("oculus CLI row titles", () => {
       ["quiz set show 10", "Opened quiz set", "10", "quiz"],
       ["artifact save --title Loom", "Saved revision artifact", "Loom", "artifact"],
       ["topic add --name Cells", "Filed revision topic", "Cells", "topic"],
-      ["studio pronounce suggest video Gamma GAM-ah", "Suggested pronunciation for", "Gamma", "voice"],
-      ["studio components show slug Line", "Opened Studio component", "Line", "studio"],
       ["lecture candidates REC-1", "Checked chapter boundaries", "REC-1", "lecture"],
       ["index --reparse COMP30026", "Indexed library files", "COMP30026", "index"],
       ["agent -p codex hello", "Ran agent prompt", "codex", "agent"],
-      ["studio voices", "Listed Studio voices", undefined, "voice"],
       ["docs --stdout", "Read CLI reference", undefined, "library"],
       ["library migrate --dry-run", "Previewed library migration", undefined, "folder"],
       ["memory write --replace notes --help", "Read command help", "memory write", "memory"],
     ]) expect(title("oculus " + line)).toEqual({ title: label, em, icon });
     expect(title("oculus widget check -", false)?.title).toBe("Checking widget");
     expect(title("oculus cheat show 10", false)?.title).toBe("Opening cheat sheet entry");
-    for (const path of ["something", "task invent", "memory invent", "studio voices invent", "quiz set invent"]) {
+    for (const path of ["something", "task invent", "memory invent", "project invent", "quiz set invent"]) {
       expect(title("oculus " + path)).toEqual({ title: "Ran oculus", em: path, icon: "library" });
     }
   });

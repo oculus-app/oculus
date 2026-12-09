@@ -4,8 +4,8 @@
 //!
 //! - A write naming a protected path (`protected.rs`, by way of
 //!   `requests/policy.rs`) or the database is refused, unseen.
-//! - A write whose every path is under the chat's write root (`agents/`,
-//!   `studio/`) or in the student's own files (`policy::agent_writes`) is
+//! - A write whose every path is under the chat's write root (`agents/`)
+//!   or in the student's own files (`policy::agent_writes`) is
 //!   allowed, unseen, and so is a plain `oculus …` or `ls …`.
 //! - Anything else is put to the student (a request), or refused where
 //!   nobody can be asked.

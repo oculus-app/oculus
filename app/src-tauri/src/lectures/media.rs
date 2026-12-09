@@ -4,9 +4,8 @@
 //!
 //! Scope: files in the library (`layout::in_library`: the subjects, which
 //! hold the lecture recordings, and the student's top-level folders), the
-//! agents' workspace's `outputs/` and `attachments/` (a video an agent made),
-//! and `studio/videos/` (rendered videos and their stills), and only with
-//! the per-launch token in the path — any local process can reach the port.
+//! and the agents' workspace's `outputs/` and `attachments/` (a video an agent
+//! made), and only with the per-launch token in the path — any local process can reach the port.
 //!
 //! One route needs no token: `/widget-kit/**`, the code and fonts chat
 //! widgets run on (`widgets/kit.rs`), public files with CORS `*`.
@@ -159,20 +158,16 @@ fn handle(request: tiny_http::Request, data_dir: &Path, token: &str, kit: &Kit) 
 
 /// Whether the media server may serve `path`, already canonical: the
 /// library, the agents' workspace's `outputs/` and `attachments/`
-/// (`files::view::guard`), the view cache, and Studio's rendered videos.
+/// (`files::view::guard`) and the view cache.
 fn in_scope(data_dir: &Path, path: &Path) -> bool {
-    let canonical = |dir: &Path| crate::runtime::platform::canonicalize(dir);
-    let in_data = canonical(data_dir).is_ok_and(|root| {
+    crate::runtime::platform::canonicalize(data_dir).is_ok_and(|root| {
         path.strip_prefix(root).is_ok_and(|rel| {
             let rel = crate::library::paths::slash_path(rel);
             crate::library::layout::in_library(&rel)
                 || crate::library::files::view::in_workspace(&rel)
                 || crate::library::files::view::in_view_cache(&rel)
         })
-    });
-    in_data
-        || canonical(&crate::library::paths::studio_dir(data_dir).join("videos"))
-            .is_ok_and(|scope| path.starts_with(scope))
+    })
 }
 
 /// A kit file (or its 404) with the kit's CORS and caching headers.

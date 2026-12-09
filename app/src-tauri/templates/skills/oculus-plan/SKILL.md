@@ -86,8 +86,6 @@ Choose the job from `oculus-ui` using these inputs:
   and explains when Groq uploads audio.
 - LectureChapters / LectureEnd: real lecture ids; the card
   names Settings' job models.
-- Download: "aligner", "voices" for the starter pack, or a voice id
-  from `oculus studio voices`; the card names its size.
 
 If a previous run failed or the app closed, inspect the domain's result
 before proposing another run.

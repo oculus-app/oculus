@@ -1,7 +1,5 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use super::studio::StudioBrief;
-
 /// What a send asks for beyond the text. The model is persisted on the
 /// thread; a later send with a different one changes it from then on.
 /// Serialized whole onto a run that waits its turn (`store/queue.rs`), so a
@@ -34,9 +32,6 @@ pub struct SendOptions {
     pub context: Option<String>,
     /// The playhead's second at send; see [`crate::harness::HarnessEvent::UserMessage`].
     pub at: Option<i64>,
-    /// The thread's Studio video, resolved from its link (`studio_videos`).
-    #[serde(skip)]
-    pub studio_brief: Option<StudioBrief>,
     /// How the chat asks (`harness_threads.permission_mode`), read from its
     /// row at each start, so the saved mode is what runs.
     #[serde(skip)]
@@ -70,21 +65,6 @@ pub struct SendOptions {
     /// before the prompt (`app/skills.rs`), never in the stored row.
     #[serde(default)]
     pub skills: Vec<String>,
-    /// Video choices carried by this message, persisted as user-row meta.studio.
-    pub studio_style: Option<StudioStyle>,
-    /// Studio's Ask for a change: persisted as user-row `meta.libraryChange`,
-    /// so the scratch videos its thread makes are never linked to it
-    /// (`store/studio.rs`).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub library_change: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct StudioStyle {
-    pub theme: Option<String>,
-    pub format: String,
-    pub length_secs: Option<u32>,
 }
 
 /// A new Chat thread's scope as the composer sends it: `"general"` or a
@@ -241,7 +221,6 @@ mod tests {
         for resolved in [
             "scope",
             "lecture",
-            "studioBrief",
             "permissionMode",
             "continuation",
             "parentThreadId",
@@ -268,6 +247,19 @@ mod tests {
             "only the app starts a child"
         );
         assert_eq!(serde_json::to_value(ChatScope::Subject(3)).unwrap(), 3);
+    }
+
+    /// A run an older build queued for a Studio video still restores: the
+    /// fields it carried for Studio are ignored, never a parse failure.
+    #[test]
+    fn a_queued_studio_send_still_restores() {
+        let o = opts(
+            r#"{"model":"opus","studioStyle":{"theme":null,"format":"video","lengthSecs":90},"libraryChange":true}"#,
+        );
+        assert_eq!(o.model.as_deref(), Some("opus"));
+        let stored = serde_json::to_value(&o).unwrap();
+        assert!(stored.get("studioStyle").is_none());
+        assert!(stored.get("libraryChange").is_none());
     }
 
     #[test]

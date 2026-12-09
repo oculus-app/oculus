@@ -311,7 +311,7 @@ whose parent is missing rather than dropping it.
   ⌘⌥B). Its rows navigate rather than swap state, so both pages keep history,
   ⌘-click and tab restore. The rail has one item, **Tasks**, opening `/tasks`
   and lit on `/projects*` too. `SectionHeader` uses the same `PageHeader`
-  and `PaneTrail` as Chat and Studio, with the list's count as the title's
+  and `PaneTrail` as Chat, with the list's count as the title's
   muted `meta`. Their nav columns share `SideNavHeading`; New task is a nav
   row, and while the column is folded away it sits at the end of the Tasks
   page's `TaskToolbar`, as New project does on Projects.

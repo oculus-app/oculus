@@ -14,14 +14,11 @@ import type { PendingActions, QuestionActions } from "./types";
 import { useRowWindow } from "./useRowWindow";
 import { useRowVisibility } from "./useRowVisibility";
 import { RetainedRow } from "./RetainedRow";
-import { RenderTile } from "../video/RenderTile";
-import { VideoCard } from "../video/VideoCard";
 import { ModelNamesProvider, RunDividerRow } from "./ModelNames";
 import { ThreadAnnouncer } from "./ThreadAnnouncer";
 import { AssistantSend } from "@/components/markdown/openui/assistant";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { useThreadViewed } from "@/hooks/agents/useThreadViewed";
-import { useThreadVideoSlug } from "@/hooks/studio/useThreadVideo";
 import { ChatSaveScope } from "../save/ChatSaveScope";
 import { TutorCards, TutorThreadContext } from "@/components/harness/tutor/context";
 import { useThreadTutor } from "@/components/harness/tutor/useThreadTutor";
@@ -34,11 +31,8 @@ export type { PendingActions, QuestionActions } from "./types";
 
 /**
  * The thread as a list. Each run is its question, one "Worked for 12s" fold
- * of its work, the widget fences of folded replies and its render tiles
- * (`RenderTile`), then its one answer and
- * any outcome row (`buildRows`). With `videoCard`, the video the thread is
- * making is a card (`VideoCard`) under the fold of the last run that worked
- * on it, or above the rows before any has. Rows from before runs, and turns the agent
+ * of its work, the widget fences of folded replies, then its one answer and
+ * any outcome row (`buildRows`). Rows from before runs, and turns the agent
  * started itself, keep the older shape: a finished step of two or more tool
  * or reasoning rows folds into one summary row ("Explored 3 files").
  *
@@ -53,13 +47,10 @@ export const Timeline = memo(function Timeline({
   running,
   questions,
   pending,
-  videoCard = false,
 }: {
   items: HarnessItem[];
   threadId: number | null;
   running: boolean;
-  /** Draw the thread's Studio video as a card among its rows. */
-  videoCard?: boolean;
   /** Stable for the life of the page — see `Item`. */
   questions?: QuestionActions;
   pending?: PendingActions;
@@ -94,7 +85,6 @@ export const Timeline = memo(function Timeline({
   }, [streamsAsRow, threadId, items]);
   // Flips twice a thought, not per token.
   const thinking = useHarnessStore((s) => threadId != null && !!s.live[threadId]?.thinking);
-  const videoSlug = useThreadVideoSlug(videoCard ? threadId : null);
   const cards = useThreadTutor(threadId, items);
   // The open question's card stays in its reply: on a surface that docks, its
   // options are picked there and the composer's tray sends (`useCardPick`).
@@ -105,11 +95,9 @@ export const Timeline = memo(function Timeline({
     [threadId, items, running, send],
   );
   const rows = useMemo(
-    () => buildRows(items, running, { runs, streaming, thinking, tutor, ...(videoSlug !== undefined && { video: { slug: videoSlug } }) }),
-    [items, running, runs, streaming, thinking, videoSlug, tutor],
+    () => buildRows(items, running, { runs, streaming, thinking, tutor }),
+    [items, running, runs, streaming, thinking, tutor],
   );
-  // No run has worked on the video yet (a series part's new chat): the card leads.
-  const leadingCard = videoSlug !== undefined && threadId != null && !rows.some((r) => r.kind === "video");
   // The oldest waiting request's row, approval or question: always mounted
   // (`useRowWindow`).
   const waitingRow = useHarnessStore((s) => {
@@ -142,7 +130,6 @@ export const Timeline = memo(function Timeline({
         onDragStart={dragAsMarkdown}
       >
         {start > 0 && <div ref={sentinelRef} aria-hidden className="h-px shrink-0" />}
-        {leadingCard && <VideoCard key={threadId} threadId={threadId} />}
         {shown.map((r) =>
           r.kind === "bundle" ? (
             <RetainedRow key={r.id} className={ROW}>
@@ -155,14 +142,6 @@ export const Timeline = memo(function Timeline({
           ) : r.kind === "artifacts" ? (
             <RetainedRow key={r.id} className={ROW}>
               <ArtifactRow item={r.item} />
-            </RetainedRow>
-          ) : r.kind === "render" ? (
-            <RetainedRow key={r.id} className={ROW}>
-              <RenderTile item={r.item} />
-            </RetainedRow>
-          ) : r.kind === "video" ? (
-            <RetainedRow key={r.id} className={ROW}>
-              {threadId != null && <VideoCard threadId={threadId} />}
             </RetainedRow>
           ) : (
             <RetainedRow key={r.key ?? r.item.id} className={ROW} questionId={r.item.kind === "user" ? r.item.id : undefined}>

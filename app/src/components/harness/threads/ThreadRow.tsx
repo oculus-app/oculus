@@ -10,7 +10,6 @@ import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { cn } from "@/lib/utils";
 import { pressOpen } from "@/lib/ui/pressOpen";
 import { prefetchOnHover } from "./prefetch";
-import { VideoGlyph } from "./parts";
 import { PreviewLine } from "./PreviewLine";
 import { RowMenu } from "./RowMenu";
 import { DRAFT_MARK, DRAFT_TINT } from "./list/DraftRows";
@@ -111,7 +110,6 @@ export const ThreadRow = memo(function ThreadRow({
           {t.lecture_id && (
             <VideoCamera size={12} className="shrink-0 text-muted-foreground opacity-70" aria-label="Lecture thread" />
           )}
-          <VideoGlyph threadId={t.id} size={12} className="opacity-70" />
           {right}
         </span>
         <span className={cn("flex h-[18px] w-full min-w-0 items-center gap-1.5", ROW_PREVIEW, SIDE_NAV_FOLDS)}>

@@ -32,7 +32,7 @@ const noop = () => {};
  * which Transcribe writes when there is none; anywhere else (an agent's
  * output) it plays with no transcript dock, so nothing is written beside it.
  * The element is this component's own, not the lectures'. A file written
- * over in place (a Studio re-render, `drive-changed`'s `added`) reloads,
+ * over in place (`drive-changed`'s `added`) reloads,
  * captions too.
  */
 export function VideoFileViewer({ path }: { path: string }) {

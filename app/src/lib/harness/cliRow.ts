@@ -1,8 +1,8 @@
 import type { Args } from "./cliArgs";
 
 export type CliIcon = "memory" | "search" | "file" | "folder" | "calendar" | "task" | "project"
-  | "tag" | "lecture" | "studio" | "library" | "cheat" | "quiz" | "artifact" | "topic"
-  | "widget" | "index" | "agent" | "voice";
+  | "tag" | "lecture" | "library" | "cheat" | "quiz" | "artifact" | "topic"
+  | "widget" | "index" | "agent";
 
 export type Emphasis = (args: Args) => string | undefined;
 

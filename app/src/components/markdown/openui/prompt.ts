@@ -9,7 +9,7 @@ import { library } from "./library";
 
 export const OCULUS_UI_SKILL_FRONTMATTER = `---
 name: oculus-ui
-description: Draws interactive study cards, live student-data views and editable proposal cards in an Oculus chat using fenced OpenUI programs. Use for formula sliders (Explorer), live Query summaries, intuition reveals, flashcards, quizzes, worked problems, creating or changing tasks, projects, tags, calendar events or notes, confirming sync, parse, transcription, lecture or download jobs, and handing a self-contained task to a subagent.
+description: Draws interactive study cards, live student-data views and editable proposal cards in an Oculus chat using fenced OpenUI programs. Use for formula sliders (Explorer), live Query summaries, intuition reveals, flashcards, quizzes, worked problems, creating or changing tasks, projects, tags, calendar events or notes, confirming sync, parse, transcription or lecture jobs, and handing a self-contained task to a subagent.
 ---`;
 
 /** Registered in `library.ts` so stored fences still validate and render,
@@ -45,7 +45,7 @@ const RULES = [
   "Take facts from the student's own library when you can, and point to the page with PageRef using the same path you would cite in prose.",
   "$variables have literal defaults: number for Slider, boolean for Toggle, string for Select, string or number for Input. Bind the first argument; Values, Explorer charts, Text and Query arguments compute from them.",
   "Ask buttons are optional follow-ups the student may want next, phrased as the student (\"Quiz me on the ones I missed\"). At most two.",
-  "Task(number) reads a live existing task; Task(string, ...) describes a new task inside a proposal. Read ids with task list, lecture list and studio list; never guess. After explaining a concept, offer condensed CheatEntry items in NewCheatNotes, never the entire reply or task/sync chatter.",
+  "Task(number) reads a live existing task; Task(string, ...) describes a new task inside a proposal. Read ids with task list and lecture list; never guess. After explaining a concept, offer condensed CheatEntry items in NewCheatNotes, never the entire reply or task/sync chatter.",
   "Never use a component or @function not listed here.",
   "Optional arguments may be null to skip one in the middle. Project/task/tag ids are numbers, subjects are course code strings or null for personal, calendar ids are strings; only local_<id> events may be changed or deleted. Look up existing ids through the CLI, never guess.",
   "Dates are ISO 8601; estimates are whole minutes. Tags are arrays of names. Task subtasks nest only one level. Event kind defaults to note; only class may have an end.",

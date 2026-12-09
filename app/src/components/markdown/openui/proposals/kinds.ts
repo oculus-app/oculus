@@ -1,8 +1,8 @@
-import { ArrowsClockwise, CalendarBlank, CheckSquare, DownloadSimple, FileText, FlagCheckered, FolderSimple, ListNumbers, Microphone, Note, PencilSimpleLine, Tag, TreeStructure, type Icon } from "@phosphor-icons/react";
+import { ArrowsClockwise, CalendarBlank, CheckSquare, FileText, FlagCheckered, FolderSimple, ListNumbers, Microphone, Note, PencilSimpleLine, Tag, TreeStructure, type Icon } from "@phosphor-icons/react";
 
 /** Each card kind's glyph: the item it writes, or the job it runs. */
 export function kindIcon(kind: string): Icon {
-  const jobs: Record<string, Icon> = { Sync: ArrowsClockwise, Reparse: FileText, Transcribe: Microphone, LectureChapters: ListNumbers, LectureEnd: FlagCheckered, Download: DownloadSimple, Subagent: TreeStructure };
+  const jobs: Record<string, Icon> = { Sync: ArrowsClockwise, Reparse: FileText, Transcribe: Microphone, LectureChapters: ListNumbers, LectureEnd: FlagCheckered, Subagent: TreeStructure };
   if (jobs[kind]) return jobs[kind];
   if (kind === "NewCheatNotes") return Note;
   if (kind === "EditItems") return PencilSimpleLine;
@@ -13,7 +13,7 @@ const NOUNS: Record<string, string> = {
   NewTasks: "new tasks", NewProject: "a new project", NewEvents: "new events", NewNote: "a new note", NewCheatNotes: "cheat sheet entries",
   TaskChanges: "task changes", ProjectChanges: "project changes", EventChanges: "event changes", TagChanges: "tag changes",
   DeleteTasks: "task deletions", DeleteEvents: "event deletions", EditItems: "edits",
-  Sync: "a sync", Reparse: "a re-parse", Transcribe: "a transcription", LectureChapters: "a chapter search", LectureEnd: "a lecture-end search", Download: "a download",
+  Sync: "a sync", Reparse: "a re-parse", Transcribe: "a transcription", LectureChapters: "a chapter search", LectureEnd: "a lecture-end search",
   Subagent: "a subagent",
 };
 

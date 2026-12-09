@@ -8,7 +8,7 @@
 //!
 //! The app's own state folder (`.oculus/` at the data dir's top) is never
 //! protected whole: it holds what a thread must write (the database, its
-//! `agents/` cwd, `studio/`) beside what it must not, so the rules inside it
+//! `agents/` cwd) beside what it must not, so the rules inside it
 //! name folders and single-segment file patterns.
 //!
 //! The library's own zone (`layout::Zone::Own`) is writable without a
@@ -47,8 +47,7 @@ pub fn library_dirs() -> Vec<String> {
 /// writes: the sign-in's attempt record and flags, keyd's installed helper,
 /// which launchd runs, and the top level's parse records (`derived`, as
 /// each subject's `.oculus/` holds its own). The state folder is not protected whole,
-/// because the database, the agents' workspace and Studio are in it and
-/// writable (see `providers/claude/settings.rs`).
+/// because the database and the agents' workspace are in it and writable (see `providers/claude/settings.rs`).
 pub const STATE_DIRS: [&str; 3] = ["canvas-session", "bin", "derived"];
 
 /// The data-dir folder holding the subjects: writable, but for each
@@ -202,14 +201,13 @@ mod tests {
     }
 
     /// The state folder holds what agents write beside what they must not:
-    /// no rule covers the database's files, the workspace, Studio or keyd's
-    /// socket, at either place the socket may be.
+    /// no rule covers the database's files, the workspace or keyd's socket,
+    /// at either place the socket may be.
     #[test]
     fn nothing_writable_in_the_state_folder_is_covered() {
         let lib = Path::new("/l");
         let mut writable = crate::library::paths::db_write_paths(lib);
         writable.push(crate::agents::agents_dir(lib).join("notes.md"));
-        writable.push(crate::library::paths::studio_dir(lib).join("videos/v/video.json"));
         writable.push(keyd_core::paths::socket(lib));
         writable.push(lib.join(".keyd.sock"));
         let rules: Vec<String> = library_dirs()
@@ -304,7 +302,7 @@ mod tests {
             );
         }
         let studio = format!("{{{{LIBRARY}}}}/{}/**", state_rel("studio"));
-        assert_eq!(edit[&studio], "allow", "{studio}");
+        assert!(!edit.contains_key(&studio), "{studio}");
     }
 
     /// The template read as opencode reads it, by spelling: `*` crosses
@@ -344,11 +342,11 @@ mod tests {
             "/l/.assets/p.png",
             "/l/Receipts/agents/a.md",
             "/l/courses/X/notes.md",
-            "/l/.oculus/studio/videos/a/video.json",
         ] {
             assert_eq!(verdict(path), "allow", "{path}");
         }
         for path in [
+            "/l/.oculus/studio/videos/a/video.json",
             "/l/.hidden/x.md",
             "/l/.DS_Store",
             "/l/.oculus/notes.md",

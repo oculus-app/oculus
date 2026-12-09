@@ -20,7 +20,6 @@ pub mod providers;
 pub mod revision;
 pub mod runtime;
 pub mod sources;
-pub mod studio;
 pub mod sync;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

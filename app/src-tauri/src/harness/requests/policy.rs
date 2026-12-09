@@ -35,16 +35,13 @@ pub fn in_own_zone(library: &Path, cwd: &Path, path: &str) -> bool {
 }
 
 /// Whether an agent writes `path` without asking, on its real path: under
-/// the chat's folder (`cwd`) or a folder agents write by design
-/// (`paths::agent_write_dirs`: Studio), compared with case so a folder spelt
+/// the chat's folder (`cwd`), compared with case so a folder spelt
 /// differently is asked about, or in the own zone. Callers check
 /// `protected` first, which refuses the app's own folders inside these.
 pub fn agent_writes(library: &Path, cwd: &Path, path: &str) -> bool {
     let real = resolve(&absolute(cwd, path));
-    let within = std::iter::once(cwd.to_path_buf())
-        .chain(crate::library::paths::agent_write_dirs(library))
-        .map(|root| resolve(&root))
-        .any(|root| real != root && real.starts_with(&root));
+    let root = resolve(cwd);
+    let within = real != root && real.starts_with(&root);
     within || in_own_zone(library, cwd, path)
 }
 
@@ -126,8 +123,8 @@ fn covers(library: &Path, path: &Path) -> bool {
 
 /// Inside the state folder: the folder itself (a grant on it reaches the
 /// vault), keyd's session folder, the workspace itself and its app-owned
-/// folders, and the files `STATE_FILE_GLOBS` names. The database, Studio and
-/// the rest of the workspace are the student's to decide.
+/// folders, and the files `STATE_FILE_GLOBS` names. The database and the
+/// rest of the workspace are the student's to decide.
 fn state_covers(inside: &[&str]) -> bool {
     match inside {
         [] => true,

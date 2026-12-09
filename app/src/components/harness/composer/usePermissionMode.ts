@@ -17,8 +17,8 @@ export function usePermissionMode(threadId: number | null, provider: Provider) {
   const caps = useCapabilities(provider);
   const stored = useHarnessStore((s) => (threadId == null ? undefined : s.threads.find((t) => t.id === threadId)?.permission_mode));
   const starting = useNewChatMode((s) => s.mode);
-  // A chat outside the thread list (Studio's) hears no `permission_mode`
-  // event, so a saved pick is kept here too.
+  // A chat outside the thread list hears no `permission_mode` event, so a
+  // saved pick is kept here too.
   const [saved, setSaved] = useState<{ thread: number; mode: PermissionMode } | null>(null);
   const save = useRunCommand();
   const mode = threadId == null ? starting : threadMode(stored ?? (saved?.thread === threadId ? saved.mode : undefined));

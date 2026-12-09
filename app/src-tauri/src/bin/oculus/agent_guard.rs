@@ -44,7 +44,6 @@ pub(super) fn check(command: Option<&Command>, agent: bool) -> Result<(), String
         Some(Command::Transcribe(_)) => Some("Transcribe"),
         Some(Command::Lecture { action: LectureAction::Chapters(_) }) => Some("LectureChapters"),
         Some(Command::Lecture { action: LectureAction::End(_) }) => Some("LectureEnd"),
-        Some(Command::Studio { action: StudioAction::Voices { action: Some(StudioVoicesAction::Download(_)) } | StudioAction::Aligner { action: StudioAlignerAction::Download } }) => Some("Download"),
         _ => None,
     };
     match card {
@@ -87,8 +86,6 @@ mod tests {
             ("transcribe a.mp4", "Transcribe"),
             ("lecture chapters a", "LectureChapters"),
             ("lecture end a", "LectureEnd"),
-            ("studio voices download", "Download"),
-            ("studio aligner download", "Download"),
         ] {
             let cli = Cli::try_parse_from(std::iter::once("oculus").chain(args.split_whitespace()))
                 .unwrap();
@@ -192,11 +189,6 @@ mod tests {
             "tag list",
             "calendar",
             "lecture candidates a",
-            "studio list",
-            "studio voices",
-            "studio series show lines",
-            "studio series recap lines 2",
-            "studio series recap lines slope",
             "docs",
             "memory reindex",
             "memory append gaps a-line",

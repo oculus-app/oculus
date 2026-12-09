@@ -517,68 +517,6 @@ async fn an_echo_embed_refresh_keeps_its_file_and_poster_and_cascades_with_the_s
 }
 
 #[tokio::test]
-async fn a_studio_video_links_to_its_thread_and_survives_the_thread() {
-    let pool = migrated_pool().await;
-    let thread = |pool: SqlitePool| async move {
-        sqlx::query("INSERT INTO harness_threads (provider, status) VALUES ('claude', 'idle')")
-            .execute(&pool)
-            .await
-            .unwrap()
-            .last_insert_rowid()
-    };
-    let (first, second) = (thread(pool.clone()).await, thread(pool.clone()).await);
-
-    assert_eq!(studio_link_of_thread(&pool, first).await.unwrap(), None);
-    sqlx::query("INSERT INTO studio_videos (slug, thread_id, length_secs) VALUES ('gradient-descent', ?1, 60)")
-        .bind(second)
-        .execute(&pool)
-        .await
-        .unwrap();
-    assert_eq!(studio_link_of_thread(&pool, first).await.unwrap(), None);
-    let link = studio_link_of_thread(&pool, second).await.unwrap().unwrap();
-    assert_eq!(link.slug, "gradient-descent");
-    assert_eq!(link.length_secs, Some(60));
-    let links = studio_links(&pool).await.unwrap();
-    assert_eq!(links.len(), 1);
-    assert_eq!(links["gradient-descent"].thread_id, Some(second));
-
-    // Deleting the thread keeps the video, unlinked.
-    sqlx::query("DELETE FROM harness_threads WHERE id = ?1")
-        .bind(second)
-        .execute(&pool)
-        .await
-        .unwrap();
-    let links = studio_links(&pool).await.unwrap();
-    assert_eq!(links["gradient-descent"].thread_id, None);
-}
-
-#[tokio::test]
-async fn deleting_a_studio_video_link_frees_its_thread_for_another_video() {
-    let pool = migrated_pool().await;
-    sqlx::raw_sql(
-        "INSERT INTO harness_threads (id, provider, status) VALUES (7, 'claude', 'idle');
-         INSERT INTO studio_videos (slug, thread_id) VALUES ('first', 7), ('unlinked', NULL);",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-
-    delete_studio_link(&pool, "first").await.unwrap();
-    assert_eq!(studio_link_of_thread(&pool, 7).await.unwrap(), None);
-    let links = studio_links(&pool).await.unwrap();
-    assert_eq!(links.len(), 1);
-    assert!(links.contains_key("unlinked"));
-    sqlx::query("INSERT INTO studio_videos (slug, thread_id) VALUES ('second', 7)")
-        .execute(&pool)
-        .await
-        .unwrap();
-    assert_eq!(
-        studio_link_of_thread(&pool, 7).await.unwrap().unwrap().slug,
-        "second"
-    );
-}
-
-#[tokio::test]
 async fn term_sort_backfill_reads_names_and_keeps_stamped_keys() {
     let pool = migrated_pool().await;
     sqlx::raw_sql(

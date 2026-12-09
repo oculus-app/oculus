@@ -14,8 +14,7 @@ const BIN = isWindows ? "Recycle Bin" : "Trash";
 export const MAX_LIFE_MS = 30_000;
 
 /**
- * After a delete, from Drive, a download row or Studio's Export menu: "Moved
- * to Trash" with Undo (or ⌘Z where the delete was made) for the toast's six
+ * After a delete, from Drive or a download row: "Moved to Trash" with Undo (or ⌘Z where the delete was made) for the toast's six
  * seconds, paused while hovered, never past `MAX_LIFE_MS`. Its closing makes
  * the delete final; Undo puts it back, and a failed Undo says why here.
  * Rust's word that the delete is final takes Undo away. A delete with no way
@@ -62,8 +61,7 @@ function isUndoKey(e: KeyboardEvent): boolean {
 }
 
 /** True where ⌘Z means this Undo: where a delete is made
- *  (`data-undo-delete`: Drive's browser, the downloads list, Studio's Export
- *  menu), the toast, or nothing focused; never in a field or an editor,
+ *  (`data-undo-delete`: Drive's browser, the downloads list), the toast, or nothing focused; never in a field or an editor,
  *  whose own Undo it is. */
 export function undoReaches(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return true;

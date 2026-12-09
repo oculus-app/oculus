@@ -23,12 +23,12 @@ const state = () => useDraftStore.getState();
 test("unchosen, General and a subject round-trip through storage", () => {
   expect(state().scopeFor("new:chat", subjects)).toBeNull();
   state().setScope("new:chat", "general");
-  state().setScope("new:studio", 9);
+  state().setScope("new:lecture", 9);
   // What the next launch reads.
-  expect(storedScopes()).toEqual({ "new:chat": "general", "new:studio": 9 });
+  expect(storedScopes()).toEqual({ "new:chat": "general", "new:lecture": 9 });
   useDraftStore.setState({ scopes: storedScopes() });
   expect(state().scopeFor("new:chat", subjects)).toBe("general");
-  expect(state().scopeFor("new:studio", subjects)).toBe(9);
+  expect(state().scopeFor("new:lecture", subjects)).toBe(9);
   expect(state().scopeFor("new:lecture:x", subjects)).toBeNull();
 });
 

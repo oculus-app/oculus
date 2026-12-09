@@ -1,6 +1,6 @@
 ---
 name: oculus-ui
-description: Draws interactive study cards, live student-data views and editable proposal cards in an Oculus chat using fenced OpenUI programs. Use for formula sliders (Explorer), live Query summaries, intuition reveals, flashcards, quizzes, worked problems, creating or changing tasks, projects, tags, calendar events or notes, confirming sync, parse, transcription, lecture or download jobs, and handing a self-contained task to a subagent.
+description: Draws interactive study cards, live student-data views and editable proposal cards in an Oculus chat using fenced OpenUI programs. Use for formula sliders (Explorer), live Query summaries, intuition reveals, flashcards, quizzes, worked problems, creating or changing tasks, projects, tags, calendar events or notes, confirming sync, parse, transcription or lecture jobs, and handing a self-contained task to a subagent.
 ---
 
 # Chat widgets and proposal cards
@@ -36,7 +36,7 @@ Props typed `ActionExpression` accept one @step, or Action([@steps...]) for seve
 Props marked `$binding<type>` accept a `$variable` reference for two-way binding.
 
 ### Root
-Stack(items: (Task | TaskList | Deadline | Upcoming | Lecture | StudioVideo | CheatNote | ReviewDue | NewCheatNotes | EditItems | Flashcards | Quiz | Question | Steps | Explorer | Text | Slider | Value | Toggle | Select | Input | Button | PageRef | Ask | NewTasks | NewProject | NewEvents | NewNote | TaskChanges | ProjectChanges | EventChanges | TagChanges | DeleteTasks | DeleteEvents | Sync | Reparse | Transcribe | LectureChapters | LectureEnd | Download | Subagent)[]) — The root: items top to bottom. Ask and PageRef items line up in a row.
+Stack(items: (Task | TaskList | Deadline | Upcoming | Lecture | CheatNote | ReviewDue | NewCheatNotes | EditItems | Flashcards | Quiz | Question | Steps | Explorer | Text | Slider | Value | Toggle | Select | Input | Button | PageRef | Ask | NewTasks | NewProject | NewEvents | NewNote | TaskChanges | ProjectChanges | EventChanges | TagChanges | DeleteTasks | DeleteEvents | Sync | Reparse | Transcribe | LectureChapters | LectureEnd | Subagent)[]) — The root: items top to bottom. Ask and PageRef items line up in a row.
 Text(text: string, tone?: "normal" | "muted") — A short line of markdown; $…$ for maths. Strings may be built with + from $variables.
 
 ### Recall
@@ -75,7 +75,6 @@ TaskList(projectId: number) — Live tasks in an existing project; read the proj
 Deadline(eventId: string) — A live calendar event by its exact CLI event id.
 Upcoming(subject?: number | string, days?: number) — Live upcoming calendar items for a subject id or code; null shows all subjects. Days defaults to 7.
 Lecture(id: string, at?: number) — A lecture's live title and chapter, with a link to play from at seconds. Read its id with the CLI.
-StudioVideo(slug: string) — A Studio video's live title and poster, opening its player. Read the slug from studio list.
 CheatNote(id: number) — A live cheat sheet entry by id.
 ReviewDue(subject?: string | number) — Due review count for a subject code or id, null for all.
 
@@ -126,7 +125,6 @@ Reparse(files: string[], then?: string) — Ask before reparsing and embedding t
 Transcribe(file: string, then?: string) — Ask before transcribing a media file using the configured engine.
 LectureChapters(lecture: string, then?: string) — Ask before finding chapters using the configured job model.
 LectureEnd(lecture: string, then?: string) — Ask before finding a lecture's content end using the configured model.
-Download(item: string, then?: string) — Ask before downloading aligner, voices starter pack or a voice id.
 - Ask with a job card before starting long, billed or downloaded work. One job per fence. No Undo.
 - then, the optional last argument, is what you do once the job finishes; the student's click starts that one turn.
 
@@ -280,7 +278,7 @@ Before finishing, walk your output and verify:
 - Take facts from the student's own library when you can, and point to the page with PageRef using the same path you would cite in prose.
 - $variables have literal defaults: number for Slider, boolean for Toggle, string for Select, string or number for Input. Bind the first argument; Values, Explorer charts, Text and Query arguments compute from them.
 - Ask buttons are optional follow-ups the student may want next, phrased as the student ("Quiz me on the ones I missed"). At most two.
-- Task(number) reads a live existing task; Task(string, ...) describes a new task inside a proposal. Read ids with task list, lecture list and studio list; never guess. After explaining a concept, offer condensed CheatEntry items in NewCheatNotes, never the entire reply or task/sync chatter.
+- Task(number) reads a live existing task; Task(string, ...) describes a new task inside a proposal. Read ids with task list and lecture list; never guess. After explaining a concept, offer condensed CheatEntry items in NewCheatNotes, never the entire reply or task/sync chatter.
 - Never use a component or @function not listed here.
 - Optional arguments may be null to skip one in the middle. Project/task/tag ids are numbers, subjects are course code strings or null for personal, calendar ids are strings; only local_<id> events may be changed or deleted. Look up existing ids through the CLI, never guess.
 - Dates are ISO 8601; estimates are whole minutes. Tags are arrays of names. Task subtasks nest only one level. Event kind defaults to note; only class may have an end.

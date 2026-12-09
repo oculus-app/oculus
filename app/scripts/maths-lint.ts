@@ -4,6 +4,7 @@
 // app's oculus.db read-only and exits 1 when it finds anything. Formulas go
 // through KaTeX itself, which `app/math-core` ports.
 import { Database } from "bun:sqlite";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import katex from "katex";
@@ -14,13 +15,22 @@ import { unified } from "unified";
 import { visit } from "unist-util-visit";
 import { splitMaths } from "../src/components/markdown/genui/maths";
 import { normalizeMath, restoreDollars } from "../src/lib/markdown/math";
-import { dataDir } from "./studio-eval/paths";
 
 type Finding = { thread: number; item: number; provider: string; kind: string; tex: string; error?: string };
 
 const { values } = parseArgs({
   options: { data: { type: "string" }, thread: { type: "string" }, json: { type: "boolean" } },
 });
+
+/** The app's data directory, as `keyd_core::paths::data_dir` derives it;
+ *  `--data` wins. */
+function dataDir(flag?: string): string {
+  if (flag) return flag;
+  const home = homedir();
+  if (process.platform === "win32") return join(home, "Oculus");
+  if (process.platform === "darwin") return join(home, "Library", "Application Support", "com.tchan.oculus");
+  return join(process.env.XDG_DATA_HOME || join(home, ".local", "share"), "com.tchan.oculus");
+}
 
 /** TeX outside a formula: a command a reply only writes inside maths, or a bracket delimiter. */
 const LEAK = /\\\(|\\\[|\\(?:frac|langle|rangle|alpha|beta|theta|psi|phi|sqrt|sum|int|mathbb|mathrm|cdot|otimes|lvert|rvert)\b/;

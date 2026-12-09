@@ -8,7 +8,6 @@ import {
   isMadePath,
   isReadPath,
   libraryKey,
-  studioHref,
   toLibraryPath,
   type InfoTarget,
 } from "./targets";
@@ -18,19 +17,16 @@ import {
  * query: what the agent read (Read tool rows, `oculus read`, a shell reader
  * such as `cat`), what the student @-mentioned or attached, a lecture
  * thread's lecture and the moments asked at, and what the agent wrote
- * (Write and Edit rows, files it sent to `outputs/`, `oculus` commands that
- * write something a row can open). One row per file, most recent first.
+ * (Write and Edit rows, files it sent to `outputs/`). One row per file, most
+ * recent first.
  */
 
 export interface InfoEntry {
   /** One per file: a parsed `.md` is its PDF, a lecture's files the lecture. */
   key: string;
   target: InfoTarget;
-  /** What names the row's glyph and label: a library path, or a Studio
-   *  file's absolute path. */
+  /** What names the row's glyph and label: a library path. */
   path: string;
-  /** A row named by what it did rather than a file ("Rendered the video"). */
-  label?: string;
   pages: PageRange[];
   /** Lecture moments, in seconds, ascending. */
   times: number[];
@@ -93,22 +89,17 @@ class Lists {
     this.read.set(key, e);
   }
 
-  /** `raw` as the tool spelled it: a library path, or a Studio file. */
+  /** `raw` as the tool spelled it; only a library path the agent makes for
+   *  the student is listed. */
   addMade(raw: string, at: number, op: "new" | "edited") {
     const lib = toLibraryPath(raw);
-    if (lib && isMadePath(lib)) return this.put(lib, { kind: "library", path: lib }, lib, at, op);
-    const href = studioHref(raw);
-    if (href) this.put(raw, { kind: "route", href }, raw, at, op);
+    if (lib && isMadePath(lib)) this.put(lib, { kind: "library", path: lib }, lib, at, op);
   }
 
-  addMadeTarget(key: string, target: InfoTarget, path: string, at: number, label?: string) {
-    this.put(key, target, path, at, "edited", label);
-  }
-
-  private put(key: string, target: InfoTarget, path: string, at: number, op: "new" | "edited", label?: string) {
+  private put(key: string, target: InfoTarget, path: string, at: number, op: "new" | "edited") {
     const e = this.made.get(key);
     if (e) e.last = Math.max(e.last, at);
-    else this.made.set(key, { key, target, path, pages: [], times: [], made: op, last: at, ...(label ? { label } : {}) });
+    else this.made.set(key, { key, target, path, pages: [], times: [], made: op, last: at });
   }
 
   done(): ThreadInfoLists {
@@ -160,23 +151,14 @@ const flagValue = (words: string[], ...names: string[]) => {
   return undefined;
 };
 
-/** `oculus read`, and the writes whose result a row can open: a Studio
- *  video's narration, frames and render. A memory is the agent's own, not
- *  something it made for the student. */
+/** `oculus read`: the file it read, with the pages asked for. */
 function scanOculus(rest: string[], at: number, lists: Lists) {
-  const [cmd, action, ...more] = rest;
+  const [cmd] = rest;
   if (cmd === "read") {
     const file = rest.slice(1).find((w, i, all) => !w.startsWith("-") && !["-p", "--pages", "-s", "--subject"].includes(all[i - 1]));
     const lib = toLibraryPath(file);
     if (lib) lists.addRead(lib, at, { pages: parsePages(flagValue(rest, "-p", "--pages")) });
     return;
-  }
-  if (cmd === "studio" && (action === "render" || action === "frame" || action === "narrate")) {
-    const dir = more.find((w) => !w.startsWith("-") && w.includes("/"));
-    const href = dir ? studioHref(dir) : null;
-    if (!href) return;
-    const label = action === "render" ? "Rendered the video" : action === "narrate" ? "Narrated the video" : "Rendered a frame";
-    lists.addMadeTarget(`${href}#${action}`, { kind: "route", href }, dir!, at, label);
   }
 }
 

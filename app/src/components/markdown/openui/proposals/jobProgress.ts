@@ -60,12 +60,6 @@ export function jobProgress(kind: string, state: Row, sources: JobProgressSource
     const done = p.phase === "complete" ? chunks : Math.max(0, chunk - 1);
     return { label: p.phase === "extracting" ? "Extracting audio…" : `Transcribing${p.engine ? ` · ${p.engine}` : ""}`, done, total: chunks, percent: percent(done, chunks) };
   }
-  if (kind === "Download") {
-    const item = String(state.item);
-    const matches = item === "aligner" ? event?.name === "studio-aligner-progress" : item === "voices" ? event?.name === "studio-voice-progress" || (event?.name === "studio-voice-file-progress" && ["af_heart", "am_michael"].includes(String(p?.id))) : event?.name === "studio-voice-file-progress" && p?.id === item;
-    const cancel = item === "aligner" ? { command: "studio_aligner_cancel" } : item === "voices" ? event?.name === "studio-voice-file-progress" && matches ? { command: "studio_voice_cancel", args: { id: p?.id } } : { command: "studio_voice_packs_cancel" } : { command: "studio_voice_cancel", args: { id: item } };
-    return { label: matches && p?.id ? `Downloading ${p.id}` : `Downloading ${item}…`, percent: matches ? percent(Number(p?.received), Number(p?.total)) : undefined, cancel: (matches && p?.phase === "downloading") ? cancel : undefined };
-  }
   if (kind === "LectureChapters") {
     if (event?.name !== "lecture-chapter-progress" || p?.lectureId !== state.lecture) return { label: "Preparing lecture chapters…" };
     const done = typeof p.done === "number" ? p.done : undefined, total = typeof p.total === "number" ? p.total : undefined;
@@ -78,7 +72,7 @@ export function jobProgress(kind: string, state: Row, sources: JobProgressSource
 }
 
 export function jobProgressEvents(kind: string): string[] {
-  return { Sync: ["scrape-progress"], Reparse: [], Transcribe: ["transcribe-progress"], Download: ["studio-aligner-progress", "studio-voice-progress", "studio-voice-file-progress"], LectureChapters: ["lecture-chapter-progress"], LectureEnd: [] }[kind] ?? [];
+  return { Sync: ["scrape-progress"], Reparse: [], Transcribe: ["transcribe-progress"], LectureChapters: ["lecture-chapter-progress"], LectureEnd: [] }[kind] ?? [];
 }
 
 export function matchesJobProgressEvent(kind: string, state: Row, name: string, payload: Row): boolean {
@@ -86,6 +80,5 @@ export function matchesJobProgressEvent(kind: string, state: Row, name: string, 
   if (kind === "Sync") return typeof object(state.job).run_id === "number" && payload.runId === object(state.job).run_id;
   if (kind === "Transcribe") return payload.path === state.file;
   if (kind === "LectureChapters") return payload.lectureId === state.lecture;
-  if (kind === "Download") return state.item === "aligner" ? name === "studio-aligner-progress" : state.item === "voices" ? name === "studio-voice-progress" || name === "studio-voice-file-progress" && ["af_heart", "am_michael"].includes(String(payload.id)) : name === "studio-voice-file-progress" && payload.id === state.item;
   return false;
 }

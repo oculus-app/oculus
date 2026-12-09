@@ -69,7 +69,7 @@ export interface SentDelete {
   handle: number | null;
   /** The entries' paths. */
   removed: string[];
-  /** What the toast counts: each entry, and Studio's render as one. */
+  /** What the toast counts: each entry. */
   count: number;
 }
 

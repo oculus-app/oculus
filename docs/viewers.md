@@ -992,7 +992,7 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   captions show and no cue is active; pressing the bar seeks past it, →
   skips to 0, ← does nothing and Space plays and pauses. The player says
   `leading` and how far through (`leadProgress`), and `skipLead` ends it. A
-  library video or a Studio render passes none, and every branch is a no-op
+  library video passes none, and every branch is a no-op
   at 0.
 - **A paused seek moves the picture** — scrub bar, arrow keys and the dock all
   go through `seekTo` (`usePlaybackEvents.ts`): one seek in flight, the newest
@@ -1015,21 +1015,13 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   is an error, never a Transcribe offer; a workspace video plays with no
   transcript dock, so nothing is written beside it. The element pauses when
   its tab goes to the back, since nothing parks it, and keeps no position. A
-  `drive-changed` naming the file in `added` (a Studio re-render replacing
-  it) reloads the element on a fresh URL; one naming its `.vtt` re-reads the
-  captions.
-- **A Studio render uses it two ways** (`VideoPlayer`, see
-  [studio-page.md](./studio-page.md)): on a video's detail page with a dock
-  (Script and Scenes in a `MediaDock`, sharing the dock size and open state
-  with lectures but keeping its own side, passed as `dockSide`; `dockKeepWidth` asks the picture to keep more than
-  300px beside a side dock), and inside a chat thread without one
-  ([harness.md](./harness.md#a-studio-thread-carries-its-video)). `dock` and
-  `dockLabel` are optional, and with no dock there is no dock button, no
-  resize handle and T does nothing; `captions={false}` leaves out the captions
+  `drive-changed` naming the file in `added` reloads the element on a fresh
+  URL; one naming its `.vtt` re-reads the captions.
+- **`dock` and `dockLabel` are optional** in `useMediaPlayer`: with no dock
+  there is no dock button, no resize handle and T does nothing; `captions={false}` leaves out the captions
   button. A sound file uses `useMediaPlayer` alone, with its own compact
   bar ([above](#pictures-sound-and-web-pages)). `useLibraryPlayback` is what
-  `VideoFileViewer`, `AudioFileViewer`, Studio's element and a chat card's
-  narration clip share: pause with the tab, and one sound
+  `VideoFileViewer` and `AudioFileViewer` share: pause with the tab, and one sound
   across lectures and library media.
 - **Course ▸ Media holds the downloaded videos** from module links and
   Canvas-page embeds. Drive lists them as files alongside any `.vtt`
@@ -1301,8 +1293,8 @@ that it is always named "S1-mini" by "Superwhisper", written exactly so).
   `LICENSE` and `NOTICE`, which must stay beside it, pinned to commit
   `34add00a` of `superwhisper/s1-mini-GGUF` with their sizes and SHA-256s
   (`s1/model.rs`), downloaded on request into `<app data>/models/s1-mini/`
-  through the same model-pack downloader as Studio's
-  (`runtime::onnx::Pack`), licence first. Never bundled.
+  through the model-pack downloader (`runtime::onnx::Pack`), licence
+  first. Never bundled.
 - **The server** starts on first use on 127.0.0.1 at a port the OS picks,
   with `-m <model> -c 4096 -np 1 --temp 0 --jinja --reasoning off --alias
   oculus-s1-mini`, its output in `llama-server.log` beside the model; it
@@ -1433,7 +1425,8 @@ one up in Settings → Transcription.
   warning, what to set up (`modelLine`). Fallback is a switch naming the
   model that steps in, warning when it is on but not set up
   (`fallbackLine`); it is not shown for Off or off macOS. Last is S1-mini's
-  download row, Studio's `PackDownloadRow` with Superwhisper's mark (size,
+  download row, `PackDownloadRow`
+  (`app/src/components/settings/transcription/`) with Superwhisper's mark (size,
   English only, runs on this Mac; Download with a percentage, a bar and
   Cancel, then Delete behind a confirmation), with `unavailable` as a
   warning beneath when its helper is missing; on Windows and Linux the row

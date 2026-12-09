@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { LengthBadge } from "@/components/studio/videos/VideoFacts";
-import { mediaSrc } from "@/lib/lectures/media";
+import { fmtClockSecs, mediaSrc } from "@/lib/lectures/media";
 import { createJobQueue, PictureCache, stampKey, type FileStamp } from "./pictureCache";
 
 const read = createJobQueue(2);
@@ -55,8 +54,8 @@ export function AudioLength({ file }: { file: FileStamp }) {
   }, [key]);
   if (seconds == null) return null;
   return (
-    <span className="absolute bottom-2 right-2">
-      <LengthBadge seconds={seconds} />
+    <span className="absolute bottom-2 right-2 rounded-[5px] bg-black/70 px-1.5 py-px text-[11px] leading-[1.45] font-medium text-white tabular-nums">
+      {fmtClockSecs(seconds)}
     </span>
   );
 }

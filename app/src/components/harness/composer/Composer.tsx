@@ -1,6 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
-import { useStudioStyle } from "./useStudioStyle";
-import { SkillPills } from "./SkillPills";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import type { SendOptions } from "@/lib/harness";
 import { SendControls } from "@/components/harness/composer/SendControls";
 import { useTutorPause } from "@/components/harness/composer/useTutorPause";
@@ -14,7 +12,6 @@ import { useTutorBox } from "@/components/harness/composer/box/useTutorBox";
 import { isBlankDraft, joinDrafts } from "@/lib/harness/codeDraft";
 import { headedParts, tabForTyping, writtenDrafts } from "@/lib/harness/tutorAnswers";
 import { isPauseMessage, PAUSE_MESSAGE } from "@/lib/harness/tutorPause";
-import { usePresence } from "@/hooks/ui/usePresence";
 import { ComposerMenu } from "@/components/harness/mentions/ComposerMenu";
 import { useComposerTools } from "@/components/harness/composer/useComposerTools";
 import { isStashKey, useComposerStash } from "@/components/harness/composer/useComposerStash";
@@ -105,31 +102,14 @@ export function answerPlaceholder(flow: { written: boolean; pick: number | null 
  * (`DictationRow`), whose Send sends the text as it lands.
  * A box whose turns have no tools (`answersFrom`) offers no `@` or `/` menu.
  */
-/** Exit duration of `bar-swap-motion` (`styles/utilities.css`). */
-const BAR_SWAP_EXIT_MS = 130;
-
 export function skillsInText(text: string, known: ReadonlySet<string> | null | undefined): string[] {
   if (!known?.size || !text.includes("/")) return [];
   return toChunks(text, known).flatMap((c) => (c.kind === "skill" ? [c.name] : []));
 }
 
-/** Tracks presence with `bar-swap-motion`, skipping the enter animation on
- *  initial mount or draft switch so a cold composer draws quietly in place. */
-function useBarPresence(open: boolean, resetKey: string) {
-  const presence = usePresence(open, BAR_SWAP_EXIT_MS);
-  const track = useRef({ key: resetKey, open, animate: false });
-  if (track.current.key !== resetKey) {
-    track.current = { key: resetKey, open, animate: false };
-  } else if (track.current.open !== open) {
-    track.current = { key: resetKey, open, animate: true };
-  }
-  return { ...presence, animate: track.current.animate };
-}
-
 export interface ComposerHandle {
   insertSkill(name: string): void;
   removeSkill(name: string): void;
-  toggleSkill(name: string): void;
 }
 
 export function Composer({
@@ -164,8 +144,6 @@ export function Composer({
   placeholder,
   threadId = null,
   compact = false,
-  studioStyle = false,
-  skillPills = false,
   tutorControl = false,
   sourcesControl = false,
   tutorDock = false,
@@ -226,12 +204,8 @@ export function Composer({
   /** The open thread, whose notices (`ThreadBanners`) sit above the box. */
   threadId?: number | null;
   /** One bar with a settings menu in place of the control row (the subject
-   *  Overview's ask bar, Studio's Ask for a change). */
+   *  Overview's ask bar). */
   compact?: boolean;
-  studioStyle?: boolean;
-  /** Show the quick skill pills in the fixed-height slot above the box while
-   *  no skill chip is active; they swap out smoothly when a skill is picked. */
-  skillPills?: boolean;
   /** Offer Chat, Learn and Practice, and a session's question types, in the
    *  control row (Chat page only). */
   tutorControl?: boolean;
@@ -281,20 +255,7 @@ export function Composer({
     setPicked((prev) => (prev.length === next.length && prev.every((s, i) => s === next[i]) ? prev : next));
   useEffect(() => { reportPicked(ref.current?.pickedSkills() ?? []); }, [draftKey, skillNames]);
   useEffect(() => { onPickedSkills?.(picked); }, [picked, onPickedSkills]);
-  const studio = useStudioStyle(studioStyle, threadId, subjects.find((s) => s.id === subjectId)?.code ?? null, picked);
-  const styleBar = useBarPresence(Boolean(studio.leading), draftKey);
-  const lastStyle = useRef<ReactNode>(null);
-  if (studio.leading) lastStyle.current = studio.leading;
-  const renderedStyle = studio.leading || (styleBar.mounted ? lastStyle.current : null);
   const sending = useRef(false);
-  const skillNamesRef = useRef(tools.skillNames);
-  skillNamesRef.current = tools.skillNames;
-  /** Stable, so the memoised pills skip a keystroke's render. */
-  const toggleSkill = useCallback((name: string) => {
-    const current = ref.current?.pickedSkills() ?? [];
-    if (current.includes(name)) ref.current?.removeSkill(name);
-    else if (skillNamesRef.current?.has(name)) ref.current?.insertSkill(null, name);
-  }, []);
   useImperativeHandle(composerHandle, () => ({
     insertSkill(name) {
       if (tools.skillNames?.has(name)) ref.current?.insertSkill(null, name);
@@ -302,8 +263,7 @@ export function Composer({
     removeSkill(name) {
       ref.current?.removeSkill(name);
     },
-    toggleSkill,
-  }), [tools.skillNames, toggleSkill]);
+  }), [tools.skillNames]);
   /** The drop target for attachments: the whole box, not just the editor. */
   const wrapRef = useRef<HTMLDivElement>(null);
   /** Which editor is up, for the hooks made before the box's shape is known. */
@@ -446,9 +406,6 @@ export function Composer({
     if (plain) mentions.close();
     reportPicked(plain ? [] : (ref.current?.pickedSkills() ?? []));
   }, [plain]);
-  // A pill puts a chip in the box, which only the mention box holds.
-  const showPills = skillPills && picked.length === 0 && !plain;
-  const pillsBar = useBarPresence(showPills, draftKey);
 
   /** What the box on screen would send as words. */
   const typed = box.writing ? (tutor?.body ?? "") : isBlankDraft(text) ? "" : text;
@@ -479,8 +436,6 @@ export function Composer({
     sending.current = true;
     try {
     const skills = ref.current?.pickedSkills() ?? [];
-    const extra = await studio.prepare(skills);
-    if (extra == null) return;
     const message = await att.prepare(typed, { allowEmpty: answers });
     if (message == null) return;
 
@@ -489,9 +444,9 @@ export function Composer({
     // A written answer is the flow's to clear; the plain box keeps its words.
     if (!box.writing) ref.current?.clear();
     mentions.close();
-    if (tutor?.answering) return tutor.answer(message, { ...extra, skills });
+    if (tutor?.answering) return tutor.answer(message, { skills });
     // Rust re-checks the mode against the turn as it is when the send lands.
-    onSend(message, mode.mode, { ...extra, ...lifting, skills });
+    onSend(message, mode.mode, { ...lifting, skills });
     } finally { sending.current = false; }
   };
 
@@ -641,28 +596,12 @@ export function Composer({
 
   // A restored stash goes into the plain box, so not while an answer has it.
   const stashed = !box.writing && stash.menu.entries.length > 0;
-  const hasTopBar = skillPills || styleBar.mounted || stashed || pause.shown || !!sessionBar;
+  const hasTopBar = stashed || pause.shown || !!sessionBar;
 
   return (
     <div ref={wrapRef} className="flex flex-col gap-1.5">
       {hasTopBar && (
         <div className="relative mb-0.5 grid h-8 min-h-8 grid-cols-[1fr_auto_1fr] items-center gap-1.5 px-0.5">
-          {styleBar.mounted && renderedStyle && (
-            <div
-              data-state={styleBar.animate ? styleBar.state : undefined}
-              className="bar-swap-motion col-start-1 row-start-1 flex min-w-0 items-center justify-start"
-            >
-              {renderedStyle}
-            </div>
-          )}
-          {pillsBar.mounted && (
-            <div
-              data-state={pillsBar.animate ? pillsBar.state : undefined}
-              className="bar-swap-motion col-span-full row-start-1 flex min-w-0 justify-center overflow-hidden"
-            >
-              <SkillPills active={picked} onToggle={toggleSkill} />
-            </div>
-          )}
           {(pause.shown || sessionBar) && (
             <div className="col-span-2 col-start-1 row-start-1 flex min-w-0 items-center gap-1.5">
               {sessionBar}
@@ -859,7 +798,6 @@ export function Composer({
           )}
         </ComposerFrame>
       )}
-      {studio.feedback}
     </div>
   );
 }

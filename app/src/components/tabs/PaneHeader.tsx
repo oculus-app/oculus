@@ -91,7 +91,7 @@ export function PaneHeaderRow({ className, children }: { className: string; chil
   return <div data-pane-header className={cn(className, inSide && "empty:hidden")}>{children}</div>;
 }
 
-/** The common 48px top bar for Chat, Studio and planning pages. */
+/** The common 48px top bar for Chat and planning pages. */
 export function PageHeader({ children, className }: { children: ReactNode; className?: string }) {
   return <PaneHeaderRow className={cn("flex h-12 shrink-0 items-center gap-2.5 border-b border-border-subtle px-6", className)}>{children}</PaneHeaderRow>;
 }

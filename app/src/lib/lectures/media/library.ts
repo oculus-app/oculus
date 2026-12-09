@@ -1,5 +1,4 @@
-/** Library media's own elements (`VideoFileViewer`, Studio's players and
- *  narration clips), so a lecture or other library media starting can
+/** Library media's own elements (`VideoFileViewer`), so a lecture or other library media starting can
  *  silence them; the lecture's are `lib/lectures/playback/`'s. */
 const libraryVideos = new Set<HTMLMediaElement>();
 

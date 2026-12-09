@@ -14,7 +14,7 @@ pub fn write_opencode_config(data_dir: &Path) -> Result<PathBuf, String> {
     opencode::write_config(
         &thread_cwd(data_dir),
         data_dir,
-        &instructions(data_dir, None, None, None),
+        &instructions(data_dir, None, None),
         &opencode::OneOffPrompts {
             naming: NAMING_INSTRUCTIONS,
             lecture_end: crate::lectures::lecture_end::INSTRUCTIONS,

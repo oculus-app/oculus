@@ -30,7 +30,6 @@ describe("then grammar", () => {
     `Transcribe("courses/COMP30026/Week1.mp4", "${THEN}")`,
     `LectureChapters("lecture-1", "${THEN}")`,
     `LectureEnd("lecture-1", "${THEN}")`,
-    `Download("aligner", "${THEN}")`,
     `NewTasks(null, [Task("Outline")], null, "${THEN}")`,
     `NewNote("COMP30026", "Summary", "The body", null, "${THEN}")`,
     `TaskChanges([Change(42, {due: "2026-10-27"}, {due: "2026-10-30"})], null, "${THEN}")`,

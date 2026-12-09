@@ -8,7 +8,7 @@ use sqlx::SqlitePool;
 use crate::harness::{RewindTo, SendOptions};
 use crate::runtime::blocking::run as blocking;
 
-use super::send::{lecture_brief, studio_brief};
+use super::send::lecture_brief;
 use super::sinks_for;
 
 /// Ask the provider to forget a question and everything after it, and
@@ -59,7 +59,6 @@ async fn spawn_options(
     Ok(SendOptions {
         scope: row.subject_code.clone(),
         lecture: lecture_brief(pool, &row).await,
-        studio_brief: studio_brief(pool, &row).await,
         permission_mode: crate::harness::requests::store::mode(pool, thread_id).await?,
         ..options
     })

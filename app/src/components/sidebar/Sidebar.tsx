@@ -4,7 +4,6 @@ import {
   CalendarBlank,
   ArrowsClockwise,
   BookOpen,
-  FilmSlate,
   Folder,
   Lightbulb,
   ListChecks,
@@ -17,7 +16,6 @@ import { useIndexStore } from "@/stores/sync/indexStore";
 import { useSyncStore } from "@/stores/sync/syncStore";
 import { useJobAttention } from "@/stores/agents/jobAttentionStore";
 import { newCountForSubject, useNewFilesStore } from "@/stores/sync/newFilesStore";
-import { anyRendering, useRenderStore } from "@/stores/studio/renderStore";
 import { usePaletteStore } from "@/stores/shell/paletteStore";
 import { useRailOrder, type RailSection } from "@/stores/shell/railOrderStore";
 import { DRAG_SURFACE, useStripReorder } from "@/hooks/gestures/usePointerDrag";
@@ -95,7 +93,6 @@ function Sections() {
   const order = useRailOrder((s) => s.order);
   const setOrder = useRailOrder((s) => s.setOrder);
   const agentBusy = useHarnessStore((s) => anyRunning(s.live));
-  const rendering = useRenderStore((s) => anyRendering(s.active));
   const anyNew = useNewFilesStore((s) =>
     Object.keys(s.bySubject).some((id) => newCountForSubject(s.bySubject, Number(id)) > 0),
   );
@@ -130,14 +127,6 @@ function Sections() {
     ),
     drive: <RailItem to="/drive" icon={Folder} label="Drive" />,
     revision: <RailItem to="/revision" icon={Lightbulb} label="Revision" />,
-    studio: (
-      <RailItem
-        to="/studio"
-        icon={FilmSlate}
-        label="Studio"
-        indicator={rendering ? <span className="size-1.5 rounded-full bg-brand" /> : null}
-      />
-    ),
   };
 
   return (

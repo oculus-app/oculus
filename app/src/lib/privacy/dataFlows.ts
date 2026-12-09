@@ -74,7 +74,7 @@ export const DATA_FLOWS: readonly DataFlow[] = [
   {
     service: "Downloads and update checks",
     hosts: "npm, Homebrew, the agents' own sites, Hugging Face, GitHub, LibreOffice",
-    what: "Requests for agent CLIs, models (Whisper, narration, S1-mini) and LibreOffice. Nothing of yours is uploaded.",
+    what: "Requests for agent CLIs, models (Whisper, S1-mini) and LibreOffice. Nothing of yours is uploaded.",
     when: "When you install, update or download one.",
   },
 ];

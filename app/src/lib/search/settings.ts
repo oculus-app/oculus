@@ -11,8 +11,6 @@ import {
   PuzzlePiece,
   ShareNetwork,
   Robot,
-  SpeakerHigh,
-  Timer,
   Waveform,
   type Icon,
 } from "@phosphor-icons/react";
@@ -42,9 +40,7 @@ export type SettingsPageId =
   | "jobs"
   | "parsing"
   | "embeddings"
-  | "transcription"
-  | "narration"
-  | "word-timing";
+  | "transcription";
 
 export interface SettingsPage {
   /** Route segment under `/settings`. */
@@ -57,7 +53,7 @@ export interface SettingsPage {
   fullBleed?: boolean;
 }
 
-export const SETTINGS_GROUPS = ["General", "AI", "Library", "Studio"] as const;
+export const SETTINGS_GROUPS = ["General", "AI", "Library"] as const;
 
 /** In nav order within each group. */
 export const SETTINGS_PAGES: readonly SettingsPage[] = [
@@ -75,8 +71,6 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "parsing", label: "Parsing", icon: FilePdf, group: "Library" },
   { id: "embeddings", label: "Embeddings", icon: Graph, group: "Library" },
   { id: "transcription", label: "Transcription", icon: Waveform, group: "Library" },
-  { id: "narration", label: "Narration", icon: SpeakerHigh, group: "Studio" },
-  { id: "word-timing", label: "Word timing", icon: Timer, group: "Studio" },
 ];
 
 const PAGE_BY_ID = new Map(SETTINGS_PAGES.map((p) => [p.id, p]));
@@ -225,22 +219,6 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
     ...(isMac
       ? [["S1-mini by Superwhisper", ["s1-mini", "superwhisper", "dictation", "local", "offline", "download"]] satisfies Row]
       : []),
-  ]),
-
-  page("narration", ["studio", "voice", "tts", "text to speech", "speech"]),
-  ...rows("narration", "Narration voice", [
-    ["Engine", ["narration engine", "kokoro", "built in", "tts server"]],
-    ["Model and pronunciation pack", ["kokoro", "download", "delete", "offline", "g2p", "pronunciation", "model"]],
-    ["Voices", ["kokoro", "download all", "grade", "accent", "sample", "preview", "listen", "play", "hear"]],
-    ["Server URL", ["address", "base url", "tts server", "openai compatible"]],
-    ["Model", ["list models", "tts model"]],
-    ["Voice", ["speaker", "af_heart", "am_michael", "downloaded"]],
-    ["Speed", ["rate", "pace"]],
-  ]),
-
-  page("word-timing", ["studio", "aligner", "alignment", "word cues", "timing"]),
-  ...rows("word-timing", "Word timing", [
-    ["wav2vec2 base (English)", ["aligner model", "download", "delete", "wav2vec2"]],
   ]),
 ];
 

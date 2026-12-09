@@ -1,5 +1,5 @@
 // Colours as the colour control edits them: hex text (`#rgb`, `#rrggbb` or
-// `#rrggbbaa`, the forms Studio's themes accept) and HSV, the picker's pad
+// `#rrggbbaa`) and HSV, the picker's pad
 // (saturation across, value up) and hue strip. Channels are 0-255, alpha
 // 0-1, hue 0-360, saturation and value 0-1.
 

@@ -12,7 +12,6 @@ import { ThreadMap } from "@/components/harness/timeline/ThreadMap";
 import { JumpToLatest } from "@/components/harness/timeline/JumpToLatest";
 import { Timeline } from "@/components/harness/timeline/Timeline";
 import { ThreadInfoButton } from "@/components/harness/threadInfo/ThreadInfoButton";
-import "@/components/harness/video/workKind";
 import { ThreadInfoCard, type ThreadInfoProps } from "@/components/harness/threadInfo/ThreadInfoCard";
 import { CARD_TOP, GAP, PAD, RAIL, RESERVE } from "@/components/harness/threadInfo/layout";
 import { TutorActionsContext, TutorDockContext, TutorSideContext } from "@/components/harness/tutor/context";
@@ -21,7 +20,6 @@ import { useSessionPanel } from "@/components/harness/tutor/useSessionPanel";
 import { useThreadActions } from "@/components/harness/threads/useThreadActions";
 import { useComposerSelection } from "@/components/harness/threads/useComposerSelection";
 import { useRouteThread } from "@/components/harness/threads/useRouteThread";
-import { useThreadVideoSlug } from "@/hooks/studio/useThreadVideo";
 import { useTabId } from "@/components/tabs/TabContext";
 import { PageHeader, PaneCornerAction } from "@/components/tabs/PaneHeader";
 import { DropOverlay } from "@/components/ui/layout/DropOverlay";
@@ -53,8 +51,6 @@ import {
 import { itemsFor, useHarnessStore } from "@/stores/chat/harnessStore";
 import { draftKey, newChatKey, newestEmptyChat, startingTypes, useDraftStore } from "@/stores/chat/draftStore";
 import { cn } from "@/lib/utils";
-import { noteNewChatSent } from "@/stores/studio/seriesMakeStore";
-import { useVideosStore } from "@/stores/studio/videosStore";
 import { WARP_NAME } from "@/lib/ui/warp";
 
 /**
@@ -67,8 +63,7 @@ import { WARP_NAME } from "@/lib/ui/warp";
  * thread and the headline's pill ask for the subject in `NewThreadDialog`.
  * The composer is docked at the bottom of both,
  * with the skill pills above it on a new chat, and a new thread's will not
- * send until a subject or General is chosen. A thread making a Studio video
- * has its card in the timeline, under the run that worked on it (`VideoCard`).
+ * send until a subject or General is chosen.
  *
  * Subscribes slice by slice: `live` is written many times a second mid-turn,
  * so the streaming parts subscribe where they are drawn, not here.
@@ -137,11 +132,8 @@ export default function ChatPage() {
   const activeSubject = thread ? thread.subject_id : scope == null ? null : scopeSubject(scope);
   const usage = useMemo(() => parseUsage(thread), [thread]);
   const rateLimits = useRateLimits(activeProvider);
-  // A chat that makes a video never tutors (Rust skips its mode too).
-  const makesVideo = useThreadVideoSlug(activeId) !== undefined;
 
   useEffect(() => {
-    void useVideosStore.getState().reload();
     store.getState().loadThreads();
     store.getState().loadSubjects();
   }, [store]);
@@ -234,8 +226,6 @@ export default function ChatPage() {
     // to go back to.
     onCreated: (id) => {
       sentDraft.current = draftRef.current;
-      // Before the draft is dropped, so a part's chat reads as sent, not discarded.
-      if (draftRef.current != null) noteNewChatSent(draftRef.current, id);
       navigate(chatHref(id), { replace: true });
     },
   });
@@ -412,10 +402,8 @@ export default function ChatPage() {
 
   const composer = (
     <Composer
-      studioStyle
-      skillPills={fresh}
       // A new chat's mode is also on the cards under its headline.
-      tutorControl={!makesVideo}
+      tutorControl
       sessionBar={tutor.header}
       sourcesControl
       tutorDock
@@ -504,7 +492,6 @@ export default function ChatPage() {
                       running={running}
                       questions={questions}
                       pending={pending}
-                      videoCard
                     />
                     </TutorDockContext.Provider>
                   </TutorSideContext.Provider>

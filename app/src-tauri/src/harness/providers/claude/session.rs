@@ -173,26 +173,14 @@ impl ClaudeSession {
         // The top level is read once, so `--add-dir`, the settings and the
         // live grants agree on what the launch granted.
         let top = grants::top_level(&base.library);
-        // The own zone's and Studio's folders, for the file tools to edit
-        // unasked; the rest of the library is read through the `Read` allow.
+        // The own zone's folders, for the file tools to edit unasked; the rest of the library is read through the `Read` allow.
         let dirs = grants::add_dirs(&base.library, &top);
         if !dirs.is_empty() {
             cmd.arg("--add-dir").args(dirs);
         }
-        // The TTS server, so `oculus studio narrate` can reach it; a one-off
-        // turn has no tools to use it with.
-        let hosts: Vec<String> = if cfg.one_off {
-            Vec::new()
-        } else {
-            crate::studio::voice::server_host(&crate::studio::voice::settings())
-                .map(|(host, port)| format!("{host}:{port}"))
-                .into_iter()
-                .collect()
-        };
         let sandbox = SandboxOpts {
             library: base.library.clone(),
             cwd: base.cwd.clone(),
-            hosts: hosts.clone(),
             unsandboxed: unsandboxed_commands(cfg.one_off, cfg.mode),
         };
         cmd.args([
@@ -201,7 +189,6 @@ impl ClaudeSession {
                 &base.library,
                 &base.cwd,
                 cfg.oculus.as_deref(),
-                &hosts,
                 sandbox.unsandboxed,
                 !cfg.one_off,
                 &top,

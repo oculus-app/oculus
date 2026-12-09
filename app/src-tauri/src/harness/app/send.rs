@@ -1,7 +1,7 @@
 //! The driver's start step: a run that is already written goes out to its
 //! provider.
-//! The thread row decides model, subject and lecture, its link decides the
-//! Studio video, then the send runs on a blocking thread.
+//! The thread row decides model, subject and lecture, then the send runs on a
+//! blocking thread.
 
 use sqlx::SqlitePool;
 
@@ -11,7 +11,7 @@ use crate::harness::tutor::pause::{self, Carried};
 use crate::harness::tutor::side;
 use crate::harness::tutor::{self, TutorMode};
 use crate::harness::{handoff, store};
-use crate::harness::{LectureBrief, SendError, SendOptions, StudioBrief};
+use crate::harness::{LectureBrief, SendError, SendOptions};
 use crate::runtime::blocking::run as blocking;
 
 use super::proposal_context::{self, Audience, Cards};
@@ -86,18 +86,6 @@ pub(super) async fn lecture_brief(
     })
 }
 
-/// The Studio section of a thread's brief, read off the video's link and
-/// folder on every send. `None` for a thread that makes no video, or whose
-/// video's folder is gone.
-pub(super) async fn studio_brief(pool: &SqlitePool, row: &store::ThreadRow) -> Option<StudioBrief> {
-    let link = crate::db::store::studio_link_of_thread(pool, row.id)
-        .await
-        .ok()
-        .flatten()?;
-    let child = row.parent_thread_id.is_some();
-    StudioBrief::read(&crate::studio::videos::videos_dir(), &link, child)
-}
-
 /// Why a start step did not hand its run to the provider.
 enum Failure {
     /// The provider heard nothing of it.
@@ -130,20 +118,14 @@ async fn send(rt: &Runtime, start: Start) -> Result<bool, Failure> {
     // the chat's selection may have moved on. What that does to a live
     // session is `Harness::ensure`'s call (`manager/transition.rs`).
     let lecture = lecture_brief(&pool, &row).await;
-    let studio_brief = studio_brief(&pool, &row).await;
     let permission_mode = crate::harness::requests::store::mode(&pool, thread_id).await?;
-    // A chat that makes a Studio video never tutors.
-    let tutor_mode = match studio_brief {
-        Some(_) => None,
-        None => Some(tutor::mode(&pool, thread_id).await?),
-    };
+    let tutor_mode = Some(tutor::mode(&pool, thread_id).await?);
     let opts = SendOptions {
         model,
         reasoning_effort: effort,
         permission_mode,
         scope: row.subject_code,
         lecture,
-        studio_brief,
         ..opts
     };
     // The session to resume is the run's binding's, the provider's current

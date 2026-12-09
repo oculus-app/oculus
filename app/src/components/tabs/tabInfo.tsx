@@ -9,9 +9,7 @@ import {
   Chat,
   CheckSquare,
   ClockCounterClockwise,
-  Cube,
   FileDashed,
-  FilmSlate,
   Folder,
   FolderSimple,
   GearSix,
@@ -20,10 +18,8 @@ import {
   Kanban,
   Lightbulb,
   ListChecks,
-  Palette,
   Notebook,
   Scribble,
-  Translate,
 } from "@phosphor-icons/react";
 import { browseId, hostOf, type BrowserTab } from "@/lib/browser";
 import { faviconFor } from "@/hooks/shell/useBrowserTabs";
@@ -133,24 +129,6 @@ export function tabInfo(
     const subject = typeof scope === "number" ? subjects.find(s => s.id === scope) : null;
     const title = scope === "personal" ? "Personal · Tasks" : subject ? `${displayCode(subject.code)} · Tasks` : "Tasks";
     return { title, icon: <ListChecks size={size} /> };
-  }
-  if (pathname.startsWith("/studio")) {
-    // A video is titled by `?n=` when the link carries it, else by its slug.
-    const video = /^\/studio\/videos\/([^/]+)/.exec(pathname);
-    if (video) {
-      return {
-        title: new URLSearchParams(search).get("n") || humanizeSlug(decodeURIComponent(video[1])),
-        icon: <FilmSlate size={size} />,
-      };
-    }
-    const component = /^\/studio\/components\/([^/]+)/.exec(pathname);
-    if (component) return { title: decodeURIComponent(component[1]), icon: <Cube size={size} /> };
-    if (pathname.startsWith("/studio/components")) return { title: "Components", icon: <Cube size={size} /> };
-    const theme = /^\/studio\/themes\/([^/]+)/.exec(pathname);
-    if (theme) return { title: decodeURIComponent(theme[1]), icon: <Palette size={size} /> };
-    if (pathname.startsWith("/studio/themes")) return { title: "Themes", icon: <Palette size={size} /> };
-    if (pathname.startsWith("/studio/pronunciation")) return { title: "Pronunciation", icon: <Translate size={size} /> };
-    return { title: "Videos", icon: <FilmSlate size={size} /> };
   }
   if (pathname === DRIVE_RECENT_HREF) return { title: "Recent", icon: <ClockCounterClockwise size={size} /> };
   // A top-level file has no subject: Drive's folder stands where its icon would.

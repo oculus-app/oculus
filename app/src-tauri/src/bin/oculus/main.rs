@@ -140,7 +140,6 @@ fn main() {
             MemoryAction::Promote(a) => ctx.memory_promote(&a),
         },
         Some(Command::Transcribe(args)) => ctx.transcribe(&args),
-        Some(Command::Studio { action }) => ctx.studio(action),
         Some(Command::Cheat { action }) => ctx.cheat(action),
         Some(Command::Quiz { action }) => ctx.quiz(action),
         Some(Command::Artifact { action }) => ctx.artifact(action),

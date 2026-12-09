@@ -3,10 +3,10 @@
 Chat is a coding agent the student already has — Claude Code, Codex, opencode
 or Antigravity (`agy`) — run as a subprocess from the library's `agents/`
 folder, writing there and in the student's own files, its output folded into
-one timeline. That folder, `studio/` and the database are in the data dir's
+one timeline. That folder and the database are in the data dir's
 state folder, `.oculus/`
 ([architecture.md](./architecture.md#the-apps-own-files-are-in-one-state-folder));
-on this page `agents/`, `studio/` and `oculus.db` name them there. Claude Code, Codex and `agy` carry
+on this page `agents/` and `oculus.db` name them there. Claude Code, Codex and `agy` carry
 the student's subscription; opencode carries whatever `opencode auth` holds and
 is the app's only API path. The shape is bb's (get-bb/bb) without plugins: one
 bridge per provider, one event stream, a timeline that only sees the stream.
@@ -42,7 +42,6 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Page, thread list, recent list, timeline, rows, composer | `app/src/pages/tools/ChatPage.tsx`, `app/src/components/harness/` (`threads/`, `timeline/`, `composer/`; recent list: `threads/RecentThreads.tsx`) |
 | Unsent text per thread (and per new chat), each new chat's chosen scope, tutor mode, question types and study sources, and the new chats waiting as rows, kept across switches and relaunches | `app/src/stores/chat/draftStore.ts`, `app/src/components/harness/threads/list/DraftRows.tsx`, `app/src/components/harness/threads/list/useLeftDraft.ts` |
 | Thread info: the card beside the chat, its corner button and popover, the Work registry; Read and Made derived from the rows | `app/src/components/harness/threadInfo/`, `app/src/lib/harness/threadInfo/` |
-| The video a thread makes: its card in the timeline, render tiles, inline player, Thread info's Work row; where the video is | `app/src/components/harness/video/`, `app/src/hooks/studio/useThreadVideo.ts`, `app/src/hooks/studio/useVideoProgress.ts`, `app/src/lib/studio/progress.ts`, `app/src/lib/studio/seriesView.ts`, `app/src/lib/studio/activity.ts` |
 | Proposal dispatch context and confirmed jobs | `app/src-tauri/src/harness/app/proposal_context.rs`, `app/src-tauri/src/harness/app/proposal_jobs/` |
 | Subagents: starting a child chat, waiting for its report, stopping it ([below](#subagents-are-child-chats)) | `app/src-tauri/src/harness/app/children/` |
 | Local OpenUI Query tools and event refresh | `app/src/components/markdown/openui/query/` |
@@ -182,7 +181,7 @@ A thread rooted at the library would write straight into every subject's
 (`<data>/.oculus/agents`, from where a subject is `../../courses/<code>/`;
 `agents::from_workspace` spells it), and each
 CLI is given, its own way, what else it may write: the database's three files
-and `studio/` (below), and the **own zone** — every subject's files and
+(below), and the **own zone** — every subject's files and
 folders beside its `Course/` and `.oculus/`, and the student's own folders
 and files at the data dir's top beside `courses/` and the dot-names
 (`layout::agent_own`: `Zone::Own`, less a name that folds to a dot-name or a
@@ -212,13 +211,13 @@ real path: `..` worked out and every symlink followed, a dangling one to the
 target a write through it would create, so a link at the top to `~/.ssh`,
 `.oculus/` or a subject's `Course/` is judged as what it points at, never
 as the student's folder. The state folder is
-never protected whole: the database's files, `agents/` and `studio/` are in
+never protected whole: the database's files and `agents/` are in
 it, so its rules name folders and one-segment file patterns, and a Claude
-`Edit` deny on the folder would cancel `allowWrite` for all three.
+`Edit` deny on the folder would cancel `allowWrite` for both.
 
 | CLI | The own zone | `Course/` and `.oculus/` |
 | --- | --- | --- |
-| Claude | `<data>/courses` and the student's own entries at the top in `sandbox.filesystem.allowWrite`, their folders, `courses/` and Studio as `--add-dir` (from one read of the top level at launch, so the three agree); never the data dir itself, which holds `.oculus/` (the CLI grants an added folder's writes, not only its reads, measured on 2.1.332), so the library is read through a `Read(//<data>/**)` allow instead. A top-level entry made later is added with an `apply_flag_settings` control request before each send and after each tool result (`providers/claude/grants.rs`), so the next command in the same turn can write it; the file tools' write to a new top-level folder comes to Rust as a prompt and is allowed unseen. The CLI keeps a grant for the session and does not follow one that later became a symlink (measured). the folders `library_dirs` names (`.library-move/**`, `.oculus/canvas-session/**`, `.oculus/bin/**`, `.oculus/derived/**`) are `Edit` denies | `Edit(//<data>/courses/*/Course)` and `…/Course/**`, the same for `.oculus` (`*` is one segment, so a subject synced mid-thread is covered), plus `Edit(//<data>/courses/<code>/Course)` and `…/.oculus` named for each subject on disk at spawn, which makes the sandbox refuse moving that subject's folder; the CLI merges `Edit` denies into `denyWrite` |
+| Claude | `<data>/courses` and the student's own entries at the top in `sandbox.filesystem.allowWrite`, their folders and `courses/` as `--add-dir` (from one read of the top level at launch, so the three agree); never the data dir itself, which holds `.oculus/` (the CLI grants an added folder's writes, not only its reads, measured on 2.1.332), so the library is read through a `Read(//<data>/**)` allow instead. A top-level entry made later is added with an `apply_flag_settings` control request before each send and after each tool result (`providers/claude/grants.rs`), so the next command in the same turn can write it; the file tools' write to a new top-level folder comes to Rust as a prompt and is allowed unseen. The CLI keeps a grant for the session and does not follow one that later became a symlink (measured). the folders `library_dirs` names (`.library-move/**`, `.oculus/canvas-session/**`, `.oculus/bin/**`, `.oculus/derived/**`) are `Edit` denies | `Edit(//<data>/courses/*/Course)` and `…/Course/**`, the same for `.oculus` (`*` is one segment, so a subject synced mid-thread is covered), plus `Edit(//<data>/courses/<code>/Course)` and `…/.oculus` named for each subject on disk at spawn, which makes the sandbox refuse moving that subject's folder; the CLI merges `Edit` denies into `denyWrite` |
 | Codex | The own entries on disk at the top of each subject and of the data dir (`layout::own_top_level`, no symlinks), one writable root each, read again for every `turn/start`'s `sandboxPolicy`: the app-server takes a sandbox policy per turn and no other way (`turn/settings/update` has no sandbox field), so an entry made mid-turn is a root from the next turn. Within the turn, its file tool's change and a `request_permissions` grant naming only own files are allowed unseen by Rust. In "Don't ask" Codex sends no approval callbacks, so there it cannot make a new folder at the top at all, by shell or file tool: the student makes it in Drive, and it is a root from the next turn. `workspace-write`'s roots cannot leave out a folder beneath them, so neither a subject's folder nor the data dir is ever a root, and a shell `mkdir` at the top is refused. A root cannot be swapped for a symlink to widen the grant (measured on 0.170 with `command/exec` and the turn's `sandboxPolicy`, no model): the sandbox refuses removing or renaming a folder root, and a file root swapped for a link is refused as written, after which Codex refuses every command while a root is a symlink ("symlinked writable roots are not supported"), so it checks its roots for each command and fails closed. A `grantRoot` an approved file change adds is a root like any other | Never a writable root |
 | opencode | `"*": "allow"` covers the top level, matched when the edit is made, so a new folder there is writable at once; `{{LIBRARY}}/.*` and each old state folder's name are denied after it, `.assets` re-allowed; `"{{LIBRARY}}/courses/*/*": "allow"` after the denies (opencode's `*` crosses `/`); the state folder's file denies are `{{LIBRARY}}/.oculus/*.json` and the like, which a file in the cwd, matched by its relative path, never meets. `{{LIBRARY}}/.library-move/**` and `…/.oculus/bin/**` are denied | `"{{LIBRARY}}/courses/*/Course"` and `…/Course/*`, the same for `.oculus`, all `deny`, after it; `{{LIBRARY}}/courses/**` denies the rest of `courses/` first. A crossing `*` also refuses a folder named `Course` deeper in the student's own files |
 | Antigravity | Rust allows requests naming only own files, at the top as in a subject, judged when agy asks. Native Auto can make the edit itself; the folder guard also refuses `.library-move/`, `.oculus/bin/`, any other dot-name at the top but `.oculus/` and `.assets/`, and the old state folders' names. | Rust refuses requests naming these folders, and the folder guard (`acp/guard.rs`) has macOS refuse the write itself, whoever approved it |
@@ -286,29 +285,13 @@ a PDF or an Office file is parsed then. Until that, `oculus
 files|grep|read|search` and mentions do not find it, so the agent docs say
 to read such a file by path within the turn.
 
-**The database is the first hole, three files wide.** The CLI reads the board
-and permits Studio metadata writes ([cli.md](./cli.md)), and a sandbox that opens
+**The database is the one hole, three files wide.** The CLI reads the board
+and makes the writes an agent may make ([cli.md](./cli.md)), and a sandbox that opens
 `oculus.db` but not `-wal` fails "attempt to write a readonly database". So
 `library::paths::db_write_paths` names `oculus.db`, `-wal`, `-shm`: `allowWrite` for
 Claude; `writableRoots` on the turn's `sandboxPolicy` plus
 `sandbox_workspace_write.writable_roots` in thread config for Codex. Files,
 not the folder — it holds keyd's vault.
-
-**Studio is the second hole: `<data>/studio/`.** Studio's videos and its
-component and theme libraries live there ([studio.md](./studio.md#videos-live-in-the-data-directory)),
-and it holds no secrets. `library::paths::agent_write_dirs` names it once;
-the manager creates it before a spawn, and each CLI renders it: `allowWrite`
-and `--add-dir` for Claude, so its file tools edit a scene unasked as its
-shell does; a writable root for Codex (`codex::writable_roots`, which keeps
-only paths that exist, the database's absent sidecars included);
-`"{{LIBRARY}}/studio/**": "allow"` in opencode's template, after every
-library deny, since opencode's `*` crosses `/` and the last matching rule
-wins, so `{{LIBRARY}}/*.json` alone would refuse a video's `video.json`;
-Rust's allow for agy's writes under it (`acp/policy.rs`). Each bridge's tests pin the grant and
-that no deny covers a video's files. A library file is meant to change only
-through `oculus studio components|themes promote`, which keeps the old text
-in `.history/`; the sandbox cannot tell the CLI from a direct edit, so that
-is a skill rule, a speed bump like the `sqlite3` deny, not a wall.
 
 **Database access through the CLI.** Claude merges `Edit(...)` denies into its
 sandbox's `denyWrite`, so an `oculus.db*` deny would cancel the grant; instead
@@ -358,21 +341,6 @@ Each bridge's tests pin its row, and that nothing it denies covers the socket.
 The app is not involved: once keyd is installed, launchd starts it on the first
 connect, so a chat agent's `oculus search` works with the app closed.
 
-**The TTS server is the one network host a thread is granted.** `oculus
-studio narrate` calls the server in Settings → Studio → Narration. At each spawn the
-bridges read the `voice` row (`studio::voice::server_host`: the base URL's
-host and port, or nothing without a row, a URL or a host; never a
-wildcard), so a changed server reaches the next spawn. The Kokoro engine
-needs no grant: it reads its packs from `<app data>/models/voice/` and
-makes no request.
-
-| CLI | Grant | What reaches the server |
-| --- | --- | --- |
-| Claude | `sandbox.network.allowedDomains: ["<host>:<port>"]` (omitted with no row; the CLI matches the port too); none on a one-off turn | A loopback server (`localhost`, `127.0.0.1`, `::1`) needs no entry on macOS: with `allowLocalBinding` a sandboxed command may connect to any localhost port, and the CLI sets `NO_PROXY` so loopback is dialled directly (Claude Code's sandboxing docs, "A command fails to reach a server on localhost"). Any other host is reachable only through the sandbox's filtering proxy (`HTTP(S)_PROXY`/`ALL_PROXY`), where the entry admits it; `oculus`'s TTS client (ureq 2) reads no proxy variable and dials directly, so a non-loopback server is not reached from a Claude thread |
-| Codex | none needed: the `workspace-write` policy's `networkAccess` is already on (for keyd's socket) | Any host |
-| opencode | none: no sandbox | Any host |
-| Antigravity | none: Oculus writes no rules | Not measured: agy's docs say sandboxed commands have no network by default |
-
 **A chat inherits the student's own skills, plugins and MCP servers; a
 switch takes each out of Oculus chats only.** Every CLI loads what its
 user config names (personal skills, plugins with their skills, hooks and
@@ -401,7 +369,7 @@ database (`agents::off_builtin_skills`) and never relinks an off skill,
 whichever caller runs it. The built-ins the brief names
 (`agents::locked_skills`, read from `HARNESS.template.md`: oculus-plan,
 oculus-ui, oculus-widgets, oculus-revision, oculus-tutor) are locked on; `agents::USED_BY`
-says which feature needs one (Studio's New video, `oculus-studio`).
+names the app feature that needs a skill, and is empty.
 
 Measured, no turn (the `#[ignore]`d `switches_hide_them_from_a_real_claude`
 and `switches_reach_a_real_codex_thread`): on Claude Code 2.1.332 one
@@ -477,14 +445,16 @@ lists them).
 
 **A skill is a folder of files.** `agents::docs::SKILLS` lists each skill's
 name and its files, `SKILL.md` first; `oculus-tutor` also ships `learn.md`
-and `practice.md`, one per mode, `oculus-studio` ships
-`reference.md` and `studio.d.ts` (`app/studio-core/studio.d.ts`),
+and `practice.md`, one per mode,
 and `oculus-widgets` ships `widget.d.ts` (`app/widget-kit/widget.d.ts`) and
 four gallery widgets ([widgets.md](./widgets.md#the-agent-learns-widgets-from-oculus-widgets)),
 which `SKILL.md` tells the agent to open when it needs them, so only the
 index line costs a turn. Every write rewrites each file and deletes anything else
 in the skill's folder: the folders are app-owned and agents may not write
-them, so a stray file could only be a stale instruction.
+them, so a stray file could only be a stale instruction. A retired skill
+(`RETIRED_SKILLS` in `app/src-tauri/src/agents/links.rs`) loses
+its folder and its `.claude`/`.agents` links on the next write, unless a link
+points somewhere else.
 
 Windows children start suspended, enter a Job Object with kill-on-close, then
 resume. Stopping a turn or closing the app terminates descendants too; the Unix
@@ -614,7 +584,7 @@ reply, and to the tutor blocks that have closed, which change as each one does.
 When the turn is running with neither text nor reasoning, `LiveTail` in
 `app/src/components/harness/timeline/Pending.tsx` shows a steady muted
 "Working for 8s" (`Working.tsx`, timed from the running run's start, or
-"Working" for a turn the agent started itself); chat, lecture and Studio
+"Working" for a turn the agent started itself); chat and lecture
 timelines share it.
 
 **Only the live step shimmers.** A running fold's header, the tail's
@@ -695,8 +665,8 @@ still update the picker.
 - **A Read of a picture expands to the picture** (`ReadPicture` in
   `WorkRow.tsx`), click for the lightbox. It loads over the asset protocol, so
   the scope includes notebook snapshots in `.oculus/whiteboard-pages/` alongside
-  the library, `.oculus/agents/` and `.oculus/studio/videos/`
-  ([architecture.md](./architecture.md#the-data-directory)). A stored Read
+  the library and `.oculus/agents/`
+  ([architecture.md](./architecture.md#one-data-directory-resolved-without-a-tauri-handle)). A stored Read
   names a path as it was written, so `readPicture.ts` resolves a state folder
   spelled at the data dir's top, and `canvas-pages/`, to where the picture is
   (`stateRel` in `app/src/lib/files/statePaths.ts`).
@@ -768,8 +738,7 @@ still update the picker.
   table; `normalizeMath` repairs what replies get wrong anyway
   ([viewers.md](./viewers.md)).
 - **Thread notices sit in one lane above the composer** (`BannerLane`, fed by
-  `ThreadBanners` for the open thread in Chat, the lecture dock and a Studio
-  video's thread): an
+  `ThreadBanners` for the open thread in Chat and the lecture dock): an
   ordered stack of cards, each a toned glyph, a title, a muted description,
   pill actions and an optional close. Never a toast, and nothing times out.
 - **Usage is a ring of the nearest limit** (`UsageMeter.tsx`): the plan
@@ -861,7 +830,7 @@ does not persist progress. Both kinds offer Save to Revision after streaming end
 ([revision.md](./revision.md#saved-artifacts-retain-the-widget-state)).
 
 `Timeline` supplies `AssistantSend` from its follow-up action, so an Ask
-button's `@ToAssistant` uses the same thread in Chat, Studio and the lecture
+button's `@ToAssistant` uses the same thread in Chat and the lecture
 dock. Ask is hidden while running and outside a conversation. `PageRef` uses
 the ordinary citation chips and file-opening path. The agent learns the OpenUI fence grammar from
 `app/src-tauri/templates/skills/oculus-ui/SKILL.md`, registered in
@@ -1001,7 +970,7 @@ maths-heavy replies mounts a page at a time.
   within 32px of the bottom (the bottom moves every fold, so landing on it
   exactly is luck; during a reply the rest is closed at once) or the floating
   arrow re-arms following.
-  `JumpToLatest` is shared by Chat, the lecture dock and Studio: an arrow over
+  `JumpToLatest` is shared by Chat and the lecture dock: an arrow over
   a nearly opaque, blurred surface. It appears after 16px of separation,
   stays at a fixed position, and fades out at the bottom over 150ms (instantly
   with reduced motion). Native rubber-band overscroll does not reveal it,
@@ -1198,11 +1167,7 @@ calls `registerWorkKind({ id, useRows })` at module load, and `useRows` is a
 hook that returns that kind's rows for the thread (glyph, title, status in
 words, the route it opens). Its rows lead the **Made** group above the files
 the thread wrote (and show **Made** even when no files are listed); with no
-rows from any kind, Work draws nothing. The one
-kind is the video the thread is making (`components/harness/video/workKind.ts`):
-its card's title and status line, opening the page of the video (a
-series' part) the card follows
-([A Studio thread carries its video](#a-studio-thread-carries-its-video)).
+rows from any kind, Work draws nothing, and no feature registers one.
 
 **Read** and **Made** are projected from the thread's rows by
 `deriveThreadInfo` (`lib/harness/threadInfo/derive.ts`), with no query, one
@@ -1211,7 +1176,7 @@ row per file, most recently touched first:
 | Group | From | Shown with |
 | --- | --- | --- |
 | Read | Read tool rows (a PDF's `pages`), `oculus read` (`-p`), `cat`/`sed`/`head` and the other shell readers, `@` mentions and attachments in the student's messages and steers, a lecture thread's lecture (always first) and the playhead each question was asked at | `p. 12`, `pp. 3, 12–19`, or a lecture's `12:20–31:05` |
-| Made | Write and Edit rows (Codex's `fileChange` paths, opencode's `apply_patch` headers), a shell line's files under `outputs/` other than those it only reads, `oculus studio render/narrate/frame` (the video) | `New` or `Edited` |
+| Made | Write and Edit rows (Codex's `fileChange` paths, opencode's `apply_patch` headers), a shell line's files under `outputs/` other than those it only reads | `New` or `Edited` |
 
 A parsed `.md` in `Course/Files/` is its PDF (beside the student's own files
 a `.md` may be a note, so it stays itself), and anything in a recording
@@ -1219,7 +1184,7 @@ folder (`Course/Recordings/<date>-<slug>/`, `recordingOf`) is that lecture,
 looked up by `lectures.folder_rel`. Read keeps to `courses/`, top-level
 student paths, `agents/attachments/` and `agents/outputs/`; Made keeps to
 `courses/`, top-level student paths, `agents/outputs/` (`MADE_ROOTS` in
-`app/src/lib/harness/threadInfo/targets.ts`) and Studio files. The agent's
+`app/src/lib/harness/threadInfo/targets.ts`). The agent's
 own instructions, skills and memories are listed in neither group; a file
 the thread made is listed under Made only. A file Made in the workspace
 offers Save to Drive…
@@ -1227,8 +1192,7 @@ offers Save to Drive…
 (a `.psd`, a `.zip`) carries ↗ right after its name, before `New` or
 `Edited` (`InfoRow`'s `mark`, `LeavesOculus`): it opens on its no-viewer
 page, whose button leaves the app
-([viewers.md](./viewers.md#a-file-with-no-viewer-has-its-own-page)). A Studio file
-opens its video, component or theme page. A failed or refused call counts for
+([viewers.md](./viewers.md#a-file-with-no-viewer-has-its-own-page)). A failed or refused call counts for
 neither; a running one does. An `oculus read` of a fragment rather than a
 full path is not listed, since naming it takes a lookup.
 
@@ -1310,8 +1274,8 @@ the page writes it into the draft once and drops it from the route.
   line.
 - **A thread row is three lines** (`ThreadRow`): the subject's glyph and
   `displayCode` (General for none) with the status or the age at the right
-  ("25m", `shortAge`); the title, with the lecture glyph or, for a thread
-  making a Studio video, the film glyph (`VideoGlyph`); and the newest
+  ("25m", `shortAge`); the title, with the lecture glyph for a lecture's
+  thread; and the newest
   message from either side, flattened, with the provider mark at the
   right. The Subject view moves the right slot onto the title's line. Line
   three is the thread's question while it asks one (`getPendingQuestions`),
@@ -2111,10 +2075,7 @@ the thread's `revision`, which is what a reload compares
 projection of the rows and the thread's runs. A run's contiguous rows become,
 in order: its question; one fold (`RunWorkGroup.tsx`) holding every earlier
 reply, reasoning and tool row; one `artifacts` row per folded reply that may
-hold a widget fence; a `render` tile for its latest render of a Studio
-video, and the thread's video card if this is the last run that worked on
-it ([A Studio thread carries its video](#a-studio-thread-carries-its-video));
-then its answer and its outcome rows (delivery notice,
+hold a widget fence; then its answer and its outcome rows (delivery notice,
 stop, error, refusal, compaction) in their stored order. The answer is the
 run's `answer_item_id`, so a reply startup recovery left without a role
 still folds. A run with no work (a plain reply) has no fold. The answer row
@@ -2315,7 +2276,7 @@ CLI is told no, and the request is never shown, when:
 The CLI is told yes, and the request is never shown or saved, in every mode,
 when it is a file change, or a grant of file access with no network in it,
 whose every path an agent writes by design, on its real path
-(`policy::agent_writes`: the chat's folder, Studio or the own zone, which
+(`policy::agent_writes`: the chat's folder or the own zone, which
 Antigravity's policy uses too; `policy::own_grant`; Codex's `grantRoot` is
 one of its paths): those are the agent's to write, and a folder made at the
 top since the thread started is in the own zone.
@@ -2872,7 +2833,7 @@ directly in it (a subject cannot be created, deleted or renamed), the root
 state folder's files by pattern, the app-owned folders in `agents/`, every
 other dot-name at the top but `.assets/` and `.keyd.sock` (a `require-not`
 pair, as Seatbelt has no lookahead) and the old state folders' names. Never
-the state folder itself, `oculus.db*`, keyd's socket, `studio/` or an own-zone file. Seatbelt has no
+the state folder itself, `oculus.db*`, keyd's socket or an own-zone file. Seatbelt has no
 case flag, so each letter is a class (`[Cc][Oo]…`). A second rule denies
 unlinking `agents/`, the state folder, the library and its ancestors, which the regexes are
 anchored to. agy and everything it starts inherit the profile: its file
@@ -2905,7 +2866,7 @@ sends. A one-off turn's are all refused unseen before it.
 | --- | --- |
 | a write (ACP kind `edit`, `delete`, `move`, or a writing tool) naming a protected path (`requests/policy.rs` over `protected.rs`), a folder that holds the library, or the database (`oculus.db*` at the library root) | Deny, unseen |
 | a write that names no path | Deny, unseen: it cannot be checked |
-| a write whose every path (its `locations`, which agy resolves through symlinks, its diffs' and its input's) is under `agents/`, `studio/` or in the own zone, in a subject or at the top (a folder made there mid-chat included), on its real path; a relative path is read from both the library root and `agents/`, and both readings must pass | Allow, unseen |
+| a write whose every path (its `locations`, which agy resolves through symlinks, its diffs' and its input's) is under `agents/` or in the own zone, in a subject or at the top (a folder made there mid-chat included), on its real path; a relative path is read from both the library root and `agents/`, and both readings must pass | Allow, unseen |
 | a plain `oculus …` (including `BypassSandbox`), or `ls …` inside the sandbox; neither may contain `;`, `&`, `|`, redirects, substitution or escapes | Allow, unseen |
 | any other write, command, read, fetch or tool | a request: `file_change` with the diffs, `command` (with `outsideSandbox` when it sets `BypassSandbox`), or `tool` (`read`, `fetch`, `other`) |
 
@@ -3310,11 +3271,11 @@ provider-verified model (Meta's Muse Spark) fails once in the timeline.
 
 ## Dictation adds an editable message to the draft
 
-Chat, Studio and the lecture dock have a microphone beside Send. In the full
+Chat and the lecture dock have a microphone beside Send. In the full
 composer and the dock, recording replaces the toolbar with a live amplitude
 trace, elapsed time, Cancel and Finish (`DictationBar`), and the text stays
-above it. A `compact` composer (the Overview's ask bar, Studio's Ask for a
-change, a tutor side window) turns its whole bar into the recording
+above it. A `compact` composer (the Overview's ask bar, a tutor side
+window) turns its whole bar into the recording
 (`DictationRow`): Cancel at the left, the trace where the text was, the
 elapsed time, then Stop and Send. Stop is Finish. Send finishes too and sends
 the message once the text is in the box; a dictation that fails or is
@@ -3375,9 +3336,8 @@ choices. No dictation creates a thread or timeline row.
 ## Per-job models
 
 Windows starts new chats with Codex. Job defaults use `gpt-5.6-luna`: lecture
-chapters takes `xhigh`, and the other jobs take `medium`, except the two Studio
-jobs, which keep their Codex entry and drop Claude's, and Widget questions,
-which has no default anywhere. A stored Claude job
+chapters takes `xhigh`, and the other jobs take `medium`, except Widget
+questions, which has no default anywhere. A stored Claude job
 selection resolves to its Windows default in memory without rewriting the
 stored setting; supported provider selections keep their saved model and level.
 
@@ -3499,10 +3459,7 @@ asks again. Each new chat has its own draft key, and so its own choice; tabs
 showing the same new chat share it. An entry point names the scope in the
 route instead, with no dialog: a group's "+" opens a new chat with
 `s=<id|general>`, a revision artifact's Ask about this a new chat holding
-its question, with `s=<id>` when the artifact has a subject, and Studio's
-New video a new chat holding the `oculus-studio` chip, with `s=` set to
-what the student picked in this same dialog, shown over Studio first
-([studio-page.md](./studio-page.md#new-video-starts-a-chat)). The lecture dock is always its lecture's subject and
+its question, with `s=<id>` when the artifact has a subject. The lecture dock is always its lecture's subject and
 does not show the headline.
 
 **Rust holds the same line.** A send that creates a plain Chat thread must
@@ -3510,8 +3467,7 @@ name its scope (`chatScope`: `"general"` or a subject id; `ChatScope` in
 `manager/options.rs`), and `harness_send` refuses one that does not before
 it writes any row, so a missed entry point can never file into General
 silently. A lecture's creation takes its lecture's subject; a send to an
-existing thread, General ones included, is never checked. Studio's Ask for a change starts a plain thread,
-so it names its scope too ([studio-page.md](./studio-page.md)).
+existing thread, General ones included, is never checked.
 
 **`@` inserts a library path**, not content — the path is what `oculus read`
 takes. Words are ANDed against filenames (`safe_filename` turns spaces into
@@ -3774,8 +3730,8 @@ these filters" with Clear filters.
 turn brief names is `locked`: its switch shows on, disabled, with the reason
 in a tooltip and a lock before it. A plugin's skill or server has no switch
 of its own (above), and its group has no "Turn all". A muted hint on the
-name says what else depends on the row: `usedBy` ("Studio's New video uses
-this") and, on a row that is
+name says what else depends on the row: `usedBy` (a feature that needs the
+skill) and, on a row that is
 off, the agents in `ignoresSwitch` ("Antigravity always loads this"). Each
 group band's quiet "Turn all off" or "Turn all on" (the toolbar's, on
 Plugins) names the turn it will
@@ -4022,8 +3978,8 @@ Mode page of its settings menu
 in an open one. A new chat also offers the three as cards under its headline
 (`TutorModeCards`). The cards and the menu read and set the one draft mode
 (`useTutorMode`), so a pick in either shows in the other; an open chat has no
-cards, and switches in the menu. The Overview's ask bar, the lecture dock and Studio's box have
-none, and a chat making a Studio video has no Mode row. A lecture's thread set from the Chat page keeps its mode in the dock.
+cards, and switches in the menu. The Overview's ask bar and the lecture dock have
+none. A lecture's thread set from the Chat page keeps its mode in the dock.
 In the dock the student asks in words ("tutor me in practice mode"), and the
 agent loads `oculus-tutor` from the skill's description, which names those
 phrasings, or from a chip. Every new chat starts in Chat.
@@ -5286,8 +5242,7 @@ to `SendOptions.context` whenever a notebook is open in the editor
 notebook's title, the page in view and the `oculus read` command that lists its
 page pictures, most recently touched first, at most three. So "is my working on
 page 2 right?" needs no `@`, in any thread. Other surfaces produce their own
-`SendOptions.context` at send time — `buildMoment` for the lecture dock,
-`studioStyleContext` for Studio, and `buildDockContext`
+`SendOptions.context` at send time — `buildMoment` for the lecture dock and `buildDockContext`
 (`app/src/lib/planning/dockContext.ts`) for the Tasks dock's active page,
 filters, search text and selected task ids with titles — and `harnessSend`
 joins them with any open notebooks. All of them ride the prompt under "What
@@ -5298,141 +5253,6 @@ the page's picture, comment on the student's own working, not rewrite it, and
 not open the `.notebook` file itself,
 [drawing-whiteboard.md](./drawing-whiteboard.md#what-a-chat-agent-sees));
 `app/src-tauri/templates/AGENTS.template.md` explains the Tasks dock block.
-
-## A Studio thread carries its video
-
-A thread that makes a Studio video is linked to its folder by a
-`studio_videos` row, written when a successful `oculus studio new` tool
-completion prints its folder under the video root ([studio.md](./studio.md#a-video-has-a-thread)). Like the
-lecture, the link is read back on every send and before any spawn
-(`studio_brief` in `harness/app/send.rs`, a rewind's included), and
-`instructions()` / `thread_sections()` append the "The video being made"
-section after the subject and lecture ones: the absolute folder, format,
-theme, subject library and length target read from video.json and the link,
-and the order of work (make it with the skill, render the draft, never the
-final, which is the student's Export). It is the per-thread half the opencode bridge sends ahead
-of the first message. A video linked mid-thread is newer than the session:
-each live session remembers the brief it received (`Live::studio`), including
-any series outline, folder and render states. When the brief changes, `Harness::send` appends the
-section to that one send's prompt (`studio::late_section`, every provider
-alike) and records it, so it rides once. A send whose write fails carries it
-again.
-
-**The video card.** A linked thread shows `VideoCard`
-(`components/harness/video/`) as a row of its timeline (`buildRows`'s
-`video` row, Chat only: `Timeline`'s `videoCard`): under the fold of the last
-run that made a Studio call on the video, before that run's answer, so it
-reads as part of the response and moves down when a later turn works on the
-video again. The row keeps one id, so the move keeps the card's state. Until
-a run has made such a call (a series part's new chat) the card leads the
-timeline. The app draws it from the link, the folder's
-detail (`studio_video_detail`) and `renderStore`; the agent never writes it.
-Collapsed it is the thumbnail, the title and one status line: a brand spinner
-while the agent works ("Writing the script", "Building scenes · 4 of 7",
-"Narrating", "Rendering draft · 64%"), a green check with the length once a
-draft or the final is ready, red when a step failed. A 2px bar on its bottom
-edge fills while scenes build or a render reports a fraction, and sweeps
-(`progress-sweep`) for the agent's own render, which reports none. The thumbnail and title open the video's page beside the chat
-(`openVideoBeside`, as a file chip opens its file; ⌘-click a new tab), and so
-do the card's last button and a button on its player's control bar. Nothing
-opens it on its own, not a render's end nor a turn's. Its chevron button opens
-the progress timeline (**Script**, **Scenes**, **Narration**, **Draft**,
-**Final**), where each step shows when it finished or what it is doing and
-shows the artifact it produced flat under its title, in the step's column
-beside the rail, with row dividers and no box of its own:
-
-- **Script** (`StepScript`) lists each scene's number, title, length once timed
-  and selectable words from `script.md`.
-- **Scenes** (`Storyboard`) shows one scene's still at a time (`studio_frame`
-  through `useSceneStill`), arrows and a numbered chip per scene (dashed while
-  the scene's component is not written), the scene's title, start, length and
-  narration, and "Play from this scene", which opens the rendered video step
-  and starts playback there.
-- **Narration** (`StepNarration`) shows the voice and total length over each
-  scene's start time and duration. A row whose scene has a clip
-  (`SceneInfo.audio`, the `.wav` under `narration/` that matches its current
-  text) plays that clip in place, render or not (`useNarrationClip`: one
-  hidden `<audio>` through `mediaSrc`, its URL versioned by
-  `narrationModified`). One clip plays at a time: the playing row turns
-  brand with a Stop icon, a second click stops it, another row switches to
-  its clip, and collapsing the step stops it. The element shares the app's
-  one sound (`useLibraryPlayback`), so it pauses a render or lecture that is
-  playing and they pause it. A silent scene's row is not a button.
-- **Draft** and **Final** show Play when that preset's render exists and grow
-  the inline player (`InlineVideo`: Studio's `VideoPlayer` without a dock,
-  playing that step's preset and sharing the app's one sound through
-  `useLibraryPlayback`) directly inside the step; Final, until it exists,
-  points at Export on the video's page. A failure keeps its sentence on its
-  step.
-
-**A series' card.** Each part of a series is made in its own chat (Make
-this part opens one, [studio-page.md](./studio-page.md#videos-and-the-detail),
-or the series' chat hands it to a [subagent](#a-subagent-card-starts-a-child-chat)),
-and that chat's card follows its part (`useThreadVideo`, `seriesForThread`):
-the part whose folder is linked to the thread, else the part the chat was
-opened for (`seriesMakeStore`), whose folder may not exist yet. The chat that
-planned the series is linked to part 1 and reads as part 1's chat. The title
-is the series'; the thumbnail, storyboard, progress and bar are the part's,
-and the status line names it ("Part 1/5 ready · 1:48", "Part 2/5 ·
-Narrating"; "Starting" while the chat runs before the part's folder exists,
-`partStatus`, `seriesStatusLabel`). Under the card's player the series'
-Parts outline is always shown (`SeriesCardParts` over Studio's
-`PartsOutline`): a made row plays that part in the card's player
-(`CardPlayer`, lit "Playing") without changing which part the status is
-about, never beside, each part being made in its own chat says "Making…",
-and **Make this part** on the next part not made opens a new chat for that
-part with the request in its box, unsent (`useMakeSeriesPart`). A chat keeps
-its first video, so a part asked for by typing in another part's chat is
-proposed as a Subagent card (the brief's series section and the
-`oculus-studio` skill say so): the child's own `studio new --series` links
-the part to the child, whose card follows it, and the series' card lists it
-"Making…" while the child's turn runs. A child chat is never told to
-propose one (`StudioBrief::child`): a subagent cannot start another, so its
-brief points another part to the series' own chat or its Studio page. The open-beside buttons open the page
-of the part the card follows, or, on the player's control bar, of the part playing.
-Thread info's Work row follows the card.
-
-`videoProgress` (`lib/studio/progress.ts`) is the one derivation the card,
-the Work row and a part's page share (`useVideoProgress`), a pure function of the detail, the thread's running
-state, the app's render and the thread's latest Studio call on the video
-(`lastStudioAction`, `lib/studio/activity.ts`, which reads the command in any
-provider's spelling, Codex's `zsh -lc` included). Files say what is done:
-script sections, scenes whose component resolves (`SceneInfo.built`), a
-narration whose times hold (a stale one, `timingProblem`, waits rather than
-failing), the draft and final renders. The call running now (the thread's
-last tool row, unfinished) says what is happening; between calls, a running
-turn that has touched the video (`touchesVideo`: a Studio call on it, or a
-tool row naming its folder) shows its next step working, and a turn about
-anything else leaves the card as it is. Only a render or a narration can
-fail the video (`failedStep`): each step is judged by its latest attempt, so
-a retry that works clears it, and a failed check such as `lint` is the agent
-finding something to fix. A failure, or an app render's, shows only once the
-turn has ended, on its own step (a render's on Draft or Final by its
-preset), since while it runs the agent is still dealing with it. A detail
-that will not read says "Can't read the video" and names no step, and
-reloads the video list: a folder deleted (in Finder, say) leaves the list,
-and the card with it.
-`useVideoProgress` re-reads the detail whenever a tool call finishes, the
-turn ends or the folder's modified time moves. Every view of a video shares
-one read per slug (`useVideoDetail`): the card, its Work row and the page
-beside it asking in the same task make one `studio_video_detail` call.
-A slug no view shows any more is forgotten, so the next view reads afresh.
-
-**A render is a tile.** The thread's latest successful `oculus studio render`
-of each video and preset is lifted out of its run's fold as a `render` row
-(`buildRows`), drawn by `RenderTile`: the thumbnail, "Rendered draft",
-the length and size, and Play, which grows the same inline player in the
-tile on that preset. Earlier renders of the same preset wrote the same file,
-so they stay plain tool rows in the fold. Renders of the video the thread's
-card shows get no tile: the card's Play is that render. A row holding media is never
-detached by `useRowVisibility` (only skipped, `content-visibility: hidden`),
-so it pauses the row's `<video>` and `<audio>` as it scrolls out of sight
-(a row holding the focus or a fullscreen player, one a text selection
-crosses, or one a find or rail jump asked for stays drawn); a row the window drops unmounts its
-player, which pauses it. One inline player is open per pane
-(`useOneInlinePlayer`): Play on another card or tile in the same pane closes
-the open one, so a single player answers that pane's media keys; one in
-another tab stays open, paused by the app's one sound.
 
 ## The subject Overview's ask bar starts a thread
 
@@ -5453,9 +5273,7 @@ level, on any of the four agents.
   full width and the controls drop to a row of their own under it, at the
   right; it returns to one row only when the text would fit beside them
   again, with 12px of slack so a width on the edge does not flip
-  (`useStackedBar`). Studio's Ask for a change is the same bar
-  ([studio-page.md](./studio-page.md#the-components-playground)), and so
-  is the Tasks chat dock's foot, on its own thread
+  (`useStackedBar`). The Tasks chat dock's foot is the same bar, on its own thread
   ([projects.md](./projects.md#the-chat-dock)). A
   click on the bar outside its buttons puts the caret at the end.
   Attachments, the stash, notices and the sign-in line sit above the bar,
@@ -5591,11 +5409,10 @@ Jobs have no Undo or amendments; retry needs a fresh proposal and confirmation, 
 
 `proposals/jobProgress.ts` under `app/src/components/markdown/openui/` maps Sync
 to its owned run's subject and phase, Reparse to parse-store file counts and
-fresh failures, Transcribe to completed chunks, Download to Studio byte events,
-and LectureChapters to its lecture's step events. LectureEnd reports the
+fresh failures, Transcribe to completed chunks and LectureChapters to its lecture's step events. LectureEnd reports the
 transcript-reading step because it emits only a terminal event. `JobProgress.tsx`
 there reuses the onboarding sync line, ticks elapsed time, and shows only existing
-cancel actions (Sync and active Studio downloads). Terminal cards show the saved
+cancel actions (Sync). Terminal cards show the saved
 result or error once. Sync links use `/sync?run=<id>`: history includes that run
 even outside its recent window, selects its page and expands its row.
 
@@ -5814,7 +5631,7 @@ which is also the consent for the one continuation turn its `then` asks for.
 
 The `oculus-revision` skill drafts course-style questions as unaccepted items and offers condensed `NewCheatNotes` proposals after concept explanations. The `revisionMarking` job marks a submitted written answer in one tool-less turn, with strict rubric JSON validation. State, scheduling and error behavior are in [revision.md](./revision.md).
 
-Live Task/TaskList, Deadline/Upcoming, Lecture, StudioVideo, CheatNote and ReviewDue widgets read current rows by CLI-supplied id. `Task(number)` is live; `Task(string, ...)` remains a proposed new task. Lecture citations accept a recording folder path with `#t=<seconds>` (`courses/<code>/Course/Recordings/<date>-<slug>#t=723`) and open the player at that moment.
+Live Task/TaskList, Deadline/Upcoming, Lecture, CheatNote and ReviewDue widgets read current rows by CLI-supplied id. `Task(number)` is live; `Task(string, ...)` remains a proposed new task. Lecture citations accept a recording folder path with `#t=<seconds>` (`courses/<code>/Course/Recordings/<date>-<slug>#t=723`) and open the player at that moment.
 
 ## Gotchas
 
@@ -5838,26 +5655,3 @@ Live Task/TaskList, Deadline/Upcoming, Lecture, StudioVideo, CheatNote and Revie
 - Never give an agent's HTML embed `allow-same-origin` — the page would run with the app's origin and reach the Tauri IPC.
 - Thread-row delete commits on `mousedown` — WebKit blurs the focused confirm on press and unmounts it before `click`.
 - The thread list reserves its gutter with `overflow-y: scroll`; `scrollbar-gutter: stable` is a no-op in this WebKit.
-
-## A fresh thread offers skill pills
-
-On a new chat, `SkillPills` sits in a fixed-height single-row bar (`h-8`,
-horizontally scrollable at narrow widths) directly
-above the docked composer (`Composer`'s `skillPills` prop) and inserts
-`oculus-studio` as the same skill chunk as the slash menu. Picking a skill
-animates the pills out (`bar-swap-motion`) and swaps `StyleChip` into the same
-bar without shifting the composer; removing the last skill chip animates the
-pills back in. Studio's New video arrives with the chip already in the box
-([studio-page.md](./studio-page.md#new-video-starts-a-chat)), so the bar opens
-straight on the style chip.
-Removing the chip from the box removes the skill from the next send.
-
-While that chip is present and the thread has no linked video, the style
-chip carries theme, Video/Reels and length. The local narration setup check
-runs before clearing the draft, with missing settings linked under the box.
-`studioStyle` travels with queued sends and becomes user-row `meta.studio`;
-its context rides the provider prompt. `harness/store/studio.rs` recognises
-all four shell dialects, validates the printed folder with `video_in`, and
-links it atomically with the successful tool completion. It reads length
-from that tool's run's initiating message; another creation never replaces
-a thread's video or takes a video from another thread.

@@ -80,9 +80,6 @@ rank it.
   subject it belongs to, and never change or delete a file of theirs they did
   not ask you to. In the Oculus chat a note goes through its confirmation
   rules instead. Scratch work goes in the library's `.oculus/agents/` folder.
-  Studio work uses its workspace through the skill below.
-- Videos (an explainer, an animation, a narrated summary) are made with the
-  `oculus-studio` skill and live in `../studio/videos/` from `.oculus/agents/`.
 - Keep memories as markdown in the library's memory store, not `.claude/` and
   not `.codex/`, so every agent that works here shares one. See Memory below.
 - Never touch `oculus.db` directly. The CLI is the door in both directions:
@@ -259,8 +256,8 @@ oculus memory list -s COMP30026                   # what is already known
 oculus memory write --type reference --about "…" --text "…" -s COMP30026
 ```
 
-Use `oculus-library` for retrieval, `oculus-lectures` for recordings,
-`oculus-revision` for practice material, and `oculus-studio` for videos.
+Use `oculus-library` for retrieval, `oculus-lectures` for recordings and
+`oculus-revision` for practice material.
 In-app output and confirmation rules come from the Oculus chat instructions.
 
 Pass the subject's code to `-s`: the CLI has no notion of the

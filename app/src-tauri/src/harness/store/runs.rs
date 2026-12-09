@@ -133,16 +133,6 @@ pub async fn begin(tx: &mut SqliteConnection, send: &SendIntent) -> Result<RunSt
             if let Some(parent) = send.brief_from {
                 meta.insert("fromThread".into(), parent.into());
             }
-            let options = super::queue::restored(send.options.clone());
-            if options.library_change {
-                meta.insert("libraryChange".into(), true.into());
-            }
-            if let Some(style) = options.studio_style {
-                meta.insert(
-                    "studio".into(),
-                    serde_json::to_value(style).map_err(|e| e.to_string())?,
-                );
-            }
             (!meta.is_empty()).then(|| serde_json::Value::Object(meta).to_string())
         }),
     };

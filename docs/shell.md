@@ -175,8 +175,7 @@ before leaving a playing lecture.
 - **The Drive picker is a shell dialog.** `DrivePickerHost` is mounted once
   in `AppLayout`, beside the other dialogs raised from several places, and
   answers `pickDriveFolder` from any pane, side panel or dialog: Drive's
-  Move to… and Copy to my files…, the browser's Save dialog's Change…, and
-  Studio's first Render of a Final or Small
+  Move to… and Copy to my files…, and the browser's Save dialog's Change…
   ([frontend.md](./frontend.md#drive-is-one-folder-browser-over-the-disk)).
   It opens above a dialog that asked for it, and closing it leaves that one
   open.
@@ -199,8 +198,8 @@ or folder that moved follow it
 
 `app/src/components/sidebar/Sidebar.tsx` is a 52px column of icon buttons,
 each named by a tooltip on its right: Search (opens ⌘K), then Home, Chat,
-Calendar, Tasks, Subjects, Drive (a folder), Studio and Revision, and Sync and
-Settings pinned to the foot under a short hairline. The eight sections drag into any order on `useStripReorder`'s
+Calendar, Tasks, Subjects, Drive (a folder) and Revision, and Sync and
+Settings pinned to the foot under a short hairline. The seven sections drag into any order on `useStripReorder`'s
 vertical axis, and the order is kept in `localStorage` (`railOrderStore`); a
 section the stored order lacks is appended. A `RailItem` is a button with `data-tab-href` that goes
 through `navigateActive`, since the sidebar sits outside every pane's router,
@@ -208,12 +207,11 @@ and it lights on its path or anything under it. Selected rail icons use
 Phosphor's filled weight; idle icons use the regular outline. Background jobs show on their
 item's corner: a pulsing brand dot on Chat while an agent turn runs, on Sync while
 a sync runs or the index builds, a brand dot on Subjects while any subject has never-opened files
-(`newFilesStore`), and a brand dot on Studio while any video renders
-([studio-page.md](./studio-page.md)). ⌘B and the title bar's button collapse it to zero width.
+(`newFilesStore`). ⌘B and the title bar's button collapse it to zero width.
 
 ## Page navigation overlays narrow panes
 
-Chat, Subjects, Drive, Tasks, Studio and Settings use `SideNavShell` with
+Chat, Subjects, Drive, Tasks and Settings use `SideNavShell` with
 `useSideNavPanel`. Below 768 CSS pixels of the shell's own width, navigation
 starts closed and opens over the page with a dismissing backdrop that dims
 and blurs the page. Split panes and page zoom follow the same rule. Switching
@@ -450,7 +448,7 @@ items with the same front item and width.
   A page builds its top row on `PaneHeaderRow`
   (`app/src/components/tabs/PaneHeader.tsx`) and says where it is with
   `PaneTrail` (parents and a title: subject pages, files, lectures, chat,
-  Studio, Settings) or `PaneBreadcrumb` (a list of crumbs: Drive's browser and
+  Settings) or `PaneBreadcrumb` (a list of crumbs: Drive's browser and
   so a subject's Files, tasks, projects), each taking the row's nav toggle or
   way back as `lead`. In the main pane those draw in the row. In the side
   panel they portal into the header as one `Breadcrumb`

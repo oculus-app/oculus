@@ -111,7 +111,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn applying_unlinks_off_built_ins_writes_agys_manifest_and_nothing_outside() {
+    fn applying_keeps_locked_built_ins_writes_agys_manifest_and_nothing_outside() {
         let root = Scratch::new("extras-apply");
         let data = root.join("data");
         let home = root.join("home");
@@ -126,36 +126,21 @@ mod tests {
                 .map(|d| agents.join(d).join("skills").join(name).exists())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(linked("oculus-studio"), vec![true, true]);
+        assert_eq!(linked("oculus-plan"), vec![true, true]);
 
-        let off = ExtrasOff::parse(&json!({"skills": ["oculus-studio", "oculus-plan", "notes"]}))
-            .validated();
-        assert_eq!(
-            off.skills,
-            vec!["notes", "oculus-studio"],
-            "oculus-plan is locked"
-        );
+        let off = ExtrasOff::parse(&json!({"skills": ["oculus-plan", "notes"]})).validated();
+        assert_eq!(off.skills, vec!["notes"], "oculus-plan is locked");
         let before = list(&home);
         apply(&data, &homes, &off).unwrap();
-        assert_eq!(linked("oculus-studio"), vec![false, false]);
         assert_eq!(linked("oculus-plan"), vec![true, true]);
-        assert!(
-            agents.join("skills/oculus-studio/SKILL.md").is_file(),
-            "its files stay"
-        );
         let manifest: Value = serde_json::from_str(
             &std::fs::read_to_string(agents.join(".agents/skills.json")).unwrap(),
         )
         .unwrap();
-        assert_eq!(
-            manifest,
-            json!({"exclude": ["notes", "notes-folder", "oculus-studio"]})
-        );
-        // A sync's `ensure_library_docs` keeps it off; on again relinks it.
+        assert_eq!(manifest, json!({"exclude": ["notes", "notes-folder"]}));
         crate::agents::ensure_library_docs_with(&data, &off.skills).unwrap();
-        assert_eq!(linked("oculus-studio"), vec![false, false]);
+        assert_eq!(linked("oculus-plan"), vec![true, true]);
         apply(&data, &homes, &ExtrasOff::default()).unwrap();
-        assert_eq!(linked("oculus-studio"), vec![true, true]);
         assert!(!agents.join(".agents/skills.json").exists());
         assert_eq!(list(&home), before, "the home folder is untouched");
     }

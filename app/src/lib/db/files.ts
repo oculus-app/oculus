@@ -70,8 +70,8 @@ export async function resetFilePipeline(
   );
 }
 
-/** Drop a file's row with its indexed pages, a note's versions, a Studio
- *  render's link and a chat output's save (`chatSaves.ts`), each by hand
+/** Drop a file's row with its indexed pages, a note's versions, a legacy
+ *  `studio_exports` link and a chat output's save (`chatSaves.ts`), each by hand
  *  beside the cascade (docs/architecture.md, "The database has one schema
  *  owner and two writers"). */
 export async function deleteFileRow(id: number): Promise<void> {

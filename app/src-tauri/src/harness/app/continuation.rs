@@ -223,7 +223,6 @@ fn line(kind: &str, status: &str, state: &Value) -> String {
             "Transcribe" => "Transcription",
             "LectureChapters" => "Chapter search",
             "LectureEnd" => "Lecture end search",
-            "Download" => "Download",
             "Subagent" => "Subagent",
             _ => "Job",
         };

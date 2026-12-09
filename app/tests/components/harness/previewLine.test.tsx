@@ -6,7 +6,7 @@ import { useSkillStore } from "@/stores/chat/skillStore";
 // A server render reads a zustand store's initial state.
 const initial = useSkillStore.getInitialState();
 const initialNames = initial.names;
-initial.names = new Set(["oculus-studio", "oculus-plan"]);
+initial.names = new Set(["oculus-tutor", "oculus-plan"]);
 afterAll(() => {
   initial.names = initialNames;
 });
@@ -15,10 +15,10 @@ const render = (text: string) => renderToStaticMarkup(<PreviewLine text={text} /
 
 describe("PreviewLine", () => {
   test("a picked skill and a mention draw as chips, never as the text on the wire", () => {
-    const html = render("/oculus-studio `COMP30026_cheatsheet.pdf` for week 7");
-    expect(html).toContain('data-skill="oculus-studio"');
-    expect(html).toContain("make a video");
-    expect(html).not.toContain("/oculus-studio");
+    const html = render("/oculus-tutor `COMP30026_cheatsheet.pdf` for week 7");
+    expect(html).toContain('data-skill="oculus-tutor"');
+    expect(html).toContain(">oculus-tutor</span>");
+    expect(html).not.toContain("/oculus-tutor");
     expect(html).toContain("COMP30026_cheatsheet.pdf</span>");
     expect(html).not.toContain("`");
     expect(html).toContain(" for week 7");

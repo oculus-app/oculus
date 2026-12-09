@@ -64,7 +64,6 @@ fn the_asset_scope_reaches_the_library_and_never_the_rest_of_the_state_folder() 
             ".assets/p.png",
             ".oculus/agents/outputs/a.png",
             ".oculus/whiteboard-pages/n1/p1.png",
-            ".oculus/studio/videos/v1/thumb.png",
             ".oculus/view-cache/a.pdf",
         ] {
             assert!(allowed(rel), "{base}: {rel} is in the scope");
@@ -89,6 +88,7 @@ fn the_asset_scope_reaches_the_library_and_never_the_rest_of_the_state_folder() 
                 ".oculus",
                 ".oculus/oculus.db-wal",
                 ".oculus/institution.json",
+                ".oculus/studio/videos/v1/thumb.png",
                 ".library-move/journal.json",
                 ".DS_Store",
                 ".env",

@@ -36,6 +36,34 @@ pub(super) fn link_agent_skills(data_dir: &Path, off: &[String]) -> Result<(), S
     super::installed::link_all(data_dir, off)
 }
 
+/// Built-in skills an earlier version shipped. Their generated folder and
+/// their links go, so no agent follows a skill whose commands the CLI no
+/// longer has; a link that points anywhere else is not ours and stays.
+pub(super) const RETIRED_SKILLS: [&str; 1] = ["oculus-studio"];
+
+/// Remove every [`RETIRED_SKILLS`] folder under `skills/` and its links.
+pub(super) fn retire_skills(data_dir: &Path) -> Result<(), String> {
+    for name in RETIRED_SKILLS {
+        let target = format!("../../{SKILLS_DIR}/{name}");
+        for scanned in SCANNED_SKILL_DIRS {
+            let link = agents_dir(data_dir)
+                .join(scanned)
+                .join(SKILLS_DIR)
+                .join(name);
+            let elsewhere = std::fs::read_link(&link).is_ok_and(|t| t != Path::new(&target));
+            if !elsewhere {
+                unlink(&link, name)?;
+            }
+        }
+        let dir = agents_dir(data_dir).join(SKILLS_DIR).join(name);
+        if std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+            std::fs::remove_dir_all(&dir)
+                .map_err(|e| format!("cannot remove retired {}: {e}", dir.display()))?;
+        }
+    }
+    Ok(())
+}
+
 /// Apply the switches in `off` to the built-in and installed skills' links
 /// now, for Settings; [`ensure_library_docs`](super::ensure_library_docs)
 /// does the same on every call.

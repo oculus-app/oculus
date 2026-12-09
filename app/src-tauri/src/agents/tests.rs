@@ -252,8 +252,7 @@ fn stubs_are_written_once_and_then_left_alone() {
             "oculus-ui",
             "oculus-revision",
             "oculus-widgets",
-            "oculus-tutor",
-            "oculus-studio"
+            "oculus-tutor"
         ]
     );
     assert_eq!(
@@ -286,11 +285,11 @@ fn skills_are_rewritten_over_whatever_is_there() {
 #[test]
 fn every_skill_file_lands_and_stale_ones_are_removed() {
     let root = Scratch::new("agents-skill-files");
-    let studio = skills_dir(&root).join("oculus-studio");
-    std::fs::create_dir_all(studio.join("old")).unwrap();
-    std::fs::write(studio.join("old/notes.md"), "stale").unwrap();
-    std::fs::write(studio.join("retired.md"), "stale").unwrap();
-    std::os::unix::fs::symlink("/nowhere", studio.join("dangling")).unwrap();
+    let tutor = skills_dir(&root).join("oculus-tutor");
+    std::fs::create_dir_all(tutor.join("old")).unwrap();
+    std::fs::write(tutor.join("old/notes.md"), "stale").unwrap();
+    std::fs::write(tutor.join("retired.md"), "stale").unwrap();
+    std::os::unix::fs::symlink("/nowhere", tutor.join("dangling")).unwrap();
 
     ensure_library_docs(&root).unwrap();
 
@@ -313,18 +312,40 @@ fn every_skill_file_lands_and_stale_ones_are_removed() {
             );
         }
     }
-    let studio_files: Vec<&str> = SKILLS
+    let tutor_files: Vec<&str> = SKILLS
         .iter()
-        .find(|s| s.name == "oculus-studio")
+        .find(|s| s.name == "oculus-tutor")
         .unwrap()
         .files
         .iter()
         .map(|(f, _)| *f)
         .collect();
-    assert_eq!(
-        studio_files,
-        [SKILL_DOC_NAME, "reference.md", "studio.d.ts"]
-    );
+    assert_eq!(tutor_files, [SKILL_DOC_NAME, "learn.md", "practice.md"]);
+}
+
+/// A skill an earlier version shipped loses its generated folder and both of
+/// its links; a link of that name pointing elsewhere is the student's and stays.
+#[cfg(unix)]
+#[test]
+fn a_retired_skill_and_its_links_go() {
+    let root = Scratch::new("agents-retired-skill");
+    let retired = skills_dir(&root).join("oculus-studio");
+    std::fs::create_dir_all(&retired).unwrap();
+    std::fs::write(retired.join(SKILL_DOC_NAME), "name: oculus-studio").unwrap();
+    let claude = agents_dir(&root).join(".claude/skills");
+    let codex = agents_dir(&root).join(".agents/skills");
+    std::fs::create_dir_all(&claude).unwrap();
+    std::fs::create_dir_all(&codex).unwrap();
+    std::os::unix::fs::symlink("../../skills/oculus-studio", claude.join("oculus-studio")).unwrap();
+    std::os::unix::fs::symlink("../../my-skills/oculus-studio", codex.join("oculus-studio"))
+        .unwrap();
+
+    ensure_library_docs(&root).unwrap();
+
+    assert!(std::fs::symlink_metadata(&retired).is_err());
+    assert!(std::fs::symlink_metadata(claude.join("oculus-studio")).is_err());
+    assert!(std::fs::symlink_metadata(codex.join("oculus-studio")).is_ok());
+    ensure_library_docs(&root).unwrap();
 }
 
 /// The widgets skill's gallery, `(file, source)`.

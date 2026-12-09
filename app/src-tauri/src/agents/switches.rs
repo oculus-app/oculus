@@ -16,7 +16,7 @@ const BRIEF: &str = include_str!("../../templates/HARNESS.template.md");
 
 /// The features that start a chat with a built-in skill, and what the row
 /// says about it.
-pub const USED_BY: &[(&str, &str)] = &[("oculus-studio", "Studio's New video uses this")];
+pub const USED_BY: &[(&str, &str)] = &[];
 
 /// Every built-in skill's name.
 pub fn builtin_skills() -> impl Iterator<Item = &'static str> {
@@ -90,15 +90,14 @@ mod tests {
                 "oculus-widgets"
             ]
         );
-        assert_eq!(
+        assert!(
             switchable_off(&[
                 "oculus-plan".into(),
                 "oculus-studio".into(),
                 "notes-kit".into(),
-                "oculus-studio".into()
-            ]),
-            vec!["oculus-studio"],
-            "a locked or personal name never unlinks anything"
+            ])
+            .is_empty(),
+            "a locked, retired or personal name never unlinks anything"
         );
         assert!(USED_BY
             .iter()

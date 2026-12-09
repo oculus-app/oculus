@@ -9,7 +9,6 @@ mod db;
 mod file_types;
 mod notebook;
 mod state;
-mod studio;
 #[cfg(test)]
 mod tests;
 
@@ -18,7 +17,6 @@ pub use db::*;
 pub use file_types::*;
 pub use notebook::*;
 pub use state::*;
-pub use studio::*;
 
 use std::path::PathBuf;
 

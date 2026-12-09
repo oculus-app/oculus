@@ -47,15 +47,6 @@ fn validate(kind: &str, state: &Value) -> Result<(), String> {
         "LectureChapters" | "LectureEnd" => {
             text(state, "lecture")?;
         }
-        "Download" => {
-            let item = text(state, "item")?;
-            if item != "aligner"
-                && item != "voices"
-                && crate::studio::tts::kokoro::voices::find(item).is_none()
-            {
-                return Err(format!("unknown download {item}"));
-            }
-        }
         "Subagent" => subagent::validate(state)?,
         _ => return Err(format!("{kind} is not a job card")),
     }
