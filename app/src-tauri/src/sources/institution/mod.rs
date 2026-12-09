@@ -12,6 +12,7 @@ pub mod commands;
 mod configure;
 mod domain;
 mod keyd;
+mod probe;
 mod profile;
 #[cfg(test)]
 mod tests;
@@ -59,8 +60,10 @@ pub struct Institution {
     pub echo360_intro_words: Vec<String>,
 }
 
-/// Okta Identity Engine is the one IdP Oculus can answer headlessly
-/// (`keyd_core::okta`); every other sign-in happens in the visible window.
+/// Okta Identity Engine is the one IdP an internal build can answer
+/// headlessly (`keyd_core::okta`); every other sign-in, and every sign-in in
+/// a published build, happens in the visible window. A published build reads
+/// and keeps `okta`, so a profile an internal build wrote stays as it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Idp {
@@ -98,8 +101,16 @@ pub const LOCKED: &str = "Your library was synced from this Canvas. Use Start ov
 const DEFAULT_ED: &str = "https://edstem.org";
 
 impl Institution {
-    /// Whether the headless Okta sign-in applies.
+    /// Whether the headless Okta sign-in applies: never in a published
+    /// build, which has none.
     pub fn is_okta(&self) -> bool {
+        cfg!(feature = "internal-okta") && self.names_okta()
+    }
+
+    /// Whether the profile says the university signs in through Okta, in
+    /// either build. keyd's site follows this, not `is_okta`, so the origins
+    /// keyd holds are the same whichever build last told it.
+    pub fn names_okta(&self) -> bool {
         self.idp == Idp::Okta && self.sso_host.is_some()
     }
 

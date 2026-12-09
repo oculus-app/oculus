@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "predev": "node scripts/predev.mjs",
+    "dev:internal": "node scripts/dev-internal.mjs",
     "build": "node scripts/build-math.mjs && node scripts/build-whiteboard.mjs && tsc && vite build && bun run companion:build && bun run widget-kit",
     "companion:build": "vite build -c vite.companion.config.ts",
     "widget-kit": "vite build -c vite.widget-kit.config.ts",

@@ -12,6 +12,10 @@ build = "build.rs"
 name = "oculus_harness"
 path = "../../src/harness_root.rs"
 
+[features]
+# Passes the app's `internal-okta` down to oculus-core.
+internal-okta = ["oculus-core/internal-okta"]
+
 [dependencies]
 oculus-core.workspace = true
 tauri.workspace = true

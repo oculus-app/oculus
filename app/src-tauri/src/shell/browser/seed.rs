@@ -1,11 +1,14 @@
 #[cfg(target_os = "macos")]
 use std::collections::HashSet;
 use std::sync::Mutex;
+#[cfg(feature = "internal-okta")]
 use std::time::Duration;
 
 use tauri::AppHandle;
 
+#[cfg(feature = "internal-okta")]
 use super::layout::page;
+#[cfg(feature = "internal-okta")]
 use super::page::reload_page;
 #[cfg(target_os = "macos")]
 use super::scope;
@@ -299,7 +302,9 @@ fn seed_webkit(
 
 /// Okta's entry point for a SAML app (Canvas, a library, …). It renders the
 /// sign-in form when there is no Okta session, an auto-posting form when
-/// there is one. Only an Okta university has one.
+/// there is one. Only an Okta university has one; only an internal build
+/// signs in there for the student.
+#[cfg(feature = "internal-okta")]
 pub(super) fn is_sso_app_entry(url: &url::Url) -> bool {
     institution::is_okta()
         && url
@@ -312,6 +317,7 @@ pub(super) fn is_sso_app_entry(url: &url::Url) -> bool {
 /// A page reached Okta's sign-in for a university app: if the browser holds no
 /// live Okta session, sign in headlessly (which saves Okta's cookies), seed
 /// them and reload. Asks Okta, not the page, whether a session exists.
+#[cfg(feature = "internal-okta")]
 pub(super) fn recover_sso(app: &AppHandle, id: u32) {
     let Some(webview) = page(app, id) else {
         return;

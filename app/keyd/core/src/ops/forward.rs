@@ -2,14 +2,16 @@
 //! credential from the vault attached and, on a session route, kept out of
 //! every answer.
 //!
-//! The `canvas` route also revives its session. A request whose session is
-//! missing, or whose answer says the session is dead (`forward::rejection`),
-//! signs in once through the same single flight and guard as every other
-//! sign-in (`State::sign_in`, `Trigger::Forward`) and is sent once more; a
-//! second rejection is the answer. A burst of rejected requests is therefore
-//! one sign-in: a request that finds the session replaced since it read it
-//! just retries. Ed never signs in here, because its token comes from a Canvas
-//! launch that only the app performs.
+//! With the Okta sign-in built in, the `canvas` route also revives its
+//! session. A request whose session is missing, or whose answer says the
+//! session is dead (`forward::rejection`), signs in once through the same
+//! single flight and guard as every other sign-in (`State::sign_in`,
+//! `Trigger::Forward`) and is sent once more; a second rejection is the
+//! answer. A burst of rejected requests is therefore one sign-in: a request
+//! that finds the session replaced since it read it just retries. Without
+//! it, a rejected answer is returned as it is, its `Set-Cookie` not absorbed.
+//! Ed never signs in here, because its token comes from a Canvas launch that
+//! only the app performs.
 //!
 //! A session request is bound to the site it read first: each send reads the
 //! session together with the site and refuses to go on if the site moved, and
@@ -22,6 +24,7 @@ use serde_json::{json, Value};
 use super::site::check_claim_in;
 use super::{BodyStream, OpError, Reply, State};
 use crate::forward::{read_capped, session_rejected, Auth, Call, Opened, Route};
+#[cfg(feature = "okta")]
 use crate::okta::{outcome_to_wire, Trigger};
 use crate::platform::Caller;
 use crate::session::{store, Kind};
@@ -192,8 +195,10 @@ impl State {
     }
 
     /// A session route's request, sent to the route's origin at `site`: the
-    /// answer to send back, whether its `Set-Cookie` belongs to the session,
-    /// and whether it came from the initial `entries` snapshot (not a retry).
+    /// answer to send back, whether its `Set-Cookie` belongs to the session
+    /// (a rejected answer's does not), and whether it came from the initial
+    /// `entries` snapshot (not a retry).
+    #[cfg(feature = "okta")]
     #[allow(clippy::too_many_arguments)]
     fn send_session(
         &self,
@@ -262,10 +267,39 @@ impl State {
         }
     }
 
+    /// `send_session` in a build without the sign-in: one send with the
+    /// session in `entries`, a missing session is `missing`, and a rejected
+    /// answer is returned with its `Set-Cookie` left out of the vault.
+    #[cfg(not(feature = "okta"))]
+    #[allow(clippy::too_many_arguments)]
+    fn send_session(
+        &self,
+        _caller: &Caller,
+        (route, site): (&Route, &Site),
+        _vault: &Vault,
+        (entries, _seen): (&Entries, u64),
+        call: &Call,
+        body: &[u8],
+        _trail: &mut Trail,
+    ) -> Result<(Opened, bool, bool), OpError> {
+        let revives = matches!(route.auth, Auth::Cookie(_));
+        let sso_host = site.sso_host();
+        let session = entries
+            .get(route.auth.secret())
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| missing(route, None))?;
+        let opened = self.upstream.open(route, call, session, body)?;
+        match judge(route, sso_host.as_deref(), opened, revives) {
+            Judged::Fine(opened) => Ok((opened, true, true)),
+            Judged::Rejected(opened) => Ok((opened, false, true)),
+        }
+    }
+
     /// One send with the session as it is now; `None` when there is none.
     /// The session and the site come from one read, and a site other than
     /// `site`, the one `route` points at, ends the request: the session held
     /// now was made for the new site's origin.
+    #[cfg(feature = "okta")]
     fn send_once(
         &self,
         route: &Route,
@@ -681,6 +715,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "okta")]
     #[test]
     fn a_retry_after_the_site_moved_is_refused_and_sends_nothing_more() {
         let dir = Scratch::new("fwd-retry-moved");

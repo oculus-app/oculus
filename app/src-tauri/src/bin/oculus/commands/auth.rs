@@ -14,6 +14,7 @@ impl Ctx {
         }
     }
 
+    #[cfg(feature = "internal-okta")]
     /// Walk the user through storing credentials. The setup key cannot be
     /// recovered later, so the instructions matter as much as the prompts.
     pub(crate) fn auth_setup(&self) -> Result<(), String> {
@@ -57,6 +58,7 @@ impl Ctx {
         Ok(())
     }
 
+    #[cfg(feature = "internal-okta")]
     /// Run the headless sign-in and report precisely why it failed.
     pub(crate) fn auth_auto(&self) -> Result<(), String> {
         match app_lib::auth::okta::sign_in(&self.data_dir, app_lib::auth::okta::Trigger::Manual) {
@@ -72,6 +74,7 @@ impl Ctx {
         }
     }
 
+    #[cfg(feature = "internal-okta")]
     pub(crate) fn auth_forget(&self) -> Result<(), String> {
         app_lib::auth::okta::clear_credentials()?;
         println!("{}", paint("forgotten", YELLOW));
@@ -115,8 +118,9 @@ impl Ctx {
             return self.emit(&inst);
         }
         println!("canvas    {}", inst.canvas);
-        let sign_in = match (inst.idp, inst.sso_host.as_deref()) {
-            (institution::Idp::Okta, Some(host)) => {
+        let sign_in = match (inst.is_okta(), inst.sso_host.as_deref()) {
+            #[cfg(feature = "internal-okta")]
+            (true, Some(host)) => {
                 format!("Okta at {host} — `oculus auth setup` enables automatic sign-in")
             }
             (_, Some(host)) => format!("single sign-on at {host}"),

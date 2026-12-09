@@ -1,15 +1,15 @@
-use keyd_core::client::KeydError;
-use keyd_core::okta::LoginError;
+use keyd_core::client::{KeydError, SignInRefusal};
 
 /// Why a Canvas request did not come back with an answer worth reading. An
 /// HTTP status is not an error here: a locked module's 403 is a value.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CanvasError {
     /// Canvas stopped accepting the session and oculus-keyd could not make a
-    /// new one. `Some` is why its sign-in was refused or failed; `None` is a
-    /// sign-in that ran and was still rejected. A run that sees this stops:
+    /// new one. `Some` is why its sign-in was refused or failed (an internal
+    /// build's); `None` is a sign-in that ran and was still rejected, or a
+    /// build in which keyd does not sign in. A run that sees this stops:
     /// every later request would fail the same way.
-    Expired(Option<LoginError>),
+    Expired(Option<SignInRefusal>),
     /// oculus-keyd is not installed or not running. Never an expired session:
     /// signing in again would not help.
     KeydAbsent,

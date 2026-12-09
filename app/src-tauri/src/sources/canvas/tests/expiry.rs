@@ -1,23 +1,23 @@
-use keyd_core::okta::LoginError;
 use serde_json::json;
 
 use crate::sources::canvas::{CanvasError, SessionProbe};
 
-use super::{answer, refused, rig};
+use super::{answer, paused, read, refused, rig, signed_out};
 
-fn paused() -> LoginError {
-    LoginError::Paused("a rejected password".into())
-}
+/// What the error says: the sign-in's reason in an internal build, the plain
+/// expiry in a published one.
+const PAUSED_SAYS: &str = if cfg!(feature = "internal-okta") {
+    "Automatic sign-in is paused"
+} else {
+    "sign in again from Settings"
+};
 
 #[test]
 fn a_401_whose_sign_in_was_refused_is_expired_with_the_reason() {
     let r = rig(|_, _| refused(401, &[], b"{}", paused()));
     let err = r.canvas.get("/api/v1/users/self").unwrap_err();
-    assert_eq!(err, CanvasError::Expired(Some(paused())));
-    assert!(
-        err.to_string().contains("Automatic sign-in is paused"),
-        "{err}"
-    );
+    assert_eq!(err, CanvasError::Expired(read(paused())));
+    assert!(err.to_string().contains(PAUSED_SAYS), "{err}");
 }
 
 #[test]
@@ -25,7 +25,7 @@ fn a_probe_of_an_expired_session_is_rejected_with_the_sign_in_reason() {
     let r = rig(|_, _| refused(401, &[], b"{}", paused()));
     match r.canvas.probe() {
         SessionProbe::Rejected(why) => {
-            assert!(why.contains("Automatic sign-in is paused"), "{why}")
+            assert!(why.contains(PAUSED_SAYS), "{why}")
         }
         _ => panic!("expected Rejected"),
     }
@@ -36,13 +36,13 @@ fn a_missing_session_whose_sign_in_failed_is_expired() {
     let r = rig(|_, _| {
         (
             json!({"error": "missing", "detail": "no canvas session is stored",
-                   "signin": {"result": "error", "code": "signed_out"}}),
+                   "signin": signed_out()}),
             vec![],
         )
     });
     assert_eq!(
         r.canvas.get("/x").unwrap_err(),
-        CanvasError::Expired(Some(LoginError::SignedOut))
+        CanvasError::Expired(read(signed_out()))
     );
     assert!(matches!(r.canvas.probe(), SessionProbe::Rejected(_)));
 }
@@ -81,11 +81,11 @@ fn after_the_first_expiry_every_request_fails_without_asking_keyd_again() {
     r.canvas.get("/a").unwrap_err();
     assert_eq!(r.forwards().len(), 1);
     let again = r.canvas.get("/b").unwrap_err();
-    assert_eq!(again, CanvasError::Expired(Some(paused())));
+    assert_eq!(again, CanvasError::Expired(read(paused())));
     assert_eq!(r.forwards().len(), 1);
     assert_eq!(
         r.canvas.expired(),
-        Some(CanvasError::Expired(Some(paused())))
+        Some(CanvasError::Expired(read(paused())))
     );
 }
 
@@ -145,7 +145,7 @@ fn an_api_404_whose_session_check_could_not_sign_in_is_expired() {
     });
     assert_eq!(
         r.canvas.get_json("/api/v1/courses/5/tabs").unwrap_err(),
-        CanvasError::Expired(Some(paused()))
+        CanvasError::Expired(read(paused()))
     );
     assert!(r.canvas.expired().is_some());
 }
@@ -284,8 +284,8 @@ fn concurrent_api_404s_both_fail_expired_when_single_probe_fails() {
     let t1 = std::thread::spawn(move || c1.get_json("/api/v1/courses/5/tabs").unwrap_err());
     let t2 = std::thread::spawn(move || c2.get_json("/api/v1/courses/6/tabs").unwrap_err());
 
-    assert_eq!(t1.join().unwrap(), CanvasError::Expired(Some(paused())));
-    assert_eq!(t2.join().unwrap(), CanvasError::Expired(Some(paused())));
+    assert_eq!(t1.join().unwrap(), CanvasError::Expired(read(paused())));
+    assert_eq!(t2.join().unwrap(), CanvasError::Expired(read(paused())));
 
     let probes = keyd
         .requests()

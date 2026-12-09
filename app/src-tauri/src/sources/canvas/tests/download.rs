@@ -3,8 +3,7 @@ use std::sync::Mutex;
 use crate::sources::canvas::CANCELLED;
 use crate::test_support::{FakeServer, Reply};
 
-use super::{answer, refused, rig};
-use keyd_core::okta::LoginError;
+use super::{answer, refused, rig, signed_out};
 
 fn with_length(len: usize) -> String {
     len.to_string()
@@ -109,12 +108,12 @@ fn a_download_that_redirects_to_a_file_host_leaves_the_cookie_behind() {
 
 #[test]
 fn a_download_that_meets_a_dead_session_is_expired_and_latches() {
-    let r = rig(|_, _| refused(401, &[], b"{}", LoginError::SignedOut));
+    let r = rig(|_, _| refused(401, &[], b"{}", signed_out()));
     let err = r
         .canvas
         .download_to("/f", &r.dir.join("x.pdf"), &|_| {}, &|| false)
         .unwrap_err();
-    assert!(err.contains("Signed out"), "{err}");
+    assert!(err.contains(super::SIGNED_OUT_SAYS), "{err}");
     assert!(r.canvas.expired().is_some());
     assert!(!r.dir.join("x.pdf").exists());
 }

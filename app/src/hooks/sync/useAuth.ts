@@ -57,8 +57,9 @@ export function useAuth() {
   useTauriEvent("canvas-auth-expired", () => setStatus("expired"));
   useTauriEvent("canvas-signed-out", () => setStatus("disconnected"));
 
-  /** With no Canvas address yet, opens Settings → Canvas to enter one. At an
-   *  Okta university it tries headless sign-in with stored credentials first;
+  /** With no Canvas address yet, opens Settings → Canvas to enter one. In an
+   *  internal build at an Okta university it tries headless sign-in with
+   *  stored credentials first;
    *  anything that cannot answer (push, biometrics, no creds, another IdP)
    *  falls through to the window. A window that cannot open (no keyd that
    *  knows the university, a university change in flight) sets `error`. */
@@ -70,7 +71,7 @@ export function useAuth() {
       return;
     }
     setStatus("pending");
-    if (institution.okta) {
+    if (__INTERNAL_OKTA__ && institution.okta) {
       try {
         await invoke<string>("okta_sign_in");
         setStatus("connected");

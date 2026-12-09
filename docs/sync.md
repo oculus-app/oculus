@@ -135,10 +135,14 @@ legs of Ed's LTI walk use the same hop.
 ## A dead Canvas session ends the run
 
 When Canvas rejects the cookie (a 401 that is not Canvas's own
-`"unauthorized"`, or a redirect to Okta or `/login`), keyd signs in again and
-retries once. A rejection that reaches the app therefore means that sign-in
-was refused or failed, and `Canvas` raises `CanvasError::Expired`, carrying the
-sign-in's `LoginError` when keyd named one. It keeps the first and fails every
+`"unauthorized"`, or a redirect to the IdP or `/login`), an internal build's
+keyd signs in again and retries once, so a rejection that reaches the app
+means that sign-in was refused or failed; a published keyd returns the
+rejection as it is
+([auth.md](./auth.md#okta-automated-sign-in-is-internal-only)). Either way
+`Canvas` raises `CanvasError::Expired(Option<SignInRefusal>)`, carrying the
+sign-in's refusal when keyd named one (never, in a published build, where
+`SignInRefusal` has no values). It keeps the first and fails every
 later request the same way without asking keyd again, so a run is one sign-in
 attempt, not one per file (keyd runs one sign-in at a time, so subjects
 rejected together still cost one). Each worker checks it when its subject

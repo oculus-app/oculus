@@ -5,12 +5,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Barrier};
 use std::time::{Duration, Instant};
 
-use keyd_core::okta::LoginError;
-
 use crate::sources::canvas::governor::{Governor, MAX_IN_FLIGHT};
 use crate::sources::canvas::{Canvas, CanvasError, CANCELLED};
 
-use super::{answer, refused, rig};
+use super::{answer, read, refused, rig, signed_out};
 
 #[test]
 fn shared_governor_is_a_process_wide_singleton() {
@@ -319,12 +317,12 @@ fn cancellation_during_governor_wait_returns_promptly() {
 #[test]
 fn expiry_interrupts_a_governor_wait_with_expired() {
     let gov = Governor::with_system_clock();
-    let r = rig(|_, _| refused(401, &[], b"{}", LoginError::SignedOut));
+    let r = rig(|_, _| refused(401, &[], b"{}", signed_out()));
     let canvas = Canvas::open(&r.dir).with_governor(Arc::clone(&gov));
     // Latch expiry first.
     assert_eq!(
         canvas.get("/a").unwrap_err(),
-        CanvasError::Expired(Some(LoginError::SignedOut))
+        CanvasError::Expired(read(signed_out()))
     );
     // Even under a 30s pause, a latched-expired Canvas returns immediately.
     gov.acquire(&|| false)
@@ -332,6 +330,6 @@ fn expiry_interrupts_a_governor_wait_with_expired() {
         .throttled(None, Some("30"), 0);
     let started = Instant::now();
     let err = canvas.get("/b").unwrap_err();
-    assert_eq!(err, CanvasError::Expired(Some(LoginError::SignedOut)));
+    assert_eq!(err, CanvasError::Expired(read(signed_out())));
     assert!(started.elapsed() < Duration::from_secs(1));
 }

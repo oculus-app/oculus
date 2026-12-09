@@ -9,7 +9,6 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
-use keyd_core::okta::{outcome_to_wire, LoginError};
 use serde_json::{json, Value};
 
 use crate::parse::{self, ParseError, CONVERSION_FAILED, NO_LIBREOFFICE};
@@ -28,9 +27,11 @@ fn answer(status: u16, headers: &[(&str, &str)], body: &[u8]) -> (Value, Vec<u8>
     (json!({"status": status, "headers": headers}), body.to_vec())
 }
 
-fn refused(status: u16, why: LoginError) -> (Value, Vec<u8>) {
+/// A rejected answer with the sign-in an internal keyd refused beside it; a
+/// published build never reads `signin` and sees a plain rejection.
+fn refused(status: u16) -> (Value, Vec<u8>) {
     let (mut header, body) = answer(status, &[], b"{}");
-    header["signin"] = outcome_to_wire(&Err(why));
+    header["signin"] = json!({"result": "error", "code": "paused", "detail": "bad password"});
     (header, body)
 }
 
@@ -562,7 +563,7 @@ fn expired_canvas_session_stops_queuing_and_drops_unstarted_conversions() {
         if header["op"] == "forward"
             && header["path"].as_str() == Some("/api/v1/files/63/public_url")
         {
-            return refused(401, LoginError::Paused("bad password".into()));
+            return refused(401);
         }
         serve_course(&served, header, None)
     });

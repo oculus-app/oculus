@@ -1,18 +1,11 @@
-//! Where Canvas's sign-in leads with no session, for the app's detection of a
-//! university's identity provider.
+//! Whether a page is Okta's sign-in, for an internal app's detection of a
+//! university's identity provider (the app walks the redirects itself).
 
-use super::http::{state_token_candidates, walk};
-use crate::okta::jar::Jar;
+use super::http::state_token_candidates;
 
-/// Follows `start`'s redirects with no session and reports where they land
-/// and whether that page is Okta's sign-in widget.
-pub fn probe_sign_in_page(start: &str) -> Result<(url::Url, bool), String> {
-    let mut jar = Jar::default();
-    let (landed, body) = walk(&mut jar, start, 10).map_err(|e| e.to_string())?;
-    Ok((landed, is_okta_page(&body)))
-}
-
-fn is_okta_page(html: &str) -> bool {
+/// Okta's sign-in widget, known by its container or by `OktaUtil` beside a
+/// state token.
+pub fn is_okta_page(html: &str) -> bool {
     html.contains("okta-signin-widget")
         || (html.contains("OktaUtil") && !state_token_candidates(html).is_empty())
 }

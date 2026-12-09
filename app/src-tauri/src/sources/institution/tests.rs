@@ -86,6 +86,68 @@ fn keyd_gets_okta_only_for_an_okta_university() {
     assert_eq!(site.sso, None);
     assert_eq!(site.ed, "https://us.edstem.org");
     site.check().unwrap();
+
+    // Only an internal build signs in headlessly, but keyd's site is the
+    // same in both, so neither build reads the other's as a move.
+    assert!(unimelb().names_okta());
+    assert_eq!(unimelb().is_okta(), cfg!(feature = "internal-okta"));
+}
+
+/// A Canvas whose `/login` is a portal page and whose `/login/saml` goes to
+/// an IdP on another host; the IdP's page is `idp_page`.
+fn sign_in_fixture(idp_page: &'static str) -> String {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let port = server.server_addr().to_ip().unwrap().port();
+    std::thread::spawn(move || {
+        for req in server.incoming_requests() {
+            let resp = match req.url() {
+                "/login" => tiny_http::Response::from_string("<a href=/login/saml>Staff</a>"),
+                "/login/saml" => tiny_http::Response::from_string("")
+                    .with_status_code(302)
+                    .with_header(
+                        tiny_http::Header::from_bytes(
+                            "Location",
+                            format!("http://localhost:{port}/app/x/sso/saml?SAMLRequest=abc"),
+                        )
+                        .unwrap(),
+                    ),
+                _ => tiny_http::Response::from_string(idp_page),
+            };
+            req.respond(resp).ok();
+        }
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+#[test]
+fn a_portal_on_login_gives_the_path_that_reaches_the_idp() {
+    let base = sign_in_fixture("<form>sign in</form>");
+    assert_eq!(
+        configure::detect_sign_in(&base),
+        (
+            "/login/saml".to_string(),
+            Idp::Other,
+            Some("localhost".to_string())
+        )
+    );
+}
+
+#[test]
+fn okta_is_detected_only_in_an_internal_build() {
+    let base = sign_in_fixture(r#"<div id="okta-signin-widget-container"></div>"#);
+    let idp = if cfg!(feature = "internal-okta") {
+        Idp::Okta
+    } else {
+        Idp::Other
+    };
+    assert_eq!(
+        configure::detect_sign_in(&base),
+        (
+            "/login/saml".to_string(),
+            idp,
+            Some("localhost".to_string())
+        )
+    );
 }
 
 #[test]

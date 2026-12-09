@@ -14,7 +14,7 @@ mod same_name;
 mod source_dates;
 mod throttle;
 
-use keyd_core::okta::{outcome_to_wire, LoginError};
+use keyd_core::client::SignInRefusal;
 use serde_json::{json, Value};
 
 use super::Canvas;
@@ -65,15 +65,46 @@ pub(super) fn answer(status: u16, headers: &[(&str, &str)], body: &[u8]) -> (Val
     (json!({"status": status, "headers": headers}), body.to_vec())
 }
 
+/// A sign-in keyd refused because automatic sign-in is paused, as an
+/// internal keyd puts it in a reply's `signin`.
+pub(super) fn paused() -> Value {
+    json!({"result": "error", "code": "paused", "detail": "a rejected password"})
+}
+
+/// A sign-in keyd refused because the student signed out.
+pub(super) fn signed_out() -> Value {
+    json!({"result": "error", "code": "signed_out"})
+}
+
+/// What an error from a signed-out session says: the sign-in's reason in an
+/// internal build, the plain expiry in a published one.
+pub(super) const SIGNED_OUT_SAYS: &str = if cfg!(feature = "internal-okta") {
+    "Signed out"
+} else {
+    "sign in again from Settings"
+};
+
+/// What the client reads from that `signin`: the sign-in's error in an
+/// internal build, nothing in a published one, which never reads it.
+pub(super) fn read(signin: Value) -> Option<SignInRefusal> {
+    #[cfg(feature = "internal-okta")]
+    return keyd_core::okta::refused_signin_from_wire(&json!({ "signin": signin }));
+    #[cfg(not(feature = "internal-okta"))]
+    {
+        let _ = signin;
+        None
+    }
+}
+
 /// A `forward` reply for a rejected request whose sign-in was refused.
 pub(super) fn refused(
     status: u16,
     headers: &[(&str, &str)],
     body: &[u8],
-    why: LoginError,
+    signin: Value,
 ) -> (Value, Vec<u8>) {
     let (mut header, body) = answer(status, headers, body);
-    header["signin"] = outcome_to_wire(&Err(why));
+    header["signin"] = signin;
     (header, body)
 }
 

@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::forward::Routes;
+#[cfg(feature = "okta")]
+use crate::okta::LoginError;
 use crate::ops::State;
 use crate::platform::{memory, Role};
 use crate::server::Server;
@@ -45,6 +47,15 @@ fn routes(canvas: &FakeOrigin, ed: &FakeOrigin) -> Routes {
         .unwrap()
         .with_origin("ed", &ed.origin)
         .unwrap()
+}
+
+/// A Canvas request with no session: keyd tries to sign in and has nothing
+/// to sign in with, or, in a build without the sign-in, it is just missing.
+fn no_canvas_session<T>(got: &Result<T, KeydError>) -> bool {
+    #[cfg(feature = "okta")]
+    return matches!(got, Err(KeydError::NoSession(_, LoginError::NotConfigured)));
+    #[cfg(not(feature = "okta"))]
+    return matches!(got, Err(KeydError::Missing(_)));
 }
 
 fn ok(body: &[u8]) -> Answer {
@@ -171,11 +182,14 @@ fn forward_attaches_each_session_and_the_client_never_sees_one() {
     let dir = Scratch::new("client-session-forward");
     let cli = serve(Role::Cli, routes(&canvas, &ed), &dir);
 
-    // Canvas tries to sign in, and there is nothing to sign in with.
-    assert!(matches!(
-        cli.send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT),
-        Err(KeydError::NoSession(_, LoginError::NotConfigured))
-    ));
+    assert!(no_canvas_session(&cli.send(
+        "canvas",
+        "GET",
+        "/api/v1/courses",
+        &[],
+        b"",
+        WAIT
+    )));
     assert!(matches!(
         cli.send("ed", "GET", "/api/threads/1", &[], b"", WAIT),
         Err(KeydError::Missing(_))
@@ -301,10 +315,14 @@ fn a_stream_with_a_refusal_or_no_session_is_an_error_not_a_body() {
     );
     let dir = Scratch::new("client-stream-errors");
     let cli = serve(Role::Cli, routes(&canvas, &ed), &dir);
-    assert!(matches!(
-        cli.send_stream("canvas", "GET", "/files/1", &[], b"", WAIT),
-        Err(KeydError::NoSession(_, LoginError::NotConfigured))
-    ));
+    assert!(no_canvas_session(&cli.send_stream(
+        "canvas",
+        "GET",
+        "/files/1",
+        &[],
+        b"",
+        WAIT
+    )));
     assert!(matches!(
         cli.send_stream("canvas", "GET", "/api/%2e%2e/x", &[], b"", WAIT),
         Err(KeydError::Request(_))
@@ -416,6 +434,31 @@ fn a_redirect_off_origin_is_returned_and_nothing_follows_it() {
     assert!(elsewhere.hits().is_empty());
 }
 
+#[cfg(not(feature = "okta"))]
+#[test]
+fn a_rejected_request_is_returned_as_it_is_and_its_cookie_is_not_kept() {
+    let canvas = FakeOrigin::start(|_| Answer {
+        status: 401,
+        headers: vec![("Set-Cookie", "canvas_session=anon; Path=/".into())],
+        body: b"{\"status\":\"unauthenticated\"}".to_vec(),
+    });
+    let ed = FakeOrigin::start(|_| ok(b""));
+    let dir = Scratch::new("client-rejected-no-okta");
+    let cli = serve(Role::Cli, routes(&canvas, &ed), &dir);
+    cli.session_put(SessionKind::Canvas, COOKIE).unwrap();
+
+    let got = cli
+        .send("canvas", "GET", "/api/v1/courses", &[], b"", WAIT)
+        .unwrap();
+    assert_eq!((got.status, got.signin.is_none()), (401, true));
+    assert!(got.header("set-cookie").is_none());
+    assert_eq!(canvas.hits().len(), 1, "sent once, no sign-in, no retry");
+    cli.send("canvas", "GET", "/api/v1/users/self", &[], b"", WAIT)
+        .unwrap();
+    assert_eq!(canvas.hits()[1].header("cookie"), Some(COOKIE));
+}
+
+#[cfg(feature = "okta")]
 #[test]
 fn a_rejected_request_whose_sign_in_is_refused_carries_the_reason_to_the_client() {
     let canvas = FakeOrigin::start(|_| Answer {

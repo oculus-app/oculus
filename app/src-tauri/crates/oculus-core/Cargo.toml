@@ -15,6 +15,10 @@ path = "../../src/core_root.rs"
 [features]
 # `test_support`, for the tests of the crates above.
 test-support = []
+# Okta automated sign-in (credentials, TOTP and the headless sign-in through
+# keyd). Internal team builds only (`bun run dev:internal`); no published
+# build has it (docs/auth.md#okta-automated-sign-in-is-internal-only).
+internal-okta = ["keyd_core/okta"]
 
 [build-dependencies]
 # Hashes the renderer's sources into `STUDIO_RENDER_BUILD` (build.rs).

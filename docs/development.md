@@ -568,9 +568,12 @@ is built to give the same bytes for the same source:
   (`oculus-keyd-core`), which sits inside keyd's root (and is excluded from
   it) because cargo hashes a path dependency outside the root by its absolute
   path, which gives each checkout different bytes. The app links core with
-  only its `client` feature (the client, the registrar and the Okta types the
-  client returns); keyd links it
-  with `server` (the vault, the ops, `forward`, the server loop). So an app
+  only its `client` feature (the client and the registrar); keyd links it
+  with `server` (the vault, the ops, `forward`, the server loop). Both get
+  the calendar-link fetch (`link.rs`). Neither
+  has core's `okta` (the Okta sign-in, its ops and its client calls) unless
+  an internal build turns on `internal-okta`
+  ([auth.md](./auth.md#okta-automated-sign-in-is-internal-only)). So an app
   edit never touches keyd, and a core edit is a keyd source change.
 - **Reproducible flags.** `-Wl,-S` in `app/keyd/.cargo/config.toml` keeps the
   object paths out of LC_UUID; `keyd-build.mjs` adds `--remap-path-prefix` for
@@ -634,18 +637,22 @@ is built to give the same bytes for the same source:
   caller, because a dev keyd has no bundle to check callers against. Test
   hooks (`serve-local`, a data-dir override, an injected key that also turns
   off reading old keychain items, a loopback origin for Voyage, MinerU, Groq
-  or Ed through `OCULUS_KEYD_<NAME>_ORIGIN`, loopback origins for Canvas (the
-  sign-in's and `forward`'s `canvas` route's) and Okta, a fixed sign-in clock `OCULUS_KEYD_NOW`, and the role every
+  or Ed through `OCULUS_KEYD_<NAME>_ORIGIN`, a loopback origin for Canvas (the
+  sign-in's and `forward`'s `canvas` route's), with `internal-okta` one for
+  Okta and a fixed sign-in clock `OCULUS_KEYD_NOW`, and the role every
   caller gets, `OCULUS_KEYD_TEST_ROLE`) exist only in debug builds. Every op
   but `ping` needs the `app` or `cli` role, so a test process that is neither
   sets `OCULUS_KEYD_TEST_ROLE`.
 - Checks: `cargo test` in `app/keyd` with and without `--features dev`, and
-  `cargo test --all-features` in `app/keyd/core`. No test touches launchd or
+  with `--features dev,internal-okta`; in `app/keyd/core`, `cargo test
+  --features server,client,test-support` (the published build) and
+  `--all-features` (the internal one). No test touches launchd or
   the keychain; the Okta sign-in runs against a loopback Canvas and Okta.
   Without `dev`, `app/keyd/tests/bundle.rs` lays out and signs a scratch
   `Oculus.app` with keyd's helper app nested in it and copies of its own test
   binary as `app`, `oculus` and a third executable, and checks that the
-  bundled keyd serves each of them, gives only the first two the Okta ops,
+  bundled keyd serves each of them, answers no Okta op without
+  `internal-okta`, gives only the first two the session ops,
   refuses the same binary outside the bundle, refuses everyone once a sealed
   resource of the app or of the helper is edited, and that a copy of the
   helper outside the app admits neither the app nor the CLI.
@@ -666,7 +673,7 @@ socket, launchd's activation, the caller's audit token and signature, the
 keychain, the LaunchAgent, `flock` and file modes — sits under
 `app/keyd/core/src/platform/`, whose `mod.rs` states the contract and picks
 the adapter by `cfg(target_os)`. Everything else in core, keyd's `main`, and
-the app's `providers/credentials/`, `auth/okta/`, `auth/keyd/` and
+the app's `providers/credentials/`, `auth/okta/` (internal builds), `auth/keyd/` and
 `bin/oculus/commands/keyd.rs` stay
 OS-free, with one exception: `providers/credentials/keychain.rs` is the legacy-keychain
 fallback (`Secret`, over the `keyring` crate) that runs while keyd is absent,

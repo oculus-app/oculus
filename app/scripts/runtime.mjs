@@ -10,9 +10,16 @@ export const manifest = join(rust, "Cargo.toml");
 export const binaries = join(rust, "binaries");
 export const exe = process.platform === "win32" ? ".exe" : "";
 export const cliPath = (profile = "release") => join(rust, "target", profile, `oculus${exe}`);
+/** An internal team build with Okta automated sign-in (`bun run
+ *  dev:internal`); never in CI. */
+export const internalOkta = () => process.env.OCULUS_INTERNAL_OKTA === "1" && !process.env.CI;
+
+/** Only the debug CLI takes `internal-okta`: the release one is what
+ *  `stage-cli` puts in a bundle. */
 export const cliBuildArgs = (profile = "release") => [
   "build", ...(profile === "release" ? ["--release"] : []),
   "--manifest-path", manifest, "--bin", "oculus",
+  ...(profile !== "release" && internalOkta() ? ["--features", "internal-okta"] : []),
 ];
 
 /** Remove the previous binary so a build that produces none cannot pass on it. */
