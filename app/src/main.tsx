@@ -1,4 +1,5 @@
 import "./lib/platform/noOpenUIDevtools";
+import "./lib/platform/zodJitless";
 import "./lib/platform/devPerfEntries";
 import React from "react";
 import ReactDOM from "react-dom/client";

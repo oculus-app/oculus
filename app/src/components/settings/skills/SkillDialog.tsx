@@ -84,8 +84,8 @@ function SkillBody({ skill }: { skill: SkillDialogSkill }) {
  * `FilePreview`: markdown rendered, code highlighted, read through
  * `harness_skill_read`, which only opens files inside a listed skill's folder.
  * Fills its parent's height, so any dialog can mount it under its own header.
- * Add skill's review marks each script and shows sizes; an update's review
- * also tags each changed file and lists removed ones, which cannot open.
+ * An update's review marks each script, shows sizes, tags each changed file
+ * and lists removed ones, which cannot open.
  */
 export function SkillFiles({
   skillPath,

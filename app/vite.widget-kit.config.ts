@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { HOST_FILE, HOST_HTML } from "./widget-kit/host";
 
 /**
  * The kit chat widgets run on (docs/widgets.md), built to `dist/widget-kit/`
@@ -29,8 +30,9 @@ const FONTS = [
   "manrope/files/manrope-latin-ext-wght-normal.woff2",
 ];
 
-/** `kit.css`, its fonts, and KaTeX's stylesheet and fonts, at fixed paths:
- *  `srcdoc` links `kit.css` and the maths chunk resolves `katex/` beside it. */
+/** `kit.css`, its fonts, KaTeX's stylesheet and fonts, and the frames' host
+ *  page, at fixed paths: a widget document links `kit.css`, the maths chunk
+ *  resolves `katex/` beside it, and every sandboxed frame loads `host.html`. */
 function kitFiles(): Plugin {
   return {
     name: "oculus:widget-kit-files",
@@ -39,6 +41,7 @@ function kitFiles(): Plugin {
       const copy = (fileName: string, from: string) =>
         this.emitFile({ type: "asset", fileName, source: readFileSync(from) });
       copy("kit.css", path.join(kit, "kit.css"));
+      this.emitFile({ type: "asset", fileName: HOST_FILE, source: HOST_HTML });
       for (const font of FONTS) copy(`fonts/${path.basename(font)}`, path.join(fontsource, font));
       copy("katex/katex.min.css", path.join(katex, "katex.min.css"));
       for (const font of readdirSync(path.join(katex, "fonts")))

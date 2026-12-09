@@ -93,7 +93,8 @@ export function ShareDialogBody({ view, authority, confirmingStop, kind, ...acti
 export function ShareLimits({ kind }: { kind: DrawingKind }) {
   return (
     <ul className="flex list-disc flex-col gap-1 pl-4 text-[11px] leading-relaxed text-muted-foreground">
-      <li>Works on the same network or over your VPN. Public and guest Wi‑Fi often keep devices apart, so a device there may not open the link.</li>
+      <li>Works on the same network or over your VPN, over unencrypted HTTP and WebSocket: others on that network could see the {kindNoun(kind)} and its link.</li>
+      <li>Campus, public and guest Wi‑Fi often keep devices apart, so a device there may not open the link.</li>
       <li>Anyone with the link can edit this {kindNoun(kind)} until you stop sharing.</li>
       <li>If this Mac’s address changes, the link and code here update; a device that only has the old link has to open the new one.</li>
     </ul>

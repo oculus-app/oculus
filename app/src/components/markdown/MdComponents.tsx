@@ -126,9 +126,11 @@ function LibraryImage({ path, alt }: { path: string; alt?: string }) {
 
 /**
  * `![alt](src)`: a library picture or HTML page drawn in place
- * (`OutputEmbed`), any other library file as its chip, then any src with a
- * scheme as-is; a schemeless path to nothing renders its alt text rather
- * than WebKit's broken-image glyph.
+ * (`OutputEmbed`), any other library file as its chip, a web picture as a
+ * link to it (the app's CSP loads no remote picture, so a reply can't leak
+ * what it read through an image URL), then any other src with a scheme
+ * as-is; a schemeless path to nothing renders its alt text rather than
+ * WebKit's broken-image glyph.
  */
 function MdImage({ src, alt, ...p }: any) {
   const raw = typeof src === "string" ? src : "";
@@ -137,6 +139,7 @@ function MdImage({ src, alt, ...p }: any) {
   const path = attachmentPath(pathname) ?? cite?.path;
   if (path && embedKind(path)) return <OutputEmbed key={raw} path={path} alt={alt} suffix={query + hash} />;
   if (path) return <FileChip path={path} onClick={(newTab) => openCitation(cite ?? { path }, newTab)} />;
+  if (/^https?:/i.test(raw)) return <ReferenceLink href={raw}>{alt || raw}</ReferenceLink>;
   if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^file:/i.test(raw))
     return (
       <img className="max-w-full max-h-80 rounded-lg my-3 border border-border" src={raw} alt={alt} {...p} />

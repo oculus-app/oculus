@@ -3,6 +3,7 @@ import { X } from "@phosphor-icons/react";
 import { Dialog, DialogCanvas, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { IconAction } from "@/components/markdown/embed/IconAction";
 import { useWidgetFrame } from "./useWidgetFrame";
+import { SandboxFrame } from "../frame/SandboxFrame";
 import { AskChoice, AskRunning } from "./ask/AskLine";
 import type { AskControls } from "./ask/useWidgetAsk";
 
@@ -21,6 +22,7 @@ const EXPANDED_WIDTH = 960;
  */
 export function WidgetExpand({
   doc,
+  kitBase,
   title,
   height,
   onState,
@@ -28,6 +30,8 @@ export function WidgetExpand({
   onClose,
 }: {
   doc: string;
+  /** The kit's URL the document was built for. */
+  kitBase: string;
   title: string;
   /** The inline frame's height, until this frame reports its own. */
   height: number;
@@ -50,11 +54,10 @@ export function WidgetExpand({
             className="mx-auto overflow-hidden rounded-xl border border-border bg-card"
             style={{ maxWidth: EXPANDED_WIDTH }}
           >
-            <iframe
-              ref={frame}
-              // Same sandbox as the inline frame: never `allow-same-origin`.
-              sandbox="allow-scripts"
-              srcDoc={doc}
+            <SandboxFrame
+              frameRef={frame}
+              doc={doc}
+              kitBase={kitBase}
               title={title}
               style={{ height: report.height ?? height }}
               className="block w-full border-0"

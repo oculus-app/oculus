@@ -39,7 +39,7 @@ library files; the rest of the frontend has its own pages:
 | Settings → Appearance: the mode, a card grid per mode, the accent, the window frame (macOS) and the code font ([ui.md](./ui.md)) | `app/src/pages/settings/AppearancePage.tsx`, `app/src/components/settings/appearance/`, `app/src/lib/ui/themes/` |
 | Settings → Device sharing: what sharing is, live shares with Stop and Stop all ([device-sharing.md](./device-sharing.md#desktop-ui)) | `app/src/pages/settings/integrations/DeviceSharingPage.tsx`, `app/src/components/settings/sharing/` |
 | Settings → Calendars: the sync row, Oculus's three calendars, the student's calendars by source with their Show and agent switches, and the Add calendar slot ([calendar.md](./calendar.md#imported-calendars-are-read-only-and-replaced-per-calendar)) | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` |
-| Settings → Skills and MCP: the page and its three tabs (`SkillsAndMcpSection`, `SkillsTab`, `ServersTab`, `PluginsTab`), skill rows (`SkillRows.tsx`), a plugin's row on the Skills tab (`PluginSkillsRow.tsx`), the plugin row and what it opens on (`PluginRow.tsx`, `OpenableRow.tsx`), a shipped or fetched icon (`ShippedIcon.tsx`) and the session's site icons (`siteIcons.ts`), shared cells, switches, the jump from a plugin's skill or server to its plugin's row and the hint on that row, the sticky folding group bands and their "Turn all" (`parts.tsx`), row and group glyphs (`glyphs.ts`), the Filter menu and its state (`ExtrasFilterMenu.tsx`, `useExtrasFilter.ts`), the cached `harness_extras` read, the chained `harness_extras_set` writes, installs and removes (`useExtras`), a skill's files (`SkillDialog`, `SkillFiles`), Add skill's link, pick and review steps (`add/`), the check for updates and the update review (`update/`), skills.sh search in the link step (`add/useSkillSearch.ts`, `add/SearchResults.tsx`, `lib/harness/skillSearch.ts`), and the pure first-sentence, search, filter, grouping, count, switch, link, name and update helpers ([harness.md](./harness.md#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it)) | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src/lib/harness/extras.ts` |
+| Settings → Skills and MCP: the page and its three tabs (`SkillsAndMcpSection`, `SkillsTab`, `ServersTab`, `PluginsTab`), skill rows (`SkillRows.tsx`), a plugin's row on the Skills tab (`PluginSkillsRow.tsx`), the plugin row and what it opens on (`PluginRow.tsx`, `OpenableRow.tsx`), a shipped or fetched icon (`ShippedIcon.tsx`) and the session's site icons (`siteIcons.ts`), shared cells, switches, the jump from a plugin's skill or server to its plugin's row and the hint on that row, the sticky folding group bands and their "Turn all" (`parts.tsx`), row and group glyphs (`glyphs.ts`), the Filter menu and its state (`ExtrasFilterMenu.tsx`, `useExtrasFilter.ts`), the cached `harness_extras` read, the chained `harness_extras_set` writes and removes (`useExtras`), a skill's files (`SkillDialog`, `SkillFiles`), the check for updates and the update review (`update/`), and the pure first-sentence, search, filter, grouping, count, switch and update helpers ([harness.md](./harness.md#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it)) | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src/lib/harness/extras.ts` |
 | Parser and embedding engine selection UI | `app/src/components/settings/shared/EngineSelect.tsx` |
 | Parse state, pipeline ledger, recovery sweep | `app/src/lib/pipeline/parseState.ts`, `app/src/stores/sync/parseStore.ts`, `app/src/stores/sync/pipelineStore.ts`, `app/src/hooks/sync/useQualitySweep.ts` |
 | Scraped document metadata loaders | `app/src/hooks/data/useCourseFileData.ts`, `app/src/hooks/data/useModuleTocs.ts` |
@@ -952,6 +952,27 @@ The editor a document opens in is [editor.md](./editor.md). Whiteboards and
 notebooks are listed by Drive, with `whiteboard` and `notebook` categories and
 versioned `.whiteboard` and `.notebook` files; see
 [drawing-whiteboard.md](./drawing-whiteboard.md).
+
+## The app window runs under a strict CSP
+
+`app.security.csp` in `app/src-tauri/tauri.conf.json` is the app window's
+policy, and `app/tests/repo/csp.test.ts` pins it. Scripts come only from the
+app's own bundle (`'self'`, plus `'wasm-unsafe-eval'` for the maths and
+whiteboard wasm; never `'unsafe-eval'`); connections go to the app, the IPC,
+the media server on `127.0.0.1`, `data:` and `blob:`; images and media come from
+the app, `asset:`, the media server, `data:` and `blob:`; frames only from the app
+and the media server; no objects, `<base>` or form posts. No remote host is
+listed, so a remote image or script in a reply or a note never loads: an
+`https:` image in markdown renders as a link to it (`MdImage` in
+`MdComponents.tsx`). Tauri adds a nonce or hash for its own inline scripts;
+`dangerousDisableAssetCspModification: ["style-src"]` keeps styles
+`'unsafe-inline'`, which the UI's `style=` attributes need. The policy applies
+to the bundled app, not to `tauri dev`'s dev server, so check a CSP change in a
+built app.
+
+Frames that run scripts load the widget kit's host page instead of a
+`srcdoc`, which would inherit this policy
+([widgets.md](./widgets.md#frames-load-the-kits-host-page)).
 
 ## Gotchas
 

@@ -8,6 +8,7 @@ pub mod network;
 pub mod onnx;
 pub(crate) mod pipeline_events;
 pub mod platform;
+pub mod public_ip;
 pub mod stream;
 pub mod trash;
 pub mod upper;

@@ -571,6 +571,12 @@ The window is **5 s or 20 files**, with **8 batches in flight**.
   quote the signed URLs it issued.
 - Images stage in a scratch directory named unlike the link prefix, so a parse
   that dies halfway cannot overwrite prior artifacts.
+- **A result ZIP unpacks within limits**, from either engine
+  (`safe_extract` in `mineru/client/archive.rs`): every entry must land inside
+  the destination, at most 20,000 entries, 256 MiB an entry and 1 GiB in all.
+  Sizes are counted as bytes are written, not taken from the archive's
+  headers; past a limit the partial file is removed and the document fails
+  as `oversized-result-zip`, which surfaces like any failed parse.
 
 **The ledger (`mineru-usage.json`) guesses what is left**, because MinerU has no
 endpoint that says. Files over 200 MB or 200 pages are refused before upload;

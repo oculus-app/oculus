@@ -11,7 +11,9 @@ pub fn for_path(path: &str) -> Option<&'static str> {
         "ttf" => "font/ttf",
         "png" => "image/png",
         "svg" => "image/svg+xml",
-        "json" | "map" => "application/json",
+        "json" => "application/json",
+        // Source maps only from a debug build (`path.rs`).
+        "map" if cfg!(debug_assertions) => "application/json",
         _ => return None,
     })
 }
@@ -32,6 +34,10 @@ mod tests {
             Some("text/javascript; charset=utf-8")
         );
         assert_eq!(for_path("assets/a.exe"), None);
+        assert_eq!(
+            for_path("assets/a.js.map").is_some(),
+            cfg!(debug_assertions)
+        );
         assert_eq!(for_path("assets/noext"), None);
     }
 }

@@ -30,6 +30,7 @@ describe("share dialog", () => {
     expect(text(html)).toContain("Not shared");
     expect(text(html)).toContain("Start sharing");
     expect(text(html)).toContain("guest Wi‑Fi");
+    expect(text(html)).toContain("unencrypted HTTP and WebSocket");
     expect(html).not.toContain("<svg");
     expect(html).not.toContain(KEY);
   });

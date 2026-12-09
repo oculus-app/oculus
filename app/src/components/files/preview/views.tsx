@@ -5,6 +5,8 @@ import { MarkdownText } from "@/components/files/FileMarkdown";
 import { MD_COMPONENTS } from "@/components/markdown/MdComponents";
 import { baseHref, prepare } from "@/components/markdown/embed/pagePrepare";
 import { usePageHeight } from "@/components/markdown/embed/usePageHeight";
+import { SandboxFrame } from "@/components/markdown/frame/SandboxFrame";
+import { useKitBase } from "@/components/markdown/widget/useWidgetSources";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LoadingFill } from "@/components/ui/layout/PageParts";
 import { useDataDir } from "@/hooks/backend/useDataDir";
@@ -110,15 +112,23 @@ export function Page({ path, html, name }: { path: string; html: string; name: s
   const dark = useSyncExternalStore(subscribeDark, isDark);
   const frame = useRef<HTMLIFrameElement>(null);
   const doc = useMemo(() => (dataDir ? prepare(html, baseHref(dataDir, path), dark, true) : null), [dataDir, html, path, dark]);
+  const kit = useKitBase();
   const height = usePageHeight(frame, doc);
-  if (!doc) return <LoadingFill />;
+  if (kit?.error)
+    return (
+      <div className="px-6 py-5">
+        <Alert variant="destructive">
+          <AlertDescription className="text-[13px]">Couldn't show {name}: {kit.error}</AlertDescription>
+        </Alert>
+      </div>
+    );
+  if (!doc || !kit?.base) return <LoadingFill />;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <iframe
-        ref={frame}
-        // Never `allow-same-origin`: the page would get the app's origin and the Tauri IPC.
-        sandbox="allow-scripts"
-        srcDoc={doc}
+      <SandboxFrame
+        frameRef={frame}
+        doc={doc}
+        kitBase={kit.base}
         title={name}
         style={{ height }}
         className="block min-h-full w-full border-0 bg-card"

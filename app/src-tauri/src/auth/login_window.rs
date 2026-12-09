@@ -6,7 +6,7 @@ mod confirmation;
 
 use std::sync::{Arc, Mutex};
 
-use tauri::webview::PageLoadEvent;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use super::{
@@ -43,6 +43,7 @@ pub fn open_canvas_window(app: AppHandle) -> Result<(), String> {
 
     let dir = crate::library::paths::data_dir();
     let app_nav = app.clone();
+    let app_popup = app.clone();
     let app_win = app.clone();
     let confirmation = Arc::new(Mutex::new(Confirmation::default()));
     let confirmation_load = Arc::clone(&confirmation);
@@ -52,6 +53,26 @@ pub fn open_canvas_window(app: AppHandle) -> Result<(), String> {
         .inner_size(900.0, 700.0)
         .center()
         .visible(true)
+        // The IdP's pages and their frames, never `file:` or Tauri's schemes.
+        .on_navigation(crate::shell::browser::scheme::may_navigate)
+        // Never allow a default popup: on WebView2 that opens an unfiltered
+        // Edge window outside `on_navigation`. Keep web popups in this window.
+        .on_new_window(move |url, _| {
+            if !crate::shell::browser::scheme::is_web_page(&url) {
+                elog!(
+                    "[oculus] auth: login window asked for a {} popup; refused",
+                    url.scheme()
+                );
+                return NewWindowResponse::Deny;
+            }
+            let app = app_popup.clone();
+            std::thread::spawn(move || {
+                if let Some(w) = app.get_webview_window("canvas-auth") {
+                    let _ = w.navigate(url);
+                }
+            });
+            NewWindowResponse::Deny
+        })
         .on_page_load(move |_, payload| {
             if !matches!(payload.event(), PageLoadEvent::Finished)
                 || !is_authenticated_url(payload.url())

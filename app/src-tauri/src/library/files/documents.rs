@@ -4,7 +4,7 @@
 //! and moves on rename, so every mutating command checks the path's shape
 //! (`layout::own_file_ok`) before resolving it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::uploads::step_aside;
 use super::ImportedFile;
@@ -28,20 +28,70 @@ pub(super) fn document_name(title: &str) -> String {
 
 /// A document's absolute path, or an error — the one place the guard runs.
 fn document_path(relative_path: &str) -> Result<std::path::PathBuf, String> {
+    document_path_in(&crate::library::paths::data_dir(), relative_path)
+}
+
+/// [`document_path`] under `root`. Past the name guard, no segment may be a
+/// symlink (even one pointing inside the library, as `whiteboards::checked`
+/// rules), each folder must be a folder and stay inside `root` once
+/// resolved, and an existing note must be a plain file: a link planted in a
+/// subject's folder must not turn a save into a write elsewhere on disk.
+pub(super) fn document_path_in(root: &Path, relative_path: &str) -> Result<PathBuf, String> {
     if !layout::own_file_ok(relative_path, OwnKind::Document) {
         return Err(format!("{relative_path} is not one of your documents"));
     }
-    Ok(crate::library::paths::data_dir().join(relative_path))
+    let root = crate::runtime::platform::canonicalize(root).map_err(|e| e.to_string())?;
+    let parts: Vec<&str> = relative_path.split('/').collect();
+    let last = parts.len() - 1;
+    let mut path = root.clone();
+    for (i, part) in parts.iter().enumerate() {
+        path.push(part);
+        match std::fs::symlink_metadata(&path) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(format!("{relative_path} goes through a symlink"))
+            }
+            Ok(meta) if i < last && !meta.is_dir() => {
+                return Err(format!("{relative_path} is not inside a folder"))
+            }
+            Ok(meta) if i == last && !meta.is_file() => {
+                return Err(format!("{relative_path} is not a file"))
+            }
+            Ok(_) => {}
+            // Nothing below a missing segment exists to be a link.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                for tail in &parts[i + 1..] {
+                    path.push(tail);
+                }
+                return Ok(path);
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+        if i < last
+            && !crate::runtime::platform::canonicalize(&path)
+                .map_err(|e| e.to_string())?
+                .starts_with(&root)
+        {
+            return Err(format!("{relative_path} is outside the library"));
+        }
+    }
+    Ok(path)
 }
 
 /// A note's pictures: `layout::note_assets_dir()` beside it, so they resolve
 /// relative to the note for every reader (`useLibraryMdComponents` in
-/// `FileViewer.tsx`). Takes the path `document_path` guarded.
+/// `FileViewer.tsx`). Takes the path `document_path` guarded; the folder
+/// itself must not be a symlink either.
 pub(super) fn document_assets_dir(note: &Path) -> Result<std::path::PathBuf, String> {
     let dir = note
         .parent()
-        .ok_or_else(|| format!("{} has no folder", note.display()))?;
-    Ok(dir.join(layout::note_assets_dir()))
+        .ok_or_else(|| format!("{} has no folder", note.display()))?
+        .join(layout::note_assets_dir());
+    match std::fs::symlink_metadata(&dir) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
+            Err(format!("{} is not a plain folder", dir.display()))
+        }
+        _ => Ok(dir),
+    }
 }
 
 /// The link the editor writes, relative to the note (survives a rename).

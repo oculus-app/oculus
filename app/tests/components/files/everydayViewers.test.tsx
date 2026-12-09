@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { parseHTML } from "linkedom";
 import { act } from "react";
 import { isMac } from "@/lib/platform";
@@ -90,6 +90,10 @@ describe("each extension resolves to its viewer", () => {
 
 describe("a web page's frame", () => {
   test("runs scripts with no origin of its own and reports its height", async () => {
+    const kit = await import("@/components/markdown/widget/kit");
+    const { FRAME_DOC, FRAME_READY } = await import("../../../widget-kit/host");
+    const KIT = "http://127.0.0.1:4242/widget-kit/";
+    const spies = [spyOn(kit, "knownKitBase").mockReturnValue(KIT), spyOn(kit, "widgetKitBase").mockResolvedValue(KIT)];
     const { createRoot } = await import("react-dom/client");
     const { Page } = await import("@/components/files/preview/views");
     const el = document.body.appendChild(document.createElement("div"));
@@ -105,8 +109,27 @@ describe("a web page's frame", () => {
     expect(frame).not.toBeNull();
     expect(frame!.getAttribute("sandbox")).toBe("allow-scripts");
     expect(frame!.getAttribute("sandbox")).not.toContain("allow-same-origin");
-    // linkedom keeps React's attribute name as written.
-    const doc = frame!.getAttribute("srcdoc") ?? frame!.getAttribute("srcDoc") ?? "";
+    // Never `srcdoc`, which would inherit the app's CSP: the kit's host page, handed the page once it is ready.
+    expect(frame!.getAttribute("srcdoc") ?? frame!.getAttribute("srcDoc")).toBeNull();
+    expect(frame!.getAttribute("src")).toBe(`${KIT}host.html`);
+    const posted: unknown[] = [];
+    const inner = { postMessage: (message: unknown, target: string) => posted.push([message, target]) };
+    Object.defineProperty(frame, "contentWindow", { value: inner, configurable: true });
+    const ready = (source: unknown, origin = "null") => {
+      const event = new dom.window.Event("message");
+      Object.assign(event, { data: { type: FRAME_READY }, source, origin });
+      window.dispatchEvent(event);
+    };
+    ready({ postMessage() {} });
+    ready(inner, "https://evil.example");
+    expect(posted).toEqual([]);
+    ready(inner);
+    ready(inner);
+    expect(posted).toHaveLength(1);
+    const [message, target] = posted[0] as [{ type: string; doc: string }, string];
+    expect([message.type, target]).toEqual([FRAME_DOC, "*"]);
+    const doc = message.doc;
+    expect(doc).toContain("Content-Security-Policy");
     // The base is the file's folder; the page reports its height and does not scroll itself.
     expect(doc).toContain('<base href="asset://localhost/%2Fdata/.oculus/agents/outputs/">');
     expect(doc).toContain("oculus-embed-height");
@@ -114,5 +137,6 @@ describe("a web page's frame", () => {
     // Nothing of the app's reaches the page: no IPC global, no app script.
     expect(doc).not.toContain("__TAURI");
     act(() => root.unmount());
+    for (const spy of spies) spy.mockRestore();
   });
 });

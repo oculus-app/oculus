@@ -183,7 +183,10 @@ send to a server or in a Referer. The page sends it only as
   plain path characters only, a known-key set when embedded, and a canonical
   root check (symlinks followed) on disk, with a fixed MIME per extension
   (`application/wasm` for WebAssembly). Pages get `nosniff`, `no-referrer`,
-  `no-store` and no framing; hashed assets cache for a year.
+  `no-store` and no framing; hashed assets cache for a year. A release build
+  refuses the diagnostics files — `assets/input-test.html`,
+  `assets/diagnostics-config.json` and any `.map` — even if they are on disk
+  (`companion/assets/path.rs`, [companion-diagnostics.md](./companion-diagnostics.md)).
 
 ## Limits
 
@@ -275,7 +278,10 @@ operates independently of drawing recovery and the sharing server.
 ## What sharing does not promise
 
 - LAN and VPN only: no relay, no TLS, no mDNS name. A device must reach one of
-  the listed addresses.
+  the listed addresses. The drawing, its commits and the key in the
+  `Authorization` header and `hello` cross the network as plain HTTP and
+  WebSocket, so anyone else on that network could read them; the share
+  dialog and Settings say so.
 - A changed address is not followed by a device: one that only knows a
   vanished address cannot find the Mac again; the Mac shows the new link
   and the device rejoins under a new origin, whose drafts do not follow.
@@ -348,6 +354,12 @@ runs. `app/src/lib/sharing/` is desktop-only (it calls Tauri), and
   skips without swift.
 - **Stop asks inline**, in the dialog and in Settings; Escape cancels the
   question before it closes the dialog.
+- **The dialog and Settings say the connection is not encrypted.** The share
+  dialog's limits (`ShareLimits` in `ShareDialogBody.tsx`) and Settings →
+  Device sharing (`SharingSettingsView.tsx`) both say sharing works on the same
+  network or a VPN over unencrypted HTTP and WebSocket, so others on that
+  network could see the drawing and its link, and that campus, public and
+  guest Wi‑Fi often keep devices apart.
 - **Settings → Device sharing** says what sharing is and is not, and lists the
   live shares from the event: the drawing's title from its open session, the
   device count, the addresses folded (the event's bare endpoints, so no link

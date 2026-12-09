@@ -28,6 +28,8 @@ mod task;
 mod tests;
 mod upload;
 
+#[cfg(test)]
+use archive::{extract_within, Limits};
 pub(in crate::parse::mineru) use archive::{find_content_list, page_count, safe_extract};
 pub use document::{CloudDocument, DocumentOutput};
 

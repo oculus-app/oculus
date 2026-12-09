@@ -23,7 +23,9 @@ export function SharingSettingsView(props: SharingSettingsProps) {
       <Section title="Device sharing" description="Draw on a whiteboard or notebook from an iPad or phone on your network.">
         <ul className="flex list-disc flex-col gap-1.5 pl-4 text-xs leading-relaxed text-muted-foreground">
           <li>Share a whiteboard or notebook from its header. A browser on the same network, or on your VPN, opens it from the link or QR code and edits it with you.</li>
-          <li>Oculus answers only on this Mac’s network addresses, without a relay, encryption or a name on the network. Public and guest Wi‑Fi often keep devices apart.</li>
+          <li>Oculus answers only on this Mac’s network addresses, with no relay and no name on the network.</li>
+          <li>The connection is unencrypted HTTP and WebSocket: others on the same network could see a shared drawing and its link. Share on a network you trust.</li>
+          <li>Campus, public and guest Wi‑Fi often keep devices apart, so sharing may not work there.</li>
           <li>A link holds the share’s key: anyone with it can edit that whiteboard or notebook until you stop sharing. Stopping makes it useless.</li>
           <li>Sharing is off whenever Oculus starts, and stops when Oculus quits.</li>
         </ul>

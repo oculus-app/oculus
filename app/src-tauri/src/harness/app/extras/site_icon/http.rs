@@ -1,10 +1,11 @@
 //! HTTPS-only GETs with bounded bodies and no credentials or cookies.
 
-use std::io::{self, Read};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
+use std::io::Read;
 use std::time::{Duration, Instant};
 
 use url::Url;
+
+use crate::runtime::public_ip::resolve_public;
 
 use super::dns_name;
 
@@ -29,36 +30,6 @@ pub(super) fn allowed(url: &Url) -> bool {
         && url.username().is_empty()
         && url.password().is_none()
         && url.host_str().is_some_and(dns_name)
-}
-
-/// Keep DNS aliases for local or private addresses out of the connection pool.
-fn resolve_public(host: &str) -> io::Result<Vec<SocketAddr>> {
-    Ok(host
-        .to_socket_addrs()?
-        .filter(|addr| public_address(addr.ip()))
-        .collect())
-}
-
-fn public_address(ip: IpAddr) -> bool {
-    fn public_v4(ip: Ipv4Addr) -> bool {
-        let [a, b, c, _] = ip.octets();
-        a != 0
-            && a < 224
-            && !(a == 100 && (64..=127).contains(&b))
-            && !(a == 192 && b == 0 && c == 0)
-            && !(a == 198 && (18..=19).contains(&b))
-            && !ip.is_private()
-            && !ip.is_loopback()
-            && !ip.is_link_local()
-            && !ip.is_documentation()
-    }
-    match ip {
-        IpAddr::V4(ip) => public_v4(ip),
-        IpAddr::V6(ip) => ip.to_ipv4_mapped().map_or_else(
-            || (ip.segments()[0] & 0xe000) == 0x2000 && ip.segments()[..2] != [0x2001, 0xdb8],
-            public_v4,
-        ),
-    }
 }
 
 /// Use a fresh agent per hop because the workspace enables ureq's cookie
@@ -128,24 +99,5 @@ mod tests {
             assert!(!allowed(&Url::parse(url).unwrap()), "{url}");
         }
         assert!(allowed(&Url::parse("https://static.example.com/").unwrap()));
-    }
-
-    #[test]
-    fn dns_results_must_be_public_addresses() {
-        for address in [
-            "127.0.0.1",
-            "169.254.1.1",
-            "192.168.0.1",
-            "100.64.0.1",
-            "::1",
-            "fe80::1",
-            "fd00::1",
-            "::ffff:127.0.0.1",
-        ] {
-            assert!(!public_address(address.parse().unwrap()), "{address}");
-        }
-        for address in ["8.8.8.8", "2606:4700::1111"] {
-            assert!(public_address(address.parse().unwrap()), "{address}");
-        }
     }
 }

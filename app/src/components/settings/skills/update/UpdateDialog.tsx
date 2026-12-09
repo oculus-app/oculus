@@ -20,7 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { LoadingFill } from "@/components/ui/layout/PageParts";
 import { PillTabs } from "@/components/ui/table/PillTabs";
 import { SkillFiles } from "../SkillDialog";
-import { ScriptsNote } from "../add/ReviewStep";
+import { ScriptsNote } from "./ScriptsNote";
 
 /** The installed skill a check found a newer version of. */
 export interface UpdateTarget {
@@ -149,7 +149,7 @@ export function UpdateDialog({
         )}
 
         <footer className="space-y-3 border-t border-border-subtle px-5 py-3">
-          <ScriptsNote count={scripts} verb="Update" />
+          <ScriptsNote count={scripts} />
           {error && (
             <p role="alert" data-selectable className="text-xs text-destructive">
               Couldn’t update it: {error}

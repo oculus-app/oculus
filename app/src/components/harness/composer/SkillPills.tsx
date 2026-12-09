@@ -1,14 +1,11 @@
 import { memo } from "react";
-import { FilmSlate, SquaresFour } from "@phosphor-icons/react";
+import { FilmSlate } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useSkillStore } from "@/stores/chat/skillStore";
 
-const PILLS = [
-  { label: "Make a video", icon: FilmSlate, skill: "oculus-studio" },
-  { label: "Make a widget", icon: SquaresFour, skill: null },
-];
+const PILLS = [{ label: "Make a video", icon: FilmSlate, skill: "oculus-studio" }];
 
 export const SkillPills = memo(function SkillPills({
   active = [],
@@ -23,7 +20,7 @@ export const SkillPills = memo(function SkillPills({
     <div className="flex max-w-full overflow-x-auto scrollbar-none">
       <div className="mx-auto flex flex-nowrap items-center gap-2">
         {PILLS.map(({ label, icon: Icon, skill }) => {
-          const isActive = skill != null && active.includes(skill);
+          const isActive = active.includes(skill);
           return (
             <Tooltip key={label}>
               <TooltipTrigger asChild>
@@ -32,15 +29,15 @@ export const SkillPills = memo(function SkillPills({
                     type="button"
                     variant="outline"
                     size="sm"
-                    aria-pressed={skill ? isActive : undefined}
-                    disabled={!skill || (!isActive && !names?.has(skill))}
+                    aria-pressed={isActive}
+                    disabled={!isActive && !names?.has(skill)}
                     className={cn(
                       "whitespace-nowrap",
                       isActive &&
                         "border-brand/45 bg-brand-muted text-brand hover:bg-brand-muted hover:text-brand dark:border-brand/50 dark:bg-brand-muted dark:hover:bg-brand-muted",
                     )}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => skill && onToggle(skill)}
+                    onClick={() => onToggle(skill)}
                   >
                     <Icon weight={isActive ? "fill" : "regular"} />
                     {label}
@@ -48,7 +45,7 @@ export const SkillPills = memo(function SkillPills({
                 </span>
               </TooltipTrigger>
               <TooltipContent>
-                {!skill ? "Coming soon" : isActive ? `Remove the ${skill} skill` : `Use the ${skill} skill`}
+                {isActive ? `Remove the ${skill} skill` : `Use the ${skill} skill`}
               </TooltipContent>
             </Tooltip>
           );

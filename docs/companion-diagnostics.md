@@ -2,12 +2,15 @@
 
 An optional local receiver keeps timestamped browser traces on the Mac so a
 reported freeze can be matched to input, drawing and save activity. It runs
-independently of Oculus and needs no desktop restart.
+independently of Oculus and needs no desktop restart. Everything here is in a
+diagnostics build of the companion only, served by a debug build of the app.
 
 ## Where
 
 | Piece | Location |
 | --- | --- |
+| Whether this build carries diagnostics | `app/src/companion/diagnosticsBuild.ts`, `app/vite.companion.config.ts` |
+| The release app's refusal of diagnostics files | `app/src-tauri/src/companion/assets/path.rs` (`diagnostics_only`), `app/src-tauri/src/companion/assets/mime.rs` |
 | Start the receiver, validate batches, rotate the log | `app/scripts/companion-diagnostics.ts` |
 | Capture browser inputs, lifecycle, slow operations and errors | `app/src/companion/diagnostics/index.ts` |
 | Isolated browser input comparison pad | `app/input-test.html`, `app/src/companion/diagnostics/inputTest.ts` |
@@ -16,6 +19,18 @@ independently of Oculus and needs no desktop restart.
 | Gesture and tool decisions, camera moves, paint timing | `app/src/hooks/whiteboard/useWhiteboardInteraction.ts` |
 | The debug button's on-screen touch, Pencil and gesture overlay | `app/src/companion/DebugToggle.tsx`, `app/src/companion/gestureOverlay.ts` |
 | Rebase, operation persistence and drawing serialization timing | `app/src/lib/companion/shareClient.ts`, `app/src/lib/companion/drafts.ts` |
+
+## Only a diagnostics build carries it
+
+`bun run companion:build` makes the shipped companion: no diagnostics probe,
+no debug button, no `input-test.html` and no source maps
+(`COMPANION_DIAGNOSTICS` is false, so the bundler drops that code). Build it
+with `VITE_COMPANION_DIAGNOSTICS=1 bun run companion:build` to get all four;
+the Vite dev server has them too. The `tauri dev` preflight builds without the
+variable and skips a fresh build, so run the diagnostics build by hand after
+it. A release build of the app refuses `assets/input-test.html`,
+`assets/diagnostics-config.json` and any `.map` from the companion's assets
+even when they are on disk, so a release app never turns tracing on.
 
 ## A local receiver enables tracing on the next page refresh
 
@@ -27,7 +42,8 @@ It publishes `app/dist/companion/assets/diagnostics-config.json` with that
 port and a temporary diagnostic token, and restores the config after a
 companion rebuild. SIGINT or SIGTERM stops it and removes its config.
 
-Build the companion with `bun run companion:build` and refresh its iPad page.
+Build the companion with `VITE_COMPANION_DIAGNOSTICS=1 bun run companion:build`
+and refresh its iPad page.
 The browser checks for the config at startup. Without it, the diagnostic worker,
 input listeners and heartbeat timers are absent. This config is a static asset;
 its filename and browser requests contain no sharing secret.
@@ -66,8 +82,8 @@ Painting, pointer handlers, document diff/application, reconciliation,
 serialization and storage have named timing spans. Synchronous operations over
 32 ms and asynchronous storage operations over 250 ms record their duration and
 caller stack. JavaScript errors and rejected promises record their error stacks.
-Hidden source maps are emitted beside the companion bundle for local decoding
-of these stack locations.
+A diagnostics build emits hidden source maps beside the companion bundle for
+local decoding of these stack locations.
 
 ## Camera records explain an unexpected scroll
 
@@ -84,7 +100,7 @@ fit, zoom, resize, external, publish), and a drawing area size change records
 
 ## The debug button shows gestures for a screen recording
 
-The bug button beside Expand on the drawing page turns an overlay on and off,
+In a diagnostics build, the bug button beside Expand on the drawing page turns an overlay on and off,
 remembered on that device and independent of the receiver. It draws a ring
 under each finger (red when the system cancels the touch), a filled dot under
 the Pencil and a hollow one while it hovers, and a panel in the bottom-left
@@ -124,8 +140,8 @@ memory without limit.
 
 ## A separate pad compares input without opening a notebook
 
-`/c/assets/input-test.html` is a standalone entry served by the same sharing
-server. Open it in another tab on the device. It paints only temporary ink and
+`/c/assets/input-test.html` is a standalone entry of a diagnostics build,
+served by the same sharing server in a debug app. Open it in another tab on the device. It paints only temporary ink and
 counts pointer contacts, raw touch starts and test-button taps. Its import graph
 excludes React, the drawing editor, the sharing client and notebook storage.
 Nothing drawn here is saved or sent as document content.
@@ -140,6 +156,7 @@ the temporary ink.
 
 ## Gotchas
 
+- Never let a release build serve `input-test.html`, the diagnostics config or a `.map` — `diagnostics_only` in `companion/assets/path.rs` refuses them and its test checks.
 - Refresh the iPad page after enabling the receiver; an existing page does not install diagnostics retroactively.
 - Keep the receiver running while reproducing; stopping it removes the config and prevents further uploads.
 - A diagnostic failure must never change a drawing handler's result or exception.

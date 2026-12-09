@@ -532,13 +532,16 @@ folder with its new place; [library-move.md](./library-move.md)).
 - **`own_file_ok(rel, kind)` is the guard of every command that writes,
   renames or deletes the student's files** (notes, uploads, whiteboards,
   notebooks): in the own zone, the kind's extension, no dot-name (staging
-  files and a note's `.assets/` are dot-names), no `:`. Drawings add a
+  files and a note's `.assets/` are dot-names), no `:`. Drawings and notes add a
   refusal of any symlink on the way (`checked` in
-  `app/src-tauri/src/library/files/whiteboards.rs`).
+  `app/src-tauri/src/library/files/whiteboards.rs`, `document_path_in` in
+  `documents.rs`): every segment must be a real folder inside the data dir,
+  and a note's `.assets/` must not be a link either.
 - **IPC commands that read what the frontend names go through
   `resolve`** or `resolve_absolute` (`echo360_read_transcript`, which gets a
-  stored absolute path): `Outside` is refused, and so is a path whose
-  symlinks lead out of the data dir. `read_course_file` and
+  stored absolute path, and reads only a `.vtt`, `.srt` or `.txt` file in the
+  synced or own zone, `transcript_file` in `lectures/commands.rs`): `Outside`
+  is refused, and so is a path whose symlinks lead out of the data dir. `read_course_file` and
   `course_file_has_content` take a narrower list ([viewers.md](./viewers.md)):
   the state folder is refused but for the agents' workspace, the derived
   records and the view cache.
@@ -739,6 +742,12 @@ JavaScript.
 - WebKit has no public favicon API, so Rust fetches the icon beside each page
   load and emits `browser-favicon`; the frontend owns the `browser_favicons`
   rows. Rust sees events, the frontend owns rows — the same split as history.
+  `shell/browser/favicon.rs` asks only for the origin's `/favicon.ico` and
+  its root page's `<link rel=icon>`, never the page's own URL with its query.
+  Every hop, redirects included (five at most, eight seconds in all), is
+  `http`/`https` without credentials, resolved by `runtime::public_ip` and
+  refused unless every address is public, so a page cannot steer the fetch
+  at the machine or its network.
 
 ## Native pages show through holes the app opens
 
