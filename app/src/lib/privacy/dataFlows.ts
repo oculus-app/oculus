@@ -48,6 +48,12 @@ export const DATA_FLOWS: readonly DataFlow[] = [
     when: "Each chat, under that provider's own terms.",
   },
   {
+    service: "Calendar links you subscribe to",
+    hosts: "The host of each .ics address you add (Google Calendar, Outlook, iCloud, …)",
+    what: "A request for that calendar, which the address itself identifies. Nothing of yours is sent; Oculus only reads it.",
+    when: "Only for links you add in Settings → Calendars, on each calendar sync and refresh.",
+  },
+  {
     service: "YouTube and Vimeo",
     hosts: "www.youtube.com, vimeo.com (oEmbed)",
     what: "The address of a video embedded in a course page, to show its title and thumbnail.",

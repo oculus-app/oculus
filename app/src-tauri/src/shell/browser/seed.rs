@@ -382,7 +382,10 @@ pub(super) fn recover_sso(app: &AppHandle, id: u32) {
             })
             .unwrap_or_default();
         let me = format!("https://{sso_host}/api/v1/sessions/me");
+        // The identity provider sees the User-Agent every university request
+        // sends (`keyd_core::user_agent`, docs/sync.md).
         let mut probe = ureq::get(&me)
+            .set("User-Agent", keyd_core::user_agent::BROWSER)
             .timeout(Duration::from_secs(20))
             .set("Accept", "application/json");
         if !header.is_empty() {

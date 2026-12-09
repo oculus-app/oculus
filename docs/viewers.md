@@ -1214,7 +1214,8 @@ lecture player shows bottom-right in the frame once the lecture is over.
   a row with `restrict_download` before any request, with the sentence the
   backend uses ([sync.md](./sync.md#echo360-is-an-lti-launch-with-up-to-two-streams));
   the Lectures list and the player show it as it is, without their
-  "Download failed:" prefix, and Up Next's card shows its failed state.
+  "Download failed:" prefix, and Up Next's card offers no Download, saying
+  instead that download is off and to watch it on Echo360.
 
 ## Dictation transcribes private microphone clips
 

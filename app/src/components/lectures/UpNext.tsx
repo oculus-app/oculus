@@ -10,6 +10,7 @@ import { getNextLecture, type Lecture } from "@/lib/db";
 import { fmtDurationSecs, fmtLectureDate } from "@/lib/lectures";
 import {
   LECTURE_DOWNLOADED_EVENT,
+  LECTURE_DOWNLOAD_OFF,
   dlKey,
   downloadLecture,
   isDownloading,
@@ -92,6 +93,8 @@ export function UpNextCard({
   onDismiss: () => void;
 }) {
   const downloaded = !!(next.video_path || next.video2_path);
+  // Echo360's copyright settings turn download off: say so, offer nothing.
+  const restricted = !downloaded && next.restrict_download === 1;
   const downloading = useLectureDownloads((s) => isDownloading(s, next.id));
   const percent = useLectureDownloads((s) => s.progress[dlKey(next.id, 1)]?.percent ?? 0);
   const [failed, setFailed] = useState(false);
@@ -195,6 +198,10 @@ export function UpNextCard({
                 <span className="relative hidden tabular-nums motion-reduce:inline">in {left}</span>
               )}
             </Button>
+          ) : restricted ? (
+            <span className="min-w-0 text-[11px] text-white/70" title={LECTURE_DOWNLOAD_OFF}>
+              Download is off for this recording. Watch it on Echo360.
+            </span>
           ) : (
             <Button
               size="xs"

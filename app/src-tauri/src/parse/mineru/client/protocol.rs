@@ -155,8 +155,9 @@ impl MinerUCloud {
     pub(super) fn download_zip(&self, url: &str, destination: &Path) -> Result<(), ParseError> {
         check_transfer_url(url, "result")?;
         let mut last = ParseError::Offline("result download failed".into());
+        let accept_expired = parse_config().accept_expired_result_cert;
         for attempt in 0..3u32 {
-            let agent = result_tls::agent(parse_config().accept_expired_result_cert);
+            let agent = result_tls::agent(accept_expired);
             let attempted = agent
                 .get(url)
                 .call()
@@ -182,9 +183,11 @@ impl MinerUCloud {
                     }
                 }
                 Err(ureq::Error::Transport(transport)) => {
-                    last = ParseError::Offline(
-                        refused_cert_detail().unwrap_or_else(|| transport_detail(&transport)),
-                    )
+                    let (error, retry) = result_transport_failure(&transport, accept_expired);
+                    if !retry {
+                        return Err(error);
+                    }
+                    last = error;
                 }
             }
             if attempt < 2 {
@@ -195,12 +198,48 @@ impl MinerUCloud {
     }
 }
 
-/// Why a result download failed when the handshake met the CDN's expired
-/// certificate and Settings → Parsing does not accept it: what to do, in place
-/// of the bare TLS error.
-fn refused_cert_detail() -> Option<String> {
-    let state = result_tls::state(false);
-    (state.certificate == "expired").then(|| EXPIRED_REFUSED.to_string())
+/// What a result download's transport failure becomes, and whether another
+/// attempt could help. Only a handshake that refused an expired certificate,
+/// while Settings → Parsing does not accept one, says what to do
+/// (`EXPIRED_REFUSED`) and stops: retrying meets the same certificate. Every
+/// other failure keeps its own detail.
+pub(super) fn result_transport_failure(
+    transport: &ureq::Transport,
+    accept_expired: bool,
+) -> (ParseError, bool) {
+    if !accept_expired && expired_certificate(transport) {
+        (ParseError::Offline(EXPIRED_REFUSED.into()), false)
+    } else {
+        (ParseError::Offline(transport_detail(transport)), true)
+    }
+}
+
+/// Whether `error`'s chain holds rustls refusing an expired certificate. ureq
+/// wraps the handshake's `rustls::Error` in an `io::Error`, whose own
+/// `source` skips it, so the wrapped error is read through `get_ref`.
+fn expired_certificate(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut next = Some(error);
+    while let Some(error) = next {
+        if let Some(tls) = error.downcast_ref::<rustls::Error>() {
+            return matches!(
+                tls,
+                rustls::Error::InvalidCertificate(
+                    rustls::CertificateError::Expired
+                        | rustls::CertificateError::ExpiredContext { .. }
+                )
+            );
+        }
+        if let Some(inner) = error
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::get_ref)
+        {
+            if expired_certificate(inner) {
+                return true;
+            }
+        }
+        next = error.source();
+    }
+    false
 }
 
 /// The failure a parse shows while the result CDN's certificate is expired

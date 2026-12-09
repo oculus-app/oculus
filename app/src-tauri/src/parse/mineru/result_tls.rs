@@ -78,6 +78,13 @@ pub fn state(accept_expired: bool) -> CertState {
     }
 }
 
+/// Marks the CDN seen with an expired certificate, as a refused handshake
+/// does, for tests of what follows one.
+#[cfg(test)]
+pub(crate) fn record_expired_for_test(not_after: u64) {
+    record(EXPIRED, not_after);
+}
+
 fn record(seen: u8, not_after: u64) {
     NOT_AFTER.store(not_after, Ordering::Relaxed);
     SEEN.store(seen, Ordering::Relaxed);

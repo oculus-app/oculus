@@ -64,7 +64,10 @@ pub fn syllabus(
         let raw_dur = duration_between(started, ended);
         let lesson_id = inner["id"].as_str().unwrap_or("").to_string();
         let hint = second_source_hint(lesson);
-        if hint.is_none() {
+        let restricted = download_restricted(lesson);
+        // A restricted lecture downloads nothing, its camera included, so
+        // its download endpoint is never asked.
+        if hint.is_none() && !restricted {
             unknown.push(out.len());
         }
 
@@ -77,7 +80,7 @@ pub fn syllabus(
             capture_secs: capture_secs(started, ended),
             echo_intro_secs: None,
             has_second_source: hint.unwrap_or(false),
-            restrict_download: download_restricted(lesson),
+            restrict_download: restricted,
         });
     }
     if !unknown.is_empty() {
@@ -151,9 +154,22 @@ pub(super) fn second_source_hint(lesson: &serde_json::Value) -> Option<bool> {
 /// Whether Echo360's copyright settings turn download off for a lesson:
 /// `restrictDownload` true in its `copyrightData`, as the player's properties
 /// carry it (`embed/properties.rs`), searched for since the syllabus's nesting
-/// is not stable. Absent is allowed, as Echo360 shows a download button then.
+/// is not stable; any `true` in the lesson restricts it. Absent is allowed, as
+/// Echo360 shows a download button then.
 pub(super) fn download_restricted(lesson: &serde_json::Value) -> bool {
-    find_key(lesson, "restrictDownload").and_then(serde_json::Value::as_bool) == Some(true)
+    any_key(lesson, "restrictDownload", &|v| v.as_bool() == Some(true))
+}
+
+/// Whether any value under `key`, anywhere in the tree, satisfies `test`:
+/// unlike `find_key`, a later match counts after an earlier one that fails.
+fn any_key(v: &serde_json::Value, key: &str, test: &dyn Fn(&serde_json::Value) -> bool) -> bool {
+    match v {
+        serde_json::Value::Object(map) => map
+            .iter()
+            .any(|(k, child)| (k == key && test(child)) || any_key(child, key, test)),
+        serde_json::Value::Array(items) => items.iter().any(|child| any_key(child, key, test)),
+        _ => false,
+    }
 }
 
 /// First value under `key` anywhere in the tree.

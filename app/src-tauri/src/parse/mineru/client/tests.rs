@@ -1172,3 +1172,57 @@ fn page_count_permits_cap_concurrent_pdf_reads() {
     );
     assert_eq!(active.load(Ordering::SeqCst), 0);
 }
+
+fn transport_of(error: std::io::Error) -> ureq::Transport {
+    match ureq::Error::from(error) {
+        ureq::Error::Transport(transport) => transport,
+        ureq::Error::Status(..) => unreachable!("an io error is a transport error"),
+    }
+}
+
+fn is_refused(error: &ParseError) -> bool {
+    matches!(error, ParseError::Offline(detail) if detail == protocol::EXPIRED_REFUSED)
+}
+
+fn expired_handshake() -> ureq::Transport {
+    let tls = rustls::Error::InvalidCertificate(rustls::CertificateError::Expired);
+    transport_of(std::io::Error::new(std::io::ErrorKind::InvalidData, tls))
+}
+
+#[test]
+fn a_refused_expired_result_certificate_says_what_to_do_and_stops_retrying() {
+    let (error, retry) = protocol::result_transport_failure(&expired_handshake(), false);
+    assert!(is_refused(&error), "{error:?}");
+    assert!(!retry);
+}
+
+#[test]
+fn an_accepted_expired_certificate_keeps_the_real_transport_error() {
+    crate::parse::mineru::result_tls::record_expired_for_test(1_700_000_000);
+    for transport in [
+        expired_handshake(),
+        transport_of(std::io::Error::new(
+            std::io::ErrorKind::ConnectionReset,
+            "reset",
+        )),
+    ] {
+        let (error, retry) = protocol::result_transport_failure(&transport, true);
+        assert!(!is_refused(&error), "{error:?}");
+        assert!(retry);
+    }
+}
+
+#[test]
+fn a_non_tls_failure_after_an_expired_handshake_is_not_called_the_certificate() {
+    crate::parse::mineru::result_tls::record_expired_for_test(1_700_000_000);
+    for kind in [
+        std::io::ErrorKind::ConnectionReset,
+        std::io::ErrorKind::TimedOut,
+        std::io::ErrorKind::NotFound,
+    ] {
+        let transport = transport_of(std::io::Error::new(kind, "no route"));
+        let (error, retry) = protocol::result_transport_failure(&transport, false);
+        assert!(!is_refused(&error), "{error:?}");
+        assert!(retry, "{kind:?} is retried");
+    }
+}

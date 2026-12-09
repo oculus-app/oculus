@@ -35,7 +35,7 @@ const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 /// `{"status":"unauthenticated"}`; anything else is not Canvas.
 fn check_is_canvas(base: &str) -> Result<(), String> {
     let url = format!("{base}/api/v1/users/self");
-    let resp = ureq::get(&url)
+    let resp = crate::sources::http::get(&url)
         .timeout(PROBE_TIMEOUT)
         .set("Accept", "application/json")
         .call();

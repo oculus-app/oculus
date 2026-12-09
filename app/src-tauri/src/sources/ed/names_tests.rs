@@ -96,6 +96,10 @@ fn a_role_on_the_site_or_in_any_case_marks_staff() {
     };
     let md = thread_md(&json!({"id": 77}), &detail, &board);
     assert!(md.contains("**By:** Cy Admin (staff)"), "{md}");
+
+    detail["users"] = json!([{"id": 3, "course_role": "tutor"}]);
+    let md = thread_md(&json!({"id": 77}), &detail, &board);
+    assert!(md.contains("**By:** Staff ·"), "{md}");
 }
 
 #[test]

@@ -36,7 +36,7 @@ export default function SettingsAboutPage() {
           <WarningCircle aria-hidden />
           <AlertTitle>Couldn't read the license texts</AlertTitle>
           <AlertDescription>
-            <p>{error}</p>
+            <p data-selectable>{error}</p>
             <Button variant="outline" size="sm" className="mt-2" onClick={load}>
               <ArrowsClockwise aria-hidden />
               Try again
@@ -78,6 +78,7 @@ function LicenseText({ label, text, failed }: { label: string; text?: string; fa
   }
   return (
     <pre
+      data-selectable
       tabIndex={0}
       aria-label={label}
       className="max-h-80 overflow-auto rounded-md border border-border-subtle bg-muted/40 p-3 font-mono text-xs/relaxed whitespace-pre-wrap text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"

@@ -47,9 +47,13 @@ still checked, only the clock is excused. Any other host or certificate error
 is refused, and a renewed certificate passes the ordinary check, so the
 exception lapses on its own. Each handshake records what it found.
 
-- Off, a download the expired certificate stops fails as `Offline` with
-  `EXPIRED_REFUSED` (`parse/mineru/client/protocol.rs`), which names the
-  setting and local MinerU as the two ways on; the Sync pipeline's
+- Off, a download whose handshake rustls refused for an expired certificate
+  fails at once, without the other two attempts, as `Offline` with
+  `EXPIRED_REFUSED` (`result_transport_failure`,
+  `parse/mineru/client/protocol.rs`), which names the setting and local
+  MinerU as the two ways on. Any other transport failure — DNS, a timeout,
+  a reset — keeps its own detail and is retried, whatever the last handshake
+  recorded, and on, no failure is called the certificate; the Sync pipeline's
   `ResultCertWarning` reads "Parse results blocked", and Settings → Parsing
   says the same under the switch.
 - On and in use, the warning reads "Expired certificate" and Settings says

@@ -452,4 +452,11 @@ fn a_lesson_whose_copyright_data_restricts_download_is_found_wherever_it_nests()
     assert!(!download_restricted(
         &serde_json::json!({ "copyrightData": null })
     ));
+
+    // Fails closed: one true anywhere wins over a false found first.
+    let mixed = serde_json::json!({
+        "copyrightData": { "restrictDownload": false },
+        "medias": [{ "id": "m1", "copyrightData": { "restrictDownload": true } }]
+    });
+    assert!(download_restricted(&mixed));
 }

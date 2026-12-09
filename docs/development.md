@@ -564,7 +564,8 @@ those notices together.
 under another licence — the OFL fonts (Inter, Manrope, JetBrains Mono,
 KaTeX), whisper-cli and llama-server, ring, the vendored and modified wry,
 FFmpeg (pointing at its own notices), KaTeX, katex-rs, Devicon and the main
-Rust and JS libraries — with the full OFL, MIT and ISC texts. Both bundle
+Rust and JS libraries — with the full OFL, MIT, ISC, BSD 3-Clause and
+CDLA-Permissive-2.0 texts, and where the MPL-2.0 crates' source is. Both bundle
 configs list it as a resource beside `LICENSE` (`tauri.macos.conf.json`,
 `tauri.windows.conf.json`), `package-msix.mjs` requires it, and
 `scripts/bundle-config.test.mjs` fails a config without it. The app compiles

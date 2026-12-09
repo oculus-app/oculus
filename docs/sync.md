@@ -181,7 +181,8 @@ Every Ed API request through oculus-keyd's `ed` route — `Ed::get`, `put`, `pos
 
 Every request to the university's services — Canvas and Ed through
 oculus-keyd's session routes, the Okta sign-in, Echo360, Ed's LTI walk, file
-CDNs and the institution probe — sends one User-Agent: the platform's
+CDNs, the institution probe and Canvas-address check, and the in-app
+browser's identity-provider session check — sends one User-Agent: the platform's
 desktop browser string with ` Oculus` appended
 (`keyd_core::user_agent::BROWSER`, `app/keyd/core/src/user_agent.rs`).
 Their sites expect a browser, and the suffix says which client it is. The
@@ -705,8 +706,9 @@ listing entry without `updated_at` is always fetched.
 
 A thread file never names a classmate (`sources/ed/names.rs`). Its authors are
 read from the thread's and the listing's `users`: the student is `You` (Ed's
-`/api/user` id), staff keep their name with ` (staff)` (a course role of
-admin, staff, mentor, tutor, lecturer, instructor, teacher or ta), an
+`/api/user` id), staff keep their name with ` (staff)`, or read `Staff` when
+Ed sends none (a course role of admin, staff, mentor, tutor, lecturer,
+instructor, teacher or ta), an
 anonymous post stays `Anonymous`, and every other author is `Student N`,
 numbered by first appearance within that thread. The same numbering covers
 the **By:** line and every answer and comment.
@@ -886,10 +888,10 @@ works while a scrape runs.
   (`sources/echo360/store.rs`): the app's `echo360_sync_lectures` and the
   scrape's lecture pass through `cache::sync_lectures`, the CLI's
   `oculus run -l` directly, so the rows come out the same.
-- A lecture whose syllabus entry sets `restrictDownload` anywhere in its
-  copyright data (`syllabus::download_restricted`) is stored with
-  `lectures.restrict_download` 1 (migration 80), rewritten on every lecture
-  sync. `echo360_download_video` refuses such a lecture before any request,
+- A lecture whose syllabus entry has a `restrictDownload` of `true` anywhere
+  in it, whatever else nests elsewhere (`syllabus::download_restricted`), is
+  stored with `lectures.restrict_download` 1 (migration 80), rewritten on
+  every lecture sync. Its download endpoint is never probed for a camera. `echo360_download_video` refuses such a lecture before any request,
   with "Download is turned off for this video: the university's Echo360
   copyright settings restrict downloading this recording. Watch it on
   Echo360 instead." (`lectures::commands::restricted_error`); the app's

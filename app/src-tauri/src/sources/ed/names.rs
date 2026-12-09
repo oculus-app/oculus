@@ -74,12 +74,12 @@ impl Names {
         if self.me == Some(id) {
             return "You".to_string();
         }
-        if let Some(Person {
-            name: Some(name),
-            staff: true,
-        }) = self.people.get(&id)
-        {
-            return format!("{name} (staff)");
+        if let Some(Person { name, staff: true }) = self.people.get(&id) {
+            // Staff are never numbered as a student, named or not.
+            return match name {
+                Some(name) => format!("{name} (staff)"),
+                None => "Staff".to_string(),
+            };
         }
         let n = match self.students.iter().position(|&s| s == id) {
             Some(i) => i + 1,

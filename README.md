@@ -83,6 +83,7 @@ Licenses shows it again.
 | Voyage AI (`api.voyageai.com`) | Pictures of your PDFs' pages, and your search questions | Only with a Voyage key |
 | Groq (`api.groq.com`) | Lecture audio and dictation recordings to transcribe, and dictated text to tidy | Only with a Groq key, when Groq is the engine you pick |
 | Your AI agent's provider (Anthropic, OpenAI, Google, or opencode's provider) | Whatever the agent reads from your library to answer you. Classmates' names in Ed threads are replaced with `Student 1`, `Student 2`, … before they are saved | Each chat, under that provider's terms |
+| Calendar links you subscribe to in Settings → Calendars (the host of each `.ics` address) | A request for that calendar, which its address identifies; nothing of yours, and Oculus never writes to it | Only for links you add, on each calendar sync and refresh |
 | YouTube and Vimeo (oEmbed) | The address of a video embedded in a course page, for its title and thumbnail | When a page with one is shown |
 | `skills.sh` and GitHub | The address of an agent skill you add from a link | Only when you add one |
 | npm, Homebrew, the agents' own sites, Hugging Face, GitHub, LibreOffice | Requests to download or update agent CLIs, models and LibreOffice; nothing of yours | When you install, update or download one |

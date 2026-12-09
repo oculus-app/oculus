@@ -6,11 +6,14 @@ import type { Lecture } from "@/lib/db";
 import type { DlProgress } from "@/lib/lectures";
 
 const invoked: string[] = [];
+const realInvoke = tauriCore.invoke;
+// Records each command and passes it on, so files after this one see the
+// real module's behaviour: a module mock lasts the whole run.
 mock.module("@tauri-apps/api/core", () => ({
   ...tauriCore,
-  invoke: async (cmd: string) => {
+  invoke: (cmd: string, args?: Record<string, unknown>) => {
     invoked.push(cmd);
-    return "";
+    return realInvoke(cmd, args);
   },
 }));
 
