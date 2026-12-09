@@ -6,7 +6,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { KEYD_IDENTIFIER, cargoArgs } from "./keyd-build.mjs";
+import { KEYD_IDENTIFIER, cargoArgs, codesignArgs, signingIdentity, verifyArgs } from "./keyd-build.mjs";
 import { app, cliBuildArgs, keydHelperApp } from "./runtime.mjs";
 
 const rust = join(app, "src-tauri");
@@ -215,6 +215,111 @@ test("the bundle is signed hardened, with library validation on", () => {
   // Tauri would put entitlements on every sidecar; library validation needs
   // none, and keyd's helper is signed by its own build.
   expect(mac.entitlements).toBeUndefined();
+});
+
+test("the bundled helper takes a Developer ID only when APPLE_SIGNING_IDENTITY names one", () => {
+  const id = "Developer ID Application: Example (ABCDE12345)";
+  for (const env of [{}, { APPLE_SIGNING_IDENTITY: "" }, { APPLE_SIGNING_IDENTITY: "-" }]) {
+    // Reproducible ad-hoc: no timestamp, and the identifier fixed by -i.
+    expect(signingIdentity("bundle", env)).toBeNull();
+    expect(codesignArgs("bundle", "H.app", env)).toEqual(
+      ["-s", "-", "-f", "--options", "runtime", "-i", KEYD_IDENTIFIER, "H.app"],
+    );
+    expect(verifyArgs("bundle", "H.app", env)).toEqual(["--verify", "--strict", "H.app"]);
+  }
+  const env = { APPLE_SIGNING_IDENTITY: id };
+  expect(signingIdentity("bundle", env)).toBe(id);
+  expect(codesignArgs("bundle", "H.app", env)).toEqual(
+    ["-s", id, "-f", "--options", "runtime", "--timestamp", "-i", KEYD_IDENTIFIER, "H.app"],
+  );
+  expect(verifyArgs("bundle", "H.app", env)).toEqual(
+    ["--verify", "--strict", `-R=anchor apple generic and identifier "${KEYD_IDENTIFIER}"`, "H.app"],
+  );
+  // The dev keyd stays ad-hoc whatever the environment names.
+  expect(signingIdentity("dev", env)).toBeNull();
+  expect(codesignArgs("dev", "H.app", env)).not.toContain(id);
+  expect(codesignArgs("dev", "H.app", env)).not.toContain("--timestamp");
+});
+
+test("no default or release build carries Tauri's devtools", () => {
+  const manifest = readFileSync(join(rust, "Cargo.toml"), "utf8");
+  const tauriDep = manifest.split("\n").find((line) => line.startsWith("tauri = "));
+  expect(tauriDep).toBeDefined();
+  expect(tauriDep).not.toContain("devtools");
+  // The app's own `devtools` feature is opt-in: nothing turns it on by default.
+  expect(manifest).toContain('devtools = ["tauri/devtools"]');
+  expect(manifest).not.toMatch(/^default\s*=.*devtools/m);
+  for (const crate of readdirSync(join(rust, "crates"))) {
+    const text = readFileSync(join(rust, "crates", crate, "Cargo.toml"), "utf8");
+    expect(text, crate).not.toContain("devtools");
+  }
+  const workflow = readFileSync(join(app, "..", ".github", "workflows", "release.yml"), "utf8");
+  expect(workflow).not.toContain("devtools");
+  expect(before).not.toContain("devtools");
+});
+
+const SIGNING_SECRETS = [
+  "APPLE_CERTIFICATE",
+  "APPLE_CERTIFICATE_PASSWORD",
+  "APPLE_SIGNING_IDENTITY",
+  "APPLE_API_ISSUER",
+  "APPLE_API_KEY",
+  "APPLE_API_PRIVATE_KEY",
+];
+
+test("a macOS release signs with a Developer ID from a temporary keychain and notarises", () => {
+  expect(release.on.workflow_dispatch.inputs.allow_unsigned).toMatchObject({ type: "boolean", default: false });
+  const job = release.jobs.bundle;
+  // No identity is fixed for the job: the secrets check sets it.
+  expect(job.env.APPLE_SIGNING_IDENTITY).toBeUndefined();
+  const steps = job.steps;
+  const named = (name) => {
+    const step = steps.find((s) => s.name === name);
+    expect(step, name).toBeDefined();
+    return step;
+  };
+  const at = (step) => steps.indexOf(step);
+
+  const check = named("Check the Apple signing secrets");
+  for (const secret of SIGNING_SECRETS) {
+    expect(check.env[secret]).toBe(`\${{ secrets.${secret} }}`);
+    expect(check.run).toContain(secret);
+  }
+  expect(check.env.ALLOW_UNSIGNED).toBe("${{ inputs.allow_unsigned }}");
+  expect(check.run).toContain('APPLE_SIGNING_IDENTITY=-');
+
+  const signed = "steps.apple.outputs.signed == 'true'";
+  const keychain = named("Import the Developer ID certificate into a temporary keychain");
+  expect(keychain.if).toBe(signed);
+  for (const want of ["create-keychain", "base64 --decode", "-T /usr/bin/codesign", "set-key-partition-list", "list-keychains"]) {
+    expect(keychain.run).toContain(want);
+  }
+  const apiKey = named("Write the App Store Connect API key");
+  expect(apiKey.if).toBe(signed);
+  // Tauri reads the key's path, not its contents.
+  for (const name of ["APPLE_API_KEY=", "APPLE_API_ISSUER=", "APPLE_API_KEY_PATH="]) expect(apiKey.run).toContain(name);
+
+  // stage-keyd runs inside tauri-action's beforeBuildCommand, after the
+  // identity and the keychain exist; Tauri never imports the certificate itself.
+  const build = steps.find((s) => s.uses?.startsWith("tauri-apps/tauri-action@"));
+  expect(at(build)).toBeGreaterThan(at(keychain));
+  expect(at(build)).toBeGreaterThan(at(apiKey));
+  expect(Object.keys(build.env)).not.toContain("APPLE_CERTIFICATE");
+  expect(Object.keys(build.env)).not.toContain("APPLE_SIGNING_IDENTITY");
+
+  const verify = named("Verify the app's signature");
+  expect(verify.run).toContain("codesign --verify --strict --deep");
+  const dmg = named("Notarise, staple and verify the .dmg");
+  expect(dmg.if).toBe(signed);
+  expect(at(dmg)).toBeGreaterThan(at(build));
+  for (const want of ["spctl --assess --type execute", "notarytool submit", "stapler staple", "stapler validate", "--clobber"]) {
+    expect(dmg.run).toContain(want);
+  }
+
+  const cleanup = named("Remove the signing keychain and API key");
+  expect(cleanup.if).toBe("always()");
+  expect(cleanup.run).toContain("delete-keychain");
+  expect(at(cleanup)).toBe(steps.length - 1);
 });
 
 test("release packaging runs the complete beforeBuildCommand on both platforms", () => {

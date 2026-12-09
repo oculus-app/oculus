@@ -24,6 +24,10 @@ crate-type = ["rlib"]
 # only (`bun run dev:internal`); a release never turns it on
 # (docs/auth.md#okta-automated-sign-in-is-internal-only).
 internal-okta = ["oculus-core/internal-okta", "oculus-harness/internal-okta", "keyd_core/okta"]
+# The Web Inspector in a release build, for debugging one by hand (`bun run
+# tauri build -- --features devtools`). It uses WebKit's private API, so a
+# release never turns it on (docs/development.md).
+devtools = ["tauri/devtools"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -100,7 +104,10 @@ oculus-core = { path = "crates/oculus-core" }
 oculus-harness = { path = "crates/oculus-harness" }
 # `unstable` is what enables multiwebview (`Window::add_child`) — every
 # in-app browser tab is a child WebView of the main window, see src/shell/browser/mod.rs.
-tauri = { version = "2", features = ["protocol-asset", "devtools", "unstable"] }
+# Never `devtools` here: it links WebKit's private Web Inspector API into a
+# release. Debug builds have the inspector without it; the app's off-by-default
+# `devtools` feature adds it to a release by hand.
+tauri = { version = "2", features = ["protocol-asset", "unstable"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 # Tauri's own `app_data_dir()` base, so `library::paths::data_dir` is that path with no AppHandle.

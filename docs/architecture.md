@@ -233,7 +233,14 @@ with the app's icon.
   app bundle above it — Oculus.app, which its helper is nested in — while
   that bundle's seal, nested code included, verifies strictly
   (`app/keyd/core/src/platform/macos/peer.rs`); a copy of the helper outside
-  any app is its own outermost bundle and serves no app or CLI. A `dev` build
+  any app is its own outermost bundle and serves no app or CLI. When keyd is
+  signed with a Developer ID, its Team ID sets two code requirements
+  (`app/keyd/core/src/platform/macos/code.rs`): the bundle must be
+  `com.tchan.oculus` and the caller the app or the CLI, both Apple-anchored to
+  that team. So a copy of the helper put into an app signed ad-hoc is refused,
+  however intact that app's seal. An ad-hoc keyd's requirement is `always`,
+  since ad-hoc identities can be copied, and bundle membership and the seal
+  decide. A `dev` build
   admits any same-user caller. The adapter also gives each caller a role — `app` (the
   bundle itself), `cli` (its `Contents/MacOS/oculus`) or `unknown`; a dev
   build goes by file name, `app` or `oculus` — which the log records beside
@@ -241,10 +248,21 @@ with the app's icon.
   WebKit files data under (`Caller::application`: the bundle's identifier, or
   the dev executable's name), which `webcrypto_key` checks. Ops check the role,
   never a path, and in one place
-  (`State::dispatch`): every op but `ping` needs `app` or `cli`, because every
-  executable in the install (ffmpeg ships in it) passes the caller check;
+  (`State::dispatch`): every op but `ping` needs `app` or `cli`, because under
+  an ad-hoc keyd every executable in the install (ffmpeg ships in it) passes
+  the caller check;
   `okta_resume` (internal builds), `session_get` and `webcrypto_key` need `app`. `ping` answers whoever was
   admitted, for diagnostics.
+- **A client checks keyd before it sends anything.** On macOS `connect`
+  reads the listener's audit token and signature
+  (`app/keyd/core/src/platform/macos/serving.rs`) and refuses, as `Broken`, a
+  listener that is not keyd: one signed by the client's own team as
+  `com.tchan.oculus.keyd` when the app or CLI has a Team ID, else any
+  same-user process with a valid signature (dev builds, `cargo test` and its
+  fake keyds). Until keyd accepts, the socket's peer is launchd, which
+  starts keyd on demand, so the check waits for the peer to change, up to
+  ten seconds. A Windows release client checks the pipe's server in
+  `connect` likewise (`app/keyd/core/src/platform/windows/endpoint.rs`).
 - **An internal keyd holds the Okta credentials and runs the sign-in.** The username,
   password and TOTP seed are vault entries, written together by `okta_save`
   (which validates) and removed together by `okta_forget`. `ensure_signed_in`
