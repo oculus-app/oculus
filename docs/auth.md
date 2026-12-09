@@ -11,7 +11,7 @@ keyd keeps is not: WebKit's WebCrypto master key
 | --- | --- |
 | The app's side of the sign-in: login window, hand-over from a login window or browser tab, startup restore, sign-out, the CLI's sign-in watch | `app/src-tauri/src/auth/` |
 | Canvas requests through keyd's `canvas` route; session probe (`Valid`/`Rejected`/`Unreachable`) | `app/src-tauri/src/sources/canvas/` |
-| The internal-only gate on Okta automated sign-in: the features, the internal dev entry, the frontend stub, the checks | `internal-okta` in `app/src-tauri/Cargo.toml` and `app/keyd/Cargo.toml`, `okta` in `app/keyd/core/Cargo.toml`, `app/scripts/dev-internal.mjs`, `noInternalOktaInBuild` in `app/vite.config.ts`, `app/scripts/bundle-config.test.mjs` |
+| The internal-only gate on Okta automated sign-in: the features, the internal dev and local bundle entries, the frontend stub, the checks | `internal-okta` in `app/src-tauri/Cargo.toml` and `app/keyd/Cargo.toml`, `okta` in `app/keyd/core/Cargo.toml`, `app/scripts/dev-internal.mjs`, `app/scripts/build-internal.mjs`, `noInternalOktaInBuild` in `app/vite.config.ts`, `app/scripts/bundle-config.test.mjs` |
 | The app's Okta commands and calls (internal builds): each goes to keyd; only the credential calls fall back to the keychain when keyd is absent | `app/src-tauri/src/auth/okta/` |
 | The sign-in flow, TOTP and the attempt guard (internal builds); it runs only inside keyd | `app/keyd/core/src/okta/` |
 | keyd's Okta ops (internal builds): the vault entries, the old-item import, one sign-in at a time; the role check every op passes; `site_set` and `sign_out` one at a time without them | `app/keyd/core/src/ops/okta.rs`, `app/keyd/core/src/ops.rs`, `app/keyd/core/src/ops/exclusive.rs` |
@@ -336,14 +336,7 @@ published build, the bundle CI and the release make, has none of it.
   setup|auto|forget|diagnose`, and Vite (`__INTERNAL_OKTA__`,
   `noInternalOktaInBuild`) puts neither `AutoSignIn` nor `NeverSignInAgain`
   in `dist/`.
-- **`bun run dev:internal` is the internal build**: `tauri dev --features
-  internal-okta` with `OCULUS_INTERNAL_OKTA=1`, which keyd's dev build
-  (`featuresOf` in `app/scripts/keyd-build.mjs`), the debug CLI
-  (`cliBuildArgs` in `app/scripts/runtime.mjs`) and Vite read. Under `CI`
-  the variable counts for nothing; the bundle's keyd and the release CLI
-  never take the feature; the preflight leaves `docs/cli-reference.md`, the
-  published CLI's, alone. keyd's source hash covers the feature, so switching
-  builds reinstalls keyd.
+- **`bun run dev:internal` and `bun run build:internal` are the internal builds**: `dev:internal` runs `tauri dev --features internal-okta` with `OCULUS_INTERNAL_OKTA=1`, which keyd's dev build (`featuresOf` in `app/scripts/keyd-build.mjs`), the debug CLI (`cliBuildArgs` in `app/scripts/runtime.mjs`) and Vite read. `build:internal` adds `OCULUS_INTERNAL_BUNDLE=1` for an ad-hoc local `.app` bundle with `internal-okta` in the app, the bundled helper (`featuresOf("bundle")`), the release CLI and `vite build`; it refuses `CI` and any release signing identity (`APPLE_SIGNING_IDENTITY` other than `-`) so public bundles stay strictly Okta-free. Under normal `tauri build` or `CI`, neither variable turns Okta on, and the preflight/bundle scripts leave `docs/cli-reference.md`, the published CLI's, alone in internal mode. keyd's source hash covers the feature, so switching builds reinstalls keyd.
 - **A published build signs in only in the window.** A rejected Canvas
   request is returned as it is, its `Set-Cookie` not absorbed;
   `client::SignInRefusal` has no values, so `RawResponse.signin` is always

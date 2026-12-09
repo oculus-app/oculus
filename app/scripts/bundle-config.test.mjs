@@ -99,13 +99,25 @@ test("the bundled keyd is built without the dev feature, and the dev one with it
 
 /** Runs `body` with the environment of an internal dev build, outside CI. */
 function asInternalBuild(body) {
-  const saved = { okta: process.env.OCULUS_INTERNAL_OKTA, ci: process.env.CI };
+  const saved = {
+    okta: process.env.OCULUS_INTERNAL_OKTA,
+    bundle: process.env.OCULUS_INTERNAL_BUNDLE,
+    ci: process.env.CI,
+    identity: process.env.APPLE_SIGNING_IDENTITY,
+  };
   process.env.OCULUS_INTERNAL_OKTA = "1";
+  delete process.env.OCULUS_INTERNAL_BUNDLE;
   delete process.env.CI;
+  delete process.env.APPLE_SIGNING_IDENTITY;
   try {
     body();
   } finally {
-    for (const [key, name] of [["okta", "OCULUS_INTERNAL_OKTA"], ["ci", "CI"]]) {
+    for (const [key, name] of [
+      ["okta", "OCULUS_INTERNAL_OKTA"],
+      ["bundle", "OCULUS_INTERNAL_BUNDLE"],
+      ["ci", "CI"],
+      ["identity", "APPLE_SIGNING_IDENTITY"],
+    ]) {
       if (saved[key] === undefined) delete process.env[name];
       else process.env[name] = saved[key];
     }
@@ -116,17 +128,21 @@ test("no release turns on Okta automated sign-in", () => {
   const text = readFileSync(join(app, "..", ".github", "workflows", "release.yml"), "utf8");
   expect(text).not.toContain("internal-okta");
   expect(text).not.toContain("OCULUS_INTERNAL_OKTA");
+  expect(text).not.toContain("OCULUS_INTERNAL_BUNDLE");
+  expect(text).not.toContain("build:internal");
   expect(before).not.toContain("internal-okta");
   expect(before).not.toContain("dev:internal");
+  expect(before).not.toContain("build:internal");
+  expect(before).not.toContain("OCULUS_INTERNAL_BUNDLE");
 });
 
-test("the bundled keyd and CLI never take internal-okta, even in an internal build", () => {
+test("the bundled keyd and CLI never take internal-okta, even in an internal dev environment", () => {
   asInternalBuild(() => {
     expect(cargoArgs("bundle", "x").join(" ")).not.toContain("internal-okta");
     expect(cargoArgs("bundle", "x")).not.toContain("dev");
     expect(cargoArgs("bundle", "x")).not.toContain("--features");
     expect(cliBuildArgs("release").join(" ")).not.toContain("internal-okta");
-    // The internal build itself does take it.
+    // The internal dev build itself does take it.
     expect(cargoArgs("dev", "x").join(" ")).toContain("--features dev,internal-okta");
     expect(cliBuildArgs("debug").join(" ")).toContain("--features internal-okta");
   });
@@ -140,9 +156,71 @@ test("the bundled keyd and CLI never take internal-okta, even in an internal bui
   });
 });
 
-test("a Vite build drops Okta automated sign-in, even in an internal environment", async () => {
-  const saved = { okta: process.env.OCULUS_INTERNAL_OKTA, ci: process.env.CI };
+test("build:internal includes internal-okta only for ad-hoc local builds, never in CI or signed releases", async () => {
+  const { default: config } = await import(join(app, "vite.config.ts"));
+  const src = join(app, "src", "components");
+  const script = readFileSync(join(app, "scripts", "build-internal.mjs"), "utf8");
+  expect(script).toContain("process.env.CI");
+  expect(script).toContain("APPLE_SIGNING_IDENTITY");
+  expect(script).toContain('OCULUS_INTERNAL_BUNDLE: "1"');
+
+  const saved = {
+    okta: process.env.OCULUS_INTERNAL_OKTA,
+    bundle: process.env.OCULUS_INTERNAL_BUNDLE,
+    ci: process.env.CI,
+    identity: process.env.APPLE_SIGNING_IDENTITY,
+  };
   process.env.OCULUS_INTERNAL_OKTA = "1";
+  process.env.OCULUS_INTERNAL_BUNDLE = "1";
+  delete process.env.CI;
+  delete process.env.APPLE_SIGNING_IDENTITY;
+  try {
+    expect(cargoArgs("bundle", "x").join(" ")).toContain("--features internal-okta");
+    expect(cargoArgs("bundle", "x")).not.toContain("dev");
+    expect(cliBuildArgs("release").join(" ")).toContain("--features internal-okta");
+    const internalBuild = await config({ command: "build", mode: "production" });
+    expect(internalBuild.define.__INTERNAL_OKTA__).toBe("true");
+    const strip = internalBuild.plugins.flat().find((p) => p?.name === "oculus:no-internal-okta-in-build");
+    for (const file of ["settings/web/AutoSignIn.tsx", "onboarding/canvas/NeverSignInAgain.tsx"]) {
+      expect(strip.load(join(src, file))).toBeNull();
+    }
+
+    // Any Developer ID signing identity or CI environment strips it back out.
+    process.env.APPLE_SIGNING_IDENTITY = "Developer ID Application: Example (ABCDE12345)";
+    expect(cargoArgs("bundle", "x").join(" ")).not.toContain("internal-okta");
+    expect(cliBuildArgs("release").join(" ")).not.toContain("internal-okta");
+    const signedBuild = await config({ command: "build", mode: "production" });
+    expect(signedBuild.define.__INTERNAL_OKTA__).toBe("false");
+    expect(strip.load(join(src, "settings/web/AutoSignIn.tsx"))).toMatch(/return null;/);
+
+    delete process.env.APPLE_SIGNING_IDENTITY;
+    process.env.CI = "true";
+    expect(cargoArgs("bundle", "x").join(" ")).not.toContain("internal-okta");
+    expect(cliBuildArgs("release").join(" ")).not.toContain("internal-okta");
+    const ciBuild = await config({ command: "build", mode: "production" });
+    expect(ciBuild.define.__INTERNAL_OKTA__).toBe("false");
+    expect(strip.load(join(src, "onboarding/canvas/NeverSignInAgain.tsx"))).toMatch(/return null;/);
+  } finally {
+    for (const [key, name] of [
+      ["okta", "OCULUS_INTERNAL_OKTA"],
+      ["bundle", "OCULUS_INTERNAL_BUNDLE"],
+      ["ci", "CI"],
+      ["identity", "APPLE_SIGNING_IDENTITY"],
+    ]) {
+      if (saved[key] === undefined) delete process.env[name];
+      else process.env[name] = saved[key];
+    }
+  }
+});
+
+test("a Vite build drops Okta automated sign-in, even in an internal environment", async () => {
+  const saved = {
+    okta: process.env.OCULUS_INTERNAL_OKTA,
+    bundle: process.env.OCULUS_INTERNAL_BUNDLE,
+    ci: process.env.CI,
+  };
+  process.env.OCULUS_INTERNAL_OKTA = "1";
+  delete process.env.OCULUS_INTERNAL_BUNDLE;
   delete process.env.CI;
   try {
     const { default: config } = await import(join(app, "vite.config.ts"));
@@ -159,7 +237,11 @@ test("a Vite build drops Okta automated sign-in, even in an internal environment
     const serve = await config({ command: "serve", mode: "development" });
     expect(serve.define.__INTERNAL_OKTA__).toBe("true");
   } finally {
-    for (const [key, name] of [["okta", "OCULUS_INTERNAL_OKTA"], ["ci", "CI"]]) {
+    for (const [key, name] of [
+      ["okta", "OCULUS_INTERNAL_OKTA"],
+      ["bundle", "OCULUS_INTERNAL_BUNDLE"],
+      ["ci", "CI"],
+    ]) {
       if (saved[key] === undefined) delete process.env[name];
       else process.env[name] = saved[key];
     }

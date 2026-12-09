@@ -2,7 +2,12 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { app, buildCli, cliSidecar } from "./runtime.mjs";
+import { app, buildCli, cliSidecar, internalBundle } from "./runtime.mjs";
+
+if (internalBundle()) {
+  console.log("[docs] internal bundle — docs/cli-reference.md left as it is");
+  process.exit(0);
+}
 
 const out = join(dirname(app), "docs", "cli-reference.md");
 // Rebuilt from the current sources, never read from `target/` as found: a
