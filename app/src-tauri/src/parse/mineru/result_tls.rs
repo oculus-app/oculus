@@ -1,7 +1,8 @@
 //! TLS for MinerU result downloads, with one exception: when the result CDN's
-//! certificate has expired and Settings → Parsing allows it (the default), the
-//! certificate is re-verified as of its last valid second — chain, signatures
-//! and host name are all still checked, only the clock is excused. Any other
+//! certificate has expired and Settings → Parsing allows it (off unless the
+//! student turns it on), the certificate is re-verified as of its last valid
+//! second — chain, signatures and host name are all still checked, only the
+//! clock is excused. Any other
 //! host or certificate error is refused as usual, and a renewed certificate
 //! passes the ordinary check, so the exception lapses on its own.
 //!
@@ -75,6 +76,13 @@ pub fn state(accept_expired: bool) -> CertState {
         expired_at: expired.then(|| NOT_AFTER.load(Ordering::Relaxed)),
         bypassing: expired && accept_expired,
     }
+}
+
+/// Marks the CDN seen with an expired certificate, as a refused handshake
+/// does, for tests of what follows one.
+#[cfg(test)]
+pub(crate) fn record_expired_for_test(not_after: u64) {
+    record(EXPIRED, not_after);
 }
 
 fn record(seen: u8, not_after: u64) {

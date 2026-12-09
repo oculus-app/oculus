@@ -83,13 +83,12 @@ impl Engine {
             ) {
                 ("pdf", _) => self.lesson_pdf(c, slide, slide_id, &slide_stem),
                 ("quiz", _) => self.lesson_quiz(c, slide_id, slide_title),
-                (_, Some(challenge)) => {
-                    let settings = self.lesson_challenge(c, challenge, slide_title);
-                    SlideExtras {
-                        challenge: settings,
-                        ..self.lesson_workspace(c, challenge, slide_title, &slide_stem)
-                    }
-                }
+                // The workspace is fetched only when the student asks
+                // (`resync_workspace`): connecting starts a container on Ed.
+                (_, Some(challenge)) => SlideExtras {
+                    challenge: self.lesson_challenge(c, challenge, slide_title),
+                    ..SlideExtras::default()
+                },
                 _ => SlideExtras::default(),
             };
             slides.push(SlideFile {

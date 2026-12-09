@@ -18,6 +18,7 @@ skipped through.
 | The backdrop, progress rail and step names/glyphs | `app/src/components/onboarding/Backdrop.tsx`, `app/src/components/onboarding/StepRail.tsx`, `app/src/components/onboarding/stepMeta.ts` |
 | Pieces step bodies share | `app/src/components/onboarding/OptionCard.tsx`, `app/src/components/onboarding/SetupOverview.tsx`, `app/src/components/onboarding/HeroHalo.tsx` |
 | One file per step | `app/src/components/onboarding/WelcomeStep.tsx`, `app/src/components/onboarding/CanvasStep.tsx`, `app/src/components/onboarding/LibraryStep.tsx`, `app/src/components/onboarding/AgentStep.tsx`, `app/src/components/onboarding/DoneStep.tsx` |
+| Welcome's data-flow, academic-integrity and terms acknowledgment; the list it shares with Settings → About & Licenses | `app/src/components/onboarding/DataFlowConsent.tsx`, `app/src/lib/privacy/dataFlows.ts`, `app/src/components/privacy/DataFlowList.tsx` |
 | The Canvas step's card, its status and the automated sign-in section | `app/src/components/onboarding/canvas/`; what it shares with Settings, the credential form `app/src/components/settings/web/AutoSignIn.tsx` and the address field's state `app/src/components/settings/web/useCanvasAddressForm.ts` |
 | The Library step's key cards, subject checklist and first sync | `app/src/components/onboarding/library/`; the key fields it shares with Settings, `app/src/hooks/keys/` |
 | The Agent step's cards; prices, links and order (ordering tested) | `app/src/components/onboarding/agent/`, `app/src/lib/onboarding/agentOptions.ts`, `app/tests/lib/onboarding/agentOptions.test.ts` |
@@ -39,8 +40,9 @@ close; native fullscreen hides the caption controls just as the shell does.
 
 ## The settings row decides, and existing setups never see it
 
-One `settings` row, `onboarding`, JSON `{ completedAt, skipped }`, where
-`skipped` holds step ids. At launch, once per window load:
+One `settings` row, `onboarding`, JSON `{ completedAt, skipped, acknowledgedAt? }`,
+where `skipped` holds step ids and `acknowledgedAt` is when Welcome's
+acknowledgment was ticked (absent for a setup the probe completed silently). At launch, once per window load:
 
 1. `completedAt` set → the shell.
 2. Row present with `completedAt: null` → onboarding (Settings asked for it).
@@ -91,7 +93,20 @@ an actions slot, and a `selected` state; with `onSelect` the card is a radio.
 Its props are documented in the file.
 
 Skip adds the step to `skipped`; Next removes it. Next on Done writes
-`completedAt` and the skipped list, and the shell returns.
+`completedAt`, the skipped list and `acknowledgedAt`, and the shell returns.
+
+## Welcome asks for one acknowledgment before setup starts
+
+Welcome's *Get started* stays disabled until the student ticks
+`DataFlowConsent`. It states that Oculus has no server, account or telemetry
+and names every service the library can reach; *See what each receives*
+unfolds `DataFlowList`: the hosts, what each gets and when. Both read
+`DATA_FLOWS` (`app/src/lib/privacy/dataFlows.ts`), which Settings → About &
+Licenses and the README's "Where your data goes" also list. Below sit the
+academic-integrity rules (`ACADEMIC_INTEGRITY`) and the licence terms
+(`TERMS`); the one checkbox covers all three. The tick is held in
+`onboardingStore` (`acknowledgedAt`) and saved with the row on Done; *Run
+setup again* clears it, so it is asked each time setup runs.
 
 ## The Canvas step: the address, one sign-in, and an optional way to never repeat it
 
@@ -131,7 +146,11 @@ Skip adds the step to `skipped`; Next removes it. Next on Done writes
 
 - **MinerU is the recommended card**: free for 5,000 files a day
   (`DAILY_FILES` in `parse/mineru/ledger.rs`), with *Get a key* opening
-  MinerU's token page (`mineru.net/apiManage/token`) and a paste field.
+  MinerU's token page (`mineru.net/apiManage/token`) and a paste field. The
+  card says where PDFs go: MinerU's service is hosted in the PRC, gives no
+  guarantee that uploads or results are deleted, and local MinerU in
+  Settings → Parsing keeps them on the computer
+  ([parsing.md](./parsing.md#both-engines-produce-the-same-artifact-so-switching-costs-nothing)).
   MinerU tokens last 90 days; an expired one surfaces as the parse latch's
   *Expired* state in Settings → Parsing. **Voyage is a quieter dashed row**,
   optional: without it the agent still searches the library by text. Both
@@ -149,9 +168,9 @@ Skip adds the step to `skipped`; Next removes it. Next on Done writes
   `SubjectRow`s, past ones behind a toggle; a toggle writes
   `setSubjectSelected` at once. Without Canvas, one line says nothing syncs
   until it is connected.
-- **Leaving starts the sync**, by Next or Skip alike, when Canvas is
-  connected and a subject is selected (Next then reads *Start syncing*);
-  both keys are optional, so Next is always enabled. Keys come first so PDFs
+- **Next starts the sync** when Canvas is connected and a subject is
+  selected (Next then reads *Start syncing*); both keys are optional, so
+  Next is always enabled. Skip moves on without syncing. Keys come first so PDFs
   don't fail for a missing token on the first run. `startFirstSync`
   (`library/firstSync.ts`) leaves a sync already running alone and keeps any
   other refusal for `SyncProgressLine`, which the Agent step shows: the
@@ -192,8 +211,8 @@ the gate, or OpenRouter was connected during this setup. Skip is always there.
 
 ## *Run setup again* reopens it in place
 
-Settings → Canvas → Setup writes `{ completedAt: null, skipped: [] }` and
-opens onboarding at once, without a reload. Quitting before Done leaves that
+Settings → Canvas → Setup writes `{ completedAt: null, skipped: [] }`, clears
+the acknowledgment and opens onboarding at once, without a reload. Quitting before Done leaves that
 row, so the next launch opens it again.
 
 ## Gotchas

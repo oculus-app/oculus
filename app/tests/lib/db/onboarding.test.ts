@@ -28,3 +28,16 @@ test("unknown step ids and a missing list are dropped", () => {
     skipped: [],
   });
 });
+
+test("the acknowledgment's time is kept, and anything else in its place is dropped", () => {
+  const row: OnboardingRow = {
+    completedAt: "2026-10-10T00:00:00.000Z",
+    skipped: [],
+    acknowledgedAt: "2026-10-09T23:59:00.000Z",
+  };
+  expect(parseOnboardingRow(JSON.stringify(row))).toEqual(row);
+  expect(parseOnboardingRow(JSON.stringify({ completedAt: null, skipped: [], acknowledgedAt: true }))).toEqual({
+    completedAt: null,
+    skipped: [],
+  });
+});

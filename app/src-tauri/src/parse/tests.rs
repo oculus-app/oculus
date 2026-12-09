@@ -528,3 +528,17 @@ fn skip_wakes_waiting_cloud_document_without_polling_delay() {
         "skip should wake waiter directly, took {elapsed:?}"
     );
 }
+
+#[test]
+fn an_expired_result_certificate_is_refused_unless_the_student_opted_in() {
+    let accepts = |raw: &str| {
+        serde_json::from_str::<super::config::StoredParseSettings>(raw)
+            .unwrap()
+            .accepts_expired_result_cert()
+    };
+    assert!(!accepts("{}"));
+    assert!(!accepts(r#"{"engine": "cloud"}"#));
+    assert!(!accepts(r#"{"acceptExpiredResultCert": null}"#));
+    assert!(!accepts(r#"{"acceptExpiredResultCert": false}"#));
+    assert!(accepts(r#"{"acceptExpiredResultCert": true}"#));
+}

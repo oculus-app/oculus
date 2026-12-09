@@ -40,6 +40,7 @@ library files; the rest of the frontend has its own pages:
 | Settings → Device sharing: what sharing is, live shares with Stop and Stop all ([device-sharing.md](./device-sharing.md#desktop-ui)) | `app/src/pages/settings/integrations/DeviceSharingPage.tsx`, `app/src/components/settings/sharing/` |
 | Settings → Calendars: the sync row, Oculus's three calendars, the student's calendars by source with their Show and agent switches, and the Add calendar slot ([calendar.md](./calendar.md#imported-calendars-are-read-only-and-replaced-per-calendar)) | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` |
 | Settings → Skills and MCP: the page and its three tabs (`SkillsAndMcpSection`, `SkillsTab`, `ServersTab`, `PluginsTab`), skill rows (`SkillRows.tsx`), a plugin's row on the Skills tab (`PluginSkillsRow.tsx`), the plugin row and what it opens on (`PluginRow.tsx`, `OpenableRow.tsx`), a shipped or fetched icon (`ShippedIcon.tsx`) and the session's site icons (`siteIcons.ts`), shared cells, switches, the jump from a plugin's skill or server to its plugin's row and the hint on that row, the sticky folding group bands and their "Turn all" (`parts.tsx`), row and group glyphs (`glyphs.ts`), the Filter menu and its state (`ExtrasFilterMenu.tsx`, `useExtrasFilter.ts`), the cached `harness_extras` read, the chained `harness_extras_set` writes and removes (`useExtras`), a skill's files (`SkillDialog`, `SkillFiles`), the check for updates and the update review (`update/`), and the pure first-sentence, search, filter, grouping, count, switch and update helpers ([harness.md](./harness.md#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it)) | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src/lib/harness/extras.ts` |
+| Settings → About & Licenses: the version, Oculus's licence, where data goes, the third-party notices; the data-flow list onboarding shares | `app/src/pages/settings/AboutPage.tsx`, `app/tests/components/settings/aboutPage.test.tsx`, `app/src/lib/about/about.ts`, `app_about` in `app/src-tauri/src/shell/about.rs`, `app/src/lib/privacy/dataFlows.ts`, `app/src/components/privacy/DataFlowList.tsx` |
 | Parser and embedding engine selection UI | `app/src/components/settings/shared/EngineSelect.tsx` |
 | Parse state, pipeline ledger, recovery sweep | `app/src/lib/pipeline/parseState.ts`, `app/src/stores/sync/parseStore.ts`, `app/src/stores/sync/pipelineStore.ts`, `app/src/hooks/sync/useQualitySweep.ts` |
 | Scraped document metadata loaders | `app/src/hooks/data/useCourseFileData.ts`, `app/src/hooks/data/useModuleTocs.ts` |
@@ -730,6 +731,18 @@ Readers subscribe narrowly (`useSyncCount`, `useSubjectProgress(code)`,
 | Home's `SyncControl`, onboarding's `SyncProgressLine`, a confirmed sync's job card | `SyncLine` / `SyncLead`: `3/4` and the lead subject's code, phase word and count |
 | The rail's Sync item | The busy dot while `scraping` |
 
+## Settings → About & Licenses reads one command
+
+`app_about` answers the version (`package_info`) and the texts of `LICENSE`
+and `THIRD-PARTY-NOTICES.txt`, compiled into the binary, so the page shows
+what the bundle ships ([development.md](./development.md#third-party-notices-ship-with-every-package)).
+The page draws a skeleton for each text while it loads, and on failure an
+alert with the error and Try again. "Where your data goes" renders
+`DATA_FLOWS` (`app/src/lib/privacy/dataFlows.ts`), the same list as
+onboarding's acknowledgment ([onboarding.md](./onboarding.md)) and the
+README; a service Oculus starts calling goes there first. Each text sits in
+its own focusable, `data-selectable` scroller, so the keyboard can scroll it and its text can be copied, as can the error.
+
 ## Settings → Parsing and Embeddings: switching parser is free, switching embedder is not
 
 - **The parser select has no confirmation dialog, and must not get one**: both
@@ -737,7 +750,10 @@ Readers subscribe narrowly (`useSyncCount`, `useSubjectProgress(code)`,
   token row shows only under Cloud; the address and a four-state status line
   (reachable, unreachable, `version_mismatch`, not asked yet — never drawn as a
   failure) only under Local. Engine lists and refusals come from Rust. Saving a
-  token checks it and lifts the parse latch. See [parsing.md](./parsing.md).
+  token checks it and lifts the parse latch. "Accept an expired download
+  certificate" is off until the student turns it on; Cloud states where
+  PDFs go (PRC-hosted, no deletion guarantee). See
+  [parsing.md](./parsing.md#minerus-result-cdn-and-its-expired-certificate).
 - **"Office documents" says which LibreOffice makes Office files' PDFs**
   (`OfficeRow`, under either engine): Not installed with Download and its
   size, the download's count, bar and Cancel, Found with its version and

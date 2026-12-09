@@ -47,6 +47,7 @@
     ],
     "resources": {
       "../../LICENSE": "LICENSE",
+      "../../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
       "ffmpeg-notices/FFMPEG-LICENSE.txt": "FFMPEG-LICENSE.txt",
       "ffmpeg-notices/FFMPEG-README.txt": "FFMPEG-README.txt",
       "ffmpeg-notices/FFMPEG-SOURCE-OFFER.txt": "FFMPEG-SOURCE-OFFER.txt"

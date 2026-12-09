@@ -10,6 +10,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import {
+  LECTURE_DOWNLOAD_OFF,
   LECTURE_DOWNLOADED_EVENT,
   deleteLectureVideo,
   downloadLecture,
@@ -71,7 +72,7 @@ export default function SubjectLecturesPage() {
   const handleDownload = useCallback((lec: Lecture) => {
     setSyncError(null);
     downloadLecture(lec).catch((e) => {
-      if (!wasCancelled(e)) setSyncError(`Download failed: ${e}`);
+      if (!wasCancelled(e)) setSyncError(e === LECTURE_DOWNLOAD_OFF ? e : `Download failed: ${e}`);
     });
   }, []);
 

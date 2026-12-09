@@ -231,6 +231,7 @@ test("every licence and notice a bundle lists as a resource exists", () => {
   for (const conf of [macos, windows]) {
     const resources = Object.keys(conf.bundle.resources);
     expect(resources).toContain("../../LICENSE");
+    expect(resources).toContain("../../THIRD-PARTY-NOTICES.txt");
     expect(resources).toContain("ffmpeg-notices/FFMPEG-LICENSE.txt");
     for (const source of resources) expect(existsSync(join(rust, source)), source).toBe(true);
   }

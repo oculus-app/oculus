@@ -57,8 +57,31 @@ pub async fn echo360_sync_lectures(
     echo360::cache::sync_lectures(cache.inner(), canvas_course_id, step).await
 }
 
+/// The refusal for a lecture whose download Echo360 turns off: the
+/// university's copyright settings keep it streaming on Echo360.
+pub(crate) fn restricted_error() -> String {
+    format!(
+        "{}: the university's Echo360 copyright settings restrict downloading this \
+         recording. Watch it on Echo360 instead.",
+        echo360::DOWNLOAD_OFF
+    )
+}
+
+/// Refused before any request when the last sync found the lecture's
+/// download turned off (`restrict_download`), as an embedded video is.
+async fn refuse_restricted(media_id: &str) -> Result<(), String> {
+    let pool = crate::db::store::open_pool().await?;
+    let restricted = crate::db::store::lecture_restricts_download(&pool, media_id).await;
+    pool.close().await;
+    if restricted? {
+        return Err(restricted_error());
+    }
+    Ok(())
+}
+
 /// Fetch one stream of a lecture (`source` 1 = Presenter screen, 2 = room
-/// camera); each has its own partial, so both can run at once.
+/// camera); each has its own partial, so both can run at once. A lecture
+/// Echo360 turns download off for is refused (`refuse_restricted`).
 #[tauri::command]
 pub async fn echo360_download_video(
     app: AppHandle,
@@ -69,6 +92,7 @@ pub async fn echo360_download_video(
     canvas_course_id: i64,
     source: Option<u8>,
 ) -> Result<String, String> {
+    refuse_restricted(&media_id).await?;
     let cache = cache.inner().clone();
     let cancels = cancels.inner().clone();
     let dir = recording_dir(&media_id).await?;
@@ -356,6 +380,16 @@ pub(crate) fn transcript_file(
 #[cfg(test)]
 mod transcript_tests {
     use super::transcript_file;
+
+    #[test]
+    fn a_restricted_lecture_says_why_in_the_embed_refusals_words() {
+        let error = super::restricted_error();
+        assert!(
+            error.starts_with(crate::sources::echo360::DOWNLOAD_OFF),
+            "{error}"
+        );
+        assert!(error.contains("Echo360"), "{error}");
+    }
 
     #[test]
     fn only_a_caption_file_in_the_library_s_own_or_synced_folders_is_read() {

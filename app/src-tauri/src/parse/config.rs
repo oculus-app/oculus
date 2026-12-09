@@ -76,7 +76,7 @@ pub struct ParseConfig {
     pub base_url: String,
     pub credentials: CredentialSource,
     /// Download results through the CDN's expired certificate (see
-    /// `super::mineru::result_tls`). Defaults to on.
+    /// `super::mineru::result_tls`). Off unless the student turns it on.
     pub accept_expired_result_cert: bool,
 }
 
@@ -98,10 +98,19 @@ pub(super) struct StoredParseSettings {
     pub(super) accept_expired_result_cert: Option<bool>,
 }
 
+impl StoredParseSettings {
+    /// Only an explicit opt-in excuses an expired certificate: missing or
+    /// unreadable is off, so a result download is checked like any other.
+    pub(super) fn accepts_expired_result_cert(&self) -> bool {
+        self.accept_expired_result_cert == Some(true)
+    }
+}
+
 /// The backend selection from the `parse` settings row. Unreadable, missing
 /// or nonsense settings resolve to the cloud default.
 pub fn parse_config() -> ParseConfig {
     let stored = stored_settings().unwrap_or_default();
+    let accept_expired_result_cert = stored.accepts_expired_result_cert();
     let engine = stored
         .engine
         .as_deref()
@@ -115,7 +124,6 @@ pub fn parse_config() -> ParseConfig {
         Engine::Cloud => CredentialSource::Keychain,
         Engine::Local => CredentialSource::None,
     };
-    let accept_expired_result_cert = stored.accept_expired_result_cert.unwrap_or(true);
     ParseConfig {
         engine,
         base_url,

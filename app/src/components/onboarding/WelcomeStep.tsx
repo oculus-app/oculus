@@ -1,11 +1,16 @@
 import { ProviderMark } from "@/components/icons/ProviderMark";
 import { PROVIDERS } from "@/lib/harness";
+import { acknowledgeDataFlows, useOnboardingStore } from "@/stores/shell/onboardingStore";
+import { DataFlowConsent } from "./DataFlowConsent";
 import { HeroHalo } from "./HeroHalo";
 import { SetupOverview } from "./SetupOverview";
 import { StepFrame } from "./StepFrame";
 import type { StepProps } from "./types";
 
+/** The first step: what Oculus does, the steps ahead, the agents it works
+ *  with, and the data-flow acknowledgment Get started waits for. */
 export function WelcomeStep({ onNext }: StepProps) {
+  const acknowledged = useOnboardingStore((s) => s.acknowledgedAt !== null);
   return (
     <StepFrame
       title="Welcome to Oculus"
@@ -22,6 +27,7 @@ export function WelcomeStep({ onNext }: StepProps) {
       }
       onNext={onNext}
       nextLabel="Get started"
+      nextDisabled={!acknowledged}
     >
       <SetupOverview />
       <div className="flex flex-col items-center gap-3">
@@ -38,6 +44,7 @@ export function WelcomeStep({ onNext }: StepProps) {
           ))}
         </ul>
       </div>
+      <DataFlowConsent checked={acknowledged} onCheckedChange={acknowledgeDataFlows} />
     </StepFrame>
   );
 }

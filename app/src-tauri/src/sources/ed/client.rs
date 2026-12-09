@@ -41,6 +41,7 @@ impl Ed {
             data_dir: data_dir.to_path_buf(),
             api: Mutex::new(api_base(data_dir)),
             courses: Mutex::new(None),
+            me: std::sync::OnceLock::new(),
             pacer,
             cancel: None,
             refusal_logged: AtomicBool::new(false),
@@ -272,7 +273,7 @@ pub(super) fn store_token(keyd: &Credentialed, base: &str, token: &str) -> Resul
         return Err("The Ed token is empty.".to_string());
     }
     let url = format!("{base}/user");
-    let user: serde_json::Value = match ureq::get(&url)
+    let user: serde_json::Value = match crate::sources::http::get(&url)
         .timeout(TIMEOUT)
         .set("x-token", token)
         .call()

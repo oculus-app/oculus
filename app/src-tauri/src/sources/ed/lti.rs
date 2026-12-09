@@ -122,7 +122,7 @@ pub(super) fn exchange_login_token(base: &str, login_token: &str) -> Result<Stri
     let payload = serde_json::json!({ "login_token": login_token }).to_string();
     let active = trace::active();
     let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
-    let resp = match ureq::post(&url)
+    let resp = match crate::sources::http::post(&url)
         .timeout(TIMEOUT)
         .set("Content-Type", "application/json")
         .send_string(&payload)
@@ -213,8 +213,6 @@ pub(super) fn is_ed_label(label: &str) -> bool {
     l.contains("ed discussion") || l == "ed" || l.contains("edstem")
 }
 
-const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36";
-
 /// `https://edstem.org/au/courses/38809?_logintoken=…` → `38809`.
 pub(super) fn ed_course_in_url(u: &url::Url) -> Option<i64> {
     let mut segments = u.path_segments()?;
@@ -238,7 +236,7 @@ pub(super) fn walk_lti_chain(
     tool_path: &str,
 ) -> Result<(String, url::Url), String> {
     let mut jar: HashMap<String, HashMap<String, String>> = HashMap::new();
-    let agent = ureq::AgentBuilder::new().redirects(0).build();
+    let agent = crate::sources::http::agent().redirects(0).build();
     let mut url = canvas.resolve(tool_path)?;
     let mut form: Option<String> = None;
 
@@ -267,8 +265,7 @@ pub(super) fn walk_lti_chain(
                     .set("Content-Type", "application/x-www-form-urlencoded"),
                 None => agent.get(url.as_str()),
             }
-            .timeout(TIMEOUT)
-            .set("User-Agent", UA);
+            .timeout(TIMEOUT);
             if let Some(cookies) = jar.get(&host).filter(|c| !c.is_empty()) {
                 let header = cookies
                     .iter()

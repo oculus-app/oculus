@@ -919,16 +919,17 @@ whose list has slides (`useLessonIndex`), its body is `LessonView`
   · 1 removed", that fades after four seconds; a failure stays as short
   `text-destructive` text, the whole message in its tooltip. Nothing is
   uploaded to Ed.
-- **Workspace shows the challenge's synced files, read-only**
+- **Workspace shows the challenge's fetched files, read-only**
   (`WorkspacePane`): the rows under the slide's folder `<NN>-<slide-slug>/`
   beside its `.md` (`slideWorkspace`, [sync.md](./sync.md)), as Ed's tree in
   a 208px column (`WorkspaceTree`: folders first, then files, each by name,
   workspace-relative), and the chosen file beside it, the first until one is
   picked. Each column is its own one scroller; ↑/↓ step through the files.
-  Showing a file stamps it accessed. The shown file remounts when a sync or
-  Resync rewrites it (its key holds `content_changed_at`), so it reads the
-  new bytes and the tree stays as it is. A slide whose folder holds no rows yet
-  says so quietly. Nothing in the pane edits (`WorkspaceFileView`, by
+  Showing a file stamps it accessed. The shown file remounts when a Resync
+  rewrites it (its key holds `content_changed_at`), so it reads the new
+  bytes and the tree stays as it is. A sync never fetches a workspace, so a
+  slide whose folder holds no rows yet says quietly that Resync fetches its
+  files from Ed. Nothing in the pane edits (`WorkspaceFileView`, by
   `workspaceView`): an image shows as itself, a PDF in `PDFViewer`, a video
   in a bare `<video>` (the library's player would write a transcript into
   the mirror), Office files, spreadsheets, archives and audio as a "No
@@ -1209,6 +1210,12 @@ lecture player shows bottom-right in the frame once the lecture is over.
   server. Not downloaded, it returns nothing and the card shows the subject's
   icon and a Download pill (`lectureDownloadStore`) in place of Play; the
   download's event re-reads the next lecture.
+- **A lecture Echo360 restricts doesn't download.** `downloadLecture` refuses
+  a row with `restrict_download` before any request, with the sentence the
+  backend uses ([sync.md](./sync.md#echo360-is-an-lti-launch-with-up-to-two-streams));
+  the Lectures list and the player show it as it is, without their
+  "Download failed:" prefix, and Up Next's card offers no Download, saying
+  instead that download is off and to watch it on Echo360.
 
 ## Dictation transcribes private microphone clips
 

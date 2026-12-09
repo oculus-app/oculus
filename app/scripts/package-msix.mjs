@@ -90,7 +90,7 @@ export function stageMsix({
   template,
   identity,
   licensePath = resolve(rust, "../../LICENSE"),
-  rustDir = rust,
+  noticesPath = resolve(rust, "../../THIRD-PARTY-NOTICES.txt"),
 }) {
   // Validate every input before replacing generated staging output.
   const sources = releaseSources(release, binaries);
@@ -98,13 +98,9 @@ export function stageMsix({
     if (!existsSync(join(distributionDir, file))) throw new Error(`Missing ffmpeg distribution notice: ${file}`);
   }
   if (!existsSync(licensePath)) throw new Error(`Missing Oculus license: ${licensePath}`);
+  if (!existsSync(noticesPath)) throw new Error(`Missing third-party notices: ${noticesPath}`);
   if (!existsSync(join(assetsDir, "StoreLogo.scale-100.png"))) throw new Error(`Missing MSIX logos in ${assetsDir}; run bun run icons:windows`);
   const manifest = renderManifest(template, identity);
-  const thirdPartyNotices = [
-    join(distributionDir, "THIRD-PARTY-NOTICES.txt"),
-    join(rustDir, "THIRD-PARTY-NOTICES.txt"),
-    join(dirname(licensePath), "THIRD-PARTY-NOTICES.txt"),
-  ].find((path) => existsSync(path));
   rmSync(content, { recursive: true, force: true });
   mkdirSync(content, { recursive: true });
   for (const [name, source] of Object.entries(sources)) copyFileSync(source, join(content, name));
@@ -112,7 +108,7 @@ export function stageMsix({
   for (const file of ["FFMPEG-LICENSE.txt", "FFMPEG-README.txt", "FFMPEG-SOURCE-OFFER.txt"]) {
     if (existsSync(join(distributionDir, file))) copyFileSync(join(distributionDir, file), join(content, file));
   }
-  if (thirdPartyNotices) copyFileSync(thirdPartyNotices, join(content, "THIRD-PARTY-NOTICES.txt"));
+  copyFileSync(noticesPath, join(content, "THIRD-PARTY-NOTICES.txt"));
   cpSync(assetsDir, join(content, "Assets"), { recursive: true });
   writeFileSync(join(content, "AppxManifest.xml"), manifest);
 }

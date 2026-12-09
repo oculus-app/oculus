@@ -3,6 +3,7 @@ import {
   FilePdf,
   Globe,
   GraduationCap,
+  Info,
   Graph,
   HardDrives,
   Lightning,
@@ -34,6 +35,7 @@ export type SettingsPageId =
   | "browser"
   | "device-sharing"
   | "storage"
+  | "about"
   | "agents"
   | "skills"
   | "opencode"
@@ -65,6 +67,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "browser", label: "Browser", icon: Globe, group: "General" },
   { id: "device-sharing", label: "Device sharing", icon: ShareNetwork, group: "General" },
   { id: "storage", label: "Storage", icon: HardDrives, group: "General" },
+  { id: "about", label: "About & Licenses", icon: Info, group: "General" },
   { id: "agents", label: "Agents", icon: Robot, group: "AI" },
   { id: "skills", label: "Skills and MCP", icon: PuzzlePiece, group: "AI", fullBleed: true },
   { id: "opencode", label: "opencode", icon: OpencodeIcon, group: "AI", fullBleed: true },
@@ -159,6 +162,11 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   page("storage", ["disk", "space", "videos"]),
   ...rows("storage", "Storage", [["Largest files"]]),
   ...section("storage", "Start over", ["reset", "wipe", "delete library", "change university"]),
+
+  page("about", ["version", "license", "licence", "copyright", "open source", "credits", "privacy", "data"]),
+  ...section("about", "Where your data goes", ["privacy", "data flow", "egress", "mineru", "voyage", "groq", "third party", "academic integrity"]),
+  ...section("about", "License", ["licence", "apache"]),
+  ...section("about", "Third-party notices", ["notices", "open source", "fonts", "ffmpeg", "attribution", "credits"]),
 
   page("agents", ["ai", "cli"]),
   ...section("agents", "CLI agents", ["claude code", "codex", "opencode", "antigravity", "install", "sign in", "update", "upgrade", "version"]),

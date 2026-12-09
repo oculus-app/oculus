@@ -14,6 +14,7 @@ impl Ed {
         }
         self.renew();
         let user = self.get("/user")?;
+        let _ = self.me.set(user["user"]["id"].as_i64());
         let list: Vec<EdCourse> = user["courses"]
             .as_array()
             .map(|cs| {
@@ -43,6 +44,13 @@ impl Ed {
             .and_then(|cs| cs.into_iter().find(|c| c.id == course_id))
             .map(|c| c.categories)
             .unwrap_or_default()
+    }
+
+    /// The student's own Ed user id, which a thread file names `You`;
+    /// `None` when `/api/user` cannot be read or names none.
+    pub fn me(&self) -> Option<i64> {
+        let _ = self.courses();
+        self.me.get().copied().flatten()
     }
 
     /// The Ed course matching a Canvas course code. Ed codes are staff-typed

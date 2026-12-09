@@ -7,7 +7,7 @@ import { WorkspaceFileView } from "./WorkspaceFileView";
 import { WorkspaceTree } from "./WorkspaceTree";
 
 /**
- * A challenge's synced files as Ed lays out its workspace: the tree in a
+ * A challenge's fetched files as Ed lays out its workspace: the tree in a
  * narrow column, the chosen file beside it (the first until one is picked),
  * each column its own one scroller. Showing a file stamps it accessed, as
  * opening one does.
@@ -31,7 +31,7 @@ export function WorkspacePane({
   }, [shownId, subjectId]);
 
   if (!shown) {
-    return <QuietNote title="No files synced yet" detail="The next sync fetches this challenge's files." />;
+    return <QuietNote title="No files fetched yet" detail="Sync doesn't fetch workspaces. Resync fetches this challenge's files from Ed." />;
   }
   return (
     <div className="flex min-h-0 flex-1">
@@ -39,7 +39,7 @@ export function WorkspacePane({
         <WorkspaceTree entries={entries} selected={shown.path} onSelect={setPicked} />
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Remounted when a sync or resync rewrites the file, so it reads the new bytes. */}
+        {/* Remounted when a resync rewrites the file, so it reads the new bytes. */}
         <WorkspaceFileView key={`${shown.file.id}:${shown.file.content_changed_at}`} file={shown.file} files={files} />
       </div>
     </div>

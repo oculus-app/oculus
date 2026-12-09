@@ -87,6 +87,7 @@ impl Upstream {
         for (name, value) in &call.headers {
             request = request.set(name, value);
         }
+        request = request.set("User-Agent", route.user_agent());
         let (name, value) = route.auth.header(credential);
         request = request.set(name, &value);
         let sent = if call.method == "GET" {
@@ -207,5 +208,42 @@ mod tests {
             "second wave of {N} concurrent requests should reuse all {N} pooled TCP connections"
         );
         assert_eq!(origin.hits().len(), N * 2);
+    }
+
+    #[test]
+    fn a_session_route_sends_the_browser_string_and_a_cloud_route_the_app() {
+        let origin = FakeOrigin::start(|_| Answer {
+            status: 200,
+            headers: vec![],
+            body: b"ok".to_vec(),
+        });
+        let routes = Routes::compiled()
+            .with_origin("canvas", &origin.origin)
+            .unwrap()
+            .with_origin(crate::names::VOYAGE, &origin.origin)
+            .unwrap();
+        let upstream = Upstream::new();
+        for (name, path) in [
+            ("canvas", "/api/v1/courses"),
+            (crate::names::VOYAGE, "/v1/x"),
+        ] {
+            let route = routes.get(name).unwrap();
+            let req = json!({"secret": name, "method": "GET", "path": path});
+            let call = Call::parse(&req, route, b"").unwrap();
+            let opened = upstream.open(route, &call, "a=1", b"").unwrap();
+            read_capped(opened.body).unwrap();
+        }
+        let agents: Vec<_> = origin
+            .hits()
+            .iter()
+            .map(|h| h.header("user-agent").map(str::to_string))
+            .collect();
+        assert_eq!(
+            agents,
+            [
+                Some(crate::user_agent::BROWSER.to_string()),
+                Some(crate::user_agent::APP.to_string())
+            ]
+        );
     }
 }
