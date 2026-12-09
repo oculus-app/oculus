@@ -85,7 +85,8 @@ Licenses shows it again.
 | Your AI agent's provider (Anthropic, OpenAI, Google, or opencode's provider) | Whatever the agent reads from your library to answer you. Classmates' names in Ed threads are replaced with `Student 1`, `Student 2`, … before they are saved | Each chat, under that provider's terms |
 | Calendar links you subscribe to in Settings → Calendars (the host of each `.ics` address) | A request for that calendar, which its address identifies; nothing of yours, and Oculus never writes to it | Only for links you add, on each calendar sync and refresh |
 | YouTube and Vimeo (oEmbed) | The address of a video embedded in a course page, for its title and thumbnail | When a page with one is shown |
-| `skills.sh` and GitHub | The address of an agent skill you add from a link | Only when you add one |
+| GitHub (`codeload.github.com`) | Requests for the repositories of agent skills already installed on this computer | Only when you check for or apply skill updates in Settings |
+| Remote MCP server and plugin hosts | A request for each listed site's favicon; nothing of yours | Only when you open Settings → Skills and MCP with remote servers or plugins configured |
 | npm, Homebrew, the agents' own sites, Hugging Face, GitHub, LibreOffice | Requests to download or update agent CLIs, models and LibreOffice; nothing of yours | When you install, update or download one |
 
 Lecture recordings whose Echo360 copyright settings turn download off stay on

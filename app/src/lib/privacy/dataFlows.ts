@@ -60,10 +60,16 @@ export const DATA_FLOWS: readonly DataFlow[] = [
     when: "When a page with such a video is shown.",
   },
   {
-    service: "Skill sources",
-    hosts: "skills.sh, github.com",
-    what: "The address of an agent skill you add from a link.",
-    when: "Only when you add one.",
+    service: "Skill updates",
+    hosts: "codeload.github.com",
+    what: "Requests for the repositories of agent skills already installed on this computer.",
+    when: "Only when you check for or apply skill updates in Settings.",
+  },
+  {
+    service: "Remote MCP server and plugin icons",
+    hosts: "The host of each remote MCP server or plugin listed in Settings",
+    what: "A request for that site's favicon. Nothing of yours is uploaded.",
+    when: "Only when you open Settings → Skills and MCP with remote servers or plugins configured.",
   },
   {
     service: "Downloads and update checks",

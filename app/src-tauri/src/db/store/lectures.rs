@@ -155,8 +155,6 @@ pub async fn intro_needing_probe(
         .collect())
 }
 
-/// A lecture's capture length and stated intro, which a new download's
-/// `intro_secs` is worked out from.
 /// Whether the last sync found Echo360 turning this lecture's download off;
 /// false for a lecture never synced.
 pub async fn lecture_restricts_download(pool: &SqlitePool, id: &str) -> Result<bool, String> {
@@ -168,6 +166,8 @@ pub async fn lecture_restricts_download(pool: &SqlitePool, id: &str) -> Result<b
         .map(|row| row.unwrap_or(0) != 0)
 }
 
+/// A lecture's capture length and stated intro, which a new download's
+/// `intro_secs` is worked out from.
 pub async fn intro_facts(
     pool: &SqlitePool,
     id: &str,
