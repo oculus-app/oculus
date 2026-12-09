@@ -13,6 +13,11 @@ pub fn at_launch(data_dir: &Path) -> Result<(), String> {
     super::storage::finish_start_over(data_dir);
     super::migrate::at_startup(data_dir)?;
     super::migrate::loose::at_startup(data_dir);
+    // Ensure the state folder exists on fresh installs and after
+    // `finish_start_over`, before `tauri-plugin-sql` opens the database
+    // (Windows uses an absolute path outside `app_config_dir()`).
+    super::paths::ensure_state_dir(data_dir)
+        .map_err(|e| format!("create the state folder in {}: {e}", data_dir.display()))?;
     // Drive's top level shows the folder of subjects before the first sync.
     let courses = super::layout::courses_dir(data_dir);
     std::fs::create_dir_all(&courses).map_err(|e| format!("create {}: {e}", courses.display()))

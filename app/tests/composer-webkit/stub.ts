@@ -78,6 +78,10 @@ let callbackId = 1;
 async function invoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
   calls.push(cmd);
   switch (cmd) {
+    case "get_db_url":
+      return "sqlite:.oculus/oculus.db";
+    case "get_data_dir":
+      return "/data";
     case "plugin:sql|load":
       return "sqlite:oculus.db";
     case "plugin:sql|select":

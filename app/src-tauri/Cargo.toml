@@ -267,6 +267,9 @@ debug = 1
 opt-level = 3
 debug = false
 
+[profile.release]
+strip = true
+
 # wry as published (`vendor/wry`, its changes listed in `vendor/wry/VENDORED.md`).
 # The version must equal the one tauri-runtime-wry resolves, or cargo ignores
 # the patch: `cargo tree -i wry` must print the path.

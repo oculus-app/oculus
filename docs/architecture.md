@@ -381,9 +381,11 @@ from it, and `state_rel` spells a state path the way rows and rules do
 (`library::at_launch`), a new install included, and is hidden from Explorer
 on Windows. Inside:
 
-- `oculus.db` — SQLite, everything structured. `DB_URL`
-  (`library/paths/db.rs`) is the string `tauri-plugin-sql` keys its
-  migrations by, and `app/src/lib/db/connection.ts` loads the same one
+- `oculus.db` — SQLite, everything structured. `db_url`
+  (`app/src-tauri/src/library/paths/db.rs`) returns relative `DB_URL` on Unix
+  and `sqlite:<abs>` on Windows; `app/src-tauri/src/lib.rs` registers
+  `tauri-plugin-sql` migrations under that URL and exposes it through
+  `get_db_url`, which `app/src/lib/db/connection.ts` loads
   (`app/tests/repo/dbUrl.test.ts`).
 - `agents/` — the docs, skills and memory layer a coding agent reads and
   writes ([cli.md](./cli.md#oculus-docs-writes-the-agents-folder)); the
@@ -440,9 +442,9 @@ The asset protocol's scope (`tauri.conf.json`, and `tauri.windows.conf.json`'s
 copy) names the library by its first character: `[!.]*` and `[!.]*/**` reach
 `courses/` and the student's own at the top but no dot-name there, then the
 top-level notes' `.assets/**` and, in the state folder, `agents/**`,
-`whiteboard-pages/**` and `studio/videos/**`. Never a `**` from the data
-dir's top: with `requireLiteralLeadingDot: false` it would match the
-database, the vault and the sessions in `.oculus/`.
+`whiteboard-pages/**`, `studio/videos/**` and `view-cache/**`. Never a `**`
+from the data dir's top: with `requireLiteralLeadingDot: false` it would match
+the database, the vault and the sessions in `.oculus/`.
 `the_asset_scope_reaches_the_library_and_never_the_rest_of_the_state_folder`
 (`app/src-tauri/src/library/paths/tests.rs`) matches the patterns as Tauri
 does and holds that boundary. The

@@ -21,16 +21,21 @@ fn the_asset_scope_reaches_the_library_and_never_the_rest_of_the_state_folder() 
         ),
         (
             include_str!("../../../tauri.windows.conf.json"),
-            "/scope",
+            "/scope/allow",
             "$HOME/Oculus",
         ),
     ];
     for (raw, scope, base) in confs {
         let conf: serde_json::Value = serde_json::from_str(raw).unwrap();
         let protocol = &conf["app"]["security"]["assetProtocol"];
+        assert_eq!(
+            protocol["scope"]["requireLiteralLeadingDot"],
+            serde_json::Value::Bool(false),
+            "{base}: requireLiteralLeadingDot must be false"
+        );
         let dot = protocol["scope"]["requireLiteralLeadingDot"]
             .as_bool()
-            .unwrap_or(false);
+            .unwrap();
         let options = glob::MatchOptions {
             require_literal_separator: true,
             require_literal_leading_dot: dot,
@@ -58,6 +63,9 @@ fn the_asset_scope_reaches_the_library_and_never_the_rest_of_the_state_folder() 
             "Videos/Raw/.assets/p.png",
             ".assets/p.png",
             ".oculus/agents/outputs/a.png",
+            ".oculus/whiteboard-pages/n1/p1.png",
+            ".oculus/studio/videos/v1/thumb.png",
+            ".oculus/view-cache/a.pdf",
         ] {
             assert!(allowed(rel), "{base}: {rel} is in the scope");
         }
@@ -90,6 +98,71 @@ fn the_asset_scope_reaches_the_library_and_never_the_rest_of_the_state_folder() 
         .collect();
         for rel in state {
             assert!(!allowed(&rel), "{base}: {rel} is outside the scope");
+        }
+    }
+}
+
+#[test]
+fn db_url_matches_platform_path_mapping() {
+    #[cfg(not(windows))]
+    {
+        let data = std::path::Path::new("/Users/x/Library/Application Support/com.tchan.oculus");
+        assert_eq!(db_url(data), DB_URL);
+
+        let abs = db::db_url_absolute(data);
+        assert_eq!(
+            abs,
+            "sqlite:/Users/x/Library/Application Support/com.tchan.oculus/.oculus/oculus.db"
+        );
+        let mut app_path = PathBuf::from("/unrelated/app/config");
+        app_path.push(abs.split_once(':').unwrap().1);
+        assert_eq!(app_path, db_path(data));
+
+        for (raw, encoded) in [
+            (
+                "/Users/a%20b/Oculus",
+                "/Users/a%2520b/Oculus/.oculus/oculus.db",
+            ),
+            (
+                "/Users/100%Face/Oculus",
+                "/Users/100%25Face/Oculus/.oculus/oculus.db",
+            ),
+        ] {
+            let url = db::db_url_absolute(std::path::Path::new(raw));
+            assert_eq!(url, format!("sqlite:{encoded}"));
+            let mut mapped = PathBuf::from("/unrelated/app/config");
+            mapped.push(url.split_once(':').unwrap().1);
+            assert_eq!(mapped, std::path::Path::new(encoded));
+        }
+    }
+
+    #[cfg(windows)]
+    {
+        let data = std::path::Path::new(r"C:\Users\x\Oculus");
+        let url = db_url(data);
+        assert_eq!(url, r"sqlite:C:\Users\x\Oculus\.oculus\oculus.db");
+
+        // Mirrors `tauri-plugin-sql`'s `path_mapper`: pushing an absolute path
+        // onto `%APPDATA%\com.tchan.oculus` replaces it with `db_path(data)`.
+        let mut app_path = PathBuf::from(r"C:\Users\x\AppData\Roaming\com.tchan.oculus");
+        app_path.push(url.split_once(':').unwrap().1);
+        assert_eq!(app_path, db_path(data));
+
+        for (raw, encoded) in [
+            (
+                r"C:\Users\a%20b\Oculus",
+                r"C:\Users\a%2520b\Oculus\.oculus\oculus.db",
+            ),
+            (
+                r"C:\Users\100%Face\Oculus",
+                r"C:\Users\100%25Face\Oculus\.oculus\oculus.db",
+            ),
+        ] {
+            let url = db_url(std::path::Path::new(raw));
+            assert_eq!(url, format!("sqlite:{encoded}"));
+            let mut mapped = PathBuf::from(r"C:\Users\x\AppData\Roaming\com.tchan.oculus");
+            mapped.push(url.split_once(':').unwrap().1);
+            assert_eq!(mapped, std::path::Path::new(encoded));
         }
     }
 }

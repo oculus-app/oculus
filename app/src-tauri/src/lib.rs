@@ -30,6 +30,24 @@ pub fn bind_layers() {
     });
 }
 
+mod commands {
+    /// Returns the `tauri-plugin-sql` connection URL matching the migrations
+    /// registered in [`crate::run`].
+    #[tauri::command]
+    pub fn get_db_url() -> String {
+        crate::library::paths::db_url(&crate::library::paths::data_dir())
+    }
+
+    /// Returns the shared library/data root (`%USERPROFILE%\Oculus` on Windows,
+    /// Tauri's `app_data_dir()` on Unix).
+    #[tauri::command]
+    pub fn get_data_dir() -> String {
+        crate::library::paths::data_dir()
+            .to_string_lossy()
+            .into_owned()
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     bind_layers();
@@ -150,10 +168,15 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_sql::Builder::new()
-                .add_migrations(library::paths::DB_URL, db::migrations::all())
+                .add_migrations(
+                    &library::paths::db_url(&library::paths::data_dir()),
+                    db::migrations::all(),
+                )
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
+            commands::get_db_url,
+            commands::get_data_dir,
             proposals::proposal_open,
             proposals::proposal_edit,
             proposals::proposal_apply,

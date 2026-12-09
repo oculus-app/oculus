@@ -81,20 +81,38 @@ export function validateWindowsRelease(release, binaries) {
   return installers;
 }
 
-export function stageMsix({ content, release, binaries, distributionDir, assetsDir, template, identity }) {
+export function stageMsix({
+  content,
+  release,
+  binaries,
+  distributionDir,
+  assetsDir,
+  template,
+  identity,
+  licensePath = resolve(rust, "../../LICENSE"),
+  rustDir = rust,
+}) {
   // Validate every input before replacing generated staging output.
   const sources = releaseSources(release, binaries);
   for (const file of ["FFMPEG-LICENSE.txt", "FFMPEG-README.txt"]) {
     if (!existsSync(join(distributionDir, file))) throw new Error(`Missing ffmpeg distribution notice: ${file}`);
   }
+  if (!existsSync(licensePath)) throw new Error(`Missing Oculus license: ${licensePath}`);
   if (!existsSync(join(assetsDir, "StoreLogo.scale-100.png"))) throw new Error(`Missing MSIX logos in ${assetsDir}; run bun run icons:windows`);
   const manifest = renderManifest(template, identity);
+  const thirdPartyNotices = [
+    join(distributionDir, "THIRD-PARTY-NOTICES.txt"),
+    join(rustDir, "THIRD-PARTY-NOTICES.txt"),
+    join(dirname(licensePath), "THIRD-PARTY-NOTICES.txt"),
+  ].find((path) => existsSync(path));
   rmSync(content, { recursive: true, force: true });
   mkdirSync(content, { recursive: true });
   for (const [name, source] of Object.entries(sources)) copyFileSync(source, join(content, name));
+  copyFileSync(licensePath, join(content, "LICENSE"));
   for (const file of ["FFMPEG-LICENSE.txt", "FFMPEG-README.txt", "FFMPEG-SOURCE-OFFER.txt"]) {
     if (existsSync(join(distributionDir, file))) copyFileSync(join(distributionDir, file), join(content, file));
   }
+  if (thirdPartyNotices) copyFileSync(thirdPartyNotices, join(content, "THIRD-PARTY-NOTICES.txt"));
   cpSync(assetsDir, join(content, "Assets"), { recursive: true });
   writeFileSync(join(content, "AppxManifest.xml"), manifest);
 }

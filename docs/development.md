@@ -18,7 +18,7 @@ Rust 1.100's layout.
 | The dev wrapper, preflight and cross-shell test runner | `app/scripts/dev.mjs`, `app/scripts/predev.mjs`, `app/scripts/test.mjs` |
 | The chat composer's behaviour spec in headless WebKit ([below](#the-composers-behaviour-spec-runs-in-headless-webkit)) | `app/tests/composer-webkit/` |
 | Vendored browser engine bindings | `app/src-tauri/vendor/wry/`, `app/src-tauri/vendor/wry/VENDORED.md`, `app/src-tauri/Cargo.toml` |
-| The app and CLI dev profile | `[profile.dev]` in `app/src-tauri/Cargo.toml` |
+| The app and CLI dev and release profiles | `[profile.dev]` and `[profile.release]` in `app/src-tauri/Cargo.toml` |
 | The Rust crates: the workspace and its shared dependencies, the layers' manifests, their roots, and core's calls up ([below](#the-rust-crates)) | `app/src-tauri/Cargo.toml`, `app/src-tauri/crates/`, `app/src-tauri/src/core_root.rs`, `app/src-tauri/src/harness_root.rs`, `app/src-tauri/src/lib.rs`, `app/src-tauri/src/runtime/upper.rs` |
 | Keeps the dev CLI current through a session | `app/scripts/watch-cli.mjs` |
 | Warms a new worktree from the main checkout's build | `app/scripts/warm-worktree.mjs` |
@@ -137,7 +137,8 @@ fresh checkout run `bun run ffmpeg` and (on macOS)
 
 The app and CLI use the dev profile in `app/src-tauri/Cargo.toml`:
 dependencies at `opt-level = 3` without debug info, and the workspace's own
-crates ([below](#the-rust-crates)) at `debug = 1` without optimisation. The manifest profile applies wherever
+crates ([below](#the-rust-crates)) at `debug = 1` without optimisation;
+`[profile.release]` sets `strip = true`. The manifest profile applies wherever
 Cargo runs. The CLI scripts also run Cargo from `app/src-tauri` so they
 read the same config and sccache wrapper as Tauri's app build.
 The app library emits only an `rlib` for the desktop app and CLI.
@@ -470,7 +471,8 @@ and [Store version rules](https://learn.microsoft.com/en-us/windows/apps/publish
 
 After `tauri build`, run `bun scripts/package-msix.mjs` from `app/`. It stages
 `oculus-app.exe`, `oculus.exe`, `oculus-keyd.exe` and ffmpeg beside each other,
-with the notices and the committed logos in `src-tauri/windows/Assets`, then
+with Oculus's root `LICENSE`, the ffmpeg notices (and `THIRD-PARTY-NOTICES.txt`
+when present) and the committed logos in `src-tauri/windows/Assets`, then
 builds a PRI with the Windows SDK. MakeAppx packs the result with semantic validation enabled,
 following Microsoft's [packaging commands](https://learn.microsoft.com/en-us/windows/msix/package/create-app-package-with-makeappx-tool).
 The manifest requests `runFullTrust` and an `oculus.exe` execution alias,
@@ -550,8 +552,8 @@ build there (Intel Macs, Linux) have no ffmpeg and the fetch says so.
 `app/src-tauri/ffmpeg-notices/` holds the notices both packages ship: the LGPL
 v3 and GPL v3 texts with libopus's and dav1d's licences, a README with the
 versions, hashes and configure lines, and the written source offer pointing at
-the release ([README](../app/src-tauri/ffmpeg-notices/README.md)). The `.app`
-and the installer also carry Oculus's own `LICENSE`. Upgrading means changing
+the release ([README](../app/src-tauri/ffmpeg-notices/README.md)). The `.app`,
+the NSIS installer and the MSIX package also carry Oculus's own `LICENSE`. Upgrading means changing
 the pins in `build.sh`, the release URL and hashes in `fetch-ffmpeg.mjs`, and
 those notices together.
 
