@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { DbFile } from "@/lib/db";
 import type { CalEvent } from "@/lib/planning/calendar";
 
@@ -12,9 +12,27 @@ const docs: Record<string, string> = {
   "q.md": "# Week 3 Quiz\n\n[Open in Canvas](https://canvas.test/courses/7/quizzes/99)\n",
   "p.md": "# Team product\n",
 };
-mock.module("@/lib/db", () => ({ getFilesForSubject: async () => files }));
-mock.module("@/lib/files/courseFiles", () => ({ readCourseFile: async (p: string) => docs[p] ?? "" }));
+let active = false;
+const realDb = { ...(await import("@/lib/db")) };
+const realCourseFiles = { ...(await import("@/lib/files/courseFiles")) };
+mock.module("@/lib/db", () => ({
+  ...realDb,
+  getFilesForSubject: (subjectId: number) =>
+    active ? Promise.resolve(files) : realDb.getFilesForSubject(subjectId),
+}));
+mock.module("@/lib/files/courseFiles", () => ({
+  ...realCourseFiles,
+  readCourseFile: (relativePath: string) =>
+    active ? Promise.resolve(docs[relativePath] ?? "") : realCourseFiles.readCourseFile(relativePath),
+}));
 const { findAssignmentFile } = await import("@/lib/planning/calendar/assignmentFile");
+
+beforeEach(() => {
+  active = true;
+});
+afterEach(() => {
+  active = false;
+});
 
 const due = (over: Partial<CalEvent>): CalEvent =>
   ({ id: "x", kind: "due", subjectId: 7, localId: null, title: "", url: null, ...over }) as CalEvent;
