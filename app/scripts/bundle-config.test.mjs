@@ -286,35 +286,65 @@ test("a macOS release signs with a Developer ID from a temporary keychain and no
     expect(check.run).toContain(secret);
   }
   expect(check.env.ALLOW_UNSIGNED).toBe("${{ inputs.allow_unsigned }}");
-  expect(check.run).toContain('APPLE_SIGNING_IDENTITY=-');
+  expect(check.run).toContain("APPLE_SIGNING_IDENTITY=-");
+  // A complete set whose identity is "-" would sign ad-hoc: refused.
+  expect(check.run).toContain('if [ "$APPLE_SIGNING_IDENTITY" = "-" ]; then');
 
   const signed = "steps.apple.outputs.signed == 'true'";
   const keychain = named("Import the Developer ID certificate into a temporary keychain");
   expect(keychain.if).toBe(signed);
-  for (const want of ["create-keychain", "base64 --decode", "-T /usr/bin/codesign", "set-key-partition-list", "list-keychains"]) {
+  for (const want of ["umask 077", "create-keychain", "base64 --decode", "-T /usr/bin/codesign", "set-key-partition-list"]) {
     expect(keychain.run).toContain(want);
   }
+  // The search list is read into an array, never word-split.
+  expect(keychain.run).toContain('security list-keychains -d user -s "${keychains[@]}"');
+  expect(keychain.run).not.toContain("$(security list-keychains");
   const apiKey = named("Write the App Store Connect API key");
   expect(apiKey.if).toBe(signed);
+  expect(apiKey.run).toContain("umask 077");
   // Tauri reads the key's path, not its contents.
   for (const name of ["APPLE_API_KEY=", "APPLE_API_ISSUER=", "APPLE_API_KEY_PATH="]) expect(apiKey.run).toContain(name);
 
   // stage-keyd runs inside tauri-action's beforeBuildCommand, after the
-  // identity and the keychain exist; Tauri never imports the certificate itself.
-  const build = steps.find((s) => s.uses?.startsWith("tauri-apps/tauri-action@"));
+  // identity and the keychain exist. Tauri never imports the certificate
+  // itself, and only builds: nothing is published before it is verified.
+  const build = named("Build the macOS bundle");
+  expect(build.uses).toStartWith("tauri-apps/tauri-action@");
   expect(at(build)).toBeGreaterThan(at(keychain));
   expect(at(build)).toBeGreaterThan(at(apiKey));
-  expect(Object.keys(build.env)).not.toContain("APPLE_CERTIFICATE");
-  expect(Object.keys(build.env)).not.toContain("APPLE_SIGNING_IDENTITY");
+  expect(build.env ?? {}).toEqual({});
+  for (const publishes of ["tagName", "releaseId", "releaseName", "uploadWorkflowArtifacts"]) {
+    expect(build.with[publishes], publishes).toBeUndefined();
+  }
 
   const verify = named("Verify the app's signature");
   expect(verify.run).toContain("codesign --verify --strict --deep");
   const dmg = named("Notarise, staple and verify the .dmg");
   expect(dmg.if).toBe(signed);
-  expect(at(dmg)).toBeGreaterThan(at(build));
-  for (const want of ["spctl --assess --type execute", "notarytool submit", "stapler staple", "stapler validate", "--clobber"]) {
+  expect(at(dmg)).toBeGreaterThan(at(verify));
+  for (const want of [
+    'spctl --assess --type execute --verbose=2 "$app"',
+    'xcrun stapler validate "$app"',
+    "notarytool submit",
+    'xcrun stapler staple "$dmg"',
+    'xcrun stapler validate "$dmg"',
+  ]) {
     expect(dmg.run).toContain(want);
   }
+  // Bundles are found by glob, never by parsing `ls`.
+  for (const step of [verify, dmg]) expect(step.run).not.toMatch(/\$\(ls\b/);
+
+  // Only verified files leave the runner, as the artifact or the release.
+  const artifact = named("Retain the macOS bundle");
+  const attach = named("Attach the macOS bundle to the draft release");
+  for (const step of [artifact, attach]) {
+    expect(at(step)).toBeGreaterThan(at(dmg));
+    expect(step.if).toBeUndefined();
+  }
+  expect(attach.run).toContain("--draft --prerelease");
+  expect(attach.run).toContain("--clobber");
+  const uploads = steps.filter((s) => s.uses?.startsWith("actions/upload-artifact@") || /gh release (create|upload)/.test(s.run ?? ""));
+  expect(uploads).toEqual([artifact, attach]);
 
   const cleanup = named("Remove the signing keychain and API key");
   expect(cleanup.if).toBe("always()");

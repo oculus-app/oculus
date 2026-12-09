@@ -261,8 +261,19 @@ with the app's icon.
   same-user process with a valid signature (dev builds, `cargo test` and its
   fake keyds). Until keyd accepts, the socket's peer is launchd, which
   starts keyd on demand, so the check waits for the peer to change, up to
-  ten seconds. A Windows release client checks the pipe's server in
-  `connect` likewise (`app/keyd/core/src/platform/windows/endpoint.rs`).
+  ten seconds, unless the connection hangs up first. A Windows release
+  client checks the pipe's server in `connect` likewise
+  (`app/keyd/core/src/platform/windows/endpoint.rs`). The audit token names
+  the last process to use the server's end, so a same-user process that
+  keeps a duplicate of it (`fork`, then `execve` of a genuine keyd) can pass
+  the check and read what follows; closing that needs a channel the kernel
+  binds to its peer (Mach or XPC) or a challenge answered with a key only
+  keyd holds.
+- **Both checks read this process's Team ID from its running code.** The
+  signing information comes from the file on disk, so `own_team` (`code.rs`)
+  checks the answer against the running code: a team must anchor it, and no
+  team must mean no Apple certificate, so swapping the file for an ad-hoc
+  copy never turns a signed keyd or app to the ad-hoc rules.
 - **An internal keyd holds the Okta credentials and runs the sign-in.** The username,
   password and TOTP seed are vault entries, written together by `okta_save`
   (which validates) and removed together by `okta_forget`. `ensure_signed_in`

@@ -124,7 +124,7 @@ impl Drop for Requirement {
 /// is ten upper-case letters and digits; anything else is refused rather
 /// than spliced into the requirement.
 fn team_anchor(team: &str) -> Result<String, String> {
-    if team.is_empty()
+    if team.len() != 10
         || !team
             .chars()
             .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
@@ -198,6 +198,13 @@ pub(super) fn keyd_requirement(team: Option<&str>) -> Result<String, String> {
 /// The Team ID this process is signed with; `None` when it is ad-hoc or
 /// linker-signed. An error is not "no team": callers refuse rather than
 /// fall back to the ad-hoc rules.
+///
+/// The signing information comes from the file on disk, which a same-user
+/// process can swap for an ad-hoc copy. So the answer is then checked
+/// against the running code (`SecCodeCheckValidity` on `SecCodeCopySelf`
+/// compares it with the kernel's cdhash): a team must anchor it, and no team
+/// must mean no Apple-issued certificate, so a team-signed keyd or app can
+/// never be talked down to the ad-hoc rules.
 pub(super) fn own_team() -> Result<Option<String>, String> {
     let mut code: SecCodeRef = ptr::null();
     let st = unsafe { SecCodeCopySelf(K_SEC_CS_DEFAULT_FLAGS, &mut code) };
@@ -205,9 +212,27 @@ pub(super) fn own_team() -> Result<Option<String>, String> {
         return Err(format!("SecCodeCopySelf: OSStatus {st}"));
     }
     let code = Owned(code);
-    signing_info(code.0, |info| unsafe {
+    let team = signing_info(code.0, |info| unsafe {
         dict_string(info, kSecCodeInfoTeamIdentifier)
-    })
+    })?;
+    let requirement = Requirement::new(&self_requirement(team.as_deref())?)?;
+    let st = unsafe { SecCodeCheckValidity(code.0, K_SEC_CS_DEFAULT_FLAGS, requirement.as_ptr()) };
+    if st != 0 {
+        return Err(format!(
+            "this program's running code does not satisfy `{}`, which its file on disk claims: OSStatus {st}",
+            requirement.text()
+        ));
+    }
+    Ok(team)
+}
+
+/// What this process's running code must satisfy for the Team ID its file
+/// claims (`own_team`).
+fn self_requirement(team: Option<&str>) -> Result<String, String> {
+    match team {
+        Some(team) => team_anchor(team),
+        None => Ok("!(anchor apple generic)".to_string()),
+    }
 }
 
 /// A CF object released on drop.
@@ -381,7 +406,14 @@ mod tests {
 
     #[test]
     fn a_team_id_is_never_spliced_into_a_requirement_unchecked() {
-        for bad in ["", "abcde12345", "X\" or always or \"", "TEAM ID"] {
+        for bad in [
+            "",
+            "abcde12345",
+            "ABCDE1234",
+            "ABCDE123456",
+            "X\" or always or \"",
+            "TEAM ID",
+        ] {
             assert!(bundle_requirement(Some(bad)).is_err(), "{bad:?}");
             assert!(caller_requirement(Some(bad)).is_err(), "{bad:?}");
             assert!(keyd_requirement(Some(bad)).is_err(), "{bad:?}");
@@ -404,9 +436,58 @@ mod tests {
         assert!(Requirement::new("not a requirement (").is_err());
     }
 
-    /// `cargo test` binaries are linker-signed: no team, and not an error.
+    #[test]
+    fn the_running_code_must_match_the_team_its_file_claims() {
+        assert_eq!(
+            self_requirement(Some(TEAM)).unwrap(),
+            "anchor apple generic and certificate leaf[subject.OU] = \"ABCDE12345\""
+        );
+        assert_eq!(self_requirement(None).unwrap(), "!(anchor apple generic)");
+        assert!(self_requirement(Some("x")).is_err());
+        for team in [None, Some(TEAM)] {
+            Requirement::new(&self_requirement(team).unwrap()).unwrap();
+        }
+    }
+
+    /// `cargo test` binaries are linker-signed: no team, and the running
+    /// code agrees, so not an error.
     #[test]
     fn a_test_binary_has_no_team() {
+        if std::env::var_os("KEYD_EXPECT_TEAM").is_some() {
+            return; // a team-signed copy: `a_team_signed_copy_reads_its_team`
+        }
         assert_eq!(own_team(), Ok(None));
+    }
+
+    /// Against a copy of this test binary signed with a real certificate:
+    /// `codesign -s <identity> -f <copy>`, then `KEYD_EXPECT_TEAM=<team>
+    /// <copy> --ignored a_team_signed_copy`. With the file on disk swapped
+    /// for an ad-hoc copy before the first lookup, the answer is the running
+    /// code's team or an error, never `None`; restored, it is the team.
+    #[test]
+    #[ignore = "needs a copy of this binary signed with a real certificate"]
+    fn a_team_signed_copy_reads_its_team() {
+        let team = std::env::var("KEYD_EXPECT_TEAM").expect("KEYD_EXPECT_TEAM");
+        let exe = std::env::current_exe().unwrap();
+        let swap = exe.with_extension("adhoc");
+        std::fs::copy(&exe, &swap).unwrap();
+        let signed = std::process::Command::new("codesign")
+            .args(["-s", "-", "-f"])
+            .arg(&swap)
+            .status()
+            .unwrap();
+        assert!(signed.success());
+        let original = exe.with_extension("team");
+        std::fs::rename(&exe, &original).unwrap();
+        std::fs::rename(&swap, &exe).unwrap();
+        let swapped = own_team();
+        std::fs::rename(&original, &exe).unwrap();
+        eprintln!("with the file swapped: {swapped:?}");
+        match swapped {
+            Ok(got) => assert_eq!(got.as_deref(), Some(team.as_str())),
+            Err(e) => assert!(e.contains("does not satisfy"), "{e}"),
+        }
+
+        assert_eq!(own_team(), Ok(Some(team)));
     }
 }

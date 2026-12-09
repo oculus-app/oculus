@@ -401,10 +401,13 @@ cannot be registered. Normal app and CLI builds select only `client`.
 then run **Release** from the Actions tab. Windows checks the packaging
 PowerShell script's syntax before building. `tauri-apps/tauri-action` runs
 `tauri build` (so `beforeBuildCommand` fetches natives, compiles the speech
-helper, builds the maths wasm and stages keyd and the CLI),
-creates tag `v<version>` on that commit, and attaches the `.dmg` and `.app` to
-a draft prerelease; the same files are kept as workflow artifacts. Publishing
-the draft is a manual step on GitHub.
+helper, builds the maths wasm and stages keyd and the CLI) and publishes
+nothing. Once the macOS bundle is verified
+([below](#macos-releases-are-developer-id-signed-and-notarised)), its `.dmg`
+and `.app` (as a `.tar.gz`) are kept as the `oculus-macos` workflow artifact
+and attached to a draft prerelease tagged `v<version>` on that commit, made
+with `gh release create` or, on a rerun, replaced. Publishing the draft is a
+manual step on GitHub.
 
 - The macOS matrix builds Apple Silicon; a separate Windows x64 job builds
   NSIS and, with real Store configuration, MSIX. Sidecars are named by
@@ -447,14 +450,15 @@ It needs six repository secrets:
 | `APPLE_API_KEY` | The API key's ID |
 | `APPLE_API_PRIVATE_KEY` | The API key's `.p8` contents |
 
-1. **Check the secrets.** All six, or the run fails, naming the missing ones.
+1. **Check the secrets.** All six, or the run fails, naming the missing ones;
+   an identity of `-`, which would sign ad-hoc, fails too.
    None at all fails too unless the run sets `allow_unsigned`, which builds
    the ad-hoc bundle with a warning: it runs, but macOS quarantines a
    downloaded copy (`xattr -dr com.apple.quarantine /Applications/Oculus.app`)
    and, with no team, re-prompts for keychain items whenever keyd's bytes
    change.
 2. **Import the certificate** into a keychain made for the job, with a random
-   password, and put it on the search list, where `codesign` finds the
+   password (files written under `umask 077`), and put it on the search list, where `codesign` finds the
    identity. The `.p8` is written to `$RUNNER_TEMP` as `APPLE_API_KEY_PATH`,
    which Tauri reads beside `APPLE_API_KEY` and `APPLE_API_ISSUER`; Tauri
    never sees `APPLE_CERTIFICATE`, so it does not import it a second time.
@@ -462,11 +466,11 @@ It needs six repository secrets:
    timestamp and `-i com.tchan.oculus.keyd`, and checks it is Apple-anchored
    (`keyd-build.mjs`); Tauri signs the sidecars and the app, notarises the
    app and staples it.
-4. **Verify and ship.** `codesign --verify --strict --deep` on the app in
-   every run; when signed, `spctl --assess --type execute`, then the `.dmg`
-   is signed, notarised with `notarytool`, stapled, validated, uploaded over
-   the draft release's copy and kept as the `oculus-macos-notarised`
-   artifact.
+4. **Verify, then ship.** `codesign --verify --strict --deep` on the app in
+   every run; when signed, `spctl --assess --type execute` and `stapler
+   validate` on the app (Tauri ignores its staple's result), then the `.dmg`
+   is signed, notarised with `notarytool`, stapled and validated. Only then
+   do the files leave the runner, as the artifact and the draft release.
 5. **Clean up.** The keychain and the key file are removed in an
    `if: always()` step.
 
@@ -710,7 +714,11 @@ is built to give the same bytes for the same source:
   scripts `beforeBuildCommand` runs, CI and the signing settings agree.
   `peer.rs` and `serving.rs` check the Team ID rules against requirements
   for a made-up team: an ad-hoc app around the helper, a caller and a
-  listener the team did not sign are each refused.
+  listener the team did not sign are each refused. `code.rs`'s ignored
+  `a_team_signed_copy_reads_its_team` runs in a copy of core's test binary
+  signed with a real certificate (`KEYD_EXPECT_TEAM=<team> <copy> --ignored
+  a_team_signed_copy`) and checks that swapping its file for an ad-hoc copy
+  never reads as no team.
   `peer.rs`'s ignored `a_built_app_admits_its_app_and_cli` checks the caller
   rules and the seal against a real `tauri build` output
   (`KEYD_REAL_BUNDLE=<…/Oculus.app> cargo test --all-features -- --ignored`

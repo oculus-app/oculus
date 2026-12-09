@@ -116,8 +116,7 @@ pub(crate) fn connect(path: &Path) -> Result<UnixStream, ConnectError> {
         _ => ConnectError::Broken(e.to_string()),
     })?;
     #[cfg(feature = "client")]
-    serving::check(&stream)
-        .map_err(|e| ConnectError::Broken(format!("{}: {e}", path.display())))?;
+    serving::check(&stream).map_err(ConnectError::Broken)?;
     Ok(stream)
 }
 

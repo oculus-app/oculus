@@ -59,7 +59,8 @@ jobs:
 
       # Developer ID signing and notarisation need all six secrets. With none,
       # the run fails unless `allow_unsigned` asks for an ad-hoc bundle, which
-      # macOS quarantines once downloaded; some but not all is always an error.
+      # macOS quarantines once downloaded; some but not all is always an error,
+      # and so is an identity of "-", which would sign ad-hoc.
       - name: Check the Apple signing secrets
         id: apple
         env:
@@ -77,6 +78,10 @@ jobs:
             [ -n "${!name}" ] || missing+=("$name")
           done
           if [ ${#missing[@]} -eq 0 ]; then
+            if [ "$APPLE_SIGNING_IDENTITY" = "-" ]; then
+              echo "::error::APPLE_SIGNING_IDENTITY is \"-\", an ad-hoc signature; it must name the Developer ID Application certificate."
+              exit 1
+            fi
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
             exit 0
@@ -102,6 +107,7 @@ jobs:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: |
+          umask 077
           keychain="$RUNNER_TEMP/oculus-signing.keychain-db"
           password="$(openssl rand -base64 32)"
           echo "::add-mask::$password"
@@ -113,7 +119,13 @@ jobs:
           security import "$certificate" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           rm -f "$certificate"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain"
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          keychains=("$keychain")
+          while IFS= read -r line; do
+            line="${line#"${line%%[![:space:]]*}"}"
+            line="${line#\"}"
+            keychains+=("${line%\"}")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "${keychains[@]}"
           security find-identity -v -p codesigning "$keychain" | grep -F -- "$APPLE_SIGNING_IDENTITY"
 
       # Tauri notarises with an App Store Connect API key: the key ID, the
@@ -125,54 +137,51 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
         run: |
+          umask 077
           key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
           printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key"
-          chmod 600 "$key"
           {
             echo "APPLE_API_KEY=$APPLE_API_KEY"
             echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
             echo "APPLE_API_KEY_PATH=$key"
           } >> "$GITHUB_ENV"
 
-      # beforeBuildCommand fetches and builds the native sidecars, builds the
-      # maths wasm and stages oculus-keyd's helper app (the release policy),
-      # signed with APPLE_SIGNING_IDENTITY, and the CLI; Tauri signs every
-      # sidecar and the app with the same identity, seals the helper as it is,
-      # and with the API key notarises and staples the app.
-      - uses: tauri-apps/tauri-action@v1
+      # Build only, as the Windows job does: nothing is uploaded until the
+      # signatures and notarisation below have passed. beforeBuildCommand
+      # fetches and builds the native sidecars, builds the maths wasm and
+      # stages oculus-keyd's helper app (the release policy), signed with
+      # APPLE_SIGNING_IDENTITY, and the CLI; Tauri signs every sidecar and the
+      # app with the same identity, seals the helper as it is, and with the
+      # API key notarises and staples the app.
+      - name: Build the macOS bundle
         id: tauri
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        uses: tauri-apps/tauri-action@v1
         with:
           projectPath: app
           tauriScript: bun tauri
           args: ${{ matrix.args }}
-          tagName: v__VERSION__
-          releaseName: Oculus v__VERSION__
-          releaseCommitish: ${{ github.sha }}
-          generateReleaseNotes: true
-          releaseDraft: true
-          prerelease: true
-          uploadWorkflowArtifacts: true
 
       - name: Verify the app's signature
         working-directory: app/src-tauri/target/release/bundle
-        run: codesign --verify --strict --deep --verbose=2 macos/*.app
+        run: |
+          apps=(macos/*.app)
+          [ ${#apps[@]} -eq 1 ] && [ -d "${apps[0]}" ] || { echo "::error::expected one .app, found: ${apps[*]}"; exit 1; }
+          codesign --verify --strict --deep --verbose=2 "${apps[0]}"
 
-      # Tauri staples the app; the .dmg it is shipped in is signed, notarised
-      # and stapled here, replaces the draft release's copy, and is kept as
-      # its own workflow artifact.
+      # Tauri staples the app without checking the result, so the staple is
+      # validated here; the .dmg it is shipped in is signed, notarised and
+      # stapled here too.
       - name: Notarise, staple and verify the .dmg
         if: steps.apple.outputs.signed == 'true'
         working-directory: app/src-tauri/target/release/bundle
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          APP_VERSION: ${{ steps.tauri.outputs.appVersion }}
         run: |
-          app=$(ls -d macos/*.app)
-          dmg=$(ls dmg/*.dmg)
+          apps=(macos/*.app)
+          dmgs=(dmg/*.dmg)
+          [ ${#dmgs[@]} -eq 1 ] && [ -f "${dmgs[0]}" ] || { echo "::error::expected one .dmg, found: ${dmgs[*]}"; exit 1; }
+          app="${apps[0]}"
+          dmg="${dmgs[0]}"
           spctl --assess --type execute --verbose=2 "$app"
+          xcrun stapler validate "$app"
           codesign --force --sign "$APPLE_SIGNING_IDENTITY" --timestamp "$dmg"
           result=$(xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait --output-format json)
           echo "$result"
@@ -183,15 +192,42 @@ jobs:
           xcrun stapler staple "$dmg"
           xcrun stapler validate "$dmg"
           spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
-          gh release upload "v$APP_VERSION" "$dmg" --clobber
 
-      - name: Retain the notarised .dmg
-        if: steps.apple.outputs.signed == 'true'
+      - name: Package the .dmg and the app
+        working-directory: app/src-tauri/target/release/bundle
+        env:
+          APP_VERSION: ${{ steps.tauri.outputs.appVersion }}
+        run: |
+          apps=(macos/*.app)
+          dmgs=(dmg/*.dmg)
+          out="$RUNNER_TEMP/oculus-macos"
+          mkdir -p "$out"
+          cp "${dmgs[0]}" "$out/"
+          tar -czf "$out/Oculus_${APP_VERSION}_aarch64.app.tar.gz" -C macos "$(basename "${apps[0]}")"
+
+      - name: Retain the macOS bundle
         uses: actions/upload-artifact@v4
         with:
-          name: oculus-macos-notarised
+          name: oculus-macos
           if-no-files-found: error
-          path: app/src-tauri/target/release/bundle/dmg/*.dmg
+          path: ${{ runner.temp }}/oculus-macos/*
+
+      # The draft prerelease tagged v<version> on this commit, which the
+      # Windows attachment job adds to; a rerun replaces its macOS files.
+      - name: Attach the macOS bundle to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          APP_VERSION: ${{ steps.tauri.outputs.appVersion }}
+        run: |
+          tag="v$APP_VERSION"
+          assets=("$RUNNER_TEMP"/oculus-macos/*)
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "${assets[@]}" --clobber
+          else
+            gh release create "$tag" "${assets[@]}" --draft --prerelease \
+              --target "$GITHUB_SHA" --title "Oculus $tag" --generate-notes
+          fi
 
       - name: Remove the signing keychain and API key
         if: always()

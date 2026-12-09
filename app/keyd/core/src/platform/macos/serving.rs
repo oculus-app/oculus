@@ -12,7 +12,7 @@
 //! keyd accepts, that is whoever listens: launchd, pid 1, while it starts
 //! keyd on demand (about a second and a half cold), or the previous keyd if
 //! it exited idle with the connection queued. So the check waits for the
-//! peer to be neither before it judges it.
+//! peer to be neither before it judges it, unless the other end has hung up.
 
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
@@ -40,15 +40,28 @@ pub(super) fn check(stream: &UnixStream) -> Result<(), String> {
         .as_ref()
         .map_err(|e| format!("this program's Team ID is unknown: {e}"))?;
     let fd = stream.as_raw_fd();
-    let token = accepted(|| code::peer_token(fd), ACCEPT_WAIT)?;
+    let token = accepted(|| code::peer_token(fd), || hung_up(fd), ACCEPT_WAIT)?;
     judge(&token, team.as_deref())
+}
+
+/// The other end of `fd` is closed: nothing will ever accept it.
+fn hung_up(fd: std::os::fd::RawFd) -> bool {
+    let mut p = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let ready = unsafe { libc::poll(&mut p, 1, 0) };
+    ready > 0 && p.revents & libc::POLLHUP != 0
 }
 
 /// The peer's token once a process other than launchd holds the server's
 /// end. A token that cannot be read (the previous keyd gone) is waited out
-/// too; past `within`, the last reason is the error.
+/// too, unless the connection has hung up; past `within`, the last reason
+/// is the error.
 fn accepted(
     mut peer: impl FnMut() -> Result<AuditToken, String>,
+    mut hung_up: impl FnMut() -> bool,
     within: Duration,
 ) -> Result<AuditToken, String> {
     let start = Instant::now();
@@ -56,6 +69,7 @@ fn accepted(
         let why = match peer() {
             Ok(token) if code::token_pid(&token) != LAUNCHD => return Ok(token),
             Ok(_) => "launchd still holds keyd's socket".to_string(),
+            Err(e) if hung_up() => return Err(format!("the listener hung up: {e}")),
             Err(e) => e,
         };
         if start.elapsed() >= within {
@@ -85,7 +99,10 @@ fn judge(token: &AuditToken, team: Option<&str>) -> Result<(), String> {
 /// For tests: the check with the client's team given rather than read.
 #[cfg(test)]
 fn check_as(fd: std::os::fd::RawFd, team: Option<&str>) -> Result<(), String> {
-    judge(&accepted(|| code::peer_token(fd), ACCEPT_WAIT)?, team)
+    judge(
+        &accepted(|| code::peer_token(fd), || hung_up(fd), ACCEPT_WAIT)?,
+        team,
+    )
 }
 
 #[cfg(test)]
@@ -111,11 +128,32 @@ mod tests {
             Ok(token(4242)),
         ]
         .into_iter();
-        let got = accepted(|| seen.next().unwrap(), Duration::from_secs(5)).unwrap();
+        let got = accepted(|| seen.next().unwrap(), || false, Duration::from_secs(5)).unwrap();
         assert_eq!(code::token_pid(&got), 4242);
 
-        let err = accepted(|| Ok(token(LAUNCHD)), Duration::from_millis(30)).unwrap_err();
+        // launchd holding the socket is never a hang-up, however it looks.
+        let err = accepted(|| Ok(token(LAUNCHD)), || true, Duration::from_millis(30)).unwrap_err();
         assert!(err.contains("launchd still holds"), "{err}");
+    }
+
+    #[test]
+    fn a_listener_that_closed_the_connection_fails_at_once() {
+        let dir = scratch("closed");
+        let sock = dir.join("k.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let stream = UnixStream::connect(&sock).unwrap();
+        drop(listener.accept().unwrap());
+        drop(listener);
+
+        let start = Instant::now();
+        let err = check_as(stream.as_raw_fd(), None).unwrap_err();
+        assert!(err.contains("hung up"), "{err}");
+        assert!(
+            start.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            start.elapsed()
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
