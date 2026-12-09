@@ -22,12 +22,7 @@ import {
   fileSize,
   firstSentence,
   installedLine,
-  parseSkillSource,
-  scriptCount,
   shortCommit,
-  skillNameProblem,
-  suggestSkillName,
-  takenSkillNames,
   groupAction,
   ignoresHint,
   isOn,
@@ -500,75 +495,7 @@ describe("site icons", () => {
   });
 });
 
-describe("pasted links", () => {
-  const repo = { owner: "anthropics", repo: "skills", ref: null, path: null, skill: null };
-
-  test("every accepted form reads as its repository, folder or skill", () => {
-    expect(parseSkillSource("anthropics/skills")).toEqual(repo);
-    expect(parseSkillSource("  anthropics/skills@v1.2 ")).toEqual({ ...repo, ref: "v1.2" });
-    expect(parseSkillSource("https://github.com/anthropics/skills")).toEqual(repo);
-    expect(parseSkillSource("https://github.com/anthropics/skills.git/")).toEqual(repo);
-    expect(parseSkillSource("github.com/anthropics/skills")).toEqual(repo);
-    expect(parseSkillSource("https://github.com/anthropics/skills/tree/main/skills/pptx")).toEqual({
-      ...repo,
-      ref: "main",
-      path: "skills/pptx",
-    });
-    expect(parseSkillSource("https://skills.sh/anthropics/skills/pptx")).toEqual({ ...repo, skill: "pptx" });
-    expect(parseSkillSource("npx skills add anthropics/skills --skill pptx")).toEqual({ ...repo, skill: "pptx" });
-    expect(parseSkillSource("bunx skills add https://github.com/anthropics/skills -s pdf")).toEqual({ ...repo, skill: "pdf" });
-    expect(parseSkillSource("pnpm dlx skills add anthropics/skills")).toEqual(repo);
-  });
-
-  test("a tree ref with a slash takes its first segment as the ref", () => {
-    expect(parseSkillSource("https://github.com/a/b/tree/feature/x/skills")).toMatchObject({ ref: "feature", path: "x/skills" });
-  });
-
-  test("near misses are refused", () => {
-    for (const text of [
-      "",
-      "anthropics",
-      "a/b/c",
-      "https://example.com/my-skill",
-      "https://gitlab.com/a/b",
-      "https://github.com/anthropics",
-      "npx skills add",
-      "npx other add a/b",
-    ]) {
-      expect(parseSkillSource(text)).toBeNull();
-    }
-  });
-});
-
-describe("install names", () => {
-  const taken = new Set(["pdf", "pptx", "pdf-2"]);
-
-  test("the Agent Skills rule", () => {
-    expect(skillNameProblem("notes-kit", taken)).toBeNull();
-    expect(skillNameProblem("", taken)).toBe("Give it a name.");
-    expect(skillNameProblem("Notes", taken)).toMatch(/lowercase/);
-    expect(skillNameProblem("notes--kit", taken)).toMatch(/single hyphens/);
-    expect(skillNameProblem("-notes", taken)).toMatch(/single hyphens/);
-    expect(skillNameProblem("a".repeat(65), taken)).toMatch(/64/);
-    expect(skillNameProblem("pdf", taken)).toBe("A skill called pdf is already here.");
-  });
-
-  test("a suggestion is free", () => {
-    expect(suggestSkillName("pdf", taken)).toBe("pdf-3");
-    expect(suggestSkillName("docx", taken)).toBe("docx-2");
-  });
-
-  test("taken names include plugins' skills", () => {
-    const names = takenSkillNames({ skills: [skill("notes-kit")], plugins: [plugin("vercel", ["deploy"])] });
-    expect([...names].sort()).toEqual(["deploy", "notes-kit"]);
-  });
-});
-
-describe("review and row text", () => {
-  test("scripts are counted", () => {
-    expect(scriptCount({ files: [{ rel: "a.py", size: 1, script: true }, { rel: "SKILL.md", size: 1, script: false }] })).toBe(1);
-  });
-
+describe("sizes and sources", () => {
   test("sizes keep one decimal below ten", () => {
     expect(fileSize(812)).toBe("812 B");
     expect(fileSize(9626)).toBe("9.4 KB");

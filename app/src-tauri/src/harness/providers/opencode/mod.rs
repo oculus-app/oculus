@@ -15,6 +15,7 @@
 //! the session's first message.
 
 mod auth;
+mod basic;
 mod config;
 mod events;
 mod http;

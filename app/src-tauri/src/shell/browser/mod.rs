@@ -31,6 +31,7 @@ pub(crate) mod downloads;
 mod favicon;
 mod layout;
 mod page;
+pub(crate) use oculus_core::shell::browser::scheme;
 pub(crate) use oculus_core::shell::browser::scope;
 mod seed;
 mod teardown;

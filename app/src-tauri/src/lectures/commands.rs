@@ -306,18 +306,105 @@ pub async fn lecture_record_transcription(lecture_id: String, path: String) -> R
     recorded
 }
 
-/// A transcript by the absolute path its lecture row stores; only one inside
-/// the data dir (`layout::resolve_absolute`).
+/// A transcript by the absolute path its lecture row stores (`transcript_file`).
 #[tauri::command]
 pub async fn echo360_read_transcript(path: String) -> Result<String, String> {
     crate::runtime::blocking::run(move || {
-        let path = crate::library::layout::resolve_absolute(
+        let path = transcript_file(
             &crate::library::paths::data_dir(),
             std::path::Path::new(&path),
         )?;
         std::fs::read_to_string(path).map_err(|e| e.to_string())
     })
     .await
+}
+
+/// The caption files a transcript can be: what Echo360 and the transcriber write.
+const TRANSCRIPT_EXTENSIONS: [&str; 3] = ["vtt", "srt", "txt"];
+
+/// `path` resolved inside the data dir (`layout::resolve_absolute`), and only
+/// when it is a caption file in the synced or own zone: the command takes any
+/// path the webview sends, so it must not read app state in `.oculus/` or
+/// any other kind of file.
+pub(crate) fn transcript_file(
+    data_dir: &std::path::Path,
+    path: &std::path::Path,
+) -> Result<std::path::PathBuf, String> {
+    use crate::library::layout::{self, Zone};
+
+    let full = layout::resolve_absolute(data_dir, path)?;
+    let not_one = || format!("{} is not a lecture transcript", path.display());
+    let root = crate::runtime::platform::canonicalize(data_dir).map_err(|e| e.to_string())?;
+    let rel = full.strip_prefix(&root).map_err(|_| not_one())?;
+    if !matches!(
+        layout::zone_of(&crate::library::paths::slash_path(rel)),
+        Zone::Synced | Zone::Own
+    ) {
+        return Err(not_one());
+    }
+    let caption = full.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        TRANSCRIPT_EXTENSIONS
+            .iter()
+            .any(|t| e.eq_ignore_ascii_case(t))
+    });
+    if !caption || !full.is_file() {
+        return Err(not_one());
+    }
+    Ok(full)
+}
+
+#[cfg(test)]
+mod transcript_tests {
+    use super::transcript_file;
+
+    #[test]
+    fn only_a_caption_file_in_the_library_s_own_or_synced_folders_is_read() {
+        let scratch = crate::test_support::Scratch::new("transcript-read");
+        let root = scratch.join("lib");
+        let recording = root.join("courses/X/Course/Recordings/2026-03-01-limits");
+        let own = root.join("courses/X/Notes");
+        let hidden = root.join(".oculus");
+        for dir in [&recording, &own, &hidden] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        for file in [
+            recording.join("transcript.vtt"),
+            recording.join("captions.SRT"),
+            own.join("lecture.txt"),
+            recording.join("source1.mp4"),
+            own.join("notes.md"),
+            hidden.join("transcript.vtt"),
+            hidden.join("oculus.db"),
+            scratch.join("outside.vtt"),
+        ] {
+            std::fs::write(file, "WEBVTT").unwrap();
+        }
+        for ok in [
+            recording.join("transcript.vtt"),
+            recording.join("captions.SRT"),
+            own.join("lecture.txt"),
+        ] {
+            assert!(transcript_file(&root, &ok).is_ok(), "{}", ok.display());
+        }
+        for refused in [
+            recording.join("source1.mp4"),
+            own.join("notes.md"),
+            hidden.join("transcript.vtt"),
+            hidden.join("oculus.db"),
+            scratch.join("outside.vtt"),
+            recording.join("missing.vtt"),
+            recording.clone(),
+            std::path::PathBuf::from(
+                "courses/X/Course/Recordings/2026-03-01-limits/transcript.vtt",
+            ),
+        ] {
+            assert!(
+                transcript_file(&root, &refused).is_err(),
+                "{}",
+                refused.display()
+            );
+        }
+    }
 }
 
 #[tauri::command]

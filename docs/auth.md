@@ -242,6 +242,16 @@ so a page that redirects to SSO passes straight through.
   confirmed. The load waits for that confirmation; a failed write leaves it
   stopped and logs the error. With keyd absent, or holding no session, it
   seeds nothing and the load goes on.
+- **A seeded cookie is `Secure` on path `/`, and `HttpOnly` as the jar's own
+  copy was** (`seeded_http_only`); a cookie the jar does not hold is
+  `HttpOnly` only for the session cookies (`canvas_session`, `sid`, `idx`),
+  so `_csrf_token` stays readable by Canvas's own script. macOS builds each
+  cookie by parsing a `Set-Cookie` line for `https://<host>/`
+  (`NSHTTPCookie::cookiesWithResponseHeaderFields_forURL`, from
+  `set_cookie_header`) and keeps it only if exactly that name, value and flag
+  come back; a name or value that could end the cookie or the header early
+  (a control character, `;`, `,`, or whitespace or `=` in a name) is never
+  seeded.
 - The university's hosts are the Canvas host, the SSO host, and the domain
   they share when it is the university's own (`institution_domain`:
   `unimelb.edu.au`, never a public suffix like `edu.au` or a shared host like
@@ -298,7 +308,11 @@ cookies after a signed-in Canvas page finishes loading and reports success
 only once the stored session passes the Canvas API probe. A failed capture or
 probe leaves the window open, and another completed Canvas load can retry
 (including a load that arrived while the probe ran);
-closing the window while confirmation runs cancels it.
+closing the window while confirmation runs cancels it. The window goes only
+where a browser tab may (`shell::browser::scheme::may_navigate`, its
+`on_navigation`): `http`/`https` pages and a site's own `blob:`, `data:` and
+`about:` frames, never `file:`, `asset:`, a Tauri scheme or another app's
+([viewers.md](./viewers.md#the-in-app-browser-is-a-native-page-per-tab-owned-by-rust)).
 
 `oculus auth login` opens the app and waits for a sign-in it did not make
 itself. The signal is keyd's `session_status`: a sign-in is new when Canvas is

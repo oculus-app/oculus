@@ -77,8 +77,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Settings → Skills and MCP: every skill, plugin and MCP server the agents load, a switch for each, and a skill's files ([below](#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it)) | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src/lib/harness/extras.ts`, `app/src-tauri/src/harness/app/skill_files.rs` |
 | What each agent loads, for that page (`harness_extras`): the skill folders every agent scans, one reader per agent, the MCP config reader, the merge, the servers a chat reported; Claude's inert control-request probe and Codex's list calls ([below](#what-harness_extras-reads)) | `app/src-tauri/src/harness/app/extras/`, `app/src-tauri/src/harness/providers/claude/probe.rs`, `app/src-tauri/src/harness/providers/codex/lists.rs` |
 | What is switched off and each bridge's payload for it (`harness_extras_set`, the `agent_extras` row and its stamp, [above](#every-thread-runs-from-agents-it-writes-there-and-in-the-students-own-files)); built-in skills' links | `app/src-tauri/src/harness/app/extras/off.rs`, `app/src-tauri/src/harness/app/extras/switches.rs`, `extras_settings` in `app/src-tauri/src/harness/providers/claude/settings.rs`, `app/src-tauri/src/harness/providers/codex/extras.rs`, `extras_rules` in `app/src-tauri/src/harness/providers/opencode/config.rs`, `app/src-tauri/src/harness/providers/antigravity/extras.rs`, `app/src-tauri/src/agents/switches.rs` |
-| Installing a skill from a link and updating it ([below](#installing-a-skill-from-a-link)): reading the link, the codeload download, unpacking with limits, finding skills, the review folder, the copy, its links and the lock, the update check and swap; the commands | `app/src-tauri/src/agents/installed/`, `app/src-tauri/src/harness/app/extras/install.rs` |
-| Searching skills.sh from the Add skill dialog ([below](#installing-a-skill-from-a-link)) | `app/src-tauri/src/harness/app/extras/search.rs` |
+| Installed skills and their updates ([below](#installed-skills-update-after-a-review)): the core installer (reading a link, the codeload download, unpacking with limits, finding skills, the review folder, the copy, its links and the lock), the update check and swap; the update and remove commands | `app/src-tauri/src/agents/installed/`, `app/src-tauri/src/harness/app/extras/install.rs` |
 | Files pasted or dropped into a composer: writing them, their chips, the shelf, their names, deleting them with their chat | `app/src-tauri/src/harness/attach.rs`, `app/src-tauri/src/harness/app/thread_files.rs`, `app/src/components/harness/threads/DeleteThreadDialog.tsx`, `app/src/hooks/agents/useAttachments.ts`, `app/src/hooks/gestures/useFileDrop.ts`, `app/src/components/markdown/AttachmentChip.tsx`, `app/src/components/harness/attachments/AttachmentStrip.tsx`, `app/src/stores/chat/attachmentNames.ts` |
 | Saving a chat output to Drive: what may be saved, the copy, the control and the saved-state link ([below](#saving-a-chat-output-to-drive)) | `app/src-tauri/src/harness/protected/savable.rs`, `app/src-tauri/src/harness/app/save_to_drive.rs`, `app/src/components/harness/save/`, `app/src/stores/chat/chatSaveStore.ts`, `app/src/lib/db/chatSaves.ts` |
 | Long pastes held as text cards: format, card, editor and viewer | `app/src/lib/harness/attachments.ts`, `app/src/components/harness/attachments/PastedText.tsx`, `app/src/components/harness/attachments/PastedTextEditor.tsx` |
@@ -466,7 +465,7 @@ in `manager/instructions.rs` supplies only the subject and its guidance path.
 
 **Skills are two folders, found three ways.** The built-ins live in
 `agents/skills/` and skills installed from a link in
-`agents/skills-installed/` ([below](#installing-a-skill-from-a-link)).
+`agents/skills-installed/` ([below](#installed-skills-update-after-a-review)).
 Claude scans `<cwd>/.claude/skills`, Codex and Antigravity
 `<cwd>/.agents/skills` — each holding a relative link per skill into one of
 the two on Unix, none for a skill switched off; Windows uses managed
@@ -732,8 +731,12 @@ still update the picker.
 - **What an agent makes, it shows.** The brief sends pictures and HTML pages
   to `agents/outputs/` and has `![alt](outputs/x.html)` embed them;
   `OutputEmbed.tsx` draws a picture inline and a page in an
-  `allow-scripts`-only sandboxed `srcdoc` iframe (never `allow-same-origin`,
-  which would hand it the app's origin and IPC), with an injected `<base>`
+  `allow-scripts`-only sandboxed iframe (never `allow-same-origin`, which
+  would hand it the app's origin and IPC) that loads the widget kit's host
+  page and is handed the document
+  ([widgets.md](./widgets.md#frames-load-the-kits-host-page)). The page
+  carries `PAGE_CSP` first, which allows its own inline code and the library's
+  files and blocks every network request, form and frame; it also gets an injected `<base>`
   built by hand — `convertFileSrc` encodes `/` — and a height reporter the
   parent accepts only from its own frame. The inline page takes its full
   reported height (minimum 120 CSS px, 320 before its first report); the chat
@@ -3246,6 +3249,17 @@ The decisions are pure functions in `lib/harness/switching.ts`, tested in
 
 ## opencode providers go through its own server
 
+**Every request to the server carries a password.** Each `opencode serve`
+the app starts gets a fresh 32-byte random password (hex, from
+`ring::rand::SystemRandom`) in `OPENCODE_SERVER_PASSWORD`, with
+`OPENCODE_SERVER_USERNAME=opencode`, so another local process that finds the
+port is refused. `BasicAuth` (`providers/opencode/basic.rs`) holds it and
+never prints it (its `Debug` is redacted, and it is never logged);
+`request_on` in `http.rs` puts the `Authorization: Basic` header on every
+HTTP call and on the `/event` stream. The port stays `--port 0` (opencode
+prefers 4096 and prints the one it took): a port picked in-process could be
+taken before opencode binds it, and the stray sweep matches the fixed argv.
+
 `opencode serve` exposes `/provider`, `/provider/auth`, `PUT`/`DELETE
 /auth/{id}` and the OAuth pair, so Settings drives credentials over the
 bridge's connection into opencode's own store (shared with the student's
@@ -3778,36 +3792,9 @@ of the first column (`LeadHeader`), so the toolbar never wraps when it
 appears; when opencode is
 installed, an info mark beside it says opencode takes it when it next starts.
 
-**Add skill** (`add/`, `AddSkillDialog`) installs from a pasted link. The
-dialog is not mounted anywhere on the page, so nothing in the app opens it;
-what follows is what it does when mounted. The link step's Continue waits for text `parseSkillSource` can
-read (the forms `SKILL_LINK_FORMS` lists under the field); Rust parses it
-again on `harness_skill_fetch`, and its refusal (a private or missing
-repository, a size limit, no skills, the network) is said under the field.
-Text that is not a link (`searchQuery`: no `/`, URL or `npx …` line, two
-characters or more) searches skills.sh instead, once typing pauses for 300 ms
-(`useSkillSearch`, `harness_skills_search`, which sends the typed text and
-nothing else; the newest query wins). Results replace the forms note: a row
-each with the name, the repository and the install count (`installCount`,
-"12.4K installs"), moved through with the arrow keys and picked with Enter or
-a click, under one muted line saying the text goes to skills.sh. A picked row
-is fetched exactly as its pasted link would be, so the review stays in front
-of the install. No result is "No skills match"; a failure is "Search is
-unavailable" with Open skills.sh, and the link path still works. While a
-search runs the field shows a spinner and the last results stay, dimmed.
-A repository with several skills gets a pick step: a tick each, a row whose
-name is taken saying why. A link that named its skill, or a repository with
-one, goes straight to the review. The review shows, for each pick in turn,
-"Install pptx?", the repository and the commit it stays at, and the staged
-skill in `SkillFiles` with each script marked and every size, a line counting
-its scripts, and its audit page on skills.sh (a plain link the shell opens in
-the in-app browser). A pick whose name is taken asks for another in "Install
-as", checked as it is typed (`skillNameProblem`, against every skill and
-plugin skill here and the other picks). Install (`harness_skill_install`)
-answers with the page's new rows and closes the dialog; any failure stays in
-the dialog. Closing it or going back to the link discards the staged fetch
-(`harness_skill_discard`), and an answer that arrives after either is
-discarded too.
+The app has no command that installs a skill: the Installed group lists what
+`agents/skills-installed/` already holds, and each row can be updated or
+removed ([below](#installed-skills-update-after-a-review)).
 
 **Updates** (`update/`) run only when the student presses "Check for
 updates" on the Installed group's header (`harness_skill_check_updates`,
@@ -3945,13 +3932,15 @@ and gives every server row its `lastChat` from it (`needs-auth` reads as
 needs sign-in, `disabled` as off, `pending` as nothing). Codex rows have no
 `lastChat`: asking a thread's `mcpServerStatus/list` is unmeasured.
 
-### Installing a skill from a link
+### Installed skills update after a review
 
-The Add skill dialog ([above](#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it))
-takes a pasted link and installs nothing until the student has reviewed what it holds and pressed Install.
-The installer is Rust in core (`agents/installed/`); the commands are thin
-(`harness/app/extras/install.rs`). No `skills` CLI runs, no GitHub API is
-called, and nothing is reported to skills.sh.
+Skills in `agents/skills-installed/` are listed, updated and removed from
+Settings → Skills and MCP
+([above](#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it));
+no app command installs a new one. The installer is Rust in core
+(`agents/installed/`), which the update check reuses and the tests drive; the
+commands are thin (`harness/app/extras/install.rs`). No `skills` CLI runs, no
+GitHub API is called, and nothing is reported to skills.sh.
 
 - **The link** (`link.rs`): `owner/repo`, `owner/repo@ref`,
   `https://github.com/owner/repo` (`.git` and a trailing `/` allowed),
@@ -3976,25 +3965,16 @@ called, and nothing is reported to skills.sh.
   Each file is listed with its size, and one with an executable bit, a `#!`
   line or a script's extension is marked.
 
-`harness_skill_fetch` returns the review (`SkillReview`: the source, the
-commit, each skill with its staged `SKILL.md`, its files, whether its name
-clashes and whether it is picked, and skills.sh's audit page) and keeps it
-under a random id for this app run. While it is live, `harness_skill_read`
-and `harness_skill_files` open its skills' folders and nothing else of the
-repository. `harness_skill_install` takes that id and the picks: a name a
-built-in, a personal, an installed or a plugin's skill already has is
-refused unless the pick gives another (`as`), and every pick is checked
-before any is installed. Each is copied to
-`agents/skills-installed/<name>/` (the copy's frontmatter `name` rewritten
-when renamed, the review's original untouched), linked under
-`.claude/skills` and `.agents/skills` as the built-ins are (unless its name
-is switched off), and recorded in `agents/skills-installed/lock.json`
-(`lock.rs`: `source`, `sourceType`, `sourceUrl`, `ref`, `commit`, `path`,
-`hash` — sha256 over the folder's sorted paths and bytes — `installedAt`,
-`updatedAt`, the `skills` CLI's names where they fit). The review folder
-goes on install, on `harness_skill_discard`, and once a day old, swept at
-startup and before each fetch. `harness_skill_remove` deletes the folder, its
-links and its lock entry, and drops the name from `agent_extras`.
+`installed::install::install` takes a staged plan: each skill is copied to
+`agents/skills-installed/<name>/`, linked under `.claude/skills` and
+`.agents/skills` as the built-ins are (unless its name is switched off), and
+recorded in `agents/skills-installed/lock.json` (`lock.rs`: `source`,
+`sourceType`, `sourceUrl`, `ref`, `commit`, `path`, `hash` — sha256 over the
+folder's sorted paths and bytes — `installedAt`, `updatedAt`, the `skills`
+CLI's names where they fit). A review folder goes on update, on
+`harness_skill_discard`, and once a day old, swept at startup.
+`harness_skill_remove` deletes the folder, its links and its lock entry, and
+drops the name from `agent_extras`.
 
 `skills-installed` is one of `WORKSPACE_DIRS`, so every bridge's write
 protection covers it as it covers `skills/`. Its rows are group "installed",
@@ -4022,34 +4002,17 @@ limit, with the sentence; a 404 is "This repository is private or does not
 exist."). A new check discards the last check's reviews.
 `harness_skill_update_review` lists what would change against the
 installed copy (added, removed or changed, a script marked) beside both
-`SKILL.md`s; the staged copy is readable through the file guard like a
-fetch's. `harness_skill_update` needs that live review id: it copies the
+`SKILL.md`s; the staged copy is readable through the file guard
+(`staged_skills`). `harness_skill_update` needs that live review id: it copies the
 staged folder beside the installed one, swaps the two by rename (a failure
 leaves the old folder and lock entry), and rewrites the lock's `commit`,
 `hash` and `updatedAt`; the skill's links and switch are kept (Windows
 refreshes its managed copies). `harness_skill_discard` drops an update's
-review as it does an install's. `ExtraSkill.installed.updatedAt` is null
+review. `ExtraSkill.installed.updatedAt` is null
 until the first update. Measured with the `#[ignore]`d
 `an_old_install_updates_from_github`: `anthropics/skills`'s `pdf` installed
 at `2c5958e` checked as available against `6e83444` (two files added, two
 removed) and as current after the update.
-
-**Search asks skills.sh, and only for the typed text**
-(`harness/app/extras/search.rs`). `harness_skills_search` sends `GET
-https://skills.sh/api/search?q=<text>&limit=20`, an undocumented endpoint
-with no stated limits or terms: the typed text and the limit, a
-`User-Agent` of `Oculus`, no cookie and nothing about the library, the
-account, what is installed or the machine. A query under two characters
-sends nothing. Timeouts are 5 s to connect and 10 s to read, and the answer
-is read to 1 MiB at most. The answer is `{"skills": [{source, skillId, name,
-installs}], …}`; a row without a usable name, an `owner/repo` source, or a
-`https://skills.sh/<owner>/<repo>/<skill>` link the paste parser accepts is
-skipped, so picking a row is a paste and goes through the same review. A
-failure, a status other than success, a body that is not JSON, too large or
-of another shape is "Search is unavailable.", and the link field works as
-before. The page waits out typing and drops an answer to an older query;
-Rust does neither. Install counts are not a safety check; the review stays
-in front of every install.
 
 ## A chat can stay in tutor mode
 
@@ -5864,6 +5827,7 @@ Live Task/TaskList, Deadline/Upcoming, Lecture, StudioVideo, CheatNote and Revie
 - Never drive opencode's v2 API (`/api/*`) — on 1.18.31 a prompt on an `auth.json` provider fails with no event.
 - Resend agent and model on every opencode prompt — creation values are decorative, and a bare prompt runs the stock `build` agent; check `oculus` is in `GET /agent` before creating a session.
 - `opencode serve --port 0` means "prefer 4096" — parse the real port from stdout.
+- Every opencode request goes through `request_on` — a call built any other way lacks the Basic header and gets a 401.
 - opencode's `session.idle` arrives before the partial answer during an abort; a 30s drain watchdog fails a turn the server went silent on.
 - `providers::opencode::sweep` (`strays.rs`) kills strays at startup by `SERVE_ARGS` *and* `ppid == 1` — drop either and it kills a living app's or a hand-run server.
 - Codex: `thread/start` takes `sandbox` (string), `turn/start` takes `sandboxPolicy` (object); effort is thread config; a resumed thread replays stale usage first.
@@ -5885,8 +5849,8 @@ animates the pills out (`bar-swap-motion`) and swaps `StyleChip` into the same
 bar without shifting the composer; removing the last skill chip animates the
 pills back in. Studio's New video arrives with the chip already in the box
 ([studio-page.md](./studio-page.md#new-video-starts-a-chat)), so the bar opens
-straight on the style chip. Make a widget is disabled with a Coming soon
-tooltip. Removing the chip from the box removes the skill from the next send.
+straight on the style chip.
+Removing the chip from the box removes the skill from the next send.
 
 While that chip is present and the thread has no linked video, the style
 chip carries theme, Video/Reels and length. The local narration setup check

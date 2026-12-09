@@ -8,6 +8,7 @@ use tauri::webview::Cookie;
 use tauri::{AppHandle, Manager, Webview};
 
 use super::scope::{at_parent, belongs};
+use super::seed::seeded_http_only;
 #[cfg(test)]
 use super::seed::sent_to;
 
@@ -77,14 +78,13 @@ fn seed_jar(jar: &mut impl CookieJar, sessions: Sessions) -> Result<(), String> 
             {
                 continue;
             }
-            // Bare headers have no attributes. Preserve a browser cookie's
-            // HttpOnly flag; new session cookies are protected, while CSRF
-            // and other script-readable cookies remain available to the page.
-            let http_only = present
-                .iter()
-                .find(|c| c.name() == name)
-                .and_then(|c| c.http_only())
-                .unwrap_or(matches!(name, "canvas_session" | "sid" | "idx"));
+            let http_only = seeded_http_only(
+                name,
+                present
+                    .iter()
+                    .find(|c| c.name() == name)
+                    .and_then(|c| c.http_only()),
+            );
             let cookie = Cookie::build((name.to_string(), value.to_string()))
                 .domain(host.clone())
                 .path("/")

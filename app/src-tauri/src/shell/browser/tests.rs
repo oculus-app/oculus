@@ -1,4 +1,4 @@
-use super::seed::{on_university_hosts, sent_to};
+use super::seed::{on_university_hosts, seeded_http_only, sent_to, set_cookie_header};
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use super::seed::{sessions_from, sso_changed};
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -110,4 +110,47 @@ fn sessions_come_from_keyd_and_a_missing_keyd_or_session_seeds_nothing() {
         None,
         "a keyd that cannot be asked changes nothing"
     );
+}
+
+#[test]
+fn a_seeded_session_cookie_is_secure_and_http_only_and_csrf_stays_readable() {
+    assert!(seeded_http_only("canvas_session", None));
+    assert!(seeded_http_only("sid", None));
+    assert!(!seeded_http_only("_csrf_token", None));
+    // The jar's own copy decides, either way.
+    assert!(seeded_http_only("_csrf_token", Some(true)));
+    assert!(!seeded_http_only("canvas_session", Some(false)));
+    assert_eq!(
+        set_cookie_header("canvas_session", "abc%2Bdef==", true),
+        Some("canvas_session=abc%2Bdef==; Path=/; Secure; HttpOnly".into())
+    );
+    assert_eq!(
+        set_cookie_header("_csrf_token", "t%2B", false),
+        Some("_csrf_token=t%2B; Path=/; Secure".into())
+    );
+    // An empty value is still a cookie.
+    assert!(set_cookie_header("log_session_id", "", false).is_some());
+}
+
+#[test]
+fn a_cookie_that_could_break_its_header_is_never_seeded() {
+    for (name, value) in [
+        ("canvas_session", "a\r\nSet-Cookie: evil=1"),
+        ("canvas_session", "a\nb"),
+        ("canvas_session", "a; Domain=evil.example"),
+        ("canvas_session", "a, evil=1"),
+        ("canvas_session", "a\0b"),
+        ("canvas_session", "a\u{7f}"),
+        ("", "orphan"),
+        ("na me", "x"),
+        ("a=b", "x"),
+        ("na;me", "x"),
+        ("na\rme", "x"),
+    ] {
+        assert_eq!(
+            set_cookie_header(name, value, true),
+            None,
+            "{name:?}={value:?}"
+        );
+    }
 }

@@ -5,14 +5,17 @@
  * A trap (a panic, or a stack overflow from a few hundred levels of nesting)
  * leaves an instance unusable, and wasm-bindgen's glue caches its instance in
  * a module-level variable. So each instance gets its own copy of the glue,
- * imported from a blob URL of its source, and one copy is kept imported in
- * reserve: on a trap the spare is instantiated synchronously from the kept
+ * a fresh module record from the importer `installMaths` is given, and one
+ * copy is kept imported in reserve: on a trap the spare is instantiated synchronously from the kept
  * module, the call fails as a render error, and another spare is imported.
  */
 export type Glue = typeof import("../../../math-core/pkg/oculus_math.js");
 
+/** Imports a copy of the glue that shares no module state with any other. */
+export type GlueImporter = () => Promise<Glue>;
+
 let module: WebAssembly.Module | null = null;
-let glueSource = "";
+let importGlue: GlueImporter = () => Promise.reject(new Error("The maths engine is not installed"));
 let current: Glue | null = null;
 let spare: Glue | null = null;
 let filling: Promise<void> | null = null;
@@ -50,15 +53,6 @@ function notify() {
   });
 }
 
-async function importGlue(): Promise<Glue> {
-  const url = URL.createObjectURL(new Blob([glueSource], { type: "text/javascript" }));
-  try {
-    return (await import(/* @vite-ignore */ url)) as Glue;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
 /** Imports glue copies until an instance is up and a spare is in reserve. */
 function refill(): Promise<void> {
   if (current && spare) return Promise.resolve();
@@ -81,11 +75,11 @@ function refill(): Promise<void> {
   return filling;
 }
 
-/** Puts the engine up from a compiled module and the glue's source text
+/** Puts the engine up from a compiled module and a glue importer
  *  (`load.ts`); resolves once it renders and a spare is in reserve. */
-export function installMaths(compiled: WebAssembly.Module, source: string): Promise<void> {
+export function installMaths(compiled: WebAssembly.Module, importer: GlueImporter): Promise<void> {
   module = compiled;
-  glueSource = source;
+  importGlue = importer;
   current = spare = null;
   return refill();
 }

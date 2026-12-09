@@ -718,6 +718,44 @@ fn a_zip_that_climbs_out_of_its_directory_is_refused() {
 }
 
 #[test]
+fn a_zip_bomb_is_refused_by_entry_count_entry_size_and_total() {
+    let scratch = Scratch::new("cloud-bomb");
+    let small = Limits {
+        entries: 3,
+        entry_bytes: 100,
+        total_bytes: 150,
+    };
+    let refused = |name: &str, entries: &[(&str, Vec<u8>)]| {
+        let archive = scratch.join(format!("{name}.zip"));
+        fs::write(&archive, zip_of(entries)).unwrap();
+        let out = scratch.join(name);
+        let error = extract_within(&archive, &out, &small).unwrap_err();
+        assert!(
+            matches!(&error, ParseError::Document { code } if code == "oversized-result-zip"),
+            "{name}: {error}"
+        );
+        out
+    };
+    refused(
+        "count",
+        &[("a", vec![]), ("b", vec![]), ("c", vec![]), ("d", vec![])],
+    );
+    let out = refused("entry", &[("big.json", vec![b'x'; 101])]);
+    assert!(!out.join("big.json").exists());
+    refused("total", &[("one", vec![b'x'; 80]), ("two", vec![b'x'; 80])]);
+
+    // At the limits exactly, everything unpacks.
+    let archive = scratch.join("fits.zip");
+    fs::write(
+        &archive,
+        zip_of(&[("one", vec![b'x'; 100]), ("two", vec![b'x'; 50])]),
+    )
+    .unwrap();
+    extract_within(&archive, &scratch.join("fits"), &small).unwrap();
+    assert_eq!(fs::read(scratch.join("fits/two")).unwrap().len(), 50);
+}
+
+#[test]
 fn the_content_list_is_found_by_shape_not_by_name() {
     let scratch = Scratch::new("cloud-glob");
     let root = scratch.join("result");

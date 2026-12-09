@@ -50,6 +50,7 @@ pub mod companion {
 pub mod shell {
     pub mod browser {
         mod labels;
+        pub mod scheme;
         pub mod scope;
 
         pub use labels::{LABEL_PREFIX, MAIN};

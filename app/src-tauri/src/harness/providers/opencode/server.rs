@@ -12,6 +12,7 @@ use crate::harness::child::ChildProc;
 use crate::harness::event::HarnessEvent;
 use crate::harness::{RawLog, Sink};
 
+use super::basic::{self, BasicAuth};
 use super::http::urlencode;
 use super::session::SessionRoute;
 use super::types::OpencodeSpawn;
@@ -22,7 +23,10 @@ const READY_TIMEOUT: Duration = Duration::from_secs(20);
 const BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// The server's argv after the binary. [`super::strays::sweep`] recognises a stray by exactly
-/// this list. `--port 0` means "prefer 4096", not "any free port".
+/// this list. `--port 0` means "prefer 4096", not "any free port": the port is
+/// predictable, so every request carries the per-spawn [`BasicAuth`] instead.
+/// A port picked here would race whoever binds it before the child does, and
+/// would break the fixed argv the sweep matches.
 pub(super) const SERVE_ARGS: [&str; 6] = [
     "serve",
     "--port",
@@ -37,6 +41,8 @@ pub struct OpencodeServer {
     #[cfg(test)]
     pub(super) replay: Option<crate::harness::testkit::outbound::Http>,
     pub(super) base: String,
+    /// `Authorization` for [`Self::base`]; on every request and the stream.
+    pub(super) auth: BasicAuth,
     pub(super) directory: PathBuf,
     /// With a timeout. `stream` has none: it would cut a healthy idle stream.
     pub(super) api: ureq::Agent,
@@ -48,10 +54,14 @@ pub struct OpencodeServer {
 
 impl OpencodeServer {
     pub fn spawn(cfg: OpencodeSpawn) -> Result<Arc<Self>, String> {
+        let (password, auth) = BasicAuth::generate()?;
         let mut cmd = crate::runtime::platform::cli_command(&cfg.bin)?;
         cmd.args(SERVE_ARGS)
             .env_clear()
             .envs(cfg.env.iter().map(|(k, v)| (k, v)))
+            // Set after the caller's env so nothing there can override it.
+            .env("OPENCODE_SERVER_USERNAME", basic::USERNAME)
+            .env("OPENCODE_SERVER_PASSWORD", password)
             // No binary swapped under a running thread, no coursework on the web.
             .env("OPENCODE_DISABLE_AUTOUPDATE", "1")
             .env("OPENCODE_DISABLE_SHARE", "1");
@@ -98,6 +108,7 @@ impl OpencodeServer {
             #[cfg(test)]
             replay: None,
             base: format!("http://127.0.0.1:{port}"),
+            auth,
             directory: cfg.directory.clone(),
             api: ureq::AgentBuilder::new()
                 .timeout_connect(Duration::from_secs(5))

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { loadMaths } from "@/lib/maths";
+import { installMaths, type Glue } from "@/lib/maths/engine";
 
 // r3f has no `exports` map, so bun loads its CommonJS build, whose
 // `require("three")` fails once a test has imported three as an ES module.
@@ -23,7 +23,18 @@ const wasm = fileURLToPath(new URL("../math-core/pkg/oculus_math_bg.wasm", impor
 if (!existsSync(wasm)) {
   throw new Error(`${wasm} is missing: run \`bun run math\` in app/ (\`bun run test\` does it first)`);
 }
-await loadMaths();
+// bun keeps one module per file whatever its query, so the app's `?i=` copies
+// (`load.ts`) would share one instance here; each copy comes from a blob instead.
+const glueSource = await Bun.file(new URL("../math-core/pkg/oculus_math.js", import.meta.url)).text();
+const mathsWasm = await Bun.file(wasm).arrayBuffer();
+await installMaths(await WebAssembly.compile(mathsWasm), async () => {
+  const url = URL.createObjectURL(new Blob([glueSource], { type: "text/javascript" }));
+  try {
+    return (await import(url)) as Glue;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+});
 
 // Radix decides once, as it loads, whether its layout effects run: with no
 // document they never do, and no portal (a popover, a tooltip) ever mounts.

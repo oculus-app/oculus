@@ -222,7 +222,17 @@ Oculus's own.
   `EmbedPage` uses, at least the pane's height. The pane scrolls; nothing
   scrolls inside the frame. `sandbox="allow-scripts"` only, never
   `allow-same-origin`, so a script in the page has no app origin and no
-  Tauri IPC (`app/tests/components/files/everydayViewers.test.tsx`).
+  Tauri IPC (`app/tests/components/files/everydayViewers.test.tsx`). The
+  frame is a `SandboxFrame` that loads the widget kit's host page and is
+  handed the document
+  ([widgets.md](./widgets.md#frames-load-the-kits-host-page)); without the
+  kit the pane says it couldn't show the page.
+- **A web page reaches nothing off the machine.** `prepare` puts `PAGE_CSP`
+  (`pagePrepare.ts`) first in the page's head: its own inline scripts and
+  styles run, and scripts, styles, pictures, media and fonts load from the
+  library (`asset:`) and `data:`/`blob:`; every fetch, form, nested frame and
+  plugin is blocked, and `<base>` may point only into the library. A page
+  that calls a CDN or a remote API shows what it can without it.
 
 ## Archives and e-books are read in Rust
 
@@ -1642,6 +1652,15 @@ without a dark theme retain their own colours.
   `target=_blank` links and call IPC pages cannot reach, so only ⌘-clicks got
   through. A `_blank` link reaches `on_new_window` and opens as a tab; the
   app's own links go through `AppLayout`'s capture-phase handler.
+- **A page goes only to web addresses** (`shell/browser/scheme.rs`, in core).
+  `is_web_page` takes `http:` and `https:` and refuses any `*.localhost` host
+  (Tauri's own schemes on Windows) and, in a release build, the dev server
+  (`localhost`, `127.0.0.1` or `::1` on port 1420). The address field, a new
+  tab and `on_new_window` use it; a refused popup is logged and denied.
+  `may_navigate`, every page's `on_navigation` and the login window's, adds
+  only `blob:`, `data:`, `about:blank` and `about:srcdoc`, which a site's own
+  frames use (WebKit asks for every frame). `file:`, `asset:`, `tauri:`,
+  `ipc:` and any other scheme are refused.
 
 ### Downloads wait for a destination while their bytes arrive
 

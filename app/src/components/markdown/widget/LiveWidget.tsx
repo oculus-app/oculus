@@ -7,6 +7,7 @@ import { WIDGET_HEIGHT_BUDGET } from "./constants";
 import { fixRequest } from "./fixRequest";
 import { sendModule, sendState } from "./messages";
 import { buildSrcdoc, newNonce } from "./srcdoc";
+import { SandboxFrame } from "../frame/SandboxFrame";
 import { readTokens } from "./tokens";
 import { useKitBase, useTranspiled } from "./useWidgetSources";
 import { useFrameInView } from "./useFrameInView";
@@ -27,8 +28,8 @@ const heights = new Map<string, number>();
 let documents = 0;
 
 /**
- * A widget: transpiled, built into a sandboxed `srcdoc` (`allow-scripts`
- * only, never same-origin) and sized to exactly what it reports — no clamp
+ * A widget: transpiled, built into a document run in a `SandboxFrame`
+ * (`allow-scripts` only, never same-origin) and sized to exactly what it reports — no clamp
  * below, no scrollbar; past `WIDGET_HEIGHT_BUDGET` it is clipped and shows
  * an overflow error. State is saved under `storeKey` and seeds the next
  * document (a theme change rebuilds it). Any failure is one line under the
@@ -80,7 +81,7 @@ export function LiveWidget({
   const send = useAssistantSend();
   const frame = useRef<HTMLIFrameElement>(null);
   const [showSource, setShowSource] = useState(false);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<{ doc: string; kitBase: string } | null>(null);
   const latest = useRef<Record<string, unknown> | null>(null);
   // Read once: a saved row comes back changed after every save it caused.
   const [seed] = useState(savedState);
@@ -181,7 +182,7 @@ export function LiveWidget({
 
   const expand = () => {
     const next = finalJs ? docFor(finalJs) : null;
-    if (next) setExpanded(next);
+    if (next && kit?.base) setExpanded({ doc: next, kitBase: kit.base });
   };
   const closeExpanded = () => {
     setExpanded(null);
@@ -217,13 +218,12 @@ export function LiveWidget({
       {framed && (
         // Inert and dimmed while it streams: nothing in a half-written widget takes a click.
         <div inert={streaming || undefined} className={cn("transition-opacity", streaming && "opacity-60")}>
-          <iframe
+          <SandboxFrame
             // A new element per document, so the old one's late messages can't match.
             key={built?.id}
-            ref={frame}
-            // Never `allow-same-origin`: the widget would get the app's origin and the Tauri IPC.
-            sandbox="allow-scripts"
-            srcDoc={doc!}
+            frameRef={frame}
+            doc={doc!}
+            kitBase={kit!.base!}
             title={title}
             style={{ height }}
             className="block w-full border-0"
@@ -235,7 +235,8 @@ export function LiveWidget({
       </Fold>
       {expanded && (
         <WidgetExpand
-          doc={expanded}
+          doc={expanded.doc}
+          kitBase={expanded.kitBase}
           title={title}
           height={report.height ?? 0}
           onState={save}

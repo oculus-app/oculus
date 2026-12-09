@@ -164,8 +164,8 @@ pub fn installed() -> Vec<Skill> {
 /// Every skill in every folder an agent loads, the menu's and the rest: what
 /// Settings → Skills and MCP lists with a path, and so what its file reads
 /// may open (`skill_files.rs`). Not deduplicated by name.
-/// A skill waiting in a live review (`extras::install`) is readable too, and
-/// nothing else of its review folder.
+/// A skill staged for a live update review (`extras::install`) is readable too,
+/// and nothing else of its review folder.
 pub fn readable() -> Vec<Skill> {
     let data = crate::library::paths::data_dir();
     let mut out: Vec<Skill> = scan_all(&skill_folders(&data, &Homes::from_env()))

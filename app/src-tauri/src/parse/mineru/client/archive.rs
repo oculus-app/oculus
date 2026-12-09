@@ -3,7 +3,7 @@
 use crate::parse::ParseError;
 use crate::providers::ratelimit::Permits;
 use std::fs;
-use std::io::BufReader;
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -58,11 +58,50 @@ pub(in crate::parse::mineru) fn page_count(pdf: &Path) -> Result<u32, ParseError
     })
 }
 
-/// Extract with a zip-slip guard: every member must resolve inside the
-/// destination.
+/// How much a result archive may unpack to. A parse's archive holds a
+/// content list, a layout JSON and one picture per figure or table, so a
+/// thousand-page book stays well inside these; an archive past them is a
+/// zip bomb, refused before it fills the disk or memory.
+pub(in crate::parse::mineru) struct Limits {
+    pub entries: usize,
+    pub entry_bytes: u64,
+    pub total_bytes: u64,
+}
+
+pub(in crate::parse::mineru) const LIMITS: Limits = Limits {
+    entries: 20_000,
+    entry_bytes: 256 * 1024 * 1024,
+    total_bytes: 1024 * 1024 * 1024,
+};
+
+// A long book still fits, and one entry can never outgrow the whole.
+const _: () = assert!(
+    LIMITS.entries >= 10_000
+        && LIMITS.entry_bytes <= LIMITS.total_bytes
+        && LIMITS.total_bytes <= 4 * 1024 * 1024 * 1024
+);
+
+fn oversized() -> ParseError {
+    ParseError::Document {
+        code: "oversized-result-zip".into(),
+    }
+}
+
+/// Extract with a zip-slip guard (every member must resolve inside the
+/// destination) and within [`LIMITS`].
 pub(in crate::parse::mineru) fn safe_extract(
     zip_path: &Path,
     destination: &Path,
+) -> Result<(), ParseError> {
+    extract_within(zip_path, destination, &LIMITS)
+}
+
+/// [`safe_extract`] under `limits`. Sizes are counted as bytes are written,
+/// never taken from the archive's own headers, which can lie.
+pub(in crate::parse::mineru) fn extract_within(
+    zip_path: &Path,
+    destination: &Path,
+    limits: &Limits,
 ) -> Result<(), ParseError> {
     fs::create_dir_all(destination)
         .map_err(|e| ParseError::Io(format!("create {}: {e}", destination.display())))?;
@@ -72,7 +111,11 @@ pub(in crate::parse::mineru) fn safe_extract(
         zip::ZipArchive::new(BufReader::new(file)).map_err(|_| ParseError::Document {
             code: "invalid-result-zip".into(),
         })?;
+    if archive.len() > limits.entries {
+        return Err(oversized());
+    }
 
+    let mut written = 0u64;
     for index in 0..archive.len() {
         let mut member = archive.by_index(index).map_err(|_| ParseError::Document {
             code: "invalid-result-zip".into(),
@@ -95,10 +138,21 @@ pub(in crate::parse::mineru) fn safe_extract(
             fs::create_dir_all(parent)
                 .map_err(|e| ParseError::Io(format!("create {}: {e}", parent.display())))?;
         }
+        let room = limits.entry_bytes.min(limits.total_bytes - written);
+        if member.size() > room {
+            return Err(oversized());
+        }
         let mut out = fs::File::create(&target)
             .map_err(|e| ParseError::Io(format!("create {}: {e}", target.display())))?;
-        std::io::copy(&mut member, &mut out)
+        // One byte past the room is how an overrun shows.
+        let copied = std::io::copy(&mut (&mut member).take(room + 1), &mut out)
             .map_err(|e| ParseError::Io(format!("extract {}: {e}", target.display())))?;
+        if copied > room {
+            drop(out);
+            fs::remove_file(&target).ok();
+            return Err(oversized());
+        }
+        written += copied;
     }
     Ok(())
 }
