@@ -35,7 +35,6 @@ mod tests {
             "SIL OPEN FONT LICENSE Version 1.1",
             "Inter",
             "Manrope",
-            "JetBrains Mono",
             "KaTeX",
             "whisper-cli",
             "llama-server",

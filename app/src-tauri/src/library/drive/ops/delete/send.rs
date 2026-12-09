@@ -16,7 +16,7 @@ use super::super::error::{DriveError, DriveResult};
 use super::super::guard::{files_under, own_entry, Entry};
 use super::super::moves::blocking;
 use super::super::rows;
-use super::{finish, keep, take_all_in, Bin, Finally, Item, Other, Pending};
+use super::{finish, keep, take_all_in, Bin, Item, Pending};
 use crate::library::paths::artifact_slots;
 
 /// What a delete did.
@@ -28,17 +28,8 @@ pub struct Sent {
     pub handle: Option<u64>,
     /// The entries' paths, in the order asked.
     pub removed: Vec<String>,
-    /// What the toast counts: each entry, and Studio's render as one.
+    /// What the toast counts: each entry.
     pub count: usize,
-}
-
-/// What a delete holds besides the library's entries: files a caller sent
-/// to the Trash already (Studio's render), put back on Undo and on this
-/// delete's failure, and work for when it is final.
-#[derive(Default)]
-pub struct Extras {
-    pub others: Vec<Other>,
-    pub finally: Vec<Finally>,
 }
 
 /// Send `rels` to the Trash. A path inside another one sent goes with it.
@@ -48,46 +39,21 @@ pub async fn send_at(
     rels: &[String],
     bin: Arc<dyn Bin>,
 ) -> DriveResult<Sent> {
-    send_with(data_dir, pool, rels, bin, Extras::default()).await
-}
-
-/// `send_at`, holding `extras` too.
-pub async fn send_with(
-    data_dir: &Path,
-    pool: &SqlitePool,
-    rels: &[String],
-    bin: Arc<dyn Bin>,
-    extras: Extras,
-) -> DriveResult<Sent> {
-    let sent = trash_entries(data_dir, pool, rels, bin).await;
-    let (items, removed, way_back) = match sent {
-        Ok(sent) => sent,
-        Err(e) => {
-            put_back(&extras.others);
-            return Err(e);
-        }
-    };
+    let (items, removed, way_back) = trash_entries(data_dir, pool, rels, bin).await?;
     for older in take_all_in(data_dir) {
         if let Err(e) = finish::finish(pool, older).await {
             elog!("[oculus] drive: finishing an earlier delete: {}", e.message);
         }
     }
-    let count = removed.len() + usize::from(!extras.others.is_empty());
+    let count = removed.len();
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let pending = Pending {
         id: NEXT.fetch_add(1, Ordering::Relaxed),
         data_dir: data_dir.to_path_buf(),
         items,
-        others: extras.others,
-        finally: extras.finally,
     };
     // No way back out of the Trash: final now.
-    if !way_back
-        || pending
-            .others
-            .iter()
-            .any(|o| o.trashed.as_os_str().is_empty())
-    {
+    if !way_back {
         finish::finish(pool, pending).await?;
         return Ok(Sent {
             handle: None,
@@ -102,18 +68,6 @@ pub async fn send_with(
         removed,
         count,
     })
-}
-
-/// Studio's files back where they were, when a delete holding them fails.
-pub fn put_back(others: &[Other]) {
-    for other in others.iter().filter(|o| !o.trashed.as_os_str().is_empty()) {
-        if let Err(e) = std::fs::rename(&other.trashed, &other.path) {
-            elog!(
-                "[oculus] drive: {} stays in the Trash: {e}",
-                other.path.display()
-            );
-        }
-    }
 }
 
 /// The entries to the Trash: their items, their paths, and whether the

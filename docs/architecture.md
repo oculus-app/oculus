@@ -31,10 +31,7 @@ from Rust, behind the seams in `app/src-tauri/src/parse/` and
 | Device-sharing server, on the LAN only while a drawing is shared ([device-sharing.md](./device-sharing.md)) | `app/src-tauri/src/companion/` |
 | Video transcription (Groq Whisper, then Apple's on-device speech, then local whisper.cpp) | `app/src-tauri/src/transcribe/`, `app/src-tauri/speech/main.swift` |
 | Locating the shipped native helpers (ffmpeg, `apple-speech`, `whisper-cli`) | `app/src-tauri/src/runtime/bundled.rs` |
-| ONNX Runtime (static): the CPU session and pinned, checksummed model-pack downloads | `app/src-tauri/src/runtime/onnx/` |
-| Studio's text to Kokoro phonemes: misaki's dictionary path, heteronym rules, the lexicon, the neural guesser ([studio.md](./studio.md#kokoro-reads-text-through-the-g2p)) | `app/src-tauri/src/studio/voice/g2p/` |
-| Studio's pronunciation review: suggested readings stored one file each, the only lexicon writer, the decisions' history ([studio.md](./studio.md#the-student-reviews-the-agents-suggested-readings)) | `app/src-tauri/src/studio/voice/review/` |
-| Studio's Kokoro engine: the model pack, the voices, the reader, chunking, synthesis, the `Speaker` ([studio.md](./studio.md#kokoro-narrates-inside-the-app)) | `app/src-tauri/src/studio/tts/kokoro/` |
+| Pinned, checksummed model-pack downloads | `app/src-tauri/src/runtime/onnx/` |
 | PDF viewer's render, text and links | `app/src-tauri/src/library/pdf_view/` |
 | In-app browser | `app/src-tauri/src/shell/browser/`, `app/src-tauri/capabilities/default.json` |
 | CLI-agent harness | `app/src-tauri/src/harness/mod.rs` |
@@ -350,8 +347,7 @@ fetches but the media element fails with error code 4 (macOS 26). So
 port with a per-launch token and Range support, scoped to the library's
 folders (`library_roots` in `app/src-tauri/src/library/layout/roots.rs`), the
 agents' workspace's `outputs/` and `attachments/` (a video an agent made;
-`files::view::in_workspace`) and the state folder's `studio/videos/` (rendered
-videos), checked on the canonical path (`in_scope`), and serving PNG, JPEG and
+`files::view::in_workspace`), checked on the canonical path (`in_scope`), and serving PNG, JPEG and
 WebP as images. The frontend gets URLs from `mediaSrc()` in `app/src/lib/lectures/media/src.ts`.
 
 The same server answers `GET|HEAD /widget-kit/<path>` with no token: the
@@ -422,7 +418,8 @@ on Windows. Inside:
   subjects' own files, with raw provider output in
   `agents/threads/<id>.ndjson` ([harness.md](./harness.md)). From there a
   subject is `../../courses/<code>/` (`agents::from_workspace`).
-- `studio/` — Studio's videos, series and libraries ([studio.md](./studio.md)).
+- `studio/` — in some libraries, videos the student made; the app keeps the
+  folder and opens nothing in it.
 - `whiteboard-pages/<file id>/` — a notebook's page pictures, and
   `recovery/whiteboards/` — unsaved drawings' drafts
   ([drawing-whiteboard.md](./drawing-whiteboard.md)).
@@ -435,9 +432,7 @@ on Windows. Inside:
 - `downloads/.incoming/` — browser download staging ([viewers.md](./viewers.md#downloads-wait-for-a-destination-while-their-bytes-arrive)),
   and `tmp/` — scratch for downloads muxed before they land.
 - `models/` — downloaded local models, never bundled: `whisper/` for local
-  transcription ([viewers.md](./viewers.md#local-whisper-whispercpp-with-a-downloaded-model)), `align/` for Studio's
-  narration aligner ([studio.md](./studio.md#narration-timing-is-forced-alignment-on-the-cpu))
-  and `voice/` for its Kokoro engine and G2P ([studio.md](./studio.md#kokoro-narrates-inside-the-app)).
+  transcription ([viewers.md](./viewers.md#local-whisper-whispercpp-with-a-downloaded-model)).
 - `mineru-usage.json`, `voyage-usage.json` — each cloud's daily reservations
   and quota latch. Voyage's also holds the learned rate-limit tier and the
   spend guard from Settings → Embeddings, kept here rather than in `settings`
@@ -471,7 +466,7 @@ The asset protocol's scope (`tauri.conf.json`, and `tauri.windows.conf.json`'s
 copy) names the library by its first character: `[!.]*` and `[!.]*/**` reach
 `courses/` and the student's own at the top but no dot-name there, then the
 top-level notes' `.assets/**` and, in the state folder, `agents/**`,
-`whiteboard-pages/**`, `studio/videos/**` and `view-cache/**`. Never a `**`
+`whiteboard-pages/**` and `view-cache/**`. Never a `**`
 from the data dir's top: with `requireLiteralLeadingDot: false` it would match
 the database, the vault and the sessions in `.oculus/`.
 `the_asset_scope_reaches_the_library_and_never_the_rest_of_the_state_folder`
@@ -677,9 +672,9 @@ it rewrites paths, in either process ([library-move.md](./library-move.md)).
 - `echo_embeds` caches each Canvas page embed's Echo360 identity and its
   downloaded file, written only by Rust (`db::store::upsert_echo_embed`);
   it cascades with the subject ([sync.md](./sync.md#an-embedded-echo360-video-is-resolved-and-downloaded-by-its-card)).
-- `studio_videos` links each Studio video (a folder under `studio/videos/`) to
-  the harness thread that makes it; the thread going away keeps the video
-  ([studio.md](./studio.md#a-video-has-a-thread)).
+- `studio_videos` and `studio_exports` stay in the schema with nothing
+  writing them: applied migrations are frozen, and a library with rows in
+  them opens and lists its chats like any other.
 - `calendar_events` is the one table a sync replaces rather than upserts, so a
   cancelled class disappears ([calendar.md](./calendar.md)).
 - `projects`, `project_tasks` and `local_events` hold the student's own rows,
@@ -698,9 +693,6 @@ it rewrites paths, in either process ([library-move.md](./library-move.md)).
 - Parse and embed settings are the `parse` and `embed` rows of `settings`, read
   by `parse_config` and `embed_config`. `db::store::edit_setting` preserves unknown
   keys when changing either object; malformed records start from defaults.
-- Studio's narration voice is the `voice` row (`{ engine, baseUrl, model,
-  voice, speed }`), read by `studio::voice::settings` and written through
-  `edit_setting` by `studio::voice::save` ([studio.md](./studio.md#narration-makes-clips-and-word-times)).
 
 ## Rust counts app usage; the frontend only pings
 

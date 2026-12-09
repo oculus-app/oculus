@@ -80,34 +80,6 @@ pub(super) async fn run(
         "LectureChapters" | "LectureEnd" => {
             lecture(app, kind, text(state, "lecture")?.into()).await
         }
-        "Download" => {
-            let item = text(state, "item")?;
-            match item {
-                "aligner" => {
-                    crate::studio::commands::aligner::studio_aligner_download(app.clone()).await
-                }
-                "voices" => {
-                    crate::studio::commands::kokoro::studio_voice_packs_download(app.clone())
-                        .await?;
-                    for id in ["af_heart", "am_michael"] {
-                        crate::studio::commands::voice_files::studio_voice_download(
-                            app.clone(),
-                            id.into(),
-                        )
-                        .await?;
-                    }
-                    Ok(())
-                }
-                id => {
-                    crate::studio::commands::voice_files::studio_voice_download(
-                        app.clone(),
-                        id.into(),
-                    )
-                    .await
-                }
-            }
-            .map(|()| format!("{item} downloaded"))
-        }
         "Reparse" => reparse(strings(state, "files")?).await,
         "Sync" => {
             sync(

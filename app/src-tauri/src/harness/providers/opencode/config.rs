@@ -149,44 +149,6 @@ mod tests {
         }
     }
 
-    /// Every `agent_write_dirs` folder is allowed by a rule after every
-    /// library deny: opencode's `*` crosses `/` and the last matching rule
-    /// wins, so `{{LIBRARY}}/*.json` alone would deny a video's video.json.
-    #[test]
-    fn studio_is_allowed_after_every_library_deny() {
-        let lib = Path::new("/Users/x/Library/Application Support/com.tchan.oculus");
-        let rendered = render_config(
-            lib,
-            "p",
-            &OneOffPrompts {
-                naming: "n",
-                lecture_end: "l",
-            },
-            &(json!("allow"), json!({})),
-        );
-        let rules: Vec<(String, String)> = rendered
-            .lines()
-            .map(str::trim)
-            .filter_map(|l| {
-                let (k, v) = l.trim_end_matches(',').split_once("\": ")?;
-                Some((
-                    k.trim_start_matches('"').to_owned(),
-                    v.trim_matches('"').to_owned(),
-                ))
-            })
-            .filter(|(k, _)| k.starts_with(lib.to_str().unwrap()))
-            .collect();
-        let last_deny = rules.iter().rposition(|(_, v)| v == "deny").unwrap();
-        for dir in crate::library::paths::agent_write_dirs(lib) {
-            let key = format!("{}/**", crate::library::paths::slash_path(&dir));
-            let at = rules
-                .iter()
-                .position(|(k, v)| *k == key && v == "allow")
-                .unwrap_or_else(|| panic!("no allow for {key} in {rules:?}"));
-            assert!(at > last_deny, "{key} must come after every deny");
-        }
-    }
-
     /// opencode's `edit` rules as its runner reads them: in file order, the
     /// last match deciding, `*` matching any run of characters, `/` included.
     fn edit_decision(rendered: &str, path: &str) -> String {
@@ -227,7 +189,6 @@ mod tests {
             "courses/A/Exam prep/deep/summary.md",
             "courses/B/data.json",
             "courses/A/board.whiteboard",
-            ".oculus/studio/videos/v/video.json",
             "Receipts/march.pdf",
             "timetable.png",
             "notes.json",
@@ -260,6 +221,7 @@ mod tests {
             ".oculus/bin/Oculus Helper.app/Contents/MacOS/oculus-keyd",
             ".library-move/done",
             ".library-move/journal.json",
+            ".oculus/studio/videos/v/video.json",
         ] {
             let path = format!("{lib}/{inner}");
             assert_eq!(edit_decision(&rendered, &path), "deny", "{inner}");

@@ -12,7 +12,7 @@ import { CHIP, SubjectLabel } from "./SubjectLabel";
 import { type Row } from "./model";
 import { continueLabel, followUp, followUpNote } from "./followUp";
 
-const LABELS: Record<string, string> = { Sync: "Sync", Reparse: "Re-parse", Transcribe: "Transcribe", LectureChapters: "Find chapters", LectureEnd: "Find the end", Download: "Download" };
+const LABELS: Record<string, string> = { Sync: "Sync", Reparse: "Re-parse", Transcribe: "Transcribe", LectureChapters: "Find chapters", LectureEnd: "Find the end" };
 
 const strings = (value: unknown) => Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 const base = (path: string) => path.split("/").pop() ?? path;

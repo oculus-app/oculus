@@ -1,4 +1,3 @@
-import { FilmSlate } from "@phosphor-icons/react";
 import { fileIconFor } from "@/lib/files/fileTypes";
 import { fileTitle, folderTitle, pathFile } from "@/lib/files/openFile";
 import { fileReferenceAppearance } from "@/lib/files/referenceAppearance";
@@ -21,10 +20,6 @@ const base = (p: string) => p.replace(/\/+$/, "").split("/").pop() ?? p;
  *  title, the agent's own files by their file names. */
 function look(entry: InfoEntry, lectureTitle: (id: string) => string | undefined) {
   const { path } = entry;
-  if (entry.target.kind === "route") {
-    const Icon = entry.label ? FilmSlate : fileIconFor(base(path));
-    return { icon: <Icon size={ICON} className="text-muted-foreground" />, label: entry.label ?? base(path) };
-  }
   if (inAgentsDir(path)) {
     const Icon = fileIconFor(base(path));
     return { icon: <Icon size={ICON} className={fileKindOf(path).tone} />, label: base(path) };
@@ -56,14 +51,11 @@ export function EntryRow({
   const scope = useChatSaveScope();
   const workspace = !!scope && !!entry.made && entry.target.kind === "library" && inAgentsDir(entry.path);
   const save = useChatSave(workspace ? entry.path : null);
-  // A Studio step is named by what it is; a file says whether the thread
-  // made it or changed it.
+  // A made file says whether the thread made it or changed it.
   const trailing = entry.made
-    ? entry.label
-      ? undefined
-      : entry.made === "new"
-        ? "New"
-        : "Edited"
+    ? entry.made === "new"
+      ? "New"
+      : "Edited"
     : formatTimes(entry.times) || formatPages(entry.pages);
   return (
     <InfoRow

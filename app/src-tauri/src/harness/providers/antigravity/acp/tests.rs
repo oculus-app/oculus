@@ -241,14 +241,15 @@ fn a_write_that_names_no_path_is_refused() {
 }
 
 #[test]
-fn writes_under_the_chats_folder_and_studio_are_allowed_unseen() {
+fn writes_under_the_chats_folder_are_allowed_unseen_and_an_old_studio_folder_is_not() {
     for path in [
         "/lib/oculus/.oculus/agents/notes.md",
         "/lib/oculus/.oculus/agents/attachments/a.png",
-        "/lib/oculus/.oculus/studio/video/video.json",
     ] {
         assert_eq!(verdict(&write(path)), Verdict::Allow, "{path}");
     }
+    let studio = "/lib/oculus/.oculus/studio/video/video.json";
+    assert_ne!(verdict(&write(studio)), Verdict::Allow, "{studio}");
 }
 
 #[test]

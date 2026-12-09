@@ -41,7 +41,6 @@ tauri-plugin-opener.workspace = true
 tauri-plugin-dialog.workspace = true
 dirs.workspace = true
 keyd_core.workspace = true
-studio_core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 url.workspace = true
@@ -116,9 +115,7 @@ dirs = "6"
 # `okta` feature comes only with `internal-okta`. Never keyd's server half
 # (docs/development.md).
 keyd_core = { package = "oculus-keyd-core", path = "../keyd/core", features = ["client"] }
-# Studio's scene renderer, for `oculus studio` (docs/studio.md).
-studio_core = { package = "oculus-studio-core", path = "../studio-core" }
-# Same version as studio-core so one oxc compiles. `ast_visit` finds imports.
+# Chat widgets' TSX, transpiled and checked (`src/widgets/`). `ast_visit` finds imports.
 oxc = { version = "0.153.0", features = ["transformer", "codegen", "semantic", "ast_visit"] }
 serde = { version = "1", features = ["derive"] }
 # `raw_value`: `harness/providers/antigravity/cleanup.rs` takes Oculus's old
@@ -208,19 +205,10 @@ calamine = "0.36"
 # Streams the network observer's address changes (`src/runtime/network/`);
 # `sink` sends the companion's WebSocket frames.
 futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink"] }
-# ONNX Runtime for Studio's narration aligner (`src/runtime/onnx/`,
-# `src/studio/timing/`). Links ORT 1.28 statically on macOS arm64, fetched by
-# ort-sys's build script; pinned exactly because rc releases change the API.
-ort = "=2.0.0-rc.13"
-# Narration clips in (`src/studio/audio/`): hound reads the TTS server's WAV,
-# rubato resamples it to the aligner's 16 kHz. rubato's API changes between
-# majors and this one is new, so it is pinned exactly.
-hound = "3.5.1"
-rubato = "=5.0.1"
 # Verifies a downloaded model against its pinned checksum (`src/runtime/onnx/pack/`).
 # Already in the lock tree.
 sha2 = "0.10"
-# The G2P guesser's NFKD and combining-mark stripping (`src/studio/voice/g2p/guess/`).
+# NFC/NFD name matching between the disk and the database (`src/library/`).
 # Already in the lock tree.
 unicode-normalization = "0.1.25"
 # The process's one address observer (`src/runtime/network/`), which device

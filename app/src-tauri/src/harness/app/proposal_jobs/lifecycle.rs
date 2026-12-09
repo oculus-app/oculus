@@ -148,7 +148,7 @@ mod tests {
             .await
             .unwrap();
         sqlx::raw_sql("ALTER TABLE chat_proposals ADD COLUMN told_run_id INTEGER;CREATE TABLE harness_threads(id INTEGER);CREATE TABLE harness_items(id INTEGER,thread_id INTEGER);INSERT INTO harness_threads VALUES(1);INSERT INTO harness_items VALUES(12,1);").execute(&pool).await.unwrap();
-        sqlx::query("INSERT INTO chat_proposals(item_id,block,thread_id,kind,state,initial_state) VALUES(12,0,1,'Download','{\"item\":\"aligner\"}','{\"item\":\"aligner\"}')").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO chat_proposals(item_id,block,thread_id,kind,state,initial_state) VALUES(12,0,1,'Transcribe','{\"file\":\"a.mp4\"}','{\"file\":\"a.mp4\"}')").execute(&pool).await.unwrap();
         let (a, b) = tokio::join!(claim(&pool, "12.0"), claim(&pool, "12.0"));
         assert_ne!(a.unwrap().1, b.unwrap().1);
         let proposal = crate::db::proposals::get(&pool, "12.0").await.unwrap();
@@ -156,12 +156,12 @@ mod tests {
         assert_eq!(proposal.state["job"]["phase"], "running");
         let started = proposal.state["job"]["started_at"].clone();
         assert!(started.as_str().is_some());
-        save_finish(&pool, "12.0", Ok("Aligner downloaded".into()))
+        save_finish(&pool, "12.0", Ok("Transcript saved".into()))
             .await
             .unwrap();
         let complete = crate::db::proposals::get(&pool, "12.0").await.unwrap();
         assert_eq!(complete.state["job"]["phase"], "complete");
-        assert_eq!(complete.state["job"]["result"], "Aligner downloaded");
+        assert_eq!(complete.state["job"]["result"], "Transcript saved");
         assert_eq!(complete.state["job"]["started_at"], started);
         assert!(complete.state["job"]["finished_at"].as_str().is_some());
         assert_eq!(complete.told, None);

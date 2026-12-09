@@ -14,7 +14,6 @@ agent queries and plans through. Flags are in
 | `project`, `task` and `tag` | `app/src-tauri/src/bin/oculus/commands/planning/`, `app/src-tauri/src/bin/oculus/args/planning.rs`, `app/src-tauri/src/db/projects/` |
 | `lecture` | `app/src-tauri/src/bin/oculus/commands/lecture.rs`, `app/src-tauri/src/bin/oculus/args/lecture.rs` |
 | `transcribe` | `app/src-tauri/src/bin/oculus/commands/transcribe.rs`, `app/src-tauri/src/transcribe/` |
-| `studio` | `app/src-tauri/src/bin/oculus/commands/studio/` (`mod.rs` resolves a slug and dispatches; `videos.rs` for `new` and `list`, `lint.rs`, `brief.rs`, `beats.rs`, `components.rs`, `themes.rs`, `gallery.rs`, `render.rs`, `narrate.rs` for `narrate` and `tts`, `aligner.rs`, `slide.rs` for `slide` and `blocks`), `app/src-tauri/src/bin/oculus/args/studio.rs`, `app/studio-core/`, `app/src-tauri/src/studio/` (`videos/`, `libraries/`, `brief/`) |
 | `widget check` | `app/src-tauri/src/bin/oculus/commands/widget.rs`, `app/src-tauri/src/bin/oculus/args/widget.rs`, `app/src-tauri/src/widgets/check/` ([widgets.md](./widgets.md#checking-a-widget-before-it-is-sent)) |
 | `docs`: help rendering; agent docs, stubs and links | `app/src-tauri/src/bin/oculus/commands/docs.rs`, `app/src-tauri/src/agents/` (`docs.rs`, `links.rs`) |
 | The memory store | `app/src-tauri/src/agents/memory/`, `app/src-tauri/src/bin/oculus/commands/memory.rs` |
@@ -28,7 +27,7 @@ agent queries and plans through. Flags are in
 A new command path gets its own entry in `app/src/lib/harness/oculusCli.ts`,
 which words its row in chat, or a place in that file's `cliExclusions` with the
 reason it never runs from chat. Nested verbs need exact entries too: a
-family's entry (`studio voices`, `memory`) covers only its own path, and must be
+family's entry (`quiz set`, `memory`) covers only its own path, and must be
 marked `group` so the lookup walks on to its verbs; otherwise an unknown verb
 would borrow the family's wording.
 
@@ -52,34 +51,12 @@ reports it and carries on. How chat uses the registry is in
 | `memory` | Agents' notes in `.oculus/agents/memories/` | A bucket keeps 12 pages. `write` protects existing text, and `append` and `fold` let agents work within the cap ([harness.md](./harness.md#memory)) |
 | `lecture chapters`, `lecture end` | Derived rows, regenerable from the recording | They spend model quota, so an existing result is kept unless `--force` |
 | `transcribe` | `<video>.vtt` beside a library video, nothing in the database | Tries the engines in the order set in Settings → Transcription (Groq, local Whisper, on-device speech by default); Groq spends the free-tier audio allowance, the other two run on this Mac. An existing `.vtt` is kept unless `--force` ([viewers.md](./viewers.md#videos-without-captions-are-transcribed)) |
-| `studio new` | A video folder, `<app data>/studio/videos/<slug>/` | Takes `--theme NAME`, otherwise the subject default; refuses an existing slug, or unconfigured narration unless `--scratch` (a scratch video, never linked to a chat) ([studio.md](./studio.md#videos-live-in-the-data-directory)) |
-| `studio series new`, `add`, `show`, `recap` | `new` and `add` write the outline, `show` and `recap` read it | Part numbers come from outline order. `studio new --series` scaffolds an entry with its shared subject and theme. `recap` also prints the script of the part before, for a part's own chat ([studio.md](./studio.md#a-series-keeps-its-parts-in-order)) |
-| `studio list` | Nothing | Reads each video's folder and its position in any series |
-| `studio frame`, `studio strip`, `studio gallery` | PNGs, in the video folder's `out/` unless `-o`/`--out` says elsewhere | Read the video and the libraries: no database, no network ([studio.md](./studio.md)) |
-| `studio lint`, `studio brief`, `studio beats`, `studio components list`, `studio components show` | Nothing in the video folder | `lint` renders and lays out every scene (or `--scene`'s) in memory and exits 1 on any error, never on a warning or note |
-| `studio components promote`, `studio themes promote`, `studio components seed` | A file in the global or a subject's library under `<app data>/studio/` | The library's previous text goes to its `.history/` first; nothing prunes it ([studio.md](./studio.md#libraries-cascade-project-subject-global)) |
-| `studio render` | `renders/<preset>.mp4` in the video folder unless `-o` says elsewhere (the `.vtt` captions beside it, when the video is narrated), and segments, the narration track and `renders.json` under its `.cache/`; a final or small render of a Studio video (no `-o`) also into Drive: over its linked file, else in `--to` or `Videos` in its subject (made if missing), with its `files` rows and the `studio_exports` link | Asks ffmpeg for its encoders, decoders and demuxers, runs it once per segment it renders and once to join; no network; deletes cache files no preset's last render uses ([studio.md](./studio.md#rendering-a-video)) |
-| `studio narrate` | `narration/manifest.json` and `narration/<key>.wav` in the video folder; reads the `voice` settings row | Runs Kokoro or calls the TTS server for each scene whose text, voice or phonemes changed, and saves the manifest after each; deletes clips nothing names ([studio.md](./studio.md#narration-makes-clips-and-word-times)) |
-| `studio tts` | One WAV, `tts.wav` unless `-o` says elsewhere | One clip; nothing else |
-| `studio slide` | `assets/slides/<name>.png`, `<name>.page.png` and `<name>.json` in the video folder | Reads the database for FILE, the PDF and its parse record; renders with hayro ([studio.md](./studio.md#slides-crop-a-library-pdf-page)) |
-| `studio blocks` | Nothing, or the `--png` file | Reads the database for FILE, the PDF and its parse record |
-| `studio g2p` | Nothing | Reads the G2P pack and the lexicon files only ([studio.md](./studio.md#kokoro-reads-text-through-the-g2p)) |
-| `studio pronounce suggest` | One file under `<app data>/studio/pronunciations/<CODE or _library>/` | Replaces an earlier suggestion for the same word; never writes a lexicon, which only the student's decision or edit in the app does ([studio.md](./studio.md#the-student-reviews-the-agents-suggested-readings)) |
-| `studio pronounce list` | Nothing | Reads the suggestion files |
-| `studio voices download`, `studio voices delete` | Kokoro's `voice-kokoro` and `g2p-en-us` packs (101 MB) and its 20 voices (510 KB each) in `<app data>/models/voice/`; named voices or `--all` touch only voices | Checked against their pinned sha256 before they get their names; `voices` alone writes nothing |
-| `studio aligner download`, `studio aligner delete` | The aligner model in `<app data>/models/align/` (378 MB) | Checked against its pinned sha256 before it gets its name; `status` writes nothing |
 | `widget check` | Nothing | Reads one TSX file or stdin; exits 1 on any finding ([widgets.md](./widgets.md#checking-a-widget-before-it-is-sent)) |
 | `library migrate` | Moves an old library into the Drive tree and rewrites its paths; `--dry-run` writes nothing | Every command that reads or writes the library runs the same move first when it finds the old layout (not `keyd` or `docs`), and exits 1 if it fails ([library-move.md](./library-move.md)) |
 | `docs` | The library's `.oculus/agents/` folder | [Below](#oculus-docs-writes-the-agents-folder) |
 | `keyd install`, `keyd uninstall` | macOS: the LaunchAgent, copied helper app and stamp; Windows: uninstall stops the verified resident broker and removes its registration and stamp, while CLI install cannot start it | Keeps the vault and its master key ([below](#keyd-lifetime-follows-the-platform)) |
 | `keyd status` | Nothing | Pings keyd; macOS launchd can activate it, while Windows only checks an existing broker. Prints no secret |
 | `agent` | Nothing recorded | One turn through the app's own bridges; `--subject` appends the picker's scope ([harness.md](./harness.md)) |
-
-Every `studio` command that loads a video first copies each starter
-component and theme the global library lacks into
-`<app data>/studio/library/`, never replacing a file, so even `lint` can
-write there; a command that takes a video folder also takes a bare slug
-under `<app data>/studio/videos/`.
 
 `lecture candidates` only decodes a recording on disk, so re-running it is the
 whole story ([chapters.md](./chapters.md)). `--json` is the only global flag.
@@ -298,10 +275,9 @@ are in [projects.md](./projects.md); the CLI-shaped parts:
 
 Chat provider children carry `OCULUS_AGENT=1`. Before opening the database,
 the CLI refuses project create/update; task add/update/move/refile/rm; tag
-add/rename/color/rm; run, index, transcribe; lecture chapters/end; and Studio
-voice/aligner downloads. Its error names the corresponding card. Auth and
-keyd commands must be run by the student. Reads, memory, tooling and Studio
-video work remain available. This gate is a confirmation rule, not a sandbox
+add/rename/color/rm; run, index, transcribe; and lecture chapters/end. Its error names the corresponding card. Auth and
+keyd commands must be run by the student. Reads, memory and tooling remain
+available. This gate is a confirmation rule, not a sandbox
 security boundary: [harness.md](./harness.md) describes the containment and
 how shared provider servers propagate it.
 

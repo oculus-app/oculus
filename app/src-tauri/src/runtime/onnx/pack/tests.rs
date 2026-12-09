@@ -182,9 +182,3 @@ fn deleting_removes_files_and_partials() {
     assert_eq!(delete(&dir, &pack).unwrap(), 7);
     assert_eq!(delete(&dir, &pack).unwrap(), 0);
 }
-
-#[test]
-fn threads_are_half_the_cores_at_most_four() {
-    let threads = crate::runtime::onnx::intra_threads();
-    assert!((1..=4).contains(&threads));
-}

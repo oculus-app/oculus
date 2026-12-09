@@ -247,7 +247,6 @@ pub fn kind_keys(kind: &str) -> Result<&'static [&'static str], String> {
         "Reparse" => &["files"],
         "Transcribe" => &["file"],
         "LectureChapters" | "LectureEnd" => &["lecture"],
-        "Download" => &["item"],
         "Subagent" => &["title", "task", "provider", "model", "effort"],
         _ => return Err(format!("unknown proposal component {kind}")),
     })

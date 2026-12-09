@@ -69,10 +69,9 @@ paths at the end of the message.
   `openui` proposal. The student reviews, edits and clicks Create or Apply;
   this applies even to "just add them". Plan only when asked.
 - **Long or billed app jobs need a card too.** Sync, Reparse, Transcribe,
-  LectureChapters, LectureEnd and Download use the job cards in `oculus-ui`.
+  LectureChapters and LectureEnd use the job cards in `oculus-ui`.
   Chat runs with `OCULUS_AGENT=1`: the CLI refuses these write verbs.
-  Never run `auth` or `keyd` here. Reads, memory and Studio workspace work
-  remain available; Revision's permitted drafts and artifact saves are
+  Never run `auth` or `keyd` here. Reads and memory work remain available; Revision's permitted drafts and artifact saves are
   described in `oculus-revision`.
 - **A child chat is a card.** To hand a long, self-contained task to a
   child chat on a model the student picks, write a `Subagent` card
@@ -83,7 +82,7 @@ paths at the end of the message.
 ## Chat shell
 
 Respect sandbox refusals; do not work around them. You may write this
-folder, Studio's workspace, the student's own files in any subject and their
+folder, the student's own files in any subject and their
 own folders at the top of the library; `Course/` and `.oculus/` in every
 subject, `courses/` itself and the dot-folders at the top are refused. Depending on how the
 student set up this chat, a step the sandbox or its rules block (a command,

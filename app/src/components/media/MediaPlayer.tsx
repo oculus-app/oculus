@@ -62,7 +62,7 @@ interface MediaPlayerProps {
   /** The dock button's label; absent with no `dock`. */
   dockLabel?: string;
   /** Whether the bar has a captions button. A video with no transcript at
-   *  all (a Studio render) leaves it out rather than showing it dead. */
+   *  all leaves it out rather than showing it dead. */
   captions?: boolean;
   /** The caller's error, shown in place of the element's. */
   error?: string | null;

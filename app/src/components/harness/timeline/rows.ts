@@ -1,7 +1,6 @@
 import { mayHoldWidget } from "@/components/markdown/openui/remarkWidgets";
 import { sqliteUtcToMs } from "@/lib/format/format";
 import { scanMarkdownFences } from "@/lib/markdown/fences";
-import { studioAction } from "@/lib/studio/activity";
 import {
   describeOculusCli,
   elapsedText,
@@ -61,12 +60,7 @@ export type ViewRow =
   | { kind: "bundle"; id: string; items: HarnessItem[] }
   | WorkFold
   /** The widget fences of a folded reply, drawn once outside its fold. */
-  | { kind: "artifacts"; id: string; item: HarnessItem }
-  /** A finished `oculus studio render`, drawn as a playable tile under its fold. */
-  | { kind: "render"; id: string; item: HarnessItem }
-  /** The thread's video card, under the fold of the last run that worked on
-   *  the video; `item` is that run's latest Studio call. */
-  | { kind: "video"; id: string; item: HarnessItem };
+  | { kind: "artifacts"; id: string; item: HarnessItem };
 
 /** An earlier reply of a settled run (Rust's `RunSettled`): work, not the answer.
  *  A reply carrying an interactive or visual fence stays visible in a runless
@@ -112,10 +106,6 @@ export interface RowContext {
   streaming?: boolean;
   /** Reasoning is streaming: the run has moved on from its latest reply. */
   thinking?: boolean;
-  /** The thread's video card is drawn in its timeline. `slug` is the video's
-   *  folder, null for a series part with none yet; the card plays its
-   *  renders, so they get no tile. */
-  video?: { slug: string | null };
   /** The thread's question cards: a folded reply with one to show has it
    *  drawn outside the fold. */
   tutor?: TutorFold;
@@ -134,8 +124,6 @@ function runRows(
   before: HarnessRun | undefined,
   live: boolean,
   inFlight: boolean,
-  renders: ReadonlySet<number>,
-  card: HarnessItem | undefined,
   tutor: TutorFold | undefined,
   out: ViewRow[],
 ): void {
@@ -192,11 +180,8 @@ function runRows(
         if (item.kind === "assistant" && (mayHoldWidget(item.content) || tutor?.rows.has(item.id))) {
           out.push({ kind: "artifacts", id: `a-${item.id}`, item });
         }
-        if (renders.has(item.id)) out.push({ kind: "render", id: `r-${item.id}`, item });
       }
     }
-    // One id for the thread, so the card keeps its state as it moves to a later run.
-    if (card && n === stretches.length - 1) out.push({ kind: "video", id: "video", item: card });
     for (const item of stretch.items) {
       const key = keys.get(item);
       if (item === answer) out.push({ kind: "item", item, dim: false, role, ...(head?.kind === "user" && { asked: head }), ...(key && { key }) });
@@ -267,16 +252,13 @@ export function streamingReply(items: HarnessItem[]): { run: number; ordinal: nu
 /**
  * The thread as rows. Each run's contiguous rows become: its question (with
  * a divider above it where the run switched or carried a handoff), one
- * fold of its work, the widget fences of folded replies, its latest
- * render tiles and the thread's video card, then its answer and outcome rows (notice, stop, error,
- * refusal, compaction) in order. Rows with no run keep the step bundles. `running` is the thread's: only its last run
+ * fold of its work, the widget fences of folded replies, then its answer
+ * and outcome rows (notice, stop, error, refusal, compaction) in order. Rows with no run keep the step bundles. `running` is the thread's: only its last run
  * can be in flight.
  */
 export function buildRows(items: HarnessItem[], running: boolean, ctx: RowContext = {}): ViewRow[] {
   const out: ViewRow[] = [];
   const runs = ctx.runs ?? {};
-  const renders = latestRenders(items, ctx.video?.slug ?? null);
-  const card = ctx.video ? lastStudioCall(items, ctx.video.slug) : undefined;
   let before: HarnessRun | undefined;
   let i = 0;
   while (i < items.length) {
@@ -288,41 +270,12 @@ export function buildRows(items: HarnessItem[], running: boolean, ctx: RowContex
     } else {
       while (j < items.length && items[j].run_id === runId) j++;
       const run = runs[runId];
-      runRows(items.slice(i, j), run, before, running && j === items.length, !!ctx.streaming || !!ctx.thinking, renders, card?.run_id === runId ? card : undefined, ctx.tutor, out);
+      runRows(items.slice(i, j), run, before, running && j === items.length, !!ctx.streaming || !!ctx.thinking, ctx.tutor, out);
       before = runs[runId] ?? before;
     }
     i = j;
   }
   return out;
-}
-
-const mayBeStudio = (item: HarnessItem) =>
-  item.kind === "tool" && !!(item.content?.includes("studio") || item.meta?.includes("studio"));
-
-/** The thread's last successful `oculus studio render` per video and preset:
- *  earlier ones wrote the same file, so only the latest gets a tile. None
- *  for `carded`, the video the thread's card plays. */
-function latestRenders(items: HarnessItem[], carded: string | null): Set<number> {
-  const latest = new Map<string, number>();
-  for (const item of items) {
-    if (!mayBeStudio(item)) continue;
-    const action = studioAction(item);
-    if (action?.action !== "render" || action.ok !== true || !action.slug || action.slug === carded) continue;
-    latest.set(`${action.slug}:${action.preset}`, item.id);
-  }
-  return new Set(latest.values());
-}
-
-/** The latest Studio call a run made on the video `slug`, or with no folder
- *  known yet, on any: where the thread's video card is drawn. */
-function lastStudioCall(items: HarnessItem[], slug: string | null): HarnessItem | undefined {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i];
-    if (item.run_id == null || !mayBeStudio(item)) continue;
-    const action = studioAction(item);
-    if (action && (slug == null || action.slug === slug)) return item;
-  }
-  return undefined;
 }
 
 /** Inside an open fold: earlier replies as they are, and two or more tool or

@@ -1,6 +1,6 @@
 //! Moving a file or folder to the system's Trash (the Recycle Bin on
 //! Windows), so a delete the user asked for can be put back. One mechanism
-//! for every caller: Studio's renders and videos, and Drive's deletes.
+//! for every caller: Drive's deletes.
 
 use std::path::{Path, PathBuf};
 
@@ -38,9 +38,4 @@ pub fn trash_item(path: &Path) -> Result<Option<PathBuf>, String> {
         trash::delete(path).map_err(|error| failed(&error))?;
         Ok(None)
     }
-}
-
-/// `trash_item` for a caller that needs no way back (Studio).
-pub fn move_to_trash(path: &Path) -> Result<(), String> {
-    trash_item(path).map(|_| ())
 }

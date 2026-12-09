@@ -6,9 +6,6 @@ import { z } from "zod/v4";
 import { getLecture, getChapters } from "@/lib/db";
 import { lecturePagePath, LECTURE_CHAPTERS_EVENT } from "@/lib/lectures";
 import { chaptersInLectureTime, introSecs } from "@/lib/lectures/timeline";
-import { videoDetail, studioThumbnail } from "@/lib/studio/videos";
-import { videoHref } from "@/lib/studio/routes";
-import { useStill } from "@/hooks/studio/useStill";
 import { Frame } from "./Frame";
 import { useLiveData } from "./useLiveData";
 
@@ -82,50 +79,6 @@ export const Lecture = defineComponent({
               (data.value
                 ? "This lecture is no longer available."
                 : "Loading lecture…")}
-          </p>
-        )}
-      </Frame>
-    );
-  },
-});
-export const StudioVideo = defineComponent({
-  name: "StudioVideo",
-  description:
-    "A Studio video's live title and poster, opening its player. Read the slug from studio list.",
-  props: z.object({ slug: z.string() }),
-  component: function StudioVideoView({ props }) {
-    const data = useLiveData(
-      `studio:${props.slug}`,
-      () => videoDetail(props.slug),
-      ["oculus:studio-updated"],
-    );
-    const video = data.value?.row;
-    const still = useStill(
-      video ? `thumb:${video.slug}:${video.modified}` : null,
-      () => studioThumbnail(props.slug),
-    );
-    return (
-      <Frame title={video?.title ?? "Studio video"}>
-        {video ? (
-          <Link
-            to={videoHref(video.slug, video.title)}
-            className="block space-y-2 text-sm hover:text-brand"
-          >
-            {still.url && (
-              <img
-                src={still.url}
-                alt=""
-                className="aspect-video w-full rounded-lg object-contain"
-              />
-            )}
-            <span>
-              Open video
-              {video.scenes != null ? ` · ${video.scenes} scenes` : ""}
-            </span>
-          </Link>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {data.error ?? "Loading video…"}
           </p>
         )}
       </Frame>

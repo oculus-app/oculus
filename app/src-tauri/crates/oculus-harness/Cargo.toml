@@ -22,7 +22,6 @@ tauri.workspace = true
 tauri-plugin-opener.workspace = true
 dirs.workspace = true
 keyd_core.workspace = true
-studio_core.workspace = true
 oxc.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -40,7 +40,6 @@ Rust 1.100's layout.
 | Builds the maths engine to WebAssembly | `app/scripts/build-math.mjs`, `app/math-core/` |
 | Stages the CLI into the bundle | `app/scripts/stage-cli.mjs` |
 | Regenerates `docs/cli-reference.md` | `app/scripts/gen-cli-docs.mjs` |
-| Measures Studio videos and agent token use ([studio-eval.md](./studio-eval.md)) | `app/scripts/studio-eval/` |
 | Replays chat history through the reply's maths pipeline and lists what fails ([viewers.md](./viewers.md)) | `app/scripts/maths-lint.ts` |
 | Summarises a sync trace ([sync.md](./sync.md#tracing-a-sync)) | `app/scripts/sync-bench/summarise.ts` |
 | Offline sync replay bench, fake servers, keyd seeder and library digest ([sync.md](./sync.md#replaying-a-recorded-sync)) | `app/scripts/sync-bench/bench.ts`, `app/scripts/sync-bench/digest.ts`, `app/scripts/sync-bench/keyd-client.ts`, `app/scripts/sync-bench/replay/` |
@@ -173,7 +172,7 @@ only when it or a crate below it changes:
 
 | Crate | Root | Holds |
 | --- | --- | --- |
-| `oculus-core` | `src/core_root.rs` | agents, auth, db, embed, library, pages, parse, providers, revision, runtime, sources, studio, sync, transcribe, `elog!`, `test_support` |
+| `oculus-core` | `src/core_root.rs` | agents, auth, db, embed, library, pages, parse, providers, revision, runtime, sources, sync, transcribe, `elog!`, `test_support` |
 | `oculus-harness` | `src/harness_root.rs` | harness, lectures, proposals, widgets |
 | `app` (`app_lib`, both binaries) | `src/lib.rs` | shell, companion, `run()` and the command registry |
 
@@ -201,8 +200,7 @@ CLI's `main`; a call before that panics.
 `test-support` feature, which the upper crates' dev-dependencies enable.
 The core and harness build scripts point `CARGO_MANIFEST_DIR` back at
 `app/src-tauri`, where their sources live, so `env!("CARGO_MANIFEST_DIR")`
-paths resolve alike in every crate; core's also hashes
-`STUDIO_RENDER_BUILD`, and the app's runs tauri-build.
+paths resolve alike in every crate, and the app's runs tauri-build.
 
 An edit recompiles its crate and every crate above it. Measured with
 incremental `cargo check`: a function body in `harness` about 4 s, a new
@@ -362,7 +360,7 @@ allowing jobs skipped by the filters and failing if any selected job fails or
 is cancelled; use this as the required branch-protection check.
 
 - The macOS and Windows jobs run for changes under `app/src-tauri`, keyd,
-  Studio, maths or the whiteboard core, build scripts, package dependencies, Rust toolchain
+  maths or the whiteboard core, build scripts, package dependencies, Rust toolchain
   configuration, the CI/release workflows, or the generated CLI reference.
   Frontend-only changes skip both jobs.
 - The keyd Linux seam check runs for changes to keyd or Rust build configuration.
@@ -373,8 +371,6 @@ is cancelled; use this as the required branch-protection check.
   with CodeMirror and Lezer using the run number as the random seed. Replay a
   failure with the seed it prints. The frontend bundle builds without the
   editor core's dev-only WASM.
-- Studio's standalone tests run for Studio or its KaTeX dependency changes on
-  macOS, where its Apple Silicon golden frames were rendered.
 
 All filters include the CI workflow and Rust configuration. When adding a
 build input or path dependency, update the filters; `app/scripts/ci.test.mjs`
@@ -555,14 +551,14 @@ checks FFmpeg's signature against the committed `ffmpeg-release-key.asc`
 (fingerprint pinned), and builds libopus and dav1d as static libraries, then
 FFmpeg with `configure-flags.txt`: file and pipe protocols, the demuxers and
 decoders for the containers and codecs a student's videos and recordings
-arrive in, libopus, PCM, MJPEG and rawvideo encoders, what Studio renders
-need (the rawvideo and concat demuxers, the rawvideo decoder, the native AAC
+arrive in, libopus, PCM, MJPEG and rawvideo encoders, what encoding raw frames to
+video needs (the rawvideo and concat demuxers, the rawvideo decoder, the native AAC
 encoder, and the OS's own H.264 encoder: `h264_mf` through
 `--enable-mediafoundation` on Windows, `h264_videotoolbox` through
 `--enable-videotoolbox` on macOS, both set in `build.sh`'s target flags), and
 the filters the app names plus the ones the ffmpeg CLI inserts for format
-conversion, `-ss`/`-t`, cropping and rotation. No x264 is built in, so a
-Studio render is only as good as the OS encoder. It refuses a configuration
+conversion, `-ss`/`-t`, cropping and rotation. No x264 is built in; H.264
+comes from the OS encoder. It refuses a configuration
 whose licence is not LGPL v3, for Windows a binary that imports any DLL but
 Windows' own, and for macOS one that links anything outside `/usr/lib` and
 `/System/Library`, is not arm64-only or needs a newer macOS than 13.3 (the
@@ -579,7 +575,7 @@ Ubuntu, macOS on a macOS runner), writes fixtures with Ubuntu's full ffmpeg
 the components the app needs are built in and libx264 is not, then every
 command shape the app uses — the Echo360 trim with its audio re-encode, the
 Opus extraction with its `Duration:` and "matches no streams" stderr, the WAV
-decode and Ogg part copies, thumbnails and 160×90 grey frames, and Studio's render (raw RGBA
+decode and Ogg part copies, thumbnails and 160×90 grey frames, and a render (raw RGBA
 frames encoded by the OS encoder as two segments, joined by the concat demuxer
 beside AAC, and an m4a) — against mp4, mov, webm, mkv, AV1, MPEG-TS, AVI, WMV,
 MP3, M4A, WAV, FLAC, Ogg, a video without audio and a rotated one, and that

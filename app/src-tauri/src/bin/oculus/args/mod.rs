@@ -13,7 +13,6 @@ mod misc;
 mod planning;
 mod query;
 mod revision;
-mod studio;
 mod widget;
 
 pub(crate) use lecture::*;
@@ -23,7 +22,6 @@ pub(crate) use misc::*;
 pub(crate) use planning::*;
 pub(crate) use query::*;
 pub(crate) use revision::*;
-pub(crate) use studio::*;
 pub(crate) use widget::*;
 
 #[derive(Parser)]
@@ -37,7 +35,7 @@ pub(crate) struct Cli {
     ///
     /// Honoured by every command that prints: status, list, search, grep,
     /// read, files, calendar, project, task, tag, cheat, quiz, artifact, topic,
-    /// widget, keyd and studio. On failure the JSON is
+    /// widget and keyd. On failure the JSON is
     /// `{"error": "..."}` on stderr and the exit code is 1.
     #[arg(long, global = true)]
     pub(crate) json: bool,
@@ -103,11 +101,6 @@ pub(crate) enum Command {
         action: LectureAction,
     },
     Transcribe(TranscribeArgs),
-    /// Make, render, check and narrate Studio videos: TSX scenes drawn frame by frame
-    Studio {
-        #[command(subcommand)]
-        action: StudioAction,
-    },
     /// Keep condensed concepts in the Revision cheat sheet
     Cheat {
         #[command(subcommand)]

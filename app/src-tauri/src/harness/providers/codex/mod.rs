@@ -73,8 +73,8 @@ pub struct CodexThreadOpts {
 
 /// What a Codex thread over `library` may write besides its cwd: the
 /// database's three files (`paths::db_write_paths`), files rather than
-/// their folder since the sandbox is Codex's only containment, then
-/// `paths::agent_write_dirs`, then the student's own files and folders at
+/// their folder since the sandbox is Codex's only containment, then the
+/// student's own files and folders at
 /// the top of each subject and of the data dir as they stand now
 /// (`layout::own_top_level`, no symlinks): a writable root cannot exclude
 /// `Course/` or `.oculus/` beneath it, so neither a subject's folder nor the
@@ -82,11 +82,10 @@ pub struct CodexThreadOpts {
 /// the last turn is a root from the next; the app-server takes a sandbox
 /// policy per turn only. Existing paths only: Codex fails the whole turn on
 /// a writable root it cannot stat ("failed to inspect Seatbelt writable
-/// root"), e.g. an absent WAL sidecar; the manager creates the folders first.
+/// root"), e.g. an absent WAL sidecar.
 pub fn writable_roots(library: &Path) -> Vec<PathBuf> {
     crate::library::paths::db_write_paths(library)
         .into_iter()
-        .chain(crate::library::paths::agent_write_dirs(library))
         .chain(crate::library::layout::own_top_level(library))
         .filter(|p| p.exists())
         .collect()

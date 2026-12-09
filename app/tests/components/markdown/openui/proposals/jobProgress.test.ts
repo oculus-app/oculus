@@ -45,16 +45,6 @@ describe("job progress follows the confirmed target", () => {
     expect(jobProgress("Transcribe", { file: "b.mp4" }, source).percent).toBeUndefined();
     expect(jobProgress("Transcribe", { file: "a.mp4" }, source).cancel).toBeUndefined();
   });
-  test("downloads match their channel and voice, with only existing cancel commands", () => {
-    const source = sources();
-    source.event = { name: "studio-voice-file-progress", payload: { id: "af_heart", phase: "downloading", received: 5, total: 10 } };
-    expect(jobProgress("Download", { item: "af_heart" }, source).percent).toBe(50);
-    expect(jobProgress("Download", { item: "aligner" }, source).percent).toBeUndefined();
-    expect(jobProgress("Download", { item: "voices" }, source).cancel).toEqual({ command: "studio_voice_cancel", args: { id: "af_heart" } });
-    expect(matchesJobProgressEvent("Download", { item: "am_michael" }, source.event.name, source.event.payload)).toBe(false);
-    source.event = { name: "studio-aligner-progress", payload: { phase: "downloading", received: 20, total: 10 } };
-    expect(jobProgress("Download", { item: "aligner" }, source).percent).toBe(100);
-  });
   test("chapter steps match the lecture; lecture end has no invented percentage or cancel", () => {
     const source = sources();
     source.event = { name: "lecture-chapter-progress", payload: { lectureId: "L1", phase: "frames", done: 2, total: 5 } };

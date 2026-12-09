@@ -22,7 +22,7 @@ export interface DrivePickerRequest {
   start?: string | null;
   /** When `start` is missing but the folder holding it is a place: open on
    *  `start` anyway, drawn as the destination, and make it only when the
-   *  student confirms there (Studio's suggested `Videos`). */
+   *  student confirms there. */
   makeStart?: boolean;
   /** A file name to show and let the student edit. */
   name?: string;

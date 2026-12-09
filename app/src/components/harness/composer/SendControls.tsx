@@ -5,8 +5,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import type { SendControl, StopControl } from "@/lib/harness";
 
 /**
- * The composer's Stop and main button, as `runControls` decides them (Chat,
- * Studio and the lecture dock share it). Stop is an icon while it can be
+ * The composer's Stop and main button, as `runControls` decides them (Chat
+ * and the lecture dock share it). Stop is an icon while it can be
  * pressed and says "Stopping" in words, inert, once it has been. The main
  * button sends or steers as an arrow, queues as a list-plus, or resumes a
  * held queue as a pill that says so. While a turn runs its tooltip names

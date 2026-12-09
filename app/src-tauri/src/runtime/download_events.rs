@@ -1,7 +1,4 @@
-//! A model download that reports progress as Tauri events, shared by Studio's
-//! aligner (`studio-aligner-progress`), Kokoro's packs
-//! (`studio-voice-progress`) and Kokoro's voices
-//! (`studio-voice-file-progress`, each event naming its voice), and S1-mini
+//! A model download that reports progress as Tauri events: S1-mini's
 //! (`dictation-s1-progress`), like the Whisper models' (`transcribe::app`).
 
 use std::cell::Cell;

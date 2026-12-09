@@ -31,7 +31,7 @@ test("a registry missing one entry warns, naming the command and the file, witho
 
 test("stale keys, stale exclusions and wrong group flags warn in one block", () => {
   const registry = [
-    ...cliRegistry.map(entry => entry.key === "studio voices" ? { ...entry, group: undefined }
+    ...cliRegistry.map(entry => entry.key === "project" ? { ...entry, group: undefined }
       : entry.key === "widget check" ? { ...entry, group: true as const } : entry),
     { key: "obsolete" },
   ];
@@ -42,15 +42,15 @@ test("stale keys, stale exclusions and wrong group flags warn in one block", () 
   expect(lines).toEqual([
     "Stale keys: oculus obsolete",
     "Stale exclusions: oculus auth obsolete, oculus status",
-    "Need group: true: oculus studio voices",
+    "Need group: true: oculus project",
     "Groups without subcommands: oculus widget check",
   ]);
 });
 
 test("a deeper verb needs its own row; its family's group entry does not cover it", () => {
-  const registry = cliRegistry.filter(entry => entry.key !== "studio components show" && entry.key !== "memory fold");
+  const registry = cliRegistry.filter(entry => entry.key !== "quiz set show" && entry.key !== "memory fold");
   expect(compareCliRows(readReference(), registry, exclusions)).toEqual([
-    ["Missing rows", ["memory fold", "studio components show"]],
+    ["Missing rows", ["memory fold", "quiz set show"]],
   ]);
 });
 
@@ -70,7 +70,7 @@ test("a missing, corrupt or truncated reference fails with a clear message", () 
   expect(() => checkCliRows({ file: new URL("missing/cli-reference.md", reference) })).toThrow(/Invalid docs\/cli-reference\.md: cannot read .*ENOENT/);
   expect(() => commandPaths("")).toThrow(/fenced clap help/);
   expect(() => commandPaths("garbage")).toThrow(/fenced clap help/);
-  expect(() => commandPaths(markdown.split("## `oculus status`")[0])).toThrow(/expected at least 110/);
+  expect(() => commandPaths(markdown.split("## `oculus status`")[0])).toThrow(/expected at least 75/);
   expect(() => commandPaths(markdown.trimEnd().slice(0, -3))).toThrow(/fenced clap help/);
   expect(() => commandPaths(markdown.replace("## `oculus status`", "### `oculus status`"))).toThrow(/malformed command heading/);
   expect(() => commandPaths(markdown.replace("Usage: oculus status", "Usage: oculus example"))).toThrow(/mismatched usage/);

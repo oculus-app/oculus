@@ -11,7 +11,6 @@ mod runs;
 #[cfg(test)]
 mod search_tests;
 pub mod steer;
-mod studio;
 pub mod threads;
 
 #[cfg(test)]

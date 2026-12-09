@@ -49,7 +49,6 @@
       "{{LIBRARY}}/courses/*/Course/*": "deny",
       "{{LIBRARY}}/courses/*/.oculus": "deny",
       "{{LIBRARY}}/courses/*/.oculus/*": "deny",
-      "{{LIBRARY}}/.oculus/studio/**": "allow",
       "opencode.json": "deny",
       "skills/**": "deny",
       "skills-installed/**": "deny",

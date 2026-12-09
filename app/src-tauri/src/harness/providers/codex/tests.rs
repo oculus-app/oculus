@@ -56,14 +56,14 @@ fn a_failed_request_write_does_not_leave_a_pending_reply() {
 }
 
 #[test]
-fn a_thread_may_write_the_database_and_studio_and_nothing_else_outside_its_cwd() {
+fn a_thread_may_write_the_database_and_nothing_else_outside_its_cwd() {
     let library = crate::test_support::Scratch::new("codex-roots");
     crate::library::paths::ensure_state_dir(&library).unwrap();
     let db = crate::library::paths::db_path(&library);
     std::fs::write(&db, "").unwrap();
-    // The WAL sidecars do not exist yet, so they are left out; studio/ is.
-    let studio = crate::library::paths::studio_dir(&library);
-    std::fs::create_dir_all(&studio).unwrap();
+    // The WAL sidecars do not exist yet, so they are left out; an old
+    // Studio folder is not a root.
+    std::fs::create_dir_all(library.join(".oculus/studio/videos")).unwrap();
     // The vault beside them is never a root, nor is the folder they share.
     std::fs::write(keyd_core::paths::vault(&library), "sealed").unwrap();
     let cwd = crate::agents::agents_dir(&library);
@@ -78,17 +78,8 @@ fn a_thread_may_write_the_database_and_studio_and_nothing_else_outside_its_cwd()
         library: library.to_path_buf(),
         extras: Default::default(),
     };
-    let want = serde_json::json!([db, studio]);
-    assert_eq!(
-        want,
-        serde_json::json!([
-            library.join(".oculus/oculus.db"),
-            library.join(".oculus/studio")
-        ])
-    );
-    for dir in crate::library::paths::agent_write_dirs(&library) {
-        assert!(opts.roots().contains(&dir), "{dir:?}");
-    }
+    let want = serde_json::json!([db]);
+    assert_eq!(want, serde_json::json!([library.join(".oculus/oculus.db")]));
     let state = crate::library::paths::state_dir(&library);
     assert!(
         !opts

@@ -295,8 +295,8 @@ mod tests {
             let path = library.join(name);
             assert!(!mkdir(&path).status.success() && !path.exists(), "{name}");
         }
-        std::fs::create_dir_all(library.join(".oculus/studio")).unwrap();
-        let studio = library.join(".oculus/studio/video.json");
-        assert!(touch(&studio).status.success() && studio.is_file());
+        std::fs::create_dir_all(library.join(".oculus/agents/outputs")).unwrap();
+        let output = library.join(".oculus/agents/outputs/a.md");
+        assert!(touch(&output).status.success() && output.is_file());
     }
 }

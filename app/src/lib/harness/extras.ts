@@ -55,7 +55,7 @@ export interface ExtraSkill {
   origin: "folder" | "account";
   /** Why the switch is fixed on, or null when it can be switched. */
   locked: string | null;
-  /** A feature that needs this skill ("Studio's New video uses this"), or null. */
+  /** A feature that needs this skill, or null. */
   usedBy: string | null;
   /** Agents that keep loading it when it is off. */
   ignoresSwitch: Provider[];

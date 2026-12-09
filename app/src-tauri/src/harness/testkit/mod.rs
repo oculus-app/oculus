@@ -41,7 +41,6 @@ mod sources;
 mod steering;
 mod steps;
 mod stop;
-mod studio;
 mod subagent_cards;
 mod switching;
 mod tutor;

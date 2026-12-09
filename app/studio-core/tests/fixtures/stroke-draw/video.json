@@ -1,5 +1,0 @@
-{
-  "size": { "width": 1920, "height": 1080 },
-  "theme": "default",
-  "scenes": [{ "component": "Diagram", "props": {}, "hold": 2.0 }]
-}

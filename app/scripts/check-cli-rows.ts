@@ -5,9 +5,9 @@ import { cliExclusions, cliRegistry } from "../src/lib/harness/oculusCli";
 
 const reference = new URL("../../docs/cli-reference.md", import.meta.url);
 const registryFile = "app/src/lib/harness/oculusCli.ts";
-// The reference holds about 130 command paths. The floor lets ordinary removals through
+// The reference holds about 90 command paths. The floor lets ordinary removals through
 // and catches a truncated or half-generated file.
-export const minimumPaths = 110;
+export const minimumPaths = 75;
 
 function invalid(reason: string): never {
   throw new Error(`Invalid docs/cli-reference.md: ${reason}`);

@@ -5,7 +5,6 @@ import {
   formatTimes,
   mergePages,
   parsePages,
-  studioHref,
 } from "@/lib/harness/threadInfo";
 import type { HarnessItem } from "@/lib/harness";
 
@@ -229,47 +228,21 @@ describe("Made", () => {
     expect(made).toEqual([]);
   });
 
-  test("oculus commands that write: a render opens its video, a memory adds no row", () => {
+  test("oculus commands add no Made row, and files outside the library are not made", () => {
     const { made } = info([
       row("tool", "oculus memory write exam-tips -s COMP30024 --about x", {
         kind: "oculus_cli", input: { command: "oculus memory write exam-tips -s COMP30024 --about x" }, ok: true,
       }),
-      row("tool", "oculus memory write --about y", {
-        kind: "oculus_cli", input: { command: "oculus memory write --about y --text z" }, ok: true,
-      }),
       row("tool", "", {
         kind: "oculus_cli", input: { command: `oculus studio render "${DATA}/studio/videos/minimax" --final` }, ok: true,
       }),
-      row("tool", "", {
-        kind: "oculus_cli", input: { command: `oculus studio narrate "${DATA}/.oculus/studio/videos/minimax"` }, ok: true,
-      }),
-      row("tool", "", { kind: "oculus_cli", input: { command: "oculus task add --title hi" }, ok: false }),
       row("tool", "", { kind: "oculus_cli", input: { command: "oculus search alpha" }, ok: true }),
-    ]);
-    expect(made.map((e) => [e.key, e.target, e.label])).toEqual([
-      ["/studio/videos/minimax#narrate", { kind: "route", href: "/studio/videos/minimax" }, "Narrated the video"],
-      ["/studio/videos/minimax#render", { kind: "route", href: "/studio/videos/minimax" }, "Rendered the video"],
-    ]);
-  });
-
-  test("Studio files open their video, component or theme; the agent's instructions are not made", () => {
-    const { made } = info([
-      tool("write", { file_path: `${DATA}/studio/videos/minimax/script.md` }),
-      tool("write", { file_path: `${DATA}/studio/components/PrunedLeaf.tsx` }),
       tool("write", { file_path: `${DATA}/.oculus/studio/videos/alpha-beta/script.md` }),
-      tool("write", { file_path: `${DATA}/.oculus/studio/themes/warm.json` }),
       tool("edit", { file_path: `${DATA}/agents/AGENTS.md` }),
       tool("edit", { file_path: `${DATA}/.oculus/agents/AGENTS.md` }),
       tool("write", { file_path: "/tmp/scratch.txt" }),
     ]);
-    expect(made.map((e) => e.target)).toEqual([
-      { kind: "route", href: "/studio/themes/warm" },
-      { kind: "route", href: "/studio/videos/alpha-beta" },
-      { kind: "route", href: "/studio/components/PrunedLeaf" },
-      { kind: "route", href: "/studio/videos/minimax" },
-    ]);
-    expect(studioHref("/tmp/studio/videos/x")).toBeNull();
-    expect(studioHref("/tmp/.oculus/studio/videos/x")).toBeNull();
+    expect(made).toEqual([]);
   });
 
   test("an apply_patch envelope makes every file it adds or updates", () => {

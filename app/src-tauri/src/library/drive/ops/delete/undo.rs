@@ -1,5 +1,5 @@
 //! Undo: each entry back out of the Trash to where it was, its rows and
-//! records untouched, and a Studio render with it. Folders on the way that are gone are made again; a
+//! records untouched. Folders on the way that are gone are made again; a
 //! place something else took meanwhile gives Drive's next free name, its
 //! records and rows following as a rename's do (`moves::carry_out`).
 
@@ -12,7 +12,7 @@ use super::super::error::{shown, DriveError, DriveResult};
 use super::super::guard::{keeps_name, parent_rel, through_symlink, Entry};
 use super::super::moves::{blocking, carry_out, Plan};
 use super::super::names::free_name_where;
-use super::{finish, keep, take, Item, Other, Pending};
+use super::{finish, keep, take, Item, Pending};
 use crate::library::layout::{self, Home};
 
 /// What Undo says for a delete that is no longer pending.
@@ -31,8 +31,6 @@ pub async fn undo_at(pool: &SqlitePool, handle: u64) -> DriveResult<Vec<String>>
         id,
         data_dir,
         items,
-        others,
-        finally,
     } = pending;
     let (mut back, mut gone, mut kept, mut failed) = (Vec::new(), Vec::new(), Vec::new(), None);
     for item in items {
@@ -53,22 +51,13 @@ pub async fn undo_at(pool: &SqlitePool, handle: u64) -> DriveResult<Vec<String>>
             }
         }
     }
-    let mut others_kept = Vec::new();
-    for other in others {
-        if let Err(e) = restore_other(&other) {
-            failed.get_or_insert(e);
-            others_kept.push(other);
-        }
-    }
-    let still = !kept.is_empty() || !others_kept.is_empty();
+    let still = !kept.is_empty();
     if !gone.is_empty() {
         // Handle 0 is no toast's: the toast hears only of the whole delete.
         let rest = Pending {
             id: if still { 0 } else { id },
             data_dir: data_dir.clone(),
             items: gone,
-            others: Vec::new(),
-            finally: Vec::new(),
         };
         finish::finish(pool, rest).await?;
     }
@@ -77,25 +66,12 @@ pub async fn undo_at(pool: &SqlitePool, handle: u64) -> DriveResult<Vec<String>>
             id,
             data_dir,
             items: kept,
-            others: others_kept,
-            finally,
         });
     }
     match failed {
         Some(e) => Err(e),
         None => Ok(back),
     }
-}
-
-/// A file from outside the library back where it was; one a newer file took
-/// the place of (Studio rendered again) stays in the Trash.
-fn restore_other(other: &Other) -> DriveResult<()> {
-    if std::fs::symlink_metadata(&other.trashed).is_err()
-        || std::fs::symlink_metadata(&other.path).is_ok()
-    {
-        return Ok(());
-    }
-    std::fs::rename(&other.trashed, &other.path).map_err(DriveError::from)
 }
 
 async fn restore(data_dir: &Path, pool: &SqlitePool, item: &Item) -> DriveResult<String> {

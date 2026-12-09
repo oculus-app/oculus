@@ -6,7 +6,7 @@ publish = false
 build = "build.rs"
 
 # Everything the agent harness and the app shell build on: the library,
-# database, sources, sync, parsing, retrieval, Studio and the rest. Its root
+# database, sources, sync, parsing, retrieval and the rest. Its root
 # and modules stay under `src/` (docs/development.md#the-rust-crates).
 [lib]
 name = "oculus_core"
@@ -20,17 +20,12 @@ test-support = []
 # build has it (docs/auth.md#okta-automated-sign-in-is-internal-only).
 internal-okta = ["keyd_core/okta"]
 
-[build-dependencies]
-# Hashes the renderer's sources into `STUDIO_RENDER_BUILD` (build.rs).
-sha2.workspace = true
-
 [dependencies]
 tauri.workspace = true
 tauri-plugin-opener.workspace = true
 tauri-plugin-dialog.workspace = true
 dirs.workspace = true
 keyd_core.workspace = true
-studio_core.workspace = true
 oxc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -67,9 +62,6 @@ image.workspace = true
 lopdf.workspace = true
 calamine.workspace = true
 futures-util.workspace = true
-ort.workspace = true
-hound.workspace = true
-rubato.workspace = true
 sha2.workspace = true
 unicode-normalization.workspace = true
 if-watch.workspace = true

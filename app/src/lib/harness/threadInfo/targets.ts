@@ -1,7 +1,6 @@
 import { fullCitation, parsedSourceOf } from "@/lib/citations/parse";
-import { videoHref } from "@/lib/studio/routes";
 import { COURSES_DIR, isTopLevelPath, recordingOf } from "@/lib/files/libraryLayout";
-import { ATTACHMENTS_DIR, OUTPUTS_DIR, STUDIO_PATTERN } from "@/lib/files/statePaths";
+import { ATTACHMENTS_DIR, OUTPUTS_DIR } from "@/lib/files/statePaths";
 
 /** What a Thread info row opens: a library path the way a file chip opens
  *  it (`openCitation`), or an app route beside the chat. */
@@ -22,11 +21,6 @@ const MADE_ROOTS = [COURSES_DIR, OUTPUTS_DIR];
 const under = (path: string, roots: string[]) =>
   isTopLevelPath(path) || roots.some((root) => path.startsWith(`${root}/`));
 
-/** Studio's folders in the data directory (`docs/studio.md`), spelled either
- *  way (`lib/files/statePaths.ts`): a file in a video's folder opens that
- *  video, a library component or theme its page. */
-const STUDIO = new RegExp(`\\/com\\.tchan\\.oculus[^/]*\\/${STUDIO_PATTERN}\\/(videos|components|themes)\\/([^/]+)`);
-
 /** The one key a file is known by: a parsed `.md` is the PDF or Office file
  *  it came from, and anything under a lecture's folder is the lecture. */
 export function libraryKey(path: string): string {
@@ -39,16 +33,6 @@ export function isReadPath(path: string): boolean {
 
 export function isMadePath(path: string): boolean {
   return under(path, MADE_ROOTS);
-}
-
-/** A Studio file's page, or null outside Studio's folders. */
-export function studioHref(raw: string): string | null {
-  const m = STUDIO.exec(raw);
-  if (!m) return null;
-  const [, area, name] = m;
-  if (area === "videos") return videoHref(name);
-  const bare = name.replace(/\.[^.]+$/, "");
-  return `/studio/${area}/${encodeURIComponent(bare)}`;
 }
 
 /** A tool's path as a library path, or null when it names nothing the

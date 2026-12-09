@@ -9,7 +9,6 @@ library files; the rest of the frontend has its own pages:
 | --- | --- |
 | [shell.md](./shell.md) | Per-pane routers, tabs, the side panel, window shortcuts, ⌘F, search |
 | [ui.md](./ui.md) | The design rules, and the WebKit and CSS traps |
-| [studio-page.md](./studio-page.md) | The Studio page: New video, the Videos grid, a video's player and detail |
 | [viewers.md](./viewers.md) | Markdown, PDFs, an Ed lesson's slides, the media player (lectures and library videos) and the in-app browser with downloads |
 | [editor.md](./editor.md) | The note editor: sessions, find, versions, code, tables, pictures, mentions, `NoteField` |
 | [editor-maths.md](./editor-maths.md) | Maths in the note editor: the visual field, the toolbox, shorthands |
@@ -34,8 +33,6 @@ library files; the rest of the frontend has its own pages:
 | Revision: cheat sheet, review queue, quizzes and artifacts ([revision.md](./revision.md)) | `app/src/layouts/RevisionLayout.tsx`, `app/src/pages/revision/`, `app/src/lib/revision/`, `app/src/stores/revision/revisionStore.ts` |
 | Chat | `app/src/pages/tools/ChatPage.tsx`, `app/src/components/harness/`, `app/src/stores/chat/harnessStore.ts` |
 | Settings → Parsing, Embeddings, Transcription: parser, the Office documents row (LibreOffice), embedding, index run, transcription (the language, the engine order and switches, a dialog per engine: Groq key, local Whisper models, on-device speech) | `app/src/pages/settings/library/ParsingPage.tsx`, `app/src/components/settings/library/ParserSection.tsx`, `app/src/components/settings/library/parser/OfficeRow.tsx`, `app/src/lib/office/`, `app/src/components/settings/library/EmbeddingSection.tsx`, `app/src/stores/sync/indexStore.ts`, `app/src/components/settings/transcription/TranscriptionSection.tsx`, `app/src/components/settings/transcription/GroqDialog.tsx`, `app/src/components/settings/transcription/LocalWhisper.tsx`, `app/src/components/settings/transcription/OnDeviceSpeech.tsx` |
-| Settings → Studio (Narration, Word timing): Studio's narration engine (Kokoro with its pack download, voice and sample, or a TTS server's URL, model with List models and voice), the speed, and the aligner model download ([studio.md](./studio.md)) | `app/src/pages/settings/studio/`, `app/src/components/settings/voice/`, `app/src/lib/studio/` |
-| Studio rendering: the `studio_render` wrappers, the `studio-render-progress` listener and the render store behind the Studio page ([studio-page.md](./studio-page.md)) | `app/src/lib/studio/render.ts`, `app/src/hooks/backend/useStudioEvents.ts`, `app/src/stores/studio/renderStore.ts` |
 | Settings → Appearance: the mode, a card grid per mode, the accent, the window frame (macOS) and the code font ([ui.md](./ui.md)) | `app/src/pages/settings/AppearancePage.tsx`, `app/src/components/settings/appearance/`, `app/src/lib/ui/themes/` |
 | Settings → Device sharing: what sharing is, live shares with Stop and Stop all ([device-sharing.md](./device-sharing.md#desktop-ui)) | `app/src/pages/settings/integrations/DeviceSharingPage.tsx`, `app/src/components/settings/sharing/` |
 | Settings → Calendars: the sync row, Oculus's three calendars, the student's calendars by source with their Show and agent switches, and the Add calendar slot ([calendar.md](./calendar.md#imported-calendars-are-read-only-and-replaced-per-calendar)) | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` |
@@ -311,8 +308,7 @@ Drive's rail section at `/drive/*` and the Files tab at
   that takes files (`pendingStart`) is still the destination: the trail ends
   at it, the list says "No folders here", and it is made (`create_folder`)
   only when the student confirms there or names a New folder inside it;
-  going anywhere else drops it for good. Studio's Render Final and Small
-  open on their suggested `Videos` this way. With `name` the dialog shows the file name to edit, its
+  going anywhere else drops it for good. With `name` the dialog shows the file name to edit, its
   stem selected, and answers the trimmed name (`null` otherwise); a name
   `nameProblem` refuses turns the action off. New folder names a folder in
   a row of the list ("Untitled folder", selected): Enter makes it
@@ -466,8 +462,8 @@ another one sent goes with it) and works in two steps, so Undo is exact.
 
 - **Sent.** Under the job fence, each entry is moved to the system Trash
   through `runtime::trash::trash_item` (`NSFileManager`'s
-  `trashItemAtURL:resultingItemURL:` on macOS, which says where it went;
-  Studio's renders go the same way). If one cannot go (a volume with no
+  `trashItemAtURL:resultingItemURL:` on macOS, which says where it went).
+  If one cannot go (a volume with no
   Trash), those already sent come back and the delete fails with the
   Trash's reason: nothing is ever unlinked, and a delete pending before it
   stays pending. Nothing else changes yet: the rows with their pages,
@@ -478,8 +474,7 @@ another one sent goes with it) and works in two steps, so Undo is exact.
   `removed`, so open tabs and queues let go of it.
 - **Pending.** Its names, and its leftovers with what is inside them, are
   held (`delete::held`): every Drive name chooser (`names::is_taken`,
-  imports, copies, new notes and drawings, a Studio export, a move or
-  rename) steps aside from them, reconcile rows none of them
+  imports, copies, new notes and drawings, a move or rename) steps aside from them, reconcile rows none of them
   (`unrowed_own_files`), and no parse starts on them (`parse_file` does
   nothing and `sync::parse_pdf` refuses, so a converted PDF still on disk is
   never sent to a parser and the row gets no failure). A listing leaves out
@@ -502,15 +497,13 @@ another one sent goes with it) and works in two steps, so Undo is exact.
   paused while hovered or focused but never past 30 s (`MAX_LIFE_MS`, held
   to half the backstop by a test), so Undo is never on offer for a delete
   already final. ⌘Z (Ctrl+Z on Windows) is Undo while it shows, where the
-  delete was made (`data-undo-delete`: Drive's browser, the downloads list,
-  Studio's Export menu), in the toast or with nothing focused, never in a
+  delete was made (`data-undo-delete`: Drive's browser, the downloads list), in the toast or with nothing focused, never in a
   field or an editor. A failed Undo says why in the toast; a newer delete
   replaces it with a toast of its own.
 - **Final** (`delete::finish_at`): the rows go with everything on them, as a
-  delete always did, so links cascade (Studio asks where on the next
-  Render; chat offers Save to Drive… again), then the app's leftovers, a
-  drawing's page pictures and the delete's own work (Studio forgets the
-  render's cache record). What is in the Trash stays there; Finder's Put
+  delete always did, so links cascade (chat offers Save to Drive… again),
+  then the app's leftovers, a drawing's page pictures and the delete's own
+  work. What is in the Trash stays there; Finder's Put
   Back returns it as a new file, without its parse.
 - **Undo** (`delete::undo_at`, by handle) moves each entry back from where
   the Trash put it. Folders on the way that are gone are made again (only

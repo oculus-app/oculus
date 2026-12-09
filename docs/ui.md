@@ -602,7 +602,7 @@ themes are opt-in and keep the same structure.
   button groups. Descriptions are short hints; errors and confirmation copy
   retain the detail needed to act. Dense tables scroll sideways with readable
   column widths; `GridTable`'s optional `minWidth` keeps header and rows together.
-- **A new chat's headline** (`DraftHero`) takes Studio's hero type
+- **A new chat's headline** (`DraftHero`) takes the hero type
   (`font-display`, 26px, semibold) with the subject
   as a pill inside the sentence. Whether the sentence fits on one line
   is measured from a hidden copy against the column's own box with a
@@ -645,8 +645,8 @@ themes are opt-in and keep the same structure.
 - **An expanded picture Read opens in the image lightbox.** Its thumbnail
   and the zoomed view load the same asset. For notebook page paths and the
   missing-image fallback, see [the harness timeline](./harness.md).
-- **A compact composer is one bar** (the subject Overview's ask bar,
-  Studio's Ask for a change): 44px tall, a **+** button (`InsertMenu`, `large`)
+- **A compact composer is one bar** (the subject Overview's ask bar):
+  44px tall, a **+** button (`InsertMenu`, `large`)
   on the left, the hint on one line, then a sliders button, the mic and a round
   send button, all 32px. It never reshapes on focus; it only grows taller as
   text wraps, with **+** at bottom-left and the right controls at bottom-right.
@@ -753,8 +753,7 @@ themes are opt-in and keep the same structure.
   `gridRunEdges`, the column count read by `useGridColumns`. A change to
   the cells that one press makes is animated with `useGridMotion`: moved
   cells glide, new ones are dealt out of the cell they follow and removed
-  ones fade where they were
-  ([studio-page.md](./studio-page.md#videos-and-the-detail)).
+  ones fade where they were.
 - **Row lists use `ListCard` as a flat divided stack**, without a card border
   around the rows. A page adds a card only when the content itself calls for one.
 - **Filters are pills over popovers** (`FilterPopover`, brand-tinted while
@@ -778,13 +777,13 @@ themes are opt-in and keep the same structure.
   something is a `ChipPart` button; a fixed operator is plain text, so
   nothing looks clickable that is not. The row wraps rather than scrolls
   and is not drawn while nothing is applied.
-- **Settings, subjects, Chat, Drive, Tasks and Studio share one nav column**, `SideNav`: a 208px column
+- **Settings, subjects, Chat, Drive and Tasks share one nav column**, `SideNav`: a 208px column
   on the window's `background` beside the page, a pinned header, rows with a
   16px icon and the active row filled, never an underline strip, and
   `SideNavSearch`, the pill search field under the header. Rows that are not
   links take its exported row classes. `SideNavShell` and `useSideNavPanel`
   own the responsive behavior ([shell.md](./shell.md#page-navigation-overlays-narrow-panes)).
-  The subject, Chat, Drive, Tasks, Studio and Revision columns are drag-resizable and
+  The subject, Chat, Drive, Tasks and Revision columns are drag-resizable and
   fold away to nothing (`useResizablePanel`, width and fold remembered) from
   ⌘⌥B, from `SideNavCollapseToggle` at the start of the
   page's 48px header row, beside its title, or by dragging it narrow. The

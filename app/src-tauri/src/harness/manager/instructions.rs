@@ -5,16 +5,14 @@
 use std::path::{Path, PathBuf};
 
 use super::options::LectureBrief;
-use super::studio::{self, StudioBrief};
 use crate::library::layout;
 
 const INSTRUCTIONS_TEMPLATE: &str = include_str!("../../../templates/HARNESS.template.md");
 
 /// For a library whose folders the state move moved, so a path an older turn
 /// wrote still reads: only what an agent needs to rewrite one.
-const MOVED_NOTE: &str = "A path earlier in this conversation that starts `agents/`, `studio/` \
-or `../courses/` now starts `.oculus/agents/` (this folder), `.oculus/studio/` (`../studio/` \
-from here) or `../../courses/`.\n\n";
+const MOVED_NOTE: &str = "A path earlier in this conversation that starts `agents/` or \
+`../courses/` now starts `.oculus/agents/` (this folder) or `../../courses/`.\n\n";
 
 /// The thread's working directory: the agents' workspace, `.oculus/agents`.
 pub fn thread_cwd(data_dir: &Path) -> PathBuf {
@@ -22,15 +20,14 @@ pub fn thread_cwd(data_dir: &Path) -> PathBuf {
 }
 
 /// The instructions appended to the provider's own system prompt, with the
-/// library's real paths in them. `scope` (the subject folder), `lecture` and
-/// `studio` only say what the questions are about — they never narrow what
+/// library's real paths in them. `scope` (the subject folder) and `lecture`
+/// only say what the questions are about — they never narrow what
 /// the agent may reach — and are appended to the library-wide brief, not
 /// substituted.
 pub fn instructions(
     data_dir: &Path,
     scope: Option<&str>,
     lecture: Option<&LectureBrief>,
-    studio: Option<&StudioBrief>,
 ) -> String {
     let courses = layout::subjects_on_disk(data_dir);
     let courses = if courses.is_empty() {
@@ -47,18 +44,13 @@ pub fn instructions(
         .replace("{{DATA_DIR}}", &data_dir.display().to_string())
         .replace("{{COURSES}}", &courses)
         .replace("{{MOVED}}", if moved { MOVED_NOTE } else { "" });
-    format!("{base}{}", thread_sections(scope, lecture, studio))
+    format!("{base}{}", thread_sections(scope, lecture))
 }
 
-/// The part of the brief about *this thread* (subject, lecture, Studio
-/// video). Split out for the bridges with no per-thread system prompt —
+/// The part of the brief about *this thread* (subject, lecture). Split out for the bridges with no per-thread system prompt —
 /// opencode and Antigravity — which send it ahead of the session's first
 /// message.
-pub fn thread_sections(
-    scope: Option<&str>,
-    lecture: Option<&LectureBrief>,
-    studio: Option<&StudioBrief>,
-) -> String {
+pub fn thread_sections(scope: Option<&str>, lecture: Option<&LectureBrief>) -> String {
     let mut out = String::new();
     if let Some(code) = scope {
         let folder = crate::agents::from_workspace(&layout::course_rel(code));
@@ -73,9 +65,6 @@ pub fn thread_sections(
     }
     if let Some(lec) = lecture {
         out.push_str(&lecture_section(lec, scope));
-    }
-    if let Some(video) = studio {
-        out.push_str(&studio::section(video));
     }
     out
 }
@@ -161,7 +150,7 @@ mod tests {
     #[test]
     fn only_a_moved_library_is_told_its_old_paths() {
         let root = crate::test_support::Scratch::new("harness-moved-note");
-        let fresh = instructions(&root, None, None, None);
+        let fresh = instructions(&root, None, None);
         assert!(
             !fresh.contains("now starts"),
             "nothing to tell a new install"
@@ -178,12 +167,13 @@ mod tests {
             )
         };
         std::fs::write(record.join("journal.json"), journal("")).unwrap();
-        assert!(!instructions(&root, None, None, None).contains("now starts"));
+        assert!(!instructions(&root, None, None).contains("now starts"));
 
         let moved = r#"{"from":"agents","to":".oculus/agents","done":true}"#;
         std::fs::write(record.join("journal.json"), journal(moved)).unwrap();
-        let told = instructions(&root, None, None, None);
-        assert!(told.contains("starts `agents/`, `studio/`"), "{told}");
+        let told = instructions(&root, None, None);
+        assert!(told.contains("starts `agents/` or"), "{told}");
+        assert!(!told.contains("studio"), "{told}");
         assert!(told.contains("`../../courses/`.\n\n## Message context"));
     }
 
@@ -193,7 +183,7 @@ mod tests {
         let root = crate::test_support::Scratch::new("harness-scope");
         std::fs::create_dir_all(root.join("courses/COMP30026_2026_SM2")).unwrap();
 
-        let general = instructions(&root, None, None, None);
+        let general = instructions(&root, None, None);
         assert!(
             general.contains("`COMP30026_2026_SM2`"),
             "the course list is filled in"
@@ -207,7 +197,7 @@ mod tests {
             "the shared library instructions are referenced"
         );
 
-        let scoped = instructions(&root, Some("COMP30026_2026_SM2"), None, None);
+        let scoped = instructions(&root, Some("COMP30026_2026_SM2"), None);
         assert!(
             scoped.starts_with(&general),
             "the scope is appended to the same brief"
@@ -227,7 +217,7 @@ mod tests {
         let root = crate::test_support::Scratch::new("harness-lecture");
         std::fs::create_dir_all(root.join("courses/COMP30026_2026_SM2")).unwrap();
 
-        let scoped = instructions(&root, Some("COMP30026_2026_SM2"), None, None);
+        let scoped = instructions(&root, Some("COMP30026_2026_SM2"), None);
         let lecture = LectureBrief {
             id: "abc-123".into(),
             title: "Lecture 14".into(),
@@ -242,7 +232,7 @@ mod tests {
                 summary: "Unification, worked".into(),
             }],
         };
-        let full = instructions(&root, Some("COMP30026_2026_SM2"), Some(&lecture), None);
+        let full = instructions(&root, Some("COMP30026_2026_SM2"), Some(&lecture));
 
         assert!(
             full.starts_with(&scoped),
@@ -276,37 +266,10 @@ mod tests {
                 chapters: vec![],
                 ..lecture
             }),
-            None,
         );
         assert!(
             !no_transcript.contains("transcript.vtt`"),
             "a transcript that is not on disk is not named"
         );
-    }
-
-    /// The video is a layer on the same brief, for every provider.
-    #[test]
-    fn a_studio_thread_keeps_the_brief_and_names_its_video() {
-        let root = crate::test_support::Scratch::new("harness-studio");
-        let video = StudioBrief {
-            slug: "bayes".into(),
-            series: None,
-            dir: root.join("studio/videos/bayes"),
-            theme: Some("default".into()),
-            subject: None,
-            portrait: Some(false),
-            length_secs: Some(90),
-            child: false,
-        };
-        let plain = instructions(&root, None, None, None);
-        let full = instructions(&root, None, None, Some(&video));
-        assert!(full.starts_with(&plain), "appended, not substituted");
-        assert!(full.contains("## The video being made"));
-        assert_eq!(
-            thread_sections(None, None, Some(&video)),
-            full[plain.len()..],
-            "the bridges without a system prompt send the same section"
-        );
-        assert!(!plain.contains("The video being made"));
     }
 }

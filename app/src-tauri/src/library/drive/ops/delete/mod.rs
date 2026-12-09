@@ -24,7 +24,7 @@ use tauri::{AppHandle, Emitter};
 
 pub use bin::{Bin, SystemBin};
 pub use finish::{finish_at, finish_touching};
-pub use send::{put_back, send_at, send_with, Extras, Sent};
+pub use send::{send_at, Sent};
 pub use undo::{undo_at, ALREADY_FINAL};
 
 /// One entry sent to the Trash.
@@ -42,25 +42,11 @@ pub struct Item {
     pub leftovers: Vec<PathBuf>,
 }
 
-/// A file outside the library sent to the Trash with a delete (Studio's
-/// render), which Undo puts back when its place is still free.
-#[derive(Debug, Clone)]
-pub struct Other {
-    pub path: PathBuf,
-    pub trashed: PathBuf,
-}
-
-/// Work a final delete does besides the rows: Studio forgets its render.
-/// Each checks for itself that it still applies.
-pub type Finally = Box<dyn FnOnce() + Send>;
-
 /// One delete waiting for its toast to close.
 pub struct Pending {
     pub id: u64,
     pub data_dir: PathBuf,
     pub items: Vec<Item>,
-    pub others: Vec<Other>,
-    pub finally: Vec<Finally>,
 }
 
 static PENDING: Mutex<Vec<Pending>> = Mutex::new(Vec::new());

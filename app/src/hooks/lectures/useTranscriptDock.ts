@@ -42,7 +42,7 @@ function nearestEdge(rect: DOMRect, x: number, y: number, sides: boolean): Dock 
  * drag the divider to resize. Stored in `playerPrefsStore`. `dockTab` is the
  * tab whose floor applies; `keepW` is the width the video keeps beside a side
  * dock, below which the dock draws at the bottom. `side` keeps the dock's side
- * in the caller's own state (the Studio page's, so lectures keep theirs); the
+ * in the caller's own state, so lectures keep theirs; the
  * size and the folded state stay the player's. `allowSideDock` keeps a split
  * lecture's dock below the picture without changing its saved side.
  */

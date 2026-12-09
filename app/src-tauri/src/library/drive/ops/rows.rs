@@ -253,24 +253,6 @@ pub async fn apply_moves(
     Ok(moved)
 }
 
-/// Delete the rows at or below each `(rel, dir)`, with their children;
-/// returns their ids.
-pub async fn delete_rows(pool: &SqlitePool, entries: &[(String, bool)]) -> DriveResult<Vec<i64>> {
-    let mut tx = pool.begin().await.map_err(db)?;
-    let mut ids = Vec::new();
-    for (rel, dir) in entries {
-        ids.extend(
-            rows_at(&mut tx, rel, *dir)
-                .await?
-                .into_iter()
-                .map(|(id, _)| id),
-        );
-    }
-    delete_ids(&mut tx, &ids).await?;
-    tx.commit().await.map_err(db)?;
-    Ok(ids)
-}
-
 /// A copied file, `(relative_path, size)`, for its own row.
 pub struct NewRow {
     pub rel: String,

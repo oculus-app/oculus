@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::links::link_agent_skills;
+use super::links::{link_agent_skills, retire_skills};
 use super::{
     agents_dir, refresh_taste, skills_dir, Refresh, AGENTS_DOC_NAME, MEMORIES_DIR,
     MEMORY_INDEX_NAME, OCULUS_DOC_NAME, SKILL_DOC_NAME, TASTE_DOC_NAME,
@@ -108,24 +108,6 @@ pub(super) const SKILLS: &[Skill] = &[
             ),
         ],
     },
-    Skill {
-        name: "oculus-studio",
-        files: &[
-            (
-                SKILL_DOC_NAME,
-                include_str!("../../templates/skills/oculus-studio/SKILL.md"),
-            ),
-            (
-                "reference.md",
-                include_str!("../../templates/skills/oculus-studio/reference.md"),
-            ),
-            // Beside the prelude it types, whose test keeps the two equal.
-            (
-                "studio.d.ts",
-                include_str!("../../../studio-core/studio.d.ts"),
-            ),
-        ],
-    },
 ];
 
 /// What [`ensure_library_docs`] did, so a caller can report it.
@@ -198,6 +180,7 @@ pub fn ensure_library_docs_with(data_dir: &Path, off: &[String]) -> Result<Libra
         write_skill(&skills.join(skill.name), skill)?;
         docs.generated.push(skill.name);
     }
+    retire_skills(data_dir)?;
     link_agent_skills(data_dir, off)?;
     Ok(docs)
 }

@@ -85,3 +85,32 @@ describe("a stored /music path is dropped on load", () => {
     expect(recentKey("/sync")).toBe("/sync");
   });
 });
+
+describe("a stored /studio path is dropped on load", () => {
+  test("the page, a video, a library page and the query forms match; nothing else", () => {
+    expect(isGoneRoute("/studio")).toBe(true);
+    expect(isGoneRoute("/studio?from=rail")).toBe(true);
+    expect(isGoneRoute("/studio/videos/minimax?n=Minimax")).toBe(true);
+    expect(isGoneRoute("/studio/components/PrunedLeaf")).toBe(true);
+    expect(isGoneRoute("/studio/pronunciation")).toBe(true);
+    expect(isGoneRoute("/studios")).toBe(false);
+    expect(isGoneRoute("/drive/studio")).toBe(false);
+  });
+
+  test("tabs, side items, closed tabs and Recent rows on it go", () => {
+    stored({
+      tabs: [
+        { id: 1, path: "/studio/videos/minimax", side: { items: [{ id: 2, path: "/chat" }], front: 2, ratio: 0.5 } },
+        { id: 3, path: "/sync", side: { items: [{ id: 4, path: "/studio" }, { id: 5, path: "/chat" }], front: 4, ratio: 0.5 } },
+      ],
+      activeId: 1,
+      closed: [{ index: 0, path: "/studio/themes/warm", url: null, side: null }],
+    });
+    const { tabs, activeId, closed } = restore();
+    expect(tabs.map((t) => t.path)).toEqual(["/sync"]);
+    expect(activeId).toBe(3);
+    expect(tabs[0].side?.items.map((i) => i.path)).toEqual(["/chat"]);
+    expect(closed).toEqual([]);
+    expect(recentKey("/studio/videos/minimax")).toBeNull();
+  });
+});

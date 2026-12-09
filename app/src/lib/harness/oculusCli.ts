@@ -15,9 +15,6 @@ const title: Emphasis = a => flag(a, "--title", "--name") ?? first(a);
 const id: Emphasis = a => first(a) && `#${first(a)}`;
 const memory: Emphasis = a => flag(a, "--about", "--description", "--title") ?? (a.pos[0] && humanizeSlug(a.pos[0]));
 const bucket: Emphasis = a => a.flags.has("--all") ? "all subjects" : subject(a);
-const scene: Emphasis = a => join(file(a), flag(a, "--scene"));
-const member: Emphasis = a => a.pos[1];
-const voices: Emphasis = a => a.flags.has("--all") ? "all voices" : a.pos.join(", ") || undefined;
 const query: Emphasis = a => join(a.pos[0] && `"${a.pos[0]}"`, subject(a));
 const libraryFile: Emphasis = a => {
   const pages = flag(a, "-p", "--pages");
@@ -27,7 +24,6 @@ const search = words("Searching", "Searched", "the library for", "the library {}
 const memoryWriteResult = { ...words("Finishing", "Finished", "a memory write", "{} memory writes"),
   live: words("Writing", "Wrote", "a memory", "{} memories").live };
 const question = words("Drafting", "Drafted", "a question", "{} questions");
-const voiceList = words("Listing", "Listed", "Studio voices");
 
 const fallback: CliEntry = {
   ...row("*", "library", words("Running", "Ran", "oculus", "{} oculus commands")),
@@ -118,45 +114,6 @@ export const cliRegistry: CliEntry[] = [
   row("topic rm", "topic", words("Deleting", "Deleted", "revision topic", "{} revision topics"), first, true),
   group("widget", "widget"),
   row("widget check", "widget", words("Checking", "Checked", "widget", "{} widgets"), a => first(a) === "-" ? "stdin" : file(a)),
-  group("studio", "studio"),
-  row("studio new", "studio", words("Creating", "Created", "Studio video", "{} Studio videos"), title, true),
-  row("studio list", "studio", words("Listing", "Listed", "Studio videos"), subject),
-  row("studio title", "studio", words("Renaming", "Renamed", "Studio video", "{} Studio videos"), member, true),
-  row("studio frame", "studio", words("Rendering", "Rendered", "a frame", "{} frames"), scene, true),
-  row("studio strip", "studio", words("Rendering", "Rendered", "contact sheet", "{} contact sheets"), scene, true),
-  row("studio lint", "studio", words("Checking", "Checked", "Studio scenes"), scene),
-  row("studio brief", "studio", words("Reading", "Read", "scene brief", "{} scene briefs"), scene),
-  row("studio beats", "studio", words("Reading", "Read", "scene timeline", "{} scene timelines"), scene),
-  row("studio gallery", "studio", words("Rendering", "Rendered", "component gallery", "{} galleries"), member, true),
-  row("studio slide", "studio", words("Preparing", "Prepared", "slide", "{} slides"), member, true),
-  row("studio blocks", "file", words("Inspecting", "Inspected", "page blocks"), file),
-  group("studio series", "studio"),
-  row("studio series new", "studio", words("Creating", "Created", "video series", "{} video series"), title, true),
-  row("studio series add", "studio", words("Adding", "Added", "series part", "{} series parts"), title, true),
-  row("studio series show", "studio", words("Opening", "Opened", "video series", "{} video series"), first),
-  row("studio series recap", "studio", words("Reading", "Read", "the recap of", "{} series recaps"), first),
-  group("studio components", "studio"),
-  row("studio components list", "studio", words("Listing", "Listed", "Studio components"), file),
-  row("studio components show", "studio", words("Opening", "Opened", "Studio component", "{} Studio components"), member),
-  row("studio components promote", "studio", words("Promoting", "Promoted", "Studio component", "{} Studio components"), member, true),
-  row("studio components seed", "studio", words("Installing", "Installed", "Studio starters"), undefined, true),
-  group("studio themes", "studio"),
-  row("studio themes promote", "studio", words("Promoting", "Promoted", "Studio theme", "{} Studio themes"), member, true),
-  row("studio render", "studio", words("Rendering", "Rendered", "video", "{} videos"), file, true),
-  row("studio narrate", "voice", words("Preparing", "Prepared", "narration"), file, true),
-  row("studio tts", "voice", words("Generating", "Generated", "speech clip", "{} speech clips"), first, true),
-  row("studio g2p", "voice", words("Checking", "Checked", "pronunciation"), first),
-  group("studio pronounce", "voice"),
-  row("studio pronounce suggest", "voice", words("Suggesting", "Suggested", "pronunciation for"), member, true),
-  row("studio pronounce list", "voice", words("Listing", "Listed", "pronunciation suggestions"), a => flag(a, "--video")),
-  { ...row("studio voices", "voice", voiceList), group: true },
-  row("studio voices list", "voice", voiceList),
-  row("studio voices download", "voice", words("Downloading", "Downloaded", "voice assets"), voices, true),
-  row("studio voices delete", "voice", words("Removing", "Removed", "voice assets"), voices, true),
-  group("studio aligner", "voice"),
-  row("studio aligner status", "voice", words("Checking", "Checked", "narration aligner")),
-  row("studio aligner download", "voice", words("Downloading", "Downloaded", "narration aligner"), undefined, true),
-  row("studio aligner delete", "voice", words("Removing", "Removed", "narration aligner"), undefined, true),
   row("docs", "library", a => a.flags.has("--stdout") ? words("Reading", "Read", "CLI reference") : words("Refreshing", "Refreshed", "agent docs"), undefined, true),
   row("agent", "agent", words("Running", "Ran", "agent prompt", "{} agent prompts"), a => flag(a, "-p", "--provider") ?? first(a)),
   fallback,

@@ -37,6 +37,82 @@ async fn meta(pool: &SqlitePool, item_id: i64) -> serde_json::Value {
     serde_json::from_str(&raw).unwrap()
 }
 
+/// A library a Studio build used keeps its `studio_videos` and
+/// `studio_exports` rows and its Studio chats' rows (a user row's
+/// `meta.studio`, an `oculus studio new` tool): those chats read, take a tool
+/// completion and delete like any other, and the video rows and the folders
+/// they name are left alone.
+#[tokio::test]
+async fn a_library_with_studio_chats_and_videos_opens_and_lists_its_chats() {
+    let pool = migrated_pool().await;
+    let studio = create_thread(&pool, Provider::Claude, None, None, None, "a video")
+        .await
+        .unwrap();
+    let plain = create_thread(&pool, Provider::Codex, None, None, None, "a chat")
+        .await
+        .unwrap();
+    sqlx::raw_sql(&format!(
+        r#"INSERT INTO harness_items (thread_id, kind, content, meta) VALUES ({studio}, 'user', 'make it',
+             '{{"studio":{{"theme":null,"format":"video","lengthSecs":90}},"libraryChange":true}}');
+           INSERT INTO studio_videos (slug, thread_id, length_secs) VALUES ('bayes', {studio}, 90), ('orphan', NULL, NULL);
+           INSERT INTO subjects (id, code, name) VALUES (1, 'own', 'Own');
+           INSERT INTO files (id, subject_id, filename, relative_path, file_type)
+             VALUES (9, 1, 'bayes.mp4', 'Videos/bayes.mp4', 'mp4');
+           INSERT INTO studio_exports (slug, preset, file_id, size, modified_ms) VALUES ('bayes', 'final', 9, 10, 1);"#
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let listed: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM harness_threads ORDER BY updated_at DESC, id DESC")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(listed, [plain, studio]);
+    for id in [studio, plain] {
+        thread(&pool, id).await.unwrap();
+    }
+
+    let new = HarnessEvent::ToolStarted {
+        id: "n".into(),
+        kind: ToolKind::Bash,
+        name: "Bash".into(),
+        title: "oculus studio new other".into(),
+        input: serde_json::json!({ "command": "oculus studio new other" }),
+    };
+    let item = apply(&pool, studio, &new, None).await.unwrap().unwrap();
+    let finished = HarnessEvent::ToolFinished {
+        id: "n".into(),
+        ok: true,
+        output: "/lib/.oculus/studio/videos/other".into(),
+        title: None,
+    };
+    apply(&pool, studio, &finished, None).await.unwrap();
+    assert_eq!(meta(&pool, item).await["ok"], serde_json::json!(true));
+
+    delete_thread(&pool, studio).await.unwrap();
+    let videos: Vec<String> = sqlx::query_scalar("SELECT slug FROM studio_videos ORDER BY slug")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        videos,
+        ["bayes", "orphan"],
+        "no video is linked, none is dropped"
+    );
+    crate::db::store::delete_file_row(&pool, 9).await.unwrap();
+    let exports: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM studio_exports")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        exports, 0,
+        "a file's row still goes with its old export link"
+    );
+    thread(&pool, plain).await.unwrap();
+}
+
 #[tokio::test]
 async fn reconcile_idles_running_threads_and_closes_open_tool_rows() {
     let pool = migrated_pool().await;

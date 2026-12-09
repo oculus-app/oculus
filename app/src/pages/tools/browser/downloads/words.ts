@@ -3,7 +3,7 @@ import { isMac, isWindows } from "@/lib/platform";
 /** "On this Mac…" / "On this PC…": the machine's name in the UI. */
 export const THIS_COMPUTER = isMac ? "Mac" : "PC";
 
-/** The file manager's reveal, as Studio's export words it. */
+/** The file manager's reveal, in its platform's words. */
 export const REVEAL = isWindows ? "Show in Explorer" : "Show in Finder";
 
 /** A rejected command's message, for an inline error. */

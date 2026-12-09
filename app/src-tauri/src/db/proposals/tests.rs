@@ -678,7 +678,7 @@ fn every_card_takes_an_optional_text_follow_up() {
             "Sync",
             json!({"subjects": ["COMP30026"], "lectures": null, "then": then}),
         ),
-        ("Download", json!({"item": "aligner", "then": null})),
+        ("Transcribe", json!({"file": "a.mp4", "then": null})),
         (
             "NewTasks",
             json!({"project": null, "items": [], "amends": null, "then": then}),

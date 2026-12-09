@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { CleanupModel } from "@/lib/lectures/transcribe/settings";
-import type { AlignerProgress, AlignerState } from "@/lib/studio/aligner";
+import type { PackProgress, PackState } from "@/lib/models/pack";
 
 // Dictation cleanup's engines (`app/src-tauri/src/transcribe/cleanup/`):
 // Groq's Qwen with the transcription key and S1-mini on this Mac, as the
@@ -15,7 +15,7 @@ export interface S1MiniStatus {
   by: string;
   /** "S1-mini by Superwhisper": what every surface calls it. */
   label: string;
-  status: AlignerState;
+  status: PackState;
   /** The model with its licence and notice. */
   bytes: number;
   /** Why it cannot run here; absent when it can. */
@@ -55,6 +55,6 @@ export function removeS1Mini(): Promise<number> {
 }
 
 /** The shared download event's payload, as the aligner's. */
-export function onS1MiniProgress(handler: (progress: AlignerProgress) => void): Promise<UnlistenFn> {
-  return listen<AlignerProgress>("dictation-s1-progress", (event) => handler(event.payload));
+export function onS1MiniProgress(handler: (progress: PackProgress) => void): Promise<UnlistenFn> {
+  return listen<PackProgress>("dictation-s1-progress", (event) => handler(event.payload));
 }

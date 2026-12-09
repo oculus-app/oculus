@@ -11,23 +11,20 @@ use crate::harness::Provider;
 use crate::library::layout;
 
 /// What the sandbox is built from, kept by a live thread to grant a new
-/// top-level entry (`grants.rs`). `hosts` (`host:port`) are the network
-/// destinations a sandboxed command may reach: the TTS server's, or none.
-/// `unsandboxed` lets a command ask to run outside the sandbox
+/// top-level entry (`grants.rs`). `unsandboxed` lets a command ask to run outside the sandbox
 /// (`session::unsandboxed_commands`).
 #[derive(Clone)]
 pub(super) struct SandboxOpts {
     pub library: PathBuf,
     pub cwd: PathBuf,
-    pub hosts: Vec<String>,
     pub unsandboxed: bool,
 }
 
 /// The inline `--settings` document; docs/harness.md explains each part.
 /// `//` prefixes an absolute path in the CLI's rule syntax. The state
 /// folder's files are denied by one-segment pattern and its folders by name,
-/// never the folder whole: that would also deny `agents/`, `studio/` and the
-/// database inside it.
+/// never the folder whole: that would also deny `agents/` and the database
+/// inside it.
 /// The subjects' folder is writable but for each subject's `Course/` and
 /// `.oculus/`: denied by glob (`*` is one segment, so a subject synced
 /// mid-thread is covered), and by name for each subject on disk now, which
@@ -41,7 +38,6 @@ pub(super) fn settings_document(
     library: &Path,
     cwd: &Path,
     oculus: Option<&Path>,
-    hosts: &[String],
     unsandboxed: bool,
     thinking_summaries: bool,
     top: &[PathBuf],
@@ -86,7 +82,6 @@ pub(super) fn settings_document(
     let opts = SandboxOpts {
         library: library.to_path_buf(),
         cwd: cwd.to_path_buf(),
-        hosts: hosts.to_vec(),
         unsandboxed,
     };
     let mut settings = serde_json::json!({
@@ -138,14 +133,13 @@ pub(super) fn extras_settings(off: &ExtrasOff) -> serde_json::Map<String, serde_
 
 /// The `sandbox` settings, with `top` (the student's own entries at the
 /// data dir's top) writable. The cwd (the agents' workspace), the
-/// database's three files (`paths::db_write_paths`), `studio/`
-/// (`paths::agent_write_dirs`) and the subjects' folder are writable too;
+/// database's three files (`paths::db_write_paths`) and the subjects' folder
+/// are writable too;
 /// the data dir itself never is, since it holds `.oculus/`.
 pub(super) fn sandbox_json(opts: &SandboxOpts, top: &[PathBuf]) -> serde_json::Value {
     let library = opts.library.as_path();
     let write: Vec<String> = std::iter::once(opts.cwd.clone())
         .chain(crate::library::paths::db_write_paths(library))
-        .chain(crate::library::paths::agent_write_dirs(library))
         .chain([subjects_dir(library)])
         .chain(top.iter().cloned())
         .map(|p| p.display().to_string())
@@ -155,10 +149,7 @@ pub(super) fn sandbox_json(opts: &SandboxOpts, top: &[PathBuf]) -> serde_json::V
     let keyd = crate::library::paths::keyd_socket_path(library)
         .display()
         .to_string();
-    let mut network = serde_json::json!({ "allowLocalBinding": true, "allowUnixSockets": [keyd] });
-    if !opts.hosts.is_empty() {
-        network["allowedDomains"] = serde_json::json!(opts.hosts);
-    }
+    let network = serde_json::json!({ "allowLocalBinding": true, "allowUnixSockets": [keyd] });
     serde_json::json!({
         "enabled": true,
         "failIfUnavailable": false,
@@ -175,7 +166,6 @@ pub(super) fn settings_json(
     library: &Path,
     cwd: &Path,
     oculus: Option<&Path>,
-    hosts: &[String],
     unsandboxed: bool,
     thinking_summaries: bool,
 ) -> String {
@@ -184,7 +174,6 @@ pub(super) fn settings_json(
         library,
         cwd,
         oculus,
-        hosts,
         unsandboxed,
         thinking_summaries,
         &top,
@@ -203,7 +192,6 @@ mod tests {
             library,
             &crate::agents::agents_dir(library),
             None,
-            &[],
             false,
             false,
         ))
@@ -212,11 +200,11 @@ mod tests {
     }
 
     #[test]
-    fn the_settings_document_opens_the_database_studio_and_the_own_zone_and_nothing_else() {
+    fn the_settings_document_opens_the_database_and_the_own_zone_and_nothing_else() {
         let library = Path::new("/Users/x/Library/Application Support/com.tchan.oculus");
         let cwd = crate::agents::agents_dir(library);
         let v: serde_json::Value =
-            serde_json::from_str(&settings_json(library, &cwd, None, &[], false, true))
+            serde_json::from_str(&settings_json(library, &cwd, None, false, true))
                 .expect("valid settings JSON");
 
         let write = v.pointer("/sandbox/filesystem/allowWrite").unwrap();
@@ -227,15 +215,14 @@ mod tests {
                 "/Users/x/Library/Application Support/com.tchan.oculus/.oculus/oculus.db",
                 "/Users/x/Library/Application Support/com.tchan.oculus/.oculus/oculus.db-wal",
                 "/Users/x/Library/Application Support/com.tchan.oculus/.oculus/oculus.db-shm",
-                "/Users/x/Library/Application Support/com.tchan.oculus/.oculus/studio",
                 "/Users/x/Library/Application Support/com.tchan.oculus/courses",
             ]),
-            "the cwd, the database's three files, studio/ and the subjects (less Course/ and \
-             .oculus/) — nothing else in the library"
+            "the cwd, the database's three files and the subjects (less Course/ and .oculus/) \
+             — nothing else in the library"
         );
         assert!(
             v.pointer("/sandbox/network/allowedDomains").is_none(),
-            "no TTS server, no network host"
+            "no network host"
         );
         assert_eq!(v["sandbox"]["enabled"], true);
         assert_eq!(v["autoMemoryEnabled"], false);
@@ -297,8 +284,8 @@ mod tests {
             "oculus.db must stay out of deny — it cancels allowWrite: {deny:?}"
         );
         // So the state folder is never denied whole, and no pattern in it
-        // crosses a segment: either would cover the database, the cwd and
-        // studio/, which sit inside it.
+        // crosses a segment: either would cover the database and the cwd,
+        // which sit inside it.
         let state = "Edit(//Users/x/Library/Application Support/com.tchan.oculus/.oculus";
         for rule in deny.iter().filter(|r| r.starts_with(state)) {
             let inside = &rule[state.len()..rule.len() - 1];
@@ -343,7 +330,6 @@ mod tests {
             library,
             &cwd,
             Some(Path::new("/opt/oculus/bin/oculus")),
-            &[],
             false,
             true,
         ))
@@ -365,52 +351,6 @@ mod tests {
         );
     }
 
-    /// Every `agent_write_dirs` folder is writable, and no `Edit` deny (which
-    /// the CLI merges into `denyWrite`) covers a file a video is made of.
-    #[test]
-    fn studio_is_writable_and_no_deny_covers_it() {
-        let library = Path::new("/Users/x/Library/Application Support/com.tchan.oculus");
-        let v: serde_json::Value = serde_json::from_str(&settings_json(
-            library,
-            &crate::agents::agents_dir(library),
-            None,
-            &[],
-            false,
-            true,
-        ))
-        .unwrap();
-        let write = v.pointer("/sandbox/filesystem/allowWrite").unwrap();
-        for dir in crate::library::paths::agent_write_dirs(library) {
-            let dir = dir.to_str().unwrap();
-            assert!(
-                write.as_array().unwrap().iter().any(|w| w == dir),
-                "{dir} in {write}"
-            );
-            for file in [
-                "videos/a/video.json",
-                "videos/a/script.md",
-                "library/components/Steps.tsx",
-                "subjects/S/themes/warm.json",
-                "library/.history/Steps.1.tsx",
-            ] {
-                let path = format!("{dir}/{file}");
-                for rule in v
-                    .pointer("/permissions/deny")
-                    .and_then(|d| d.as_array())
-                    .unwrap()
-                    .iter()
-                    .filter_map(|r| r.as_str())
-                    .filter_map(|r| r.strip_prefix("Edit(/").and_then(|r| r.strip_suffix(')')))
-                {
-                    assert!(
-                        !crate::harness::protected::glob_covers(rule, &path),
-                        "Edit deny {rule} covers {path}"
-                    );
-                }
-            }
-        }
-    }
-
     /// Every subject's own files are writable and no deny covers one; its
     /// `Course/` and `.oculus/` are denied by glob, and by name for each
     /// subject on disk.
@@ -428,7 +368,6 @@ mod tests {
             &library,
             &crate::agents::agents_dir(&library),
             None,
-            &[],
             false,
             true,
         ))
@@ -517,7 +456,6 @@ mod tests {
                 library,
                 &crate::agents::agents_dir(library),
                 None,
-                &[],
                 flag,
                 !one_off,
             ))
@@ -536,25 +474,6 @@ mod tests {
         }
     }
 
-    /// The TTS host goes in as `allowedDomains`, exactly as given.
-    #[test]
-    fn the_tts_host_is_the_only_network_domain() {
-        let library = Path::new("/l");
-        let v: serde_json::Value = serde_json::from_str(&settings_json(
-            library,
-            &crate::agents::agents_dir(library),
-            None,
-            &["127.0.0.1:8880".to_owned()],
-            false,
-            true,
-        ))
-        .unwrap();
-        assert_eq!(
-            v.pointer("/sandbox/network/allowedDomains").unwrap(),
-            &serde_json::json!(["127.0.0.1:8880"])
-        );
-    }
-
     /// The sandbox grant follows the library the thread runs over, and no
     /// `Edit` deny (merged into `denyWrite`) covers the socket it grants.
     #[test]
@@ -568,7 +487,6 @@ mod tests {
                 library,
                 &crate::agents::agents_dir(library),
                 None,
-                &[],
                 false,
                 true,
             ))
@@ -615,7 +533,6 @@ mod tests {
                 lib,
                 &lib.join(".oculus/agents"),
                 None,
-                &[],
                 false,
                 true,
                 &[],

@@ -7,9 +7,9 @@ as a separate program; section 2 the fonts; section 3 the libraries compiled
 in. The full licence texts follow in section 4, except the Mozilla Public
 License 2.0, whose text section 3 links.
 
-Software downloaded later at the student's request (agent CLIs, Whisper and
-narration models, S1-mini, LibreOffice) is not part of the bundle and comes
-with its own licence from where it is downloaded.
+Software downloaded later at the student's request (agent CLIs, Whisper
+models, S1-mini, LibreOffice) is not part of the bundle and comes with its own
+licence from where it is downloaded.
 
 ==============================================================================
 1. Programs and modified sources
@@ -55,17 +55,11 @@ ring 0.17.14 (through rustls, Oculus's TLS)
 ==============================================================================
 
 Inter — Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter).
-  In the app (@fontsource-variable/inter) and Studio's renderer
-  (app/studio-core/fonts/Inter.ttf).
+  In the app (@fontsource-variable/inter).
 
 Manrope — Copyright 2018-2019 The Manrope Project Authors
   (https://github.com/sharanda/manrope, https://github.com/googlefonts/manrope).
-  In the app (@fontsource-variable/manrope) and Studio's renderer
-  (app/studio-core/fonts/Manrope.ttf).
-
-JetBrains Mono — Copyright 2020 The JetBrains Mono Project Authors
-  (https://github.com/JetBrains/JetBrainsMono). In Studio's renderer
-  (app/studio-core/fonts/JetBrainsMono.ttf).
+  In the app (@fontsource-variable/manrope).
 
 KaTeX fonts — Copyright (c) 2009-2010, Design Science, Inc.
   (<www.mathjax.org>); Copyright (c) 2014-2018 Khan Academy
@@ -73,8 +67,7 @@ KaTeX fonts — Copyright (c) 2009-2010, Design Science, Inc.
   KaTeX_Caligraphic, KaTeX_Fraktur, KaTeX_Main, KaTeX_Math, KaTeX_SansSerif,
   KaTeX_Script, KaTeX_Size1, KaTeX_Size2, KaTeX_Size3, KaTeX_Size4 and
   KaTeX_Typewriter. From the katex 0.18.5 package: woff2 in the app
-  (app/src/styles/katex/fonts/), ttf in Studio's renderer
-  (app/studio-core/fonts/katex/).
+  (app/src/styles/katex/fonts/).
 
 ==============================================================================
 3. Libraries compiled in
@@ -88,8 +81,8 @@ MIT License (section 4.2)
   React, React DOM, React Router, radix-ui, CodeMirror and Lezer, three.js
     and @react-three/fiber, mermaid, Mafs, Phosphor Icons, Zustand, zod,
     ts-fsrs, Tailwind CSS, unified/remark/rehype and react-markdown,
-    class-variance-authority, clsx, tailwind-merge, TanStack Virtual,
-    rquickjs/QuickJS, tokio — each Copyright (c) its authors.
+    class-variance-authority, clsx, tailwind-merge, TanStack Virtual, tokio
+    — each Copyright (c) its authors.
 
 BSD 3-Clause License (section 4.4)
   highlight.js — Copyright (c) 2006, Ivan Sagalaev.
@@ -110,16 +103,15 @@ Apache License 2.0 (the text of Oculus's own LICENSE)
 
 Apache License 2.0 or MIT License, at your option
   Tauri and its plugins, serde, serde_json, sqlx, ureq, url, rustls (which
-  also offers ISC) and rustls-pki-types, chrono, regex, sha2, image, parley,
-  vello_cpu, ort (and the ONNX Runtime it links, MIT, Copyright (c)
-  Microsoft Corporation), and the other crates in app/src-tauri/Cargo.lock
-  — each Copyright its authors.
+  also offers ISC) and rustls-pki-types, chrono, regex, sha2, image,
+  vello_cpu, and the other crates in app/src-tauri/Cargo.lock — each
+  Copyright its authors.
 
 MIT License (section 4.2), Rust
-  taffy, zip, tokio, rquickjs — each Copyright its authors.
+  zip, tokio — each Copyright its authors.
 
 Community Data License Agreement – Permissive 2.0 (section 4.5)
-  webpki-roots and webpki-root-certs — the Mozilla root certificate data
+  webpki-roots — the Mozilla root certificate data
   rustls trusts, as packaged by the rustls project.
 
 Mozilla Public License 2.0
@@ -133,8 +125,8 @@ Mozilla Public License 2.0
   https://github.com/soc/option-ext (option-ext). The licence text is at
   https://mozilla.org/MPL/2.0/.
 
-`cargo tree` in app/src-tauri, app/keyd and app/studio-core, and the
-lockfile app/bun.lock, list every dependency and version.
+`cargo tree` in app/src-tauri and app/keyd, and the lockfile app/bun.lock,
+list every dependency and version.
 
 ==============================================================================
 4. Licence texts

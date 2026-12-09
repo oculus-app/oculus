@@ -1,7 +1,6 @@
 //! What a Claude thread may write at the data dir's top, kept current while
 //! it runs. The launch reads the top level once and names the student's own
-//! entries there: their folders as `--add-dir` (beside `courses/` and
-//! Studio), every one in the sandbox's `allowWrite`. An entry made later (by the student in Drive, or by the
+//! entries there: their folders as `--add-dir` (beside `courses/`), every one in the sandbox's `allowWrite`. An entry made later (by the student in Drive, or by the
 //! agent's file tool, which asks and is allowed by `requests::policy`) is
 //! added with an `apply_flag_settings` control request, sent before the next
 //! message and after each tool result, so the next command can write it.
@@ -16,8 +15,7 @@ use crate::library::layout;
 
 use super::settings::{sandbox_json, SandboxOpts};
 
-/// The folders opened with `--add-dir`: the subjects' folder, the folders
-/// an agent writes by design (`paths::agent_write_dirs`: Studio) and, of
+/// The folders opened with `--add-dir`: the subjects' folder and, of
 /// `top` (the launch's one read of the top level), the folders, those that
 /// exist (a library before its first sync has no `courses/`). Never the data
 /// dir itself: that would make all of it writable to the sandbox, `.oculus/`
@@ -25,7 +23,6 @@ use super::settings::{sandbox_json, SandboxOpts};
 /// well as its reads).
 pub(super) fn add_dirs(library: &Path, top: &[PathBuf]) -> Vec<PathBuf> {
     std::iter::once(layout::courses_dir(library))
-        .chain(crate::library::paths::agent_write_dirs(library))
         .chain(top.iter().cloned())
         .filter(|p| p.is_dir())
         .collect()
@@ -77,7 +74,6 @@ mod tests {
         SandboxOpts {
             library: library.to_path_buf(),
             cwd: crate::agents::agents_dir(library),
-            hosts: Vec::new(),
             unsandboxed: false,
         }
     }
@@ -176,15 +172,12 @@ mod tests {
         assert!(written(&settings).contains(&library.join("Receipts").display().to_string()));
     }
 
-    /// Studio is a folder agents write by design: the file tools edit it
-    /// unasked, as the shell writes it, and nothing else in `.oculus/` is added.
+    /// Nothing in `.oculus/` is added, an old Studio folder included.
     #[test]
-    fn studio_is_added_for_the_file_tools_and_the_rest_of_the_state_folder_is_not() {
-        let library = crate::test_support::Scratch::new("claude-grants-studio");
-        let studio = crate::library::paths::studio_dir(&library);
-        std::fs::create_dir_all(&studio).unwrap();
+    fn nothing_in_the_state_folder_is_added() {
+        let library = crate::test_support::Scratch::new("claude-grants-state");
+        std::fs::create_dir_all(library.join(".oculus/studio/videos")).unwrap();
         std::fs::create_dir_all(library.join(".oculus/agents")).unwrap();
-        let dirs = add_dirs(&library, &top_level(&library));
-        assert_eq!(dirs, [studio]);
+        assert!(add_dirs(&library, &top_level(&library)).is_empty());
     }
 }

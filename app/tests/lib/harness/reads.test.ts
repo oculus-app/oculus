@@ -86,8 +86,8 @@ test("a preview reads as one plain line", () => {
 });
 
 test("a preview keeps the fences that are library paths or attachments, for its chips", () => {
-  expect(flattenPreview("/oculus-studio `COMP30026_cheatsheet.pdf` and **this** `./attachments/a1.png`\nplease")).toBe(
-    "/oculus-studio `COMP30026_cheatsheet.pdf` and this `./attachments/a1.png` please",
+  expect(flattenPreview("/oculus-tutor `COMP30026_cheatsheet.pdf` and **this** `./attachments/a1.png`\nplease")).toBe(
+    "/oculus-tutor `COMP30026_cheatsheet.pdf` and this `./attachments/a1.png` please",
   );
   expect(flattenPreview("- see `courses/COMP30024/Course/Files/week-7.pdf`, not `x + y`")).toBe(
     "see `courses/COMP30024/Course/Files/week-7.pdf`, not x + y",

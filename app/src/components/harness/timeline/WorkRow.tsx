@@ -10,7 +10,6 @@ import {
   CheckSquare,
   CircleNotch,
   FileText,
-  FilmSlate,
   FolderSimple,
   Globe,
   Kanban,
@@ -30,7 +29,6 @@ import {
   TreeStructure,
   PuzzlePiece,
   Database,
-  Waveform,
 } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
 import { Fold } from "@/components/ui/Fold";
@@ -92,7 +90,6 @@ export const CLI_ICON: Record<CliIcon, Icon> = {
   project: Kanban,
   tag: Tag,
   lecture: VideoCamera,
-  studio: FilmSlate,
   library: BookOpen,
   cheat: Cards,
   quiz: Exam,
@@ -101,7 +98,6 @@ export const CLI_ICON: Record<CliIcon, Icon> = {
   widget: PuzzlePiece,
   index: Database,
   agent: UsersThree,
-  voice: Waveform,
 };
 
 export function RowShell({

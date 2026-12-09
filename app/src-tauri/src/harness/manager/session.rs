@@ -68,45 +68,22 @@ impl Harness {
         // Sent outside the lock: the CLI can take a minute to accept a
         // message, and holding the map would stall every other thread's
         // send and Stop, this thread's Stop included.
-        let (handle, generation, sinks, late, before) = {
+        let (handle, generation, sinks) = {
             let mut live = self.live.lock().unwrap();
             let caps = self.capabilities(provider);
             self.ensure(&mut live, thread_id, (provider, caps), resume, opts, sinks)?;
             let session = live
                 .get_mut(&thread_id)
                 .ok_or_else(|| SendError::Unsent("no session".into()))?;
-            // A video linked after this session came up: its section rides
-            // this send, once, whatever the provider.
-            let late =
-                super::studio::late_section(session.studio.as_ref(), opts.studio_brief.as_ref());
-            let before = session.studio.clone();
-            if late.is_some() {
-                session.studio = opts.studio_brief.clone();
-            }
             (
                 session.handle.clone(),
                 session.generation,
                 session.sinks.clone(),
-                late,
-                before,
             )
-        };
-        let text = match &late {
-            Some(section) => format!("{text}\n\n---\n{section}"),
-            None => text.to_owned(),
         };
         // The run this send belongs to is bound to the turn it is accepted as.
         let bound: Bound = Arc::new(move |turn| sinks.bound(generation, turn));
-        let sent = handle.send_turn(&text, &bound).map_err(SendError::Unknown);
-        if sent.is_err() && late.is_some() {
-            // Not known to have arrived: the next send carries it again.
-            if let Some(session) = self.live.lock().unwrap().get_mut(&thread_id) {
-                if session.generation == generation {
-                    session.studio = before;
-                }
-            }
-        }
-        sent
+        handle.send_turn(text, &bound).map_err(SendError::Unknown)
     }
 
     /// A send of `provider` under `opts` would reach the live session the
@@ -245,7 +222,6 @@ impl Harness {
                     mode,
                     generation,
                     sinks: sinks.clone(),
-                    studio: briefed(resume, opts),
                     extras: stamp,
                 },
             );
@@ -253,14 +229,10 @@ impl Harness {
         }
 
         let cwd = thread_cwd(&self.data_dir);
-        // The cwd and every folder a thread may write, before any CLI grants
-        // them (Codex refuses a root that does not exist).
-        for dir in std::iter::once(cwd.clone())
-            .chain(crate::library::paths::agent_write_dirs(&self.data_dir))
-        {
-            std::fs::create_dir_all(&dir)
-                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-        }
+        // The cwd, before any CLI grants it (Codex refuses a root that does
+        // not exist).
+        std::fs::create_dir_all(&cwd)
+            .map_err(|e| format!("cannot create {}: {e}", cwd.display()))?;
         // Skills are this build's; sync alone would leave a thread reading the
         // copy an older build wrote.
         if let Err(e) = crate::agents::ensure_library_docs(&self.data_dir) {
@@ -295,7 +267,6 @@ impl Harness {
                         &self.data_dir,
                         opts.scope.as_deref(),
                         opts.lecture.as_ref(),
-                        opts.studio_brief.as_ref(),
                     ),
                     one_off: false,
                     off: Some(off.clone()),
@@ -313,7 +284,6 @@ impl Harness {
                         &self.data_dir,
                         opts.scope.as_deref(),
                         opts.lecture.as_ref(),
-                        opts.studio_brief.as_ref(),
                     ),
                     ephemeral: false,
                     mode,
@@ -335,11 +305,7 @@ impl Harness {
                     model: opts.model.clone(),
                     // Set only when the model declared levels.
                     variant: opts.reasoning_effort.clone(),
-                    brief: thread_sections(
-                        opts.scope.as_deref(),
-                        opts.lecture.as_ref(),
-                        opts.studio_brief.as_ref(),
-                    ),
+                    brief: thread_sections(opts.scope.as_deref(), opts.lecture.as_ref()),
                     agent: opencode::AGENT,
                 };
                 let ses = match resume {
@@ -366,7 +332,6 @@ impl Harness {
                             &self.data_dir,
                             opts.scope.as_deref(),
                             opts.lecture.as_ref(),
-                            opts.studio_brief.as_ref(),
                         ),
                         one_off: false,
                     },
@@ -388,7 +353,6 @@ impl Harness {
                 mode,
                 generation,
                 sinks: sinks.clone(),
-                studio: briefed(resume, opts),
                 // Not applied: stale, so the next send tries again.
                 extras: if applied { stamp } else { !stamp },
             },
@@ -452,16 +416,6 @@ impl Harness {
         if let Some(s) = self.opencode.lock().unwrap().take() {
             s.kill();
         }
-    }
-}
-
-/// The video a newly spawned session's instructions named. A resumed session
-/// counts as told about none: not every CLI re-applies instructions on
-/// resume, so the first send carries the section again.
-fn briefed(resume: Option<&str>, opts: &SendOptions) -> Option<super::studio::StudioBrief> {
-    match resume {
-        Some(_) => None,
-        None => opts.studio_brief.clone(),
     }
 }
 
