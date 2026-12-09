@@ -4,10 +4,10 @@
 // sidecar added to one and not the others is a bundle that builds locally and
 // ships without it (keyd, once).
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { KEYD_IDENTIFIER, cargoArgs } from "./keyd-build.mjs";
-import { app, keydHelperApp } from "./runtime.mjs";
+import { app, cliBuildArgs, keydHelperApp } from "./runtime.mjs";
 
 const rust = join(app, "src-tauri");
 const json = (p) => JSON.parse(readFileSync(p, "utf8"));
@@ -96,6 +96,117 @@ test("the bundled keyd is built without the dev feature, and the dev one with it
   expect(cargoArgs("dev", "x").join(" ")).toContain("--features dev");
   for (const variant of ["dev", "bundle"]) expect(cargoArgs(variant, "x")).toContain("--locked");
 });
+
+/** Runs `body` with the environment of an internal dev build, outside CI. */
+function asInternalBuild(body) {
+  const saved = { okta: process.env.OCULUS_INTERNAL_OKTA, ci: process.env.CI };
+  process.env.OCULUS_INTERNAL_OKTA = "1";
+  delete process.env.CI;
+  try {
+    body();
+  } finally {
+    for (const [key, name] of [["okta", "OCULUS_INTERNAL_OKTA"], ["ci", "CI"]]) {
+      if (saved[key] === undefined) delete process.env[name];
+      else process.env[name] = saved[key];
+    }
+  }
+}
+
+test("no release turns on Okta automated sign-in", () => {
+  const text = readFileSync(join(app, "..", ".github", "workflows", "release.yml"), "utf8");
+  expect(text).not.toContain("internal-okta");
+  expect(text).not.toContain("OCULUS_INTERNAL_OKTA");
+  expect(before).not.toContain("internal-okta");
+  expect(before).not.toContain("dev:internal");
+});
+
+test("the bundled keyd and CLI never take internal-okta, even in an internal build", () => {
+  asInternalBuild(() => {
+    expect(cargoArgs("bundle", "x").join(" ")).not.toContain("internal-okta");
+    expect(cargoArgs("bundle", "x")).not.toContain("dev");
+    expect(cargoArgs("bundle", "x")).not.toContain("--features");
+    expect(cliBuildArgs("release").join(" ")).not.toContain("internal-okta");
+    // The internal build itself does take it.
+    expect(cargoArgs("dev", "x").join(" ")).toContain("--features dev,internal-okta");
+    expect(cliBuildArgs("debug").join(" ")).toContain("--features internal-okta");
+  });
+  // CI never builds it, whatever the environment asks.
+  asInternalBuild(() => {
+    process.env.CI = "true";
+    for (const variant of ["dev", "bundle"]) {
+      expect(cargoArgs(variant, "x").join(" ")).not.toContain("internal-okta");
+    }
+    expect(cliBuildArgs("debug").join(" ")).not.toContain("internal-okta");
+  });
+});
+
+test("a Vite build drops Okta automated sign-in, even in an internal environment", async () => {
+  const saved = { okta: process.env.OCULUS_INTERNAL_OKTA, ci: process.env.CI };
+  process.env.OCULUS_INTERNAL_OKTA = "1";
+  delete process.env.CI;
+  try {
+    const { default: config } = await import(join(app, "vite.config.ts"));
+    const build = await config({ command: "build", mode: "production" });
+    expect(build.define.__INTERNAL_OKTA__).toBe("false");
+    const strip = build.plugins.flat().find((p) => p?.name === "oculus:no-internal-okta-in-build");
+    expect(strip.apply).toBe("build");
+    const src = join(app, "src", "components");
+    for (const file of ["settings/web/AutoSignIn.tsx", "onboarding/canvas/NeverSignInAgain.tsx"]) {
+      expect(strip.load(join(src, file))).toMatch(/return null;/);
+    }
+    expect(strip.load(join(src, "settings/web/CanvasAddress.tsx"))).toBeNull();
+    // Only the internal dev server has it.
+    const serve = await config({ command: "serve", mode: "development" });
+    expect(serve.define.__INTERNAL_OKTA__).toBe("true");
+  } finally {
+    for (const [key, name] of [["okta", "OCULUS_INTERNAL_OKTA"], ["ci", "CI"]]) {
+      if (saved[key] === undefined) delete process.env[name];
+      else process.env[name] = saved[key];
+    }
+  }
+});
+
+/** Every file under `dir`. */
+function filesUnder(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? filesUnder(path) : [path];
+  });
+}
+
+// The frontend `bun run build` made: none of the Okta automated sign-in's
+// text or commands (`vite.config.ts`). CI runs this again once it has built.
+const dist = join(app, "dist");
+test.skipIf(!existsSync(join(dist, "index.html")))(
+  "the built frontend carries no Okta automated sign-in",
+  () => {
+    const banned = [
+      "okta_sign_in",
+      "okta_save_credentials",
+      "okta_credential_status",
+      "okta_clear_credentials",
+      "Never sign in again",
+      "Authenticator setup key",
+      "otpauth://",
+      "Sign in without the browser",
+      "Signs in through Okta",
+      "Okta Verify",
+      "/enduser/settings",
+      "totpSecret",
+      "/idp/idx/",
+      "okta_save",
+      "okta_forget",
+      "okta_status",
+      "okta_resume",
+      "ensure_signed_in",
+    ];
+    for (const file of filesUnder(dist)) {
+      if (!/\.(js|mjs|html|css|json|map)$/.test(file)) continue;
+      const text = readFileSync(file, "utf8");
+      for (const word of banned) expect(text.includes(word), `${word} in ${file}`).toBe(false);
+    }
+  },
+);
 
 test("the bundle is signed hardened, with library validation on", () => {
   const mac = base.bundle.macOS;

@@ -94,8 +94,9 @@ fn clear(dir: &Path, kept: &[PathBuf]) -> bool {
     cleared
 }
 
-/// Sign out everywhere and forget the university's credentials, then restart
-/// into [`finish_start_over`]. The marker is written last: a sign-out, or a
+/// Sign out everywhere and forget the university's credentials (the Okta
+/// ones exist only in an internal build), then restart into
+/// [`finish_start_over`]. The marker is written last: a sign-out, or a
 /// forgetting of the Okta credentials, that fails leaves the library as it
 /// was, not queued for deletion. The frontend
 /// clears its own library-scoped storage first.
@@ -108,6 +109,7 @@ pub async fn storage_start_over(app: tauri::AppHandle) -> Result<(), String> {
     }
     (crate::runtime::upper::upper().stop_agents)(&app);
     crate::auth::commands::end_session(&app).await?;
+    #[cfg(feature = "internal-okta")]
     crate::auth::okta::clear_credentials()
         .map_err(|e| format!("Could not forget the Okta sign-in details: {e}"))?;
     let dir = crate::library::paths::data_dir();

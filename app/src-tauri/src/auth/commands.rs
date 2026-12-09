@@ -66,7 +66,7 @@ pub async fn end_session(app: &AppHandle) -> Result<(), String> {
         }),
     );
     done.await
-        .map_err(|_| "Could not clear the browser’s Canvas and Okta cookies".to_string())?;
+        .map_err(|_| "Could not clear the browser’s Canvas and SSO cookies".to_string())?;
     tauri::async_runtime::spawn_blocking(|| {
         session::sign_out(&Credentialed::at(&crate::library::paths::data_dir()))
     })

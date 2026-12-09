@@ -140,8 +140,10 @@ with the app's icon.
 - **The wire format** is one JSON line, then `body_len` raw bytes if the
   header names them; replies have the same shape. One module writes and reads
   it for keyd and every client (`app/keyd/core/src/framing.rs`). Ops: `ping` (version, source
-  hash, pid), `has`, `store`, `delete`, `forward`, `webcrypto_key`, the Okta ops `okta_save`,
-  `okta_forget`, `okta_status`, `ensure_signed_in` and `okta_resume`, and the
+  hash, pid), `has`, `store`, `delete`, `forward`, `webcrypto_key`, in an
+  internal build the Okta ops `okta_save`, `okta_forget`, `okta_status`,
+  `ensure_signed_in` and `okta_resume`
+  ([auth.md](./auth.md#okta-automated-sign-in-is-internal-only)), and the
   session ops `session_get`, `session_put`, `session_clear`, `session_status`,
   `session_mark` and `sign_out` ([auth.md](./auth.md#with-keyd-installed-keyd-holds-the-login-sessions)),
   and `site_set` ([auth.md](./auth.md#keyd-sends-the-session-only-to-the-profiles-university)).
@@ -195,8 +197,9 @@ with the app's icon.
     redirect, are merged into `session.canvas` under the vault lock, except
     those of a rejected answer
     ([auth.md](./auth.md#with-keyd-installed-keyd-holds-the-login-sessions)).
-  - **`canvas` signs in again when its session is rejected** and sends the
-    request once more; `ed` never does. The reply may carry `signin`, the
+  - **In an internal build, `canvas` signs in again when its session is
+    rejected** and sends the request once more; a published keyd, and `ed`
+    always, return the rejection as it is. The reply may carry `signin`, the
     sign-in that was refused
     ([auth.md](./auth.md#a-rejected-canvas-request-signs-in-once-and-is-sent-once-more)).
   - **`"stream": true`** replies `{"status", "headers"}` with no `body_len`,
@@ -240,9 +243,9 @@ with the app's icon.
   never a path, and in one place
   (`State::dispatch`): every op but `ping` needs `app` or `cli`, because every
   executable in the install (ffmpeg ships in it) passes the caller check;
-  `okta_resume`, `session_get` and `webcrypto_key` need `app`. `ping` answers whoever was
+  `okta_resume` (internal builds), `session_get` and `webcrypto_key` need `app`. `ping` answers whoever was
   admitted, for diagnostics.
-- **keyd holds the Okta credentials and runs the sign-in.** The username,
+- **An internal keyd holds the Okta credentials and runs the sign-in.** The username,
   password and TOTP seed are vault entries, written together by `okta_save`
   (which validates) and removed together by `okta_forget`. `ensure_signed_in`
   runs `keyd_core::okta::sign_in` (flow, attempt guard, log) once at a time

@@ -100,7 +100,7 @@ export default function SettingsCanvasPage() {
             <p className="text-xs text-destructive pb-1">{authError}</p>
           )}
 
-          {institution?.okta && <AutoSignIn />}
+          {__INTERNAL_OKTA__ && institution?.okta && <AutoSignIn />}
         </div>
       </Section>
       <Separator className="my-7" />

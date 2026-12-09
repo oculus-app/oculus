@@ -7,7 +7,8 @@ import type { StepProps } from "./types";
 
 /** Takes the university's Canvas address, then signs in the way the shell
  *  does (`useAuth().connect`), with the optional automated sign-in folded
- *  below at an Okta university. Next waits for a session. */
+ *  below at an Okta university in an internal build. Next waits for a
+ *  session. */
 export function CanvasStep({ onNext, onSkip }: StepProps) {
   const { state, error, connect } = useCanvasConnection();
   return (
@@ -21,7 +22,7 @@ export function CanvasStep({ onNext, onSkip }: StepProps) {
     >
       <div className="flex flex-col gap-5">
         <CanvasCard state={state} error={error} onConnect={() => void connect()} />
-        <NeverSignInAgain />
+        {__INTERNAL_OKTA__ && <NeverSignInAgain />}
       </div>
     </StepFrame>
   );

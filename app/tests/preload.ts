@@ -15,6 +15,10 @@ Bun.plugin({
   },
 });
 
+// Vite defines it at build time (`vite.config.ts`); tests run the published
+// build's paths.
+(globalThis as { __INTERNAL_OKTA__?: boolean }).__INTERNAL_OKTA__ ??= false;
+
 const wasm = fileURLToPath(new URL("../math-core/pkg/oculus_math_bg.wasm", import.meta.url));
 if (!existsSync(wasm)) {
   throw new Error(`${wasm} is missing: run \`bun run math\` in app/ (\`bun run test\` does it first)`);

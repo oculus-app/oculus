@@ -1,10 +1,12 @@
 // Dev preflight: dependencies, native binaries, the companion page, the widget kit, the editor core's wasm, debug CLI, keyd and generated docs.
 // OCULUS_CLI_WATCH=1 also starts the CLI watcher; OCULUS_SKIP_PREDEV skips it.
+// OCULUS_INTERNAL_OKTA=1 (`bun run dev:internal`) builds keyd and the CLI with
+// Okta automated sign-in and leaves docs/cli-reference.md alone.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { buildKeyd, crate as keydCrate, installFromMainCheckout, isMainCheckout } from "./keyd-build.mjs";
-import { app, buildCli, cliPath, rust, stageCli } from "./runtime.mjs";
+import { app, buildCli, cliPath, internalOkta, rust, stageCli } from "./runtime.mjs";
 import { endStaleBuilds, nameLockHolder } from "./stale-builds.mjs";
 
 const cli = cliPath("debug");
@@ -130,9 +132,13 @@ if (keyd) {
   }
 }
 
-// Regenerate the reference from this build, writing only changed help.
+// Regenerate the reference from this build, writing only changed help. An
+// internal build's CLI has commands a published one does not, and the
+// checked-in reference is the published one's.
 let regenerated = false;
-try {
+if (internalOkta()) {
+  log("internal build — docs/cli-reference.md left as it is");
+} else try {
   execFileSync(process.execPath, [join(app, "scripts", "gen-cli-docs.mjs")], {
     cwd: app,
     stdio: "inherit",

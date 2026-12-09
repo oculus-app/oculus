@@ -95,7 +95,12 @@ which brings an existing database's schema up before rewriting its paths
 - `auth login` launches the app for the SAML browser step, because a push or
   biometric challenge needs a human, and waits for keyd to report the sign-in
   ([auth.md](./auth.md#every-sign-in-ends-in-one-place)). `auth logout` is keyd's
-  `sign_out`; `auth ed <TOKEN>` stores a checked token in keyd. `auth setup` stores what `auth auto` needs
+  `sign_out`; `auth ed <TOKEN>` stores a checked token in keyd. `auth setup`,
+  `auth auto`, `auth forget` and `auth diagnose` exist only in an internal
+  build (`bun run dev:internal`,
+  [auth.md](./auth.md#okta-automated-sign-in-is-internal-only)), so
+  `docs/cli-reference.md`, generated from the published CLI, lists none of
+  them. `auth setup` stores what `auth auto` needs
   to sign in headlessly, in keyd's vault (the keychain when keyd is absent),
   then prints the code for the setup key just typed — nothing reads a stored
   password or key back; `auth forget` clears it

@@ -360,7 +360,13 @@ fn a_dead_canvas_session_ends_the_launch_with_the_reason() {
     });
     let canvas = crate::sources::canvas::Canvas::open(&dir);
     let err = walk_lti_chain(&canvas, "/courses/5/external_tools/9").unwrap_err();
-    assert!(err.contains("Signed out"), "{err}");
+    // The sign-in's reason reaches the error only in an internal build.
+    let says = if cfg!(feature = "internal-okta") {
+        "Signed out"
+    } else {
+        "sign in again from Settings"
+    };
+    assert!(err.contains(says), "{err}");
     assert!(canvas.expired().is_some());
 }
 

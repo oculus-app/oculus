@@ -3,7 +3,7 @@ import { useInstitutionStore, type Institution } from "@/stores/sync/institution
 
 /** How the saved address signs in, in a few words. */
 export function signInSummary(i: Institution): string {
-  if (i.okta && i.sso_host) return `Signs in through Okta at ${i.sso_host}.`;
+  if (__INTERNAL_OKTA__ && i.okta && i.sso_host) return `Signs in through Okta at ${i.sso_host}.`;
   if (i.sso_host) return `Signs in through ${i.sso_host}.`;
   return "Signs in on Canvas's own login page.";
 }

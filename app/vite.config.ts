@@ -6,6 +6,37 @@ import path from "node:path";
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
 
+/** Okta automated sign-in is for the internal dev server only (`bun run
+ *  dev:internal`, docs/auth.md#okta-automated-sign-in-is-internal-only): a
+ *  build never has it, whatever the environment says, and CI never serves it. */
+function internalOkta(command: "serve" | "build"): boolean {
+  // @ts-expect-error process is a nodejs global
+  const env = process.env;
+  return command === "serve" && env.OCULUS_INTERNAL_OKTA === "1" && !env.CI;
+}
+
+/** In every build, the two Okta automated sign-in components are replaced by
+ *  empty ones before Rollup reads them, so none of their text, nor their
+ *  command names, reaches `dist/`; `__INTERNAL_OKTA__` already drops every
+ *  callsite. */
+function noInternalOktaInBuild(): Plugin {
+  const stubs: Record<string, string> = {
+    "/settings/web/AutoSignIn.tsx": "export function AutoSignIn() { return null; }",
+    "/onboarding/canvas/NeverSignInAgain.tsx":
+      "export function NeverSignInAgain() { return null; }",
+  };
+  return {
+    name: "oculus:no-internal-okta-in-build",
+    apply: "build",
+    enforce: "pre",
+    load: (id) => {
+      const file = id.split("?")[0].replaceAll("\\", "/");
+      const stub = Object.entries(stubs).find(([end]) => file.endsWith(end));
+      return stub ? stub[1] : null;
+    },
+  };
+}
+
 /** Editor shadow mode is dev-only (docs/editor-core.md). Its loader's import
  *  of the wasm glue is dead code in a release build, but Rollup loads the glue
  *  anyway, and the glue's `new URL(wasm, import.meta.url)` would ship the wasm. */
@@ -19,8 +50,11 @@ function noEditorShadowInBuild(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig(async () => ({
-  plugins: [react(), tailwindcss(), noEditorShadowInBuild()],
+export default defineConfig(async ({ command }) => ({
+  plugins: [react(), tailwindcss(), noEditorShadowInBuild(), noInternalOktaInBuild()],
+  define: {
+    __INTERNAL_OKTA__: JSON.stringify(internalOkta(command)),
+  },
   // Per checkout, not in node_modules: a worktree that symlinks the main
   // checkout's node_modules would otherwise re-optimize the live dev server's deps.
   cacheDir: ".vite",

@@ -2,11 +2,9 @@
 
 use std::sync::{Arc, Mutex};
 
-use keyd_core::okta::LoginError;
-
 use crate::sync::{Engine, Progress, Reporter, Subject};
 
-use super::{answer, refused, rig};
+use super::{answer, paused, refused, rig};
 
 #[derive(Default)]
 struct Seen {
@@ -60,7 +58,7 @@ fn errors(seen: &Seen) -> Vec<(String, String, String)> {
 
 #[test]
 fn a_sync_stops_at_the_first_dead_session_and_says_so_once() {
-    let r = rig(|_, _| refused(401, &[], b"{}", LoginError::Paused("a bad password".into())));
+    let r = rig(|_, _| refused(401, &[], b"{}", paused()));
     let seen = Arc::new(Seen::default());
     let engine = Engine::new(&r.dir, Box::new(Spy(seen.clone()))).with_courses_in_flight(1);
 
@@ -70,11 +68,12 @@ fn a_sync_stops_at_the_first_dead_session_and_says_so_once() {
     let expired = seen.expired.lock().unwrap().clone();
     assert_eq!(expired.len(), 1, "the event fires once");
     assert!(expired[0].contains("COMP1"), "{}", expired[0]);
-    assert!(
-        expired[0].contains("Automatic sign-in is paused"),
-        "{}",
-        expired[0]
-    );
+    let says = if cfg!(feature = "internal-okta") {
+        "Automatic sign-in is paused"
+    } else {
+        "sign in again from Settings"
+    };
+    assert!(expired[0].contains(says), "{}", expired[0]);
     let errors = errors(&seen);
     assert_eq!(errors.len(), 1, "one error, not one per course: {errors:?}");
     assert_eq!(errors[0].2, expired[0]);

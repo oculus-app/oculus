@@ -3,6 +3,7 @@
 //! and the sign-in. Compiled for tests, and for keyd's own integration test
 //! under the `test-support` feature.
 
+#[cfg(feature = "okta")]
 pub mod okta_fake;
 
 use std::io::{BufRead, BufReader, Read, Write};

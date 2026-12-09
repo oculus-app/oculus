@@ -6,4 +6,5 @@
 mod forward;
 mod harness;
 mod lifecycle;
+#[cfg(feature = "internal-okta")]
 mod okta;

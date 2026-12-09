@@ -4,6 +4,8 @@
 //! Paths are hashed relative to this crate, so every checkout of the same
 //! commit agrees. The installer compares this, not the binary, because a
 //! toolchain change alters bytes without a source change (docs/development.md).
+//! An `internal-okta` build hashes that too, so switching between it and a
+//! plain dev build reinstalls keyd.
 
 use std::path::{Path, PathBuf};
 
@@ -46,6 +48,9 @@ fn main() {
     rel.sort();
 
     let mut hash = Sha256::new();
+    if std::env::var_os("CARGO_FEATURE_INTERNAL_OKTA").is_some() {
+        hash.update(b"feature:internal-okta\0");
+    }
     for (name, path) in &rel {
         println!("cargo:rerun-if-changed={}", path.display());
         let body =

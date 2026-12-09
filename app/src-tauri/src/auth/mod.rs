@@ -7,6 +7,7 @@ pub mod commands;
 mod cookies;
 pub mod keyd;
 mod login_window;
+#[cfg(feature = "internal-okta")]
 pub mod okta;
 mod session;
 mod startup;
@@ -67,6 +68,7 @@ pub fn saved_session_probe() -> AuthProbe {
 pub enum Via {
     Window,
     Browser,
+    #[cfg(feature = "internal-okta")]
     Headless,
 }
 
@@ -87,14 +89,19 @@ pub fn session_established(app: &AppHandle, dir: &std::path::Path, via: Via) -> 
 /// The blocking part of establishment, separated so a login window can
 /// check cancellation before publishing success after the socket answers.
 fn record_sign_in(app: &AppHandle, dir: &std::path::Path, via: Via) -> bool {
-    if via != Via::Headless {
-        if let Err(e) = session::mark_signed_in(&Credentialed::at(dir)) {
-            session::report("could not record the sign-in", &e);
-            app.emit("canvas-auth-cancelled", "cancelled").ok();
-            return false;
-        }
-        crate::auth::okta::resume_automatic_sign_in(dir);
+    #[cfg(feature = "internal-okta")]
+    if via == Via::Headless {
+        return true;
     }
+    #[cfg(not(feature = "internal-okta"))]
+    let _ = via;
+    if let Err(e) = session::mark_signed_in(&Credentialed::at(dir)) {
+        session::report("could not record the sign-in", &e);
+        app.emit("canvas-auth-cancelled", "cancelled").ok();
+        return false;
+    }
+    #[cfg(feature = "internal-okta")]
+    crate::auth::okta::resume_automatic_sign_in(dir);
     true
 }
 

@@ -78,16 +78,12 @@ Sign in to Canvas, or sign out
 Usage: oculus auth <COMMAND>
 
 Commands:
-  canvas    Show or set your university's Canvas address
-  login     Open the app's Canvas sign-in window and wait for the session
-  logout    Forget the saved session
-  status    Whether the saved session still works
-  setup     Store the credentials that let Oculus sign in without a browser
-  auto      Sign in headlessly with the stored credentials, now
-  forget    Forget the stored sign-in credentials
-  diagnose  Report what the Okta sign-in page looks like, when `auto` fails
-  ed        Show the Ed Discussion session status, or set a token manually
-  help      Print this message or the help of the given subcommand(s)
+  canvas  Show or set your university's Canvas address
+  login   Open the app's Canvas sign-in window and wait for the session
+  logout  Forget the saved session
+  status  Whether the saved session still works
+  ed      Show the Ed Discussion session status, or set a token manually
+  help    Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help
@@ -99,9 +95,8 @@ Options:
 ```
 Show or set your university's Canvas address
 
-Everything else is detected from it: how the university signs in, and whether automatic
-sign-in (Okta only) is possible. The address cannot change while a library exists —
-Start over in Settings → Storage first.
+Everything else is detected from it: how the university signs in. The address cannot
+change while a library exists — Start over in Settings → Storage first.
 
 Usage: oculus auth canvas [ADDRESS]
 
@@ -145,63 +140,6 @@ Options:
 Whether the saved session still works
 
 Usage: oculus auth status
-
-Options:
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
-### `oculus auth setup`
-
-```
-Store the credentials that let Oculus sign in without a browser
-
-Needs a TOTP factor (Google Authenticator) enrolled and its setup key. A code cannot be
-derived from other codes, so the key must come from the enrolment screen — re-enrol the
-factor if you never copied it.
-
-Usage: oculus auth setup
-
-Options:
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
-### `oculus auth auto`
-
-```
-Sign in headlessly with the stored credentials, now
-
-A manual sign-in: it skips the 10 min to 6 h wait between automatic attempts, but no two
-attempts start within a minute, and three failed manual attempts in a row wait like
-automatic ones. It cannot lift the pause a lockout or a rejected password leaves: fix
-the credentials in the app (Settings → Canvas) or run `oculus auth setup`.
-
-Usage: oculus auth auto
-
-Options:
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
-### `oculus auth forget`
-
-```
-Forget the stored sign-in credentials
-
-Usage: oculus auth forget
-
-Options:
-  -h, --help
-          Print help (see a summary with '-h')
-```
-
-### `oculus auth diagnose`
-
-```
-Report what the Okta sign-in page looks like, when `auto` fails
-
-Usage: oculus auth diagnose
 
 Options:
   -h, --help

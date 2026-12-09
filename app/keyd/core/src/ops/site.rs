@@ -67,6 +67,7 @@ fn printable(claimed: &str) -> String {
 impl State {
     /// The site the routes and the sign-in use, with any origin a debug build
     /// moved (`with_origins`).
+    #[cfg(any(feature = "okta", test))]
     pub(super) fn site(&self, vault: &Vault) -> Result<Site, OpError> {
         self.site_in(&vault.load()?)
     }
@@ -110,7 +111,7 @@ impl State {
             };
             let mut forgot_okta = false;
             if moved {
-                forgot_okta = self.forget_okta(&vault)?.0;
+                forgot_okta = self.forget_okta_on_move(&vault)?;
                 markers::clear_authenticated(&self.data_dir)
                     .map_err(|e| OpError::new("record", format!("the authenticated flag: {e}")))?;
             }
@@ -127,6 +128,22 @@ impl State {
                     .into()
             })
         })
+    }
+}
+
+impl State {
+    /// The Okta credentials belong to the old university's IdP. With the
+    /// sign-in built in this is `okta_forget`'s work, old keychain items
+    /// included; without it, only the vault entries an internal build may
+    /// have left go.
+    #[cfg(feature = "okta")]
+    fn forget_okta_on_move(&self, vault: &Vault) -> Result<bool, OpError> {
+        Ok(self.forget_okta(vault)?.0)
+    }
+
+    #[cfg(not(feature = "okta"))]
+    fn forget_okta_on_move(&self, vault: &Vault) -> Result<bool, OpError> {
+        State::drop_okta_entries(vault)
     }
 }
 
@@ -162,12 +179,26 @@ mod tests {
             call(state, "session_put", json!({"kind": kind, "value": value})).unwrap();
         }
         call(state, "session_mark", json!({"authenticated": true})).unwrap();
-        call(
-            state,
-            "okta_save",
-            json!({"username": "u", "password": "p", "totp_secret": "JBSWY3DPEHPK3PXP"}),
-        )
-        .unwrap();
+        // As an internal build's `okta_save` leaves them, so a build without
+        // the sign-in is held to dropping them too.
+        state
+            .vault()
+            .unwrap()
+            .update(|e| {
+                for name in names::OKTA {
+                    e.insert(name, "v");
+                }
+            })
+            .unwrap();
+    }
+
+    fn okta_held(state: &State) -> Vec<&'static str> {
+        let entries = state.vault().unwrap().load().unwrap();
+        names::OKTA
+            .iter()
+            .copied()
+            .filter(|n| entries.contains(n))
+            .collect()
     }
 
     #[test]
@@ -205,8 +236,7 @@ mod tests {
         for field in ["canvas", "sso", "ed", "authenticated"] {
             assert_eq!(status[field], json!(false), "{field}");
         }
-        let okta = call(&state, "okta_status", json!({})).unwrap();
-        assert_eq!(okta["username"], Value::Null);
+        assert!(okta_held(&state).is_empty());
         assert_eq!(state.site(&state.vault().unwrap()).unwrap(), rmit());
     }
 
@@ -250,6 +280,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "okta")]
     #[test]
     fn a_site_without_okta_answers_a_sign_in_with_not_okta() {
         let dir = Scratch::new("site-not-okta");
@@ -276,6 +307,7 @@ mod tests {
         for field in ["canvas", "sso", "ed", "authenticated"] {
             assert_eq!(status[field], true, "{field}");
         }
+        assert_eq!(okta_held(&state).len(), 3);
         assert_eq!(
             store::get(&state.vault().unwrap(), Kind::Canvas)
                 .unwrap()

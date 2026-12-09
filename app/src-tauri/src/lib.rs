@@ -171,9 +171,13 @@ pub fn run() {
             sources::institution::commands::institution_configure,
             sources::ed::views::ed_mark_viewed,
             sources::ed::views::ed_slide_statuses,
+            #[cfg(feature = "internal-okta")]
             auth::okta::commands::okta_credential_status,
+            #[cfg(feature = "internal-okta")]
             auth::okta::commands::okta_save_credentials,
+            #[cfg(feature = "internal-okta")]
             auth::okta::commands::okta_clear_credentials,
+            #[cfg(feature = "internal-okta")]
             auth::okta::commands::okta_sign_in,
             sync::subjects::sync_subjects,
             sync::subjects::get_subjects,

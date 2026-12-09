@@ -46,6 +46,7 @@ impl Keyd {
 
     /// Like `start_with`, but no role is forced: a caller has the role its
     /// executable's name gives it, and this process has none.
+    #[cfg(feature = "internal-okta")]
     pub(crate) fn start_by_name(idle_secs: u64, origins: &[(&str, &str)]) -> Keyd {
         Keyd::spawn(idle_secs, origins, None)
     }

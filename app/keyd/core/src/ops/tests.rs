@@ -191,13 +191,38 @@ fn the_app_and_the_cli_get_past_the_role_gate_for_every_op() {
                 state.dispatch(&caller, op, &req, b""),
                 Err(OpError { kind: "caller", .. })
             );
-            assert_eq!(
-                refused,
-                role == Role::Cli && matches!(op, "okta_resume" | "session_get" | "webcrypto_key"),
-                "{role:?} {op}"
-            );
+            let apps_alone = matches!(op, "session_get" | "webcrypto_key")
+                || (cfg!(feature = "okta") && op == "okta_resume");
+            assert_eq!(refused, role == Role::Cli && apps_alone, "{role:?} {op}");
         }
     }
+}
+
+/// A build without the sign-in has none of its ops: each is an unknown op,
+/// and none reads the vault or writes the attempt record.
+#[cfg(not(feature = "okta"))]
+#[test]
+fn without_the_sign_in_its_ops_are_unknown() {
+    let dir = Scratch::new("no-okta-ops");
+    let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let state = State::new(
+        BUILD,
+        dir.0.clone(),
+        Box::new(Counting(reads.clone())),
+        Box::new(NoLegacy),
+    );
+    for role in [Role::App, Role::Cli] {
+        for (op, req) in every_op()
+            .into_iter()
+            .filter(|(op, _)| op.starts_with("okta_") || *op == "ensure_signed_in")
+        {
+            let err = state.dispatch(&as_role(role), op, &req, b"").unwrap_err();
+            assert_eq!(err.kind, "request", "{role:?} {op}");
+            assert!(err.detail.contains("unknown op"), "{op}: {}", err.detail);
+        }
+    }
+    assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert!(!crate::paths::sign_in_record(&dir.0).exists());
 }
 
 #[test]

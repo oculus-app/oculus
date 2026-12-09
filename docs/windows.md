@@ -67,7 +67,7 @@ identity before reading a request, pins
 its process object and confirms the PID and creation time. Release callers
 must run as the same user from the broker's installed MSIX package directory.
 The role gate still applies to each operation: only the app can receive a
-browser session or resume an Okta sign-in.
+browser session or, in an internal build, resume an Okta sign-in.
 
 The random vault master key is protected by user-scope DPAPI and held in an
 owner-only file. The vault uses authenticated encryption, file locking and
@@ -79,8 +79,8 @@ claiming protection against a compromised Windows user account.
 
 Unsigned NSIS installations have user-writable executable files and no MSIX
 package identity. Release keyd refuses that installation with a descriptive
-error. The NSIS artifact supports installation and shell testing; Canvas and
-headless Okta need the MSIX installation. The development preflight builds keyd with `--features dev`, enabling its
+error. The NSIS artifact supports installation and shell testing; Canvas
+(and an internal build's headless Okta) needs the MSIX installation. The development preflight builds keyd with `--features dev`, enabling its
 development broker policy. Cargo's debug profile alone does not select that
 policy. Development brokers must not be distributed as release packages.
 
@@ -174,7 +174,7 @@ Release workflow creates installers; [development.md](./development.md)
 explains artifact packaging and Partner Center configuration.
 
 On a fresh Windows account, verify MSIX installation and `oculus` execution
-alias, Okta sign-in and course sync, persisted credentials after restart,
+alias, Canvas sign-in and course sync, persisted credentials after restart,
 PDF/video/document editing, Voyage search and Groq transcription. Run Codex
 and opencode threads that invoke `oculus search`, then check descendant
 teardown when the app quits. Verify an executable copied outside the package

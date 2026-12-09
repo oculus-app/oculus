@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { app, buildCli, cliPath, helperProgram, keydHelperApp } from "./runtime.mjs";
+import { app, buildCli, cliPath, helperProgram, internalOkta, keydHelperApp } from "./runtime.mjs";
 
 export const log = (msg) => console.log(`[keyd] ${msg}`);
 
@@ -30,9 +30,16 @@ export const variants = {
   bundle: { features: [], signedDir: join(crate, "target", "bundle") },
 };
 
+/** A variant's cargo features: `dev` adds `internal-okta` for an internal
+ *  build; `bundle` never has any, whatever the environment says. */
+export function featuresOf(variant) {
+  const { features } = variants[variant];
+  return variant === "dev" && internalOkta() ? [...features, "internal-okta"] : features;
+}
+
 /** `cargo build` arguments for a variant; `rustflags` is the `--config` value. */
 export function cargoArgs(variant, rustflags) {
-  const { features } = variants[variant];
+  const features = featuresOf(variant);
   return [
     "build", "--release", "--locked",
     ...(features.length ? ["--features", features.join(",")] : []),
@@ -94,7 +101,8 @@ function buildForMacos(variant, signedDir) {
 function buildForWindows(variant, signedDir) {
   const built = join(crate, "target", "release", "oculus-keyd.exe");
   rmSync(built, { force: true });
-  const args = ["build", "--release", "--locked", ...(variants[variant].features.length ? ["--features", variants[variant].features.join(",")] : [])];
+  const features = featuresOf(variant);
+  const args = ["build", "--release", "--locked", ...(features.length ? ["--features", features.join(",")] : [])];
   execFileSync("cargo", args, { cwd: crate, stdio: "inherit", windowsHide: true });
   if (!existsSync(built)) throw new Error(`cargo reported success but ${built} is not there`);
   mkdirSync(signedDir, { recursive: true });

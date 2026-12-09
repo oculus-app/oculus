@@ -20,7 +20,6 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use keyd_core::okta::{outcome_to_wire, LoginError};
 use serde_json::{json, Value};
 
 use crate::sources::ed::{Ed, Pacer};
@@ -399,7 +398,7 @@ impl Rig {
             if expired || (course.is_some() && course == twists.refuse_course) {
                 let (mut header, body) = reply(401, &[], b"{}");
                 header["signin"] =
-                    outcome_to_wire(&Err(LoginError::Paused("a bad password".into())));
+                    json!({"result": "error", "code": "paused", "detail": "a bad password"});
                 return (header, body);
             }
             if twists.throttle_once.contains(&path)

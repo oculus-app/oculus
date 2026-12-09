@@ -7,8 +7,7 @@
 use std::io::Read;
 use std::time::{Duration, Instant};
 
-use keyd_core::client::{StreamedResponse, SESSION_TIMEOUT};
-use keyd_core::okta::LoginError;
+use keyd_core::client::{SignInRefusal, StreamedResponse, SESSION_TIMEOUT};
 use url::{Position, Url};
 
 use crate::sync::trace::{self, ReqRecord, StreamMeta};
@@ -172,7 +171,7 @@ impl Canvas {
         status: u16,
         location: Option<&str>,
         body: &[u8],
-        signin: Option<LoginError>,
+        signin: Option<SignInRefusal>,
         at: &Url,
     ) -> Result<(), CanvasError> {
         if let Some(why) = signin {
