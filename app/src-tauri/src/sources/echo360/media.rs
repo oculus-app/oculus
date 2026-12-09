@@ -14,7 +14,7 @@ pub fn transcript(session: &Session, lesson_id: &str, media_id: &str) -> Result<
         session.base
     );
     let mut vtt = String::new();
-    ureq::get(&url)
+    crate::sources::http::get(&url)
         .set("Cookie", &session.cookie_header())
         .set("Authorization", &format!("Bearer {}", session.jwt))
         .call()
@@ -38,7 +38,7 @@ pub fn download_url(
         "{}/media/download/{media_id}/hd{source}.mp4?lessonId={lesson_id}",
         session.base
     );
-    let agent = ureq::AgentBuilder::new().redirects(0).build();
+    let agent = crate::sources::http::agent().redirects(0).build();
     match agent
         .get(&url)
         .set("Cookie", &session.cookie_header())
@@ -69,7 +69,7 @@ pub fn stream_to_file(
     on_progress: &dyn Fn(u8),
     should_cancel: &dyn Fn() -> bool,
 ) -> Result<u64, String> {
-    let resp = ureq::get(url)
+    let resp = crate::sources::http::get(url)
         .call()
         .map_err(|e| format!("HTTP request failed: {e}"))?;
     let total = resp

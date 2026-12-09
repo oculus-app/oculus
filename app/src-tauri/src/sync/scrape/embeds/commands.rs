@@ -19,7 +19,7 @@ use crate::sources::echo360::{self, embed};
 use crate::sources::institution;
 use crate::sync::FileEvent;
 
-pub const RESTRICTED: &str = "Download is turned off for this video";
+pub const RESTRICTED: &str = echo360::DOWNLOAD_OFF;
 
 /// A link's card: the cached row, or one resolved now (launch, Bearer,
 /// properties, poster) and cached for good, since a link's media and secure

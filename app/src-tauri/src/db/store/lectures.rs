@@ -30,10 +30,11 @@ pub async fn upsert_lectures(
         sqlx::query(
             r#"INSERT INTO lectures
                  (id, lesson_id, subject_id, title, date, duration_seconds, has_source2,
-                  capture_secs, echo_intro_secs, intro_secs, synced_at)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, datetime('now'))
+                  capture_secs, echo_intro_secs, intro_secs, restrict_download, synced_at)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10, datetime('now'))
                ON CONFLICT(id) DO UPDATE SET
                  title            = excluded.title,
+                 restrict_download = excluded.restrict_download,
                  date             = excluded.date,
                  duration_seconds = excluded.duration_seconds,
                  has_source2      = excluded.has_source2,
@@ -54,6 +55,7 @@ pub async fn upsert_lectures(
         .bind(l.has_second_source as i64)
         .bind(l.capture_secs)
         .bind(l.echo_intro_secs)
+        .bind(l.restrict_download as i64)
         .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
@@ -155,6 +157,17 @@ pub async fn intro_needing_probe(
 
 /// A lecture's capture length and stated intro, which a new download's
 /// `intro_secs` is worked out from.
+/// Whether the last sync found Echo360 turning this lecture's download off;
+/// false for a lecture never synced.
+pub async fn lecture_restricts_download(pool: &SqlitePool, id: &str) -> Result<bool, String> {
+    sqlx::query_scalar::<_, i64>("SELECT restrict_download FROM lectures WHERE id = ?1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())
+        .map(|row| row.unwrap_or(0) != 0)
+}
+
 pub async fn intro_facts(
     pool: &SqlitePool,
     id: &str,

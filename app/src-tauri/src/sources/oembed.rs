@@ -83,6 +83,7 @@ fn oembed_url(provider: &str, video_id: &str, hash: Option<&str>) -> Result<Stri
 
 fn fetch(url: &str) -> Result<WebVideoInfo, String> {
     let agent = ureq::AgentBuilder::new()
+        .user_agent(keyd_core::user_agent::APP)
         .timeout(Duration::from_secs(10))
         .build();
     let text = agent

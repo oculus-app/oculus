@@ -140,6 +140,7 @@ export const routes: RouteObject[] = [
           { path: "browser", lazy: page(() => import("@/pages/settings/integrations/BrowserPage")) },
           { path: "device-sharing", lazy: page(() => import("@/pages/settings/integrations/DeviceSharingPage")) },
           { path: "storage", lazy: page(() => import("@/pages/settings/library/StoragePage")) },
+          { path: "about", lazy: page(() => import("@/pages/settings/AboutPage")) },
           { path: "agents", lazy: page(() => import("@/pages/settings/integrations/AgentsPage")) },
           { path: "skills", lazy: page(() => import("@/pages/settings/integrations/SkillsPage")) },
           { path: "chat", element: <Navigate to="../skills" replace /> },

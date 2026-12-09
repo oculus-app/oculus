@@ -11,7 +11,9 @@ const MINERU_TOKENS = "https://mineru.net/apiManage/token";
 
 /** The recommended key: MinerU's cloud parser turns the library's PDFs into
  *  text. Saving it goes through `useMineruKey`, the same path as Settings →
- *  Parsing, so a key saved here re-queues PDFs that failed without one. */
+ *  Parsing, so a key saved here re-queues PDFs that failed without one. The
+ *  card says where the PDFs go, and names the local server that keeps them
+ *  here. */
 export function MineruCard() {
   const field = useMineruKey();
   const connected = field.hasKey === true;
@@ -53,6 +55,13 @@ export function MineruCard() {
             Couldn't check for a saved token: {field.checkError}
           </p>
         )}
+        <p data-selectable className="mt-3 text-xs/relaxed text-muted-foreground">
+          <span className="font-medium text-foreground">Where your PDFs go:</span> MinerU's cloud
+          is hosted in the PRC (mineru.net, cdn-mineru.openxlab.org.cn). Each PDF, and each
+          Office document as a PDF, is uploaded there, and MinerU gives no guarantee that uploads
+          or results are deleted. To keep them on this computer, run MinerU yourself and choose
+          Local MinerU in Settings → Parsing; no token is needed.
+        </p>
       </OptionCard>
       {field.hasKey === false && (
         <p className="mt-2 px-1 text-xs/relaxed text-muted-foreground">

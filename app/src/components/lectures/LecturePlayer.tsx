@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CircleNotch, DownloadSimple } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
-import { downloadLecture } from "@/stores/lectures/lectureDownloadStore";
+import { downloadLecture, LECTURE_DOWNLOAD_OFF } from "@/stores/lectures/lectureDownloadStore";
 import { spanAt } from "@/lib/lectures/media";
 import type { Lecture, SourceNum } from "@/lib/db";
 import { contentEnd } from "@/lib/lectures/end";
@@ -106,7 +106,7 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
     setError(null);
     downloadLecture(lecture, n)
       .then(onRefresh)
-      .catch((e) => setError(`Download failed: ${e}`));
+      .catch((e) => setError(e === LECTURE_DOWNLOAD_OFF ? e : `Download failed: ${e}`));
   };
   const handleDownloadVideo = () => handleDownloadSource(1);
 

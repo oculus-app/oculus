@@ -615,7 +615,7 @@ impl FileHosts {
         crate::providers::ratelimit::hold(&self.agents)
             .entry((url.origin(), streaming))
             .or_insert_with(|| {
-                let builder = ureq::AgentBuilder::new()
+                let builder = crate::sources::http::agent()
                     .redirects(0)
                     .timeout_connect(Duration::from_secs(30))
                     .max_idle_connections(FILE_HOST_IDLE_PER_HOST)

@@ -1292,6 +1292,16 @@ CREATE UNIQUE INDEX idx_external_calendars_export_slot
                         "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 80,
+            description: "lectures: whether Echo360 turns a recording's download off",
+            // 1 when the syllabus's `copyrightData.restrictDownload` is true;
+            // a download of that lecture is refused (docs/sync.md).
+            sql: r#"
+ALTER TABLE lectures ADD COLUMN restrict_download INTEGER NOT NULL DEFAULT 0;
+                        "#,
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

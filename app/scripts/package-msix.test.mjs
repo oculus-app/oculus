@@ -75,26 +75,24 @@ test("payload stages all four executables together with Oculus LICENSE and distr
   expect(readFileSync(join(input.content, "Assets", "StoreLogo.scale-100.png"), "utf8")).toBe("fixture logo");
 });
 
-test("payload stages optional THIRD-PARTY-NOTICES.txt when present", () => {
+test("payload stages the repository's THIRD-PARTY-NOTICES.txt, or a given one", () => {
   const input = payload();
-  writeFileSync(join(input.distributionDir, "THIRD-PARTY-NOTICES.txt"), "Third-party notice");
   stageMsix(input);
-  expect(readFileSync(join(input.content, "THIRD-PARTY-NOTICES.txt"), "utf8")).toBe("Third-party notice");
+  expect(readFileSync(join(input.content, "THIRD-PARTY-NOTICES.txt"), "utf8"))
+    .toBe(readFileSync(new URL("../../THIRD-PARTY-NOTICES.txt", import.meta.url), "utf8"));
 
-  const fromRust = payload();
-  const rustDir = scratch();
-  writeFileSync(join(rustDir, "THIRD-PARTY-NOTICES.txt"), "Rust notice");
-  stageMsix({ ...fromRust, rustDir });
-  expect(readFileSync(join(fromRust.content, "THIRD-PARTY-NOTICES.txt"), "utf8")).toBe("Rust notice");
+  const given = payload();
+  const noticesPath = join(scratch(), "THIRD-PARTY-NOTICES.txt");
+  writeFileSync(noticesPath, "Fixture notices");
+  stageMsix({ ...given, noticesPath });
+  expect(readFileSync(join(given.content, "THIRD-PARTY-NOTICES.txt"), "utf8")).toBe("Fixture notices");
+});
 
-  const fromRepoRoot = payload();
-  const repoRoot = scratch();
-  const licensePath = join(repoRoot, "LICENSE");
-  writeFileSync(licensePath, "Fixture license");
-  writeFileSync(join(repoRoot, "THIRD-PARTY-NOTICES.txt"), "Root notice");
-  stageMsix({ ...fromRepoRoot, licensePath, rustDir: scratch() });
-  expect(readFileSync(join(fromRepoRoot.content, "LICENSE"), "utf8")).toBe("Fixture license");
-  expect(readFileSync(join(fromRepoRoot.content, "THIRD-PARTY-NOTICES.txt"), "utf8")).toBe("Root notice");
+test("missing third-party notices fail before replacing a previous staged payload", () => {
+  const input = payload();
+  writeFileSync(join(input.content, "last-good"), "keep");
+  expect(() => stageMsix({ ...input, noticesPath: join(scratch(), "THIRD-PARTY-NOTICES.txt") })).toThrow("third-party notices");
+  expect(readFileSync(join(input.content, "last-good"), "utf8")).toBe("keep");
 });
 
 test("missing logos fail before replacing a previous staged payload", () => {

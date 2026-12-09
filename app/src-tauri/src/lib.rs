@@ -493,6 +493,7 @@ pub fn run() {
             lectures::lecture_end::app::lecture_find_end,
             library::storage::storage_report,
             library::storage::start_over::storage_start_over,
+            shell::about::app_about,
             shell::usage::usage_activity,
             shell::sharing::native_share_link,
             shell::sharing::native_share_close,

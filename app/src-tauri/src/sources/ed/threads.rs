@@ -1,13 +1,12 @@
 //! Listing a board's threads and rendering one to Markdown with front matter.
 
 use super::front::{front_matter, text_or_null};
+use super::names::Names;
 use super::palette::category_color;
-use super::render::{author_name, content_md, fmt_ts, render_reply};
+use super::render::{content_md, fmt_ts, render_reply};
 use super::{Ed, MAX_THREADS};
 
 use serde_json::json;
-
-use std::collections::HashMap;
 
 /// A board's listing: its threads, newest first, and the users its pages name.
 pub struct ThreadList {
@@ -86,7 +85,7 @@ pub fn detail_from_listing(
     if !no_replies || !has_body || !complete {
         return None;
     }
-    // The author, as `render::author_name` finds them.
+    // The author, as `Names::author` finds them.
     let author = match listing["user_id"].as_i64() {
         Some(id) => users
             .iter()
@@ -110,6 +109,39 @@ pub struct Board<'a> {
     pub course_id: i64,
     /// The course's top-level categories in Ed's order, for their colours.
     pub categories: &'a [String],
+    /// The student's own Ed user id, whose posts read `You`; `None` when
+    /// unknown, and they read as a classmate's would.
+    pub me: Option<i64>,
+}
+
+/// What `thread_md` writes changed shape; bump it whenever its output does,
+/// so every thread kept by [`thread_version`] is written again once.
+const THREAD_FORMAT: u32 = 2;
+
+/// The version of a listing entry's file: Ed's `updated_at` with the reply
+/// count and answered state (cheap guards in case a reply leaves
+/// `updated_at` alone), and everything else on the board the file shows. A
+/// file whose recorded version matches is current, so its detail is not
+/// fetched again. `None` without an `updated_at`, which is fetched every
+/// sync.
+pub fn thread_version(listing: &serde_json::Value, board: &Board) -> Option<String> {
+    let updated = listing["updated_at"].as_str().filter(|s| !s.is_empty())?;
+    let color = listing["category"]
+        .as_str()
+        .and_then(|c| category_color(board.categories, c));
+    Some(
+        json!([
+            THREAD_FORMAT,
+            updated,
+            listing["reply_count"],
+            listing["is_answered"],
+            listing["is_staff_answered"],
+            board.region,
+            color,
+            board.me,
+        ])
+        .to_string(),
+    )
 }
 
 /// The web app's page for a thread in Ed's `region`.
@@ -118,8 +150,9 @@ pub fn thread_url(region: &str, course_id: i64, thread_id: i64) -> String {
 }
 
 /// A thread's front matter, then its Markdown: title, a meta line, the post
-/// and its replies. `detail` is `/threads/<id>`'s answer, `listing` the
-/// board's entry, which stands in for a detail without a thread.
+/// and its replies, every author named as `Names` allows. `detail` is
+/// `/threads/<id>`'s answer, `listing` the board's entry, which stands in for
+/// a detail without a thread.
 pub fn thread_md(listing: &serde_json::Value, detail: &serde_json::Value, board: &Board) -> String {
     let thread = if detail["thread"].is_object() {
         &detail["thread"]
@@ -128,21 +161,14 @@ pub fn thread_md(listing: &serde_json::Value, detail: &serde_json::Value, board:
     };
 
     // The roster may sit at either level; comments may embed their author.
-    let mut users: HashMap<i64, String> = HashMap::new();
+    let mut names = Names::new(board.me);
     for list in [&detail["users"], &detail["thread"]["users"]] {
-        if let Some(arr) = list.as_array() {
-            for u in arr {
-                if let (Some(id), Some(name)) = (u["id"].as_i64(), u["name"].as_str()) {
-                    users.insert(id, name.to_string());
-                }
-            }
+        for u in list.as_array().into_iter().flatten() {
+            names.learn(u);
         }
     }
-    if let (Some(id), Some(name)) = (
-        listing["user"]["id"].as_i64(),
-        listing["user"]["name"].as_str(),
-    ) {
-        users.insert(id, name.to_string());
+    if listing["user"].is_object() {
+        names.learn(&listing["user"]);
     }
 
     let title = thread["title"]
@@ -185,7 +211,7 @@ pub fn thread_md(listing: &serde_json::Value, detail: &serde_json::Value, board:
     md.push_str(&format!("**{}**  \n", meta.join(" · ")));
     md.push_str(&format!(
         "**By:** {} · {}",
-        author_name(thread, &users),
+        names.author(thread),
         fmt_ts(thread["created_at"].as_str().unwrap_or(""))
     ));
     let id = thread["id"].as_i64().or(listing["id"].as_i64());
@@ -202,10 +228,10 @@ pub fn thread_md(listing: &serde_json::Value, detail: &serde_json::Value, board:
 
     let mut replies = String::new();
     for a in thread["answers"].as_array().into_iter().flatten() {
-        render_reply(a, &users, true, 0, &mut replies);
+        render_reply(a, &mut names, true, 0, &mut replies);
     }
     for c in thread["comments"].as_array().into_iter().flatten() {
-        render_reply(c, &users, false, 0, &mut replies);
+        render_reply(c, &mut names, false, 0, &mut replies);
     }
     if !replies.is_empty() {
         md.push_str("\n## Replies\n");

@@ -24,7 +24,7 @@ type Outcome = { failed: boolean; text: string };
  *  and Open in Ed, where the challenge is run, edited and marked, the files
  *  here being a read-only copy of the student's workspace. An in-app tab;
  *  ⌘-click opens the system browser. With Workspace shown, Resync fetches
- *  that copy again, its outcome a quiet line beside it. */
+ *  that copy (sync never does), its outcome a quiet line beside it. */
 export function ChallengeHeader({
   view,
   onView,

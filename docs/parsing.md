@@ -39,14 +39,21 @@ either. MinerU is ~100× faster than docling with formula enrichment, with 1% vs
 ## MinerU's result CDN and its expired certificate
 
 Results download from `cdn-mineru.openxlab.org.cn`, whose certificate has
-expired. With Settings → Parsing's "Accept an expired download certificate"
-on (the default), `result_tls` re-verifies that host's expired certificate as
-of its last valid second: chain, signatures and host name are still checked,
-only the clock is excused. Any other host or certificate error is refused, and
-a renewed certificate passes the ordinary check, so the exception lapses on its
-own. Each handshake records what it found; while the exception is in use the
-Sync pipeline shows a warning icon (`ResultCertWarning`) and Settings says so.
-Turned off, downloads fail as `Offline` with "certificate expired".
+expired. Settings → Parsing's "Accept an expired download certificate" is off
+unless the student turns it on (`StoredParseSettings::accepts_expired_result_cert`:
+only a stored `true` counts). On, `result_tls` re-verifies that host's expired
+certificate as of its last valid second: chain, signatures and host name are
+still checked, only the clock is excused. Any other host or certificate error
+is refused, and a renewed certificate passes the ordinary check, so the
+exception lapses on its own. Each handshake records what it found.
+
+- Off, a download the expired certificate stops fails as `Offline` with
+  `EXPIRED_REFUSED` (`parse/mineru/client/protocol.rs`), which names the
+  setting and local MinerU as the two ways on; the Sync pipeline's
+  `ResultCertWarning` reads "Parse results blocked", and Settings → Parsing
+  says the same under the switch.
+- On and in use, the warning reads "Expired certificate" and Settings says
+  results are downloading anyway.
 
 ## Nothing falls back, so a failed parse must surface
 
@@ -512,8 +519,10 @@ engine.
 - **The token row renders only under Cloud** — a key field under a backend that
   cannot use it invites pasted secrets.
 - **Settings states the privacy boundary for the selected engine**: Cloud sends
-  every PDF to MinerU's PRC-hosted storage (its 15-minute cache is not a
-  deletion guarantee); Local sends nothing off the machine.
+  every PDF to MinerU's PRC-hosted service (`mineru.net`,
+  `cdn-mineru.openxlab.org.cn`), which gives no guarantee that uploads or
+  results are deleted; Local sends nothing off the machine. Onboarding's
+  MinerU card says the same before a token is asked for.
 
 ## The local engine is one request per PDF to a server the user runs
 

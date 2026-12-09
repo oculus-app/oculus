@@ -97,6 +97,15 @@ impl Ctx {
                 }
 
                 if let Some(ffmpeg) = ffmpeg.as_ref().filter(|_| args.videos) {
+                    if l.restrict_download {
+                        eprintln!(
+                            "  {} {}: {}",
+                            paint("skip", YELLOW),
+                            l.title,
+                            app_lib::sources::echo360::DOWNLOAD_OFF
+                        );
+                        continue;
+                    }
                     // Source 1 only (the Presenter screen); the app fetches room cameras on demand.
                     let have = recorded
                         .as_ref()

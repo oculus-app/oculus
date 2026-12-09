@@ -127,12 +127,13 @@ export function ParserSection() {
               <label htmlFor="accept-expired-cert">
                 <p className="text-xs text-foreground">Accept an expired download certificate</p>
                 <p className="text-[11px] text-muted-foreground">
-                  MinerU downloads only; other checks stay enabled.
+                  Off by default. MinerU result downloads only; the chain, signature and host are
+                  still checked.
                 </p>
               </label>
               <Switch
                 id="accept-expired-cert"
-                checked={settings?.accept_expired_result_cert ?? true}
+                checked={settings?.accept_expired_result_cert ?? false}
                 disabled={!settings || savingCert}
                 onCheckedChange={(checked) => void setAcceptExpired(checked)}
                 className="shrink-0"
@@ -142,7 +143,7 @@ export function ParserSection() {
               <p className="mt-2 text-[11px] leading-relaxed text-warning">
                 {cert.bypassing
                   ? `MinerU's download server certificate expired ${expiryDate(cert)}. Parse results are downloading anyway; this stops on its own once MinerU renews it.`
-                  : `MinerU's download server certificate expired ${expiryDate(cert)}. Every parse will fail until MinerU renews it or this is turned on.`}
+                  : `MinerU's download server certificate expired ${expiryDate(cert)}. Parse results can't download until MinerU renews it. To go on now, turn this on, or switch the parser to local MinerU.`}
               </p>
             ) : null}
             {certError ? (
@@ -219,7 +220,9 @@ export function ParserSection() {
 
         {isCloud ? (
           <p className="pt-1 text-[11px] leading-relaxed text-muted-foreground">
-            PDFs go to MinerU’s PRC-hosted storage. Cached results have no deletion guarantee.
+            Cloud MinerU is hosted in the PRC (mineru.net, cdn-mineru.openxlab.org.cn): each PDF
+            and converted Office document is uploaded there, with no guarantee that uploads or
+            results are deleted. Local MinerU keeps PDFs on this computer.
           </p>
         ) : null}
         {isLocal ? (

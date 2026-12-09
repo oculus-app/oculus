@@ -9,8 +9,6 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-/// Browser-shaped, as a sign-in page may refuse anything else.
-const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_HOPS: usize = 10;
 
@@ -56,10 +54,10 @@ pub(super) fn walk(start: &str) -> Result<(url::Url, String), String> {
     let mut jar = Jar::default();
     for _ in 0..MAX_HOPS {
         let host = url.host_str().unwrap_or_default().to_string();
-        let agent = ureq::AgentBuilder::new()
+        // Browser-shaped, as a sign-in page may refuse anything else.
+        let agent = crate::sources::http::agent()
             .redirects(0)
             .timeout(TIMEOUT)
-            .user_agent(USER_AGENT)
             .build();
         let mut req = agent.get(url.as_str()).set("Accept-Encoding", "identity");
         let cookie = jar.header(&host);

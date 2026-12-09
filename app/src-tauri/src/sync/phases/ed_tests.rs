@@ -89,6 +89,7 @@ fn a_thread_without_replies_renders_the_same_from_the_listing_alone() {
             region,
             course_id: COURSE,
             categories: &cats,
+            me: None,
         };
         for shape in 0..6 {
             for answered in [false, true] {
@@ -392,4 +393,52 @@ fn a_cancelled_board_stops_its_workers_and_warns_of_nothing() {
     );
     assert!(run.files.len() <= run.detail_requests.len());
     assert!(run.seen.warnings.is_empty(), "{:?}", run.seen.warnings);
+}
+
+#[test]
+fn a_board_ed_has_not_changed_is_kept_without_reading_a_detail() {
+    let dir = Scratch::new("ed-board-incremental");
+    let seen = Recorder::default();
+    let keyd = serve_board(&dir, false, None, Arc::clone(&seen.1));
+    let mut engine = Engine::new(&dir, Box::new(seen.clone()));
+    engine.parse_pdfs = false;
+    let subject = Subject {
+        id: 1,
+        code: "COMP30026".into(),
+    };
+    let details = || {
+        keyd.requests()
+            .iter()
+            .filter(|(h, _)| {
+                h["path"]
+                    .as_str()
+                    .is_some_and(|p| p.starts_with("/api/threads/"))
+            })
+            .count()
+    };
+
+    // The first run saves Ed's region to the profile, and the second writes
+    // the links it gives every file, as a change to the board would.
+    engine.scrape_ed_threads(&subject, COURSE).unwrap();
+    assert_eq!(details(), 14);
+    engine.scrape_ed_threads(&subject, COURSE).unwrap();
+    let first = tree(&dir.join("courses"));
+    let fetched = details();
+    assert_eq!(fetched, 28);
+    std::mem::take(&mut seen.0.lock().unwrap().files);
+
+    engine.scrape_ed_threads(&subject, COURSE).unwrap();
+    assert_eq!(details(), fetched, "a current thread is not read again");
+    assert_eq!(tree(&dir.join("courses")), first);
+    let again = std::mem::take(&mut seen.0.lock().unwrap().files);
+    assert_eq!(again.len(), 20);
+    assert!(again.iter().all(|f| f.action == "unchanged"), "{again:?}");
+    assert!(again.iter().all(|f| f.source_url.is_some()));
+
+    // A file gone from disk is written again, from its detail.
+    let gone = first.keys().find(|k| k.contains("1099-")).unwrap().clone();
+    std::fs::remove_file(dir.join("courses").join(&gone)).unwrap();
+    engine.scrape_ed_threads(&subject, COURSE).unwrap();
+    assert_eq!(details(), fetched + 1);
+    assert_eq!(tree(&dir.join("courses")), first);
 }

@@ -1,3 +1,4 @@
+pub mod about;
 pub mod browser;
 #[cfg(target_os = "macos")]
 pub(crate) mod keys;

@@ -5,7 +5,7 @@
 
 use url::Url;
 
-use super::super::auth::{parse_lti_form, UA};
+use super::super::auth::parse_lti_form;
 use super::link::is_safe_id;
 use super::region::is_region;
 use crate::sources::canvas::Canvas;
@@ -25,7 +25,7 @@ pub struct Launch {
 /// read, and its own cookie jar, which carries `PLAY_SESSION` from the POST
 /// to the session redeem.
 pub fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new().redirects(0).build()
+    crate::sources::http::agent().redirects(0).build()
 }
 
 /// GET the retrieve URL through Canvas (oculus-keyd attaches the session),
@@ -58,7 +58,6 @@ pub fn launch(canvas: &Canvas, agent: &ureq::Agent, retrieve: &str) -> Result<La
         .post(&action)
         .set("Content-Type", "application/x-www-form-urlencoded")
         .set("Referer", retrieve)
-        .set("User-Agent", UA)
         .send_string(&body)
     {
         Ok(resp) => resp,

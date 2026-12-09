@@ -60,7 +60,7 @@ pub fn fetch(
         "{}/api/ui/echoplayer/secure-link-access-datas/{secure_link_id}/media/{media_id}/player-properties",
         bearer.base
     );
-    let resp = match ureq::get(&url)
+    let resp = match crate::sources::http::get(&url)
         .set("Authorization", &format!("Bearer {}", bearer.jwt))
         .set("Accept", "application/json")
         .call()

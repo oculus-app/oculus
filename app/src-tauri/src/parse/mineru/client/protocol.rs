@@ -182,7 +182,9 @@ impl MinerUCloud {
                     }
                 }
                 Err(ureq::Error::Transport(transport)) => {
-                    last = ParseError::Offline(transport_detail(&transport))
+                    last = ParseError::Offline(
+                        refused_cert_detail().unwrap_or_else(|| transport_detail(&transport)),
+                    )
                 }
             }
             if attempt < 2 {
@@ -192,3 +194,17 @@ impl MinerUCloud {
         Err(last)
     }
 }
+
+/// Why a result download failed when the handshake met the CDN's expired
+/// certificate and Settings → Parsing does not accept it: what to do, in place
+/// of the bare TLS error.
+fn refused_cert_detail() -> Option<String> {
+    let state = result_tls::state(false);
+    (state.certificate == "expired").then(|| EXPIRED_REFUSED.to_string())
+}
+
+/// The failure a parse shows while the result CDN's certificate is expired
+/// and not accepted.
+pub(crate) const EXPIRED_REFUSED: &str = "MinerU's result download server has an expired \
+     certificate, so the parse result was not downloaded. Turn on \"Accept an expired download \
+     certificate\" in Settings → Parsing, or switch to local MinerU.";

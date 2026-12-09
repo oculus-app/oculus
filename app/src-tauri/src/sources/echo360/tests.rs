@@ -3,7 +3,7 @@ use super::ffmpeg::{compress_args, sibling_gap};
 use super::intro::{
     after_download, capture_secs, intro_from_classroom, iso_duration, leftover, IntroClip,
 };
-use super::syllabus::{duration_between, second_source_hint};
+use super::syllabus::{download_restricted, duration_between, second_source_hint};
 use super::NO_TOOL;
 
 #[test]
@@ -433,4 +433,23 @@ fn a_download_takes_the_stated_intro_unless_it_was_cut_to_its_sibling() {
         Some(4.2)
     );
     assert_eq!(after_download(0.0, None, None, None), None);
+}
+
+#[test]
+fn a_lesson_whose_copyright_data_restricts_download_is_found_wherever_it_nests() {
+    let restricted = serde_json::json!({
+        "medias": [{ "id": "m1", "media": { "copyrightData": { "restrictDownload": true } } }]
+    });
+    assert!(download_restricted(&restricted));
+
+    let allowed = serde_json::json!({
+        "copyrightData": { "restrictDownload": false }, "medias": [{ "id": "m1" }]
+    });
+    assert!(!download_restricted(&allowed));
+    assert!(!download_restricted(
+        &serde_json::json!({ "medias": [{ "id": "m1" }] })
+    ));
+    assert!(!download_restricted(
+        &serde_json::json!({ "copyrightData": null })
+    ));
 }

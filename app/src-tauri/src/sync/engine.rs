@@ -43,8 +43,8 @@ pub struct Engine {
     /// the download. Taken after `CHOOSING` (`phases::placement`), never
     /// before, and never held across a request.
     manifest: Mutex<Manifest>,
-    /// Local edits to Ed challenge files this run replaced with Ed's copy
-    /// (`phases::ed_workspace`), said once at the end.
+    /// Local edits to Ed challenge files a Resync replaced with Ed's copy
+    /// (`phases::ed_workspace`), said once it finishes.
     pub(super) replaced_edits: AtomicUsize,
     /// Office → PDF converter: `office_to_pdf` in production, overridable in
     /// tests.
@@ -459,9 +459,6 @@ impl Engine {
             self.save_manifest();
         }
         self.save_file_paths();
-        if !stopped {
-            self.forget_edit_records();
-        }
         self.tally.end();
         next.load(Ordering::SeqCst).min(total)
     }

@@ -2,10 +2,13 @@ import { isStepId, type StepId } from "@/lib/onboarding/steps";
 import { getSetting, setSetting } from "./settings";
 
 /** The `onboarding` settings row (docs/onboarding.md). `completedAt: null`
- *  means a run is due: the first one, or one asked for from Settings. */
+ *  means a run is due: the first one, or one asked for from Settings.
+ *  `acknowledgedAt` is when Welcome's data-flow and academic-integrity
+ *  acknowledgment was ticked; absent for a setup that never showed it. */
 export interface OnboardingRow {
   completedAt: string | null;
   skipped: StepId[];
+  acknowledgedAt?: string;
 }
 
 const ONBOARDING_KEY = "onboarding";
@@ -18,11 +21,12 @@ export function parseOnboardingRow(raw: string | null): OnboardingRow | null {
   try {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
-    const { completedAt, skipped } = parsed as Record<string, unknown>;
+    const { completedAt, skipped, acknowledgedAt } = parsed as Record<string, unknown>;
     if (completedAt !== null && typeof completedAt !== "string") return null;
     return {
       completedAt,
       skipped: Array.isArray(skipped) ? skipped.filter(isStepId) : [],
+      ...(typeof acknowledgedAt === "string" ? { acknowledgedAt } : {}),
     };
   } catch {
     return null;

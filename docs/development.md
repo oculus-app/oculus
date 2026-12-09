@@ -46,6 +46,7 @@ Rust 1.100's layout.
 | Offline sync replay bench, fake servers, keyd seeder and library digest ([sync.md](./sync.md#replaying-a-recorded-sync)) | `app/scripts/sync-bench/bench.ts`, `app/scripts/sync-bench/digest.ts`, `app/scripts/sync-bench/keyd-client.ts`, `app/scripts/sync-bench/replay/` |
 | How an agent thread finds `oculus` | `app/src-tauri/src/harness/cli/discover/` |
 | Windows native manifest, Store manifest template and MSIX packaging | `app/src-tauri/windows-app-manifest.xml`, `app/src-tauri/windows/AppxManifest.xml`, `app/src-tauri/windows/logo.svg`, `app/scripts/windows-icons.mjs`, `app/scripts/package-msix.mjs`, `app/scripts/package-msix.ps1`, `app/scripts/package-msix.test.mjs` |
+| Third-party notices: the file, its bundling and its tests | `THIRD-PARTY-NOTICES.txt`, `app/src-tauri/tauri.macos.conf.json`, `app/src-tauri/tauri.windows.conf.json`, `app/scripts/bundle-config.test.mjs`, `app/src-tauri/src/shell/about.rs` |
 | ffmpeg licence notices, source offer and the Windows release gate | `app/src-tauri/ffmpeg-notices/README.md` |
 | CI checks and the release bundle | `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
 
@@ -471,8 +472,8 @@ and [Store version rules](https://learn.microsoft.com/en-us/windows/apps/publish
 
 After `tauri build`, run `bun scripts/package-msix.mjs` from `app/`. It stages
 `oculus-app.exe`, `oculus.exe`, `oculus-keyd.exe` and ffmpeg beside each other,
-with Oculus's root `LICENSE`, the ffmpeg notices (and `THIRD-PARTY-NOTICES.txt`
-when present) and the committed logos in `src-tauri/windows/Assets`, then
+with Oculus's root `LICENSE` and `THIRD-PARTY-NOTICES.txt` (it refuses to
+stage without either), the ffmpeg notices and the committed logos in `src-tauri/windows/Assets`, then
 builds a PRI with the Windows SDK. MakeAppx packs the result with semantic validation enabled,
 following Microsoft's [packaging commands](https://learn.microsoft.com/en-us/windows/msix/package/create-app-package-with-makeappx-tool).
 The manifest requests `runFullTrust` and an `oculus.exe` execution alias,
@@ -556,6 +557,21 @@ the release ([README](../app/src-tauri/ffmpeg-notices/README.md)). The `.app`,
 the NSIS installer and the MSIX package also carry Oculus's own `LICENSE`. Upgrading means changing
 the pins in `build.sh`, the release URL and hashes in `fetch-ffmpeg.mjs`, and
 those notices together.
+
+## Third-party notices ship with every package
+
+`THIRD-PARTY-NOTICES.txt` at the repository root names what Oculus bundles
+under another licence — the OFL fonts (Inter, Manrope, JetBrains Mono,
+KaTeX), whisper-cli and llama-server, ring, the vendored and modified wry,
+FFmpeg (pointing at its own notices), KaTeX, katex-rs, Devicon and the main
+Rust and JS libraries — with the full OFL, MIT and ISC texts. Both bundle
+configs list it as a resource beside `LICENSE` (`tauri.macos.conf.json`,
+`tauri.windows.conf.json`), `package-msix.mjs` requires it, and
+`scripts/bundle-config.test.mjs` fails a config without it. The app compiles
+the same file in for Settings → About & Licenses (`app_about`,
+`app/src-tauri/src/shell/about.rs`), whose test fails when a required
+component goes missing from it. A newly bundled font, program or vendored
+crate adds its entry here.
 
 ## `oculus-keyd` is built apart so its signature only changes with its source
 

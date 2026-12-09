@@ -1,7 +1,18 @@
 import { expect, mock, test } from "bun:test";
+import * as tauriCore from "@tauri-apps/api/core";
 import * as tauriEvent from "@tauri-apps/api/event";
 import type { EventCallback } from "@tauri-apps/api/event";
+import type { Lecture } from "@/lib/db";
 import type { DlProgress } from "@/lib/lectures";
+
+const invoked: string[] = [];
+mock.module("@tauri-apps/api/core", () => ({
+  ...tauriCore,
+  invoke: async (cmd: string) => {
+    invoked.push(cmd);
+    return "";
+  },
+}));
 
 let callback: EventCallback<DlProgress>;
 let unlistened = false;
@@ -13,7 +24,8 @@ mock.module("@tauri-apps/api/event", () => ({
   },
 }));
 
-const { dlKey, useLectureDownloads, watchLectureDownloads } = await import("@/stores/lectures/lectureDownloadStore");
+const { dlKey, downloadLecture, LECTURE_DOWNLOAD_OFF, useLectureDownloads, watchLectureDownloads } =
+  await import("@/stores/lectures/lectureDownloadStore");
 const progress = (source: 1 | 2, phase: DlProgress["phase"]) => ({
   mediaId: "recording", source, phase, percent: phase === "complete" ? 100 : 10,
 }) as DlProgress;
@@ -41,4 +53,13 @@ test("completion cleanup cannot erase a retry or keep running after the watcher 
     off();
     useLectureDownloads.setState({ progress: {}, active: {} });
   }
+});
+
+test("a lecture Echo360 restricts is refused with the reason before any request", async () => {
+  invoked.length = 0;
+  const lecture = { id: "restricted", restrict_download: 1 } as Lecture;
+  await expect(downloadLecture(lecture)).rejects.toBe(LECTURE_DOWNLOAD_OFF);
+  expect(LECTURE_DOWNLOAD_OFF).toStartWith("Download is turned off for this video");
+  expect(invoked).toEqual([]);
+  expect(useLectureDownloads.getState().active[dlKey("restricted", 1)]).toBeUndefined();
 });

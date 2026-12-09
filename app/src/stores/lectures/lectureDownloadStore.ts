@@ -8,6 +8,7 @@ import {
   type SourceNum,
 } from "@/lib/db";
 import type { DlProgress } from "@/lib/lectures";
+import { DOWNLOAD_OFF } from "@/stores/lectures/embedDownloadStore";
 
 /**
  * Global because a download outlives the player that started it. Keyed by
@@ -27,6 +28,12 @@ export const useLectureDownloads = create<LectureDownloadsState>(() => ({
   active: {},
 }));
 
+/** Why a lecture whose Echo360 copyright settings set `restrictDownload` has
+ *  no download: `echo360_download_video` refuses it with the same words
+ *  (`restricted_error` in `app/src-tauri/src/lectures/commands.rs`). */
+export const LECTURE_DOWNLOAD_OFF =
+  `${DOWNLOAD_OFF}: the university's Echo360 copyright settings restrict downloading this recording. Watch it on Echo360 instead.`;
+
 /** Fired (detail: lecture id) after the video/transcript paths hit the DB. */
 export const LECTURE_DOWNLOADED_EVENT = "oculus:lecture-downloaded";
 
@@ -43,12 +50,14 @@ function setActive(key: string, on: boolean) {
  * Download one of a lecture's streams, and on the first one its transcript
  * alongside (a transcript failure is silent — not every lecture has one). The
  * camera stream shares the lecture's transcript, so source 2 never fetches it.
- * No-op if that source is already running. Throws on video download failure.
+ * No-op if that source is already running. Throws on video download failure,
+ * and with `LECTURE_DOWNLOAD_OFF`, before any request, for a restricted one.
  */
 export async function downloadLecture(
   lecture: Lecture,
   source: SourceNum = 1,
 ): Promise<void> {
+  if (lecture.restrict_download) throw LECTURE_DOWNLOAD_OFF;
   const key = dlKey(lecture.id, source);
   if (useLectureDownloads.getState().active[key]) return;
   setActive(key, true);

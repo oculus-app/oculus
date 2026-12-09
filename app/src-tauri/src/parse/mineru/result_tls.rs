@@ -1,7 +1,8 @@
 //! TLS for MinerU result downloads, with one exception: when the result CDN's
-//! certificate has expired and Settings → Parsing allows it (the default), the
-//! certificate is re-verified as of its last valid second — chain, signatures
-//! and host name are all still checked, only the clock is excused. Any other
+//! certificate has expired and Settings → Parsing allows it (off unless the
+//! student turns it on), the certificate is re-verified as of its last valid
+//! second — chain, signatures and host name are all still checked, only the
+//! clock is excused. Any other
 //! host or certificate error is refused as usual, and a renewed certificate
 //! passes the ordinary check, so the exception lapses on its own.
 //!

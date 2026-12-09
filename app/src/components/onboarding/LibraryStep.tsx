@@ -11,20 +11,20 @@ import type { StepProps } from "./types";
 
 /**
  * The library's two keys and the subjects to sync (docs/onboarding.md).
- * Both keys are optional, so Next is always enabled. Leaving the step, by
- * Next or Skip, starts the first sync when Canvas is connected and a subject
- * is selected — after the key, so PDFs don't fail for a missing token.
+ * Both keys are optional, so Next is always enabled. Next starts the first
+ * sync when Canvas is connected and a subject is selected — after the key,
+ * so PDFs don't fail for a missing token. Skip starts nothing.
  */
 export function LibraryStep({ onNext, onSkip }: StepProps) {
   const { canvas, subjects, fetching, error, toggle, selectedCount } = useCanvasSubjects();
   const [leaving, setLeaving] = useState(false);
   const willSync = canvas === true && selectedCount > 0;
 
-  const leave = (advance: () => void) => async () => {
+  const next = async () => {
     if (leaving) return;
     setLeaving(true);
     if (willSync) await startFirstSync();
-    advance();
+    onNext();
   };
 
   return (
@@ -32,8 +32,10 @@ export function LibraryStep({ onNext, onSkip }: StepProps) {
       title="Set up your library"
       description="Add the keys that turn your PDFs into text and let the agent search pages, then pick the subjects to sync."
       icon={STEP_META.library.icon}
-      onNext={leave(onNext)}
-      onSkip={leave(onSkip)}
+      onNext={() => void next()}
+      onSkip={() => {
+        if (!leaving) onSkip();
+      }}
       nextLabel={willSync ? "Start syncing" : "Next"}
       nextDisabled={leaving}
     >

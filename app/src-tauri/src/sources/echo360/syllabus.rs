@@ -24,7 +24,7 @@ pub fn syllabus(
     let raw = {
         let _span = span("lectures", course, "syllabus");
         let _slot = slot();
-        ureq::get(&url)
+        crate::sources::http::get(&url)
             .set("Cookie", &session.cookie_header())
             .call()
             .map_err(|e| e.to_string())?
@@ -77,6 +77,7 @@ pub fn syllabus(
             capture_secs: capture_secs(started, ended),
             echo_intro_secs: None,
             has_second_source: hint.unwrap_or(false),
+            restrict_download: download_restricted(lesson),
         });
     }
     if !unknown.is_empty() {
@@ -145,6 +146,14 @@ pub(super) fn second_source_hint(lesson: &serde_json::Value) -> Option<bool> {
         return Some(true);
     }
     find_key(lesson, "primaryFiles").map(|_| false)
+}
+
+/// Whether Echo360's copyright settings turn download off for a lesson:
+/// `restrictDownload` true in its `copyrightData`, as the player's properties
+/// carry it (`embed/properties.rs`), searched for since the syllabus's nesting
+/// is not stable. Absent is allowed, as Echo360 shows a download button then.
+pub(super) fn download_restricted(lesson: &serde_json::Value) -> bool {
+    find_key(lesson, "restrictDownload").and_then(serde_json::Value::as_bool) == Some(true)
 }
 
 /// First value under `key` anywhere in the tree.

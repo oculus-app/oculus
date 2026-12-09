@@ -818,6 +818,7 @@ fn synced(id: &str, intro: Option<f64>) -> crate::sources::echo360::Lecture {
         capture_secs: Some(3064.105),
         echo_intro_secs: intro,
         has_second_source: false,
+        restrict_download: false,
     }
 }
 
@@ -1470,4 +1471,31 @@ async fn upsert_files_batch_beats_unbatched_autocommits_on_disk() {
         batched < unbatched,
         "batched ({batched:?}) should beat unbatched ({unbatched:?})"
     );
+}
+
+#[tokio::test]
+async fn each_sync_records_whether_echo360_turns_a_lectures_download_off() {
+    let pool = migrated_pool().await;
+    sqlx::query("INSERT INTO subjects (id, code, name) VALUES (1, 'SUBJ', 'S')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let restricted = |on: bool| crate::sources::echo360::Lecture {
+        restrict_download: on,
+        ..synced("locked", None)
+    };
+    upsert_lectures(&pool, 1, &[restricted(true), synced("open", None)])
+        .await
+        .unwrap();
+    assert!(lecture_restricts_download(&pool, "locked").await.unwrap());
+    assert!(!lecture_restricts_download(&pool, "open").await.unwrap());
+    assert!(!lecture_restricts_download(&pool, "never-synced")
+        .await
+        .unwrap());
+
+    // A lecturer who turns download back on is followed on the next sync.
+    upsert_lectures(&pool, 1, &[restricted(false)])
+        .await
+        .unwrap();
+    assert!(!lecture_restricts_download(&pool, "locked").await.unwrap());
 }

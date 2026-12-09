@@ -256,26 +256,33 @@ fn a_kept_pdf_keeps_its_parse_and_a_dropped_one_takes_its_parse_along() {
 }
 
 #[test]
-fn a_finished_run_says_how_many_edits_it_replaced_and_drops_the_records() {
+fn a_resync_says_how_many_edits_it_replaced_and_drops_only_its_record() {
     let data = Scratch::new("ed-mirror-records");
-    write(&data.join(EDIT_RECORDS), "281410.json", "{}");
+    let records = data.join(EDIT_RECORDS);
+    write(&records, "281410.json", "{}");
+    write(&records, "99.json", "{}");
     let (engine, seen) = engine(&data);
     engine.replaced_edits.store(3, Ordering::Relaxed);
 
-    engine.forget_edit_records();
+    engine.forget_edit_record(&records.join("281410.json"));
 
-    assert!(!data.join(EDIT_RECORDS).exists());
+    assert!(!records.join("281410.json").exists());
+    assert!(
+        records.join("99.json").is_file(),
+        "another challenge's record stays"
+    );
     let logs = |seen: &Recorder| seen.0.lock().unwrap().logs.clone();
     assert_eq!(logs(&seen).len(), 1);
     assert!(logs(&seen)[0].1.starts_with("3 local edits were replaced"));
 
-    // With no records left, a later run says nothing.
-    engine.forget_edit_records();
+    // The count was this Resync's alone; the last record takes the folder.
+    engine.forget_edit_record(&records.join("99.json"));
     assert_eq!(logs(&seen).len(), 1);
+    assert!(!records.exists());
 }
 
 #[test]
-fn a_slide_files_path_gives_back_the_stem_the_sync_mirrored_under() {
+fn a_slide_files_path_gives_back_the_stem_its_challenge_is_mirrored_under() {
     let code = "COMP 30026";
     let lesson = lesson_stem(1234, "Week 3: DFAs & NFAs!");
     let stem = slide_stem(&lesson, 3, "Q1a — Build a DFA");

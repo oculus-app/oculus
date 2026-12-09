@@ -177,6 +177,19 @@ Every Ed API request through oculus-keyd's `ed` route — `Ed::get`, `put`, `pos
 - **A 429 anyway.** The refused request frees its slot and pauses every Ed caller in the process for 1.5 s (`Retry-After` instead when Ed sends one, clamped to 1–60 s); the bucket then refills from empty, and the burst halves for the rest of the process (never below 20). A 429 for a request sent before that pause began is part of the same overshoot and changes nothing. A refused request is sent again up to six times, then its 429 is the answer. The first 429 a client meets is logged once, with every header whose name starts `x-ratelimit`, `ratelimit` or `retry-after`.
 - **Cancellation.** `Engine::new` hands `Ed::with_cancel` the run's stop check: cancelled, or the Canvas session dead; every pacer wait polls it at least every 100 ms, and a stopped wait fails the request with `cancelled`. A stopped Ed phase logs no warning. Nothing here is a timeout: a request waits as long as the pacing says.
 
+## Every university request carries one User-Agent
+
+Every request to the university's services — Canvas and Ed through
+oculus-keyd's session routes, the Okta sign-in, Echo360, Ed's LTI walk, file
+CDNs and the institution probe — sends one User-Agent: the platform's
+desktop browser string with ` Oculus` appended
+(`keyd_core::user_agent::BROWSER`, `app/keyd/core/src/user_agent.rs`).
+Their sites expect a browser, and the suffix says which client it is. The
+app's direct requests take it from `app/src-tauri/src/sources/http.rs`
+(`get`, `post`, `head`, `agent`); keyd's forward sets it per route
+(`Route::user_agent`), and its cloud routes (Voyage, MinerU, Groq) send
+plain `Oculus` (`user_agent::APP`), as does the oEmbed lookup.
+
 ## The current term is ranked, not compared as text
 
 `list_courses` marks the newest term that still has available courses as
@@ -394,8 +407,10 @@ cannot write it — see [cli.md](./cli.md).
   request, and `CHOOSING` (below) is always taken before it, never after. A
   file enters it only once its bytes are on disk (an Office file once its
   PDF is), on the download worker that saved it.
-- Bodies (pages, announcements, tasks, Ed threads and lessons) are always re-fetched;
+- Bodies (pages, announcements, tasks and Ed lessons) are always re-fetched;
   the byte-compare in `library::paths::write_course_bytes` decides new/updated/unchanged.
+  An Ed thread is re-fetched only when its listing entry changed
+  ([below](#ed-lessons-are-an-index-per-lesson-and-a-file-per-slide)).
 - An `updated` write purges the parse/embed artifacts
   (`library::paths::purge_parse_artifacts`) and the file's pages, so the parse re-runs.
 - An `application/octet-stream` upload is judged by extension (`office_ext_of`, `is_video`; allowlists).
@@ -661,8 +676,8 @@ never for another subject. The rest of the Ed phase overlaps its own
 subject's Canvas phases and other subjects' Ed phases, and shares the one
 pacer. What it shares with the Canvas phases is behind their locks: the
 manifest (a lesson PDF's `ed-slide-<id>` entry), the count of replaced
-challenge edits, and the reporter; lesson PDFs and workspace zips are
-fetched on the Ed thread itself, not on the download pool. Lessons run
+challenge edits, and the reporter; lesson PDFs are fetched on the Ed thread
+itself, not on the download pool. Lessons run
 first: they are a few dozen requests, where the board reads one detail per
 thread with replies and is what fills Ed's rate limit, paced as in
 [Ed requests are paced](#ed-requests-are-paced). The board lists its threads
@@ -677,7 +692,26 @@ listing alone (`detail_from_listing`, `sources/ed/threads.rs`): Ed's
 the same bytes. Every other thread's detail is fetched by four workers that
 only make requests; the phase's own thread writes each file and reports
 progress (`ed`, n of the board's threads) in the listing's order as its detail
-arrives. Lessons go
+arrives.
+
+The board is incremental. Each written thread's `file-manifest.json` entry
+`ed-thread-<id>` holds its version (`ed::thread_version`,
+`sources/ed/threads.rs`): the file format, then the listing's `updated_at`,
+`reply_count`, `is_answered` and `is_staff_answered`, the profile's Ed region,
+the category colour and the student's Ed user id. A thread whose version
+matches and whose file is on disk is neither fetched nor rewritten: it reports
+`unchanged` with its listing's dates, the reply date left as last recorded. A
+listing entry without `updated_at` is always fetched.
+
+A thread file never names a classmate (`sources/ed/names.rs`). Its authors are
+read from the thread's and the listing's `users`: the student is `You` (Ed's
+`/api/user` id), staff keep their name with ` (staff)` (a course role of
+admin, staff, mentor, tutor, lecturer, instructor, teacher or ta), an
+anonymous post stays `Anonymous`, and every other author is `Student N`,
+numbered by first appearance within that thread. The same numbering covers
+the **By:** line and every answer and comment.
+
+Lessons go
 in sidebar order (module, then `index` with unset ones last, then id), each to
 an index, `Course/Lessons/<lessonId>-<slug>.md`; the id leads so a renamed lesson
 keeps its prefix. Progress reports the phase `ed_lessons`. A lesson's slides
@@ -703,24 +737,23 @@ leaves the last whole lesson.
   where the parser writes the PDF's text ([parsing.md](./parsing.md)). The
   index links the PDF, or Ed's copy with a note when the download failed.
 - A challenge slide's `challenge` is what its workspace needs, from
-  `GET /challenges/<ch>` (one read per challenge slide, before its
-  workspace): `{"type", "run_command", "features": {"run", "mark",
+  `GET /challenges/<ch>` (one read per challenge slide): `{"type", "run_command", "features": {"run", "mark",
   "terminal", "feedback", "confirm_submit"}, "due_at"}`. `type` is Ed's
   (`pyunit`, `code`, `none` …); an empty `run_command` is `null`, and Ed's
   Run then does nothing; a feature Ed leaves out is `null`; `due_at` is the
   lesson's when the challenge has none of its own. The student's standing
   (`score`, `status`, `attempts_remaining`) is left out, since it goes
   stale. When the read fails the slide logs a warning and `challenge` is
-  `null`; `ed_challenge_id` comes from the slide itself and the workspace is
-  still fetched.
+  `null`; `ed_challenge_id` comes from the slide itself.
 - A slide's assets share its stem: a PDF slide's `<NN>-<slide-slug>.pdf`, a
   challenge's files under `<NN>-<slide-slug>/`. The index's links are
   relative to its folder and percent-encoded.
-- Every request is a read without `?view=1`, which would mark the slide seen,
-  except a challenge's workspace (`app/src-tauri/src/sources/ed/live.rs`):
+- Every request is a read without `?view=1`, which would mark the slide seen.
+  A challenge's workspace is fetched only by its Resync (below), which
+  attaches a live workspace on Ed (`app/src-tauri/src/sources/ed/live.rs`):
   1. `POST /challenges/<ch>/connect` attaches the student's own workspace
      (what opening the slide does) and returns a session ticket.
-  2. Ed only hands out a download for a live workspace, so the sync opens
+  2. Ed only hands out a download for a live workspace, so Resync opens
      `wss://sahara.<region>.edstem.org/connect?ticket=…` directly over rustls, with
      the web app's `Origin`, and waits up to 30 s for the `init` frame.
   3. `POST /workspaces/<w>/download {"path": "."}` returns a one-shot ticket,
@@ -740,8 +773,9 @@ leaves the last whole lesson.
   is the brief alone: the lesson view lists the folder's files itself
   ([viewers.md](./viewers.md)).
 - The slide's folder is a read-only mirror of the student's workspace on Ed
-  (`app/src-tauri/src/sync/phases/ed_workspace.rs`), fetched every sync since
-  Ed gives a workspace no version. Once the zip has downloaded and unpacked,
+  (`app/src-tauri/src/sync/phases/ed_workspace.rs`). A sync never fetches
+  it: each fetch attaches a workspace container on Ed, so only the
+  student's Resync does. Once the zip has downloaded and unpacked,
   every file in the folder that the zip lacks is deleted (an `info` line
   each), hidden files and symlinks too, then every folder left empty; then
   Ed's files are written, the byte compare keeping unchanged ones
@@ -749,11 +783,11 @@ leaves the last whole lesson.
   each file's parse artifacts. A deleted file's parse artifacts go with it.
   A failed connect, socket, download or unpack is a `warning` and leaves the
   folder untouched. An empty zip empties the folder, with an `info` line.
-  Local edits are never uploaded: the next sync replaces them.
-- One challenge's mirror is also fetched on its own, from the slide's Resync
+  Local edits are never uploaded: the next Resync replaces them.
+- The mirror is fetched one challenge at a time, from the slide's Resync
   (`ed_resync_workspace` in `app/src-tauri/src/sync/scrape/workspace.rs`,
   `Engine::resync_workspace`). It takes the slide's `.md` path, gives back
-  the stem the sync mirrored under (only a slide two levels inside the
+  the slide's stem (only a slide two levels inside the
   subject's lessons folder; anything else is refused before a request),
   resolves the Ed course as the Ed phase does (`Ed::resolve_course`, which
   renews the token or mints one through Canvas), then runs the same fetch
@@ -774,10 +808,10 @@ leaves the last whole lesson.
   deletes it the same way (`db::store::delete_file_row`). A file with no row
   is no error, and a `removed` file never enters the run's sync history.
 - `ed-workspaces/<challenge_id>.json` in the data dir marks a challenge whose
-  folder may hold local edits. The mirror replaces them all the same; the
-  run counts them (changed files and deleted ones, not hidden files or
-  `*.ed-server*` copies), says so in one `info` line once it finishes, and
-  deletes the folder (`Engine::forget_edit_records`).
+  folder may hold local edits. Its Resync replaces them all the same, counts
+  them (changed files and deleted ones, not hidden files or `*.ed-server*`
+  copies), says so in one `info` line, and deletes that record, then the
+  folder once none is left (`Engine::forget_edit_record`).
 - A PDF slide's `file_url` names its content, so `file-manifest.json` keeps it
   under `ed-slide-<id>`, and a match with the file on disk skips the
   download. The PDF is an ordinary library file: parsed and embedded.
@@ -852,6 +886,15 @@ works while a scrape runs.
   (`sources/echo360/store.rs`): the app's `echo360_sync_lectures` and the
   scrape's lecture pass through `cache::sync_lectures`, the CLI's
   `oculus run -l` directly, so the rows come out the same.
+- A lecture whose syllabus entry sets `restrictDownload` anywhere in its
+  copyright data (`syllabus::download_restricted`) is stored with
+  `lectures.restrict_download` 1 (migration 80), rewritten on every lecture
+  sync. `echo360_download_video` refuses such a lecture before any request,
+  with "Download is turned off for this video: the university's Echo360
+  copyright settings restrict downloading this recording. Watch it on
+  Echo360 instead." (`lectures::commands::restricted_error`); the app's
+  `downloadLecture` refuses it first with the same sentence, and
+  `oculus run --videos` skips it with a line saying why.
 - `cache::sync_lectures` reports its steps (`SyncStep`): connecting,
   listing, saving with the lecture count, then done with how many lectures
   were new, or failed. Both app callers emit them as `lecture-sync-progress`
@@ -1028,7 +1071,7 @@ The CLI binary may come from another worktree, and its file name must be `oculus
 - **Canvas rate limit** (`--canvas-limit on|off`, default `on` for `real` and `off` for `none`): leaky bucket with high-water mark `700`, leak rate `10` units/s, `50` added on arrival and replaced by the recorded `x-request-cost` on completion; arrivals at `>= 700` answer `403 Forbidden (Rate Limit Exceeded)` with `X-Rate-Limit-Remaining` and `X-Request-Cost`.
 - **Ed rate limit** (`--ed-limit on|off`, default `on` for `real` and `off` for `none`): token bucket with capacity `240` refilling at `4.0` tokens/s; an empty bucket answers `429` with a 61-byte JSON body and no `Retry-After`.
 - **Library digest** (`app/scripts/sync-bench/digest.ts`): hashes every file under `courses/**` (and records symlink targets) plus sorted-key `.oculus/file-manifest.json` and `.oculus/file-paths.json`. LibreOffice-derived sibling PDFs (`<name>.<office-ext>.pdf`) embed per-run timestamps and IDs, so they are compared by existence and power-of-two size class; loopback replay ports in rewritten URLs are normalised before hashing.
-- **Known gaps**: Ed challenge workspaces need a live `sahara` websocket that cannot be replayed, so `POST /api/challenges/:id/connect` answers `501` (logged as a per-slide warning) and workspace zips are skipped. Runs execute without `oculus.db`, so SQLite writes and calendar sync are not exercised; LibreOffice conversion runs for real when `soffice` is installed.
+- **Known gaps**: a sync fetches no Ed challenge workspace, and Resync's live `sahara` websocket cannot be replayed, so `POST /api/challenges/:id/connect` answers `501`. Runs execute without `oculus.db`, so SQLite writes and calendar sync are not exercised; LibreOffice conversion runs for real when `soffice` is installed.
 - **Privacy**: recordings and golden digests contain private course content, filenames and signed URLs — keep them outside the repo and never commit them.
 
 ## Gotchas
