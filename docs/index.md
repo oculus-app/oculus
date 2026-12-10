@@ -29,7 +29,7 @@ the root `CLAUDE.md` holds only the rules.
 | [onboarding.md](./onboarding.md) | First-run setup: the launch gate, the `onboarding` settings row, the steps, *Run setup again* |
 | [library-move.md](./library-move.md) | The one-shot move of an old library into the Drive tree at launch: plan, journal, renames, the database rewrite, `path_moves` |
 | [frontend.md](./frontend.md) | The frontend's data side: backend events, settings, parse state, library files, Drive's folder browser and commands, rows for files written outside the app, open tabs and queues following a move |
-| [shell.md](./shell.md) | Per-pane routers, tabs, the side panel, the rail, the Drive section and the subject's Files tab, window shortcuts, ⌘F, search |
+| [shell.md](./shell.md) | Per-pane routers, tabs, the side panel, the rail, the Drive section and the subject's Files tab, window shortcuts, ⌘F, search, the Search tab |
 | [ui.md](./ui.md) | The UI system: design rules, and the WebKit and CSS traps |
 | [viewers.md](./viewers.md) | Markdown, PDFs, source files, an Ed lesson's slides and challenges (read-only, Open in Ed), the media player (lectures, Up Next and library videos), transcription, dictation cleanup (Groq or S1-mini on a local llama-server, as chosen in Settings) and the in-app browser with downloads |
 | [drawing-whiteboard.md](./drawing-whiteboard.md) | Drive's two drawing kinds, whiteboards (`.whiteboard`, an infinite board) and notebooks (`.notebook`, paper pages): the open format, editor, shape labels, the contextual inspector, arrow binding and arrowheads, a notebook's page-bound camera and pen, page tools, the Draw button on a PDF, the page pictures chat agents read, PDF export, shared save sessions, the shared-drawing authority, and Rust/WebAssembly geometry |

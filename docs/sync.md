@@ -619,6 +619,34 @@ Workers share the course session cache and source-qualified cancellation flags.
   (`sources/echo360/store.rs`): the app's `echo360_sync_lectures` and the
   scrape's lecture pass through `cache::sync_lectures`, the CLI's
   `oculus run -l` directly, so the rows come out the same.
+- A lecture's identity is its Echo360 media id, but Echo360 sometimes re-issues
+  a recording under a new id and title at the same start (`GM15` becomes
+  `W10 L2 - Recursion`). After the upsert, `echo360::merge_superseded`
+  (`sources/echo360/superseded.rs`) finds each stored lecture of the subject
+  that the sync no longer lists and has the same `date` (date and start time)
+  as exactly one listed lecture, and folds it into that row, which has the
+  current id and title. Two listed lectures in one slot (two lecturers) are two
+  lectures, and a stale row beside them is left alone, as is a stale row with
+  no listed lecture at its start; nothing is deleted on a guess. The fold, in
+  one transaction (`store::merge_lecture`): the larger played position and the
+  finished flag, the later last-watched time, the chapters, chapter status
+  and found end (the new row's own when it has any), the intro with an adopted
+  video, the video and transcript paths and the recording folder where the new
+  row has none, `harness_threads.lecture_id`, and the old id written in saved
+  chat text and in a revision note's or artifact's `source_ref`. When both
+  rows have a folder, what is in the old one and not in the new moves across
+  (never overwriting) and its paths are rewritten; two rows that both hold a
+  video are left as they are and logged. Then the old row is deleted. The
+  same pass repairs a library that already holds such pairs, on its next sync.
+- After the folds, the same pass prunes (`prune_stale`): a stored lecture the
+  listing no longer holds, with nothing attached, is deleted. Nothing attached
+  means no video or transcript path, no progress, finished flag or last-watched
+  time, no chapters, chapter status or found end, no chat thread, no file in its
+  recording folder, and its id in no saved chat text and no revision note's or
+  artifact's `source_ref`. An unlisted lecture with any of those is kept and
+  logged. The guards: an empty listing prunes nothing, a failed listing is never
+  saved, and when the rows to delete are more than half of what the subject
+  holds, none is deleted and the sync logs it (a bad listing, not a clean-up).
 - `cache::sync_lectures` reports its steps (`SyncStep`): connecting,
   listing, saving with the lecture count, transcripts with how many of the
   missing ones have been asked for

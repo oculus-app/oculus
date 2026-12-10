@@ -85,12 +85,22 @@ pub fn terms(query: &str) -> Vec<String> {
         .collect()
 }
 
-/// `terms` as an FTS5 query matching a window that holds any of them. Each
-/// is quoted, so a word FTS5 reads as an operator stays a word.
-pub(super) fn match_any(terms: &[String]) -> String {
+/// Which of the query's words a window must hold.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Words {
+    /// At least one: the CLI's reading of a question.
+    Any,
+    /// Every one: the app's exact-word search.
+    Every,
+}
+
+/// `terms` as an FTS5 query. Each is quoted, so a word FTS5 reads as an
+/// operator stays a word.
+pub(super) fn matching(terms: &[String], words: Words) -> String {
+    let join = if words == Words::Any { " OR " } else { " AND " };
     terms
         .iter()
         .map(|t| format!("\"{t}\""))
         .collect::<Vec<_>>()
-        .join(" OR ")
+        .join(join)
 }

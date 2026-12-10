@@ -129,6 +129,13 @@ export async function searchTasks(
   );
 }
 
+/** Every task, subtasks included, as `searchTasks` lists them. */
+export async function countTasks(): Promise<number> {
+  const db = await getDb();
+  const [row] = await db.select<{ n: number }[]>(`SELECT COUNT(*) AS n FROM project_tasks`);
+  return row?.n ?? 0;
+}
+
 /** `null` if it has been deleted. */
 export async function getProject(id: number): Promise<DbProject | null> {
   const db = await getDb();

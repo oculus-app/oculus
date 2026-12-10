@@ -2,6 +2,8 @@ import { MagnifyingGlass, X } from "@phosphor-icons/react";
 import { FilterPopover } from "@/components/ui/filter/FilterPopover";
 import { FilterChecklist, type FilterOption } from "@/components/ui/filter/FilterChecklist";
 import { FilterChips } from "@/components/ui/filter/FilterChips";
+import { DidYouMean } from "@/components/ui/search/DidYouMean";
+import type { Suggestion } from "@/lib/search/suggest";
 import { THREAD_STATUSES, THREAD_TYPES, threadStatus, type EdThread, type ThreadFilters as Filters } from "@/lib/ed/threads";
 import { CategoryDot, ThreadKindIcon, ThreadStatusIcon } from "./ThreadIcons";
 
@@ -11,12 +13,14 @@ function countedOptions(options: readonly FilterOption[], values: readonly (stri
   return options.map((option) => ({ ...option, count: counts.get(option.value) ?? 0 }));
 }
 
-export function ThreadFilters({ threads, filters, onChange, shown, loading }: {
+export function ThreadFilters({ threads, filters, onChange, shown, loading, suggestion }: {
   threads: EdThread[];
   filters: Filters;
   onChange: (filters: Filters) => void;
   shown: number;
   loading: boolean;
+  /** A correction for the search words (`useDidYouMean`). */
+  suggestion: Suggestion | null;
 }) {
   // A category's colour is its top-level category's, so any of its threads has it.
   const colours = new Map<string, string | null>();
@@ -64,6 +68,11 @@ export function ThreadFilters({ threads, filters, onChange, shown, loading }: {
           {loading ? "Loading threads…" : `${shown === threads.length ? shown : `${shown} of ${threads.length}`} ${threads.length === 1 ? "thread" : "threads"}`}
         </span>
       </div>
+      {suggestion && (
+        <div className="px-6 pb-3">
+          <DidYouMean suggestion={suggestion} onUse={(query) => onChange({ ...filters, query })} variant="pill" className="-mt-1" />
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2 px-6 pb-3">
         {groups.map(({ key, label, noun, options }) => (
           <FilterPopover key={key} label={`${label}${filters[key].size ? ` (${filters[key].size})` : ""}`} active={filters[key].size > 0}>

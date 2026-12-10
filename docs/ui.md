@@ -15,6 +15,7 @@ Read this before any UI work.
 | shadcn primitives (flat) | `app/src/components/ui/` |
 | Toast shell (see below) | `app/src/components/ui/Toast.tsx` |
 | Composites built on them | `app/src/components/ui/layout/`, `app/src/components/ui/table/`, `app/src/components/ui/search/`, `app/src/components/ui/lightbox/` |
+| The "Did you mean" line under a search field (`DidYouMean`, with `useDidYouMean`) | `app/src/components/ui/search/DidYouMean.tsx`, `app/src/hooks/find/useDidYouMean.ts` |
 | Persisted view state and collapsed groups | `app/src/hooks/ui/useStoredState.ts` |
 | Single keys on a list (J/K, S, Enter…) and its focused row | `app/src/hooks/ui/useListKeys.ts`, `revealInScroller` in `app/src/lib/ui/scrollWithin.ts` |
 | Subject page width, loading rows and empty views | `app/src/components/subjects/SubjectPage.tsx`, `app/src/components/ui/layout/PageParts.tsx` |
@@ -899,6 +900,18 @@ a course keeps one colour across terms, and Personal defaults to neutral grey.
 Every `BreadcrumbItem` requires an icon, shown both inline and in the parent
 popover, including side panels. Subject categories use their navigation row's
 glyph; subject and project crumbs retain their custom identity icons.
+
+## A search field's correction is one line, not a toast
+
+`DidYouMean` is the one "Did you mean **partial** fractions?" for every search
+field: a whole-line button (`h-8`, 12.5px) in the brand colour with the changed
+words bold, and the key that also takes it as a `KeyCap` on the right (Tab in
+⌘K and the new-tab field, whose results list owns Enter and the arrows). It sits
+between the field and the list, in the popup's own padding. A suggestion needs
+a decision, so it stays inline; a toast would leave. In a container under 240px
+(the lecture dock) it is a 24px pill showing only the corrected words, the
+sentence in a `Tooltip`. The caller renders it only when `useDidYouMean`
+returns a suggestion; the rules are in [shell.md](./shell.md#search-is-one-module-behind-two-fields).
 
 ## A list page's toolbar holds Filter and Display
 

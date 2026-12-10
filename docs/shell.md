@@ -15,6 +15,11 @@ beside each tab's page, every window shortcut, ⌘F, and search.
 | WebView2 window shortcut dispatch | `app/src-tauri/src/shell/menu/windows.rs` |
 | ⌘-click → a new tab, app-wide | `app/src/lib/shell/newTabClicks.ts` |
 | Search (⌘K and the new-tab field), the new-tab page's Recent list | `app/src/lib/search/`, `app/src/lib/search/filters.ts`, `app/src/components/search/SearchList.tsx`, `app/src/stores/shell/recentTabsStore.ts` |
+| The Search tab: route table, Esc and arrow rules, the glass icon, the page and its rows | `app/src/lib/search/searchTab.ts`, `app/src/lib/shell/searchTab.ts`, `app/src/stores/shell/searchTabStore.ts`, `app/src/pages/search/`, `app/src/styles/search.css` |
+| The Search tab's Subjects mode: the grid, term fold, filter and arrows | `app/src/lib/search/subjectGrid.ts`, `app/src/pages/search/subjects/` |
+| The Search tab's Go to mode: the page list, its word lists and matcher, the rows | `app/src/lib/search/gotoPages.ts`, `app/src/pages/search/goto/` |
+| The Search tab's Types mode: the nine types, their counts, pills and lists | `app/src/lib/search/typeList.ts`, `app/src/lib/search/typeFilters.ts`, `app/src/lib/search/typeCounts.ts`, `app/src/pages/search/types/` |
+| "Did you mean": the engine, the English list, the library's words, the hook and the line | `app/src/lib/search/suggest.ts`, `app/src/lib/search/englishWords.ts`, `app/src/lib/search/englishWords.txt`, `app/src/lib/search/vocabulary.ts`, `app/src/hooks/find/useDidYouMean.ts`, `app/src/hooks/find/useLibraryVocabulary.ts`, `app/src/components/ui/search/DidYouMean.tsx`, `app/src-tauri/src/lectures/vocabulary.rs` |
 | Opening beside (file rows, citations, lecture rows) and a cited spot | `app/src/lib/files/openFile.ts`, `app/src/pages/subject/files/FilePage.tsx`, `app/src/pages/tools/FilePreviewPage.tsx`, `app/src/hooks/find/useLocateHighlight.ts` |
 | ⌘F: routing, find in rendered DOM, the find bar | `app/src/lib/menu/find.ts`, `app/src/hooks/find/useDomFind.ts`, `app/src/lib/menu/findText.ts`, `app/src/components/ui/search/FindBar.tsx`, `app/src/components/ui/search/PageFind.tsx`, `app/src/components/documents/editor/chrome/useEditorFind.ts` |
 | Shared page navigation: responsive drawer and desktop panel | `app/src/components/ui/layout/SideNavShell.tsx`, `app/src/hooks/ui/useSideNavPanel.ts` |
@@ -198,7 +203,7 @@ or folder that moved follow it
 ## The sidebar is an icon rail
 
 `app/src/components/sidebar/Sidebar.tsx` is a 52px column of icon buttons,
-each named by a tooltip on its right: Search (opens ⌘K), then Home, Chat,
+each named by a tooltip on its right: Search (the Search tab, below; ⌘K is still the palette), then Home, Chat,
 Calendar, Tasks, Subjects, Drive (a folder), Studio and Revision, and Sync and
 Settings pinned to the foot under a short hairline. The eight sections drag into any order on `useStripReorder`'s
 vertical axis, and the order is kept in `localStorage` (`railOrderStore`); a
@@ -439,6 +444,8 @@ items with the same front item and width.
   carries it too: `addTab(path, state)` seeds the first router entry
   (`AppTab.entryState`), so ⌘-click on expand, a citation or a file chip
   keeps the cited spot. It is not stored in `oculus-tabs`.
+  A lecture opened at a moment rides the same way as `{ mark }`
+  ([viewers.md](./viewers.md)).
 - **The header is one row, the same on every page** (`SidePanelHeader`): a
   switcher — up to three stacked item icons, then `+N`, opening a list with a
   × per item and a "New side tab" row that pushes `/new` — a rule, where the
@@ -575,13 +582,229 @@ navigates the pane. Its field is `SideNavSearch`
 `app/src/lib/search/filters.ts` owns the filter catalogue, tokens and resolution
 without database or navigation effects. ⌘K takes filters: `in:<subject>` and `type:<kind>`
 (a file kind is a `files.category`: notes, uploads, whiteboards and notebooks
-among them). Its Go to rows include Drive and Drive's Recent. Typing
+among them). Its Go to rows are the Search tab's Go to pages (`PLACES` derives from `GOTO_PAGES`). Typing
 the colon turns the key into a chip with the caret inside it, and the list shows
 only its values; picking one (or a space after an unambiguous value) fixes the
 chip, one per key. Backspace at a field's start drops the chip being typed, or
 else the last chip. Chips scope the SQL (`SearchScope` in
 `app/src/lib/db/search.ts`) and drop the Web and Go to sections; `runSearch`'s
 `offerFilters` is what the new-tab field leaves off.
+
+**Course content is the engine for the Search tab's mode of that name**
+(`searchCourseContent` in `app/src/lib/search/courseContent.ts`; data only, no
+screen). It returns four groups that are never mixed or re-ranked against each
+other — `slides`, `lectures`, `discussion`, `lessons` — each `{ hits, error }`,
+searched in parallel with `{ subjectId?, limitPerGroup?, only? }` (8 by
+default; `only` names the sources to read, and one left out is not searched and
+comes back empty). A
+group that throws reports its message in `error` with no hits and the others
+keep theirs, so a failure never reads as "no results"; a blank query searches
+nothing.
+
+- **Slides** are `searchPageText`'s best page per file (it also returns the
+  page's `text`). **Lectures** are `searchLectureText`
+  ([cli.md](./cli.md)), which stems and, like the other groups, needs every word
+  in one stretch of a transcript.
+- **Ed Discussion and Ed Lessons are read from their synced Markdown**, not the
+  database, which holds no text for them. `listSyncedMarkdown` lists the files
+  of a `files.category` (`ed`, `lessons`), `readSyncedText`
+  (`app/src/lib/search/syncedText.ts`) reads them 24 at a time and keeps each
+  until its row's stamps change, and a file that cannot be read is counted in
+  the group's `unreadable` rather than dropped quietly.
+- **Discussion** uses `filterEdThreads` — every word a substring of the title,
+  body and replies — and puts threads whose title has every word first, then the
+  newest. **Lessons** (`app/src/lib/ed/lessonSearch.ts`) apply the same rule to
+  a lesson's title, module and every slide's title and text, the index and its
+  slide files joined into one lesson ([sync.md](./sync.md)); the row names the
+  slide that says the most words. Rank: title or module, then slide title, then
+  body.
+- **Every row's `snippet` is `makeSnippet`** (`app/src/lib/search/snippet.ts`):
+  the text cleaned to plain prose (maths rendered as `f(x)`, `1/(x - 1)`,
+  `x^2`, `∫`; environments, markdown marks, HTML tags and link targets dropped;
+  code kept) cut to about 200 characters on word boundaries where the most
+  typed words meet, with `ranges` into the cleaned text for highlighting.
+
+**A misspelt word is offered a correction** ("Did you mean **partial**
+fractions?", `DidYouMean`, [ui.md](./ui.md)) in ⌘K, the new-tab field, the
+lecture dock's transcript find and Ed Discussion's thread search, all through
+one hook. `useDidYouMean(query, vocabulary,
+hasResultsFor)` waits 250 ms after the last keystroke, runs `suggestQuery`
+(`suggest.ts`) and shows the line only when `hasResultsFor` — the surface's own
+search, without the web row — finds something for the corrected query, so it
+never leads to an empty list. There is no "search instead for" link and no
+toast. Tab takes it where a field has a results list (⌘K and the new-tab
+field, with a "tab Use suggestion" hint in the palette footer); the transcript
+find and Ed have the button after the field, in Tab order.
+
+- **The engine is pure.** A word of four letters or more, with no digit and
+  not a stop word, is left alone when it is *known*: some vocabulary word
+  starts with it (contains it, for the transcript find and Ed, which match
+  substrings), or it starts a common English word. Otherwise it becomes the
+  vocabulary word with the same first letter within one Damerau-Levenshtein
+  edit (two from eight letters), the most frequent on a tie. The other words,
+  the spacing, the punctuation and the capitalisation stay; a name the
+  lectures only ever capitalise (Fubini) is capitalised.
+- **The English list is bundled** (`englishWords.txt`, about 38,500 words of
+  four letters or more, 170 KB front-coded, loaded on the first long query as
+  its own chunk). It exists so a real word the course never uses
+  ("matrices") is not taken for a typo. Its header carries the source and
+  licence ([retrieval.md](./retrieval.md#did-you-mean-reads-the-librarys-own-words)).
+- **The vocabularies differ by surface.** ⌘K and the new-tab field use the
+  course's words (`useLibraryVocabulary`, from the `library_vocabulary`
+  command); the transcript find uses only the words the lectures say; Ed
+  Discussion's is built in the page from the thread text already loaded
+  (`vocabularyFromText`, words said twice or more), counted once a word long
+  enough to be misspelt is typed. The transcript find's check is this
+  lecture's own lines.
+
+## The Search tab is a page the glass icon opens
+
+The rail's glass icon (`openSearchTab`) brings the most recently opened tab whose
+main pane is on `/search` forward, else opens one (`mostRecentSearchTab`: tab
+ids only grow, so the highest is the latest). Either way the field takes focus
+with its text selected (`useSearchFocus` is bumped per press, so a tab already
+in front refocuses too). The icon lights while the focused pane is on a Search
+page. ⌘K is unchanged: it still opens the palette.
+
+`SearchPage` (`app/src/pages/search/`) is one route, `/search/*`, and the path is
+its only state: `/search` is the start, `/search/<mode>` a mode
+(`types`, `subjects`, `goto`, `content`; an unknown one is the start). Search
+and its modes stay out of Recent (`recentKey`), and the tab is titled
+"Search" (`tabInfo`).
+
+- **The start** is the field, then "Search in" as four rows, not cards (Types,
+  Subjects, Go to, Course content: a short description and a count at the right),
+  then Recent, read from `recentTabsStore` as the new-tab page reads it and
+  resolved per item (`useRecentRows`): a lecture or file gets its type icon, its
+  subject's code with the subject colour dot, and a lecture its date (and start
+  time when two share a day); one lecture or file is one row.
+  Clicking a mode row navigates the pane to its route, so the breadcrumb
+  (Search › Mode), ⌘[ and Esc all go back. Every mode is built (below).
+- **Typing at the start replaces both lists with results**: the same grouped
+  `useSearch` over titles that ⌘K and the new-tab field run, with "Did you mean"
+  (Tab takes it). Until the first results for typed text arrive, the page keeps
+  showing what it had (`useSearchFor` says which query a set answers), so the
+  empty query's list never flashes. ↵ in the field opens the first row. A
+  lecture, a file, slide or Ed post (`opensBeside`) or a web page opens beside
+  the page and Search stays; a subject, Go to page or type opens in the pane;
+  ⌘↵ or ⌘-click opens a tab. Document snippets are cut from the page's whole
+  text through `makeSnippet`, so image and link syntax never shows. The text
+  is cleared on entering or leaving a mode. A row's subject is its colour dot and
+  code (`SubjectMeta`), and lectures of one day get their start times as Recent's
+  do (`withSameDayTimes`).
+- **Keys** (pure rules in `searchTab.ts`, tested): ↓ from the field moves real
+  focus into the rows, one row per press across every group, no wrapping; ↑ from the
+  first row returns to the field; typing on a row goes back to the field and is
+  heard there. The rows are one Tab stop (the last focused, else the first), so Tab
+  runs field, then the list. Esc closes the tab's side panel, then clears the text,
+  then goes up a level (Back when the pane came from the start, else a
+  navigation to it); at the start with nothing typed it does nothing.
+- **The row look** (`NavRow`, `app/src/styles/search.css`) has no fill and no side
+  bar: the hovered or focused row's title goes ink and medium and the other
+  rows' ease back, a ↵ key cap appears on it, and only keyboard focus draws the
+  1px brand outline.
+- **Narrow panes use the pane's width**: the page is a container
+  (`@container/pane`), so a split pane or page zoom behaves like a narrow window.
+  Under 480px the padding and the optional footer hints shrink, and under 440px a
+  row's count and ↵ key cap give way to a line under its title.
+- **Course content is four groups under tick boxes**
+  (`app/src/pages/search/content/`; the engine is above). Slides, Lectures,
+  Ed Discussion and Ed Lessons are real tick boxes under the field, all ticked
+  at first, each with its count (`SourceBoxes`; rules in `contentSources.ts`,
+  the choice in `searchSourcesStore`, kept for the session and shared by every
+  Search tab). Unticking hides the group, skips that search (`useCourseContent`
+  asks only ticked sources, and ticking one again asks it only if it was never
+  asked for this query) and updates "N results in M terms". The last ticked box
+  is disabled with the tooltip "At least one source must stay ticked". A failed
+  group shows "!" on its box and, in its place, the error with Try again; the
+  other groups still show, and nothing is a toast. Every subject is searched; a
+  "Subject" pill narrows. Inside each group rows sit under their term, this term
+  first and best match first within a term (`splitByTerm`, `contentTerms.ts`),
+  and older terms fold under "Earlier terms". Previews are plain text
+  (`SnippetText`; no LaTeX or Markdown). ↵ opens a lecture in the side panel at
+  the matched second (`openLectureAt`, [viewers.md](./viewers.md)), a slide as
+  its PDF at that page, an Ed post or lesson as its file; ⌘↵ opens a tab. Lectures
+  of one day show their start times (`withSameDayTimes`) and every row has its
+  subject dot. With no match the page offers "Did you mean" (a correction is
+  offered only if it finds something among the ticked sources) and "Ask in Chat",
+  which opens a new chat with the words as its draft. The Types lists and the
+  start field offer "Did you mean" when a name search finds nothing
+  (`useNameSuggestion`).
+- **Subjects is a grid of tiles** (`app/src/pages/search/subjects/`; the pure
+  rules are `app/src/lib/search/subjectGrid.ts`). This term's subjects sit under
+  the term's name (or "This term" when current subjects span terms) in a grid of
+  `minmax(200px, 1fr)` columns that follows the pane's width. A tile
+  (`SubjectTile`) has the subject's own colour as a 4px left edge, its code, its
+  name (two lines at most) and, when `newFilesStore` counts any, "N new files";
+  lecture counts are not shown. Older terms fold under "Earlier terms" (newest
+  term first, "N terms · M subjects" on the button); typing text that matches an
+  earlier subject opens the fold, and a click on the button overrides that until
+  the text changes. The field filters by code or name (`matchSubjects`: every
+  word typed must be in the code or the name). Arrows follow where the tiles are
+  drawn (`gridMove` over their rects): ← → step through reading order, ↑ ↓ go to
+  the nearest tile above or below, also across the two grids, ↑ from the top row
+  returns to the field, ↓ from the field enters the first tile; in the field only
+  ↓ leaves it. ↵ (or a click) opens the subject's Overview (`/subjects/<id>`) in
+  the pane, ⌘↵ or ⌘-click in a tab, and ↵ in the field opens the first tile.
+  The hover and focus look is the rows' (`sr-row`). With no subjects at all the
+  page says "No subjects yet." / "Sync adds your subjects from Canvas." with an
+  Open Sync button; a filter with no match says so, offers "Did you mean"
+  (`useNameSuggestion` over codes and names) and a Clear filter button. The start
+  row's count is the number of current subjects.
+- **Go to lists every page of the app**, found by name or by what it does
+  (`app/src/lib/search/gotoPages.ts`, `app/src/pages/search/goto/GotoView.tsx`).
+  `GOTO_PAGES` is the one list (also the palette's `PLACES` and the start row's
+  count): the sections, Drive's Recent, Revision's four pages, Studio's four, and
+  one page per `SETTINGS_PAGES` entry, each with a route, a title as crumbs
+  ("Settings · Appearance"), an icon, a one-line description and a hand-kept
+  word list of synonyms and tasks ("dark", "zoom", "login", "keys"). A Settings
+  page is declared in `SETTINGS_INFO`, typed by page id, so adding one to
+  Settings fails the build until it has words. No model is called.
+  `matchPages` drops filler words (`meaningfulWords`: "make the app dark" is
+  "dark"), then scores each typed word against the name's words (exact 10,
+  prefix 8) and the word list (exact 6, prefix 4), forgiving a trailing "s", and
+  adds 6 when the whole phrase sits inside a page's words. A page matches when
+  any word does; the order is the number of typed words matched, then the score,
+  then the list's own order. The empty field (or only filler) lists every page
+  under Sections, Settings and Studio with counts; text lists "Best match" and
+  "Also". A row's second line is the description, then "matched" and the typed
+  words that found it. ↵ goes there in the pane, ⌘↵ opens a tab (`useOpenItem`),
+  and ↵ in the field takes the first row. Nothing matching shows "No page of the
+  app matches “…”." / "Search your library for it instead." with a Search
+  everything button, and "Did you mean" over the names and words
+  (`useNameSuggestion`); the button goes to the start with the text in its field
+  (`SearchPage` keeps it across the mode change's reset).
+- **Types is nine rows in two groups** (`SEARCH_TYPES`; labels, plurals and icons
+  are the palette's kinds in `filters.ts`): From your courses (Assignment,
+  Announcement, Quiz, Page) and Yours (Note, Upload, Whiteboard, Notebook,
+  Task), each with a description and a real count (`loadTypeCounts`: files per
+  `files.category`, and for Task the tasks). Typing narrows the rows by name
+  and description (two columns, one under 600px of pane). A row is a route,
+  `/search/types/<type>`, titled Search › Types › Assignments (Task stays
+  singular); Esc goes up one level at a time (`searchUpHref`), Back when that is
+  where the pane came from.
+- **A type's page reads its whole list once and narrows in memory**, so typing
+  and the pills never query again. A file type lists the files of its category
+  (`searchLibraryFiles` with an empty query: this term first, then recently
+  opened), the field matches the title and subject code, and Subject is a
+  pill; **assignments and quizzes** also have their Markdown headers read
+  (`parseTaskDoc`, through `readSyncedText`) for Due and Status pills, a chip
+  that says Submitted, Closed, Overdue, Due soon or To do in words, and an order
+  of coming deadlines soonest first, then past ones newest first, undated
+  last (`typeFilters.ts`). A row opens as the palette's does (`fileItem`
+  through `useOpenItem`): a file, slide or lecture beside the page, anything
+  else in the pane, ⌘↵ in a tab. At most 300 rows are drawn, with a line
+  saying so.
+- **Task opens on tasks, with a Tasks | Projects switch** (`TasksSwitch`: a
+  tablist, ← → Home End, a thumb that slides) over `searchTasks` and
+  `searchProjects` read whole. Each list has its own Subject, Due and Status
+  pills; switching clears them. A task or project opens in the pane.
+- **Loading, empty and failed lists** sit in the list's own place, never a
+  toast: bones in a row's shape while it reads, one line and an action when
+  nothing remains ("No assignments match." with Clear filters; "No type
+  matches “x”."), and a tinted callout with Try again when the read fails
+  (a file whose Markdown cannot be read is counted and left out, not
+  dropped quietly).
 
 ## Gotchas
 

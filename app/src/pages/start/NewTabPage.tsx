@@ -1,14 +1,17 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Chat, Globe, MagnifyingGlass } from "@phosphor-icons/react";
 import { useNavigate } from "react-router-dom";
 import { ROW, Section } from "@/components/home/Section";
 import { SearchList, useSearchSelection } from "@/components/search/SearchList";
+import { DidYouMean } from "@/components/ui/search/DidYouMean";
 import { tabInfo } from "@/components/tabs/tabInfo";
 import { usePaneTab, useTabId } from "@/components/tabs/TabContext";
+import { useDidYouMean } from "@/hooks/find/useDidYouMean";
+import { useLibraryVocabulary } from "@/hooks/find/useLibraryVocabulary";
 import { useSearch } from "@/hooks/find/useSearch";
 import { useSubjects } from "@/hooks/data/useSubjects";
 import { searchEngine, searchHome } from "@/lib/browser";
-import { openSearchItem, type SearchItem } from "@/lib/search";
+import { openSearchItem, runSearch, type SearchItem } from "@/lib/search";
 import { openUrlInFocusedPane } from "@/lib/shell/tabRouters";
 import { chatHref } from "@/lib/harness";
 import { useRecentTabsStore } from "@/stores/shell/recentTabsStore";
@@ -35,8 +38,22 @@ export default function NewTabPage() {
   const { subjects, current } = useSubjects();
 
   const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
   const typing = query.trim() !== "";
   const sections = useSearch(typing ? query : "", { subjects, current });
+  const vocabulary = useLibraryVocabulary(query.trim().length >= 4);
+  // The web row is always there, so only the library's own results count.
+  const hasResultsFor = useCallback(
+    async (corrected: string) =>
+      (await runSearch(corrected, { subjects, current, noWeb: true })).length > 0,
+    [subjects, current],
+  );
+  const suggestion = useDidYouMean(query, vocabulary?.course, hasResultsFor);
+  // The correction replaces the query and the caret returns to the field.
+  const takeSuggestion = (corrected: string) => {
+    setQuery(corrected);
+    inputRef.current?.focus();
+  };
 
   const openHere = async (url: string) => {
     await openUrlInFocusedPane(url);
@@ -69,11 +86,15 @@ export default function NewTabPage() {
           <div className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 focus-within:border-brand/50">
             <MagnifyingGlass size={14} className="shrink-0 text-muted-foreground" />
             <input
+              ref={inputRef}
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Escape" && query) {
+                if (e.key === "Tab" && suggestion && !e.shiftKey) {
+                  e.preventDefault();
+                  takeSuggestion(suggestion.query);
+                } else if (e.key === "Escape" && query) {
                   e.stopPropagation();
                   setQuery("");
                 }
@@ -86,6 +107,11 @@ export default function NewTabPage() {
 
           {typing && (
             <div className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
+              {suggestion && (
+                <div className="border-b border-border-subtle px-1.5 py-1">
+                  <DidYouMean suggestion={suggestion} onUse={takeSuggestion} hint="tab" />
+                </div>
+              )}
               <SearchList
                 sections={sections}
                 selected={selected}

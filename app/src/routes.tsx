@@ -38,6 +38,8 @@ export const routes: RouteObject[] = [
       { index: true, element: <HomePage /> },
       // Where the + button and ⌘T land.
       { path: "new", element: <NewTabPage /> },
+      // The glass icon's page; the splat is a mode (`app/src/lib/search/searchTab.ts`).
+      { path: "search/*", lazy: page(() => import("@/pages/search/SearchPage")) },
       { path: "chat", lazy: page(() => import("@/pages/tools/ChatPage")) },
       { path: "revision", element: <RevisionLayout />, children: [
         { index: true, lazy: page(() => import("@/pages/revision/CheatSheetPage")) },

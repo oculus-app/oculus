@@ -3,6 +3,7 @@ import { CircleNotch, DownloadSimple } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { downloadLecture } from "@/stores/lectures/lectureDownloadStore";
 import { spanAt } from "@/lib/lectures/media";
+import type { LectureMark } from "@/lib/lectures/mark";
 import type { Lecture, SourceNum } from "@/lib/db";
 import { contentEnd } from "@/lib/lectures/end";
 import { chaptersInLectureTime, introSecs, openAt, toLectureTime } from "@/lib/lectures/timeline";
@@ -36,6 +37,10 @@ import { VideoFrame } from "@/components/lectures/player/VideoFrame";
 interface LecturePlayerProps {
   lecture: Lecture;
   startAt?: number;
+  /** The passage the lecture was opened at (`lib/lectures/mark.ts`): banded in
+   *  the transcript and drawn on the scrub bar until cleared. */
+  mark?: LectureMark;
+  onClearMark?: () => void;
   /** Fired after anything persisted changes (progress, downloads). */
   onRefresh: () => void;
 }
@@ -47,7 +52,7 @@ interface LecturePlayerProps {
  * Everything shown is lecture time; the intro is the player's hidden lead
  * (`lib/lectures/timeline.ts`).
  */
-export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProps) {
+export function LecturePlayer({ lecture, onRefresh, startAt, mark, onClearMark }: LecturePlayerProps) {
   const [error, setError] = useState<string | null>(null);
 
   /** Every tab stays mounted and there is one `<video>` per source app-wide, so
@@ -62,11 +67,31 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
   const onScreen = useTabActive();
   const owner = useSyncExternalStore(subscribePlaybackOwner, playbackOwner);
   const transcriptVisible = usePlayerPrefs((s) => s.transcriptVisible);
-  const dockTab = usePlayerPrefs((s) => s.dockTab);
+  const [markTab, setMarkTab] = useState(mark != null);
+  const savedDockTab = usePlayerPrefs((s) => s.dockTab);
+  const dockTab: DockTab = markTab ? "transcript" : savedDockTab;
   const layoutPref = usePlayerPrefs((s) => s.layout);
   const mainPref = usePlayerPrefs((s) => s.mainSource);
   const setPrefs = usePlayerPrefs((s) => s.set);
-  const handleDockTabChange = useCallback((dockTab: DockTab) => setPrefs({ dockTab }), [setPrefs]);
+  // A moment opens the dock on the Transcript tab without touching the saved
+  // tab; the student's own tab pick ends it. Adjusted during render, so the
+  // first frame already has the transcript in front.
+  const markSeq = mark?.seq;
+  const [seenSeq, setSeenSeq] = useState<number | null>(null);
+  if (markSeq != null && markSeq !== seenSeq) {
+    setSeenSeq(markSeq);
+    setMarkTab(true);
+  }
+  useEffect(() => {
+    if (markSeq != null) setPrefs({ transcriptVisible: true });
+  }, [markSeq, setPrefs]);
+  const handleDockTabChange = useCallback(
+    (dockTab: DockTab) => {
+      setMarkTab(false);
+      setPrefs({ dockTab });
+    },
+    [setPrefs],
+  );
 
   const { urls, sources, downloading, dlProgress } = useLectureSources(lecture);
 
@@ -143,6 +168,7 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
     lead: intro,
     dockTab,
     allowSideDock: !splitPane,
+    dockMarked: mark != null,
     // Captions come from the cues: no transcript, nothing to toggle.
     hasCaptions: !!lecture.transcript_path,
     elsewhere,
@@ -163,12 +189,12 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
   const requested = useRef<string | null>(null);
   useEffect(() => {
     if (!onScreen || !mainSrc || startAt == null || !Number.isFinite(startAt) || startAt < 0) return;
-    const key = `${lecture.id}:${startAt}`;
+    const key = `${lecture.id}:${startAt}:${markSeq ?? ""}`;
     if (requested.current === key) return;
     requested.current = key;
     startRef.current = { at: startAt };
     claimPlayback(tabId, stripTab, lecture.id);
-  }, [lecture.id, startAt, onScreen, mainSrc, tabId, stripTab]);
+  }, [lecture.id, startAt, markSeq, onScreen, mainSrc, tabId, stripTab]);
   const pipAspect = useSharedElement({
     requestAt: startAt,
     lecture,
@@ -239,6 +265,7 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
       chapters={chapterStarts}
       endAt={found != null ? toLectureTime(found, intro) : null}
       error={error}
+      marked={mark ? { from: mark.from, to: mark.to } : null}
       dockLabel={
         !lecture.transcript_path && dockTab === "transcript"
           ? "Download transcript"
@@ -324,6 +351,8 @@ export function LecturePlayer({ lecture, onRefresh, startAt }: LecturePlayerProp
           following={following}
           onScrollAway={onScrollAway}
           onBackToLive={onBackToLive}
+          mark={mark}
+          onClearMark={onClearMark}
         />
       }
     >

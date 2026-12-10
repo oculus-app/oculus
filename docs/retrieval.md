@@ -28,6 +28,7 @@ over the same pages sits beside it.
 | The serial index queue (app side) | `app/src/stores/sync/indexStore.ts` |
 | Frontend embed calls, `embedReady`, backlog query | `app/src/lib/pipeline/retrieval.ts` |
 | Lexical query (`searchPageText`) | `app/src/lib/db/search.ts` |
+| The library's words for "did you mean": `library_vocabulary` over `pages_fts`'s terms, titles and the lecture cache | `app/src-tauri/src/lectures/vocabulary.rs`, `app/src-tauri/src/lectures/search/words.rs` |
 | Parse → embed hop | `app/src/hooks/backend/useBackendEvents.ts` |
 | Terminal query path (`oculus search`) | `app/src-tauri/src/bin/oculus/commands/query/` |
 
@@ -271,6 +272,42 @@ actually changed (migration 38), so an upsert of the same text leaves the
 index untouched. A `files` cascade delete fires no trigger, so stale entries can linger — every read joins
 `pages ON pages.id = pages_fts.rowid`, so they cost ranking, never
 correctness.
+
+## "Did you mean" reads the library's own words
+
+The suggestions in ⌘K and the transcript find (`app/src/lib/search/suggest.ts`,
+[shell.md](./shell.md#search-is-one-module-behind-two-fields)) correct a typo
+to a word the library contains, so they need its words. `library_vocabulary`
+(`lectures/vocabulary.rs`, in the harness crate because it joins pages and
+lectures) returns two lists of `[word, times it occurs, reads as a name]`:
+
+- **The course's**: the terms of `pages_fts`, read through a temporary
+  `fts5vocab` table (letters only, three to twenty-four of them, on at least two
+  pages, which drops the typos of scanned text; about 8,900 words on a
+  4,900-page library, 0.1 s), plus the words of file names, lecture titles,
+  subject names and the letters of subject codes, plus everything the lectures
+  say.
+- **The lectures'**: words the transcripts say twice or more
+  (`lectures/search/words.rs`, counted over the windows the lecture cache
+  already holds). A word capitalised in nine of ten occurrences is a name.
+
+Both are held in memory. The page and title words are read again when a
+stamp moves (page count, newest page id, bytes of page text, and the counts and
+name lengths of files, lectures and subjects, all cheap); the lecture words come
+from `lectures::search::Cache`, which rebuilds when a transcript changes, so
+its build count is part of the stamp the command returns. The caller passes the
+last stamp as `since` and gets only the stamp back while nothing moved. The
+first call builds the lecture table, as the first lecture search does.
+
+**A bundled English word list decides what is a real word.** `englishWords.txt`
+is SCOWL (Spell Checker Oriented Word Lists) 2020.12.07, sizes 10, 20 and 35 of
+`american-words` and `english-words`, letters only, four to twenty-four of them:
+38,573 words in 170 KB, front-coded. SCOWL is Kevin Atkinson's, under a
+permissive notice (copy, modify and distribute for any purpose, keeping the
+notice), over public-domain Moby and UK wordlist sources; the notice is
+the file's header and the README's licence section names it. Without the list a
+word the course never uses and that sits one edit from one it does would be
+"corrected".
 
 ## Gotchas
 

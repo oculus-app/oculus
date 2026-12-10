@@ -576,7 +576,9 @@ on disk holds the name (`layout::new_recording_rel`).
 `db::store::recording_folder` chooses it the first time anything of the
 lecture is written (a download, a transcript, chapter frames) and stores it
 data-dir-relative in `lectures.folder_rel` (unique ignoring case), so a
-later title change never moves it; every reader takes it from the row. A
+later title change never moves it; a lecture Echo360 re-issues under a new
+id takes the old row's folder (`echo360::merge_superseded`, [sync.md](./sync.md));
+every reader takes it from the row. A
 recording from before the Drive tree gets its folder from the library move
 ([library-move.md](./library-move.md)).
 `lectures.video_path`, `video2_path` and `transcript_path` stay absolute and

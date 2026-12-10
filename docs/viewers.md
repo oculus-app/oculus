@@ -1201,6 +1201,27 @@ and the elements stay on **file time**.
   Don't call `measure()` on a search: heights are cached by cue key and survive
   it. Key callbacks stay stable between searches so a playback highlight does
   not rebuild every row's offsets. Chapters are [chapters.md](./chapters.md).
+- **A lecture opens at a moment with a mark.** A chat citation
+  (`#t=from-to`) or a search hit calls `openLectureAt`
+  (`app/src/lib/lectures/openAt.ts`): the side panel (or a tab) opens the
+  lecture with `&at=from` in the URL and `{ mark: { from, to, phrase?, seq } }`
+  in router state (`lib/lectures/mark.ts`; not stored). `LecturePlayer` opens
+  the dock on the Transcript tab without touching the saved tab (the student's
+  own tab pick ends it) and `FollowList`'s `reveal` brings the first marked
+  line to the top of the list, clear of its fade (`REVEAL_TOP`), once the cues
+  are in and again after the dock's slide; the follow-scroll holds off for
+  `REVEAL_HOLD_MS` so the playhead arriving doesn't move it. A bottom dock holding
+  a mark keeps at least `MARKED_MIN_H` (`useTranscriptDock`) so a few lines show. Lines overlapping from-to (`markedCues`) get `bg-brand/15`
+  and a 2px brand rule (the playing line inside, `bg-brand/25 text-brand`), the first with a screen-reader "Matched passage"; inside them the
+  exact typed phrase is marked (`phraseRanges`: case-insensitive, punctuation
+  and spacing runs interchangeable), not its words, and the dock's find field is
+  not used. `MatchChip` under the tabs reads "Matched: phrase · range" (just
+  "Matched" with no phrase), truncating the phrase, with Back to match (seek to
+  `from` and scroll to the band) and ×. The mark stays until × or another
+  moment opens in the lecture; playing, scrolling and seeking keep it. The seek
+  bar draws from-to as a decorative range. With no video the picture area is
+  unchanged and `startAt` is claimed once the download lands, so playback starts
+  at `from`.
 
 Playback's ordered cue and chapter starts use an upper-bound lookup,
 including the last entry when timestamps coincide. A player subscribes only to

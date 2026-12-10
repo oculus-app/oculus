@@ -9,3 +9,10 @@ export const IDLE_RESYNC_MS = 8000;
 
 /** The countdown ring's stroke, in px. */
 export const RING_STROKE = 1.5;
+
+/** Where a revealed row's top sits below the list's own top padding: clear of
+ *  the 40px fade the list draws there. */
+export const REVEAL_TOP = 32;
+
+/** How long after a reveal the follow-scroll holds off, for the seek to land. */
+export const REVEAL_HOLD_MS = 2000;

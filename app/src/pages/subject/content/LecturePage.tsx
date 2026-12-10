@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Navigate, useParams, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { getLectures, type Lecture } from "@/lib/db";
 import { LecturePlayer } from "@/components/lectures/LecturePlayer";
 import { LoadingFill } from "@/components/ui/layout/PageParts";
@@ -8,6 +8,7 @@ import { LECTURES_TAB, SubjectTrail } from "@/components/subjects/SubjectCrumbs"
 import { recordRecent } from "@/lib/activity/recents";
 import { useWindowEvent } from "@/hooks/backend/useEvents";
 import { LECTURES_CHANGED_EVENT } from "@/lib/lectures";
+import { routeMark } from "@/lib/lectures/mark";
 import { LECTURE_DOWNLOADED_EVENT } from "@/stores/lectures/lectureDownloadStore";
 
 /**
@@ -18,6 +19,11 @@ export default function SubjectLecturePage() {
   const { subjectId } = useParams();
   const [searchParams] = useSearchParams();
   const lectureId = searchParams.get("id");
+  const { state: routeState } = useLocation();
+  const routed = useMemo(() => routeMark(routeState), [routeState]);
+  // The × lasts until another moment opens (a new `seq`); nothing is stored.
+  const [clearedSeq, setClearedSeq] = useState<number | null>(null);
+  const mark = routed && routed.seq !== clearedSeq ? routed : undefined;
   const id = Number(subjectId);
 
   const [lecture, setLecture] = useState<Lecture | null>(null);
@@ -65,7 +71,13 @@ export default function SubjectLecturePage() {
       <PaneHeaderRow className="h-11 shrink-0 flex items-center gap-2.5 px-5 border-b border-border-subtle">
         <SubjectTrail subjectId={id} tab={LECTURES_TAB} title={lecture.title} />
       </PaneHeaderRow>
-      <LecturePlayer lecture={lecture} onRefresh={refresh} startAt={searchParams.has("at") ? Number(searchParams.get("at")) : undefined} />
+      <LecturePlayer
+        lecture={lecture}
+        onRefresh={refresh}
+        startAt={searchParams.has("at") ? Number(searchParams.get("at")) : undefined}
+        mark={mark}
+        onClearMark={() => routed && setClearedSeq(routed.seq)}
+      />
     </div>
   );
 }

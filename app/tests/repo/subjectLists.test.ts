@@ -26,6 +26,8 @@ const ALLOWED = new Map<string, number>([
   ["src-tauri/src/db/proposals/inspect.rs", 1],
   // Drive's folder-to-subject lookup.
   ["src-tauri/src/library/drive/ops/rows.rs", 0],
+  // The words of subject names and codes, for "did you mean".
+  ["src-tauri/src/lectures/vocabulary.rs", 0],
   // Onboarding's "is there a library yet".
   ["src-tauri/src/sources/institution/configure.rs", 0],
 ]);

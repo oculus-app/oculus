@@ -2,6 +2,7 @@ import { FILE_PREVIEW_ROUTE, TOP_LEVEL_FILE_ROUTE } from "@/lib/files/labels";
 import { TOP_LEVEL } from "@/lib/files/libraryLayout";
 import { create } from "zustand";
 import { browseId } from "@/lib/browser";
+import { isSearchPath } from "@/lib/search/searchTab";
 import { isGoneRoute } from "@/lib/shell/goneRoutes";
 import type { FollowedRoute } from "@/lib/shell/pathFollow";
 
@@ -29,13 +30,14 @@ export interface RecentTab {
  *  task gets its own. */
 export function recentKey(path: string): string | null {
   const [pathname, search = ""] = path.split("?");
-  // A browser tab's id dies with its page; `/new` lists this very trail;
+  // A browser tab's id dies with its page; `/new` and Search list this very trail;
   // `/subjects` only redirects to a subject, which records itself.
   if (
     isGoneRoute(pathname) ||
     browseId(pathname) != null ||
     pathname === "/" ||
     pathname === "/new" ||
+    isSearchPath(pathname) ||
     pathname === "/subjects"
   )
     return null;

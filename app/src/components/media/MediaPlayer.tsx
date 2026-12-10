@@ -55,6 +55,8 @@ interface MediaPlayerProps {
   chapters?: number[];
   /** Second the lecture's content ends, flagged on the scrub bar. */
   endAt?: number | null;
+  /** A passage drawn on the scrub bar, in seconds. */
+  marked?: { from: number; to: number } | null;
   /** Above the scrub bar — the lecture's chapter name. */
   aboveSeek?: ReactNode;
   /** Buttons between speed and the dock button. */
@@ -82,6 +84,7 @@ export function MediaPlayer({
   chapters = NO_STARTS,
   endAt = null,
   aboveSeek,
+  marked,
   controls,
   dockLabel,
   captions = true,
@@ -189,6 +192,7 @@ export function MediaPlayer({
                 chapters={chapters}
                 endAt={endAt}
                 dimmed={leading}
+                marked={marked}
                 onSeek={player.scrub}
               />
 

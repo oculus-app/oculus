@@ -1,5 +1,5 @@
 import { shortcut } from "@/lib/platform";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { MagnifyingGlass, X } from "@phosphor-icons/react";
 import {
   Dialog,
@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { KeyHint } from "@/components/search/KeyHint";
+import { DidYouMean } from "@/components/ui/search/DidYouMean";
 import {
   SearchGlyph,
   SearchList,
@@ -21,12 +22,15 @@ import {
   filterToken,
   openSearchItem,
   matchesFilterDraft,
+  runSearch,
   resolveFilter,
   withFilter,
   type FilterDraft,
   type SearchFilter,
   type SearchItem,
 } from "@/lib/search";
+import { useDidYouMean } from "@/hooks/find/useDidYouMean";
+import { useLibraryVocabulary } from "@/hooks/find/useLibraryVocabulary";
 import { useSearch } from "@/hooks/find/useSearch";
 import { useTauriEvent } from "@/hooks/backend/useEvents";
 import { usePaletteStore } from "@/stores/shell/paletteStore";
@@ -84,6 +88,14 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   // lands, and the list is its values until it is picked.
   const [draft, setDraft] = useState<FilterDraft | null>(null);
   const sections = useSearch(query, { subjects, current, filters, offerFilters: true, draft });
+  const vocabulary = useLibraryVocabulary(!draft && query.trim().length >= 4);
+  // The web row is always there, so only the library's own results count.
+  const hasResultsFor = useCallback(
+    async (corrected: string) =>
+      (await runSearch(corrected, { subjects, current, filters, noWeb: true })).length > 0,
+    [subjects, current, filters],
+  );
+  const suggestion = useDidYouMean(query, vocabulary?.course, hasResultsFor, { enabled: !draft });
 
   function addFilter(filter: SearchFilter) {
     setFilters((fs) => withFilter(fs, filter));
@@ -93,6 +105,12 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
 
   function removeFilter(filter: SearchFilter) {
     setFilters((fs) => fs.filter((f) => f !== filter));
+    inputRef.current?.focus();
+  }
+
+  // The correction replaces the query; the caret returns to the field.
+  function takeSuggestion(corrected: string) {
+    setQuery(corrected);
     inputRef.current?.focus();
   }
 
@@ -147,6 +165,11 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0;
 
   function onInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Tab" && suggestion && !e.shiftKey) {
+      e.preventDefault();
+      takeSuggestion(suggestion.query);
+      return;
+    }
     if (e.key !== "Backspace" || !atStart(e)) return;
     // Back into the chip being typed, else take the last chip off.
     if (draft) {
@@ -207,6 +230,12 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         />
       </div>
 
+      {suggestion && (
+        <div className="border-b border-border-subtle px-1.5 py-1">
+          <DidYouMean suggestion={suggestion} onUse={takeSuggestion} hint="tab" />
+        </div>
+      )}
+
       <SearchList
         sections={sections}
         selected={selected}
@@ -225,6 +254,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           <>
             <KeyHint keys="↵" label="Open" />
             <KeyHint keys={shortcut("mod+Enter")} label="Open in new tab" />
+            {suggestion && <KeyHint keys="tab" label="Use suggestion" />}
           </>
         )}
         <KeyHint keys="esc" label="Close" />

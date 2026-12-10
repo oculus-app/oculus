@@ -27,6 +27,7 @@ import {
   subjectItem,
   webItems,
 } from "./items";
+import { queryWords } from "@/lib/ed/threads";
 import type { SearchOptions, SearchSection } from "./types";
 
 /**
@@ -124,7 +125,7 @@ export async function runSearch(
     { heading: "Lectures", items: lectures.map(lectureItem) },
     {
       heading: "In documents",
-      items: pages.filter((p) => !byTitle.has(p.file_id)).map(pageItem),
+      items: pages.filter((p) => !byTitle.has(p.file_id)).map((p) => pageItem(p, queryWords(query))),
     },
     {
       heading: "Go to",

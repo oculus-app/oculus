@@ -1,25 +1,33 @@
 //! Search over lecture transcripts: which stretch of which recording says
 //! the query's words. Each transcript is cut into windows of about 30 s,
 //! the windows are ranked by bm25 in an SQLite FTS5 index built in memory
-//! for the one call, and neighbouring hits in one recording merge into a
-//! passage. Nothing is stored, so nothing goes stale and a read-only library
-//! is enough. The ranking is the lecture-recall eval's prototype
-//! (`data/evals/lecture-recall/lecture_search.py`), ported as it is;
-//! docs/cli.md says what the CLI prints.
+//! (for one call in the CLI, kept by `cache` in the app), and neighbouring
+//! hits in one recording merge into a passage. Nothing is stored on disk, so
+//! a read-only library is enough. The ranking is the lecture-recall eval's
+//! prototype (`data/evals/lecture-recall/lecture_search.py`), ported as it
+//! is; docs/cli.md says what the CLI prints.
 
+mod cache;
 mod clock;
 mod index;
+mod library;
 mod merge;
 mod query;
 mod windows;
+mod words;
 
+#[cfg(test)]
+mod library_tests;
 #[cfg(test)]
 mod tests;
 
+pub use cache::{shared as shared_cache, Cache, SaidWord};
 pub use clock::{clock, parse_clock};
+pub use library::{find, load, one_recording, transcripts_on_record, Hit, Library, Recording};
 pub use merge::{passages, Passage};
 pub use query::terms;
 pub use windows::{windows, Window};
+pub use words::{tally, Tally};
 
 /// How many windows bm25 hands to the merge.
 pub const RANKED: usize = 60;

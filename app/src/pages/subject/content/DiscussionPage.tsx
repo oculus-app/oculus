@@ -1,10 +1,12 @@
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { ChatsCircle } from "@phosphor-icons/react";
 import { SubjectLoading, SubjectEmpty } from "@/components/subjects/SubjectPage";
 import { useSubjectFiles } from "@/hooks/data/useSubjectFiles";
 import { useSubject } from "@/layouts/SubjectLayout";
 import { useCourseFileData } from "@/hooks/data/useCourseFileData";
+import { useDidYouMean } from "@/hooks/find/useDidYouMean";
 import { useScrollFade } from "@/hooks/ui/useScrollFade";
+import { vocabularyFromText } from "@/lib/search/suggest";
 import { filterEdThreads, parseEdThread, queryWords, type ThreadFilters as Filters } from "@/lib/ed/threads";
 import { ThreadFilters } from "./discussion/ThreadFilters";
 import { THREAD_COLUMNS, ThreadRow } from "./discussion/ThreadRow";
@@ -26,6 +28,21 @@ export default function SubjectDiscussionPage() {
   const query = useDeferredValue(filters.query);
   const shown = useMemo(() => filterEdThreads(threads, { ...filters, query }), [threads, filters, query]);
   const words = useMemo(() => queryWords(query), [query]);
+
+  // The words of the threads themselves, counted once something long enough
+  // to be misspelt is typed; a correction must find a thread under the filters.
+  const [searched, setSearched] = useState(false);
+  if (!searched && filters.query.trim().length >= 4) setSearched(true);
+  const vocabulary = useMemo(
+    () => (searched ? vocabularyFromText(threads.map((t) => t.searchText), { substring: true }) : null),
+    [searched, threads],
+  );
+  const { types, statuses, categories } = filters;
+  const hasResultsFor = useCallback(
+    (corrected: string) => filterEdThreads(threads, { query: corrected, types, statuses, categories }).length > 0,
+    [threads, types, statuses, categories],
+  );
+  const suggestion = useDidYouMean(filters.query, vocabulary, hasResultsFor);
   const scrollRef = useRef<HTMLDivElement>(null);
   useScrollFade(scrollRef, "y", shown.length > 0);
   const reading = loading || entries == null;
@@ -42,7 +59,10 @@ export default function SubjectDiscussionPage() {
 
   return (
     <div className="@container flex h-full min-w-0 flex-col">
-      <ThreadFilters threads={threads} filters={filters} onChange={setFilters} shown={shown.length} loading={reading} />
+      <ThreadFilters
+        threads={threads} filters={filters} onChange={setFilters} shown={shown.length} loading={reading}
+        suggestion={suggestion}
+      />
       <div className="shrink-0 px-6 pr-[30px]">
         <div className={`${THREAD_COLUMNS} border-b border-border-subtle py-2 text-[11px] font-medium text-muted-foreground`}>
           <span>Thread</span>

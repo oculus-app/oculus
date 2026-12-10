@@ -10,7 +10,16 @@ import { runSearch, type SearchOptions, type SearchSection } from "@/lib/search"
 const DEBOUNCE_MS = 80;
 
 export function useSearch(query: string, options: SearchOptions): SearchSection[] {
-  const [sections, setSections] = useState<SearchSection[]>([]);
+  return useSearchFor(query, options).sections;
+}
+
+/** `useSearch` that also says which query its sections answer, so a field can
+ *  keep its previous view until the first results for new text arrive. */
+export function useSearchFor(
+  query: string,
+  options: SearchOptions,
+): { sections: SearchSection[]; query: string } {
+  const [found, setFound] = useState<{ sections: SearchSection[]; query: string }>({ sections: [], query: "" });
   const latest = useRef<symbol>(undefined);
   const { subjects, current, noWeb, filters, offerFilters, draft } = options;
 
@@ -21,12 +30,12 @@ export function useSearch(query: string, options: SearchOptions): SearchSection[
     const timer = setTimeout(() => {
       runSearch(query, { subjects, current, noWeb, filters, offerFilters, draft })
         .then((s) => {
-          if (latest.current === token) setSections(s);
+          if (latest.current === token) setFound({ sections: s, query });
         })
         .catch((e) => console.error("[oculus] search", e));
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [query, subjects, current, noWeb, filters, offerFilters, draft]);
 
-  return sections;
+  return found;
 }

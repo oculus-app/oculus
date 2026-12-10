@@ -15,6 +15,7 @@ export function SeekBar({
   chapters,
   endAt,
   dimmed = false,
+  marked = null,
   surface = "scrim",
   onSeek,
 }: {
@@ -31,6 +32,8 @@ export function SeekBar({
   endAt: number | null;
   /** Faded while the player's lead plays; it still seeks. */
   dimmed?: boolean;
+  /** A passage to show on the track, in seconds: decoration, not a control. */
+  marked?: { from: number; to: number } | null;
   surface?: "scrim" | "pane";
   onSeek: (seconds: number) => void;
 }) {
@@ -115,6 +118,16 @@ export function SeekBar({
           />
         )}
         <div className="absolute h-full bg-brand" style={{ width: `${pct}%` }} />
+        {marked && marked.from < max && (
+          <div
+            aria-hidden
+            className="absolute inset-y-0 min-w-[2px] bg-white/70"
+            style={{
+              left: `${(Math.max(0, marked.from) / max) * 100}%`,
+              width: `${((Math.min(max, marked.to) - Math.max(0, marked.from)) / max) * 100}%`,
+            }}
+          />
+        )}
         {/* Notches, not segments, so the track keeps its rounded ends and hover
             growth. The boundary at second 0 is the left edge: not drawn. */}
         {chapters.map((t) =>

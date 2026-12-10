@@ -12,7 +12,7 @@ agent queries and plans through. Flags are in
 | The binary (`main.rs` dispatches, `args/` is the clap tree, `commands/` the handlers) | `app/src-tauri/src/bin/oculus/` |
 | Query commands, category filter, file lookup | `app/src-tauri/src/bin/oculus/commands/query/` (`subjects.rs` for scope and `filter_categories`, `files.rs`), `app/src-tauri/src/bin/oculus/args/query.rs` |
 | `project`, `task` and `tag` | `app/src-tauri/src/bin/oculus/commands/planning/`, `app/src-tauri/src/bin/oculus/args/planning.rs`, `app/src-tauri/src/db/projects/` |
-| `lecture` | `app/src-tauri/src/bin/oculus/commands/lecture.rs`, `app/src-tauri/src/bin/oculus/args/lecture.rs`; `search` and `read` in `commands/lecture_text.rs` over `app/src-tauri/src/lectures/search/` |
+| `lecture` | `app/src-tauri/src/bin/oculus/commands/lecture.rs`, `app/src-tauri/src/bin/oculus/args/lecture.rs`; `search` and `read` in `commands/lecture_text.rs` over `app/src-tauri/src/lectures/search/` (`library.rs` loads the windows and shapes the hits) |
 | `transcribe` | `app/src-tauri/src/bin/oculus/commands/transcribe.rs`, `app/src-tauri/src/transcribe/` |
 | `studio` | `app/src-tauri/src/bin/oculus/commands/studio/` (`mod.rs` resolves a slug and dispatches; `videos.rs` for `new` and `list`, `lint.rs`, `brief.rs`, `beats.rs`, `components.rs`, `themes.rs`, `gallery.rs`, `render.rs`, `narrate.rs` for `narrate` and `tts`, `aligner.rs`, `slide.rs` for `slide` and `blocks`), `app/src-tauri/src/bin/oculus/args/studio.rs`, `app/studio-core/`, `app/src-tauri/src/studio/` (`videos/`, `libraries/`, `brief/`) |
 | `widget check` | `app/src-tauri/src/bin/oculus/commands/widget.rs`, `app/src-tauri/src/bin/oculus/args/widget.rs`, `app/src-tauri/src/widgets/check/` ([widgets.md](./widgets.md#checking-a-widget-before-it-is-sent)) |
@@ -233,7 +233,7 @@ rewriting itself in place is how a long run is told from a stuck one.
   the call, the best 60 windows merged into a passage when one recording's
   hits are within 45 s (the passage gains 0.3 of each merged score), then the
   best `-n`. No index is stored, so nothing goes stale and a read-only
-  library is enough; the price is the build: about 0.3 s for a subject of
+  library is enough; the price is the build, paid on every call: about 0.3 s for a subject of
   140 recordings and 1.4 s for a library of 974 (release build). Times are
   lecture time, through `timeline::read_in_lecture_time`
   ([sync.md](./sync.md#saved-transcripts-are-in-lecture-time)), and each hit
@@ -241,6 +241,22 @@ rewriting itself in place is how a long run is told from a stuck one.
   subject that records each lecture twice returns both recordings. A query
   with no word left after the stop list, and a scope with no transcript on
   disk, exit 1; no matching passage is an empty result.
+- The app calls the same search as the `search_lecture_text` command
+  (`lectures/commands.rs`, typed by `searchLectureText` in
+  `app/src/lib/search/lectureText.ts`; `subject_id` scopes it). It returns
+  the hits as `--json` prints them, and where the CLI exits 1 for a query
+  with no word left or a scope with no transcript on disk it returns an empty
+  list, since as-you-type input is often only stop words. Unlike the CLI
+  (any word), the app's search needs every word in one stretch, as the other
+  Course content groups do. A database or
+  ranking failure rejects. The app keeps one table of the whole library in
+  memory (`search/cache.rs`) and filters a scope at query time, so a repeat
+  search runs only the bm25 query and a subject's scores use the whole
+  library's word counts. Each search first compares the library's stamp (the
+  transcript rows, each file's modification time and size, and the saved
+  voice-over) with the table's and rebuilds on any difference, so a saved,
+  replaced, cleared or deleted transcript shows in the next search with no
+  writer having to say so. Searches that start together build it once.
 - `lecture read <id> [--from T] [--to T]` prints the cues that overlap the
   stretch as `[mm:ss] text`, in the same lecture time; `T` is seconds or a
   clock (`24:05`, `1:02:10`, `search::parse_clock`), and neither flag prints

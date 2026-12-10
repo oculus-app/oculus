@@ -14,6 +14,7 @@ mod runs;
 mod studio_exports;
 mod studio_videos;
 mod subjects;
+mod superseded;
 #[cfg(test)]
 mod tests;
 
@@ -28,3 +29,4 @@ pub use runs::*;
 pub use studio_exports::*;
 pub use studio_videos::*;
 pub use subjects::*;
+pub use superseded::*;

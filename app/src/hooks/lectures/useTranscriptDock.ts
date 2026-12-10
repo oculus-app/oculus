@@ -16,8 +16,19 @@ const MIN_W = 220;
 const CHAT_MIN_H = 260;
 const CHAT_MIN_W = 300;
 
-const minSize = (tab: DockTab, vertical: boolean) =>
-  vertical ? (tab === "chat" ? CHAT_MIN_H : MIN_H) : tab === "chat" ? CHAT_MIN_W : MIN_W;
+/** A bottom dock holding a marked passage (`lib/lectures/mark.ts`) needs rows
+ *  clear of the list's fades, so the context around the match shows. */
+const MARKED_MIN_H = 300;
+
+/** The smallest the dock draws: the tab's floor, raised while a passage is
+ *  marked on the Transcript tab of a bottom or top dock. */
+export const minSize = (tab: DockTab, vertical: boolean, marked = false) => {
+  if (vertical) {
+    if (tab === "chat") return CHAT_MIN_H;
+    return marked && tab === "transcript" ? MARKED_MIN_H : MIN_H;
+  }
+  return tab === "chat" ? CHAT_MIN_W : MIN_W;
+};
 
 /** Room the video always keeps; also decides whether a side dock fits. */
 const KEEP_H = 140;
@@ -44,7 +55,8 @@ function nearestEdge(rect: DOMRect, x: number, y: number, sides: boolean): Dock 
  * dock, below which the dock draws at the bottom. `side` keeps the dock's side
  * in the caller's own state (the Studio page's, so lectures keep theirs); the
  * size and the folded state stay the player's. `allowSideDock` keeps a split
- * lecture's dock below the picture without changing its saved side.
+ * lecture's dock below the picture without changing its saved side. `marked`
+ * raises the floor while a passage is marked.
  */
 export function useTranscriptDock(
   containerRef: RefObject<HTMLDivElement | null>,
@@ -52,6 +64,7 @@ export function useTranscriptDock(
   keepW = KEEP_W,
   side?: DockSide,
   allowSideDock = true,
+  marked = false,
 ) {
   const prefDock = usePlayerPrefs((s) => s.dock);
   const dock = side ? side.value : prefDock;
@@ -97,7 +110,7 @@ export function useTranscriptDock(
   // The stored size clamped between the tab's floor and the container's room,
   // without rewriting the preference.
   const drawn = (() => {
-    const min = minSize(dockTab, vertical);
+    const min = minSize(dockTab, vertical, marked);
     const measured = vertical ? area.height : area.width;
     const cap =
       measured > 0
@@ -126,7 +139,7 @@ export function useTranscriptDock(
       if (resize.current && rect) {
         const r = resize.current;
         if (isVertical(r.dock)) {
-          const min = minSize(dockTab, true);
+          const min = minSize(dockTab, true, marked);
           const dy = e.clientY - r.y;
           const next = r.size + (r.dock === "bottom" ? -dy : dy);
           setPrefs({

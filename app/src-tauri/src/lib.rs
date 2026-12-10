@@ -290,6 +290,8 @@ pub fn run() {
             lectures::commands::echo360_read_transcript,
             lectures::commands::lecture_record_transcription,
             lectures::commands::echo360_clear_transcripts,
+            lectures::commands::search_lecture_text,
+            lectures::commands::library_vocabulary,
             transcribe::app::transcribe_video,
             transcribe::dictation::dictation_status,
             transcribe::dictation::dictation_transcribe,

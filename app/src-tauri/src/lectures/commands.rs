@@ -346,3 +346,44 @@ pub async fn echo360_clear_transcripts() -> Result<u32, String> {
     })
     .await
 }
+
+/// The best passages of the lecture transcripts for `query`, of one subject
+/// or all (`lectures::search::find`). No match, no searchable word in the
+/// query and no transcript in scope are an empty list; a failure rejects.
+#[tauri::command]
+pub async fn search_lecture_text(
+    query: String,
+    subject_id: Option<i64>,
+    limit: Option<usize>,
+) -> Result<Vec<super::search::Hit>, String> {
+    let pool = crate::db::store::open_pool().await?;
+    let found = super::search::find(
+        &pool,
+        &crate::library::paths::data_dir(),
+        subject_id,
+        &query,
+        limit.unwrap_or(8),
+    )
+    .await;
+    pool.close().await;
+    found
+}
+
+/// The library's words for "did you mean" (`vocabulary`). Pass the last
+/// `stamp` as `since` to get the stamp alone while nothing has changed.
+#[tauri::command]
+pub async fn library_vocabulary(
+    since: Option<String>,
+) -> Result<super::vocabulary::Vocabulary, String> {
+    let pool = crate::db::store::open_pool().await?;
+    let read = super::vocabulary::shared()
+        .read(
+            &pool,
+            &crate::library::paths::data_dir(),
+            super::search::shared_cache(),
+            since.as_deref(),
+        )
+        .await;
+    pool.close().await;
+    read
+}

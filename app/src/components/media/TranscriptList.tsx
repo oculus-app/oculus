@@ -1,10 +1,14 @@
-import { useCallback } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { DidYouMean } from "@/components/ui/search/DidYouMean";
+import { useDidYouMean } from "@/hooks/find/useDidYouMean";
+import { useLibraryVocabulary } from "@/hooks/find/useLibraryVocabulary";
 import { cn } from "@/lib/utils";
 import type { TranscriptSearch } from "@/hooks/lectures/useTranscriptSearch";
 import { fmtClockSecs, type Cue } from "@/lib/lectures/media";
 import { FollowList } from "@/components/media/FollowList";
-import { Highlight } from "@/components/media/follow/Highlight";
+import { Highlight, MarkedRuns } from "@/components/media/follow/Highlight";
 import { SearchField } from "@/components/media/follow/SearchField";
+import { bandShape, markedCues, phraseRanges, type LectureMark } from "@/lib/lectures/mark";
 
 export interface TranscriptListProps {
   cues: Cue[];
@@ -23,6 +27,10 @@ export interface TranscriptListProps {
   onScrollAway: () => void;
   /** Resume following and snap back to the playing cue. */
   onBackToLive: () => void;
+  /** A passage to band and centre (a lecture opened at a moment). */
+  mark?: LectureMark;
+  /** The row under the tabs for `mark`; its Back to match calls `onBack`. */
+  chip?: (onBack: () => void) => ReactNode;
 }
 
 /** The Transcript tab's cue list: search, then cue space mapped to
@@ -37,19 +45,42 @@ export function TranscriptList({
   following,
   onScrollAway,
   onBackToLive,
+  mark,
+  chip,
 }: TranscriptListProps) {
-  const { query, setQuery, needle, searching, rows, followIdx } = search;
+  const { query, setQuery, needle, searching, rows, followIdx, hasMatchesFor } = search;
+  // Only words the lectures say, and only a correction this lecture has.
+  const vocabulary = useLibraryVocabulary(needle.length >= 4)?.lectures;
+  const suggestion = useDidYouMean(needle, vocabulary, hasMatchesFor);
   // The virtualizer keys its measurement memo by this function identity.
   const getCueKey = useCallback((row: number) => rows[row], [rows]);
 
+  // Lines overlapping the mark, found once per transcript and mark.
+  const band = useMemo(() => (mark ? markedCues(cues, mark) : null), [cues, mark]);
+  const [again, setAgain] = useState(0);
+  const firstRow = band ? rows.indexOf(band.first) : -1;
+  const reveal = useMemo(
+    () => (mark ? { row: firstRow, key: `${mark.seq}:${again}` } : undefined),
+    [mark, firstRow, again],
+  );
+
   return (
     <>
+      {mark && chip?.(() => {
+        onSeek(mark.from);
+        setAgain((n) => n + 1);
+      })}
       <SearchField
         value={query}
         onChange={setQuery}
         placeholder="Search"
         count={searching ? rows.length : undefined}
       />
+      {suggestion && (
+        <div className="shrink-0 px-1.5 pt-1">
+          <DidYouMean variant="pill" suggestion={suggestion} onUse={setQuery} />
+        </div>
+      )}
       <FollowList
         count={rows.length}
         followIdx={followIdx}
@@ -61,11 +92,14 @@ export function TranscriptList({
         onScrollAway={onScrollAway}
         onBackToLive={onBackToLive}
         resetKey={needle}
+        reveal={reveal}
         overlay={searching && rows.length === 0 ? "No matches" : undefined}
         renderRow={(row, item, measure) => {
           const cueIdx = rows[row];
           const cue = cues[cueIdx];
           const playing = cueIdx === activeCueIdx;
+          // Rounded where the band begins and ends in the list, as it is drawn.
+          const { marked, top: bandTop, end: bandEnd, labelled: bandStart } = bandShape(rows, row, band);
           return (
             <button
               data-index={item.index}
@@ -79,17 +113,33 @@ export function TranscriptList({
                 transform: `translateY(${item.start}px)`,
               }}
               className={cn(
-                "text-left text-[11px] px-2 py-1 rounded flex gap-2 items-start",
+                "text-left text-[11px] px-2 py-1 flex gap-2 items-start",
+                marked
+                  ? cn(
+                      "before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-brand",
+                      bandTop && "rounded-t",
+                      bandEnd && "rounded-b",
+                    )
+                  : "rounded",
                 playing
-                  ? "bg-brand/12 text-brand"
-                  : "text-muted-foreground hover:text-foreground hover:bg-surface",
+                  ? marked
+                    ? "bg-brand/25 text-brand"
+                    : "bg-brand/12 text-brand"
+                  : marked
+                    ? "bg-brand/15 text-foreground"
+                    : "text-muted-foreground hover:text-foreground hover:bg-surface",
               )}
             >
               <span className="tabular-nums text-[10px] shrink-0 pt-px w-10 opacity-60">
                 {fmtClockSecs(Math.floor(cue.start))}
               </span>
               <span className="flex-1">
-                <Highlight text={cue.text} needle={needle} />
+                {bandStart && <span className="sr-only">Matched passage. </span>}
+                {needle || !marked || !mark?.phrase ? (
+                  <Highlight text={cue.text} needle={needle} />
+                ) : (
+                  <MarkedRuns text={cue.text} ranges={phraseRanges(cue.text, mark.phrase)} />
+                )}
               </span>
             </button>
           );

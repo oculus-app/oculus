@@ -151,17 +151,17 @@ describe("lecture time ranges", () => {
 
     test("opens a lecture range at its start time", async () => {
       const lecture = { id: "rec-15", subject_id: 7, title: "Lecture 15" } as Lecture;
-      const opened: { where: "side" | "tab"; href: string }[] = [];
+      const opened: { where: "side" | "tab"; href: string; state?: unknown }[] = [];
       const prev = useTabStore.getState();
       const lectureSpy = spyOn(db, "getLectureByFolder").mockImplementation(async (f) => (f === folder ? lecture : null));
       useTabStore.setState({
         tabs: [{ id: 1, path: "/chat", canBack: false, canForward: false, side: null, focus: "main" }],
         activeId: 1,
-        pushSide: (_tabId, href) => {
-          opened.push({ where: "side", href });
+        pushSide: (_tabId, href, state) => {
+          opened.push({ where: "side", href, state });
         },
-        addTab: (href) => {
-          opened.push({ where: "tab", href });
+        addTab: (href, state) => {
+          opened.push({ where: "tab", href, state });
           return 2;
         },
       });
@@ -174,10 +174,15 @@ describe("lecture time ranges", () => {
         const expected = lecturePagePath(lecture, 1484);
         expect(expected).toContain("&at=1484");
         expect(expected).not.toContain("1530");
-        expect(opened).toEqual([
+        expect(opened.map(({ where, href }) => ({ where, href }))).toEqual([
           { where: "side", href: expected },
           { where: "tab", href: expected },
         ]);
+        // The end of the range rides in router state, with no phrase.
+        for (const o of opened) {
+          expect(o.state).toMatchObject({ mark: { from: 1484, to: 1530 } });
+          expect((o.state as { mark: { phrase?: string } }).mark.phrase).toBeUndefined();
+        }
       } finally {
         lectureSpy.mockRestore();
         useTabStore.setState({

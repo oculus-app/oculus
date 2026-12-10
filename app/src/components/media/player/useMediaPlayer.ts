@@ -36,6 +36,8 @@ export interface MediaPlayerOptions {
   dockSide?: DockSide;
   /** Side docks draw at the bottom while false; fullscreen keeps the saved side. */
   allowSideDock?: boolean;
+  /** A passage is marked in the transcript: the dock keeps room for it. */
+  dockMarked?: boolean;
   /** C has something to show. */
   hasCaptions: boolean;
   /** On screen while another pane plays this recording: Space calls
@@ -63,6 +65,7 @@ export function useMediaPlayer({
   dockKeepWidth,
   dockSide,
   allowSideDock = true,
+  dockMarked = false,
   hasCaptions,
   elsewhere = false,
   onClaim,
@@ -115,7 +118,7 @@ export function useMediaPlayer({
 
   const { isFullscreen, isFullscreenRef, toggleFullscreen } = useFullscreen();
   const dock = useTranscriptDock(
-    containerRef, dockTab, dockKeepWidth, dockSide, allowSideDock || isFullscreen,
+    containerRef, dockTab, dockKeepWidth, dockSide, allowSideDock || isFullscreen, dockMarked,
   );
 
   // Reset per recording; where playback resumes is the caller's call. This

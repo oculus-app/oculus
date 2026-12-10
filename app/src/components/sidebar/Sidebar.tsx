@@ -17,7 +17,9 @@ import { useIndexStore } from "@/stores/sync/indexStore";
 import { useJobAttention } from "@/stores/agents/jobAttentionStore";
 import { newCountForSubject, useNewFilesStore } from "@/stores/sync/newFilesStore";
 import { anyRendering, useRenderStore } from "@/stores/studio/renderStore";
-import { usePaletteStore } from "@/stores/shell/paletteStore";
+import { openSearchTab } from "@/lib/shell/searchTab";
+import { isSearchPath } from "@/lib/search/searchTab";
+import { useActivePath } from "@/stores/shell/tabStore";
 import { useRailOrder, type RailSection } from "@/stores/shell/railOrderStore";
 import { DRAG_SURFACE, useStripReorder } from "@/hooks/gestures/usePointerDrag";
 import { cn } from "@/lib/utils";
@@ -173,19 +175,24 @@ function BusyDot() {
   return <span className="size-1.5 rounded-full bg-brand pulse-dot" />;
 }
 
-/** The ⌘K palette's handle, at the top of the rail. */
+/** The Search tab's handle, at the top of the rail: it brings the most
+ *  recently opened Search tab forward, or opens one. ⌘K is still the palette. */
 function SearchButton() {
-  const setOpen = usePaletteStore((s) => s.setOpen);
+  const active = isSearchPath(useActivePath());
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={openSearchTab}
           aria-label="Search"
-          className={cn(railButton, railIdle, "active:bg-sidebar-item-active")}
+          className={cn(
+            railButton,
+            active ? "bg-sidebar-item-active text-foreground" : railIdle,
+            "active:bg-sidebar-item-active",
+          )}
         >
-          <MagnifyingGlass size={18} />
+          <MagnifyingGlass size={18} weight={active ? "fill" : "regular"} />
         </button>
       </TooltipTrigger>
       <TooltipContent side="right" className="flex flex-col items-start gap-0.5">

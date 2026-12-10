@@ -183,13 +183,13 @@ export function PaneTrail({ lead, meta, parents = [], title, shrinkParents, onRe
 }
 
 /** A page's trail as one `Breadcrumb`, its last item the page itself. */
-export function PaneBreadcrumb({ lead, meta, items }: TrailProps & { items: BreadcrumbItem[] }) {
+export function PaneBreadcrumb({ lead, meta, items, maxShown }: TrailProps & { items: BreadcrumbItem[]; maxShown?: number }) {
   const slot = useContext(SideSlotContext);
   if (slot) return <SideTrail header={slot.header} lead={lead} meta={meta} items={items} />;
   return (
     <>
       {lead}
-      <Breadcrumb items={items} />
+      <Breadcrumb items={items} maxShown={maxShown} />
       {meta ? <TrailMeta>{meta}</TrailMeta> : null}
     </>
   );

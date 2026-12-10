@@ -29,6 +29,11 @@ export interface SearchItem {
   label: string;
   /** Right-aligned: the subject a document belongs to, a project's subject. */
   meta?: string;
+  /** The Search tab draws `meta` as the subject's dot and code, then `detail`;
+   *  `at` is a lecture's start, which tells two of one day apart. */
+  code?: string;
+  detail?: string;
+  at?: string;
   /** A second line: matched prose for a hit inside a document, or a filter's
    *  syntax. `hit` parts render in the brand colour. */
   snippet?: SnippetPart[];

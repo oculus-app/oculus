@@ -114,6 +114,10 @@ The downloads also carry other people's software under their own licences.
 The bundled ffmpeg is [FFmpeg](https://ffmpeg.org/), under the GNU LGPL, built
 from unmodified upstream source that is published beside each build
 ([docs/development.md](docs/development.md#ffmpeg-is-our-own-lgpl-build)).
+The "Did you mean" suggestions carry a list of common English words from
+[SCOWL](https://wordlist.aspell.net/), copyright 2000-2018 Kevin Atkinson,
+under its permissive notice, which is the header of
+[`app/src/lib/search/englishWords.txt`](app/src/lib/search/englishWords.txt).
 
 ## Use it sensibly
 

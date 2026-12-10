@@ -3,11 +3,14 @@ import { getSubjects, type Subject } from "@/lib/db";
 import { createPendingReader } from "@/lib/platform/pendingRead";
 import { useSubjectIconStore } from "@/stores/planning/subjectIconStore";
 
+/** The last rows read, so a page mounting later draws them on its first frame. */
+let lastRead: Subject[] | null = null;
+
 const readSubjects = createPendingReader<null, Subject[]>(getSubjects);
 
 export function useSubjects() {
-  const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [subjects, setSubjects] = useState<Subject[]>(lastRead ?? []);
+  const [loading, setLoading] = useState(lastRead === null);
 
   const run = useRef(0);
   const load = useCallback(async (fresh = true) => {
@@ -15,6 +18,7 @@ export function useSubjects() {
     setLoading(true);
     try {
       const rows = await readSubjects(null, fresh);
+      lastRead = rows;
       useSubjectIconStore.getState().setSubjects(rows);
       if (token === run.current) setSubjects(rows);
       return rows;

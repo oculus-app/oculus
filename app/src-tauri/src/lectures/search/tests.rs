@@ -1,4 +1,4 @@
-use super::query::match_any;
+use super::query::{matching, Words};
 use super::*;
 use crate::lectures::chapters::TranscriptCue;
 
@@ -39,7 +39,7 @@ fn the_query_keeps_lowercase_words_less_the_stop_list_and_single_characters() {
 #[test]
 fn every_word_is_quoted_and_any_of_them_matches() {
     let t = vec!["near".to_string(), "and".to_string(), "qubit".to_string()];
-    assert_eq!(match_any(&t), "\"near\" OR \"and\" OR \"qubit\"");
+    assert_eq!(matching(&t, Words::Any), "\"near\" OR \"and\" OR \"qubit\"");
 }
 
 #[test]

@@ -23,6 +23,7 @@
 @import "./styles/projects.css";
 @import "./styles/calendar.css";
 @import "./styles/warp.css";
+@import "./styles/search.css";
 
 /* `dark:` follows the `.dark` class (lib/ui/themes/apply.ts), not the OS preference. */
 @custom-variant dark (&:is(.dark *));

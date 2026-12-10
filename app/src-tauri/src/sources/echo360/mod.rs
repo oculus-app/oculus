@@ -13,10 +13,13 @@ mod ffmpeg;
 mod intro;
 mod media;
 mod store;
+mod superseded;
 mod syllabus;
 pub mod timeline;
 pub mod transcripts;
 
+#[cfg(test)]
+mod superseded_tests;
 #[cfg(test)]
 mod tests;
 
@@ -28,6 +31,7 @@ pub use media::{
     source_path, stream_to_file, transcript,
 };
 pub use store::save_lectures;
+pub use superseded::merge_superseded;
 pub use syllabus::syllabus;
 
 /// `connect`'s answer for a course with no Echo360 tool — no lectures, not a
