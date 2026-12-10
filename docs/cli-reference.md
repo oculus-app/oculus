@@ -450,7 +450,10 @@ retired model, it fails loudly and points at `oculus grep`, which searches the s
 with no model at all.
 
 Only PDF and Office pages are ranked here — Canvas pages, announcements and Ed threads
-are markdown on disk and are covered by `oculus grep`.
+are markdown on disk and are covered by `oculus grep`. Lectures cut and embedded by
+`oculus lecture spans` are ranked in the same list: a hit there is a lecture moment, its
+range in lecture time and the `<recording folder>#t=<from>-<to>` reference to cite it
+by.
 
 Usage: oculus search [OPTIONS] <QUERY>
 
@@ -1653,6 +1656,8 @@ Commands:
   candidates  Find where a recording plausibly changes topic
   chapters    Name a recording's chapters with a CLI agent, and store them
   end         Find where a recording's lecture ends, before its Q&A and dead air
+  spans       Cut a downloaded lecture at its slide changes and embed each stretch's
+              slide frame, so `oculus search` ranks the moment beside PDF pages
   help        Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1861,6 +1866,36 @@ Options:
 
       --dry-run
           Ask and print, but write nothing — not the end, not the status, not done
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+### `oculus lecture spans`
+
+```
+Cut a downloaded lecture at its slide changes and embed each stretch's slide frame, so
+`oculus search` ranks the moment beside PDF pages
+
+The first run decodes the slide stream (never the room camera), cuts it where the slide
+changes, grabs one frame per stretch into the recording's `span-frames/` and stores the
+stretches; a lecture whose slide stream is dead is cut at transcript pauses and gets no
+frames. Nothing leaves the machine without `--embed`: it prints how many frames wait and
+what they would cost, which Settings → Library's estimate also counts.
+
+Usage: oculus lecture spans [OPTIONS] <LECTURE_ID>
+
+Arguments:
+  <LECTURE_ID>
+          Lecture id, as `oculus list -l` prints it; a unique prefix is enough
+
+Options:
+      --embed
+          Send the frames with no vector in the current space to the embedding backend
+          (billed, Voyage)
+
+      --recut
+          Cut again although the lecture has spans, dropping their vectors
 
   -h, --help
           Print help (see a summary with '-h')

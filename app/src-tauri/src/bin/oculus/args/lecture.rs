@@ -10,6 +10,7 @@ pub(crate) enum LectureAction {
     Candidates(LectureCandidatesArgs),
     Chapters(LectureChaptersArgs),
     End(LectureEndArgs),
+    Spans(LectureSpansArgs),
 }
 
 /// List real lecture ids for citations and live widgets, across every subject.
@@ -183,4 +184,27 @@ pub(crate) struct LectureEndArgs {
     /// Print the brief and the prompt each lecture would send, and stop there
     #[arg(long, hide = true)]
     pub(crate) print_prompt: bool,
+}
+
+/// Cut a downloaded lecture at its slide changes and embed each stretch's
+/// slide frame, so `oculus search` ranks the moment beside PDF pages
+///
+/// The first run decodes the slide stream (never the room camera), cuts it
+/// where the slide changes, grabs one frame per stretch into the recording's
+/// `span-frames/` and stores the stretches; a lecture whose slide stream is
+/// dead is cut at transcript pauses and gets no frames. Nothing leaves the
+/// machine without `--embed`: it prints how many frames wait and what they
+/// would cost, which Settings → Library's estimate also counts.
+#[derive(Args)]
+pub(crate) struct LectureSpansArgs {
+    /// Lecture id, as `oculus list -l` prints it; a unique prefix is enough
+    #[arg(value_name = "LECTURE_ID")]
+    pub(crate) id: String,
+    /// Send the frames with no vector in the current space to the embedding
+    /// backend (billed, Voyage)
+    #[arg(long)]
+    pub(crate) embed: bool,
+    /// Cut again although the lecture has spans, dropping their vectors
+    #[arg(long)]
+    pub(crate) recut: bool,
 }

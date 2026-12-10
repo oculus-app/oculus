@@ -125,6 +125,7 @@ fn main() {
             LectureAction::Candidates(a) => ctx.lecture_candidates(&a),
             LectureAction::Chapters(a) => ctx.lecture_chapters(&a),
             LectureAction::End(a) => ctx.lecture_end(&a),
+            LectureAction::Spans(a) => ctx.lecture_spans(&a),
         },
         Some(Command::Memory { action }) => match action {
             MemoryAction::List(a) => ctx.memory_list(&a),

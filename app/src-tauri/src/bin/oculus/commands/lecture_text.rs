@@ -225,7 +225,7 @@ impl Ctx {
 }
 
 /// The id as `oculus list -l` prints it; any unique prefix finds the lecture.
-fn short_id(id: &str) -> &str {
+pub(crate) fn short_id(id: &str) -> &str {
     id.get(..8).unwrap_or(id)
 }
 

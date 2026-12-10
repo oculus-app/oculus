@@ -219,7 +219,8 @@ pub async fn embed_estimate() -> Result<EmbedEstimate, String> {
 /// never a setting naming one space over a table holding another:
 ///
 /// 1. The `.emb.json` records, which `is_embedded` would otherwise skip on.
-/// 2. The table, in one transaction: vectors and per-file `embed_status`.
+/// 2. The tables, in one transaction: page and lecture-span vectors and
+///    per-file `embed_status`.
 /// 3. The setting, last.
 #[tauri::command]
 pub async fn embed_set_engine(engine: String) -> Result<EmbedSettings, String> {
@@ -270,6 +271,16 @@ pub async fn embed_set_engine(engine: String) -> Result<EmbedSettings, String> {
     .execute(&mut *tx)
     .await
     .map_err(|e| format!("could not clear the page vectors: {e}"))?;
+    // Span frames share the pages' space, so they go with it; the spans and
+    // their frames on disk stay, ready to embed again.
+    sqlx::query(
+        "UPDATE lecture_spans
+            SET embedding = NULL, embed_model = NULL, embed_dim = NULL, embedded_at = NULL
+          WHERE embedding IS NOT NULL",
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| format!("could not clear the lecture span vectors: {e}"))?;
     // The page markdown stays; it is independent of the model. A 'queued'
     // row is the persisted embed queue, which must survive into the new space.
     sqlx::query(

@@ -19,7 +19,11 @@ use sqlx::Row;
 use super::raster;
 use super::voyage::batch;
 use super::voyage::ledger::{self, UsageLedger};
-use super::{EMBED_DIM, EMBED_MODEL};
+use super::{EMBED_DIM, EMBED_MODEL, SPAN_FRAMES_PER_REQUEST};
+
+/// The breakdown's bucket for lecture span frames; every other bucket is a
+/// file extension.
+const LECTURE_FRAMES: &str = "lecture frames";
 
 /// One bucket of the breakdown, by file extension.
 #[derive(Serialize, Default, Clone)]
@@ -32,7 +36,8 @@ pub struct Bucket {
 /// The whole prediction, in the units the banner quotes.
 #[derive(Serialize)]
 pub struct EmbedEstimate {
-    /// Files that would be embedded, and the pages inside them.
+    /// Files that would be embedded, and the pages inside them; a cut lecture
+    /// counts as a file and its span frames as pages.
     pub files: u32,
     pub pages: u32,
     /// Files the renderer could not open to measure; still counted in `files`.
@@ -104,28 +109,26 @@ pub async fn estimate(db_file: &Path, base: &Path) -> Result<EmbedEstimate, Stri
             out.unreadable += 1;
             continue;
         };
-
-        let mut costs = Vec::with_capacity(sizes.len());
-        for (width, height) in &sizes {
-            costs.push(batch::tokens_for(*width, *height));
-
-            let billed = (*width as u64 * *height as u64).min(batch::BILLED_PIXEL_CAP);
-            out.pixels += billed;
-            out.pages += 1;
-            if out.stops_after_pages.is_none()
-                && budget.is_some_and(|ceiling| running + billed > ceiling)
-            {
-                // The page *before* this one is the last that fits.
-                out.stops_after_pages = Some(out.pages - 1);
-            }
-            running += billed;
-        }
-
-        out.tokens += costs.iter().sum::<u64>();
+        let costs = add_images(&mut out, &mut running, budget, &sizes);
         out.requests += batch::plan(&costs, batch::MAX_INPUTS_PER_REQUEST, ceiling).len() as u32;
         per_file.push(costs);
-
         bump(&mut kinds, &file.kind, 1, sizes.len() as u32);
+    }
+
+    // Lecture frames already cut (`lectures::spans`), sent as that run sends
+    // them: a few frames a request.
+    for lecture in lecture_backlog(db_file).await? {
+        let sizes = image_sizes(base, &lecture.frames);
+        if sizes.len() < lecture.frames.len() {
+            out.unreadable += 1;
+        }
+        out.files += 1;
+        let costs = add_images(&mut out, &mut running, budget, &sizes);
+        for chunk in costs.chunks(SPAN_FRAMES_PER_REQUEST) {
+            out.requests += batch::plan(chunk, batch::MAX_INPUTS_PER_REQUEST, ceiling).len() as u32;
+            per_file.push(chunk.to_vec());
+        }
+        bump(&mut kinds, LECTURE_FRAMES, 1, sizes.len() as u32);
     }
 
     kinds.sort_by_key(|k| std::cmp::Reverse(k.pages));
@@ -147,6 +150,55 @@ pub async fn estimate(db_file: &Path, base: &Path) -> Result<EmbedEstimate, Stri
         ledger::TIER1_RPM,
     );
     Ok(out)
+}
+
+/// The sizes of the image files (data-dir-relative) that can be read; header
+/// only, no decode.
+fn image_sizes(base: &Path, files: &[String]) -> Vec<(u32, u32)> {
+    files
+        .iter()
+        .filter_map(|file| imagesize::size(base.join(file)).ok())
+        .map(|size| (size.width as u32, size.height as u32))
+        .collect()
+}
+
+/// The pixels Voyage would bill for these image files (each capped), and
+/// their price before the free grant; what `oculus lecture spans` quotes.
+pub fn image_files_cost(base: &Path, files: &[String]) -> (u64, f64) {
+    let pixels: u64 = image_sizes(base, files)
+        .iter()
+        .map(|(w, h)| (*w as u64 * *h as u64).min(batch::BILLED_PIXEL_CAP))
+        .sum();
+    (
+        pixels,
+        pixels as f64 / 1_000_000_000.0 * ledger::USD_PER_BILLION_PIXELS,
+    )
+}
+
+/// Count images of these sizes into `out`, noting the page where the spend
+/// guard would stop the run; returns their token costs for packing.
+fn add_images(
+    out: &mut EmbedEstimate,
+    running: &mut u64,
+    budget: Option<u64>,
+    sizes: &[(u32, u32)],
+) -> Vec<u64> {
+    let mut costs = Vec::with_capacity(sizes.len());
+    for (width, height) in sizes {
+        costs.push(batch::tokens_for(*width, *height));
+        let billed = (*width as u64 * *height as u64).min(batch::BILLED_PIXEL_CAP);
+        out.pixels += billed;
+        out.pages += 1;
+        if out.stops_after_pages.is_none()
+            && budget.is_some_and(|ceiling| *running + billed > ceiling)
+        {
+            // The image *before* this one is the last that fits.
+            out.stops_after_pages = Some(out.pages - 1);
+        }
+        *running += billed;
+    }
+    out.tokens += costs.iter().sum::<u64>();
+    costs
 }
 
 fn bump(buckets: &mut Vec<Bucket>, label: &str, files: u32, pages: u32) {
@@ -215,6 +267,14 @@ async fn backlog(db_file: &Path) -> Result<Vec<Outstanding>, String> {
             })
         })
         .collect())
+}
+
+/// Lectures with cut frames not yet embedded in the current space.
+async fn lecture_backlog(db_file: &Path) -> Result<Vec<crate::db::store::SpanBacklog>, String> {
+    let db = crate::db::store::pool(db_file).await?;
+    let found = crate::db::store::outstanding_span_frames(&db, EMBED_MODEL, EMBED_DIM as i64).await;
+    db.close().await;
+    found
 }
 
 #[cfg(test)]

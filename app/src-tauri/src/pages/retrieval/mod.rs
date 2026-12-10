@@ -13,6 +13,7 @@ pub mod commands;
 #[cfg(test)]
 mod fts_tests;
 mod ingest;
+mod moments;
 mod plumbing;
 mod search;
 mod stats;
@@ -135,6 +136,41 @@ pub struct SearchHit {
     pub relative_path: String,
     pub subject_id: i64,
     pub markdown: String,
+}
+
+/// A lecture span whose slide frame matched, with its stretch in lecture
+/// time (the player's clock).
+#[derive(Serialize)]
+pub struct MomentHit {
+    pub lecture_id: String,
+    pub title: String,
+    pub date: String,
+    pub subject_id: i64,
+    pub start_seconds: u32,
+    pub end_seconds: u32,
+    /// The recording folder, data-dir-relative, which a moment is cited by.
+    pub folder: Option<String>,
+    /// The frame that was embedded, data-dir-relative.
+    pub frame: Option<String>,
+    pub score: f32,
+}
+
+/// One entry of the ranking by meaning: a page or a lecture moment, ranked
+/// together by the same dot product.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Ranked {
+    Page(SearchHit),
+    Moment(MomentHit),
+}
+
+impl Ranked {
+    pub fn score(&self) -> f32 {
+        match self {
+            Ranked::Page(hit) => hit.score,
+            Ranked::Moment(hit) => hit.score,
+        }
+    }
 }
 
 /// What the index contains, split into what can be searched **now** (the

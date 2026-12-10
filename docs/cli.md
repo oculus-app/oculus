@@ -12,7 +12,7 @@ agent queries and plans through. Flags are in
 | The binary (`main.rs` dispatches, `args/` is the clap tree, `commands/` the handlers) | `app/src-tauri/src/bin/oculus/` |
 | Query commands, category filter, file lookup | `app/src-tauri/src/bin/oculus/commands/query/` (`subjects.rs` for scope and `filter_categories`, `files.rs`), `app/src-tauri/src/bin/oculus/args/query.rs` |
 | `project`, `task` and `tag` | `app/src-tauri/src/bin/oculus/commands/planning/`, `app/src-tauri/src/bin/oculus/args/planning.rs`, `app/src-tauri/src/db/projects/` |
-| `lecture` | `app/src-tauri/src/bin/oculus/commands/lecture.rs`, `app/src-tauri/src/bin/oculus/args/lecture.rs`; `search` and `read` in `commands/lecture_text.rs` over `app/src-tauri/src/lectures/search/` (`library.rs` loads the windows and shapes the hits) |
+| `lecture` | `app/src-tauri/src/bin/oculus/commands/lecture.rs`, `app/src-tauri/src/bin/oculus/args/lecture.rs`; `search` and `read` in `commands/lecture_text.rs` over `app/src-tauri/src/lectures/search/` (`library.rs` loads the windows and shapes the hits); `spans` in `commands/lecture_spans.rs` over `app/src-tauri/src/lectures/spans/` |
 | `transcribe` | `app/src-tauri/src/bin/oculus/commands/transcribe.rs`, `app/src-tauri/src/transcribe/` |
 | `studio` | `app/src-tauri/src/bin/oculus/commands/studio/` (`mod.rs` resolves a slug and dispatches; `videos.rs` for `new` and `list`, `lint.rs`, `brief.rs`, `beats.rs`, `components.rs`, `themes.rs`, `gallery.rs`, `render.rs`, `narrate.rs` for `narrate` and `tts`, `aligner.rs`, `slide.rs` for `slide` and `blocks`), `app/src-tauri/src/bin/oculus/args/studio.rs`, `app/studio-core/`, `app/src-tauri/src/studio/` (`videos/`, `libraries/`, `brief/`) |
 | `widget check` | `app/src-tauri/src/bin/oculus/commands/widget.rs`, `app/src-tauri/src/bin/oculus/args/widget.rs`, `app/src-tauri/src/widgets/check/` ([widgets.md](./widgets.md#checking-a-widget-before-it-is-sent)) |
@@ -52,6 +52,7 @@ reports it and carries on. How chat uses the registry is in
 | `memory` | Agents' notes in `.oculus/agents/memories/` | A bucket keeps 12 pages. `write` protects existing text, and `append` and `fold` let agents work within the cap ([harness.md](./harness.md#memory)) |
 | `lecture search`, `lecture read` | Nothing | Read the transcripts on disk; `search` ranks them in memory, every call |
 | `lecture chapters`, `lecture end` | Derived rows, regenerable from the recording | They spend model quota, so an existing result is kept unless `--force` |
+| `lecture spans` | `lecture_spans` rows and `span-frames/`, regenerable from the recording | Cutting is local; only `--embed` sends frames (billed, Voyage). Existing spans are kept unless `--recut` ([retrieval.md](./retrieval.md#lecture-moments-rank-beside-pages)) |
 | `transcribe` | `<video>.vtt` beside a library video, nothing in the database | Tries the engines in the order set in Settings → Transcription (Groq, local Whisper, on-device speech by default); Groq spends the free-tier audio allowance, the other two run on this Mac. An existing `.vtt` is kept unless `--force` ([viewers.md](./viewers.md#videos-without-captions-are-transcribed)) |
 | `studio new` | A video folder, `<app data>/studio/videos/<slug>/` | Takes `--theme NAME`, otherwise the subject default; refuses an existing slug, or unconfigured narration unless `--scratch` (a scratch video, never linked to a chat) ([studio.md](./studio.md#videos-live-in-the-data-directory)) |
 | `studio series new`, `add`, `show`, `recap` | `new` and `add` write the outline, `show` and `recap` read it | Part numbers come from outline order. `studio new --series` scaffolds an entry with its shared subject and theme. `recap` also prints the script of the part before, for a part's own chat ([studio.md](./studio.md#a-series-keeps-its-parts-in-order)) |
@@ -195,6 +196,11 @@ rewriting itself in place is how a long run is told from a stuck one.
   given an empty result concludes the library has no answer. `status` prints
   the same split as `index` and `stale` lines. It takes a *set* of subject ids,
   since a prefix can match one course in two terms (`pages::retrieval::search_in`).
+  Its hits are pages and, for lectures cut by `lecture spans` and embedded,
+  lecture moments, in one ranking by score: a moment prints its date, title,
+  range in lecture time and the `<recording folder>#t=<from>-<to>` reference
+  that `lecture search` prints; `--json` tags each hit `"kind": "page"` or
+  `"moment"`.
 - `grep` covers both halves of the library: markdown on disk, and PDF page
   text that exists only in `pages`. Ripgrep over `courses/` misses every slide
   deck. It scans in subject-then-path order and stops at its limit, so a

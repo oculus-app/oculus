@@ -119,6 +119,18 @@ impl Embedder for VoyageCloud {
         Ok(output)
     }
 
+    fn embed_images(
+        &self,
+        images: &[RenderedPage],
+        on_wait: &dyn Fn(Option<Wait>),
+    ) -> Result<Vec<Vec<f32>>, EmbedError> {
+        for image in images {
+            batch::refuse_oversized(image)?;
+        }
+        self.ledger.ensure_available(0)?;
+        self.run(images, on_wait)
+    }
+
     fn embed_query(&self, text: &str) -> Result<Vec<f32>, EmbedError> {
         let text = text.trim();
         if text.is_empty() {

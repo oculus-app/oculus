@@ -32,7 +32,7 @@ pub fn extract_frames(
 
 /// Delete the `<second>.jpg` files in `out_dir` not in `keep`. Best effort;
 /// any other name was not written here and is left alone.
-pub(super) fn sweep_orphans(out_dir: &Path, keep: &[u32]) {
+pub(crate) fn sweep_orphans(out_dir: &Path, keep: &[u32]) {
     let Ok(entries) = std::fs::read_dir(out_dir) else {
         return;
     };

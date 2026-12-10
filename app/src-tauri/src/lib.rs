@@ -465,6 +465,8 @@ pub fn run() {
             harness::app::thread_files::harness_thread_attachments,
             harness::app::thread_files::harness_delete_attachments,
             lectures::chapters::app::lecture_find_chapters,
+            lectures::spans::commands::lecture_span_backlog,
+            lectures::spans::commands::lecture_embed_spans,
             lectures::chapters::app::lecture_grab_frames,
             lectures::chapters::app::lecture_thumbnail,
             lectures::chapters::app::lecture_clip_poster,

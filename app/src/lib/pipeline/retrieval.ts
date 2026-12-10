@@ -100,3 +100,24 @@ export async function getUnembeddedPdfs(subjectId?: number): Promise<DbFile[]> {
     subjectId != null ? [model, dim, subjectId] : [model, dim],
   );
 }
+
+/** Mirrors `SpanBacklog` in `app/src-tauri/src/db/store/lecture_spans.rs`. */
+export interface LectureSpanBacklog {
+  lecture_id: string;
+  title: string;
+  subject_id: number;
+  /** Data-dir-relative frames still to embed. */
+  frames: string[];
+}
+
+/** Lectures cut into spans (`oculus lecture spans`) whose slide frames have no
+ *  vector in the current space. Reads the database; sends nothing. */
+export function getLectureSpanBacklog(): Promise<LectureSpanBacklog[]> {
+  return invoke<LectureSpanBacklog[]>("lecture_span_backlog");
+}
+
+/** Embed one lecture's outstanding span frames, as `embedFile` does a PDF's
+ *  pages (billed). */
+export function embedLectureSpans(lectureId: string): Promise<{ frames_embedded: number }> {
+  return invoke<{ frames_embedded: number }>("lecture_embed_spans", { lectureId });
+}

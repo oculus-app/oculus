@@ -344,7 +344,8 @@ start with a dot:
   `.oculus/derived/`.
 - `courses/<code>/Course/Recordings/<date>-<slug>/` — one Echo360 lecture:
   `source1.mp4`, optionally `source2.mp4`, and `transcript.vtt`, plus
-  regenerable `frames/`, `outline.md` and `thumb.jpg` from the chapter jobs.
+  regenerable `frames/`, `outline.md` and `thumb.jpg` from the chapter jobs,
+  and `span-frames/` from `oculus lecture spans`.
   Which source is the slides is measured, not assumed — see
   [chapters.md](./chapters.md).
 - `.oculus/` — the state folder: everything of the app's own

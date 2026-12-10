@@ -17,6 +17,9 @@ const KIND_COLOR: Record<string, string> = {
   ppt: "bg-chart-5",
 };
 
+/** The bucket `estimate.rs` gives lecture span frames; every other is an extension. */
+const LECTURE_FRAMES = "lecture frames";
+
 /**
  * What pressing Index will cost, in time and dollars — measured by Rust
  * (`app/src-tauri/src/embed/estimate.rs`). The free pixel grant applies to
@@ -96,9 +99,11 @@ export function RunEstimate({
                     KIND_COLOR[bucket.label] ?? "bg-chart-other",
                   )}
                 />
-                {bucket.label.toUpperCase()} {bucket.files}
+                {bucket.label === LECTURE_FRAMES ? "Lectures" : bucket.label.toUpperCase()}{" "}
+                {bucket.files}
                 <span className="text-muted-foreground">
-                  {bucket.pages.toLocaleString()} pages
+                  {bucket.pages.toLocaleString()}{" "}
+                  {bucket.label === LECTURE_FRAMES ? "frames" : "pages"}
                 </span>
               </span>
             ))}

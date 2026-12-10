@@ -14,9 +14,12 @@ use hayro::hayro_syntax::Pdf;
 use crate::library::pdf_render::{self, budget, guarded, OpenError};
 
 mod dpi;
+mod image_file;
 #[cfg(test)]
 mod tests;
 mod workers;
+
+pub use image_file::image_page;
 
 use dpi::{dpi_for_page, pixels_for};
 use workers::{render_document, render_one};

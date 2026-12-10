@@ -6,10 +6,11 @@ use sqlx::Row;
 use crate::db::store::pool;
 use crate::embed;
 
+use super::moments::rank_moments;
 use super::plumbing::current_space;
-use super::SearchHit;
+use super::{Ranked, SearchHit};
 
-/// Rank pages against a natural-language query.
+/// Rank pages and lecture moments against a natural-language query.
 ///
 /// `subject_id` scopes the scan to one subject; omit it to search everything.
 pub async fn search(
@@ -17,22 +18,25 @@ pub async fn search(
     query: String,
     limit: i64,
     subject_id: Option<i64>,
-) -> Result<Vec<SearchHit>, String> {
+) -> Result<Vec<Ranked>, String> {
     let ids: Vec<i64> = subject_id.into_iter().collect();
     search_in(db_file, query, limit, &ids, &[]).await
 }
 
 /// `search`, but over a set of subjects (empty means every subject), so the
 /// CLI's prefix codes embed the query once, and over `file_ids` alone when it
-/// names any. A scope with no page in the current space has no hits, and says
-/// so without embedding the query: that call is billed and fails offline.
+/// names any (lecture moments are not files, so then none come back). Pages
+/// and moments are scored against one query vector in one space and merged
+/// by score into one list of at most `limit`. A scope with nothing in the
+/// current space has no hits, and says so without embedding the query: that
+/// call is billed and fails offline.
 pub async fn search_in(
     db_file: &Path,
     query: String,
     limit: i64,
     subject_ids: &[i64],
     file_ids: &[i64],
-) -> Result<Vec<SearchHit>, String> {
+) -> Result<Vec<Ranked>, String> {
     if !any_ranked(db_file, subject_ids, file_ids).await? {
         return Ok(Vec::new());
     }
@@ -53,7 +57,7 @@ pub async fn search_in(
             qvec.len()
         ));
     }
-    rank(
+    let pages = rank(
         db_file,
         &qvec,
         &model,
@@ -62,19 +66,53 @@ pub async fn search_in(
         subject_ids,
         file_ids,
     )
-    .await
+    .await?;
+    let moments = if file_ids.is_empty() {
+        let limit = limit.clamp(1, 50) as usize;
+        rank_moments(db_file, &qvec, &model, dim as i64, limit, subject_ids).await?
+    } else {
+        Vec::new()
+    };
+    Ok(merge(pages, moments, limit))
 }
 
-/// Whether the scope holds a page `rank` would score.
+/// Both lists by score, best first, at most `limit` (as `rank` clamps it); a
+/// tie keeps the page first.
+pub(super) fn merge(
+    pages: Vec<SearchHit>,
+    moments: Vec<super::MomentHit>,
+    limit: i64,
+) -> Vec<Ranked> {
+    let mut all: Vec<Ranked> = pages
+        .into_iter()
+        .map(Ranked::Page)
+        .chain(moments.into_iter().map(Ranked::Moment))
+        .collect();
+    all.sort_by(|a, b| b.score().total_cmp(&a.score()));
+    all.truncate(limit.clamp(1, 50) as usize);
+    all
+}
+
+/// Whether the scope holds a page or (with no `file_ids`) a lecture moment
+/// `search_in` would score.
 pub(super) async fn any_ranked(
     db_file: &Path,
     subject_ids: &[i64],
     file_ids: &[i64],
 ) -> Result<bool, String> {
     let (model, dim) = current_space();
+    let moments = if file_ids.is_empty() {
+        format!(
+            " OR EXISTS(SELECT 1 FROM lecture_spans s JOIN lectures l ON l.id = s.lecture_id
+              WHERE s.embedding IS NOT NULL AND s.embed_model = ?1 AND s.embed_dim = ?2{})",
+            among("l.subject_id", subject_ids)
+        )
+    } else {
+        String::new()
+    };
     let sql = format!(
         "SELECT EXISTS(SELECT 1 FROM pages p JOIN files f ON f.id = p.file_id
-          WHERE p.embedding IS NOT NULL AND p.embed_model = ?1 AND p.embed_dim = ?2{}{})",
+          WHERE p.embedding IS NOT NULL AND p.embed_model = ?1 AND p.embed_dim = ?2{}{}){moments}",
         among("f.subject_id", subject_ids),
         among("f.id", file_ids)
     );
@@ -91,7 +129,7 @@ pub(super) async fn any_ranked(
 
 /// ` AND column IN (…)`, or nothing for an empty list. Inlined: sqlx has no
 /// list binding, and these are i64s.
-fn among(column: &str, ids: &[i64]) -> String {
+pub(super) fn among(column: &str, ids: &[i64]) -> String {
     if ids.is_empty() {
         return String::new();
     }
