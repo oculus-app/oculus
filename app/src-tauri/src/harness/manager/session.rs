@@ -336,6 +336,7 @@ impl Harness {
                     // Set only when the model declared levels.
                     variant: opts.reasoning_effort.clone(),
                     brief: thread_sections(
+                        &self.data_dir,
                         opts.scope.as_deref(),
                         opts.lecture.as_ref(),
                         opts.studio_brief.as_ref(),

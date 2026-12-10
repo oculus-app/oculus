@@ -46,6 +46,7 @@ export const PLACES: { label: string; path: string; icon: PhosphorIcon }[] = [
   { label: "Settings · Browser", path: "/settings/browser", icon: GearSix },
   { label: "Settings · Storage", path: "/settings/storage", icon: GearSix },
   { label: "Settings · Agents", path: "/settings/agents", icon: GearSix },
+  { label: "Settings · Instructions", path: "/settings/instructions", icon: GearSix },
   { label: "Settings · Skills and MCP", path: "/settings/skills", icon: GearSix },
   { label: "Settings · opencode", path: "/settings/opencode", icon: GearSix },
   { label: "Settings · Jobs", path: "/settings/jobs", icon: GearSix },

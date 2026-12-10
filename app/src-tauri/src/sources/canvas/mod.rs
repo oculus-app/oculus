@@ -411,6 +411,23 @@ impl Canvas {
         }
     }
 
+    /// The name the student goes by on Canvas: their display name
+    /// (`short_name`), else their full name. Home greets them with it until
+    /// they set their own in Settings → Instructions.
+    pub fn short_name(&self) -> Result<String, String> {
+        let r = self.get("/api/v1/users/self").map_err(|e| e.to_string())?;
+        if !r.ok() {
+            return Err(format!("Canvas returned HTTP {}", r.status));
+        }
+        let v: serde_json::Value = r.json().map_err(|e| e.to_string())?;
+        v["short_name"]
+            .as_str()
+            .or_else(|| v["name"].as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| "Canvas gave no name".to_string())
+    }
+
     pub fn whoami(&self) -> Result<String, String> {
         match self.probe() {
             SessionProbe::Valid(name) => Ok(name),

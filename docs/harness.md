@@ -31,6 +31,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Runs, attempts, provider bindings and send receipts; which run owns each event | `app/src-tauri/src/harness/store/runs.rs`, `app/src-tauri/src/harness/store/runs.sql`, `app/src-tauri/src/harness/app/run_scope.rs` |
 | Session generations and `release`, turn ids, the ordered consumer with its stream drafts and settle retries, the startup gate | `app/src-tauri/src/harness/manager/sinks.rs`, `app/src-tauri/src/harness/manager/release.rs`, `app/src-tauri/src/harness/event/turn.rs`, `app/src-tauri/src/harness/app/consumer/`, `app/src-tauri/src/harness/app/drafts.rs`, `app/src-tauri/src/harness/app/wake.rs`, `app/src-tauri/src/harness/app/startup.rs` |
 | The brief appended to each prompt; `AGENTS.md`; skills | `app/src-tauri/templates/HARNESS.template.md`, `app/src-tauri/templates/AGENTS.template.md`, `app/src-tauri/templates/skills/`, `app/src-tauri/src/agents/mod.rs` |
+| The student's own instructions (Settings → Instructions) | `app/src-tauri/src/harness/manager/student.rs`, `app/src-tauri/src/harness/app/instructions.rs`, `app/src/pages/settings/integrations/InstructionsPage.tsx`, `app/src/components/settings/instructions/`, `app/src/lib/harness/studentInstructions.ts` |
 | Recorded provider output the bridge tests replay | `app/src-tauri/fixtures/harness/` |
 | Provider table (`PROVIDERS`), platform capabilities, types, commands | `app/src/lib/harness/registry.ts`, `app/src/lib/harness/availability.ts`, `app/src/lib/harness/` |
 | What an agent asks mid-turn: the request table, its live routes, the protected-path check, the `Respond` and permission-mode commands | `app/src-tauri/src/harness/requests/`, `app/src-tauri/src/harness/core/decide/respond.rs`, `app/src-tauri/src/harness/app/consumer/requests.rs`, `app/src-tauri/src/harness/app/requests.rs` |
@@ -435,6 +436,21 @@ system prompt, so the brief is the `oculus` agent's prompt in
 `agents/opencode.json`, rewritten on every server start. Where there is no
 per-call append (opencode), the per-thread half rides the first user
 message.
+
+### The student's instructions
+
+Settings → Instructions holds the student's own words on how they like to
+study with an agent: how they learn, a plan they follow, how much help they
+want. They are kept in `.oculus/instructions.md` (`manager/student.rs`),
+outside the agents' workspace, so they are the student's to change; blank
+removes the file, and Rust refuses more than 4,000 characters. The brief
+carries them as "How this student likes to study", the first of the
+per-thread sections (`thread_sections`), so a saved change reaches the next
+new chat on every agent — opencode's included, whose shared config holds
+only the library brief (`library_brief`) — and never a chat already
+running. They yield to the brief's own rules on files, the sandbox and
+output. `TASTE.md` is the agent's record of preferences it noticed; this is
+what the student wrote.
 
 opencode's chat config allows `task` and sets `subagent_depth: 1`, so a
 chat can start a subagent one level deep. The hidden one-off agents deny

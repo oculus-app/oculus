@@ -60,7 +60,7 @@ a sync; the page only reads the database, so it works offline.
   edit leaves `source` alone.
 - The dialog is mounted once in `app/src/layouts/AppLayout.tsx` and raised
   through `eventEditorStore`, because its two openers — the page's toolbar and
-  `EventPopover`, which Home's Upcoming card also renders — share no subtree.
+  `EventPopover`, which Home's Today panel also renders — share no subtree.
   Its date picker loads the first time a `DateTimeField` popover opens. Each
   opening has its own session, so a pending save refreshes calendars when it
   finishes but only closes its own form.
@@ -136,7 +136,7 @@ never edited.
   `--tone-fill-ext`, a regular-weight muted title, and its calendar's name
   after the time. An all-day one is a dashed chip in the strip. Its
   `EventMark` is Phosphor's `CalendarBlank`. Month, Upcoming, Home's
-  Upcoming card and Day's side column list them too.
+  Today panel and Day's side column list them too.
 - **The agent's read.** `oculus calendar` with no subject and no `--due`
   adds the events of calendars with `role = 'import' AND agent_visible = 1`,
   kind `external`, naming the calendar where the subject goes (`calendar`
@@ -725,8 +725,8 @@ previous and next arrows step one day; the period is the full date.
   `+N` opening `FoldedList`; overflowing cells measure their chip capacity from
   the grid height and open the same `FoldedList` from `+N more`.
   A cell's number opens that day in Day (`onOpenDay`).
-- Upcoming (`app/src/components/calendar/AgendaView.tsx`) and Home's Upcoming
-  card (`app/src/components/home/UpcomingCard.tsx`) filter through `isUpcoming`
+- Upcoming (`app/src/components/calendar/AgendaView.tsx`) and Home's Today
+  panel (`app/src/components/home/TodayCard.tsx`) filter through `isUpcoming`
   / `upcomingEvents` (`query.ts`): every event starting today or later, plus any
   event that started earlier and has not yet ended (such as one running across
   midnight or a multi-day all-day event). One still running is listed under
@@ -773,7 +773,7 @@ menu has a key, because the calendar has no list keys.
 
 ## Subject colours and tints come from one resolver
 
-Every calendar view and Home's Upcoming card resolves subject colours through
+Every calendar view resolves subject colours through
 `useCalendarColors` (`app/src/lib/planning/calendar/colour.ts`), backed by the
 shared subject colour resolver in `app/src/lib/ui/subjectColors.ts`
 ([ui.md](./ui.md#one-colour-two-fonts-and-a-floating-card)): a student's icon
@@ -814,7 +814,7 @@ the month view's day names follow.
 - Never add a date window to the Canvas fetch — the write deletes the subject's rows, so a window would erase everything outside it.
 - Never make `projects.event_id` a foreign key — the sync's delete-and-reinsert would cascade every pin to NULL even though the ids come back identical.
 - Never copy tasks into `local_events` — nothing cleans that table up.
-- `EventRow` and `DaySideRow` take `now` as a prop; a row calling `useNow()` puts a timer behind every line of Agenda, Home's Upcoming card and Day's side column.
+- `EventRow` and `DaySideRow` take `now` as a prop; a row calling `useNow()` puts a timer behind every line of Agenda and Day's side column; Home's Today rows take the page's `now` the same way.
 - `MonthView` measures its chip capacity from the grid height; a constant clips the last chip with no "+N more".
 - The toolbar stacks rather than clipping under the page's `overflow-hidden` (`stack="wide"`, below 56rem of pane).
 - A wash mixed from `surface` is invisible — it is within a few percent of the background.
