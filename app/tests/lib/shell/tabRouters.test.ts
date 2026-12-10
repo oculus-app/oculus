@@ -41,22 +41,22 @@ beforeEach(() => {
   useTabStore.setState({
     tabs: [
       { ...pane(parentId, "/document"), focus: "side", side: {
-        items: [{ ...pane(sideId, "/new"), viewed: 1 }], front: sideId, ratio: 0.5,
+        items: [{ ...pane(sideId, "/"), viewed: 1 }], front: sideId, ratio: 0.5,
       } },
-      { ...pane(neighbourId, "/new"), focus: "main", side: null },
+      { ...pane(neighbourId, "/"), focus: "main", side: null },
     ], activeId: parentId, closed: [],
   });
   let markStarted: () => void;
   lazyStarted = new Promise<void>((resolve) => { markStarted = resolve; });
   const lazy = new Promise<void>((resolve) => { finishLazy = resolve; });
   router = routerFor(sideId, () => createMemoryRouter([
-    { path: "/new", Component: () => null },
+    { path: "/", Component: () => null },
     { path: "/browse/:id", lazy: async () => {
       markStarted();
       await lazy;
       return { Component: () => null };
     } },
-  ], { initialEntries: ["/new"] }));
+  ], { initialEntries: ["/"] }));
   nativeOpen = spyOn(browser, "open");
 });
 
@@ -85,7 +85,7 @@ describe("opening a browser in the side panel", () => {
     nativeOpen.mockResolvedValue(pageId);
     await openUrlInFocusedPane(url);
     await lazyStarted;
-    expect(router.state.location.pathname).toBe("/new");
+    expect(router.state.location.pathname).toBe("/");
     expect(router.state.navigation.location?.pathname).toBe(browsePath(pageId));
     const parent = useTabStore.getState().tabs.find((t) => t.id === parentId)!;
     expect(sideFront(parent)?.path).toBe(browsePath(pageId));
@@ -128,7 +128,7 @@ describe("opening a browser in the side panel", () => {
     const state = useTabStore.getState();
     expect(state.tabs).toHaveLength(3);
     expect(state.tabs.find((t) => t.id === state.activeId)?.path).toBe(browsePath(pageId));
-    expect(sideFront(state.tabs[0])?.path).toBe("/new");
+    expect(sideFront(state.tabs[0])?.path).toBe("/");
   });
 });
 
@@ -208,8 +208,8 @@ describe("expanding a side item", () => {
     expect(routerFor(mainId, () => main)).toBe(main);
   });
 
-  test("a new-tab page is not kept: the panel closes", async () => {
-    const { item } = await open("/new", [file(1)]);
+  test("a Home page is not kept: the panel closes", async () => {
+    const { item } = await open("/", [file(1)]);
     expandSide(mainId, false);
     expect(tab().path).toBe(file(1));
     expect(tab().side).toBeNull();
@@ -282,8 +282,8 @@ describe("closing a side item and reopening it", () => {
     expect(state.tabs.find((t) => t.id === state.activeId)?.path).toBe(note);
   });
 
-  test("an empty new-tab page is not remembered", () => {
-    open("/new");
+  test("a bare Home page is not remembered", () => {
+    open("/");
     useTabStore.getState().closeSide(hostId, noteId);
     expect(host()?.side).toBeNull();
     expect(useTabStore.getState().closed).toEqual([]);

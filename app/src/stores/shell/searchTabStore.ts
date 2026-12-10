@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-/** Bumped each time the rail's glass icon asks for the Search tab, so a tab
+/** Bumped each time the glass icon or ⌘K asks for the Search tab, so a tab
  *  already in front still puts the caret back in its field. */
 export const useSearchFocus = create<{ seq: number; bump: () => void }>((set) => ({
   seq: 0,

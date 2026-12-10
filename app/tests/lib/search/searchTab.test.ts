@@ -43,7 +43,7 @@ describe("mostRecentSearchTab", () => {
   });
 
   test("undefined when no tab is on Search", () => {
-    expect(mostRecentSearchTab([{ id: 1, path: "/new" }])).toBeUndefined();
+    expect(mostRecentSearchTab([{ id: 1, path: "/" }])).toBeUndefined();
     expect(mostRecentSearchTab([])).toBeUndefined();
   });
 });

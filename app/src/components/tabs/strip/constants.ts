@@ -1,5 +1,5 @@
-/** Where + and ⌘T open (`app/src/pages/start/NewTabPage.tsx`). */
-export const NEW_TAB_PATH = "/new";
+/** Where + and ⌘T open. */
+export { HOME as NEW_TAB_PATH } from "@/lib/shell/homePath";
 
 /** Column between two tabs; also part of the distance a swapped tab travels. */
 export const SEPARATOR_W = 6;

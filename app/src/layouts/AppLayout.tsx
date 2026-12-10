@@ -3,7 +3,6 @@ import { cn } from "@/lib/utils";
 import Sidebar from "@/components/sidebar/Sidebar";
 import TopTabBar from "@/components/tabs/TopTabBar";
 import TabPane from "@/components/tabs/TabPane";
-import CommandPalette from "@/components/palette/CommandPalette";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LeaveLectureDialog } from "@/components/lectures/LeaveLectureDialog";
 import { EventDialog } from "@/components/calendar/EventDialog";
@@ -27,6 +26,8 @@ import { cancelScheduledMacExport, scheduleMacExport } from "@/lib/planning/cale
 import { routeEdit, routeSelectAll } from "@/lib/menu/editRouting";
 import { routeFind } from "@/lib/menu/find";
 import { containSelection } from "@/lib/ui/selectScope";
+import { openSearchTab } from "@/lib/shell/searchTab";
+import { linkInFocusedNote } from "@/lib/notes/noteShortcuts";
 import { useNewTabClicks } from "@/lib/shell/newTabClicks";
 import { openLink } from "@/lib/shell/tabRouters";
 import { useBrowserStore } from "@/stores/shell/browserStore";
@@ -130,6 +131,10 @@ export default function AppLayout() {
   useTauriEvent("menu-zoom-in", () => zoomBy(1));
   useTauriEvent("menu-zoom-out", () => zoomBy(-1));
   useTauriEvent("menu-zoom-reset", () => zoomBy(0));
+  // ⌘K: in a focused note it makes a link, anywhere else it opens the Search tab.
+  useTauriEvent("menu-search", () => {
+    if (!linkInFocusedNote()) openSearchTab();
+  });
   useTauriEvent("menu-reload", () => reload(false));
   useTauriEvent("menu-hard-reload", () => reload(true));
 
@@ -208,8 +213,6 @@ export default function AppLayout() {
         <BrowserDownloadDialog />
         <DrivePickerHost />
         <DeleteToast />
-        {/* ⌘K; listens for its menu event itself. */}
-        <CommandPalette />
       </div>
     </TooltipProvider>
   );

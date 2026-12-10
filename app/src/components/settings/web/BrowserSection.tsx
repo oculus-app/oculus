@@ -17,7 +17,7 @@ import {
 
 /**
  * In-app browser preferences. The search engine list is shared with the
- * new-tab page and ⌘K's web search (`app/src/lib/browser/index.ts`).
+ * Home button and the Search tab's web search (`app/src/lib/browser/index.ts`).
  */
 export function BrowserSection() {
   const { engine, openLinksIn, loaded, load, setEngine, setOpenLinksIn } =
@@ -36,7 +36,7 @@ export function BrowserSection() {
       <div>
         <SettingRow
           label="Search engine"
-          hint={`Address bar and ${shortcut("mod+K")} searches.`}
+          hint={"Address bar and Search tab web searches."}
         >
           <Select value={engine} onValueChange={(id) => void setEngine(id)}>
             <SelectTrigger aria-label="Search engine" size="sm" className="h-7 w-48 text-xs">

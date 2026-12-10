@@ -9,7 +9,7 @@ import {
 import { searchProjects, searchTasks } from "@/lib/planning/projects";
 import { displayCode } from "@/lib/format/format";
 import {
-  FILTER_KEYS, currentFirst, filterValues, kindOf, matchesAll, subjectHaystack,
+  currentFirst, kindOf, matchesAll, subjectHaystack,
   type Kind, type KindId,
 } from "./filters";
 import {
@@ -18,8 +18,6 @@ import {
   PLACES,
   TYPED_LIMIT,
   fileItem,
-  filterItem,
-  filterKeyItem,
   glyph,
   lectureItem,
   pageItem,
@@ -33,28 +31,17 @@ import type { SearchOptions, SearchSection } from "./types";
 /**
  * One ranked list of non-empty sections. Idle leads with recent files; a query
  * leads with subjects, and in-document text hits come after title matches.
- * A chip being typed (`in:comp`) lists only its values.
  */
 export async function runSearch(
   query: string,
-  { subjects, current, noWeb, filters = [], offerFilters, draft }: SearchOptions,
+  { subjects, current, noWeb, filters = [] }: SearchOptions,
 ): Promise<SearchSection[]> {
-  if (draft) {
-    return [
-      {
-        heading: draft.key === "in" ? "Subjects" : "Types",
-        items: filterValues(draft, subjects).map(filterItem),
-      },
-    ].filter((s) => s.items.length > 0);
-  }
-
   const filtered = filters.length > 0;
   const idle = query.trim() === "" && !filtered;
 
   if (idle) {
     const files = await searchLibraryFiles(query, IDLE_LIMIT);
     return [
-      { heading: "Filters", items: offerFilters ? FILTER_KEYS.map(filterKeyItem) : [] },
       { heading: "Recent", items: files.map(fileItem) },
       { heading: "Subjects", items: current.slice(0, IDLE_LIMIT).map(subjectItem) },
       { heading: "Go to", items: PLACES.map((p) => placeItem(p)) },

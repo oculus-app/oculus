@@ -2,13 +2,13 @@ import { getDb } from "./connection";
 import { MAX_TERMS, matchSql } from "./match";
 import type { DbFile } from "./types";
 
-/** What the palette matches against: the filename with slug separators
+/** What the search matches against: the filename with slug separators
  *  flattened to spaces, plus the subject code, so "comp30026 workshop" is one
  *  query. */
 const FILE_HAYSTACK = `replace(replace(f.filename, '-', ' '), '_', ' ') || ' ' || s.code`;
 const LECTURE_HAYSTACK = `l.title || ' ' || s.code`;
 
-/** Narrows a palette search (`in:` / `type:` in `app/src/lib/search/index.ts`). */
+/** Narrows a search (`in:` / `type:` in `app/src/lib/search/index.ts`). */
 export interface SearchScope {
   subjectId?: number;
   /** A `files.category` (`category_of` in `app/src-tauri/src/library/layout/category.rs`). */
@@ -19,7 +19,7 @@ export interface LibraryFileHit extends DbFile {
   subject_code: string;
 }
 
-/** Enough of a `Lecture` for the palette to build its route. */
+/** Enough of a `Lecture` for a search row to build its route. */
 export interface LibraryLectureHit {
   id: string;
   subject_id: number;
@@ -28,7 +28,7 @@ export interface LibraryLectureHit {
   date: string;
 }
 
-/** Files matching a palette query, best first. Unlike the `@` menu, every file
+/** Files matching a search query, best first. Unlike the `@` menu, every file
  *  — a person can read an unparsed PDF. Ties go to this term, then recency. */
 export async function searchLibraryFiles(
   query: string,
@@ -55,7 +55,7 @@ export async function searchLibraryFiles(
   );
 }
 
-/** Lectures matching a palette query — same ranking, newest capture first. */
+/** Lectures matching a search query — same ranking, newest capture first. */
 export async function searchLibraryLectures(
   query: string,
   limit = 4,

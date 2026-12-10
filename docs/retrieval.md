@@ -259,8 +259,8 @@ the direct path, because keyd talks only to Voyage's fixed origin.
   semantic-search surface: chat is a CLI agent using `oculus search`
   ([cli.md](./cli.md)); the `search_pages` command is registered but unused.
 - **`pages_fts` answers a keystroke.** FTS5 over `pages.markdown` (migration
-  35, `pages::retrieval::PAGES_FTS_SQL`), read by `searchPageText` for the ⌘K palette
-  and new-tab field ([shell.md](./shell.md#search-is-one-module-behind-two-fields)) — local, milliseconds, and
+  35, `pages::retrieval::PAGES_FTS_SQL`), read by `searchPageText` for the Search tab
+  and subject nav ([shell.md](./shell.md#search-is-one-module-behind-three-surfaces)) — local, milliseconds, and
   good at a person's exact words, which embeddings are not.
 
 Neither is a fallback for the other. Both stop where parsing does.

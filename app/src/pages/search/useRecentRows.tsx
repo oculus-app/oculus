@@ -36,8 +36,8 @@ function finish(all: readonly RecentRow[]): RecentRow[] {
 }
 
 /** A lecture's or file's own record gives its type icon, subject and date; any
- *  other page (a subject, a project) is titled from its path as the new-tab
- *  page does. Rows resolve together so the list does not jump. */
+ *  other page (a subject, a project) is titled from its path as the tab strip
+ *  does. Rows resolve together so the list does not jump. */
 async function resolve(entry: RecentTab, subjects: Subject[]): Promise<RecentRow> {
   const [pathname, search = ""] = entry.path.split("?");
   const params = new URLSearchParams(search);
@@ -78,7 +78,7 @@ async function resolve(entry: RecentTab, subjects: Subject[]): Promise<RecentRow
   return { key: entry.key, path: entry.path, icon: info.icon, title: info.title };
 }
 
-/** The start page's Recent rows, from the new-tab page's trail (`recentTabsStore`). */
+/** The start page's Recent rows, from the Recent trail (`recentTabsStore`). */
 export function useRecentRows(subjects: Subject[]): RecentRow[] {
   const recents = useRecentTabsStore((s) => s.recents);
   const [rows, setRows] = useState<RecentRow[]>(() => {

@@ -41,8 +41,8 @@ import { useOpenItem } from "./useOpenItem";
 const START_PLACEHOLDER = "Search subjects, files, pages and course content…";
 
 /**
- * The page the rail's glass icon opens (`openSearchTab`). One field over the
- * four modes and Recent; typing swaps those for the palette's results
+ * The page the rail's glass icon and ⌘K open (`openSearchTab`). One field over the
+ * four modes and Recent; typing swaps those for the search results
  * (`app/src/lib/search/`). A mode is a route (`/search/<mode>`, and a type
  * `/search/types/<type>`), so Back and the breadcrumb work; Esc closes the side panel, then clears the text, then
  * goes up a level. Focus really moves from the field into the rows and back.
@@ -152,7 +152,7 @@ export default function SearchPage() {
     const listed =
       showResults || ((mode === "types" || mode === "content" || mode === "subjects" || mode === "goto") && query.trim() !== "");
     if (e.key === "Enter" && inField && listed && !(e.metaKey || e.ctrlKey)) {
-      // A fast typist's Enter opens the first row, as the palette does.
+      // A fast typist's Enter opens the first row.
       const first = rows()[0];
       if (first) {
         e.preventDefault();
@@ -246,6 +246,7 @@ export default function SearchPage() {
           { keys: "↓", label: "Pick a mode" },
           { keys: "↵", label: "Open" },
           ...(query ? [{ keys: "esc", label: "Clear", optional: true }] : []),
+          { keys: shortcut("mod+K"), label: "Focus the field", optional: true },
         ];
 
   return (

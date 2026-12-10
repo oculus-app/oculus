@@ -4,7 +4,7 @@ import { withSameDayTimes } from "@/lib/search/sameDay";
 import { GroupTitle, NavRow } from "./NavRow";
 import { SubjectMeta } from "./SubjectDot";
 
-/** What typing shows: the palette's grouped results as rows. Every row's
+/** What typing shows: the grouped results as rows. Every row's
  *  index runs on across the groups, so the arrows cross them. */
 export function ResultsView({
   sections,

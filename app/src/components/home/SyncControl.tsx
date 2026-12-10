@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowsClockwise } from "@phosphor-icons/react";
+import { ArrowsClockwise, Globe } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/sync/useAuth";
 import { getSyncRunSummaries, type SyncRun } from "@/lib/db";
+import { searchHome } from "@/lib/browser";
+import { openUrlInFocusedPane } from "@/lib/shell/tabRouters";
 import { fmtSynced, sqliteUtcToMs } from "@/lib/format/format";
 import { triggerSync } from "@/lib/pipeline/syncRunner";
 import { useInstitution } from "@/stores/sync/institutionStore";
@@ -18,7 +20,8 @@ const STALE_MS = 3 * 24 * 60 * 60 * 1000;
 /**
  * When the library last synced, with a Sync now pill — or the run's progress
  * while one is in flight. One quiet colour change when stale (sync is manual);
- * a refused start or sign-in shows its reason inline.
+ * a refused start or sign-in shows its reason inline. Beside them, New browser
+ * tab opens the search engine's home in a tab of its own.
  */
 export function SyncControl() {
   // `undefined` until the first read, so "Never synced" can't flash.
@@ -87,6 +90,10 @@ export function SyncControl() {
           {institution && !institution.canvas ? "Set up Canvas" : "Sync now"}
         </Button>
       )}
+      <Button variant="outline" size="xs" onClick={() => void openUrlInFocusedPane(searchHome())}>
+        <Globe />
+        New browser tab
+      </Button>
       {shown && !scraping && <span className="text-warning/80">{shown}</span>}
     </div>
   );

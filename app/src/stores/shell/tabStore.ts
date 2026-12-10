@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { browser, browseId } from "@/lib/browser";
+import { HOME } from "@/lib/shell/homePath";
 import { ownsPlayback, stopLecturePlayback } from "@/lib/lectures/playback";
 import { hasTabRouter, dropTabRouter, navigateInTab, reopenPageBeside } from "@/lib/shell/tabRouters";
 import {
@@ -45,8 +46,7 @@ interface TabHistory {
   backPath?: string | null;
 }
 
-/** The new-tab page: where the last closed tab and a fresh side panel land. */
-export const HOME = "/new";
+export { HOME };
 
 const initial = restore();
 
@@ -83,7 +83,7 @@ interface TabState {
   reopenTab: () => void;
   /** Reveals and focuses the side panel, creating `/new` only when empty. */
   openSide: (tabId: number) => void;
-  /** Hides saved side pages and releases empty new-tab placeholders. */
+  /** Hides saved side pages and releases Home placeholders. */
   hideSide: (tabId: number) => void;
   /** ⌥⌘T and the strip button: reveal or hide the side panel. */
   toggleSide: (tabId: number) => void;
@@ -98,7 +98,7 @@ interface TabState {
    *  page stays open. */
   removeSide: (tabId: number, itemId: number, opts?: { handover?: boolean }) => void;
   /** The student closing one item (its ×, ⌘W): `removeSide`, remembered for
-   *  ⇧⌘T unless it is an empty new-tab page. */
+   *  ⇧⌘T unless it is a bare Home page. */
   closeSide: (tabId: number, itemId: number) => void;
   /** Expand's store half, after `swapPanes`: the item's page becomes the
    *  tab's and the page it replaces takes the item's place, hidden
@@ -342,7 +342,7 @@ export const useTabStore = create<TabState>((set, get) => ({
     const idx = tabs.findIndex((t) => t.id === id);
     if (idx === -1) return;
     const tab = tabs[idx];
-    // Browser tabs were remembered by the strip already; an empty new-tab page
+    // Browser tabs were remembered by the strip already; a bare Home tab
     // is what ⌘T makes, so neither joins the stack.
     if (browseId(tab.path) == null && !(tab.path === HOME && !tab.side)) {
       const side = (tab.side?.items ?? [])
@@ -358,7 +358,7 @@ export const useTabStore = create<TabState>((set, get) => ({
     // A lecture keeps playing across tab switches, so closing its tab is what
     // stops it (the prompt was already answered — see `confirmLeavingLecture`).
     if (panesOf(tab).some((p) => ownsPlayback(p.id))) stopLecturePlayback();
-    // The last tab stays but goes back to the new-tab page — the one place
+    // The last tab stays but goes back to Home — the one place
     // this store steers a router, since no neighbour comes forward.
     if (tabs.length <= 1) {
       if (tab.side) {

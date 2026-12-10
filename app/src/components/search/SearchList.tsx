@@ -4,8 +4,7 @@ import type { IconSpec, SearchItem, SearchSection } from "@/lib/search";
 import { cn } from "@/lib/utils";
 
 /**
- * The result list for ⌘K (`app/src/components/palette/CommandPalette.tsx`) and
- * the new-tab page (`app/src/pages/start/NewTabPage.tsx`). Items and picking live in
+ * The result list for the Search tab and the subject nav. Items and picking live in
  * `app/src/lib/search/index.ts`; nothing here reads the library or navigates.
  */
 

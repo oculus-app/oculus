@@ -1,6 +1,7 @@
 import type { PaneSide, PaneState } from "@/stores/shell/tabStore";
 import { recentKey } from "@/stores/shell/recentTabsStore";
 import { isGoneRoute } from "./goneRoutes";
+import { currentPath, HOME } from "./homePath";
 
 /**
  * A tab's side panel as plain data: the stack of panes on the tab's right
@@ -84,7 +85,7 @@ export function pushItem(
   const items = side?.items ?? [];
   const ratio = side?.ratio ?? fresh;
   const viewed = nextStamp(items);
-  // Null for `/new` and browser pages: those are never the same thing twice.
+  // Null for Home and browser pages: those are never the same thing twice.
   const key = recentKey(path);
   const at = key == null ? -1 : items.findIndex((i) => recentKey(i.path) === key);
   if (at !== -1) {
@@ -160,10 +161,10 @@ export function removeItem(side: SidePanel, id: number): SidePanel | null {
   return { ...side, items, front: next.id };
 }
 
-/** Hides saved pages, discarding empty new-tab placeholders and choosing the
+/** Hides saved pages, discarding Home placeholders and choosing the
  *  most recently viewed page if the front was a placeholder. */
 export function hidePanel(side: SidePanel): { side: SidePanel | null; dropped: SideItem[] } {
-  const dropped = side.items.filter((i) => i.path === "/new");
+  const dropped = side.items.filter((i) => i.path === HOME);
   let next: SidePanel | null = side;
   for (const item of dropped) {
     if (next) next = removeItem(next, item.id);
@@ -174,7 +175,7 @@ export function hidePanel(side: SidePanel): { side: SidePanel | null; dropped: S
 /**
  * Expand's swap: the main pane's page (`main`) takes `id`'s place in the
  * stack, in front, and the panel hides (`hidePanel`). A page that names
- * nothing (`recentKey`: `/new`, Home) or the thing `id` already shows is not
+ * nothing (`recentKey`: Home) or the thing `id` already shows is not
  * kept, and an item showing the thing `main` does gives way to it. `dropped`
  * is every item that went, the unkept page among them under `id`.
  */
@@ -264,11 +265,11 @@ export function restoreSide(stored: unknown, split: unknown, mainId: number): Si
   if (stored != null && typeof stored === "object") {
     const s = stored as Partial<Record<keyof StoredSide, unknown>>;
     if (!Array.isArray(s.items) || !s.items.every(storedPane)) return null;
-    panes = s.items.slice(0, SIDE_CAP).map((p) => ({ id: p.id, path: p.path }));
+    panes = s.items.slice(0, SIDE_CAP).map((p) => ({ id: p.id, path: currentPath(p.path) }));
     front = s.front;
     ratio = s.ratio;
   } else if (storedPane(split)) {
-    panes = [{ id: split.id, path: split.path }];
+    panes = [{ id: split.id, path: currentPath(split.path) }];
   } else {
     return null;
   }
@@ -291,8 +292,10 @@ export function restoreFocus(focus: unknown, side: SidePanel | null): PaneSide {
 /** A closed tab's side panel paths: `side`, else a lone `split` path. */
 export function restoreClosedSide(side: unknown, split: unknown): string[] | null {
   if (Array.isArray(side)) {
-    const paths = side.filter((p): p is string => typeof p === "string" && !isGoneRoute(p));
+    const paths = side
+      .filter((p): p is string => typeof p === "string" && !isGoneRoute(p))
+      .map(currentPath);
     return paths.length > 0 ? paths.slice(0, SIDE_CAP) : null;
   }
-  return typeof split === "string" && !isGoneRoute(split) ? [split] : null;
+  return typeof split === "string" && !isGoneRoute(split) ? [currentPath(split)] : null;
 }

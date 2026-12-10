@@ -610,7 +610,7 @@ themes are opt-in and keep the same structure.
   `ResizeObserver`, never against `window` or a viewport breakpoint, which page
   zoom and a split pane make wrong; when it does not, the pill drops to a
   line of its own.
-- **Choosing from a list in a modal takes the ⌘K palette's frame**: a dialog
+- **Choosing from a list in a modal takes the search-list frame**: a dialog
   hung from the top (`top-[14%]`, no padding, no close button), a 44px search
   field under a hairline, muted section headings over two-line rows with the
   highlight on `accent`, and a footer of `KeyHint` key caps
@@ -906,7 +906,7 @@ glyph; subject and project crumbs retain their custom identity icons.
 `DidYouMean` is the one "Did you mean **partial** fractions?" for every search
 field: a whole-line button (`h-8`, 12.5px) in the brand colour with the changed
 words bold, and the key that also takes it as a `KeyCap` on the right (Tab in
-⌘K and the new-tab field, whose results list owns Enter and the arrows). It sits
+the Search tab, whose results list owns Enter and the arrows). It sits
 between the field and the list, in the popup's own padding. A suggestion needs
 a decision, so it stays inline; a toast would leave. In a container under 240px
 (the lecture dock) it is a 24px pill showing only the corrected words, the

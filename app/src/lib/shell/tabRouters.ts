@@ -245,7 +245,7 @@ export async function openUrlInFocusedPane(url: string): Promise<void> {
   const path = browsePath(pageId);
   navigateInTab(pane.id, path);
   // Claim the page before the lazy route commits, so native snapshots cannot
-  // adopt it again while this pane still renders its new-tab page.
+  // adopt it again while this pane still renders the page it was opened from.
   useTabStore.getState().setPath(pane.id, path, { canBack: true, canForward: false, backPath: pane.path });
   dropStrayTab(pageId, tab.id);
 }

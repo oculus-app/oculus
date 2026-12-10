@@ -15,12 +15,11 @@ import { categoryIconFor, isLessonAsset, isPipelineFile } from "@/lib/files/file
 import { displayCode, displayName } from "@/lib/format/format";
 import { fmtLectureDate, lecturePagePath } from "@/lib/lectures";
 import { filePagePath, fileTitle } from "@/lib/files/openFile";
-import { FILTER_KEYS, filterId, kindOf, type SearchFilter } from "./filters";
 import { GOTO_PAGES, pageTitle } from "./gotoPages";
 import { makeSnippet } from "./snippet";
 import type { IconSpec, SearchItem, SnippetPart } from "./types";
 
-/** The pages the palette's Go to section lists: the Search tab's Go to list. */
+/** The pages the Go to section lists: the Search tab's Go to list. */
 export const PLACES: { label: string; path: string; icon: PhosphorIcon }[] = GOTO_PAGES.map((p) => ({
   label: pageTitle(p),
   path: p.path,
@@ -110,32 +109,6 @@ export function subjectItem(s: Subject): SearchItem {
     meta: displayCode(s.code),
     code: s.code,
     target: { kind: "route", path: `/subjects/${s.id}` },
-  };
-}
-
-export function filterItem(f: SearchFilter): SearchItem {
-  const target = { kind: "filter" as const, filter: f };
-  if (f.key === "in") return { ...subjectItem(f.subject), key: `filter:${filterId(f)}`, target };
-  const k = kindOf(f.kind);
-  return {
-    key: `filter:${filterId(f)}`,
-    icon: glyph(k.icon),
-    label: k.label,
-    meta: k.description,
-    target,
-  };
-}
-
-export function filterKeyItem(f: (typeof FILTER_KEYS)[number]): SearchItem {
-  return {
-    key: `filter-key:${f.key}`,
-    icon: glyph(f.icon),
-    label: f.label,
-    snippet: [
-      { text: `${f.key}:`, hit: true },
-      { text: ` ${f.hint}`, hit: false },
-    ],
-    target: { kind: "filter-key", key: f.key },
   };
 }
 

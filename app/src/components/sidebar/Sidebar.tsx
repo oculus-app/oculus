@@ -176,7 +176,7 @@ function BusyDot() {
 }
 
 /** The Search tab's handle, at the top of the rail: it brings the most
- *  recently opened Search tab forward, or opens one. ⌘K is still the palette. */
+ *  recently opened Search tab forward, or opens one. ⌘K does the same. */
 function SearchButton() {
   const active = isSearchPath(useActivePath());
   return (

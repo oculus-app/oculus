@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-/** A key cap inside a control: the palette footer's look (`KeyHint`), or
+/** A key cap inside a control: the search footer's look (`KeyHint`), or
  *  outlined in the label's colour on a filled button (`fill`). */
 export function KeyCap({ children, fill = false, className }: { children: React.ReactNode; fill?: boolean; className?: string }) {
   return (

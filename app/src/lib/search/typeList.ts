@@ -1,7 +1,7 @@
 /**
  * The Search tab's Types mode as data: the nine types, their groups and routes
- * (`/search/types/<id>`). Labels, plurals and icons come from the palette's
- * kinds (`filters.ts`), so a type reads the same in both
+ * (`/search/types/<id>`). Labels, plurals and icons come from the
+ * kinds in `filters.ts`, so a type reads the same everywhere
  * (`app/src/pages/search/types/`).
  */
 import { kindOf, matchesAll, type Kind } from "./filters";

@@ -8,6 +8,7 @@ import {
   type StoredSide,
 } from "@/lib/shell/sideStack";
 import { isGoneRoute } from "@/lib/shell/goneRoutes";
+import { currentPath } from "@/lib/shell/homePath";
 import { pane, type AppTab } from "./panes";
 
 /** Where a first-run strip opens. */
@@ -90,11 +91,11 @@ export function restore(): {
     if (typeof r === "number" && Number.isFinite(r)) sideRatio = clampRatio(r);
     const tabs = (saved?.tabs ?? []).filter(validPane).map((t): AppTab => {
       const side = restoreSide(t.side, t.split, t.id);
-      return { ...pane(t.id, t.path), side, focus: restoreFocus(t.focus, side) };
+      return { ...pane(t.id, currentPath(t.path)), side, focus: restoreFocus(t.focus, side) };
     });
     closed = (saved?.closed ?? []).filter(validClosed).map((e) => ({
       index: e.index as number,
-      path: typeof e.path === "string" ? e.path : null,
+      path: typeof e.path === "string" ? currentPath(e.path) : null,
       url: typeof e.url === "string" ? e.url : null,
       side: restoreClosedSide(e.side, e.split),
       // Pane ids restart above the restored tabs', so a host that is not

@@ -10,7 +10,6 @@ import {
   CheckSquare,
   ClockCounterClockwise,
   Cube,
-  FileDashed,
   FilmSlate,
   Folder,
   FolderSimple,
@@ -59,7 +58,7 @@ export interface TabInfo {
 }
 
 /**
- * A route's title and icon, shared by the tab strip and the new-tab page's
+ * A route's title and icon, shared by the tab strip and the Search tab's
  * Recent list. Derived from the path on every render, so renames follow on
  * their own.
  */
@@ -98,8 +97,6 @@ export function tabInfo(
   if (pathname.startsWith("/revision")) return { title: pathname.includes("/review") ? "Review" : pathname.includes("/quizzes") ? "Quizzes" : pathname.includes("/artifacts") ? "Artifacts" : "Cheat sheet", icon: <Lightbulb size={size} /> };
   if (pathname === "/search" || pathname.startsWith("/search/"))
     return { title: "Search", icon: <MagnifyingGlass size={size} /> };
-  if (pathname === "/new")
-    return { title: "New tab", icon: <FileDashed size={size} /> };
   // Chat, project and task titles ride in `?n=` (this has no lists to look up).
   if (pathname.startsWith("/chat"))
     return {

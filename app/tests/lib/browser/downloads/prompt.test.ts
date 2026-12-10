@@ -72,7 +72,7 @@ describe("which download the Save dialog asks about", () => {
     const rows = [download(1, { tab: 5 })];
     let p = step(EMPTY_PROMPT, rows, view([5], [5]), 0);
     p = step(p, rows, view([5], []), 50);
-    // The strip's last tab goes back to the new-tab page.
+    // The strip's last tab goes back to Home.
     p = step(p, rows, view([], []), 60);
     expect(p.open).toBe(1);
     expect(p.arrivals).toEqual({});

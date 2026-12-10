@@ -3596,7 +3596,7 @@ it, because every CLI binds appended instructions at session start. It is not
 a sandbox; it appends the course folder and `agents/memories/<CODE>/`.
 
 **A new Chat thread asks for it in a dialog** (`threads/NewThreadDialog.tsx`),
-which the new-chat button in the conversations column opens. It is the ⌘K palette's
+which the new-chat button in the conversations column opens. It is the search-list
 frame over a search field and two lists: General and this term's subjects
 under "New thread in", then past terms' (newest first) under "Past subjects",
 matched by code and name. A row is a `SubjectIcon`, the short code and the

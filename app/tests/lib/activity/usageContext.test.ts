@@ -4,7 +4,6 @@ import { sameContext, usageContext } from "@/lib/activity/usageContext";
 describe("usage context", () => {
   test.each([
     ["/", "other", null],
-    ["/new", "other", null],
     ["/chat?thread=5", "chat", null],
     ["/calendar", "planning", null],
     ["/projects/3", "planning", null],
