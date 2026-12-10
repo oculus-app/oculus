@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { LibraryFileHit } from "@/lib/db";
-import { buildLessonDocs, searchLessonDocs, type LessonSource } from "@/lib/ed/lessonSearch";
+import { buildLessonDocs, lessonResults, searchLessonDocs, type LessonSource } from "@/lib/ed/lessonSearch";
 
 const DIR = "courses/COMP10001/Course/Lessons";
 let nextId = 1;
@@ -65,5 +65,33 @@ describe("lesson search", () => {
       index(22, "Range queries", "Week 5"), slide(22, "range-queries", 1, "Intro", "Nothing here."),
     ]);
     expect(searchLessonDocs(more, "range").map((m) => [m.doc.lessonId, m.rank])).toEqual([[22, 0], [21, 1], [20, 2]]);
+  });
+});
+
+describe("lessons tab results", () => {
+  const listed = (id: number, slug: string, title: string) =>
+    source(`${DIR}/${id}-${slug}.md`,
+      `---\ned_lesson_id: ${id}\ntitle: "${title}"\nslides:\n  - {"id":501,"title":"Intro","file":"${id}-${slug}/01-intro.md"}\n  - {"id":502,"title":"Slicing","file":"${id}-${slug}/02-slicing.md"}\n---\n# ${title}`);
+  const docs = buildLessonDocs([
+    listed(30, "text", "Text"),
+    slide(30, "text", 1, "Intro", "Welcome."),
+    source(`${DIR}/30-text/02-slicing.md`,
+      "---\nlesson: x\ntitle: \"Slicing\"\n---\n[Open in Ed](https://edstem.org/z)\n\nUse **brackets** and $s_{1}$ to slice $x^2$ strings."),
+    index(31, "Bare", "Week 1"),
+  ]);
+
+  test("a result carries a plain snippet with the words marked, and the slide's key", () => {
+    const [row] = lessonResults(docs, "slice brackets");
+    expect(row.match.doc.lessonId).toBe(30);
+    expect(row.slideKey).toBe("502");
+    expect(row.snippet.text).not.toContain("**");
+    expect(row.snippet.text).not.toContain("$");
+    expect(row.snippet.ranges.map((r) => row.snippet.text.slice(r.start, r.end).toLowerCase())).toEqual(["brackets", "slice"]);
+  });
+
+  test("a lesson matched by its title opens as it is, and no words or no match give none", () => {
+    expect(lessonResults(docs, "text")[0].slideKey).toBeNull();
+    expect(lessonResults(docs, "")).toEqual([]);
+    expect(lessonResults(docs, "slice zebra")).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Fold } from "@/components/ui/Fold";
 import { cn } from "@/lib/utils";
 import { CaretRight, ChalkboardTeacher } from "@phosphor-icons/react";
@@ -9,14 +9,20 @@ import { useCollapsedGroups } from "@/hooks/shell/useCollapsedGroups";
 import { useSubject } from "@/layouts/SubjectLayout";
 import { groupLessons, isLessonDoc, parseEdLesson } from "@/lib/ed/lessons";
 import { refreshSlideStatuses } from "@/lib/ed/views";
+import { DidYouMean } from "@/components/ui/search/DidYouMean";
+import { useLessonSearch } from "@/hooks/find/useLessonSearch";
+import { LessonResults } from "./lessons/LessonResults";
 import { LessonRow } from "./lessons/LessonRow";
+import { LessonSearchField } from "./lessons/LessonSearchField";
 
 const COLLAPSED_KEY = "oculus-lessons-modules-collapsed";
 
 /**
  * The subject's Ed Lessons: each lesson's index, `lessons/<id>-<slug>.md`,
  * under its Ed module in Ed's order. Rows open the lesson view in the side
- * panel. Lesson files without front matter sit in a last "Other" group.
+ * panel. Lesson files without front matter sit in a last "Other" group. The
+ * search field above finds lessons by every word of their title, module and
+ * slides (`lib/ed/lessonSearch.ts`) and shows the matches in place of the list.
  */
 export default function SubjectLessonsPage() {
   const subject = useSubject();
@@ -29,6 +35,8 @@ export default function SubjectLessonsPage() {
     const byId = new Map(lessons.map((lesson) => [lesson.file.id, lesson]));
     return groupLessons(files.map((file) => byId.get(file.id) ?? parseEdLesson("", file)));
   }, [files, lessons]);
+  const [query, setQuery] = useState("");
+  const search = useLessonSearch(subject.id, byCategory.lessons, query);
   const { folded, setOpen } = useCollapsedGroups(COLLAPSED_KEY);
   const lessonIds = useMemo(
     () => (lessons ?? []).flatMap((lesson) => (lesson.index && lesson.lessonId > 0 ? [lesson.lessonId] : [])),
@@ -53,9 +61,31 @@ export default function SubjectLessonsPage() {
     );
   }
 
+  const total = groups.reduce((n, group) => n + group.lessons.length, 0);
+  const noun = total === 1 ? "lesson" : "lessons";
+  const status = !search.active ? `${total} ${noun}`
+    : search.pending ? "Searching…"
+    : `${search.rows.length} of ${total} ${noun}`;
+
   return (
-    <SubjectPage>
-      {groups.map((group) => {
+    <SubjectPage className="@container">
+      <LessonSearchField query={query} onChange={setQuery} status={status} />
+      {search.suggestion && (
+        <DidYouMean suggestion={search.suggestion} onUse={setQuery} variant="pill" className="-mt-1 mb-3" />
+      )}
+      {search.error && (
+        <p role="alert" className="py-3 text-xs text-destructive">Could not search the lessons: {search.error}</p>
+      )}
+      {search.unreadable > 0 && (
+        <p className="pb-3 text-xs text-muted-foreground">
+          {search.unreadable} {search.unreadable === 1 ? "lesson file" : "lesson files"} could not be read, so {search.unreadable === 1 ? "was" : "were"} not searched.
+        </p>
+      )}
+      {search.active ? (
+        search.rows.length > 0 ? <LessonResults rows={search.rows} /> : !search.pending && !search.error && (
+          <p className="py-12 text-center text-sm text-muted-foreground">No lessons match</p>
+        )
+      ) : groups.map((group) => {
         const key = `${subject.id}:${group.key}`;
         const open = !folded.has(key);
         const count = group.lessons.length;

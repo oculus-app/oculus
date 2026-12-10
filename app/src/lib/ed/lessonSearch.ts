@@ -1,7 +1,8 @@
 import type { LibraryFileHit } from "@/lib/db";
 import { humanizeSlug } from "@/lib/format/format";
 import { frontNumber, frontString, splitFrontmatter } from "@/lib/markdown/frontmatter";
-import { isLessonDoc, parseLessonIndex } from "./lessons";
+import { makeSnippet, type Snippet } from "@/lib/search/snippet";
+import { isLessonDoc, parseLessonIndex, resolveBeside, slideKey, type LessonIndex } from "./lessons";
 import { queryWords } from "./threads";
 
 /** A synced lesson file and its text, as read from disk. */
@@ -24,6 +25,8 @@ export interface LessonDoc {
   lessonId: number;
   title: string;
   module: string | null;
+  /** The index's front matter; null for a lesson file without any. */
+  index: LessonIndex | null;
   slides: LessonSlideText[];
   /** Normalised title, module and every slide's title and text. */
   searchText: string;
@@ -57,10 +60,11 @@ function makeDoc(
   lessonId: number,
   title: string,
   module: string | null,
+  index: LessonIndex | null,
   slides: LessonSlideText[],
 ): LessonDoc {
   const parts = [title, module ?? "", ...slides.flatMap((s) => [s.title, s.text])];
-  return { file, lessonId, title, module, slides, searchText: normalize(parts.join("\n")) };
+  return { file, lessonId, title, module, index, slides, searchText: normalize(parts.join("\n")) };
 }
 
 /**
@@ -96,14 +100,14 @@ export function buildLessonDocs(sources: readonly LessonSource[]): LessonDoc[] {
     const lessonId = index?.lessonId ?? Number(/^(\d+)-/.exec(file.filename)?.[1] ?? 0);
     const slides = sorted(dir);
     if (!index) slides.unshift({ file, title, text: splitFrontmatter(markdown).body.trim() });
-    docs.push(makeDoc(file, lessonId, title, index?.module ?? null, slides));
+    docs.push(makeDoc(file, lessonId, title, index?.module ?? null, index, slides));
   }
   for (const [dir, group] of slidesOf) {
     if (indexed.has(dir)) continue;
     const slides = sorted(dir);
     const { data } = splitFrontmatter(group[0].markdown);
     const title = frontString(data.lesson) ?? humanizeSlug(dir.slice(dir.lastIndexOf("/") + 1));
-    docs.push(makeDoc(slides[0].file, frontNumber(data.ed_lesson_id) ?? 0, title, null, slides));
+    docs.push(makeDoc(slides[0].file, frontNumber(data.ed_lesson_id) ?? 0, title, null, null, slides));
   }
   return docs;
 }
@@ -139,4 +143,42 @@ export function searchLessonDocs(docs: readonly LessonDoc[], query: string): Les
     matches.push({ doc, slide, rank });
   }
   return matches.map((m, i) => ({ m, i })).sort((a, b) => a.m.rank - b.m.rank || a.i - b.i).map(({ m }) => m);
+}
+
+/** The plain-text passage a result shows: the matching slide's text, else the
+ *  lesson's title and module, cut around the words. */
+export function lessonSnippet({ doc, slide }: LessonMatch, words: readonly string[]): Snippet {
+  return makeSnippet(slide?.text || [doc.title, doc.module].filter(Boolean).join(". "), words);
+}
+
+/**
+ * The `&slide=` key (`slideKey`) that opens the lesson view at the matching
+ * slide, or null when the lesson has no index listing it (a lesson file with
+ * no front matter, slides without their index) or the match is no slide.
+ */
+export function matchedSlideKey(match: LessonMatch): string | null {
+  const { index } = match.doc;
+  if (!match.slide || !index || match.slide.file.id === match.doc.file.id) return null;
+  const at = index.slides.findIndex(
+    (s) => s.file != null && resolveBeside(match.doc.file.relative_path, s.file) === match.slide!.file.relative_path,
+  );
+  return at < 0 ? null : slideKey(index.slides[at], at);
+}
+
+/** A result as the Lessons tab shows it. */
+export interface LessonResultRow {
+  match: LessonMatch;
+  snippet: Snippet;
+  /** `&slide=` key of the matching slide, null when the lesson opens as is. */
+  slideKey: string | null;
+}
+
+/** `query`'s matches in `docs`, each with its snippet and the slide to open at. */
+export function lessonResults(docs: readonly LessonDoc[], query: string): LessonResultRow[] {
+  const words = queryWords(query);
+  return searchLessonDocs(docs, query).map((match) => ({
+    match,
+    snippet: lessonSnippet(match, words),
+    slideKey: matchedSlideKey(match),
+  }));
 }

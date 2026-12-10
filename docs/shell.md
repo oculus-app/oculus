@@ -107,7 +107,18 @@ before leaving a playing lecture.
   under their Ed modules in Ed's order; a row is the lesson type's glyph, the
   title, the due date and the slides completed (`3/8`, a tick when all are).
   A row opens the lesson full page in its own pane, not beside the list,
-  since the lesson view brings its own slide sidebar.
+  since the lesson view brings its own slide sidebar. A search field above
+  the list, shaped as Ed Discussion's (`LessonSearchField`, `useLessonSearch`
+  in `app/src/hooks/find/`), reads the subject's lesson files on the first
+  word typed and matches with the same `lessonSearch.ts` Course content uses:
+  every word, in a lesson's title, module or slides. Matches replace the list
+  as rows (`LessonResults`) with the lesson, its matching slide and a
+  plain-text snippet with the words marked; a row opens the lesson at that
+  slide (`&slide=`, `matchedSlideKey`), or as it is when only the title
+  matches. Esc or the × clears the field and brings the list back. With no
+  match the tab says "No lessons match" and, when a corrected spelling would
+  find lessons, shows Did you mean as Ed Discussion does; a lesson file that
+  cannot be read is counted on the page, never skipped quietly.
   Files without front matter sit in a last Other group, newest first. A
   lesson's slides, PDFs and challenge files share the category but sit in its
   folder: they open from the lesson view ([viewers.md](./viewers.md#an-ed-lesson-opens-as-its-slides))
@@ -616,7 +627,8 @@ nothing.
   newest. **Lessons** (`app/src/lib/ed/lessonSearch.ts`) apply the same rule to
   a lesson's title, module and every slide's title and text, the index and its
   slide files joined into one lesson ([sync.md](./sync.md)); the row names the
-  slide that says the most words. Rank: title or module, then slide title, then
+  slide that says the most words (`lessonSnippet` makes the row's passage; the
+  subject's Lessons tab searches through the same functions). Rank: title or module, then slide title, then
   body.
 - **Every row's `snippet` is `makeSnippet`** (`app/src/lib/search/snippet.ts`):
   the text cleaned to plain prose (maths rendered as `f(x)`, `1/(x - 1)`,

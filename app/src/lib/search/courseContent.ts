@@ -11,7 +11,7 @@ import {
   searchPageText,
   type LibraryFileHit,
 } from "@/lib/db";
-import { buildLessonDocs, searchLessonDocs } from "@/lib/ed/lessonSearch";
+import { buildLessonDocs, lessonSnippet, searchLessonDocs } from "@/lib/ed/lessonSearch";
 import { filterEdThreads, parseEdThread, queryWords, type EdThread } from "@/lib/ed/threads";
 import { searchLectureText } from "./lectureText";
 import { makeSnippet, type Snippet } from "./snippet";
@@ -215,17 +215,20 @@ async function searchLessons(src: CourseContentSources, query: string, words: st
   const { read, unreadable } = await src.readText(await src.syncedFiles("lessons", subjectId));
   const matches = searchLessonDocs(buildLessonDocs(read), query);
   return {
-    hits: matches.slice(0, limit).map<LessonRow>(({ doc, slide }) => ({
-      fileId: doc.file.id,
-      relativePath: doc.file.relative_path,
-      subjectId: doc.file.subject_id,
-      subject: doc.file.subject_code,
-      lessonId: doc.lessonId,
-      title: doc.title,
-      module: doc.module,
-      slide: slide && { fileId: slide.file.id, relativePath: slide.file.relative_path, title: slide.title },
-      snippet: makeSnippet(slide?.text || [doc.title, doc.module].filter(Boolean).join(". "), words),
-    })),
+    hits: matches.slice(0, limit).map<LessonRow>((match) => {
+      const { doc, slide } = match;
+      return {
+        fileId: doc.file.id,
+        relativePath: doc.file.relative_path,
+        subjectId: doc.file.subject_id,
+        subject: doc.file.subject_code,
+        lessonId: doc.lessonId,
+        title: doc.title,
+        module: doc.module,
+        slide: slide && { fileId: slide.file.id, relativePath: slide.file.relative_path, title: slide.title },
+        snippet: lessonSnippet(match, words),
+      };
+    }),
     error: null,
     unreadable,
   };
