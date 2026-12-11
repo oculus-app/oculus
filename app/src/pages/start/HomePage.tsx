@@ -1,7 +1,6 @@
 import { ContinueCard } from "@/components/home/ContinueCard";
 import { OculusIcon } from "@/components/icons/OculusIcon";
 import { HomeAsk } from "@/components/home/HomeAsk";
-import { ReviewCard } from "@/components/home/ReviewCard";
 import { RhythmCard } from "@/components/home/RhythmCard";
 import { SyncControl } from "@/components/home/SyncControl";
 import { TodayCard } from "@/components/home/TodayCard";
@@ -12,10 +11,12 @@ import { briefLine, salutation, suggestions } from "@/lib/activity/homeBrief";
 
 /**
  * Home is where a study session starts: a heading that greets the student
- * by name for the session they're in, a way into a chat, then four blocks in
- * one centred column — what was open last beside today's calendar, the study
- * rhythm beside the cards due. The sentences are templates over the page's reads, never a model call
- * (docs/shell.md, "Home").
+ * by name for the session they're in, a way into a chat, then three blocks in
+ * one centred column — what was open last beside today's calendar, then the
+ * study rhythm across the width. What was open last and a day's activity open
+ * in this tab; today's event card opens beside, as on Calendar. The sentences
+ * are templates over the page's reads, never a model call (docs/shell.md,
+ * "Home").
  */
 export default function HomePage() {
   // `useNow`, so a window left open overnight updates its heading; the
@@ -63,7 +64,6 @@ export default function HomePage() {
           <ContinueCard />
           <TodayCard events={events} now={now} />
           <RhythmCard now={now} />
-          <ReviewCard due={due} />
         </div>
       </div>
     </div>

@@ -1,24 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CaretRight, Chat, Play, Sparkle, type Icon } from "@phosphor-icons/react";
+import { CaretRight, Chat, Play, type Icon } from "@phosphor-icons/react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SubjectIcon } from "@/components/subjects/SubjectIcon";
 import { loadRecent, type RecentItem } from "@/lib/activity/home";
 import { fileKindOf } from "@/lib/files/kinds";
-import { FILE_ACCESSED_EVENT, filePageHref, fileTitle, openFileSmart } from "@/lib/files/openFile";
+import { FILE_ACCESSED_EVENT, filePageHref, fileTitle, openKnown } from "@/lib/files/openFile";
 import { displayCode, fmtAgo, sqliteUtcToMs } from "@/lib/format/format";
 import { displayLocale } from "@/lib/format/locale";
 import { chatHref } from "@/lib/harness";
 import { LECTURES_CHANGED_EVENT, lecturePagePath } from "@/lib/lectures";
 import { findStartedLectureEnds, progressLabel, watchedFraction } from "@/lib/lectures/end";
 import { lectureLabel } from "@/lib/planning/calendar";
-import { openBeside } from "@/lib/shell/tabRouters";
+import { navigateActive } from "@/lib/shell/tabRouters";
 import { cn } from "@/lib/utils";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { FOCUS, Panel } from "./Panel";
-import { startChat } from "./startChat";
 import { useHomeSection } from "./useHomeSection";
 
 /** File access and lecture write-back; not `LECTURE_PROGRESS_EVENT`, which
@@ -35,7 +34,6 @@ interface Entry {
   title: string;
   /** Raw subject code, or null for a library-wide thread. */
   code: string | null;
-  subjectId: number | null;
   glyph: Icon;
   tone: string;
   /** "Lecture", "PDF", "Chat". */
@@ -48,7 +46,8 @@ interface Entry {
 /**
  * The lecture, file or chat last opened, large, with its next step, over a
  * row of the three before it (`loadRecent`, the last two weeks). A lecture
- * shows its frame and how much is left.
+ * shows its frame and how much is left. Its items open in this tab, never
+ * beside Home; ⌘-click opens a new one (`data-tab-href`).
  */
 export function ContinueCard() {
   const [items, setItems] = useState<RecentItem[] | null>(null);
@@ -82,12 +81,11 @@ export function ContinueCard() {
         kind: "lecture",
         title: lectureLabel(lecture.title, lecture.subject_code),
         code: lecture.subject_code,
-        subjectId: lecture.subject_id,
         glyph: Play,
         tone: "text-reference-lecture",
         label: "Lecture",
         at,
-        open: () => openBeside(lecturePagePath(lecture)),
+        open: () => navigateActive(lecturePagePath(lecture)),
         tabHref: lecturePagePath(lecture),
       };
     }
@@ -99,13 +97,12 @@ export function ContinueCard() {
         kind: "file",
         title: fileTitle(file),
         code: file.subject_code,
-        subjectId: file.subject_id,
         glyph: kind.icon,
         tone: kind.tone,
         label: kind.label,
         at,
-        // `openFileSmart` records the access and fires the event itself.
-        open: () => openFileSmart(file),
+        // `openKnown` records the access and fires the event itself.
+        open: () => openKnown(file.relative_path, file, { here: true }),
         tabHref: filePageHref(file),
       };
     }
@@ -116,7 +113,6 @@ export function ContinueCard() {
       kind: "thread",
       title: thread.title ?? "",
       code,
-      subjectId: thread.subject_id,
       glyph: Chat,
       tone: "text-reference-discussion",
       label: "Chat",
@@ -138,15 +134,7 @@ export function ContinueCard() {
           Lectures, files and chats you open show up here, so you can pick them up again.
         </p>
       )}
-      {lead && leadItem && (
-        <Lead
-          entry={lead}
-          item={leadItem}
-          onAsk={() =>
-            startChat(navigate, `Help me with ${lead.label.toLowerCase()} “${lead.title}”: `, "chat", lead.subjectId)
-          }
-        />
-      )}
+      {lead && leadItem && <Lead entry={lead} item={leadItem} />}
       {rest.length > 0 && (
         <ul className="mt-5 grid gap-2 @min-[560px]/home:grid-cols-3">
           {rest.map((e) => (
@@ -176,7 +164,7 @@ export function ContinueCard() {
   );
 }
 
-function Lead({ entry, item, onAsk }: { entry: Entry; item: RecentItem; onAsk: () => void }) {
+function Lead({ entry, item }: { entry: Entry; item: RecentItem }) {
   const lecture = item.kind === "lecture" ? item.lecture : null;
   const thumb = useLectureThumb(lecture?.id ?? null, !!(lecture?.video_path || lecture?.video2_path));
 
@@ -228,12 +216,6 @@ function Lead({ entry, item, onAsk }: { entry: Entry; item: RecentItem; onAsk: (
             {entry.kind === "lecture" ? <Play weight="fill" /> : <CaretRight />}
             {openLabel}
           </Button>
-          {entry.kind !== "thread" && (
-            <Button variant="secondary" onClick={onAsk}>
-              <Sparkle />
-              Ask about this {entry.kind === "lecture" ? "lecture" : "file"}
-            </Button>
-          )}
         </div>
       </div>
 
@@ -241,6 +223,7 @@ function Lead({ entry, item, onAsk }: { entry: Entry; item: RecentItem; onAsk: (
         <button
           type="button"
           onClick={entry.open}
+          data-tab-href={entry.tabHref ?? undefined}
           aria-label={`Resume ${entry.title}`}
           className={cn("relative hidden overflow-hidden rounded-xl bg-card @min-[640px]/home:block", FOCUS)}
         >

@@ -19,8 +19,8 @@ const REVISION_EVENTS = [REVISION_UPDATED_EVENT];
 
 /**
  * The two reads several Home blocks share: the calendar (the heading's exam,
- * Ask's suggestions, Today) and the flashcards due per subject (suggestions,
- * Review). Each is null until its first read lands.
+ * Ask's suggestions, Today) and the flashcards due per subject (the Practise
+ * suggestion). Each is null until its first read lands.
  */
 export function useHomeBrief() {
   const [events, setEvents] = useState<CalEvent[] | null>(null);

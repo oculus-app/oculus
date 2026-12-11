@@ -25,7 +25,7 @@ beside each tab's page, every window shortcut, ⌘F, and search.
 | Shared page navigation: responsive drawer and desktop panel | `app/src/components/ui/layout/SideNavShell.tsx`, `app/src/hooks/ui/useSideNavPanel.ts` |
 | Subject page: the nav column, subject switcher and `/subjects` redirect | `app/src/layouts/SubjectLayout.tsx`, `app/src/components/subjects/SubjectNav.tsx`, `app/src/pages/start/SubjectsRedirect.tsx` |
 | Drive: the section's nav column, its folder and Recent pages, the folder routes, a top-level file's page, the Files tab and the older paths both redirect | `app/src/layouts/DriveLayout.tsx`, `app/src/components/drive/nav/`, `app/src/pages/drive/`, `app/src/lib/drive/routes.ts`, `app/src/lib/drive/legacyRoutes.ts`, `app/src/lib/files/labels.ts`, `app/src/pages/subject/files/FilesPage.tsx`, `app/src/lib/drive/legacyTabs.ts` |
-| Home: panels, the heading and suggestions, the student's name, the Continue query, the rhythm heatmap, the Activity chart and its pings | `app/src/pages/start/HomePage.tsx`, `app/src/lib/shell/homePath.ts`, `app/src/components/home/`, `app/src/lib/activity/headline.ts`, `app/src/lib/activity/homeBrief.ts`, `app/src/lib/profile/name.ts`, `app/src/lib/activity/home.ts`, `app/src/lib/activity/usage/`, `app/src/lib/activity/usageContext.ts`, `app/src/hooks/backend/useActivityPing.ts` |
+| Home: panels, the heading and suggestions, the student's name, the Continue query, the rhythm heatmap and a day's activity under it, the Activity chart and its pings | `app/src/pages/start/HomePage.tsx`, `app/src/lib/shell/homePath.ts`, `app/src/components/home/`, `app/src/components/home/rhythm/`, `app/src/lib/activity/headline.ts`, `app/src/lib/activity/homeBrief.ts`, `app/src/lib/profile/name.ts`, `app/src/lib/activity/home.ts`, `app/src/lib/activity/usage/` (`day.ts` for one day), `app/src/lib/activity/usageContext.ts`, `app/src/hooks/backend/useActivityPing.ts` |
 | Settings: the nav column, its search and section jumps | `app/src/layouts/SettingsLayout.tsx`, `app/src/components/settings/SettingsNav.tsx`, `app/src/lib/search/settings.ts` |
 
 ## Windows startup fits the monitor work area
@@ -419,15 +419,19 @@ while Ctrl+Shift+Z is Redo.
   start's reason inline; New browser tab opens the search engine's home
   through `openUrlInFocusedPane`); an h1 heading led by the owl (`OculusIcon`) in
   the accent, over the date and the nearest exam within three weeks (a calendar title naming an
-  exam: calendars carry no exam kind); the Ask box. Then two rows of panels,
-  a wide one beside a narrow one: Pick up where you left off beside Today,
-  then the study rhythm beside Ready to review. Panels are `surface` on the
-  card with no border (`Panel`).
+  exam: calendars carry no exam kind); the Ask box. Then the panels: Pick up
+  where you left off, wide, beside Today, then the study rhythm across the
+  width. Panels are `surface` on the card with no border (`Panel`).
+- **Home's own items open in its tab**: Pick up's and a day's activity rows
+  (`navigateActive`, `openKnown(…, { here: true })`, a chat's route), with
+  ⌘-click for a new tab (`data-tab-href`). Today's event card is Calendar's,
+  and opens beside as it does there
+  ([calendar.md](./calendar.md#one-card-one-popover)).
 - **Home's sentences are templates, never a model call** — opening Home must
   cost nothing. `lib/activity/homeBrief.ts` writes the exam line and up to
-  three suggested prompts from the calendar and the cards due: get ready for
-  the next class (Learn), plan revision for the exam, practise the subject
-  with the most cards due (Practice).
+  three suggested prompts from the calendar and the cards due (`useHomeBrief`):
+  get ready for the next class (Learn), plan revision for the exam, practise
+  the subject with the most cards due (Practice).
 - **The heading reads the student's session against their habits**
   (`lib/activity/headline.ts`), from the last four weeks of `usage_hours`
   per hour (`loadUsageHours`), polled like the rhythm panel. The first rule
@@ -443,28 +447,45 @@ while Ctrl+Shift+Z is Redo.
   word of their Canvas display name (`canvas_short_name`, `short_name` from
   `/api/v1/users/self`), asked at most once a run and kept in
   `profile.canvasName`. With neither, the sentence leaves the name out.
-- **The Ask box never sends.** Its words, a suggestion's prompt, and a
-  panel's "Ask about this" open a new chat holding the text, unsent, in the
-  chosen tutor mode and scoped to the subject (`startChat`), as Artifacts'
-  "Ask about this" does.
+- **The Ask box never sends.** Its words and a suggestion's prompt open a
+  new chat holding the text, unsent, in the chosen tutor mode and scoped to
+  the subject (`startChat`), as Artifacts' "Ask about this" does.
 - **Pick up where you left off** leads with the lecture, file or chat last
   opened (`loadRecent`, the last two weeks — not the Search tab's Recent list):
   its subject, title, a lecture's recorded date, watched bar and time left,
-  and its frame (`lecture_thumbnail`) once downloaded; Resume or Open, and
-  Ask about it. The three before it sit in a row underneath.
+  and its frame (`lecture_thumbnail`) once downloaded; one button, Resume,
+  Open or Continue chat. Resume and the frame open the lecture page, a file
+  its file page (recording the access). The three before it sit in a row
+  underneath.
 - **Today** is today's calendar rows — classes, deadlines and tasks, each
   opening its `EventPopover`, titles on two lines, past ones greyed — then the first event of the next two days that have one, with a
   countdown in the header for a class starting within the hour.
-- **Ready to review** is the flashcards due now per subject
-  (`dueBySubject`), a bar each, each opening that subject's Review; Start
-  review opens the subject with the most. Items filed under General are not
-  counted, since Review has no General scope while subjects exist.
-- **The study rhythm** is the current streak and the average active day over
-  the last 30 days beside an 18-week heatmap of active time per day, today
-  outlined until it has some; Activity opens the full chart (`ActivityCard`)
-  in a dialog. Home uses its pane's width for layout: the rows stack below
+- **The study rhythm** spans the page: three figures in a row (the current
+  streak, the average active day over the last 30 days, and the days studied
+  in the weeks shown), over a heatmap of active time per day with as many
+  weeks as its width holds (`heatWeeks`: 12 to 53, from the
+  `loadUsageDays` read), today outlined until it has some. Activity opens the
+  full chart (`ActivityCard`) in a dialog.
+- **A day's activity sits under the heatmap** (`rhythm/DayActivity.tsx`),
+  today's when Home opens. The cells are buttons with one tab stop: a click
+  picks a day, ↑ ↓ move a day and ← → a week, and the view's ‹ › step a day,
+  within the weeks shown, and the view keeps its height as far as the scroll
+  position needs it, so a shorter day never moves ‹ ›. It reads one local day
+  (`loadDayActivity` in `lib/activity/usage/day.ts`): active time per hour
+  (`usage_hours`) and the
+  span it covers, time by type and subject (`usage_context_hours`), then
+  what was worked on, newest first — cards reviewed and questions practised
+  per subject (`revision_reviews`), chats the student wrote in
+  (`harness_items`), notes edited (`document_versions`), and lectures and
+  files whose `last_watched_at` / `last_accessed_at` fell that day. Those two
+  keep one stamp, so a line under the list says they show on the last day
+  opened, and names lecture or file time the list can't account for. Each
+  row opens in this tab; an empty day says so in one line. It re-reads with
+  the rhythm panel's poll.
+- Home uses its pane's width for layout: Pick up and Today stack below
   820px, the lead item's frame and the row under it fold below 640px and
-  560px, and gutters shrink below 640px.
+  560px, gutters shrink below 640px, and the day view's summary and list
+  take two columns from 700px.
 - **Activity is the last 30 days of app use**, in the rhythm panel's dialog: four stat cards from
   `usage_hours` (total active, today and the daily average, each against the
   period before, then the streak and its highest), then one bar per day under
@@ -489,8 +510,8 @@ panel with no items opens one on Home; a hidden panel reopens its existing
 items with the same front item and width.
 
 - **`openBeside` is what file rows, citations and lecture rows call**
-  (`openPath`, `openKnown`, `openFileSmart`, `openCitation`, `LecturesPage`,
-  Home's `ContinueCard`): it pushes onto the front tab's stack and focuses the
+  (`openPath`, `openKnown`, `openFileSmart`, `openCitation`, `LecturesPage`):
+  it pushes onto the front tab's stack and focuses the
   panel. A plain `Link` navigates its own pane; ⌘-click opens a new tab on
   the exact same route (`addTab`).
 - **A push names a thing, not a path**: an item with the same `recentKey` comes
