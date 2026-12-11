@@ -14,7 +14,8 @@ pub struct NewSpan {
 }
 
 /// Replace a lecture's spans in one transaction, so a failed cut keeps the
-/// old set. A re-cut drops the old vectors with the old spans.
+/// old set, and mark the lecture `ready`, whoever cut it. A re-cut drops the
+/// old vectors with the old spans.
 pub async fn save_spans(
     pool: &SqlitePool,
     lecture_id: &str,
@@ -40,7 +41,39 @@ pub async fn save_spans(
         .await
         .map_err(|e| e.to_string())?;
     }
+    sqlx::query("UPDATE lectures SET span_status = 'ready', span_error = NULL WHERE id = ?1")
+        .bind(lecture_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
     tx.commit().await.map_err(|e| e.to_string())
+}
+
+/// The app's background cut of a lecture: `running`, or `error` with why.
+/// `ready` is [`save_spans`]' to write, with the spans.
+pub async fn set_span_status(
+    pool: &SqlitePool,
+    lecture_id: &str,
+    status: &str,
+    error: Option<&str>,
+) -> Result<(), String> {
+    sqlx::query("UPDATE lectures SET span_status = ?1, span_error = ?2 WHERE id = ?3")
+        .bind(status)
+        .bind(error)
+        .bind(lecture_id)
+        .execute(pool)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Cuts killed mid-run, cleared at startup so the next download cuts again.
+pub async fn reconcile_span_status(pool: &SqlitePool) -> Result<u64, String> {
+    sqlx::query("UPDATE lectures SET span_status = NULL WHERE span_status = 'running'")
+        .execute(pool)
+        .await
+        .map(|r| r.rows_affected())
+        .map_err(|e| e.to_string())
 }
 
 /// How many spans a lecture has, whichever way it was cut.

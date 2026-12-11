@@ -31,7 +31,7 @@ over the same pages sits beside it.
 | The library's words for "did you mean": `library_vocabulary` over `pages_fts`'s terms, titles and the lecture cache | `app/src-tauri/src/lectures/vocabulary.rs`, `app/src-tauri/src/lectures/search/words.rs` |
 | Parse → embed hop | `app/src/hooks/backend/useBackendEvents.ts` |
 | Terminal query path (`oculus search`) | `app/src-tauri/src/bin/oculus/commands/query/` |
-| Lecture spans: cut at slide changes, frames, embed run, the queue's commands | `app/src-tauri/src/lectures/spans/` |
+| Lecture spans: cut at slide changes, frames, embed run, the queue's commands, the background cut after a download (`auto.rs`) | `app/src-tauri/src/lectures/spans/` |
 | `lecture_spans` rows, and the lecture backlog | `app/src-tauri/src/db/store/lecture_spans.rs` |
 | Ranking moments with pages (`Ranked`, `MomentHit`) | `app/src-tauri/src/pages/retrieval/moments.rs`, `search.rs` |
 | A frame file as the PNG the seam sends | `app/src-tauri/src/embed/raster/image_file.rs` |
@@ -286,7 +286,8 @@ correctness.
 A downloaded lecture can be cut into **spans** at its slide changes, and each
 span's slide frame embedded in the pages' space, so a question answered on a
 lecture slide finds that moment, with its range, in the same ranking as
-pages (`lectures::spans`, `lecture_spans`, migration 80).
+pages (`lectures::spans`, `lecture_spans` and the lecture's `span_status`,
+migration 80).
 
 - **Measured first.** 29 questions written before any frame was embedded, over
   six COMP10001 and MAST10006 lectures (345 frames): frames put the right
@@ -310,12 +311,29 @@ pages (`lectures::spans`, `lecture_spans`, migration 80).
   `frames/live/`. The frame is decoded and sent as PNG, as a page is
   (`embed::raster::image_page`), through `Embedder::embed_images`, input type
   document. A 1280×720 frame bills 921,600 pixels, about $0.0006.
-- **Cutting is local, embedding is billed, and they are apart.** `oculus lecture
-  spans <id>` cuts and prints what the frames would cost; `--embed` sends them,
-  8 a request, each request stored before the next. The app never cuts: the
-  Index button embeds the frames of lectures already cut, and the Settings
+- **Cutting is local, embedding is billed, and they are apart.** The app cuts
+  a lecture by itself once one of its streams finishes downloading
+  (`spans::auto`): `echo360_download_video` records the file and the intro,
+  then queues the lecture and returns. One worker thread cuts the queue in
+  download order, so a batch of downloads never decodes two lectures at once
+  nor cuts one twice, and it skips a lecture with no source-1 file or one
+  already cut. A cut measured about 5 s of detection on a 42-minute lecture
+  plus the frame grabs, about 58 frames and 5 MB. Nothing is embedded there:
+  the Index button embeds the frames of lectures already cut, and the Settings
   estimate counts them (a "lecture frames" bucket, priced from each frame's
-  header), with no call from Settings.
+  header), with no call from Settings. `oculus lecture spans <id>` cuts by
+  hand and prints what the frames would cost; `--embed` sends them, 8 a
+  request, each request stored before the next.
+- **A cut's status is on the lecture.** `span_status` is `running` while the
+  app cuts it, `error` with `span_error` when the cut failed (also logged),
+  and `ready` once spans are saved, whoever cut them; a startup sweep clears a
+  `running` the app was killed in. A failed lecture is cut again on its next
+  download. The queue lives in memory: a lecture whose cut was still waiting
+  when the app quit, or one downloaded by `oculus run -l --videos`, is cut
+  only by `oculus lecture spans`.
+- **Deleting a video keeps the spans**, as it keeps chapters: their vectors
+  were billed, and their seconds move with the intro (below) when the video is
+  downloaded again, which then skips the cut.
 - **Seconds are on the file's timeline**, like chapter starts, and move with
   them when the intro changes (`shift_file_timeline`), so no start is unique;
   hits read them in lecture time (`timeline::lecture_second`).

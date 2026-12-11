@@ -12,7 +12,7 @@ ends](#where-the-lecture-ends) before the Q&A (`oculus lecture end`).
 | --- | --- |
 | Detection (`stream.rs`, `score.rs`, `decode.rs`), frame grabs (`frames.rs`), transcript (`transcript.rs`), outline, prompt, reply parser, validator (`agent.rs`), the job and `Step` (`run.rs`) | `app/src-tauri/src/lectures/chapters/` |
 | The app commands and job-specific events | `app/src-tauri/src/lectures/chapters/app.rs` |
-| Shared run inputs, recording checks, app progress and thread orchestration | `app/src-tauri/src/lectures/lecture_jobs.rs` |
+| Shared run inputs, recording checks, app progress and thread orchestration (also the spans cut's, [retrieval.md](./retrieval.md#lecture-moments-rank-beside-pages)) | `app/src-tauri/src/lectures/lecture_jobs.rs` |
 | Row writes, status, claims, reconcile; the tables (migrations 29, 42) | `app/src-tauri/src/db/store/` (`lectures.rs`, `content_end.rs`, `files.rs`); `app/src-tauri/src/db/migrations.rs` |
 | Where the lecture ends: window, picture hint, brief, prompt, reply parser, validator, app command | `app/src-tauri/src/lectures/lecture_end/` |
 | `oculus lecture candidates` / `chapters` / `end` | `app/src-tauri/src/bin/oculus/commands/lecture.rs` |

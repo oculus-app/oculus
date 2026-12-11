@@ -656,11 +656,14 @@ Workers share the course session cache and source-qualified cancellation flags.
   `LectureSyncControl` shows a sync of its subject whoever started it: a ring
   filled by the step and the step's name, then "3 new lectures" or "Up to
   date" for a few seconds.
+- `echo360_download_video` records the stream's path and intro on the row
+  itself, then queues the lecture's spans cut, which it never waits for
+  ([retrieval.md](./retrieval.md#lecture-moments-rank-beside-pages)).
 - `echo360_cancel_download` sets an `AtomicBool` in `DownloadCancels` that the
   read loop checks between chunks, returning `echo360::CANCELLED`; the error
   path deletes the partial. `echo360_delete_video` removes only the video
-  files — transcripts, chapters and recaps cost an agent turn to rebuild —
-  and, once none is left, resets the intro (below).
+  files — transcripts, chapters, recaps and spans cost an agent turn or a
+  billed embed to rebuild — and, once none is left, resets the intro (below).
 
 ## A lecture sync fetches the transcripts it is missing
 

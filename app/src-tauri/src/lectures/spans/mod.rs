@@ -9,9 +9,12 @@
 //! slide stream is dead is cut at transcript pauses instead, and those spans
 //! carry no frame: a camera picture is not a slide. [`embed`] sends the
 //! stored frames that have no vector in the current space through the embed
-//! seam, one request at a time. Measurements behind the cut rules are in
+//! seam, one request at a time. The app cuts each lecture by itself once its
+//! video downloads ([`auto`]); only the Index button or `oculus lecture spans
+//! --embed` embeds. Measurements behind the cut rules are in
 //! `docs/retrieval.md`.
 
+pub mod auto;
 pub mod commands;
 mod cut;
 mod frames;

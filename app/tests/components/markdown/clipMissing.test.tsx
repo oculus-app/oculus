@@ -86,7 +86,6 @@ let courseRef: typeof import("@/components/markdown/course/refs").courseRef;
 let TooltipProvider: typeof import("@/components/ui/tooltip").TooltipProvider;
 let createRoot: typeof import("react-dom/client").createRoot;
 let lookups: ReturnType<typeof spyOn>;
-let savePath: ReturnType<typeof spyOn>;
 
 beforeAll(async () => {
   Object.assign(globalThis, globals);
@@ -106,7 +105,6 @@ beforeAll(async () => {
     },
   });
   lookups = spyOn(db, "getLectureByFolder").mockImplementation(async (folder: string) => rows.get(folder) ?? null);
-  savePath = spyOn(db, "updateLectureVideoPath").mockImplementation(async () => {});
   recording = await import("@/components/markdown/course/useRecording");
   downloads = await import("@/stores/lectures/lectureDownloadStore");
   ({ ClipCase } = await import("@/components/markdown/course/ClipCase"));
@@ -126,7 +124,6 @@ afterEach(() => {
 afterAll(() => {
   mock.module("@tauri-apps/api/core", () => tauri);
   lookups.mockRestore();
-  savePath.mockRestore();
   for (const key of Object.keys(globals)) {
     const descriptor = previous[key as keyof typeof globalThis];
     if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -302,14 +299,17 @@ describe("a clip of a lecture with no video on disk", () => {
     try {
       await click(button(host, "Download video")!);
       const figure = host.querySelector("figure[data-clip-figure]")!;
-      // The download saves the path; the event re-reads the row.
+      // The command records the path; the event re-reads the row.
       rows.set(row.folder_rel!, { ...row, video_path: `${row.folder_rel}/source1.mp4` });
       await act(async () => {
         video.resolve(`${row.folder_rel}/source1.mp4`);
         await new Promise((r) => setTimeout(r, 0));
       });
       await settle();
-      expect(savePath).toHaveBeenCalledWith(row.id, `${row.folder_rel}/source1.mp4`, 1);
+      expect(calls).toContainEqual({
+        cmd: "echo360_download_video",
+        args: { mediaId: row.id, lessonId: row.lesson_id, canvasCourseId: row.subject_id, source: 1 },
+      });
       expect(host.querySelector("[data-clip-missing]")).toBeNull();
       const after = host.querySelector("figure[data-clip-figure]")!;
       expect(after).not.toBe(figure);

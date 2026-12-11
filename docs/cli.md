@@ -196,7 +196,8 @@ rewriting itself in place is how a long run is told from a stuck one.
   given an empty result concludes the library has no answer. `status` prints
   the same split as `index` and `stale` lines. It takes a *set* of subject ids,
   since a prefix can match one course in two terms (`pages::retrieval::search_in`).
-  Its hits are pages and, for lectures cut by `lecture spans` and embedded,
+  Its hits are pages and, for lectures cut (by the app after a download, or
+  by `lecture spans`) and embedded,
   lecture moments, in one ranking by score: a moment prints its date, title,
   range in lecture time and the `<recording folder>#t=<from>-<to>` reference
   that `lecture search` prints; `--json` tags each hit `"kind": "page"` or

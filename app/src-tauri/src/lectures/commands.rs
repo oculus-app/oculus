@@ -68,7 +68,9 @@ pub async fn echo360_sync_lectures(
 }
 
 /// Fetch one stream of a lecture (`source` 1 = Presenter screen, 2 = room
-/// camera); each has its own partial, so both can run at once.
+/// camera); each has its own partial, so both can run at once. Records the
+/// file on the row, then queues the lecture's background cut
+/// (`spans::auto`), which the download never waits for.
 #[tauri::command]
 pub async fn echo360_download_video(
     app: AppHandle,
@@ -84,8 +86,8 @@ pub async fn echo360_download_video(
     let dir = recording_dir(&media_id).await?;
     let (capture, stated) = intro_facts(&app, &cache, &media_id, canvas_course_id).await?;
     let id = media_id.clone();
-    let (path, intro) = crate::runtime::blocking::run(move || {
-        let source = source.unwrap_or(1);
+    let source = source.unwrap_or(1);
+    let (path, intro, ffmpeg) = crate::runtime::blocking::run(move || {
         let session = get_or_auth(&cache, canvas_course_id)?;
         let url = echo360::download_url(&session, &media_id, &lesson_id, source)?;
 
@@ -115,7 +117,7 @@ pub async fn echo360_download_video(
         };
 
         // On ANY error, clean up partial files so a retry starts fresh.
-        let result = (|| -> Result<(String, Option<f64>), String> {
+        let result = (|| -> Result<(String, Option<f64>, std::path::PathBuf), String> {
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let bytes = echo360::stream_to_file(&url, &raw, &|p| emit(p, "downloading"), &|| {
                 flag.load(Ordering::Relaxed)
@@ -137,7 +139,7 @@ pub async fn echo360_download_video(
             let intro = echo360::download_intro(&ffmpeg, &final_, &sibling, cut, capture, stated);
 
             emit(100, "complete");
-            Ok((final_.to_string_lossy().to_string(), intro))
+            Ok((final_.to_string_lossy().to_string(), intro, ffmpeg))
         })();
 
         cancels.0.lock().unwrap().remove(&key);
@@ -158,19 +160,37 @@ pub async fn echo360_download_video(
         result
     })
     .await?;
-    // The file is written either way; a lecture without its intro reads 0.
+    let pool = crate::db::store::open_pool().await?;
+    let recorded = record_download(&pool, &id, source, &path, intro).await;
+    pool.close().await;
+    recorded?;
+    crate::lectures::spans::auto::queue_cut(ffmpeg, &id);
+    Ok(path)
+}
+
+/// Put a finished download on the row: its stream's path, then the intro
+/// worked out from the file, which the background cut reads the transcript's
+/// timeline from. The file is written either way; a lecture without its
+/// intro reads 0.
+pub(crate) async fn record_download(
+    pool: &sqlx::SqlitePool,
+    id: &str,
+    source: u8,
+    path: &str,
+    intro: Option<f64>,
+) -> Result<(), String> {
+    let column = if source == 2 {
+        "video2_path"
+    } else {
+        "video_path"
+    };
+    crate::db::store::set_lecture_path(pool, id, column, path).await?;
     if let Some(secs) = intro {
-        let stored = async {
-            let pool = crate::db::store::open_pool().await?;
-            let stored = crate::db::store::set_intro_secs(&pool, &id, secs).await;
-            pool.close().await;
-            stored
-        };
-        if let Err(e) = stored.await {
+        if let Err(e) = crate::db::store::set_intro_secs(pool, id, secs).await {
             elog!("[oculus] warn: could not store {id}'s intro: {e}");
         }
     }
-    Ok(path)
+    Ok(())
 }
 
 /// Ask an in-flight download to stop; false when nothing runs under that key.

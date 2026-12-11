@@ -1,12 +1,7 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import {
-  clearLectureVideoPath,
-  updateLectureVideoPath,
-  type Lecture,
-  type SourceNum,
-} from "@/lib/db";
+import { clearLectureVideoPath, type Lecture, type SourceNum } from "@/lib/db";
 import type { DlProgress } from "@/lib/lectures";
 
 /**
@@ -69,13 +64,13 @@ export async function downloadLecture(
   setActive(key, true);
   setFailed(key, null);
   try {
-    const path = await invoke<string>("echo360_download_video", {
+    // Records the file on the row itself, then queues the background cut.
+    await invoke<string>("echo360_download_video", {
       mediaId: lecture.id,
       lessonId: lecture.lesson_id,
       canvasCourseId: lecture.subject_id,
       source,
     });
-    await updateLectureVideoPath(lecture.id, path, source);
 
     if (source === 1 && !lecture.transcript_path) {
       try {

@@ -89,19 +89,6 @@ export async function getLectures(subjectId: number): Promise<Lecture[]> {
   );
 }
 
-export async function updateLectureVideoPath(
-  id: string,
-  path: string,
-  source: SourceNum = 1
-): Promise<void> {
-  const db = await getDb();
-  // The column name is one of two literals, never user input.
-  await db.execute(`UPDATE lectures SET ${videoPathColumn(source)} = $1 WHERE id = $2`, [
-    path,
-    id,
-  ]);
-}
-
 /** Forget a deleted download; progress, chapters and notes stay with the
  *  lecture. `source: null` clears both streams, like `echo360_delete_video`. */
 export async function clearLectureVideoPath(

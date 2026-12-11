@@ -1,6 +1,6 @@
-//! The index run's lecture half: what waits, and embedding one lecture. The
-//! app never cuts; `oculus lecture spans` does, so only lectures someone cut
-//! reach the queue (`app/src/stores/sync/indexStore.ts`).
+//! The index run's lecture half: what waits, and embedding one lecture. Only
+//! lectures already cut reach the queue (`app/src/stores/sync/indexStore.ts`):
+//! by the app after a download (`auto`), or by `oculus lecture spans`.
 
 use crate::db::store::{db_path, outstanding_span_frames, pool, SpanBacklog};
 use crate::embed::{EMBED_DIM, EMBED_MODEL};

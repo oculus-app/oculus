@@ -113,6 +113,7 @@ pub fn run() {
             // Clear `running` markers left by lecture job runs cut short.
             lectures::chapters::app::reconcile(app.handle());
             lectures::lecture_end::app::reconcile(app.handle());
+            lectures::spans::auto::reconcile();
             // Spreadsheets on record without their text (`docs/parsing.md`).
             pages::sheets::reconcile_in_background();
             // Subjects fetched before `term_sort` existed (`docs/sync.md`).
