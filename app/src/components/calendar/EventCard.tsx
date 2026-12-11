@@ -118,7 +118,9 @@ export function EventCard({
         )}
       </div>
 
-      {event.description && <EventDescription text={event.description} />}
+      {event.description && (
+        <EventDescription text={event.description} newTab={here} onClose={onClose} />
+      )}
 
       {(event.url || event.lectureId || project || localId != null || external || deadline) && (
         <div className="flex items-center gap-3 border-t border-border-subtle px-3.5 py-2">
@@ -202,14 +204,30 @@ export function EventCard({
 }
 
 /** The description's scroller, its edges faded while more text is behind
- *  them. Its own component so the ref exists when the card mounts. */
-function EventDescription({ text }: { text: string }) {
+ *  them. Its own component so the ref exists when the card mounts. `newTab`
+ *  (Home) makes its web links open as a tab and close the card. */
+function EventDescription({
+  text,
+  newTab,
+  onClose,
+}: {
+  text: string;
+  newTab: boolean;
+  onClose: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useScrollFade(ref);
   // The border sits outside the mask, or the top fade would erase it.
   return (
     <div className="border-t border-border-subtle">
-      <div ref={ref} className="max-h-52 overflow-y-auto px-3.5 py-2.5 text-muted-foreground">
+      <div
+        ref={ref}
+        className="max-h-52 overflow-y-auto px-3.5 py-2.5 text-muted-foreground"
+        data-web-links={newTab ? "new-tab" : undefined}
+        onClick={(e) => {
+          if (newTab && (e.target as HTMLElement).closest?.('a[href^="http"]')) onClose();
+        }}
+      >
         {/* `!` because `.md-compact` is unlayered and outranks utilities. */}
         <CompactMd text={text} className="text-xs! [&_p]:my-1!" />
       </div>

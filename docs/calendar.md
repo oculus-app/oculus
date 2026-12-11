@@ -641,8 +641,8 @@ page in the app. Other links on a card open in the app too; ⌘-click opens a
 tab of its own. They open beside the page, except on Home, whose Today panel
 passes `opens="here"` (`EventPopover` hands it to the card): there a synced
 page opens in Home's own tab and a web page (Open in Canvas, Open link, Open
-assignment with no synced page) as a new tab in front, so nothing opens beside
-Home. Calendar never passes it.
+assignment with no synced page, a link in the description) as a new tab in
+front, so nothing opens beside Home. Calendar never passes it.
 
 ## The hour grid fits its hours and hides nothing
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Book, CaretLeft, CaretRight, Cards, Chat, Clock, Exam, House, NotePencil, Play, type Icon } from "@phosphor-icons/react";
 import { SubjectIcon } from "@/components/subjects/SubjectIcon";
@@ -57,18 +57,36 @@ export function DayActivity({
   const { subjects } = useSubjects();
   const byId = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
 
+  const box = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     let stale = false;
+    const show = (activity: ActivityDay) => {
+      if (stale) return;
+      holdHeight(box.current);
+      setData({ day, activity });
+    };
     loadDayActivity(day)
-      .then((activity) => !stale && setData({ day, activity }))
+      .then(show)
       .catch((e) => {
         console.error(e);
-        if (!stale) setData({ day, activity: { hours: [], active: 0, types: [], subjects: [], entries: [] } });
+        show({ hours: [], active: 0, types: [], subjects: [], entries: [] });
       });
     return () => {
       stale = true;
     };
   }, [day, version]);
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    const page = el?.closest(".page-scroll");
+    if (!el || !page) return;
+    // Fit once for the new day, then give back the rest as the page scrolls up.
+    const release = () => releaseHeight(el, page);
+    release();
+    page.addEventListener("scroll", release, { passive: true });
+    return () => page.removeEventListener("scroll", release);
+  }, [data]);
 
   // The day shown: the last one read stays up, heading and all, while the
   // next reads, so a step never flashes a skeleton.
@@ -80,16 +98,34 @@ export function DayActivity({
   };
 
   return (
-    <DayActivityView
-      day={shown}
-      isToday={shown === today}
-      activity={data?.activity ?? null}
-      canPrev={day > first}
-      canNext={day < today}
-      onStep={step}
-      subjects={byId}
-    />
+    <div ref={box}>
+      <DayActivityView
+        day={shown}
+        isToday={shown === today}
+        activity={data?.activity ?? null}
+        canPrev={day > first}
+        canNext={day < today}
+        onStep={step}
+        subjects={byId}
+      />
+    </div>
   );
+}
+
+// WebKit pulls the scroll up when the page gets shorter, even mid-swap, so a
+// step from the bottom would move ‹ › and the heatmap out from under the pointer.
+function holdHeight(box: HTMLElement | null) {
+  if (box) box.style.minHeight = `${box.offsetHeight}px`;
+}
+
+/** Shrinks the held height to what the scroll position still needs. Never
+ *  grows it: WebKit's rubber band scrolls past the end. */
+function releaseHeight(box: HTMLElement, page: Element) {
+  const held = parseFloat(box.style.minHeight) || 0;
+  if (held === 0) return;
+  const rest = page.scrollHeight - box.offsetHeight;
+  const needed = page.scrollTop + page.clientHeight - rest;
+  box.style.minHeight = `${Math.max(0, Math.min(held, needed))}px`;
 }
 
 /** The day view itself, from its data; `activity` is null before the first read. */

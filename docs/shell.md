@@ -469,8 +469,10 @@ while Ctrl+Shift+Z is Redo.
 - **A day's activity sits under the heatmap** (`rhythm/DayActivity.tsx`),
   today's when Home opens. The cells are buttons with one tab stop: a click
   picks a day, ↑ ↓ move a day and ← → a week, and the view's ‹ › step a day,
-  within the weeks shown. It reads one local day (`loadDayActivity` in
-  `lib/activity/usage/day.ts`): active time per hour (`usage_hours`) and the
+  within the weeks shown, and the view keeps its height as far as the scroll
+  position needs it, so a shorter day never moves ‹ ›. It reads one local day
+  (`loadDayActivity` in `lib/activity/usage/day.ts`): active time per hour
+  (`usage_hours`) and the
   span it covers, time by type and subject (`usage_context_hours`), then
   what was worked on, newest first — cards reviewed and questions practised
   per subject (`revision_reviews`), chats the student wrote in

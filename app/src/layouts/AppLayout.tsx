@@ -81,7 +81,8 @@ export default function AppLayout() {
   useCalendarAutoSync();
 
   // Capture-phase net: every external `<a href>` opens as an in-app page in
-  // the side panel; ⌘-click opens it as a tab of its own (`openLink`).
+  // the side panel. ⌘-click, or a `data-web-links="new-tab"` ancestor (Home's
+  // event card), opens it as a tab of its own (`openLink`).
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0) return;
@@ -91,7 +92,8 @@ export default function AppLayout() {
       const href = anchor?.getAttribute("href");
       if (!isWebUrl(href)) return;
       e.preventDefault();
-      void openLink(href, e.metaKey || e.ctrlKey);
+      const asTab = anchor?.closest('[data-web-links="new-tab"]') != null;
+      void openLink(href, e.metaKey || e.ctrlKey || asTab);
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);

@@ -136,7 +136,33 @@ describe("EventCard without opens (Calendar)", () => {
   });
 });
 
+/** The `data-web-links` mark `AppLayout`'s link handler reads, over a
+ *  description link. */
+async function linkMark(opens?: "here"): Promise<string | null> {
+  const host = document.body.appendChild(document.createElement("div"));
+  let root: Root;
+  await act(async () => {
+    root = createRoot(host);
+    root.render(
+      <MemoryRouter>
+        <EventCard event={event({ description: "[Apply](https://example.edu/apply)" })} opens={opens} onClose={() => {}} />
+      </MemoryRouter>,
+    );
+  });
+  const link = host.querySelector('a[href="https://example.edu/apply"]');
+  expect(link).not.toBeNull();
+  const mark = link!.closest("[data-web-links]")?.getAttribute("data-web-links") ?? null;
+  await act(async () => root.unmount());
+  host.remove();
+  return mark;
+}
+
 describe('EventCard opens="here" (Home)', () => {
+  test("a description's web link is marked to open as a new tab, on Home only", async () => {
+    expect(await linkMark("here")).toBe("new-tab");
+    expect(await linkMark()).toBeNull();
+  });
+
   test("Open assignment opens the synced page in this tab", async () => {
     findAssignmentFile.mockResolvedValue(synced);
     await press(event({}), "Open assignment", "here");
