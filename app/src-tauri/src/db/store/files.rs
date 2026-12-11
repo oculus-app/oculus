@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use sqlx::{Row, SqlitePool};
+use sqlx::{Executor, Row, Sqlite, SqlitePool};
 
 /// One scraped file, as `upsert_file` records it.
 pub struct FileRow<'a> {
@@ -17,6 +17,13 @@ pub struct FileRow<'a> {
 }
 
 pub async fn upsert_file(pool: &SqlitePool, row: &FileRow<'_>) -> Result<(), String> {
+    upsert_file_on(pool, row).await
+}
+
+async fn upsert_file_on<'e, E>(executor: E, row: &FileRow<'_>) -> Result<(), String>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let FileRow {
         subject_id,
         relative_path,
@@ -65,10 +72,92 @@ pub async fn upsert_file(pool: &SqlitePool, row: &FileRow<'_>) -> Result<(), Str
     .bind(changed)
     .bind(source_created_at)
     .bind(source_updated_at)
-    .execute(pool)
+    .execute(executor)
     .await
     .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Commit a batch of scraped file events in one SQLite transaction: upserts
+/// `files` rows, resets pipeline state for updated PDF-backed files, records
+/// `sync_run_files` when `run_id` is present, and deletes `"removed"` rows.
+/// Returns `(relative_path, deleted_file_id)` for removed rows that existed.
+pub async fn upsert_files_batch(
+    pool: &SqlitePool,
+    run_id: Option<i64>,
+    events: &[crate::sync::FileEvent],
+) -> Result<Vec<(String, i64)>, String> {
+    if events.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let mut removed = Vec::new();
+    for f in events {
+        if f.action == "removed" {
+            let existing: Option<i64> = sqlx::query_scalar(
+                "SELECT id FROM files WHERE subject_id = ?1 AND relative_path = ?2",
+            )
+            .bind(f.subject_id)
+            .bind(&f.relative_path)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+            if let Some(id) = existing {
+                delete_file_row_tx(&mut tx, id).await?;
+                removed.push((f.relative_path.clone(), id));
+            }
+            continue;
+        }
+        let row = FileRow {
+            subject_id: f.subject_id,
+            relative_path: &f.relative_path,
+            size_bytes: f.size_bytes,
+            category: &f.category,
+            canvas_id: f.canvas_id,
+            source_url: f.source_url.as_deref(),
+            source_created_at: f.source_dates.source_created_at.as_deref(),
+            source_updated_at: f.source_dates.source_updated_at.as_deref(),
+            changed: f.action != "unchanged",
+        };
+        upsert_file_on(&mut *tx, &row).await?;
+        if f.action == "updated" && crate::library::paths::doc_pdf_rel(&f.relative_path).is_some() {
+            sqlx::query(
+                "DELETE FROM pages WHERE file_id IN
+                   (SELECT id FROM files WHERE subject_id = ?1 AND relative_path = ?2)",
+            )
+            .bind(f.subject_id)
+            .bind(&f.relative_path)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+            sqlx::query(
+                "UPDATE files SET parse_status = NULL, parsed_at = NULL,
+                                  embed_status = NULL, embedded_at = NULL
+                 WHERE subject_id = ?1 AND relative_path = ?2",
+            )
+            .bind(f.subject_id)
+            .bind(&f.relative_path)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        }
+        if let Some(rid) = run_id {
+            sqlx::query(
+                "INSERT INTO sync_run_files (run_id, subject_id, relative_path, action, size_bytes)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+            )
+            .bind(rid)
+            .bind(f.subject_id)
+            .bind(&f.relative_path)
+            .bind(f.action)
+            .bind(f.size_bytes as i64)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    tx.commit().await.map_err(|e| e.to_string())?;
+    Ok(removed)
 }
 
 /// A file's bytes changed under the app's hand (`touchFileRow` in
@@ -122,6 +211,11 @@ pub async fn rename_file_row(
 /// owner and two writers").
 pub async fn delete_file_row(pool: &SqlitePool, id: i64) -> Result<(), String> {
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    delete_file_row_tx(&mut tx, id).await?;
+    tx.commit().await.map_err(|e| e.to_string())
+}
+
+async fn delete_file_row_tx(tx: &mut sqlx::Transaction<'_, Sqlite>, id: i64) -> Result<(), String> {
     for sql in [
         "DELETE FROM pages WHERE file_id = ?1",
         "DELETE FROM document_versions WHERE file_id = ?1",
@@ -131,11 +225,11 @@ pub async fn delete_file_row(pool: &SqlitePool, id: i64) -> Result<(), String> {
     ] {
         sqlx::query(sql)
             .bind(id)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await
             .map_err(|e| e.to_string())?;
     }
-    tx.commit().await.map_err(|e| e.to_string())
+    Ok(())
 }
 
 /// `files.id` for one artifact, needed to hang embedded pages off it.

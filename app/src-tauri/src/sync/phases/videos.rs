@@ -4,7 +4,7 @@ use crate::library::layout::{self, SyncedKind};
 use crate::library::paths;
 use crate::sync::office::is_video;
 use crate::sync::render::{content_type_of, file_name, locked_until, modified_of};
-use crate::sync::{Engine, FileEvent, SourceDates, Subject};
+use crate::sync::{Engine, FileEvent, FileListing, SourceDates, Subject};
 
 impl Engine {
     /// Download one module video on request, past the size cap a sync
@@ -49,8 +49,9 @@ impl Engine {
     ) -> Result<String, String> {
         let invalid = || format!("invalid file name: {name}");
         let inner = self
-            .place_file(c, file_id, SyncedKind::Media, name)?
+            .place_file(c, file_id, SyncedKind::Media, name, &FileListing::Unfetched)?
             .ok_or_else(invalid)?;
+        self.flush_file_paths()?;
         let rel = paths::course_rel_path(&c.code, &inner).ok_or_else(invalid)?;
         let dest = self.data_dir.join(&rel);
         let part = dest.with_file_name(format!(

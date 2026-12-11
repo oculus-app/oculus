@@ -71,9 +71,26 @@ and due dates on one calendar. Your agent can plan with you there too.
 
 ### Where your data goes
 
-No Oculus server, no Oculus account — your library stays on your Mac. Only
-two things leave it: PDFs, if you parse with MinerU's cloud rather than a MinerU
-you run yourself, and page images, if you turn on embedding (Voyage).
+Oculus has no server, no account and no telemetry: your library stays on your
+computer. It leaves only for the services below, each used only once you turn
+it on. Onboarding asks you to acknowledge this list, and Settings → About &
+Licenses shows it again.
+
+| Service | What it receives | When |
+| --- | --- | --- |
+| Your university's Canvas, Ed Discussion, Echo360 and sign-in pages | Your own session, and requests for your subjects' pages, files, threads and recordings — paced, and naming Oculus in the User-Agent | Each sync, and when you open something |
+| MinerU cloud, hosted in the PRC (`mineru.net`, `cdn-mineru.openxlab.org.cn`) | Every PDF, and each Office document as a PDF. MinerU gives no guarantee that uploads or results are deleted | With the cloud parser and a MinerU token. A MinerU you run yourself keeps PDFs on your computer |
+| Voyage AI (`api.voyageai.com`) | Pictures of your PDFs' pages, and your search questions | Only with a Voyage key |
+| Groq (`api.groq.com`) | Lecture audio and dictation recordings to transcribe, and dictated text to tidy | Only with a Groq key, when Groq is the engine you pick |
+| Your AI agent's provider (Anthropic, OpenAI, Google, or opencode's provider) | Whatever the agent reads from your library to answer you. Classmates' names in Ed threads are replaced with `Student 1`, `Student 2`, … before they are saved | Each chat, under that provider's terms |
+| Calendar links you subscribe to in Settings → Calendars (the host of each `.ics` address) | A request for that calendar, which its address identifies; nothing of yours, and Oculus never writes to it | Only for links you add, on each calendar sync and refresh |
+| YouTube and Vimeo (oEmbed) | The address of a video embedded in a course page, for its title and thumbnail | When a page with one is shown |
+| GitHub (`codeload.github.com`) | Requests for the repositories of agent skills already installed on this computer | Only when you check for or apply skill updates in Settings |
+| Remote MCP server and plugin hosts | A request for each listed site's favicon; nothing of yours | Only when you open Settings → Skills and MCP with remote servers or plugins configured |
+| npm, Homebrew, the agents' own sites, Hugging Face, GitHub, LibreOffice | Requests to download or update agent CLIs, models and LibreOffice; nothing of yours | When you install, update or download one |
+
+Lecture recordings whose Echo360 copyright settings turn download off stay on
+Echo360: Oculus refuses to download them.
 
 ## Platform
 
@@ -110,9 +127,11 @@ signs in from it. [docs/development.md](docs/development.md) has the rest.
 Oculus is licensed under the [Apache License 2.0](LICENSE). Copyright 2026
 Tanat Chanwangsa.
 
-The downloads also carry other people's software under their own licences.
-The bundled ffmpeg is [FFmpeg](https://ffmpeg.org/), under the GNU LGPL, built
-from unmodified upstream source that is published beside each build
+The downloads also carry other people's software under their own licences,
+listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which ships
+inside the app and shows in Settings → About & Licenses. The bundled ffmpeg is
+[FFmpeg](https://ffmpeg.org/), under the GNU LGPL, built from unmodified
+upstream source that is published beside each build
 ([docs/development.md](docs/development.md#ffmpeg-is-our-own-lgpl-build)).
 The "Did you mean" suggestions carry a list of common English words from
 [SCOWL](https://wordlist.aspell.net/), copyright 2000-2018 Kevin Atkinson,

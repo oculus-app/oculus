@@ -26,6 +26,10 @@ use crate::platform::{self, Conn, Listener, PeerCheck};
 /// How long one wait for a client lasts before the idle check.
 const TICK: Duration = Duration::from_millis(250);
 
+/// High bit of `Server::busy`: once set by `run`, no idle connection may
+/// start a new request, so an idle exit never interrupts a dispatched op.
+const EXITING: usize = 1 << (usize::BITS - 1);
+
 pub struct Server {
     pub state: State,
     peers: Box<dyn PeerCheck>,
@@ -71,6 +75,22 @@ impl Server {
         Duration::from_millis(now_ms().saturating_sub(self.last.load(Ordering::SeqCst)))
     }
 
+    fn enter_busy(&self) -> Option<Busy<'_>> {
+        let mut cur = self.busy.load(Ordering::SeqCst);
+        loop {
+            if cur & EXITING != 0 {
+                return None;
+            }
+            match self
+                .busy
+                .compare_exchange_weak(cur, cur + 1, Ordering::SeqCst, Ordering::SeqCst)
+            {
+                Ok(_) => return Some(Busy(self)),
+                Err(next) => cur = next,
+            }
+        }
+    }
+
     /// Serves `listeners` until keyd has been idle for `self.idle`, then
     /// returns, leaving any client it has not accepted queued.
     pub fn run(self: Arc<Self>, listeners: &[Listener]) {
@@ -82,7 +102,12 @@ impl Server {
                     std::thread::spawn(move || server.connection(conn));
                 }
                 Ok(None) => {
-                    if self.busy.load(Ordering::SeqCst) == 0 && self.idle_for() >= self.idle {
+                    if self.idle_for() >= self.idle
+                        && self
+                            .busy
+                            .compare_exchange(0, EXITING, Ordering::SeqCst, Ordering::SeqCst)
+                            .is_ok()
+                    {
                         log(&format!("idle for {}s, exiting", self.idle.as_secs()));
                         return;
                     }
@@ -118,9 +143,8 @@ impl Server {
                     return;
                 }
             };
-            let _busy = {
-                self.busy.fetch_add(1, Ordering::SeqCst);
-                Busy(self)
+            let Some(_busy) = self.enter_busy() else {
+                return;
             };
 
             // A refused caller gets its reply without keyd reading the body.

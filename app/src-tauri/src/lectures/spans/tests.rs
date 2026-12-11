@@ -108,6 +108,7 @@ mod background {
                 capture_secs: Some(600.0),
                 echo_intro_secs: None,
                 has_second_source: true,
+                restrict_download: false,
             };
             crate::db::store::upsert_lectures(&pool, 1, &[lecture])
                 .await
@@ -162,6 +163,7 @@ mod background {
                 capture_secs: Some(600.0),
                 echo_intro_secs: None,
                 has_second_source: false,
+                restrict_download: false,
             })
             .collect();
         rt.block_on(crate::db::store::upsert_lectures(pool, 1, &lectures))

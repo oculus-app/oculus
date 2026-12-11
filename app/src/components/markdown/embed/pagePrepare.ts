@@ -115,26 +115,117 @@ export function baseHref(dataDir: string, path: string): string {
 
 export const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 
+/** The asset protocol on each platform: `asset:` on macOS, a localhost host on Windows. */
+const LOCAL = "asset: http://asset.localhost https://asset.localhost";
+
 /**
- * The page with a `<base>`, a colour scheme and the height reporter at the
- * top of its `<head>` (one is opened if absent). The scheme is the app's own,
+ * The page's policy: its own files (through the asset protocol), inline
+ * script and style, and nothing on the network — no fetch, form, frame,
+ * plugin or remote picture — so a page can't send what it reads anywhere.
+ * `<base>` is limited to the asset protocol too.
+ */
+export const PAGE_CSP = [
+  "default-src 'none'",
+  `script-src 'unsafe-inline' ${LOCAL}`,
+  `style-src 'unsafe-inline' ${LOCAL} data:`,
+  `img-src ${LOCAL} data: blob:`,
+  `media-src ${LOCAL} data: blob:`,
+  `font-src ${LOCAL} data:`,
+  "connect-src 'none'",
+  "form-action 'none'",
+  "frame-src 'none'",
+  "object-src 'none'",
+  `base-uri ${LOCAL}`,
+].join("; ");
+
+/**
+ * The page with `PAGE_CSP`, a `<base>`, a colour scheme and the height
+ * reporter at the top of its `<head>` (one is opened if absent). The policy
+ * goes first so it governs every element after it, the page's own included,
+ * and it lands before any of the page's markup but a doctype and its opening
+ * `<html>` and `<head>` tags (`headStart`). The scheme is the app's own,
  * not `light dark`, because the app themes by class and the OS may disagree;
  * a page that declares one keeps it. Only the inline copy suppresses document
  * overflow: the chat scrolls, and a rounded pixel mustn't add a classic scrollbar.
  */
 export function prepare(html: string, base: string, dark: boolean, inline = false): string {
-  let tags = "";
+  let tags = `<meta http-equiv="Content-Security-Policy" content="${escapeAttr(PAGE_CSP)}">`;
   if (!/<base[\s>]/i.test(html)) tags += `<base href="${escapeAttr(base)}">`;
   if (!/<meta[^>]+name\s*=\s*["']?color-scheme|color-scheme\s*:/i.test(html))
     tags += `<meta name="color-scheme" content="${dark ? "dark" : "light"}">`;
   if (inline) tags += `<style>html,body{overflow:hidden!important}</style>`;
   tags += `<script>${REPORT_HEIGHT}</script>`;
 
-  const head = /<head(\s[^>]*)?>/i.exec(html);
-  if (head) return splice(html, head.index + head[0].length, tags);
-  // After `<html>`, else after a doctype (before it would mean quirks mode).
-  const opener = /<html(\s[^>]*)?>/i.exec(html) ?? /<!doctype[^>]*>/i.exec(html);
-  return splice(html, opener ? opener.index + opener[0].length : 0, `<head>${tags}</head>`);
+  // A leading BOM written into a document is text, which would open <body>,
+  // where a policy <meta> is ignored.
+  const page = html.replace(/^\uFEFF/, "");
+  const { at, head } = headStart(page);
+  return splice(page, at, head ? tags : `<head>${tags}</head>`);
+}
+
+/** HTML's whitespace between tokens (CR included: the parser folds it into LF). */
+const SPACE = /[\t\n\f\r ]/;
+
+/**
+ * Where the policy may go: past only leading whitespace, a doctype, an
+ * `<html …>` and a `<head …>` start tag, read as the HTML tokenizer reads them,
+ * and never past a comment, text or any other tag, so nothing of the page
+ * comes before it. `head` says the page's own `<head>` is already open there.
+ */
+export function headStart(html: string): { at: number; head: boolean } {
+  let i = skipSpace(html, 0);
+  if (/^<!doctype/i.test(html.slice(i, i + 9))) {
+    // Every doctype state ends at the first `>`.
+    const end = html.indexOf(">", i);
+    if (end < 0) return { at: i, head: false };
+    i = skipSpace(html, end + 1);
+  }
+  let at = i;
+  for (const name of ["html", "head"]) {
+    const end = startTagEnd(html, i, name);
+    if (end < 0) continue;
+    at = end;
+    i = skipSpace(html, end);
+    if (name === "head") return { at, head: true };
+  }
+  return { at, head: false };
+}
+
+function skipSpace(s: string, i: number): number {
+  while (i < s.length && SPACE.test(s[i])) i++;
+  return i;
+}
+
+/**
+ * The index after the `>` that ends a `<name …>` start tag at `i`, or -1 if
+ * none starts there. Attributes are read as the tokenizer reads them: a quote
+ * opens a value only after `=`, and an unquoted value or a name ends at
+ * whitespace or `>`, so a `>` inside a quoted value does not end the tag.
+ */
+function startTagEnd(s: string, i: number, name: string): number {
+  if (s[i] !== "<" || s.slice(i + 1, i + 1 + name.length).toLowerCase() !== name) return -1;
+  i += 1 + name.length;
+  if (i < s.length && !SPACE.test(s[i]) && s[i] !== "/" && s[i] !== ">") return -1;
+  while (i < s.length) {
+    while (i < s.length && (SPACE.test(s[i]) || s[i] === "/")) i++;
+    if (i >= s.length) return -1;
+    if (s[i] === ">") return i + 1;
+    // An attribute name; `=` as its first character belongs to it.
+    i++;
+    while (i < s.length && !SPACE.test(s[i]) && s[i] !== "/" && s[i] !== ">" && s[i] !== "=") i++;
+    i = skipSpace(s, i);
+    if (s[i] !== "=") continue;
+    i = skipSpace(s, i + 1);
+    const quote = s[i];
+    if (quote === '"' || quote === "'") {
+      const close = s.indexOf(quote, i + 1);
+      if (close < 0) return -1;
+      i = close + 1;
+    } else {
+      while (i < s.length && !SPACE.test(s[i]) && s[i] !== ">") i++;
+    }
+  }
+  return -1;
 }
 
 export const splice = (s: string, at: number, insert: string) => s.slice(0, at) + insert + s.slice(at);

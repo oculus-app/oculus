@@ -143,3 +143,28 @@ export function fmtUsage(seconds: number): string {
   return `${h}h ${m}m`;
 }
 
+
+/** `weeks` whole weeks, Monday first, ending with the one holding `today`;
+ *  days after today are null so the last column stops at today. */
+export function weekColumns(today: Date, weeks: number): (ChartDay | null)[][] {
+  const monday = addDays(today, -((today.getDay() + 6) % 7));
+  const first = addDays(monday, -7 * (weeks - 1));
+  const end = dayKey(today);
+  return Array.from({ length: weeks }, (_, w) =>
+    Array.from({ length: 7 }, (_, d) => {
+      const date = addDays(first, w * 7 + d);
+      const key = dayKey(date);
+      return key > end ? null : { key, date };
+    }),
+  );
+}
+
+/** A day's heat step, 0 (none) to 4, from its active seconds. */
+export function heatLevel(activeSeconds: number): 0 | 1 | 2 | 3 | 4 {
+  const mins = activeSeconds / 60;
+  if (mins < 1) return 0;
+  if (mins < 30) return 1;
+  if (mins < 60) return 2;
+  if (mins < 120) return 3;
+  return 4;
+}

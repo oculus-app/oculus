@@ -23,9 +23,9 @@ impl OpencodeServer {
     /// queue releases a thread only on `TurnFinished`.
     pub(super) fn read_events(self: Arc<Self>) {
         let mut backoff = Duration::from_millis(200);
-        let url = format!("{}/event?{}", self.base, self.directory_query());
+        let path = format!("/event?{}", self.directory_query());
         while self.is_alive() {
-            match self.stream.get(&url).call() {
+            match self.request_on(&self.stream, "GET", &path).call() {
                 Ok(resp) => {
                     backoff = Duration::from_millis(200);
                     for line in BufReader::new(resp.into_reader())

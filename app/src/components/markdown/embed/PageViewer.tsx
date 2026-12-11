@@ -3,18 +3,21 @@ import { Dialog, DialogCanvas, DialogDescription, DialogTitle } from "@/componen
 import { IconAction } from "@/components/markdown/embed/IconAction";
 import { REVEAL_LABEL } from "@/lib/files/preview";
 import { revealEmbed } from "@/components/markdown/embed/shared";
+import { SandboxFrame } from "@/components/markdown/frame/SandboxFrame";
 
 /** The same page full-window, at full height — `DialogCanvas` with a
  *  toolbar in `ui/lightbox/Lightbox.tsx`'s grammar. No zoom: the page lays out to
  *  the window instead. */
 export function PageViewer({
   doc,
+  kitBase,
   title,
   path,
   open,
   onOpenChange,
 }: {
   doc: string;
+  kitBase: string;
   title: string;
   path: string;
   open: boolean;
@@ -26,10 +29,9 @@ export function PageViewer({
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogDescription className="sr-only">The page, full-window. Escape to close.</DialogDescription>
         <div className="flex min-h-0 flex-1 p-9 pb-20">
-          <iframe
-            // Same sandbox as the inline frame, and for the same reason.
-            sandbox="allow-scripts"
-            srcDoc={doc}
+          <SandboxFrame
+            doc={doc}
+            kitBase={kitBase}
             title={title}
             className="min-h-0 w-full flex-1 rounded-lg border border-border bg-card"
           />

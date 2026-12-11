@@ -10,6 +10,8 @@ import { baseHref, prepare } from "@/components/markdown/embed/pagePrepare";
 import { usePageHeight } from "@/components/markdown/embed/usePageHeight";
 import { REVEAL_LABEL } from "@/lib/files/preview";
 import { basename, revealEmbed, sourceOf } from "@/components/markdown/embed/shared";
+import { SandboxFrame } from "@/components/markdown/frame/SandboxFrame";
+import { useKitBase } from "@/components/markdown/widget/useWidgetSources";
 
 export function EmbedPage({ path, alt }: { path: string; alt?: string }) {
   const dataDir = useDataDir();
@@ -18,6 +20,7 @@ export function EmbedPage({ path, alt }: { path: string; alt?: string }) {
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  const kit = useKitBase();
   const title = alt || basename(path);
 
   useEffect(() => {
@@ -60,7 +63,7 @@ export function EmbedPage({ path, alt }: { path: string; alt?: string }) {
           {title}
         </span>
         <SaveToDriveAction path={path} look="icon" />
-        <IconAction label="Expand" onClick={() => setOpen(true)} disabled={!doc}>
+        <IconAction label="Expand" onClick={() => setOpen(true)} disabled={!doc || !kit?.base}>
           <ArrowsOutSimple size={13} />
         </IconAction>
         <IconAction label={REVEAL_LABEL} onClick={() => revealEmbed(path)}>
@@ -71,23 +74,26 @@ export function EmbedPage({ path, alt }: { path: string; alt?: string }) {
         <span className="block px-3 py-3 text-xs break-all text-muted-foreground">
           Couldn't read {path}
         </span>
-      ) : doc == null ? (
+      ) : kit?.error ? (
+        <span className="block px-3 py-3 text-xs break-all text-muted-foreground">
+          Couldn't show {path}: {kit.error}
+        </span>
+      ) : doc == null || !kit?.base ? (
         <span style={{ height }} className="flex items-center justify-center text-muted-foreground">
           <CircleNotch size={14} className="animate-spin" />
         </span>
       ) : (
-        <iframe
-          ref={frame}
-          // Never `allow-same-origin`: the page would get the app's origin and the Tauri IPC.
-          sandbox="allow-scripts"
-          srcDoc={doc.inline}
+        <SandboxFrame
+          frameRef={frame}
+          doc={doc.inline}
+          kitBase={kit.base}
           title={title}
           style={{ height }}
           className="block w-full border-0"
         />
       )}
-      {doc != null && (
-        <PageViewer doc={doc.expanded} title={title} path={path} open={open} onOpenChange={setOpen} />
+      {doc != null && kit?.base && (
+        <PageViewer doc={doc.expanded} kitBase={kit.base} title={title} path={path} open={open} onOpenChange={setOpen} />
       )}
     </span>
   );

@@ -1,28 +1,12 @@
 //! Rendering a thread's replies and metadata to Markdown.
 
 use super::document::document_md;
-
-use std::collections::HashMap;
-
-pub(super) fn author_name(item: &serde_json::Value, users: &HashMap<i64, String>) -> String {
-    if item["is_anonymous"].as_bool().unwrap_or(false) {
-        return "Anonymous".to_string();
-    }
-    item["user"]["name"]
-        .as_str()
-        .map(str::to_string)
-        .or_else(|| {
-            item["user_id"]
-                .as_i64()
-                .and_then(|id| users.get(&id).cloned())
-        })
-        .unwrap_or_else(|| "Anonymous".to_string())
-}
+use super::names::Names;
 
 /// A reply and its children, each level one blockquote deeper.
 pub(super) fn render_reply(
     item: &serde_json::Value,
-    users: &HashMap<i64, String>,
+    names: &mut Names,
     is_answer: bool,
     depth: usize,
     out: &mut String,
@@ -36,7 +20,7 @@ pub(super) fn render_reply(
     }
     let head = format!(
         "**{}**{badge} · {}",
-        author_name(item, users),
+        names.author(item),
         fmt_ts(item["created_at"].as_str().unwrap_or(""))
     );
     let body = content_md(item);
@@ -53,7 +37,7 @@ pub(super) fn render_reply(
     }
 
     for child in item["comments"].as_array().into_iter().flatten() {
-        render_reply(child, users, false, depth + 1, out);
+        render_reply(child, names, false, depth + 1, out);
     }
 }
 

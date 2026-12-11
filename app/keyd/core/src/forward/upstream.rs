@@ -25,11 +25,16 @@ pub struct Upstream {
     timed: Mutex<Vec<(Duration, ureq::Agent)>>,
 }
 
+/// Idle keep-alive connections ureq keeps per origin host (ureq 2.12 defaults
+/// to 1, which closes connections past the first under concurrent requests).
+const MAX_IDLE_PER_HOST: usize = 16;
+
 fn agent(read_timeout: Option<Duration>) -> ureq::Agent {
     let mut builder = ureq::AgentBuilder::new()
         .redirects(0)
         .try_proxy_from_env(false)
-        .timeout_connect(Duration::from_secs(30));
+        .timeout_connect(Duration::from_secs(30))
+        .max_idle_connections_per_host(MAX_IDLE_PER_HOST);
     if let Some(timeout) = read_timeout {
         builder = builder.timeout_read(timeout);
     }
@@ -82,6 +87,7 @@ impl Upstream {
         for (name, value) in &call.headers {
             request = request.set(name, value);
         }
+        request = request.set("User-Agent", route.user_agent());
         let (name, value) = route.auth.header(credential);
         request = request.set(name, &value);
         let sent = if call.method == "GET" {
@@ -144,4 +150,100 @@ fn transport_detail(t: &ureq::Transport) -> String {
         source = cause.source();
     }
     detail
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Barrier};
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::forward::Routes;
+    use crate::test_support::{Answer, FakeOrigin};
+
+    #[test]
+    fn sixteen_concurrent_requests_return_to_the_upstream_pool() {
+        const N: usize = 16;
+        let gate = Arc::new(Barrier::new(N));
+        let wave_gate = gate.clone();
+        let origin = FakeOrigin::start_keep_alive(move |_| {
+            wave_gate.wait();
+            Answer {
+                status: 200,
+                headers: vec![],
+                body: b"ok".to_vec(),
+            }
+        });
+        let routes = Routes::compiled()
+            .with_origin("canvas", &origin.origin)
+            .unwrap();
+        let route = Arc::new(routes.get("canvas").unwrap().clone());
+        let upstream = Arc::new(Upstream::new());
+        let req = json!({"secret": "canvas", "method": "GET", "path": "/api/v1/courses"});
+
+        let run_wave = || {
+            let handles: Vec<_> = (0..N)
+                .map(|_| {
+                    let (upstream, route, req) = (upstream.clone(), route.clone(), req.clone());
+                    std::thread::spawn(move || {
+                        let call = Call::parse(&req, &route, b"").unwrap();
+                        let opened = upstream.open(&route, &call, "a=1", b"").unwrap();
+                        assert_eq!(opened.status, 200);
+                        assert_eq!(read_capped(opened.body).unwrap(), b"ok");
+                    })
+                })
+                .collect();
+            for h in handles {
+                h.join().unwrap();
+            }
+        };
+
+        run_wave();
+        assert_eq!(origin.connections(), N);
+        run_wave();
+        assert_eq!(
+            origin.connections(),
+            N,
+            "second wave of {N} concurrent requests should reuse all {N} pooled TCP connections"
+        );
+        assert_eq!(origin.hits().len(), N * 2);
+    }
+
+    #[test]
+    fn a_session_route_sends_the_browser_string_and_a_cloud_route_the_app() {
+        let origin = FakeOrigin::start(|_| Answer {
+            status: 200,
+            headers: vec![],
+            body: b"ok".to_vec(),
+        });
+        let routes = Routes::compiled()
+            .with_origin("canvas", &origin.origin)
+            .unwrap()
+            .with_origin(crate::names::VOYAGE, &origin.origin)
+            .unwrap();
+        let upstream = Upstream::new();
+        for (name, path) in [
+            ("canvas", "/api/v1/courses"),
+            (crate::names::VOYAGE, "/v1/x"),
+        ] {
+            let route = routes.get(name).unwrap();
+            let req = json!({"secret": name, "method": "GET", "path": path});
+            let call = Call::parse(&req, route, b"").unwrap();
+            let opened = upstream.open(route, &call, "a=1", b"").unwrap();
+            read_capped(opened.body).unwrap();
+        }
+        let agents: Vec<_> = origin
+            .hits()
+            .iter()
+            .map(|h| h.header("user-agent").map(str::to_string))
+            .collect();
+        assert_eq!(
+            agents,
+            [
+                Some(crate::user_agent::BROWSER.to_string()),
+                Some(crate::user_agent::APP.to_string())
+            ]
+        );
+    }
 }

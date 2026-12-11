@@ -173,8 +173,7 @@ const byKey = new Map(cliRegistry.map(entry => [entry.key, entry]));
 
 // agent_guard reserves these commands for the student's terminal.
 export const cliExclusions = {
-  auth: ["auth", "auth canvas", "auth login", "auth logout", "auth status", "auth setup",
-    "auth auto", "auth forget", "auth diagnose", "auth ed"],
+  auth: ["auth", "auth canvas", "auth login", "auth logout", "auth status", "auth ed"],
   keyd: ["keyd", "keyd install", "keyd status", "keyd uninstall"],
 };
 

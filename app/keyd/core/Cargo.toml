@@ -13,16 +13,19 @@ name = "keyd_core"
 
 [features]
 # keyd's half: the vault, the ops, `forward`, the server loop, and the OS
-# secret store behind them.
-server = ["okta", "dep:chacha20poly1305", "dep:getrandom", "dep:ureq", "dep:core-foundation", "dep:core-foundation-sys", "dep:security-framework"]
-# The app's and CLI's half: the client and the registrar. It includes `okta`:
-# the client returns the sign-in's own `LoginError`.
-client = ["okta"]
-# Fake HTTP origins, scripted Canvas/Okta and registered in-process Windows
-# brokers. Dev-dependency only; production release builds link none of it.
-test-support = ["okta"]
-# The headless Okta sign-in. keyd runs it (so `server` includes it); the app
-# links it too, to run it in-process while keyd is absent.
+# secret store behind them. `url` parses the site's origins.
+server = ["dep:url", "dep:chacha20poly1305", "dep:getrandom", "dep:ureq", "dep:core-foundation", "dep:core-foundation-sys", "dep:security-framework"]
+# The app's and CLI's half: the client and the registrar. `ureq` fetches a
+# calendar link when keyd is absent (`link`); on macOS the client reads the
+# serving process's signature before it sends anything.
+client = ["dep:url", "dep:ureq", "dep:core-foundation", "dep:core-foundation-sys"]
+# Fake HTTP origins and registered in-process Windows brokers, and the
+# scripted Canvas/Okta when `okta` is on too. Dev-dependency only;
+# production release builds link none of it.
+test-support = []
+# The headless Okta sign-in, its ops and the client calls for them. Off by
+# default: only an internal build (`internal-okta` in keyd and the app) turns
+# it on, so no published build carries it (docs/auth.md).
 okta = ["dep:ureq", "dep:scraper", "dep:url"]
 
 [dependencies]
@@ -44,9 +47,9 @@ url = { version = "=2.5.8", optional = true }
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.190"
 
-# The macOS adapter's caller check and keychain. security-framework directly,
-# not keyring, because keyring cannot set the item's label, which the prompt
-# shows.
+# The macOS adapter's caller check, the client's check of keyd, and keyd's
+# keychain. security-framework directly, not keyring, because keyring cannot
+# set the item's label, which the prompt shows.
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = { version = "=0.10.1", optional = true }
 core-foundation-sys = { version = "=0.8.7", optional = true }

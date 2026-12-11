@@ -64,7 +64,9 @@ impl State {
 mod tests {
     use serde_json::json;
 
-    use super::super::testing::{call, cli, key, op_as};
+    #[cfg(feature = "okta")]
+    use super::super::testing::op_as;
+    use super::super::testing::{call, cli, key};
     use super::super::State;
     use crate::names;
     use crate::test_support::{OldItems, Reads, Removed, Scratch, BUILD};
@@ -200,6 +202,7 @@ mod tests {
         assert!(!reply.to_string().contains("boom"));
     }
 
+    #[cfg(feature = "okta")]
     #[test]
     fn forgetting_okta_removes_the_three_old_items() {
         let dir = Scratch::new("legacy-okta");
@@ -231,6 +234,7 @@ mod tests {
         assert_eq!(op_as(&state, "okta_forget")["legacy"], "absent");
     }
 
+    #[cfg(feature = "okta")]
     #[test]
     fn a_refusal_on_the_first_okta_item_stops_the_rest() {
         let dir = Scratch::new("legacy-okta-refused");

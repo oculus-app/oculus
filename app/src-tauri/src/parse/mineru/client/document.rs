@@ -1,7 +1,7 @@
 //! One document in flight: what a batch worker fills in and the caller parked in `wait` reads out.
 
 use super::archive::page_count;
-use super::{BACKEND, SKIP_CHECK};
+use super::BACKEND;
 use crate::parse::{ParseError, ParsePage, Phase, Progress, Skips};
 use crate::providers::ratelimit::hold;
 use serde_json::Value;
@@ -24,8 +24,9 @@ pub struct CloudDocument {
     /// Set when the caller stopped waiting on a skip, so the batch drops this
     /// document even after the mark is cleared for a fresh parse.
     abandoned: AtomicBool,
-    state: Mutex<DocumentState>,
-    changed: Condvar,
+    /// Shared with the `Skips` waiter so `Skips::mark` wakes `wait` directly
+    /// without periodic polling.
+    signal: Arc<(Mutex<DocumentState>, Condvar)>,
 }
 
 #[derive(Default)]
@@ -75,8 +76,7 @@ impl CloudDocument {
             images_rel: images_rel.to_string(),
             bytes,
             abandoned: AtomicBool::new(false),
-            state: Mutex::new(DocumentState::default()),
-            changed: Condvar::new(),
+            signal: Arc::new((Mutex::new(DocumentState::default()), Condvar::new())),
         })
     }
 
@@ -94,10 +94,22 @@ impl CloudDocument {
     }
 
     /// Park until the batch this document travelled in has an answer for it,
-    /// delivering progress on this thread as it changes. A skip ends the wait
-    /// within `SKIP_CHECK`; the batch drops the document on its own.
+    /// delivering progress on this thread as it changes. A skip wakes the
+    /// waiter directly via [`Skips::watch`]; the batch drops the document on
+    /// its own.
     pub fn wait(&self, on_progress: &dyn Fn(Progress)) -> Result<DocumentOutput, ParseError> {
-        let mut state = hold(&self.state);
+        let signal = Arc::clone(&self.signal);
+        let _watch = Skips::shared().watch(
+            &self.pdf,
+            Arc::new(move || {
+                // Acquiring and releasing the mutex ensures the notify cannot
+                // slip between `cancelled()` and `Condvar::wait`.
+                let _guard = hold(&signal.0);
+                drop(_guard);
+                signal.1.notify_all();
+            }),
+        );
+        let mut state = hold(&self.signal.0);
         let mut last: Option<Progress> = None;
         loop {
             if let Some(outcome) = state.outcome.take() {
@@ -126,100 +138,100 @@ impl CloudDocument {
                         });
                     }
                     on_progress(now);
-                    state = hold(&self.state);
+                    state = hold(&self.signal.0);
                     continue;
                 }
             }
             state = self
-                .changed
-                .wait_timeout(state, SKIP_CHECK)
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .0;
+                .signal
+                .1
+                .wait(state)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
         }
     }
 
     /// Hand this document its answer. First writer wins: a worker that fails
     /// one document and then panics must not overwrite the real reason.
     pub fn finish(&self, outcome: Result<DocumentOutput, ParseError>) {
-        let mut state = hold(&self.state);
+        let mut state = hold(&self.signal.0);
         if state.outcome.is_none() {
             state.outcome = Some(outcome);
         }
         drop(state);
-        self.changed.notify_all();
+        self.signal.1.notify_all();
     }
 
     /// Read the PDF's page count once. The caller's thread does it before
     /// submitting, so a PDF that crashes hayro fails alone, not its
     /// batch.
     pub(super) fn count_pages(&self) -> Result<u32, ParseError> {
-        if let Some(pages) = hold(&self.state).counted_pages {
+        if let Some(pages) = hold(&self.signal.0).counted_pages {
             return Ok(pages);
         }
         let pages = page_count(&self.pdf)?;
-        hold(&self.state).counted_pages = Some(pages);
+        hold(&self.signal.0).counted_pages = Some(pages);
         Ok(pages)
     }
 
     pub(super) fn set_total_pages(&self, pages: u32) {
-        hold(&self.state).total_pages = pages;
-        self.changed.notify_all();
+        hold(&self.signal.0).total_pages = pages;
+        self.signal.1.notify_all();
     }
 
     /// Submitted: this many bytes wait for their turn to upload.
     pub(super) fn await_upload(&self, bytes_total: u64) {
-        let mut state = hold(&self.state);
+        let mut state = hold(&self.signal.0);
         state.phase = Some(Phase::UploadWait);
         state.bytes_done = 0;
         state.bytes_total = bytes_total;
         drop(state);
-        self.changed.notify_all();
+        self.signal.1.notify_all();
     }
 
     pub(super) fn set_phase(&self, phase: Phase) {
-        hold(&self.state).phase = Some(phase);
-        self.changed.notify_all();
+        hold(&self.signal.0).phase = Some(phase);
+        self.signal.1.notify_all();
     }
 
     pub(super) fn bytes_done(&self) -> u64 {
-        hold(&self.state).bytes_done
+        hold(&self.signal.0).bytes_done
     }
 
     pub(super) fn set_bytes_done(&self, bytes: u64) {
-        let mut state = hold(&self.state);
+        let mut state = hold(&self.signal.0);
         state.bytes_done = bytes.min(state.bytes_total);
         drop(state);
-        self.changed.notify_all();
+        self.signal.1.notify_all();
     }
 
     pub(super) fn total_pages(&self) -> u32 {
-        hold(&self.state).total_pages
+        hold(&self.signal.0).total_pages
     }
 
     pub(super) fn set_source_images(&self, dir: PathBuf) {
-        hold(&self.state).source_images = dir;
+        hold(&self.signal.0).source_images = dir;
     }
 
     pub(super) fn source_images(&self) -> PathBuf {
-        hold(&self.state).source_images.clone()
+        hold(&self.signal.0).source_images.clone()
     }
 
     /// Monotonic per task, clamped to its length: MinerU's `extracted_pages`
     /// can go backwards between polls.
     pub(super) fn report(&self, data_id: &str, done: u32, page_count: u32) {
-        let mut state = hold(&self.state);
+        let mut state = hold(&self.signal.0);
         let slot = state.task_pages.entry(data_id.to_string()).or_default();
         *slot = (*slot).max(done.min(page_count));
         drop(state);
-        self.changed.notify_all();
+        self.signal.1.notify_all();
     }
 
     pub(super) fn push_content(&self, items: Vec<Value>) {
-        hold(&self.state).content.extend(items);
+        hold(&self.signal.0).content.extend(items);
     }
 
     pub(super) fn take_content(&self) -> Vec<Value> {
-        std::mem::take(&mut hold(&self.state).content)
+        std::mem::take(&mut hold(&self.signal.0).content)
     }
 }
 

@@ -22,6 +22,7 @@ pub(in crate::harness) fn bridge(outbound: Outbound, sink: Sink, id: &str, root:
             outbound.exchange(json!({"method": method, "path": path, "body": body}))
         })),
         base: "replay://no-network".into(),
+        auth: super::basic::BasicAuth::for_password("replay"),
         directory: root.join("agents"),
         api: ureq::AgentBuilder::new().build(),
         stream: ureq::AgentBuilder::new().build(),
@@ -58,6 +59,7 @@ mod tests {
             proc: ChildProc::replay(Arc::new(|_| Ok(()))),
             replay: Some(Arc::new(move |_, _, _| answer.clone())),
             base: "replay://no-network".into(),
+            auth: super::super::basic::BasicAuth::for_password("replay"),
             directory: crate::agents::agents_dir(Path::new("/lib")),
             api: ureq::AgentBuilder::new().build(),
             stream: ureq::AgentBuilder::new().build(),

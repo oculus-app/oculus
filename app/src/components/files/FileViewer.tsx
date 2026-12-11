@@ -20,6 +20,7 @@ import { FilePreview, type PreviewFace } from "@/components/files/preview/FilePr
 import { LoadingFill } from "@/components/ui/layout/PageParts";
 import { EmbedSubjectProvider } from "@/components/markdown/embed/EmbedSubject";
 import { useParseStore } from "@/stores/sync/parseStore";
+import { useViewedPriority } from "@/hooks/sync/useViewedPriority";
 
 /** Which face of a parsed PDF shows: the PDF or its markdown. */
 export type PdfViewMode = "pdf" | "markdown";
@@ -43,6 +44,7 @@ export function usePdfMd(file: DbFile | null) {
   const [mdExists, setMdExists] = useState(false);
   const [mdChecked, setMdChecked] = useState(false);
   const parseStatus = useParseStore((s) => (file ? s.statuses[file.relative_path] : undefined));
+  useViewedPriority(isPdf && file ? file.relative_path : null);
 
   useEffect(() => {
     setViewMode("pdf");

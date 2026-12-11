@@ -22,6 +22,7 @@ pub async fn save_lectures(
     lectures: &[Lecture],
     ffmpeg: Option<&Path>,
 ) -> Result<(), String> {
+    let _span = crate::sync::trace::span("lectures", &subject_id.to_string(), "save");
     store::upsert_lectures(pool, subject_id, lectures).await?;
     super::superseded::merge_superseded(pool, data_dir, subject_id, lectures).await?;
     if let Some(ffmpeg) = ffmpeg {

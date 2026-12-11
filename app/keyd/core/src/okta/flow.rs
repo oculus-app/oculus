@@ -21,7 +21,7 @@ use idx_state::{
     challenged_factor, check_messages, option_labels, remediation, remediation_names,
     select_payload, summarise, Factor,
 };
-pub use probe::probe_sign_in_page;
+pub use probe::is_okta_page;
 
 /// Sign in headlessly and persist the resulting Canvas session cookie,
 /// returning the cookie header. Driven by whichever remediations Okta offers,

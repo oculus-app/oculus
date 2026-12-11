@@ -30,6 +30,24 @@ pub fn bind_layers() {
     });
 }
 
+mod commands {
+    /// Returns the `tauri-plugin-sql` connection URL matching the migrations
+    /// registered in [`crate::run`].
+    #[tauri::command]
+    pub fn get_db_url() -> String {
+        crate::library::paths::db_url(&crate::library::paths::data_dir())
+    }
+
+    /// Returns the shared library/data root (`%USERPROFILE%\Oculus` on Windows,
+    /// Tauri's `app_data_dir()` on Unix).
+    #[tauri::command]
+    pub fn get_data_dir() -> String {
+        crate::library::paths::data_dir()
+            .to_string_lossy()
+            .into_owned()
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     bind_layers();
@@ -152,10 +170,15 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_sql::Builder::new()
-                .add_migrations(library::paths::DB_URL, db::migrations::all())
+                .add_migrations(
+                    &library::paths::db_url(&library::paths::data_dir()),
+                    db::migrations::all(),
+                )
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
+            commands::get_db_url,
+            commands::get_data_dir,
             proposals::proposal_open,
             proposals::proposal_edit,
             proposals::proposal_apply,
@@ -167,15 +190,20 @@ pub fn run() {
             harness::app::proposal_jobs::subagent::proposal_subagent_stop,
             auth::commands::get_auth_status,
             auth::commands::check_canvas_session,
+            auth::commands::canvas_short_name,
             auth::commands::launch_canvas_auth,
             auth::commands::disconnect_canvas,
             sources::institution::commands::institution_get,
             sources::institution::commands::institution_configure,
             sources::ed::views::ed_mark_viewed,
             sources::ed::views::ed_slide_statuses,
+            #[cfg(feature = "internal-okta")]
             auth::okta::commands::okta_credential_status,
+            #[cfg(feature = "internal-okta")]
             auth::okta::commands::okta_save_credentials,
+            #[cfg(feature = "internal-okta")]
             auth::okta::commands::okta_clear_credentials,
+            #[cfg(feature = "internal-okta")]
             auth::okta::commands::okta_sign_in,
             sync::subjects::sync_subjects,
             sync::subjects::get_subjects,
@@ -213,6 +241,7 @@ pub fn run() {
             library::drive::ops::commands::copy_to_own,
             library::drive::ops::reconcile::reconcile_own_files,
             sync::scrape::parse_prioritise,
+            sync::scrape::parse_set_viewed,
             library::files::commands::read_course_file,
             library::files::commands::course_file_has_content,
             library::files::commands::scan_parsed_files,
@@ -410,16 +439,15 @@ pub fn run() {
             harness::app::extras::harness_extras,
             harness::app::extras::site_icon::harness_site_icons,
             harness::app::extras::switches::harness_extras_set,
-            harness::app::extras::install::harness_skill_fetch,
-            harness::app::extras::install::harness_skill_install,
             harness::app::extras::install::harness_skill_discard,
             harness::app::extras::install::harness_skill_remove,
             harness::app::extras::install::harness_skill_check_updates,
             harness::app::extras::install::harness_skill_update_review,
             harness::app::extras::install::harness_skill_update,
-            harness::app::extras::search::harness_skills_search,
             harness::app::skill_files::harness_skill_files,
             harness::app::skill_files::harness_skill_read,
+            harness::app::instructions::harness_instructions_get,
+            harness::app::instructions::harness_instructions_set,
             harness::app::setup::harness_install_offer,
             harness::app::setup::harness_install_run,
             harness::app::setup::harness_updates,
@@ -478,6 +506,7 @@ pub fn run() {
             lectures::lecture_end::app::lecture_find_end,
             library::storage::storage_report,
             library::storage::start_over::storage_start_over,
+            shell::about::app_about,
             shell::usage::usage_activity,
             shell::sharing::native_share_link,
             shell::sharing::native_share_close,

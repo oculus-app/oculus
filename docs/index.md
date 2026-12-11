@@ -15,7 +15,7 @@ the root `CLAUDE.md` holds only the rules.
 | --- | --- |
 | [architecture.md](./architecture.md) | The two processes and the credential broker, how they talk, the data directory, `oculus.db`, the code layout |
 | [sync.md](./sync.md) | The scrape engine: Canvas modules, Ed threads and lessons, Echo360 lectures, HTML→md |
-| [auth.md](./auth.md) | Canvas session in keyd's vault, sign-in on demand, Okta sign-in and its attempt guard, Ed `x-token`, Echo360 LTI, WebKit's WebCrypto master key in keyd and the data-store delegate that hands it to WebKit |
+| [auth.md](./auth.md) | Canvas session in keyd's vault, sign-in on demand, the internal-only Okta sign-in and its attempt guard, Ed `x-token`, Echo360 LTI, WebKit's WebCrypto master key in keyd and the data-store delegate that hands it to WebKit |
 | [parsing.md](./parsing.md) | PDFs to markdown: the parser seam, the two MinerU engines, failures |
 | [retrieval.md](./retrieval.md) | Page-image embeddings, the `pages` table, query flow, the lexical index beside it, lecture moments (lectures cut at slide changes, ranked beside pages), the library's words for "Did you mean" |
 | [harness.md](./harness.md) | Chat as a CLI agent: the four bridges, containment, the timeline, a thread's Studio video (its card, render tiles and inline player), per-job models, and subagents: child chats a Subagent card starts, whose report continues the parent; the Show me switch that decides whether answers show slides and clips |

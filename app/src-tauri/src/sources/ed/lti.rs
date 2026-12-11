@@ -6,20 +6,30 @@ use super::region::{api_for_region, is_ed_api, is_ed_host, region_of_landing};
 use super::{Ed, TIMEOUT};
 use scraper::Html;
 use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
 
 use keyd_core::client::SessionKind;
+
+use crate::sync::trace::{self, ReqRecord};
+
+/// Process-wide, as keyd's Ed session is.
+static RESOLVING: Mutex<()> = Mutex::new(());
 
 impl Ed {
     /// The Ed course backing a Canvas course: what its last launch named, else
     /// a match in `/api/user`. Ed only enrols an account when a board is first
     /// opened, so a miss falls back to the LTI launch, which enrols and names
-    /// the course. `Ok(None)`: no Ed tool.
+    /// the course. `Ok(None)`: no Ed tool. One course resolves at a time:
+    /// a launch replaces keyd's one Ed session, so a course that waited sees
+    /// the session the launch before it made.
     pub fn resolve_course(
         &self,
         canvas: &crate::sources::canvas::Canvas,
         canvas_course_id: i64,
         canvas_code: &str,
     ) -> Result<Option<i64>, String> {
+        let _held = RESOLVING.lock().unwrap_or_else(PoisonError::into_inner);
         if self.has_session() {
             if let Some(id) = self.launched_course(canvas_course_id) {
                 return Ok(Some(id));
@@ -94,18 +104,84 @@ impl Ed {
     }
 }
 
+fn ureq_headers(resp: &ureq::Response) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for name in resp.headers_names() {
+        for value in resp.all(&name) {
+            out.push((name.to_lowercase(), value.to_string()));
+        }
+    }
+    out
+}
+
 /// Ed's one unauthenticated request: the one-shot `_logintoken` from the LTI
 /// launch for the x-token. It has no session to attach, so it is not sent
 /// through oculus-keyd.
 pub(super) fn exchange_login_token(base: &str, login_token: &str) -> Result<String, String> {
-    let resp = ureq::post(&format!("{base}/login_token"))
+    let url = format!("{base}/login_token");
+    let payload = serde_json::json!({ "login_token": login_token }).to_string();
+    let active = trace::active();
+    let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
+    let resp = match crate::sources::http::post(&url)
         .timeout(TIMEOUT)
         .set("Content-Type", "application/json")
-        .send_string(&serde_json::json!({ "login_token": login_token }).to_string())
-        .map_err(|e| format!("login_token exchange failed: {e}"))?;
-    let body: serde_json::Value = resp
-        .into_string()
-        .ok()
+        .send_string(&payload)
+    {
+        Ok(r) => r,
+        Err(e) => {
+            let msg = format!("login_token exchange failed: {e}");
+            if let (Some(t), Some((start_ms, started))) = (active, timing) {
+                let (status, headers, ttfb_ms) = match &e {
+                    ureq::Error::Status(code, r) => (
+                        Some(*code),
+                        ureq_headers(r),
+                        Some(trace::duration_ms(started.elapsed())),
+                    ),
+                    ureq::Error::Transport(_) => (None, Vec::new(), None),
+                };
+                t.record_req(ReqRecord {
+                    route: "ed-direct",
+                    method: "POST",
+                    url: &url,
+                    start_ms,
+                    ttfb_ms,
+                    total_ms: trace::duration_ms(started.elapsed()),
+                    status,
+                    headers: &headers,
+                    body: None,
+                    req_body: Some(payload.as_bytes()),
+                    attempt: 0,
+                    error: Some(&msg),
+                });
+            }
+            return Err(msg);
+        }
+    };
+    let ttfb_ms = timing.map(|(_, started)| trace::duration_ms(started.elapsed()));
+    let status = resp.status();
+    let headers = if active.is_some() {
+        ureq_headers(&resp)
+    } else {
+        Vec::new()
+    };
+    let raw = resp.into_string().ok();
+    if let (Some(t), Some((start_ms, started))) = (active, timing) {
+        t.record_req(ReqRecord {
+            route: "ed-direct",
+            method: "POST",
+            url: &url,
+            start_ms,
+            ttfb_ms,
+            total_ms: trace::duration_ms(started.elapsed()),
+            status: Some(status),
+            headers: &headers,
+            body: raw.as_deref().map(str::as_bytes),
+            req_body: Some(payload.as_bytes()),
+            attempt: 0,
+            error: None,
+        });
+    }
+    let body: serde_json::Value = raw
         .and_then(|s| serde_json::from_str(&s).ok())
         .ok_or("login_token exchange returned no JSON")?;
     body["token"]
@@ -137,8 +213,6 @@ pub(super) fn is_ed_label(label: &str) -> bool {
     l.contains("ed discussion") || l == "ed" || l.contains("edstem")
 }
 
-const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36";
-
 /// `https://edstem.org/au/courses/38809?_logintoken=…` → `38809`.
 pub(super) fn ed_course_in_url(u: &url::Url) -> Option<i64> {
     let mut segments = u.path_segments()?;
@@ -162,7 +236,7 @@ pub(super) fn walk_lti_chain(
     tool_path: &str,
 ) -> Result<(String, url::Url), String> {
     let mut jar: HashMap<String, HashMap<String, String>> = HashMap::new();
-    let agent = ureq::AgentBuilder::new().redirects(0).build();
+    let agent = crate::sources::http::agent().redirects(0).build();
     let mut url = canvas.resolve(tool_path)?;
     let mut form: Option<String> = None;
 
@@ -191,8 +265,7 @@ pub(super) fn walk_lti_chain(
                     .set("Content-Type", "application/x-www-form-urlencoded"),
                 None => agent.get(url.as_str()),
             }
-            .timeout(TIMEOUT)
-            .set("User-Agent", UA);
+            .timeout(TIMEOUT);
             if let Some(cookies) = jar.get(&host).filter(|c| !c.is_empty()) {
                 let header = cookies
                     .iter()
@@ -201,16 +274,64 @@ pub(super) fn walk_lti_chain(
                     .join("; ");
                 req = req.set("Cookie", &header);
             }
-            let resp = match match sent {
-                Some(body) => req.send_string(&body),
+            let method = if sent.is_some() { "POST" } else { "GET" };
+            let req_body = sent.as_deref().map(str::as_bytes);
+            let active = trace::active();
+            let timing = active.as_ref().map(|t| (t.now_ms(), Instant::now()));
+            let resp = match match &sent {
+                Some(body) => req.send_string(body),
                 None => req.call(),
             } {
                 Ok(r) => r,
                 // 4xx/5xx mid-chain is an answer about the launch, not transport.
-                Err(ureq::Error::Status(code, _)) => {
-                    return Err(format!("LTI launch got HTTP {code} at {url}"));
+                Err(ureq::Error::Status(code, r)) => {
+                    let msg = format!("LTI launch got HTTP {code} at {url}");
+                    if let (Some(t), Some((start_ms, started))) = (active, timing) {
+                        let ttfb_ms = trace::duration_ms(started.elapsed());
+                        let headers = ureq_headers(&r);
+                        t.record_req(ReqRecord {
+                            route: "ed-direct",
+                            method,
+                            url: url.as_str(),
+                            start_ms,
+                            ttfb_ms: Some(ttfb_ms),
+                            total_ms: ttfb_ms,
+                            status: Some(code),
+                            headers: &headers,
+                            body: None,
+                            req_body,
+                            attempt: 0,
+                            error: Some(&msg),
+                        });
+                    }
+                    return Err(msg);
                 }
-                Err(e) => return Err(format!("LTI launch failed at {url}: {e}")),
+                Err(e) => {
+                    let msg = format!("LTI launch failed at {url}: {e}");
+                    if let (Some(t), Some((start_ms, started))) = (active, timing) {
+                        t.record_req(ReqRecord {
+                            route: "ed-direct",
+                            method,
+                            url: url.as_str(),
+                            start_ms,
+                            ttfb_ms: None,
+                            total_ms: trace::duration_ms(started.elapsed()),
+                            status: None,
+                            headers: &[],
+                            body: None,
+                            req_body,
+                            attempt: 0,
+                            error: Some(&msg),
+                        });
+                    }
+                    return Err(msg);
+                }
+            };
+            let ttfb_ms = timing.map(|(_, started)| trace::duration_ms(started.elapsed()));
+            let traced_headers = if active.is_some() {
+                ureq_headers(&resp)
+            } else {
+                Vec::new()
             };
             let host_jar = jar.entry(host).or_default();
             for sc in resp.all("set-cookie") {
@@ -223,8 +344,46 @@ pub(super) fn walk_lti_chain(
             let body = if (300..400).contains(&status) {
                 String::new()
             } else {
-                resp.into_string().map_err(|e| e.to_string())?
+                match resp.into_string() {
+                    Ok(s) => s,
+                    Err(e) => {
+                        let msg = e.to_string();
+                        if let (Some(t), Some((start_ms, started))) = (active, timing) {
+                            t.record_req(ReqRecord {
+                                route: "ed-direct",
+                                method,
+                                url: url.as_str(),
+                                start_ms,
+                                ttfb_ms,
+                                total_ms: trace::duration_ms(started.elapsed()),
+                                status: Some(status),
+                                headers: &traced_headers,
+                                body: None,
+                                req_body,
+                                attempt: 0,
+                                error: Some(&msg),
+                            });
+                        }
+                        return Err(msg);
+                    }
+                }
             };
+            if let (Some(t), Some((start_ms, started))) = (active, timing) {
+                t.record_req(ReqRecord {
+                    route: "ed-direct",
+                    method,
+                    url: url.as_str(),
+                    start_ms,
+                    ttfb_ms,
+                    total_ms: trace::duration_ms(started.elapsed()),
+                    status: Some(status),
+                    headers: &traced_headers,
+                    body: Some(body.as_bytes()),
+                    req_body,
+                    attempt: 0,
+                    error: None,
+                });
+            }
             Leg {
                 status,
                 location,

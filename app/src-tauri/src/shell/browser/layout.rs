@@ -5,7 +5,10 @@ use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, Window
 
 use super::favicon::ensure_favicon;
 use super::page::refresh_nav;
-use super::seed::{is_sso_app_entry, recover_sso, wants_sessions};
+use super::scheme::{is_web_page, may_navigate};
+use super::seed::wants_sessions;
+#[cfg(feature = "internal-okta")]
+use super::seed::{is_sso_app_entry, recover_sso};
 use super::teardown::{destroy, park};
 #[cfg(not(target_os = "windows"))]
 use super::PAGE_USER_AGENT;
@@ -39,10 +42,13 @@ pub fn init(app: &AppHandle) {
 
 pub(super) fn parse(url: &str) -> Result<url::Url, String> {
     let parsed: url::Url = url.parse().map_err(|e| format!("bad url {url}: {e}"))?;
-    match parsed.scheme() {
-        // `file://` would expose the disk; custom schemes are the app's own.
-        "http" | "https" => Ok(parsed),
-        other => Err(format!("refusing to open {other}: scheme")),
+    if is_web_page(&parsed) {
+        Ok(parsed)
+    } else {
+        Err(format!(
+            "refusing to open {}: not a web page",
+            parsed.scheme()
+        ))
     }
 }
 
@@ -147,6 +153,9 @@ pub(super) fn create_page(app: &AppHandle, id: u32, url: url::Url) -> Result<(),
         .initialization_script(
             r#"(function(){try{var d=function(k,s){Object.defineProperty(window,k,{configurable:true,get:function(){return window[s];}});};d('outerWidth','innerWidth');d('outerHeight','innerHeight');}catch(e){}})()"#,
         )
+        // Every frame's navigation, so nothing reaches `file:` or Tauri's
+        // own schemes (`scheme.rs`).
+        .on_navigation(may_navigate)
         // Page-load events (main frame only), not `on_navigation`, which
         // fires for every iframe — Canvas's LTI shims would hijack the URL.
         .on_page_load(move |webview, payload| {
@@ -174,6 +183,7 @@ pub(super) fn create_page(app: &AppHandle, id: u32, url: url::Url) -> Result<(),
                 if crate::auth::is_authenticated_url(payload.url()) {
                     crate::auth::save_browser_session(webview.app_handle());
                 }
+                #[cfg(feature = "internal-okta")]
                 if is_sso_app_entry(payload.url()) {
                     recover_sso(&load_app, id);
                 }
@@ -192,6 +202,13 @@ pub(super) fn create_page(app: &AppHandle, id: u32, url: url::Url) -> Result<(),
         // WebKit needs the main thread, queued behind its delegate callback
         // through a helper thread so `run_on_main_thread` cannot run inline.
         .on_new_window(move |url, _| {
+            if !is_web_page(&url) {
+                elog!(
+                    "[oculus] browser: tab {id} asked for a {} popup; refused",
+                    url.scheme()
+                );
+                return NewWindowResponse::Deny;
+            }
             let app = popup_app.clone();
             std::thread::spawn(move || {
                 let open_app = app.clone();

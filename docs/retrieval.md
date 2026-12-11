@@ -288,7 +288,7 @@ A downloaded lecture can be cut into **spans** at its slide changes, and each
 span's slide frame embedded in the pages' space, so a question answered on a
 lecture slide finds that moment, with its range, in the same ranking as
 pages (`lectures::spans`, `lecture_spans` and the lecture's `span_status`,
-migration 80).
+migration 81).
 
 - **Frames are good enough to rank, not better than pages.** On 29 questions
   over six lectures, a frame put the right lecture minute in the top 5 for 27

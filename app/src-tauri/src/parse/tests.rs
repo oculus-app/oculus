@@ -465,3 +465,80 @@ fn oversized_files_are_refused_with_both_numbers() {
     assert!(error.to_string().contains("MB"), "{error}");
     assert_eq!(check_size(&pdf, 4096).unwrap(), 2048);
 }
+
+#[test]
+fn parse_config_cache_reuses_read_until_invalidated() {
+    use std::sync::atomic::AtomicUsize;
+
+    let dir = scratch("cfg-cache");
+    let db = dir.join("oculus.db");
+    fs::write(&db, b"").unwrap();
+    let reads = AtomicUsize::new(0);
+
+    config::invalidate_config_cache();
+    let first = config::stored_settings_with(&db, |_| {
+        reads.fetch_add(1, Ordering::SeqCst);
+        Some(r#"{"engine":"local","engineUrl":"http://127.0.0.1:9000"}"#.into())
+    });
+    let second = config::stored_settings_with(&db, |_| {
+        reads.fetch_add(1, Ordering::SeqCst);
+        Some(r#"{"engine":"cloud"}"#.into())
+    });
+    assert_eq!(reads.load(Ordering::SeqCst), 1);
+    assert_eq!(first, second);
+    assert_eq!(
+        first.as_ref().and_then(|s| s.engine.as_deref()),
+        Some("local")
+    );
+
+    config::invalidate_config_cache();
+    let third = config::stored_settings_with(&db, |_| {
+        reads.fetch_add(1, Ordering::SeqCst);
+        Some(r#"{"engine":"cloud"}"#.into())
+    });
+    assert_eq!(reads.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        third.as_ref().and_then(|s| s.engine.as_deref()),
+        Some("cloud")
+    );
+    config::invalidate_config_cache();
+}
+
+#[test]
+fn skip_wakes_waiting_cloud_document_without_polling_delay() {
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let pdf = PathBuf::from("/library/skip-wake-direct.pdf");
+    Skips::shared().clear(&pdf);
+    let doc = mineru::client::CloudDocument::new(&pdf, Path::new("/tmp/images"), "images");
+    let doc_wait = Arc::clone(&doc);
+    let handle = std::thread::spawn(move || doc_wait.wait(&|_| {}));
+
+    std::thread::sleep(Duration::from_millis(20));
+    let marked_at = Instant::now();
+    Skips::shared().mark(&pdf);
+    let outcome = handle.join().unwrap();
+    let elapsed = marked_at.elapsed();
+    Skips::shared().clear(&pdf);
+
+    assert!(matches!(outcome, Err(ParseError::Cancelled)));
+    assert!(
+        elapsed < Duration::from_millis(200),
+        "skip should wake waiter directly, took {elapsed:?}"
+    );
+}
+
+#[test]
+fn an_expired_result_certificate_is_refused_unless_the_student_opted_in() {
+    let accepts = |raw: &str| {
+        serde_json::from_str::<super::config::StoredParseSettings>(raw)
+            .unwrap()
+            .accepts_expired_result_cert()
+    };
+    assert!(!accepts("{}"));
+    assert!(!accepts(r#"{"engine": "cloud"}"#));
+    assert!(!accepts(r#"{"acceptExpiredResultCert": null}"#));
+    assert!(!accepts(r#"{"acceptExpiredResultCert": false}"#));
+    assert!(accepts(r#"{"acceptExpiredResultCert": true}"#));
+}

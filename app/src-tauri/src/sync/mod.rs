@@ -11,6 +11,7 @@ mod dates_tests;
 pub mod doc_pdf;
 #[cfg(test)]
 mod doc_pdf_tests;
+mod downloads;
 mod engine;
 pub mod office;
 mod parse;
@@ -18,14 +19,18 @@ mod phases;
 mod render;
 pub mod scrape;
 pub mod subjects;
+mod tally;
 pub mod terms;
 #[cfg(test)]
 mod tests;
+pub mod trace;
 
 pub use dates::SourceDates;
 pub use engine::Engine;
 pub(crate) use office::{office_ext_of, office_to_pdf, NOT_INSTALLED};
 pub use parse::{parse_key, parse_pdf, parse_pdf_reporting, ParseSummary};
+#[cfg(test)]
+pub(crate) use phases::clear_file_paths_cache;
 pub use phases::Mirrored;
 pub use render::slug;
 
@@ -137,7 +142,12 @@ pub struct FileFailed {
 
 /// Where a run's side effects go. Default methods are no-ops.
 pub trait Reporter: Send + Sync {
+    /// A phase's own counts: `done`/`total` are its items (0/0 when the phase
+    /// only announces itself). A subject's last event is the phase `complete`.
     fn progress(&self, _p: &Progress) {}
+    /// How many of the run's subjects have completed: once as the run begins,
+    /// then after each subject's `complete`, never going down.
+    fn subjects(&self, _done: usize, _total: usize) {}
     fn file_start(&self, _f: &FileStart) {}
     fn file(&self, _f: &FileEvent) {}
     fn file_failed(&self, _f: &FileFailed) {}
@@ -149,6 +159,13 @@ pub trait Reporter: Send + Sync {
     /// The run stopped because Canvas rejected the session and oculus-keyd
     /// could not sign in again; `message` says why.
     fn canvas_expired(&self, _message: &str) {}
+    /// Flush any buffered file events to storage before a follow-up reads them.
+    fn flush(&self) {}
+    /// Start a PDF parse once its file row is committed. Defaults to spawning
+    /// immediately; a batching reporter defers until its batch commits.
+    fn queue_parse(&self, data_dir: std::path::PathBuf, rel: String, subject_id: i64) {
+        phases::output::spawn_parse(data_dir, rel, subject_id);
+    }
 }
 
 /// Discards everything.
@@ -197,6 +214,100 @@ impl LinkCrawl {
     fn absorb(&mut self, (pages, files): (Vec<String>, Vec<String>)) {
         self.pages.extend(pages);
         self.files.extend(files);
+    }
+}
+
+/// Cached result of one course's `/api/v1/courses/{id}/files` walk.
+#[derive(Debug, Default)]
+pub(in crate::sync) enum FileListing {
+    /// Not fetched upfront (on-demand video download, or cache off in tests).
+    #[default]
+    Unfetched,
+    /// Fetched; `complete` is true only when every page answered 2xx.
+    Loaded {
+        entries: Vec<serde_json::Value>,
+        by_id: HashMap<i64, usize>,
+        complete: bool,
+    },
+    /// Listing failed with a non-401/403/404 error, remembered so the `files`
+    /// phase logs the warning without sending the request again.
+    Failed(String),
+}
+
+impl FileListing {
+    pub(in crate::sync) fn from_pages(entries: Vec<serde_json::Value>, complete: bool) -> Self {
+        let mut by_id = HashMap::with_capacity(entries.len());
+        for (i, entry) in entries.iter().enumerate() {
+            if let Some(id) = entry["id"].as_i64() {
+                by_id.entry(id).or_insert(i);
+            }
+        }
+        FileListing::Loaded {
+            entries,
+            by_id,
+            complete,
+        }
+    }
+
+    pub(in crate::sync) fn get(&self, id: i64) -> Option<&serde_json::Value> {
+        match self {
+            FileListing::Loaded { entries, by_id, .. } => by_id.get(&id).map(|&i| &entries[i]),
+            _ => None,
+        }
+    }
+
+    pub(in crate::sync) fn complete_get(&self, id: i64) -> Option<&serde_json::Value> {
+        match self {
+            FileListing::Loaded {
+                entries,
+                by_id,
+                complete: true,
+            } => by_id.get(&id).map(|&i| &entries[i]),
+            _ => None,
+        }
+    }
+}
+
+/// Key for the per-course inline-image memo.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(in crate::sync) enum ImageKey {
+    File(i64),
+    Endpoint(String),
+}
+
+/// Per-course scrape state so courses share no mutable caches on `Engine`.
+#[derive(Debug, Default)]
+pub(in crate::sync) struct CourseCtx {
+    pub(in crate::sync) crawl: LinkCrawl,
+    pub(in crate::sync) files: FileListing,
+    /// Inline images already decided in this course, by how a body names
+    /// them.
+    pub(in crate::sync) images: HashMap<ImageKey, phases::ImageAt>,
+    /// The same, by Canvas file id, so an image on its way is never fetched
+    /// twice whatever the endpoint.
+    pub(in crate::sync) image_files: HashMap<i64, phases::ImageAt>,
+    /// Front page `(slug, json)` fetched by `scrape_home`, reused by
+    /// `fetch_page` so a module item or link to it avoids a second request.
+    pub(in crate::sync) front_page: Option<(String, serde_json::Value)>,
+    /// Module pages and files requested ahead of the modules walk, while it
+    /// runs (`phases::prefetch`).
+    pub(in crate::sync) prefetch: Option<std::sync::Arc<phases::prefetch::Prefetch>>,
+    /// This course's files still downloading (`downloads`).
+    pub(in crate::sync) downloads: std::sync::Arc<downloads::Group>,
+    /// Documents in the order the course made them, written once the
+    /// downloads they show have landed (`phases::writes`).
+    pub(in crate::sync) writes: std::collections::VecDeque<phases::Doc>,
+    /// The first queued write that failed without a warning label.
+    pub(in crate::sync) write_error: Option<String>,
+    pub(in crate::sync) use_cache: bool,
+}
+
+impl CourseCtx {
+    pub(in crate::sync) fn new(use_cache: bool) -> Self {
+        CourseCtx {
+            use_cache,
+            ..Self::default()
+        }
     }
 }
 

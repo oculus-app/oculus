@@ -2,15 +2,16 @@
 
 use crate::library::layout::{self, SyncedKind};
 use crate::pages::md;
+use crate::sync::phases::{Doc, Part};
 use crate::sync::render::slug;
 use crate::sync::SourceDates;
-use crate::sync::{Engine, LinkCrawl, Progress, Subject};
+use crate::sync::{CourseCtx, Engine, Progress, Subject};
 
 impl Engine {
     pub(in crate::sync) fn scrape_announcements(
         &self,
         c: &Subject,
-        crawl: &mut LinkCrawl,
+        ctx: &mut CourseCtx,
     ) -> Result<(), String> {
         let list = self.canvas.get_all(&format!(
             "{}/api/v1/courses/{}/discussion_topics?only_announcements=true&per_page=100&include[]=author",
@@ -34,7 +35,7 @@ impl Engine {
             let Some(message) = a["message"].as_str().filter(|s| !s.is_empty()) else {
                 continue;
             };
-            crawl.absorb(md::canvas_links(message, c.id));
+            ctx.crawl.absorb(md::canvas_links(message, c.id));
             let date = a["posted_at"]
                 .as_str()
                 .or_else(|| a["created_at"].as_str())
@@ -59,15 +60,12 @@ impl Engine {
                 format!("{date}-{}.md", slug(title))
             };
             let name = layout::synced(SyncedKind::Announcements, &file);
-            let md = format!("{header}{}", self.convert(message, c, &name));
-            self.write_from(
-                c,
-                &name,
-                md.as_bytes(),
-                None,
-                None,
-                SourceDates::announcement(a),
-            )?;
+            let body = self.convert(message, c, &name, ctx);
+            let doc = Doc {
+                dates: SourceDates::announcement(a),
+                ..Doc::new(&name, vec![Part::Text(header), Part::Body(body)])
+            };
+            self.queue_doc(c, ctx, doc);
         }
         Ok(())
     }

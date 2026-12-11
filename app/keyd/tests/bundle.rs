@@ -211,8 +211,8 @@ fn ping() -> Value {
     json!({"op": "ping"})
 }
 
-fn okta_status() -> Value {
-    json!({"op": "okta_status"})
+fn session_status() -> Value {
+    json!({"op": "session_status"})
 }
 
 #[test]
@@ -229,14 +229,14 @@ fn only_the_bundles_own_executables_are_admitted_and_each_gets_its_role() {
         );
     }
 
-    // The two roles that may touch the Okta credentials: the app (the bundle
-    // itself as the caller path) and the CLI.
+    // The two roles that may touch a session: the app (the bundle itself as
+    // the caller path) and the CLI.
     for name in ["app", "oculus"] {
-        let reply = ask(&b, &macos.join(name), okta_status());
+        let reply = ask(&b, &macos.join(name), session_status());
         assert_ne!(reply["error"], "caller", "{name}: {reply}");
-        assert_eq!(reply["has_password"], false, "{name}: {reply}");
+        assert_eq!(reply["canvas"], false, "{name}: {reply}");
     }
-    let reply = ask(&b, &macos.join("helper"), okta_status());
+    let reply = ask(&b, &macos.join("helper"), session_status());
     assert_eq!(reply["error"], "caller", "{reply}");
     assert!(
         reply["detail"].as_str().unwrap().contains("app and CLI"),
@@ -253,6 +253,30 @@ fn only_the_bundles_own_executables_are_admitted_and_each_gets_its_role() {
         reply["detail"].as_str().unwrap().contains("outside"),
         "{reply}"
     );
+}
+
+/// A keyd built without `internal-okta`, as every published one is, has no
+/// Okta op for anyone: each is an unknown op, even for the app.
+#[cfg(not(feature = "internal-okta"))]
+#[test]
+fn a_published_keyd_answers_no_okta_op() {
+    let b = bundle();
+    for name in ["app", "oculus"] {
+        for op in [
+            json!({"op": "okta_save", "username": "u", "password": "p", "totp_secret": "GEZD"}),
+            json!({"op": "okta_status"}),
+            json!({"op": "okta_forget"}),
+            json!({"op": "ensure_signed_in", "trigger": "manual"}),
+            json!({"op": "okta_resume"}),
+        ] {
+            let reply = ask(&b, &b.macos().join(name), op.clone());
+            assert_eq!(reply["error"], "request", "{name} {op}: {reply}");
+            assert!(
+                reply["detail"].as_str().unwrap().contains("unknown op"),
+                "{name} {op}: {reply}"
+            );
+        }
+    }
 }
 
 #[test]

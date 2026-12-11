@@ -11,6 +11,7 @@ use crate::sync::{
     Engine, FileEvent, FileFailed, FileStart, Progress, Reporter, Subject, SyncOptions,
 };
 
+pub mod db_batch;
 pub mod embeds;
 pub mod videos;
 pub mod workspace;
@@ -60,6 +61,7 @@ pub async fn scrape_content(
     app: AppHandle,
     subjects: Vec<ScrapeSubject>,
     options: Option<SyncOptions>,
+    run_id: Option<i64>,
     cancel: tauri::State<'_, ScrapeCancel>,
 ) -> Result<(), String> {
     let claim = ScrapeClaim::take()?;
@@ -90,14 +92,18 @@ pub async fn scrape_content(
     // Returns immediately; the frontend follows the events.
     std::thread::spawn(move || {
         let _claim = claim;
+        let batcher = db_batch::FileBatcher::start(app.clone(), &data_dir, run_id);
         let reporter = AppReporter {
             app: app.clone(),
             cancel: Arc::clone(&flag),
             run_id: None,
+            batcher: Some(Arc::clone(&batcher)),
         };
         let engine =
             Engine::new(&data_dir, Box::new(reporter)).with_options(options.unwrap_or_default());
         let count = engine.scrape(&targets);
+        batcher.finish();
+        crate::sync::trace::finish();
         let cancelled = flag.load(Ordering::SeqCst);
 
         elog!("[oculus] scrape finished: {count} subject(s), cancelled={cancelled}");
@@ -111,10 +117,21 @@ pub async fn scrape_content(
     Ok(())
 }
 
+/// `scrape-subjects`: the run's completed and total subjects, tagged with the
+/// `sync_runs` id when a confirmed job owns the run, as `scrape-progress` is.
+fn subjects_payload(done: usize, total: usize, run_id: Option<i64>) -> serde_json::Value {
+    let mut payload = serde_json::json!({ "done": done, "total": total });
+    if let Some(run_id) = run_id {
+        payload["runId"] = serde_json::json!(run_id);
+    }
+    payload
+}
+
 struct AppReporter {
     app: AppHandle,
     cancel: Arc<AtomicBool>,
     run_id: Option<i64>,
+    batcher: Option<Arc<db_batch::FileBatcher>>,
 }
 
 impl Reporter for AppReporter {
@@ -124,6 +141,15 @@ impl Reporter for AppReporter {
             progress["runId"] = serde_json::json!(run_id);
         }
         self.app.emit("scrape-progress", progress).ok();
+    }
+
+    fn subjects(&self, done: usize, total: usize) {
+        self.app
+            .emit(
+                "scrape-subjects",
+                subjects_payload(done, total, self.run_id),
+            )
+            .ok();
     }
 
     fn file_start(&self, f: &FileStart) {
@@ -137,7 +163,11 @@ impl Reporter for AppReporter {
             f.relative_path,
             f.size_bytes
         );
-        self.app.emit("scrape-file", f).ok();
+        if let Some(batcher) = &self.batcher {
+            batcher.push_file(f.clone());
+        } else {
+            self.app.emit("scrape-file", f).ok();
+        }
     }
 
     fn file_failed(&self, f: &FileFailed) {
@@ -160,6 +190,20 @@ impl Reporter for AppReporter {
 
     fn canvas_expired(&self, message: &str) {
         self.app.emit("canvas-auth-expired", message).ok();
+    }
+
+    fn flush(&self) {
+        if let Some(batcher) = &self.batcher {
+            batcher.flush();
+        }
+    }
+
+    fn queue_parse(&self, data_dir: std::path::PathBuf, rel: String, subject_id: i64) {
+        if let Some(batcher) = &self.batcher {
+            batcher.queue_parse(data_dir, rel, subject_id);
+        } else {
+            crate::sync::phases::output::spawn_parse(data_dir, rel, subject_id);
+        }
     }
 }
 
@@ -257,6 +301,18 @@ pub fn parse_prioritise(relative_path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Set or clear the single auto-priority slot for the file the student
+/// currently has open. Sorts behind explicit `parse_prioritise` presses and
+/// ahead of unprioritised parses.
+#[tauri::command]
+pub fn parse_set_viewed(relative_path: Option<String>) -> Result<(), String> {
+    let key = relative_path
+        .as_deref()
+        .map(|rel| crate::sync::parse_key(&crate::library::paths::data_dir(), rel));
+    crate::parse::Priority::shared().set_viewed(key.as_deref());
+    Ok(())
+}
+
 /// Await the same native work for a confirmed job card, so its durable result
 /// reflects completion rather than the point at which a worker was spawned.
 pub async fn confirmed<F, Fut>(
@@ -313,14 +369,19 @@ where
     app.emit("scrape-started",serde_json::json!({"runId":run_id,"subjects":targets.iter().map(|s|serde_json::json!({"id":s.id,"code":s.code})).collect::<Vec<_>>()})).ok();
     let completion = app.clone();
     let outcome = crate::runtime::blocking::run(move || {
+        let data_dir = crate::library::paths::data_dir();
+        let batcher = db_batch::FileBatcher::start(app.clone(), &data_dir, Some(run_id));
         let reporter = AppReporter {
             app: app.clone(),
             cancel: flag.clone(),
             run_id: Some(run_id),
+            batcher: Some(Arc::clone(&batcher)),
         };
-        let engine = Engine::new(&crate::library::paths::data_dir(), Box::new(reporter));
+        let engine = Engine::new(&data_dir, Box::new(reporter));
         engine.canvas.check_keyd().map_err(|e| e.to_string())?;
         let count = engine.scrape(&targets);
+        batcher.finish();
+        crate::sync::trace::finish();
         let cancelled = flag.load(Ordering::SeqCst);
         app.emit(
             "scrape-complete",
@@ -351,6 +412,19 @@ where
 #[cfg(test)]
 mod claim_tests {
     use super::*;
+
+    #[test]
+    fn the_subject_count_event_carries_its_run_when_a_job_owns_it() {
+        assert_eq!(
+            subjects_payload(1, 4, None),
+            serde_json::json!({ "done": 1, "total": 4 })
+        );
+        assert_eq!(
+            subjects_payload(4, 4, Some(9)),
+            serde_json::json!({ "done": 4, "total": 4, "runId": 9 })
+        );
+    }
+
     #[test]
     fn one_sync_owns_the_cancel_flag_until_it_finishes() {
         let first = ScrapeClaim::take().unwrap();

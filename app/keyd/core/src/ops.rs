@@ -11,11 +11,12 @@ use std::sync::Mutex;
 
 use serde_json::{json, Value};
 
+#[cfg(feature = "okta")]
 use crate::clock::Clock;
 use crate::forward::{Routes, Upstream};
 use crate::names;
 use crate::platform::{Caller, Role};
-use crate::vault::{KeyError, KeySource, LegacySource, MasterKey, Vault, VaultError};
+use crate::vault::{Entries, KeyError, KeySource, LegacySource, MasterKey, Vault, VaultError};
 
 /// What `ping` reports: keyd's version and the source hash its build script
 /// computed, which only the binary knows.
@@ -25,11 +26,14 @@ pub struct Build {
     pub source_hash: &'static str,
 }
 
+#[cfg(not(feature = "okta"))]
+mod exclusive;
 mod forward;
 mod legacy;
 mod link;
+#[cfg(feature = "okta")]
 mod okta;
-#[cfg(test)]
+#[cfg(all(test, feature = "okta"))]
 mod resign_tests;
 mod session;
 mod session_import;
@@ -40,9 +44,15 @@ mod testing;
 mod tests;
 mod webcrypto;
 
+#[cfg(not(feature = "okta"))]
+use exclusive::Flight;
+#[cfg(feature = "okta")]
+use okta::Flight;
+
 /// Secrets whose old keychain item keyd copies into the vault the first time
-/// an op touches them (`State::import_once`): the three cloud keys and the
-/// three Okta values.
+/// an op touches them (`State::import_once`): the three cloud keys and, in a
+/// build with the Okta sign-in, the three Okta values.
+#[cfg(feature = "okta")]
 const IMPORTED_ON_USE: &[&str] = &[
     names::VOYAGE,
     names::MINERU,
@@ -51,6 +61,8 @@ const IMPORTED_ON_USE: &[&str] = &[
     names::OKTA_PASSWORD,
     names::OKTA_TOTP_SECRET,
 ];
+#[cfg(not(feature = "okta"))]
+const IMPORTED_ON_USE: &[&str] = &[names::VOYAGE, names::MINERU, names::GROQ];
 
 pub struct State {
     build: Build,
@@ -67,9 +79,11 @@ pub struct State {
     /// site's (`State::site`).
     canvas_base: Option<String>,
     sso_base: Option<String>,
-    /// One sign-in at a time; see `okta::Flight`.
-    flight: okta::Flight,
+    /// One sign-in at a time, and `site_set` and `sign_out` with none
+    /// running; see `okta::Flight` (`exclusive::Flight` without the sign-in).
+    flight: Flight,
     /// The time the sign-in and its attempt guard see.
+    #[cfg(feature = "okta")]
     clock: Clock,
     /// Counts every change to a login session (`session::Generation`).
     generation: crate::session::Generation,
@@ -187,7 +201,8 @@ impl State {
             upstream: Upstream::new(),
             canvas_base: None,
             sso_base: None,
-            flight: okta::Flight::default(),
+            flight: Flight::default(),
+            #[cfg(feature = "okta")]
             clock: crate::clock::system(),
             generation: crate::session::Generation::default(),
             sessions_imported: std::sync::atomic::AtomicBool::new(false),
@@ -205,7 +220,7 @@ impl State {
 
     /// Moves the sign-in's clock. Debug builds only, like `with_origins`: a
     /// release keyd always reads the wall clock.
-    #[cfg(debug_assertions)]
+    #[cfg(all(debug_assertions, feature = "okta"))]
     pub fn with_clock(mut self, clock: Clock) -> Self {
         self.clock = clock;
         self
@@ -293,8 +308,12 @@ impl State {
             "has" => {
                 let name = secret_name(req)?;
                 let vault = self.vault()?;
-                self.import_once(&vault, name)?;
-                Ok(json!({"has": vault.has(name)?}).into())
+                let loaded = self.import_once(&vault, name)?;
+                let has = match loaded {
+                    Some(entries) => entries.contains(name),
+                    None => vault.has(name)?,
+                };
+                Ok(json!({"has": has}).into())
             }
             "store" => {
                 let name = secret_name(req)?;
@@ -334,10 +353,15 @@ impl State {
             "webcrypto_key" => self.webcrypto_key(caller, req),
             "forward" => self.forward(caller, req, body),
             "fetch_link" => self.fetch_link(req),
+            #[cfg(feature = "okta")]
             "okta_save" => self.okta_save(req),
+            #[cfg(feature = "okta")]
             "okta_forget" => self.okta_forget(),
+            #[cfg(feature = "okta")]
             "okta_status" => self.okta_status(),
+            #[cfg(feature = "okta")]
             "ensure_signed_in" => self.ensure_signed_in(caller, req),
+            #[cfg(feature = "okta")]
             "okta_resume" => self.okta_resume(),
             "session_get" => self.session_get(),
             "session_put" => self.session_put(req),
@@ -354,9 +378,11 @@ impl State {
     /// imported. Copy-only: the old item stays, because the app still reads it
     /// when keyd is absent. A value already in the vault wins, and is never
     /// read over. A refused read of the old item is a `keychain` error.
-    fn import_once(&self, vault: &Vault, name: &str) -> Result<(), OpError> {
+    /// Returns the loaded entries when already marked imported, so the caller
+    /// need not decrypt `vault.bin` a second time for the same request.
+    fn import_once(&self, vault: &Vault, name: &str) -> Result<Option<Entries>, OpError> {
         let Some(marker) = imported_marker(name) else {
-            return Ok(());
+            return Ok(None);
         };
         let item = names::LEGACY
             .iter()
@@ -365,7 +391,7 @@ impl State {
         let _one = self.importing.lock().unwrap_or_else(|p| p.into_inner());
         let entries = vault.load()?;
         if entries.contains(&marker) {
-            return Ok(());
+            return Ok(Some(entries));
         }
         // May prompt, so it runs outside the vault's lock.
         let old = if entries.contains(name) {
@@ -389,7 +415,23 @@ impl State {
             }
             e.insert(&marker, "1");
         })?;
-        Ok(())
+        Ok(None)
+    }
+
+    /// Removes the three Okta values from the vault and marks them imported,
+    /// so no old keychain item is copied back: `okta_forget`'s vault half,
+    /// and what `site_set` does on a move in every build, so a vault an
+    /// internal build wrote holds no login for the old university. Whether
+    /// any value was there.
+    fn drop_okta_entries(vault: &Vault) -> Result<bool, OpError> {
+        Ok(vault.update(|e| {
+            let mut any = false;
+            for name in names::OKTA {
+                any |= e.remove(name);
+                e.insert(&names::imported(name), "1");
+            }
+            any
+        })?)
     }
 }
 
@@ -402,7 +444,9 @@ impl State {
 fn require_role(op: &str, role: Role) -> Result<(), OpError> {
     let (allowed, who) = match op {
         "ping" => return Ok(()),
-        "okta_resume" | "session_get" | "webcrypto_key" => (role == Role::App, "app"),
+        #[cfg(feature = "okta")]
+        "okta_resume" => (role == Role::App, "app"),
+        "session_get" | "webcrypto_key" => (role == Role::App, "app"),
         _ => (matches!(role, Role::App | Role::Cli), "app and CLI"),
     };
     if allowed {
@@ -421,14 +465,12 @@ fn imported_marker(name: &str) -> Option<String> {
 }
 
 /// The generic `store` and `delete` leave the Okta values, the sessions and
-/// WebKit's keys to their own ops, which validate what they write.
+/// WebKit's keys to their own ops, which validate what they write. A build
+/// without the sign-in still refuses the Okta values, so nothing but an
+/// internal build's `okta_save` ever writes one.
 fn refuse_managed(name: &str, saving: bool) -> Result<(), OpError> {
     let how = if names::OKTA.contains(&name) {
-        if saving {
-            "saved with okta_save"
-        } else {
-            "removed with okta_forget"
-        }
+        okta_how(saving)
     } else if names::SESSIONS.contains(&name) {
         if saving {
             "written with session_put"
@@ -444,6 +486,20 @@ fn refuse_managed(name: &str, saving: bool) -> Result<(), OpError> {
         "request",
         format!("{name} is not written by this op; it is {how}"),
     ))
+}
+
+#[cfg(feature = "okta")]
+fn okta_how(saving: bool) -> &'static str {
+    if saving {
+        "saved with okta_save"
+    } else {
+        "removed with okta_forget"
+    }
+}
+
+#[cfg(not(feature = "okta"))]
+fn okta_how(_saving: bool) -> &'static str {
+    "kept for the automatic sign-in, which this build does not include"
 }
 
 /// A fake service's origin: loopback `http` only, `127.0.0.1` or `localhost`

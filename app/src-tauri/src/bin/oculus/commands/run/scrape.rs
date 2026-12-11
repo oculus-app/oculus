@@ -14,6 +14,8 @@ impl Ctx {
     /// app's sync does, optionally pulling videos; one LTI launch per subject,
     /// since the Echo360 session is per course.
     fn run_lectures(&self, args: &RunArgs) -> Result<(), String> {
+        let _trace_finish = sync::trace::finish_on_drop();
+        let _run_span = sync::trace::span("run", "", "oculus_run_lectures");
         let pool = self.db().ok_or("lectures are stored in the database")?;
         let canvas = app_lib::sources::canvas::Canvas::open(&self.data_dir);
         // A missing session is not a stop: keyd signs in on demand.
@@ -34,6 +36,8 @@ impl Ctx {
 
         for s in &wanted {
             println!("{}", paint(&s.code, BOLD));
+            // The lecture steps' spans name the course by its Canvas id.
+            let _course_span = sync::trace::span("course", &s.code, &s.id.to_string());
             let session = match app_lib::sources::echo360::connect(&canvas, s.id) {
                 Ok(sess) => sess,
                 Err(e) => {
@@ -41,7 +45,11 @@ impl Ctx {
                     continue;
                 }
             };
-            let lectures = app_lib::sources::echo360::syllabus(&session, ffmpeg.as_deref())?;
+            let lectures = app_lib::sources::echo360::syllabus(
+                &session,
+                &s.id.to_string(),
+                ffmpeg.as_deref(),
+            )?;
             self.rt.block_on(app_lib::sources::echo360::save_lectures(
                 &pool,
                 &self.data_dir,
@@ -87,6 +95,15 @@ impl Ctx {
                 };
 
                 if let Some(ffmpeg) = ffmpeg.as_ref().filter(|_| args.videos) {
+                    if l.restrict_download {
+                        eprintln!(
+                            "  {} {}: {}",
+                            paint("skip", YELLOW),
+                            l.title,
+                            app_lib::sources::echo360::DOWNLOAD_OFF
+                        );
+                        continue;
+                    }
                     // Source 1 only (the Presenter screen); the app fetches room cameras on demand.
                     let have = recorded
                         .as_ref()
@@ -158,6 +175,8 @@ impl Ctx {
     }
 
     fn run_subjects(&self, args: &RunArgs) -> Result<(), String> {
+        let _trace_finish = sync::trace::finish_on_drop();
+        let _run_span = sync::trace::span("run", "", "oculus_run");
         // No in-scrape parse: `index_pdfs` below parses the same files serially, and
         // both at once would parse one PDF twice, concurrently.
         let engine = self.engine(false);
@@ -167,8 +186,12 @@ impl Ctx {
         let pool = self.db();
 
         // Refresh courses first so a subject added this week matches a code filter.
-        let courses = engine.list_courses()?;
+        let courses = {
+            let _s = sync::trace::span("phase", "", "list_courses");
+            engine.list_courses()?
+        };
         if let Some(p) = &pool {
+            let _s = sync::trace::span("db_write", "", "upsert_subjects");
             self.rt.block_on(store::upsert_subjects(p, &courses))?;
         }
 
@@ -250,29 +273,18 @@ impl Ctx {
         let written = sink.lock().unwrap().clone();
         if let Some(p) = &pool {
             self.rt.block_on(async {
-                for f in &written {
-                    if f.action == "removed" {
-                        if let Err(e) = remove_row(p, f.subject_id, &f.relative_path).await {
-                            eprintln!("{} {e}", paint("db:", YELLOW));
-                        }
-                        continue;
-                    }
-                    let row = store::FileRow {
-                        subject_id: f.subject_id,
-                        relative_path: &f.relative_path,
-                        size_bytes: f.size_bytes,
-                        category: &f.category,
-                        canvas_id: f.canvas_id,
-                        source_url: f.source_url.as_deref(),
-                        source_created_at: f.source_dates.source_created_at.as_deref(),
-                        source_updated_at: f.source_dates.source_updated_at.as_deref(),
-                        changed: f.action != "unchanged",
-                    };
-                    if let Err(e) = store::upsert_file(p, &row).await {
+                {
+                    let _s = sync::trace::span(
+                        "db_write",
+                        "",
+                        &format!("upsert_files_batch ({})", written.len()),
+                    );
+                    if let Err(e) = store::upsert_files_batch(p, run_id, &written).await {
                         eprintln!("{} {e}", paint("db:", YELLOW));
                     }
                 }
                 if let Some(id) = run_id {
+                    let _s = sync::trace::span("db_write", "", "finish_run");
                     let status = if expired.is_some() {
                         "failed"
                     } else {
@@ -307,11 +319,13 @@ impl Ctx {
 
         // Class times, due dates and imported calendar links: database only.
         if let Some(p) = &pool {
+            let _cal = sync::trace::span("phase", "", "calendar");
             let mut total = 0usize;
             for t in &targets {
                 match app_lib::sources::calendar::fetch(&engine.canvas, t.id) {
                     Ok(events) => {
                         total += events.len();
+                        let _s = sync::trace::span("db_write", &t.code, "replace_calendar_events");
                         if let Err(e) = self
                             .rt
                             .block_on(store::replace_calendar_events(p, t.id, &events))
@@ -328,6 +342,8 @@ impl Ctx {
                         match app_lib::sources::ics::fetch_calendar_link(&self.data_dir, cal.id) {
                             Ok(res) => {
                                 total += res.events.len();
+                                let _s =
+                                    sync::trace::span("db_write", "", "replace_external_events");
                                 if let Err(e) = self.rt.block_on(store::replace_external_events(
                                     p,
                                     cal.id,
@@ -370,6 +386,7 @@ impl Ctx {
         // The written files that `oculus index` would take: PDF-backed, Office
         // documents included (`index_pdfs` parses the derived sibling PDF), and
         // not skipped by the user.
+        let _idx = sync::trace::span("phase", "", "index_pdfs");
         let eligible: std::collections::HashSet<(i64, String)> = self
             .rt
             .block_on(store::pdf_files(p, &[]))?
@@ -381,17 +398,5 @@ impl Ctx {
             .filter(|key| eligible.contains(key))
             .collect();
         self.index_pdfs(p, &pdfs, !args.no_embed, false)
-    }
-}
-
-/// The row of a file the sync deleted from disk, if it has one.
-async fn remove_row(
-    pool: &sqlx::SqlitePool,
-    subject_id: i64,
-    relative_path: &str,
-) -> Result<(), String> {
-    match store::file_id(pool, subject_id, relative_path).await? {
-        Some(id) => store::delete_file_row(pool, id).await,
-        None => Ok(()),
     }
 }

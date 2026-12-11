@@ -33,6 +33,10 @@ export {
   type StatusView,
 } from "./pipeline/status";
 
+export type PipelineBatchUpdate =
+  | { kind: "touch"; relativePath: string; subjectId: number; patch: StagePatch }
+  | { kind: "confirm"; relativePath: string };
+
 interface PipelineState {
   items: Record<string, PipelineItem>;
   /** False until a Voyage key is stored, so no phantom embed backlog is drawn.
@@ -45,6 +49,8 @@ interface PipelineState {
 
   /** Merge a stage update, creating the row if this is the first sighting. */
   touch: (relativePath: string, subjectId: number, patch: StagePatch) => void;
+  /** Apply a batch of download updates in one store write. */
+  touchBatch: (updates: readonly PipelineBatchUpdate[]) => void;
   /** A sync found the file unchanged on disk. Not a sign of movement: never
    *  creates a row, and only settles a download the row still shows as
    *  unfinished. */
@@ -73,28 +79,8 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
 
   touch: (relativePath, subjectId, patch) =>
     set((s) => {
-      const prev = s.items[relativePath] ?? newItem(relativePath, subjectId);
-      // A parse or embed event means the bytes are on disk, even when it is
-      // the first event this session saw for the file, or a run marked its
-      // download failed.
-      const onDisk =
-        (prev.download === "pending" || prev.download === "error") &&
-        patch.download === undefined &&
-        (patch.parse !== undefined || patch.embed !== undefined);
-      let next: PipelineItem = {
-        ...prev,
-        ...(onDisk ? { download: "done" as const } : {}),
-        ...patch,
-        ...(leftQueue(patch) && patch.prioritisedAt === undefined
-          ? { prioritisedAt: undefined }
-          : {}),
-        // Keep a subject id we already know over a missing one.
-        subjectId: prev.subjectId || subjectId,
-        // Any live event means the file is moving again.
-        paused: false,
-        updatedAt: Date.now(),
-      };
-      if (prev.download === "error" && next.download === "done") next = settleError(next);
+      const now = Date.now();
+      const next = applyTouch(s.items[relativePath], relativePath, subjectId, patch, now);
       let cleared = s.cleared;
       if (cleared[relativePath]) {
         cleared = { ...cleared };
@@ -102,6 +88,32 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
       }
       return { items: { ...s.items, [relativePath]: next }, cleared };
     }),
+
+  touchBatch: (updates) => {
+    if (updates.length === 0) return;
+    set((s) => {
+      const now = Date.now();
+      let items: Record<string, PipelineItem> | null = null;
+      let cleared: Record<string, true> | null = null;
+      for (const u of updates) {
+        const cur = (items ?? s.items)[u.relativePath];
+        if (u.kind === "confirm") {
+          if (!cur || cur.download === "done") continue;
+          items ??= { ...s.items };
+          items[u.relativePath] = settleError({ ...cur, download: "done" });
+          continue;
+        }
+        items ??= { ...s.items };
+        items[u.relativePath] = applyTouch(cur, u.relativePath, u.subjectId, u.patch, now);
+        if ((cleared ?? s.cleared)[u.relativePath]) {
+          cleared ??= { ...s.cleared };
+          delete cleared[u.relativePath];
+        }
+      }
+      if (!items && !cleared) return {};
+      return { ...(items ? { items } : {}), ...(cleared ? { cleared } : {}) };
+    });
+  },
 
   confirmDownload: (relativePath) =>
     set((s) => {
@@ -179,3 +191,35 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
       return { items, cleared };
     }),
 }));
+
+function applyTouch(
+  existing: PipelineItem | undefined,
+  relativePath: string,
+  subjectId: number,
+  patch: StagePatch,
+  now: number,
+): PipelineItem {
+  const prev = existing ?? newItem(relativePath, subjectId);
+  // A parse or embed event means the bytes are on disk, even when it is
+  // the first event this session saw for the file, or a run marked its
+  // download failed.
+  const onDisk =
+    (prev.download === "pending" || prev.download === "error") &&
+    patch.download === undefined &&
+    (patch.parse !== undefined || patch.embed !== undefined);
+  let next: PipelineItem = {
+    ...prev,
+    ...(onDisk ? { download: "done" as const } : {}),
+    ...patch,
+    ...(leftQueue(patch) && patch.prioritisedAt === undefined
+      ? { prioritisedAt: undefined }
+      : {}),
+    // Keep a subject id we already know over a missing one.
+    subjectId: prev.subjectId || subjectId,
+    // Any live event means the file is moving again.
+    paused: false,
+    updatedAt: now,
+  };
+  if (prev.download === "error" && next.download === "done") next = settleError(next);
+  return next;
+}

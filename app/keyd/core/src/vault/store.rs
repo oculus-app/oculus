@@ -1,5 +1,5 @@
 use std::fmt;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use super::sealed::{open_sealed, seal};
@@ -25,6 +25,28 @@ impl fmt::Display for VaultError {
                 f.write_str("vault.bin does not decrypt with the master key (a different key, or altered bytes)")
             }
         }
+    }
+}
+
+/// Which file a `vault.bin` snapshot was read from, and its length and
+/// mtime: enough to tell that nothing replaced it before a no-op lock is
+/// skipped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stamp {
+    id: (u64, u64),
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+}
+
+impl Stamp {
+    /// `None` where the platform gives a file no identity; nothing is then
+    /// skipped on its strength.
+    fn from_metadata(meta: &std::fs::Metadata) -> Option<Self> {
+        Some(Stamp {
+            id: files::identity(meta)?,
+            len: meta.len(),
+            modified: meta.modified().ok(),
+        })
     }
 }
 
@@ -63,6 +85,37 @@ impl Vault {
                 self.path.display()
             ))),
         }
+    }
+
+    /// `load`, together with the opened file's `Stamp` (`None` when missing).
+    pub fn load_stamped(&self) -> Result<(Entries, Option<Stamp>), VaultError> {
+        let mut file = match std::fs::File::open(&self.path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((Entries::default(), None));
+            }
+            Err(e) => {
+                return Err(VaultError::Io(format!(
+                    "reading {}: {e}",
+                    self.path.display()
+                )));
+            }
+        };
+        let stamp = file.metadata().ok().and_then(|m| Stamp::from_metadata(&m));
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)
+            .map_err(|e| VaultError::Io(format!("reading {}: {e}", self.path.display())))?;
+        Ok((open_sealed(&self.key, &bytes)?, stamp))
+    }
+
+    /// Whether `vault.bin` on disk is still the file `stamp` was read from,
+    /// unchanged.
+    pub fn stamp_unchanged(&self, stamp: &Stamp) -> bool {
+        std::fs::metadata(&self.path)
+            .ok()
+            .and_then(|m| Stamp::from_metadata(&m))
+            .as_ref()
+            == Some(stamp)
     }
 
     pub fn has(&self, name: &str) -> Result<bool, VaultError> {

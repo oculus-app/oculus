@@ -1,18 +1,19 @@
 //! Fetching Canvas files: the course file listing, downloads, the manifest,
 //! and the skip rules.
 
-use std::collections::HashMap;
-
 use crate::library::layout::{self, SyncedKind};
 use crate::library::paths;
+use crate::sources::canvas::CanvasError;
+use crate::sync::downloads::{Job, Landed, Pending};
+use crate::sync::engine::{write_manifest, Manifest};
 use crate::sync::office::{
     is_csv_type, is_generic_binary, is_sheet_type, is_video, office_ext, office_ext_of,
-    office_to_pdf,
 };
+use crate::sync::phases::prefetch::Key;
 use crate::sync::render::{content_type_of, file_name, locked_until, modified_of};
 use crate::sync::{
-    Engine, Fetched, FileEvent, FileFailed, FileStart, LinkCrawl, SourceDates, Subject,
-    DOWNLOADABLE_TYPES, MAX_FILE_BYTES,
+    CourseCtx, Engine, Fetched, FileEvent, FileFailed, FileListing, FileStart, SourceDates,
+    Subject, DOWNLOADABLE_TYPES, MAX_FILE_BYTES,
 };
 
 impl Engine {
@@ -23,23 +24,37 @@ impl Engine {
         c: &Subject,
         file_id: i64,
         display: Option<&str>,
-    ) -> Result<Fetched, String> {
-        let r = self.canvas.get(&format!("/api/v1/files/{file_id}"))?;
-        if !r.ok() {
-            return Ok(Fetched::Skipped);
+        ctx: &CourseCtx,
+    ) -> Result<Pending, String> {
+        if let Some(info) = ctx.files.get(file_id) {
+            return self.fetch_described_file(c, file_id, info, display, ctx);
         }
-        self.fetch_described_file(c, file_id, &r.json()?, display)
+        let prefetched = ctx
+            .prefetch
+            .as_ref()
+            .and_then(|p| p.take(&Key::File(file_id)));
+        let r = match prefetched {
+            Some(r) => r,
+            None => self.canvas.get(&format!("/api/v1/files/{file_id}"))?,
+        };
+        if !r.ok() {
+            return Ok(Pending::now(Fetched::Skipped));
+        }
+        self.fetch_described_file(c, file_id, &r.json()?, display, ctx)
     }
 
     /// [`Engine::fetch_file`] for a file whose Canvas description is already
-    /// in hand, as the course file listing returns it.
+    /// in hand, as the course file listing returns it. Everything that
+    /// decides where the file goes happens here, in the caller's order; the
+    /// download is [`Engine::land_file`]'s.
     pub(in crate::sync) fn fetch_described_file(
         &self,
         c: &Subject,
         file_id: i64,
         info: &serde_json::Value,
         display: Option<&str>,
-    ) -> Result<Fetched, String> {
+        ctx: &CourseCtx,
+    ) -> Result<Pending, String> {
         let name = file_name(info, display);
 
         // Canvas serves some uploads as a generic binary (whatever the
@@ -55,7 +70,7 @@ impl Engine {
         let downloadable = DOWNLOADABLE_TYPES.contains(&ct.as_str())
             || (is_generic_binary(&ct) && paths::is_pdf(&name));
         if !video && !downloadable && office.is_none() && !sheet {
-            return Ok(Fetched::Skipped);
+            return Ok(Pending::now(Fetched::Skipped));
         }
         if !video && info["size"].as_u64().unwrap_or(0) > MAX_FILE_BYTES {
             self.reporter.log(
@@ -63,13 +78,13 @@ impl Engine {
                 &c.code,
                 &format!("file {file_id}: over size cap, skipped"),
             );
-            return Ok(Fetched::Skipped);
+            return Ok(Pending::now(Fetched::Skipped));
         }
         if let Some(until) = locked_until(info) {
             let name = info["display_name"].as_str().or(display).unwrap_or("file");
             self.reporter
                 .log("info", &c.code, &format!("{name}: locked{until}, skipped"));
-            return Ok(Fetched::Skipped);
+            return Ok(Pending::now(Fetched::Skipped));
         }
         // A module video lands where the app's download will put it.
         let kind = if video {
@@ -77,11 +92,11 @@ impl Engine {
         } else {
             SyncedKind::Files
         };
-        let Some(inner) = self.place_file(c, file_id, kind, &name)? else {
-            return Ok(Fetched::Skipped);
+        let Some(inner) = self.place_file(c, file_id, kind, &name, &ctx.files)? else {
+            return Ok(Pending::now(Fetched::Skipped));
         };
         let Some(rel) = paths::course_rel_path(&c.code, &inner) else {
-            return Ok(Fetched::Skipped);
+            return Ok(Pending::now(Fetched::Skipped));
         };
 
         // Unchanged since last time and on disk (derived PDF too) → skip.
@@ -89,8 +104,7 @@ impl Engine {
         let meta_size = info["size"].as_u64().unwrap_or(0);
         let known = !modified.is_empty()
             && self
-                .manifest
-                .borrow()
+                .manifest()
                 .get(&file_id.to_string())
                 .is_some_and(|(m, s)| *m == modified && *s == meta_size);
         let on_disk = self.data_dir.join(&rel).is_file()
@@ -117,10 +131,10 @@ impl Engine {
                     unchanged(metadata.len());
                 }
             }
-            return Ok(Fetched::Video {
+            return Ok(Pending::now(Fetched::Video {
                 rel,
                 canvas_id: file_id,
-            });
+            }));
         }
 
         if known && on_disk {
@@ -130,9 +144,60 @@ impl Engine {
             if sheet && crate::pages::sheets::needs_conversion(&self.data_dir, &rel) {
                 self.convert_sheet(&c.code, &rel, c.id);
             }
-            return Ok(Fetched::Saved(rel));
+            return Ok(Pending::now(Fetched::Saved(rel)));
         }
 
+        Ok(self.download(
+            Job::File(Box::new(FileJob {
+                subject: c.clone(),
+                file_id,
+                info: info.clone(),
+                name,
+                inner,
+                rel,
+                meta_size,
+                modified,
+                office,
+                sheet,
+            })),
+            &ctx.downloads,
+        ))
+    }
+
+    /// The network and disk half of one file, on a download worker: its URL,
+    /// its bytes, the save and its event, the Office or spreadsheet follow-up
+    /// and the manifest. A failure is logged here and reads as `Skipped`.
+    pub(in crate::sync) fn land_file(&self, job: FileJob) -> Landed {
+        let (code, file_id) = (job.subject.code.clone(), job.file_id);
+        match self.try_land_file(job) {
+            Ok(fetched) => Landed::ok(fetched),
+            Err(e) => {
+                self.reporter
+                    .log("warning", &code, &format!("file {file_id}: {e}"));
+                Landed::failed()
+            }
+        }
+    }
+
+    fn try_land_file(&self, job: FileJob) -> Result<Fetched, String> {
+        // A file not yet started when the run stops is left for next time,
+        // unannounced.
+        if self.stopped() {
+            return Ok(Fetched::Skipped);
+        }
+        let FileJob {
+            subject: c,
+            file_id,
+            info,
+            name,
+            inner,
+            rel,
+            meta_size,
+            modified,
+            office,
+            sheet,
+        } = job;
+        let (c, info) = (&c, &info);
         // Resolved before the announcement: no URL means nothing to download,
         // and a file announced as downloading must end in an event.
         let Some(url) = self.download_url(info, file_id)? else {
@@ -173,65 +238,85 @@ impl Engine {
             )
             .map_err(|e| failed(format!("Could not save the file: {e}.")))?;
 
-        // A failed Office conversion stays out of the manifest so it retries.
+        // Office files convert off the scrape thread and enter the manifest
+        // only once their PDF lands, so failed conversions retry next sync.
         let mut complete = true;
         if let Some(ext) = office {
-            match office_to_pdf(&bytes, ext) {
-                Ok(pdf) => {
-                    super::output::write_synced(
-                        &self.data_dir,
-                        &c.code,
-                        &format!("{inner}.pdf"),
-                        &pdf,
-                    )?;
-                    if self.parse_pdfs {
-                        self.trigger_parse(&rel, c.id);
-                    }
+            complete = false;
+            let manifest_entry = (!modified.is_empty()).then(|| (modified.clone(), meta_size));
+            if self.stopped() {
+                if action == paths::WriteAction::Updated {
+                    super::office_queue::remove_stale_pdf(&self.data_dir, &rel);
+                    self.manifest().remove(&file_id.to_string());
                 }
-                Err(e) => {
-                    complete = false;
-                    self.reporter.log(
-                        "warning",
-                        &c.code,
-                        &format!("{name}: PDF conversion failed — stored original only ({e})"),
-                    );
-                    self.conversion_failed(&rel, action, c.id);
-                }
+            } else {
+                self.enqueue_office(super::office_queue::OfficeJob {
+                    subject_id: c.id,
+                    code: c.code.clone(),
+                    name: name.clone(),
+                    inner: inner.clone(),
+                    rel: rel.clone(),
+                    ext,
+                    size: bytes.len() as u64,
+                    action,
+                    file_id: file_id.to_string(),
+                    manifest_entry,
+                    enqueued_at: crate::sync::doc_pdf::conversion_stamp(),
+                });
             }
         }
         if sheet {
             self.convert_sheet(&c.code, &rel, c.id);
         }
         if complete && !modified.is_empty() {
-            self.manifest
-                .borrow_mut()
+            self.manifest()
                 .insert(file_id.to_string(), (modified, meta_size));
         }
         Ok(Fetched::Saved(rel))
     }
 
+    /// Page through the course's Files listing once at the start of a course.
+    /// A failure is stored rather than raised so other phases still run.
+    pub(in crate::sync) fn fetch_file_listing(&self, c: &Subject) -> FileListing {
+        match self
+            .canvas
+            .get_all_checked(&format!("/api/v1/courses/{}/files?per_page=100", c.id))
+        {
+            Ok((entries, complete)) => FileListing::from_pages(entries, complete),
+            Err(e) => FileListing::Failed(e.to_string()),
+        }
+    }
+
     /// Fetch every file in the course's Files listing that the modules walk
-    /// and the link crawl did not reach. A course that hides Files from
-    /// students answers 401/403/404, which `get_all` reads as an empty list.
+    /// and the link crawl did not reach. Reuses the listing cached at the start
+    /// of the course, or logs the remembered failure without requesting again.
     pub(in crate::sync) fn scrape_file_listing(
         &self,
         c: &Subject,
-        crawl: &mut LinkCrawl,
+        ctx: &mut CourseCtx,
     ) -> Result<(), String> {
-        let listing = self
-            .canvas
-            .get_all(&format!("/api/v1/courses/{}/files?per_page=100", c.id))?;
-        for info in &listing {
+        let fetched;
+        let listing: &[serde_json::Value] = match &ctx.files {
+            FileListing::Failed(e) => return Err(e.clone()),
+            FileListing::Loaded { entries, .. } => entries,
+            FileListing::Unfetched => {
+                fetched = self
+                    .canvas
+                    .get_all(&format!("/api/v1/courses/{}/files?per_page=100", c.id))?;
+                &fetched
+            }
+        };
+        for info in listing {
             if self.reporter.cancelled() {
                 break;
             }
             let Some(id) = info["id"].as_i64() else {
                 continue;
             };
-            if !crawl.seen_files.insert(id.to_string()) {
+            if !ctx.crawl.seen_files.insert(id.to_string()) {
                 continue;
             }
-            if let Err(e) = self.fetch_described_file(c, id, info, None) {
+            if let Err(e) = self.fetch_described_file(c, id, info, None, ctx) {
                 self.reporter
                     .log("warning", &c.code, &format!("file {id}: {e}"));
             }
@@ -242,33 +327,31 @@ impl Engine {
     /// Add one entry to `file-manifest.json` as it is on disk now: a download
     /// runs for minutes, and a sync may have saved the manifest meanwhile.
     pub(in crate::sync) fn record_manifest(&self, file_id: i64, entry: (String, u64)) {
-        self.manifest
-            .borrow_mut()
-            .insert(file_id.to_string(), entry.clone());
         self.edit_manifest(|m| {
-            m.insert(file_id.to_string(), entry);
+            m.insert(file_id.to_string(), entry.clone());
         });
     }
 
     /// Drop one entry at once, so that its file downloads again even if this
     /// run ends before the manifest is saved.
     pub(in crate::sync) fn forget_download(&self, file_id: i64) {
-        self.manifest.borrow_mut().remove(&file_id.to_string());
         self.edit_manifest(|m| {
             m.remove(&file_id.to_string());
         });
     }
 
-    fn edit_manifest(&self, edit: impl FnOnce(&mut HashMap<String, (String, u64)>)) {
+    /// `edit` applied to the run's manifest and to the file on disk, under the
+    /// manifest lock so no save lands between the read and the write.
+    fn edit_manifest(&self, edit: impl Fn(&mut Manifest)) {
+        let mut manifest = self.manifest();
+        edit(&mut manifest);
         let path = crate::library::paths::file_manifest_path(&self.data_dir);
-        let mut on_disk: HashMap<String, (String, u64)> = std::fs::read_to_string(&path)
+        let mut on_disk: Manifest = std::fs::read_to_string(&path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
         edit(&mut on_disk);
-        if let Ok(json) = serde_json::to_string(&on_disk) {
-            let _ = std::fs::write(path, json);
-        }
+        write_manifest(&self.data_dir, &on_disk);
     }
 
     /// Canvas file URLs redirect to a CDN that rejects our cookie, so prefer
@@ -279,17 +362,20 @@ impl Engine {
         info: &serde_json::Value,
         file_id: i64,
     ) -> Result<Option<String>, String> {
-        if let Ok(r) = self
+        match self
             .canvas
             .get(&format!("/api/v1/files/{file_id}/public_url"))
         {
-            if r.ok() {
+            Ok(r) if r.ok() => {
                 if let Ok(j) = r.json() {
                     if let Some(u) = j["public_url"].as_str().filter(|u| !u.is_empty()) {
                         return Ok(Some(u.to_string()));
                     }
                 }
             }
+            Ok(_) => {}
+            Err(e @ (CanvasError::Expired(_) | CanvasError::Throttled)) => return Err(e.into()),
+            Err(_) => {}
         }
         Ok(info["url"]
             .as_str()
@@ -300,10 +386,10 @@ impl Engine {
     /// Errors never carry the URL: a download URL is signed, and these
     /// sentences reach the log and the UI.
     pub(in crate::sync) fn fetch_bytes(&self, url: &str) -> Result<Vec<u8>, String> {
-        let r = self
-            .canvas
-            .get(url)
-            .map_err(|_| "could not reach the file server".to_string())?;
+        let r = self.canvas.get(url).map_err(|e| match e {
+            CanvasError::Throttled => e.to_string(),
+            _ => "could not reach the file server".to_string(),
+        })?;
         if !r.ok() {
             return Err(format!("the file server answered HTTP {}", r.status));
         }
@@ -313,5 +399,34 @@ impl Engine {
             return Err("got HTML instead of the file — session or URL problem".to_string());
         }
         Ok(r.body)
+    }
+}
+
+/// One file decided and placed, for a download worker to fetch and save.
+pub(in crate::sync) struct FileJob {
+    subject: Subject,
+    file_id: i64,
+    info: serde_json::Value,
+    name: String,
+    inner: String,
+    rel: String,
+    meta_size: u64,
+    modified: String,
+    office: Option<&'static str>,
+    sheet: bool,
+}
+
+impl FileJob {
+    pub(in crate::sync) fn code(&self) -> &str {
+        &self.subject.code
+    }
+
+    /// What its bytes cost in memory, by the size Canvas declares.
+    pub(in crate::sync) fn size(&self) -> u64 {
+        self.meta_size
+    }
+
+    pub(in crate::sync) fn inner(&self) -> &str {
+        &self.inner
     }
 }

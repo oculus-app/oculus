@@ -1,33 +1,93 @@
-import { invoke } from "@tauri-apps/api/core";
 import {
   upsertFile, finishSyncRun, addLog, deleteFileRow, getFileByRelativePath,
-  addSyncRunFile, getSyncOptions, markFileContentChanged, resetFilePipeline,
+  addSyncRunFile, markFileContentChanged, resetFilePipeline,
   type SyncFileAction,
 } from "@/lib/db";
-import { useSyncStore } from "@/stores/sync/syncStore";
+import { queueSyncEvent, useSyncStore } from "@/stores/sync/syncStore";
 import type { SyncProgress } from "@/stores/sync/syncStore";
 import { isPdfBacked, isPipelineFile } from "@/lib/files/fileTypes";
-import {
-  CALENDAR_UPDATED_EVENT,
-  syncCalendar,
-  syncCalendars,
-} from "@/lib/planning/calendar";
-import { LECTURES_CHANGED_EVENT } from "@/lib/lectures";
+import { afterScrape } from "@/lib/pipeline/alongside";
 import { FILE_SCRAPED_EVENT, type FileScraped } from "@/lib/pipeline/syncRunner";
 import { forgetPageSnapshots } from "@/lib/whiteboard/snapshots";
 import { useTauriEvent } from "@/hooks/backend/useEvents";
 import { STAGES_RESTARTED, parseStatuses, pipeline } from "./pipelineEvents";
+import type { PipelineBatchUpdate } from "@/stores/sync/pipelineStore";
+
+export interface ScrapeFilePayload {
+  subject_id: number;
+  relative_path: string;
+  size_bytes: number;
+  category: string | null;
+  canvas_id: number | null;
+  source_url: string | null;
+  source_created_at: string | null;
+  source_updated_at: string | null;
+  action: SyncFileAction | "removed";
+}
+
+export interface ScrapeFilesBatchPayload {
+  events: ScrapeFilePayload[];
+  removedIds?: Record<string, number>;
+}
+
+/** Apply a `scrape-files-batch` payload whose DB rows Rust has already
+ *  committed: updates the pipeline table in one write, forgets snapshots of
+ *  deleted rows, and notifies subject/folder views. */
+export function applyScrapedBatch(
+  payload: ScrapeFilesBatchPayload,
+  forget: (fileId: number) => void = forgetPageSnapshots,
+  dispatch: (detail: FileScraped) => void = (detail) =>
+    window.dispatchEvent(new CustomEvent<FileScraped>(FILE_SCRAPED_EVENT, { detail })),
+): void {
+  const now = Date.now();
+  const updates: PipelineBatchUpdate[] = [];
+  for (const f of payload.events) {
+    if (f.action === "removed") continue;
+    if (!isPipelineFile(f.relative_path)) continue;
+    if (f.action === "unchanged") {
+      updates.push({ kind: "confirm", relativePath: f.relative_path });
+    } else if (f.action === "updated") {
+      updates.push({
+        kind: "touch",
+        relativePath: f.relative_path,
+        subjectId: f.subject_id,
+        patch: { download: "done", downloadedAt: now, ...STAGES_RESTARTED },
+      });
+    } else {
+      updates.push({
+        kind: "touch",
+        relativePath: f.relative_path,
+        subjectId: f.subject_id,
+        patch: { download: "done", downloadedAt: now },
+      });
+    }
+  }
+  if (updates.length > 0) pipeline().touchBatch(updates);
+  if (payload.removedIds) {
+    for (const id of Object.values(payload.removedIds)) forget(id);
+  }
+  for (const f of payload.events) {
+    dispatch({ subject_id: f.subject_id, canvas_id: f.canvas_id, relative_path: f.relative_path });
+  }
+}
 
 /** Sync (scrape) events: progress, per-file results, the run's end. */
 export function useScrapeEvents() {
   useTauriEvent<{ runId: number; subjects: { id: number; code: string }[] }>("scrape-started", (e) => {
     useSyncStore.getState().begin(e.payload.runId, e.payload.subjects);
   });
+  // A tagged event belongs only to the run this store tracks.
+  const theirs = (runId?: number) => runId != null && runId !== useSyncStore.getState().runId;
   useTauriEvent<SyncProgress & { runId?: number }>("scrape-progress", (e) => {
-    // A tagged progress event belongs only to the run this store tracks.
-    if (e.payload.runId != null && e.payload.runId !== useSyncStore.getState().runId) return;
-    if (e.payload.phase === "complete") return;
-    useSyncStore.getState().setProgress(e.payload);
+    if (theirs(e.payload.runId)) return;
+    queueSyncEvent({ kind: "progress", progress: e.payload });
+  });
+  useTauriEvent<{ done: number; total: number; runId?: number }>("scrape-subjects", (e) => {
+    if (theirs(e.payload.runId)) return;
+    queueSyncEvent({ kind: "subjects", done: e.payload.done, total: e.payload.total });
+  });
+  useTauriEvent("canvas-auth-expired", () => {
+    if (useSyncStore.getState().scraping) useSyncStore.getState().expire();
   });
   useTauriEvent<{ subject_id: number; relative_path: string; filename: string }>(
     "scrape-file-start",
@@ -52,7 +112,10 @@ export function useScrapeEvents() {
       });
     },
   );
-  useTauriEvent<{ subject_id: number; relative_path: string; size_bytes: number; category: string | null; canvas_id: number | null; source_url: string | null; source_created_at: string | null; source_updated_at: string | null; action: SyncFileAction | "removed" }>(
+  useTauriEvent<ScrapeFilesBatchPayload>("scrape-files-batch", (e) => {
+    applyScrapedBatch(e.payload);
+  });
+  useTauriEvent<ScrapeFilePayload>(
     "scrape-file",
     async (e) => {
       const { subject_id, relative_path, size_bytes, category, canvas_id, source_url, source_created_at, source_updated_at, action } = e.payload;
@@ -118,7 +181,9 @@ export function useScrapeEvents() {
     },
   );
   useTauriEvent<{ level: string; course: string; message: string }>("scrape-log", (e) => {
-    const { level, message } = e.payload;
+    const { level, course, message } = e.payload;
+    // The engine's `error` with a subject is that subject's failure.
+    if (level === "error" && course) queueSyncEvent({ kind: "failed", course });
     const mapped = level === "error" ? "error" : level === "warning" ? "warning" : "info";
     addLog(message, mapped).catch(() => {});
   });
@@ -135,35 +200,10 @@ export function useScrapeEvents() {
         console.error("recording the finished sync run failed", err);
       }
     }
-    // Refresh Echo360 lecture lists (metadata only) and calendar events;
-    // a per-subject failure just logs.
-    if (!e.payload.cancelled && subjects.length > 0) {
-      const { lectures, calendar } = await getSyncOptions();
-      if (lectures) {
-        for (const s of subjects) {
-          try {
-            await invoke<number>("echo360_sync_lectures", { canvasCourseId: s.id });
-          } catch (err) {
-            addLog(`lectures ${s.code}: ${err}`, "warning").catch(() => {});
-          }
-        }
-        // New rows and the transcripts fetched with them.
-        window.dispatchEvent(new CustomEvent(LECTURES_CHANGED_EVENT));
-      }
-      if (calendar) {
-        for (const s of subjects) {
-          try {
-            await syncCalendar(s.id);
-          } catch (err) {
-            addLog(`calendar ${s.code}: ${err}`, "warning").catch(() => {});
-          }
-        }
-        for (const failure of await syncCalendars("all")) {
-          addLog(`calendar ${failure}`, "warning").catch(() => {});
-        }
-        window.dispatchEvent(new CustomEvent(CALENDAR_UPDATED_EVENT));
-      }
-    }
+    // Echo360 lecture lists (metadata only) and calendar events, per subject
+    // since the run started; then the other calendars. A per-subject failure
+    // just logs.
+    await afterScrape(runId, subjects, !!e.payload.cancelled);
   });
   useTauriEvent<string>("scrape-error", async (e) => {
     const runId = useSyncStore.getState().runId;

@@ -9,7 +9,13 @@ import path from "node:path";
  * `dist/companion/` after the desktop bundle, which the server serves under `/c/`.
  * The whiteboard WebAssembly and the fonts are emitted as hashed files under
  * `dist/companion/assets/`, so the page loads nothing from outside `/c/`.
+ *
+ * `VITE_COMPANION_DIAGNOSTICS=1` builds the diagnostics variant
+ * (docs/companion-diagnostics.md): the input pad, hidden source maps and the
+ * receiver probe. Without it — `bun run build` and `companion:build` — none
+ * of them ships.
  */
+const diagnostics = process.env.VITE_COMPANION_DIAGNOSTICS === "1";
 
 /** The server answers `/c/` with `index.html`; the entry is `companion.html` beside `index.html`. */
 function companionIndex(): Plugin {
@@ -43,14 +49,19 @@ export default defineConfig({
   clearScreen: false,
   build: {
     outDir: "dist/companion",
-    sourcemap: "hidden",
+    sourcemap: diagnostics ? "hidden" : false,
     emptyOutDir: true,
     assetsDir: "assets",
     // Fonts and the wasm stay files the server serves with their own MIME, never data: URLs.
     assetsInlineLimit: 0,
     // React, Radix and the whiteboard in one chunk the page needs at once.
     chunkSizeWarningLimit: 700,
-    rollupOptions: { input: [path.resolve(__dirname, "companion.html"), path.resolve(__dirname, "input-test.html")] },
+    rollupOptions: {
+      input: [
+        path.resolve(__dirname, "companion.html"),
+        ...(diagnostics ? [path.resolve(__dirname, "input-test.html")] : []),
+      ],
+    },
   },
   server: { port: 1431, strictPort: true },
   preview: { port: 1431, strictPort: true },

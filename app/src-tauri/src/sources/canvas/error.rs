@@ -1,15 +1,15 @@
-use keyd_core::client::KeydError;
-use keyd_core::okta::LoginError;
+use keyd_core::client::{KeydError, SignInRefusal};
 
 /// Why a Canvas request did not come back with an answer worth reading. An
 /// HTTP status is not an error here: a locked module's 403 is a value.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CanvasError {
     /// Canvas stopped accepting the session and oculus-keyd could not make a
-    /// new one. `Some` is why its sign-in was refused or failed; `None` is a
-    /// sign-in that ran and was still rejected. A run that sees this stops:
+    /// new one. `Some` is why its sign-in was refused or failed (an internal
+    /// build's); `None` is a sign-in that ran and was still rejected, or a
+    /// build in which keyd does not sign in. A run that sees this stops:
     /// every later request would fail the same way.
-    Expired(Option<LoginError>),
+    Expired(Option<SignInRefusal>),
     /// oculus-keyd is not installed or not running. Never an expired session:
     /// signing in again would not help.
     KeydAbsent,
@@ -18,6 +18,10 @@ pub enum CanvasError {
     Keyd(KeydError),
     /// No answer from Canvas, or from the file host a redirect led to.
     Unreachable(String),
+    /// Canvas rate-limited every retry of this request.
+    Throttled,
+    /// The caller cancelled the run while waiting to send the request.
+    Cancelled,
     /// A non-success status the caller asked to be an error.
     Http { status: u16, what: String },
     /// A reply that cannot be used: a redirect loop, a bad URL, bad JSON.
@@ -57,6 +61,10 @@ impl std::fmt::Display for CanvasError {
             ),
             CanvasError::Keyd(error) => error.fmt(f),
             CanvasError::Unreachable(detail) => write!(f, "could not reach Canvas: {detail}"),
+            CanvasError::Throttled => {
+                f.write_str("Canvas is limiting requests — try again in a minute.")
+            }
+            CanvasError::Cancelled => f.write_str(crate::runtime::stream::CANCELLED),
             CanvasError::Http { status, what } => write!(f, "HTTP {status} for {what}"),
             CanvasError::Failed(detail) => f.write_str(detail),
         }

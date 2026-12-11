@@ -10,7 +10,7 @@ import { EventMark } from "./EventMark";
 import { EventSubjectIcon } from "./EventSubjectIcon";
 import { EventPopover } from "./EventPopover";
 
-const KIND_LABEL: Record<CalEvent["kind"], string> = {
+export const KIND_LABEL: Record<CalEvent["kind"], string> = {
   class: "class",
   due: "due",
   lecture: "recording",
@@ -20,7 +20,7 @@ const KIND_LABEL: Record<CalEvent["kind"], string> = {
 };
 
 /**
- * One event as a list row, shared by Agenda and Home's Upcoming card. The caller
+ * One event as a list row, in Agenda and the chat's live calendar. The caller
  * owns `now`, so a list runs one minute timer rather than one per row.
  */
 export function EventRow({

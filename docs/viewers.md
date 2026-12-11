@@ -223,7 +223,17 @@ Oculus's own.
   `EmbedPage` uses, at least the pane's height. The pane scrolls; nothing
   scrolls inside the frame. `sandbox="allow-scripts"` only, never
   `allow-same-origin`, so a script in the page has no app origin and no
-  Tauri IPC (`app/tests/components/files/everydayViewers.test.tsx`).
+  Tauri IPC (`app/tests/components/files/everydayViewers.test.tsx`). The
+  frame is a `SandboxFrame` that loads the widget kit's host page and is
+  handed the document
+  ([widgets.md](./widgets.md#frames-load-the-kits-host-page)); without the
+  kit the pane says it couldn't show the page.
+- **A web page reaches nothing off the machine.** `prepare` puts `PAGE_CSP`
+  (`pagePrepare.ts`) first in the page's head: its own inline scripts and
+  styles run, and scripts, styles, pictures, media and fonts load from the
+  library (`asset:`) and `data:`/`blob:`; every fetch, form, nested frame and
+  plugin is blocked, and `<base>` may point only into the library. A page
+  that calls a CDN or a remote API shows what it can without it.
 
 ## Archives and e-books are read in Rust
 
@@ -911,16 +921,17 @@ whose list has slides (`useLessonIndex`), its body is `LessonView`
   · 1 removed", that fades after four seconds; a failure stays as short
   `text-destructive` text, the whole message in its tooltip. Nothing is
   uploaded to Ed.
-- **Workspace shows the challenge's synced files, read-only**
+- **Workspace shows the challenge's fetched files, read-only**
   (`WorkspacePane`): the rows under the slide's folder `<NN>-<slide-slug>/`
   beside its `.md` (`slideWorkspace`, [sync.md](./sync.md)), as Ed's tree in
   a 208px column (`WorkspaceTree`: folders first, then files, each by name,
   workspace-relative), and the chosen file beside it, the first until one is
   picked. Each column is its own one scroller; ↑/↓ step through the files.
-  Showing a file stamps it accessed. The shown file remounts when a sync or
-  Resync rewrites it (its key holds `content_changed_at`), so it reads the
-  new bytes and the tree stays as it is. A slide whose folder holds no rows yet
-  says so quietly. Nothing in the pane edits (`WorkspaceFileView`, by
+  Showing a file stamps it accessed. The shown file remounts when a Resync
+  rewrites it (its key holds `content_changed_at`), so it reads the new
+  bytes and the tree stays as it is. A sync never fetches a workspace, so a
+  slide whose folder holds no rows yet says quietly that Resync fetches its
+  files from Ed. Nothing in the pane edits (`WorkspaceFileView`, by
   `workspaceView`): an image shows as itself, a PDF in `PDFViewer`, a video
   in a bare `<video>` (the library's player would write a transcript into
   the mirror), Office files, spreadsheets, archives and audio as a "No
@@ -1279,6 +1290,12 @@ lecture player shows bottom-right in the frame once the lecture is over.
   server. Not downloaded, it returns nothing and the card shows the subject's
   icon and a Download pill (`lectureDownloadStore`) in place of Play; the
   download's event re-reads the next lecture.
+- **A lecture Echo360 restricts doesn't download.** `downloadLecture` refuses
+  a row with `restrict_download` before any request, with the sentence the
+  backend uses ([sync.md](./sync.md#echo360-is-an-lti-launch-with-up-to-two-streams));
+  the Lectures list and the player show it as it is, without their
+  "Download failed:" prefix, and Up Next's card offers no Download, saying
+  instead that download is off and to watch it on Echo360.
 
 ## Dictation transcribes private microphone clips
 
@@ -1722,6 +1739,15 @@ without a dark theme retain their own colours.
   `target=_blank` links and call IPC pages cannot reach, so only ⌘-clicks got
   through. A `_blank` link reaches `on_new_window` and opens as a tab; the
   app's own links go through `AppLayout`'s capture-phase handler.
+- **A page goes only to web addresses** (`shell/browser/scheme.rs`, in core).
+  `is_web_page` takes `http:` and `https:` and refuses any `*.localhost` host
+  (Tauri's own schemes on Windows) and, in a release build, the dev server
+  (`localhost`, `127.0.0.1` or `::1` on port 1420). The address field, a new
+  tab and `on_new_window` use it; a refused popup is logged and denied.
+  `may_navigate`, every page's `on_navigation` and the login window's, adds
+  only `blob:`, `data:`, `about:blank` and `about:srcdoc`, which a site's own
+  frames use (WebKit asks for every frame). `file:`, `asset:`, `tauri:`,
+  `ipc:` and any other scheme are refused.
 
 ### Downloads wait for a destination while their bytes arrive
 

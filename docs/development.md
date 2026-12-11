@@ -18,7 +18,7 @@ Rust 1.100's layout.
 | The dev wrapper, preflight and cross-shell test runner | `app/scripts/dev.mjs`, `app/scripts/predev.mjs`, `app/scripts/test.mjs` |
 | The chat composer's behaviour spec in headless WebKit ([below](#the-composers-behaviour-spec-runs-in-headless-webkit)) | `app/tests/composer-webkit/` |
 | Vendored browser engine bindings | `app/src-tauri/vendor/wry/`, `app/src-tauri/vendor/wry/VENDORED.md`, `app/src-tauri/Cargo.toml` |
-| The app and CLI dev profile | `[profile.dev]` in `app/src-tauri/Cargo.toml` |
+| The app and CLI dev and release profiles | `[profile.dev]` and `[profile.release]` in `app/src-tauri/Cargo.toml` |
 | The Rust crates: the workspace and its shared dependencies, the layers' manifests, their roots, and core's calls up ([below](#the-rust-crates)) | `app/src-tauri/Cargo.toml`, `app/src-tauri/crates/`, `app/src-tauri/src/core_root.rs`, `app/src-tauri/src/harness_root.rs`, `app/src-tauri/src/lib.rs`, `app/src-tauri/src/runtime/upper.rs` |
 | Keeps the dev CLI current through a session | `app/scripts/watch-cli.mjs` |
 | Warms a new worktree from the main checkout's build | `app/scripts/warm-worktree.mjs` |
@@ -28,11 +28,11 @@ Rust 1.100's layout.
 | Compiles the on-device speech helper | `app/scripts/build-speech.mjs`, `app/src-tauri/speech/main.swift` |
 | Builds whisper.cpp's `whisper-cli` from a pinned release | `app/scripts/build-whisper.mjs` |
 | Builds llama.cpp's `llama-server`, which runs S1-mini, from a pinned release | `app/scripts/build-llama.mjs` |
-| Finds LibreOffice; the pinned release Oculus downloads on request, and its live test | `app/src-tauri/src/sync/office/find.rs`, `app/src-tauri/src/sync/office/managed/release.rs`, `app/src-tauri/src/sync/office/tests/live.rs` |
+| Finds LibreOffice; the pinned release Oculus downloads on request, and the live tests (the download, a batch run against each file alone) | `app/src-tauri/src/sync/office/find.rs`, `app/src-tauri/src/sync/office/managed/release.rs`, `app/src-tauri/src/sync/office/tests/live.rs`, `app/src-tauri/src/sync/office/tests/batch_live.rs` |
 | Builds, signs and (main checkout only) installs the dev `oculus-keyd` helper app | `app/scripts/build-keyd.mjs`, `app/scripts/keyd-build.mjs`, `app/keyd/.cargo/config.toml` |
 | The helper app's Info.plist | `app/keyd/bundle/Info.plist` |
 | Builds, signs and stages the release helper app the bundle ships | `app/scripts/stage-keyd.mjs`, `app/scripts/keyd-build.mjs` |
-| Hardened-runtime signing of the bundle | `bundle.macOS` in `app/src-tauri/tauri.conf.json` |
+| Hardened-runtime signing of the bundle; Developer ID signing and notarisation of a release ([below](#macos-releases-are-developer-id-signed-and-notarised)) | `bundle.macOS` in `app/src-tauri/tauri.conf.json`, `.github/workflows/release.yml` |
 | That the configs, `beforeBuildCommand` and CI agree on the sidecars and keyd's helper | `app/scripts/bundle-config.test.mjs` |
 | keyd's release policy against a signed bundle | `app/keyd/tests/bundle.rs` |
 | Keeps keyd's OS calls inside its adapters | `app/scripts/keyd-seams.test.mjs` |
@@ -42,8 +42,11 @@ Rust 1.100's layout.
 | Regenerates `docs/cli-reference.md` | `app/scripts/gen-cli-docs.mjs` |
 | Measures Studio videos and agent token use ([studio-eval.md](./studio-eval.md)) | `app/scripts/studio-eval/` |
 | Replays chat history through the reply's maths pipeline and lists what fails ([viewers.md](./viewers.md)) | `app/scripts/maths-lint.ts` |
+| Summarises a sync trace ([sync.md](./sync.md#tracing-a-sync)) | `app/scripts/sync-bench/summarise.ts` |
+| Offline sync replay bench, fake servers, keyd seeder and library digest ([sync.md](./sync.md#replaying-a-recorded-sync)) | `app/scripts/sync-bench/bench.ts`, `app/scripts/sync-bench/digest.ts`, `app/scripts/sync-bench/keyd-client.ts`, `app/scripts/sync-bench/replay/` |
 | How an agent thread finds `oculus` | `app/src-tauri/src/harness/cli/discover/` |
 | Windows native manifest, Store manifest template and MSIX packaging | `app/src-tauri/windows-app-manifest.xml`, `app/src-tauri/windows/AppxManifest.xml`, `app/src-tauri/windows/logo.svg`, `app/scripts/windows-icons.mjs`, `app/scripts/package-msix.mjs`, `app/scripts/package-msix.ps1`, `app/scripts/package-msix.test.mjs` |
+| Third-party notices: the file, its bundling and its tests | `THIRD-PARTY-NOTICES.txt`, `app/src-tauri/tauri.macos.conf.json`, `app/src-tauri/tauri.windows.conf.json`, `app/scripts/bundle-config.test.mjs`, `app/src-tauri/src/shell/about.rs` |
 | ffmpeg licence notices, source offer and the Windows release gate | `app/src-tauri/ffmpeg-notices/README.md` |
 | CI checks and the release bundle | `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
 
@@ -135,7 +138,12 @@ fresh checkout run `bun run ffmpeg` and (on macOS)
 
 The app and CLI use the dev profile in `app/src-tauri/Cargo.toml`:
 dependencies at `opt-level = 3` without debug info, and the workspace's own
-crates ([below](#the-rust-crates)) at `debug = 1` without optimisation. The manifest profile applies wherever
+crates ([below](#the-rust-crates)) at `debug = 1` without optimisation;
+`[profile.release]` sets `strip = true`. Tauri's `devtools` feature is never
+on by default: it links WebKit's private Web Inspector API, which a
+notarised release must not carry. Debug builds have the inspector anyway;
+`bun run tauri build -- --features devtools` adds it to a release built by
+hand. The manifest profile applies wherever
 Cargo runs. The CLI scripts also run Cargo from `app/src-tauri` so they
 read the same config and sccache wrapper as Tauri's app build.
 The app library emits only an `rlib` for the desktop app and CLI.
@@ -394,40 +402,84 @@ cannot be registered. Normal app and CLI builds select only `client`.
 then run **Release** from the Actions tab. Windows checks the packaging
 PowerShell script's syntax before building. `tauri-apps/tauri-action` runs
 `tauri build` (so `beforeBuildCommand` fetches natives, compiles the speech
-helper, builds the maths wasm and stages keyd and the CLI),
-creates tag `v<version>` on that commit, and attaches the `.dmg` and `.app` to
-a draft prerelease; the same files are kept as workflow artifacts. Publishing
-the draft is a manual step on GitHub.
+helper, builds the maths wasm and stages keyd and the CLI) and publishes
+nothing. Once the macOS bundle is verified
+([below](#macos-releases-are-developer-id-signed-and-notarised)), its `.dmg`
+and `.app` (as a `.tar.gz`) are kept as the `oculus-macos` workflow artifact
+and attached to a draft prerelease tagged `v<version>` on that commit, made
+with `gh release create` or, on a rerun, replaced. Publishing the draft is a
+manual step on GitHub.
 
 - The macOS matrix builds Apple Silicon; a separate Windows x64 job builds
   NSIS and, with real Store configuration, MSIX. Sidecars are named by
   `hostTriple()`, so build on the runner whose triple you want.
-- The bundle is signed ad-hoc with the hardened runtime. `bundle.macOS` in
-  `tauri.conf.json` sets `signingIdentity: "-"` and `hardenedRuntime`, so a
-  local `tauri build` signs like CI (`APPLE_SIGNING_IDENTITY` overrides the
-  identity, which is how a Developer ID certificate would come in). Tauri
+- The bundle is signed with the hardened runtime, by a Developer ID in a
+  release ([below](#macos-releases-are-developer-id-signed-and-notarised)).
+  `bundle.macOS` in `tauri.conf.json` sets `signingIdentity: "-"` and
+  `hardenedRuntime`, so a local `tauri build` signs ad-hoc
+  (`APPLE_SIGNING_IDENTITY` overrides the identity for Tauri and for
+  `stage-keyd` alike). Tauri
   signs inside-out, each sidecar then the app; keyd's helper app it copies in
   as `bundle.macOS.files` and never re-signs, so the app's seal records it as
   nested code under the helper's own signature. `Entitlements.plist` (named in
   `tauri.macos.conf.json`) requests only privacy hardware/data access
   (`audio-input` and `personal-information.calendars`), never
   `com.apple.security.cs.disable-library-validation`, so library validation
-  stays on: every executable links only system libraries, and an ad-hoc
-  signature has no team identifier that a bundled dylib could match. A dylib in
+  stays on: every executable links only system libraries. A dylib in
   the bundle would need `disable-library-validation`, which Tauri would put on
   every sidecar. `tauri dev` embeds `app/src-tauri/Info.plist` into its
   unbundled binary (`__TEXT,__info_plist`), so permission prompts work in dev,
   but macOS TCC attributes them to the launching terminal rather than Oculus;
   use `bun run tauri build` to test microphone or Calendar permission under
-  Oculus's own bundle identity. A downloaded copy
-  is quarantined — `xattr -dr com.apple.quarantine /Applications/Oculus.app` —
-  and, having no team identifier, re-prompts for keychain items whenever
-  keyd's own bytes change (an app update that leaves keyd alone does not). A
-  Developer ID certificate plus notarisation (the `APPLE_*` secrets
-  tauri-action reads) removes both.
+  Oculus's own bundle identity.
 - The installed app and `tauri dev` share the identifier `com.tchan.oculus`, so
   they open the same library, database and keychain items. Never run both at
   once: they write the same database and session files.
+
+## macOS releases are Developer ID signed and notarised
+
+The **Release** workflow's macOS job signs everything with one Developer ID
+Application certificate and notarises it with an App Store Connect API key.
+It needs six repository secrets:
+
+| Secret | What it is |
+| --- | --- |
+| `APPLE_CERTIFICATE` | The Developer ID Application certificate and its private key, as a base64 `.p12` |
+| `APPLE_CERTIFICATE_PASSWORD` | The `.p12`'s export password |
+| `APPLE_SIGNING_IDENTITY` | The certificate's name, `Developer ID Application: <name> (<TEAM ID>)` |
+| `APPLE_API_ISSUER` | The App Store Connect issuer ID |
+| `APPLE_API_KEY` | The API key's ID |
+| `APPLE_API_PRIVATE_KEY` | The API key's `.p8` contents |
+
+1. **Check the secrets.** All six, or the run fails, naming the missing ones;
+   an identity of `-`, which would sign ad-hoc, fails too.
+   None at all fails too unless the run sets `allow_unsigned`, which builds
+   the ad-hoc bundle with a warning: it runs, but macOS quarantines a
+   downloaded copy (`xattr -dr com.apple.quarantine /Applications/Oculus.app`)
+   and, with no team, re-prompts for keychain items whenever keyd's bytes
+   change.
+2. **Import the certificate** into a keychain made for the job, with a random
+   password (files written under `umask 077`), and put it on the search list, where `codesign` finds the
+   identity. The `.p8` is written to `$RUNNER_TEMP` as `APPLE_API_KEY_PATH`,
+   which Tauri reads beside `APPLE_API_KEY` and `APPLE_API_ISSUER`; Tauri
+   never sees `APPLE_CERTIFICATE`, so it does not import it a second time.
+3. **Build.** `stage-keyd` signs the helper with the same identity, a secure
+   timestamp and `-i com.tchan.oculus.keyd`, and checks it is Apple-anchored
+   (`keyd-build.mjs`); Tauri signs the sidecars and the app, notarises the
+   app and staples it.
+4. **Verify, then ship.** `codesign --verify --strict --deep` on the app in
+   every run; when signed, `spctl --assess --type execute` and `stapler
+   validate` on the app (Tauri ignores its staple's result), then the `.dmg`
+   is signed, notarised with `notarytool`, stapled and validated. Only then
+   do the files leave the runner, as the artifact and the draft release.
+5. **Clean up.** The keychain and the key file are removed in an
+   `if: always()` step.
+
+With a Team ID the bundle's own checks tighten: keyd admits only code signed
+by its team and refuses an ad-hoc app it was copied into, and the app and CLI
+talk only to a keyd signed by theirs
+([architecture.md](./architecture.md#oculus-keyd-is-the-only-process-meant-to-read-its-key)).
+`bundle-config.test.mjs` pins the steps, their order and the secrets.
 
 ## Windows packaging separates build artifacts from public distribution
 
@@ -468,7 +520,8 @@ and [Store version rules](https://learn.microsoft.com/en-us/windows/apps/publish
 
 After `tauri build`, run `bun scripts/package-msix.mjs` from `app/`. It stages
 `oculus-app.exe`, `oculus.exe`, `oculus-keyd.exe` and ffmpeg beside each other,
-with the notices and the committed logos in `src-tauri/windows/Assets`, then
+with Oculus's root `LICENSE` and `THIRD-PARTY-NOTICES.txt` (it refuses to
+stage without either), the ffmpeg notices and the committed logos in `src-tauri/windows/Assets`, then
 builds a PRI with the Windows SDK. MakeAppx packs the result with semantic validation enabled,
 following Microsoft's [packaging commands](https://learn.microsoft.com/en-us/windows/msix/package/create-app-package-with-makeappx-tool).
 The manifest requests `runFullTrust` and an `oculus.exe` execution alias,
@@ -548,10 +601,26 @@ build there (Intel Macs, Linux) have no ffmpeg and the fetch says so.
 `app/src-tauri/ffmpeg-notices/` holds the notices both packages ship: the LGPL
 v3 and GPL v3 texts with libopus's and dav1d's licences, a README with the
 versions, hashes and configure lines, and the written source offer pointing at
-the release ([README](../app/src-tauri/ffmpeg-notices/README.md)). The `.app`
-and the installer also carry Oculus's own `LICENSE`. Upgrading means changing
+the release ([README](../app/src-tauri/ffmpeg-notices/README.md)). The `.app`,
+the NSIS installer and the MSIX package also carry Oculus's own `LICENSE`. Upgrading means changing
 the pins in `build.sh`, the release URL and hashes in `fetch-ffmpeg.mjs`, and
 those notices together.
+
+## Third-party notices ship with every package
+
+`THIRD-PARTY-NOTICES.txt` at the repository root names what Oculus bundles
+under another licence — the OFL fonts (Inter, Manrope, JetBrains Mono,
+KaTeX), whisper-cli and llama-server, ring, the vendored and modified wry,
+FFmpeg (pointing at its own notices), KaTeX, katex-rs, Devicon and the main
+Rust and JS libraries — with the full OFL, MIT, ISC, BSD 3-Clause and
+CDLA-Permissive-2.0 texts, and where the MPL-2.0 crates' source is. Both bundle
+configs list it as a resource beside `LICENSE` (`tauri.macos.conf.json`,
+`tauri.windows.conf.json`), `package-msix.mjs` requires it, and
+`scripts/bundle-config.test.mjs` fails a config without it. The app compiles
+the same file in for Settings → About & Licenses (`app_about`,
+`app/src-tauri/src/shell/about.rs`), whose test fails when a required
+component goes missing from it. A newly bundled font, program or vendored
+crate adds its entry here.
 
 ## `oculus-keyd` is built apart so its signature only changes with its source
 
@@ -566,9 +635,12 @@ is built to give the same bytes for the same source:
   (`oculus-keyd-core`), which sits inside keyd's root (and is excluded from
   it) because cargo hashes a path dependency outside the root by its absolute
   path, which gives each checkout different bytes. The app links core with
-  only its `client` feature (the client, the registrar and the Okta types the
-  client returns); keyd links it
-  with `server` (the vault, the ops, `forward`, the server loop). So an app
+  only its `client` feature (the client and the registrar); keyd links it
+  with `server` (the vault, the ops, `forward`, the server loop). Both get
+  the calendar-link fetch (`link.rs`). Neither
+  has core's `okta` (the Okta sign-in, its ops and its client calls) unless
+  an internal build turns on `internal-okta`
+  ([auth.md](./auth.md#okta-automated-sign-in-is-internal-only)). So an app
   edit never touches keyd, and a core edit is a keyd source change.
 - **Reproducible flags.** `-Wl,-S` in `app/keyd/.cargo/config.toml` keeps the
   object paths out of LC_UUID; `keyd-build.mjs` adds `--remap-path-prefix` for
@@ -587,19 +659,22 @@ is built to give the same bytes for the same source:
   `bundle-config.test.mjs` and `app/keyd/tests/helper.rs` hold the plist,
   the scripts and that constant together.
 - **Signed as a fresh copy** — `keyd-build.mjs` lays the helper out in a temp
-  directory, clears its extended attributes, runs `codesign -s - -f -o
+  directory, clears its extended attributes, runs `codesign -s - -f --options
   runtime -i com.tchan.oculus.keyd` on the bundle (which binds the Info.plist
   and seals the icon) and renames it into `target/signed/`. Re-signing a file
   that has already run leaves the kernel's cached signature stale, and `-i`
   keeps the cdhash independent of the directory's name. Every input is
   checked in or reproducibly built, so the same source gives the same cdhash
-  from any checkout.
+  from any checkout. The bundle variant takes `APPLE_SIGNING_IDENTITY`'s
+  Developer ID instead, with `--timestamp`, when it names one
+  ([above](#macos-releases-are-developer-id-signed-and-notarised)); the dev
+  build is always ad-hoc.
 - **The bundle ships a second build of it.** `stage-keyd` (from
   `beforeBuildCommand` and CI) runs the same reproducible build and the same
   signature without `--features dev`, so the bundled keyd admits only
   executables in the app it is nested in. It signs into `target/bundle/`,
   never replacing the dev build's `target/signed/`, checks the signature with
-  `codesign --verify --strict`, and copies the helper to `binaries/Oculus
+  `codesign --verify --strict` (Apple-anchored, under a Developer ID), and copies the helper to `binaries/Oculus
   Helper.app` (`--out <dir>` stages somewhere else), checking the copy's
   signature and source hash again. `bundle.macOS.files` in
   `tauri.macos.conf.json` puts it at `Contents/Helpers/Oculus Helper.app`,
@@ -613,7 +688,8 @@ is built to give the same bytes for the same source:
   socket. Dev's program is inside `<data_dir>/.oculus/bin/Oculus Helper.app`, the
   bundle's inside the `.app`, so whichever installed last owns it, and
   `oculus keyd status` says which. Their code hashes differ, so switching
-  costs a prompt.
+  costs a prompt. A Developer ID app or CLI refuses an ad-hoc dev keyd
+  holding the socket, until the app registers its own again at startup.
 - **A release app whose bundle lacks keyd is a broken install.** Startup logs
   the failure and `oculus keyd status` / `install` name it, rather than
   skipping quietly while every credential call falls back to the keychain; a
@@ -632,30 +708,42 @@ is built to give the same bytes for the same source:
   caller, because a dev keyd has no bundle to check callers against. Test
   hooks (`serve-local`, a data-dir override, an injected key that also turns
   off reading old keychain items, a loopback origin for Voyage, MinerU, Groq
-  or Ed through `OCULUS_KEYD_<NAME>_ORIGIN`, loopback origins for Canvas (the
-  sign-in's and `forward`'s `canvas` route's) and Okta, a fixed sign-in clock `OCULUS_KEYD_NOW`, and the role every
+  or Ed through `OCULUS_KEYD_<NAME>_ORIGIN`, a loopback origin for Canvas (the
+  sign-in's and `forward`'s `canvas` route's), with `internal-okta` one for
+  Okta and a fixed sign-in clock `OCULUS_KEYD_NOW`, and the role every
   caller gets, `OCULUS_KEYD_TEST_ROLE`) exist only in debug builds. Every op
   but `ping` needs the `app` or `cli` role, so a test process that is neither
   sets `OCULUS_KEYD_TEST_ROLE`.
 - Checks: `cargo test` in `app/keyd` with and without `--features dev`, and
-  `cargo test --all-features` in `app/keyd/core`. No test touches launchd or
+  with `--features dev,internal-okta`; in `app/keyd/core`, `cargo test
+  --features server,client,test-support` (the published build) and
+  `--all-features` (the internal one). No test touches launchd or
   the keychain; the Okta sign-in runs against a loopback Canvas and Okta.
   Without `dev`, `app/keyd/tests/bundle.rs` lays out and signs a scratch
   `Oculus.app` with keyd's helper app nested in it and copies of its own test
   binary as `app`, `oculus` and a third executable, and checks that the
-  bundled keyd serves each of them, gives only the first two the Okta ops,
+  bundled keyd serves each of them, answers no Okta op without
+  `internal-okta`, gives only the first two the session ops,
   refuses the same binary outside the bundle, refuses everyone once a sealed
   resource of the app or of the helper is edited, and that a copy of the
   helper outside the app admits neither the app nor the CLI.
   `app/scripts/bundle-config.test.mjs` checks that both tauri configs, the
   scripts `beforeBuildCommand` runs, CI and the signing settings agree.
+  `peer.rs` and `serving.rs` check the Team ID rules against requirements
+  for a made-up team: an ad-hoc app around the helper, a caller and a
+  listener the team did not sign are each refused. `code.rs`'s ignored
+  `a_team_signed_copy_reads_its_team` runs in a copy of core's test binary
+  signed with a real certificate (`KEYD_EXPECT_TEAM=<team> <copy> --ignored
+  a_team_signed_copy`) and checks that swapping its file for an ad-hoc copy
+  never reads as no team.
   `peer.rs`'s ignored `a_built_app_admits_its_app_and_cli` checks the caller
   rules and the seal against a real `tauri build` output
   (`KEYD_REAL_BUNDLE=<…/Oculus.app> cargo test --all-features -- --ignored`
   in `app/keyd/core`).
 - **Not covered by any test:** launching the bundle, a launchd-activated
-  bundled keyd, what the keychain prompt and Login Items show, Gatekeeper and
-  notarisation.
+  bundled keyd, what the keychain prompt and Login Items show, and a
+  Developer ID signed bundle, whose Gatekeeper and notarisation checks run
+  only in a signed **Release** run.
 
 ## keyd's OS code lives in one adapter
 
@@ -664,14 +752,14 @@ socket, launchd's activation, the caller's audit token and signature, the
 keychain, the LaunchAgent, `flock` and file modes — sits under
 `app/keyd/core/src/platform/`, whose `mod.rs` states the contract and picks
 the adapter by `cfg(target_os)`. Everything else in core, keyd's `main`, and
-the app's `providers/credentials/`, `auth/okta/`, `auth/keyd/` and
+the app's `providers/credentials/`, `auth/okta/` (internal builds), `auth/keyd/` and
 `bin/oculus/commands/keyd.rs` stay
 OS-free, with one exception: `providers/credentials/keychain.rs` is the legacy-keychain
 fallback (`Secret`, over the `keyring` crate) that runs while keyd is absent,
 and it goes with that fallback.
 
 - **The build step** is the adapter's too: `keyd-build.mjs` keeps one
-  function per OS (the macOS reproducible build and ad-hoc signature above,
+  function per OS (the macOS reproducible build and signature above,
   or a Windows release executable) and builds nothing on an OS without one.
 - **Core's tests run anywhere.** The server loop and the client are tested
   over an in-memory `Conn` (`platform/memory.rs`); the macOS adapter tests

@@ -7,7 +7,7 @@
 //! `ensure_signed_in`, and `send`/`send_stream` on the `canvas` and `ed`
 //! routes. The check answers the Canvas origin keyd has taken, which
 //! `session_put` and `forward` carry for keyd to compare with its site
-//! (`ops::site::check_claim`), or the error that stops the call.
+//! (`ops::site::check_claim_in`), or the error that stops the call.
 
 use std::sync::OnceLock;
 

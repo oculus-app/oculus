@@ -1,11 +1,14 @@
 #[cfg(target_os = "macos")]
 use std::collections::HashSet;
 use std::sync::Mutex;
+#[cfg(feature = "internal-okta")]
 use std::time::Duration;
 
 use tauri::AppHandle;
 
+#[cfg(feature = "internal-okta")]
 use super::layout::page;
+#[cfg(feature = "internal-okta")]
 use super::page::reload_page;
 #[cfg(target_os = "macos")]
 use super::scope;
@@ -125,6 +128,31 @@ pub fn seed_sessions(app: &AppHandle, then: impl FnOnce() + Send + 'static) {
     });
 }
 
+/// Whether a seeded cookie is `HttpOnly`. A stored header is bare `name=value`
+/// pairs, so the flag is the jar's own copy's (`in_jar`) when it has one;
+/// otherwise only the session cookies are, and Canvas's `_csrf_token` and the
+/// like stay readable by the page script that needs them.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+pub(super) fn seeded_http_only(name: &str, in_jar: Option<bool>) -> bool {
+    in_jar.unwrap_or(matches!(name, "canvas_session" | "sid" | "idx"))
+}
+
+/// The `Set-Cookie` value a seeded cookie is parsed from on macOS, `Secure`,
+/// and `HttpOnly` when `http_only` (an `NSHTTPCookie` built from properties
+/// cannot be). `None` for a name or value that could end the cookie or the
+/// header early (a control character, `;` or `,`), or an empty name.
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn set_cookie_header(name: &str, value: &str, http_only: bool) -> Option<String> {
+    let breaks = |c: char| c.is_control() || matches!(c, ';' | ',');
+    let bad_name =
+        name.is_empty() || name.contains(|c: char| breaks(c) || c == '=' || c.is_whitespace());
+    if bad_name || value.contains(breaks) {
+        return None;
+    }
+    let flag = if http_only { "; HttpOnly" } else { "" };
+    Some(format!("{name}={value}; Path=/; Secure{flag}"))
+}
+
 /// `seed_sessions` once the sessions are in hand.
 #[cfg(target_os = "macos")]
 fn seed_webkit(
@@ -137,13 +165,35 @@ fn seed_webkit(
     use std::rc::Rc;
 
     use block2::RcBlock;
-    use objc2::runtime::AnyObject;
+    use objc2::rc::Retained;
     use objc2::MainThreadMarker;
-    use objc2_foundation::{
-        NSArray, NSDictionary, NSHTTPCookie, NSHTTPCookieDomain, NSHTTPCookieName,
-        NSHTTPCookiePath, NSHTTPCookieSecure, NSHTTPCookieValue, NSString,
-    };
+    use objc2_foundation::{NSArray, NSDictionary, NSHTTPCookie, NSString, NSURL};
     use objc2_web_kit::WKWebsiteDataStore;
+
+    /// The cookie `Set-Cookie: name=value; …` sets on `https://host/`, or
+    /// `None` unless it parses as exactly that one cookie.
+    fn session_cookie(
+        host: &str,
+        name: &str,
+        value: &str,
+        http_only: bool,
+    ) -> Option<Retained<NSHTTPCookie>> {
+        let line = set_cookie_header(name, value, http_only)?;
+        let origin = NSURL::URLWithString(&NSString::from_str(&format!("https://{host}/")))?;
+        let field = NSString::from_str("Set-Cookie");
+        let line = NSString::from_str(&line);
+        let fields: Retained<NSDictionary<NSString, NSString>> =
+            NSDictionary::from_slices(&[&*field], &[&*line]);
+        let parsed = NSHTTPCookie::cookiesWithResponseHeaderFields_forURL(&fields, &origin);
+        let cookie = parsed.firstObject()?;
+        (parsed.count() == 1
+            && cookie.name().to_string() == name
+            && cookie.value().to_string() == value
+            && cookie.isHTTPOnly() == http_only
+            && cookie.isSecure()
+            && cookie.path().to_string() == "/")
+            .then_some(cookie)
+    }
 
     // Off the delegate callback that fires it, as `on_new_window` does.
     let then: Box<dyn FnOnce() + Send> = Box::new(then);
@@ -165,34 +215,18 @@ fn seed_webkit(
             finish();
             return;
         };
-        let path = NSString::from_str("/");
-        let secure = NSString::from_str("TRUE");
-
-        // (host, name, replaces, cookie)
+        // (host, name, value, replaces)
         let mut cookies = Vec::new();
         for (host, header, replace) in &sessions {
-            let domain = NSString::from_str(host);
             for (name, value) in header
                 .split(';')
                 .filter_map(|pair| pair.trim().split_once('='))
             {
                 let (name, value) = (name.trim(), value.trim());
-                let ns_name = NSString::from_str(name);
-                let ns_value = NSString::from_str(value);
-                let keys: [&NSString; 5] = unsafe {
-                    [
-                        NSHTTPCookieName,
-                        NSHTTPCookieValue,
-                        NSHTTPCookieDomain,
-                        NSHTTPCookiePath,
-                        NSHTTPCookieSecure,
-                    ]
-                };
-                let values: [&AnyObject; 5] = [&ns_name, &ns_value, &domain, &path, &secure];
-                let props = NSDictionary::from_slices(&keys, &values);
-                if let Some(cookie) = unsafe { NSHTTPCookie::cookieWithProperties(&props) } {
-                    cookies.push((host.to_string(), name.to_string(), *replace, cookie));
+                if name.is_empty() {
+                    continue;
                 }
+                cookies.push((host.to_string(), name.to_string(), value.to_string(), *replace));
             }
         }
         if cookies.is_empty() {
@@ -215,7 +249,7 @@ fn seed_webkit(
             let present: HashSet<_> = all.iter().map(|c| key(&c)).collect();
             let replacing: HashSet<_> = cookies
                 .iter()
-                .filter(|(_, _, replace, _)| *replace)
+                .filter(|(_, _, _, replace)| *replace)
                 .map(|(host, name, _, _)| (host.clone(), name.clone()))
                 .collect();
             let stale: Vec<_> = all
@@ -239,11 +273,21 @@ fn seed_webkit(
                 .collect();
             let fresh: Vec<_> = cookies
                 .iter()
-                .filter(|(host, name, replace, _)| {
+                .filter(|(host, name, _, replace)| {
                     let at = (host.clone(), name.clone());
                     !from_parent.contains(&at) && (*replace || !present.contains(&at))
                 })
-                .map(|(_, _, _, cookie)| cookie.clone())
+                .filter_map(|(host, name, value, _)| {
+                    let in_jar = all
+                        .iter()
+                        .find(|c| key(c) == (host.clone(), name.clone()))
+                        .map(|c| c.isHTTPOnly());
+                    let cookie = session_cookie(host, name, value, seeded_http_only(name, in_jar));
+                    if cookie.is_none() {
+                        elog!("[oculus] browser: not seeding a {host} cookie that would not parse as itself");
+                    }
+                    cookie
+                })
                 .collect();
             let count = fresh.len();
             let seeded: Vec<_> = fresh
@@ -299,7 +343,9 @@ fn seed_webkit(
 
 /// Okta's entry point for a SAML app (Canvas, a library, …). It renders the
 /// sign-in form when there is no Okta session, an auto-posting form when
-/// there is one. Only an Okta university has one.
+/// there is one. Only an Okta university has one; only an internal build
+/// signs in there for the student.
+#[cfg(feature = "internal-okta")]
 pub(super) fn is_sso_app_entry(url: &url::Url) -> bool {
     institution::is_okta()
         && url
@@ -312,6 +358,7 @@ pub(super) fn is_sso_app_entry(url: &url::Url) -> bool {
 /// A page reached Okta's sign-in for a university app: if the browser holds no
 /// live Okta session, sign in headlessly (which saves Okta's cookies), seed
 /// them and reload. Asks Okta, not the page, whether a session exists.
+#[cfg(feature = "internal-okta")]
 pub(super) fn recover_sso(app: &AppHandle, id: u32) {
     let Some(webview) = page(app, id) else {
         return;
@@ -335,7 +382,10 @@ pub(super) fn recover_sso(app: &AppHandle, id: u32) {
             })
             .unwrap_or_default();
         let me = format!("https://{sso_host}/api/v1/sessions/me");
+        // The identity provider sees the User-Agent every university request
+        // sends (`keyd_core::user_agent`, docs/sync.md).
         let mut probe = ureq::get(&me)
+            .set("User-Agent", keyd_core::user_agent::BROWSER)
             .timeout(Duration::from_secs(20))
             .set("Accept", "application/json");
         if !header.is_empty() {

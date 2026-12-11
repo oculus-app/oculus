@@ -35,7 +35,7 @@ const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 /// `{"status":"unauthenticated"}`; anything else is not Canvas.
 fn check_is_canvas(base: &str) -> Result<(), String> {
     let url = format!("{base}/api/v1/users/self");
-    let resp = ureq::get(&url)
+    let resp = crate::sources::http::get(&url)
         .timeout(PROBE_TIMEOUT)
         .set("Accept", "application/json")
         .call();
@@ -58,9 +58,12 @@ fn check_is_canvas(base: &str) -> Result<(), String> {
 }
 
 /// Where the sign-in flow starts and what it lands on, found by walking the
-/// redirects anonymously. Some universities put a portal page on `/login`
-/// (UniMelb), so `/login/saml` is tried when `/login` does not reach Okta.
-fn detect_sign_in(base: &str) -> (String, Idp, Option<String>) {
+/// redirects anonymously (`probe::walk`). Some universities put a portal page
+/// on `/login` (UniMelb), so `/login/saml` is tried after it, and the first
+/// path that reaches an identity provider is the login path. An internal
+/// build also stops at the first that reaches Okta's widget: the one IdP it
+/// signs in to headlessly. A published build calls every IdP `Other`.
+pub(super) fn detect_sign_in(base: &str) -> (String, Idp, Option<String>) {
     let canvas_host = host_of(base);
     let left_canvas = |landed: &url::Url| {
         landed
@@ -68,21 +71,25 @@ fn detect_sign_in(base: &str) -> (String, Idp, Option<String>) {
             .filter(|h| Some(h.to_string()) != canvas_host)
             .map(str::to_string)
     };
-    let mut idp_host = None;
+    let mut found: Option<(&str, String)> = None;
     for login_path in ["/login", "/login/saml"] {
-        match keyd_core::okta::probe_sign_in_page(&format!("{base}{login_path}")) {
-            Ok((landed, true)) => {
-                return (login_path.to_string(), Idp::Okta, left_canvas(&landed));
-            }
-            Ok((landed, false)) => {
-                if idp_host.is_none() && is_idp_request(&landed) {
-                    idp_host = left_canvas(&landed);
+        match super::probe::walk(&format!("{base}{login_path}")) {
+            Ok((landed, _body)) => {
+                #[cfg(feature = "internal-okta")]
+                if super::probe::is_okta_page(&_body) {
+                    return (login_path.to_string(), Idp::Okta, left_canvas(&landed));
+                }
+                if found.is_none() && is_idp_request(&landed) {
+                    found = left_canvas(&landed).map(|host| (login_path, host));
                 }
             }
             Err(e) => elog!("[oculus] sign-in detection: {login_path}: {e}"),
         }
     }
-    (default_login_path(), Idp::Other, idp_host)
+    match found {
+        Some((login_path, host)) => (login_path.to_string(), Idp::Other, Some(host)),
+        None => (default_login_path(), Idp::Other, None),
+    }
 }
 
 /// Whether a landing is an identity provider answering a sign-in request
@@ -114,10 +121,12 @@ pub fn probe(data_dir: &Path, input: &str) -> Result<Institution, String> {
     let previous = load(data_dir).filter(|p| p.canvas == canvas);
     // A probe that misses Okta at a university already known to use it is
     // more likely a network blip or a changed widget than a new IdP, and
-    // keyd treats a lost Okta origin as a move, dropping the saved setup key.
+    // keyd treats a lost Okta origin as a move, dropping every session and
+    // the saved setup key. A published build never finds Okta, so it keeps
+    // such a profile as it is too.
     if let Some(p) = previous
         .as_ref()
-        .filter(|p| p.is_okta() && idp != Idp::Okta)
+        .filter(|p| p.names_okta() && idp != Idp::Okta)
     {
         elog!("[oculus] sign-in detection missed Okta at {canvas}; keeping it");
         return Ok(p.clone());
@@ -155,6 +164,7 @@ pub fn apply(data_dir: &Path, inst: Institution) -> Result<Institution, String> 
         super::keyd::tell_held(told, data_dir, &inst).map_err(|e| e.to_string())?;
         if load(data_dir).is_none_or(|p| p.canvas != inst.canvas) {
             crate::auth::sign_out(data_dir)?;
+            #[cfg(feature = "internal-okta")]
             crate::auth::okta::clear_credentials()
                 .map_err(|e| format!("Could not forget the Okta sign-in details: {e}"))?;
         }

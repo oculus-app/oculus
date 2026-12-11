@@ -287,3 +287,175 @@ fn videos_with_one_name_download_to_the_paths_their_module_lists() {
     assert_eq!(bytes_at(&r, "courses/SUBJ/Course/Media/talk.mp4"), ONE.2);
     assert_eq!(bytes_at(&r, "courses/SUBJ/Course/Media/talk-22.mp4"), TWO.2);
 }
+
+#[test]
+fn a_crash_between_two_courses_preserves_paths_on_the_next_run() {
+    const C2_A: Remote = (33, "week06b.pdf", b"%PDF-course2-first-distinct-length");
+    const C2_B: Remote = (44, "week06b.pdf", b"%PDF-course2-second");
+    let files = shared(vec![A, B, C2_A, C2_B]);
+    let mod1 = shared(vec![11, 22]);
+    let mod2 = shared(vec![33, 44]);
+
+    let r = {
+        let files = files.clone();
+        let mod1 = mod1.clone();
+        let mod2 = mod2.clone();
+        rig(move |header, _| {
+            let path = header["path"].as_str().unwrap_or("");
+            let files = files.lock().unwrap().clone();
+            let info = |(id, name, bytes): Remote| {
+                json!({"id": id, "filename": name, "content-type": "application/pdf",
+                    "size": bytes.len(), "modified_at": format!("2026-10-01T00:00:{:02}Z", id % 60)})
+            };
+            let find = |id: &str| files.iter().copied().find(|f| f.0.to_string() == id);
+            let body: Value = if path.starts_with("/api/v1/courses/1?") {
+                json!({"name": "Subject 1"})
+            } else if path.starts_with("/api/v1/courses/2?") {
+                json!({"name": "Subject 2"})
+            } else if path.starts_with("/api/v1/courses/1/modules?") {
+                let items: Vec<Value> = mod1
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .map(|id| json!({"type": "File", "content_id": id, "title": format!("File {id}")}))
+                    .collect();
+                json!([{"name": "Week", "position": 1, "items": items}])
+            } else if path.starts_with("/api/v1/courses/2/modules?") {
+                let items: Vec<Value> = mod2
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .map(|id| json!({"type": "File", "content_id": id, "title": format!("File {id}")}))
+                    .collect();
+                json!([{"name": "Week", "position": 1, "items": items}])
+            } else if path.starts_with("/api/v1/courses/1/files?")
+                || path.starts_with("/api/v1/courses/2/files?")
+            {
+                json!([])
+            } else if let Some(id) = path.strip_prefix("/download/") {
+                return match find(id) {
+                    Some((_, _, bytes)) => {
+                        answer(200, &[("content-type", "application/pdf")], bytes)
+                    }
+                    None => answer(404, &[], b""),
+                };
+            } else if let Some(rest) = path.strip_prefix("/api/v1/files/") {
+                if let Some(id) = rest.strip_suffix("/public_url") {
+                    json!({"public_url": format!("/download/{id}")})
+                } else {
+                    match find(rest) {
+                        Some(file) => info(file),
+                        None => return answer(404, &[], b"{}"),
+                    }
+                }
+            } else {
+                return answer(404, &[], b"{}");
+            };
+            answer(
+                200,
+                &[("content-type", "application/json")],
+                &serde_json::to_vec(&body).unwrap(),
+            )
+        })
+    };
+
+    // The engine survives a panic in a course, so the process "dies" when the
+    // course's failure is logged, before its flush.
+    struct CrashAfterCourse2Files;
+    impl Reporter for CrashAfterCourse2Files {
+        fn file(&self, file: &FileEvent) {
+            if file.canvas_id == Some(44) {
+                panic!("simulated crash before course 2 flush");
+            }
+        }
+        fn log(&self, level: &str, course: &str, _message: &str) {
+            if level == "error" && course == "SUBJ2" {
+                panic!("simulated crash before course 2 flush");
+            }
+        }
+    }
+
+    let subjects = vec![
+        Subject {
+            id: 1,
+            code: "SUBJ1".into(),
+        },
+        Subject {
+            id: 2,
+            code: "SUBJ2".into(),
+        },
+    ];
+    let opts = || SyncOptions {
+        announcements: false,
+        assignments: false,
+        ed: false,
+        ed_lessons: false,
+        ..SyncOptions::default()
+    };
+
+    let crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        Engine::new(&r.dir, Box::new(CrashAfterCourse2Files))
+            .with_pdf_parsing(false)
+            .with_options(opts())
+            .with_courses_in_flight(1)
+            .scrape(&subjects);
+    }));
+    assert!(crashed.is_err());
+
+    // Simulate process restart by dropping unflushed in-memory records.
+    crate::sync::clear_file_paths_cache(&r.dir);
+
+    let on_disk = std::fs::read_to_string(crate::library::paths::file_paths_path(&r.dir)).unwrap();
+    assert!(
+        on_disk.contains("subj1/course/files/week06b.pdf"),
+        "course 1 flushed before crash: {on_disk}"
+    );
+    assert!(
+        !on_disk.contains("subj2/"),
+        "course 2 was lost in the crash: {on_disk}"
+    );
+    assert!(r
+        .dir
+        .join("courses/SUBJ2/Course/Files/week06b.pdf")
+        .is_file());
+    assert!(r
+        .dir
+        .join("courses/SUBJ2/Course/Files/week06b-44.pdf")
+        .is_file());
+
+    // Reverse both modules on the next run; every file stays at its path.
+    *mod1.lock().unwrap() = vec![22, 11];
+    *mod2.lock().unwrap() = vec![44, 33];
+    let events = shared(Vec::new());
+    Engine::new(&r.dir, Box::new(Files(events.clone())))
+        .with_pdf_parsing(false)
+        .with_options(opts())
+        .scrape(&subjects);
+    let mut placed = BTreeMap::new();
+    for event in events.lock().unwrap().iter() {
+        if let Some(id) = event.canvas_id {
+            placed.insert(id, (event.relative_path.clone(), event.action));
+        }
+    }
+    assert_eq!(
+        placed[&11],
+        ("courses/SUBJ1/Course/Files/week06b.pdf".into(), "unchanged")
+    );
+    assert_eq!(
+        placed[&22],
+        (
+            "courses/SUBJ1/Course/Files/week06b-22.pdf".into(),
+            "unchanged"
+        )
+    );
+    assert_eq!(placed[&33].0, "courses/SUBJ2/Course/Files/week06b.pdf");
+    assert_eq!(placed[&44].0, "courses/SUBJ2/Course/Files/week06b-44.pdf");
+    assert_eq!(
+        bytes_at(&r, "courses/SUBJ2/Course/Files/week06b.pdf"),
+        C2_A.2
+    );
+    assert_eq!(
+        bytes_at(&r, "courses/SUBJ2/Course/Files/week06b-44.pdf"),
+        C2_B.2
+    );
+}

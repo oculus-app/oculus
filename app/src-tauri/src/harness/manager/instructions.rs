@@ -22,16 +22,25 @@ pub fn thread_cwd(data_dir: &Path) -> PathBuf {
 }
 
 /// The instructions appended to the provider's own system prompt, with the
-/// library's real paths in them. `scope` (the subject folder), `lecture` and
-/// `studio` only say what the questions are about — they never narrow what
-/// the agent may reach — and are appended to the library-wide brief, not
-/// substituted.
+/// library's real paths in them: the library brief, the student's own
+/// instructions, then the thread's. `scope` (the subject folder), `lecture`
+/// and `studio` only say what the questions are about — they never narrow
+/// what the agent may reach.
 pub fn instructions(
     data_dir: &Path,
     scope: Option<&str>,
     lecture: Option<&LectureBrief>,
     studio: Option<&StudioBrief>,
 ) -> String {
+    format!(
+        "{}{}",
+        library_brief(data_dir),
+        thread_sections(data_dir, scope, lecture, studio)
+    )
+}
+
+/// The brief every thread shares, which opencode's config carries.
+pub fn library_brief(data_dir: &Path) -> String {
     let courses = layout::subjects_on_disk(data_dir);
     let courses = if courses.is_empty() {
         "none synced yet".to_string()
@@ -43,23 +52,23 @@ pub fn instructions(
             .join(", ")
     };
     let moved = crate::library::migrate::state::moved_here(data_dir);
-    let base = INSTRUCTIONS_TEMPLATE
+    INSTRUCTIONS_TEMPLATE
         .replace("{{DATA_DIR}}", &data_dir.display().to_string())
         .replace("{{COURSES}}", &courses)
-        .replace("{{MOVED}}", if moved { MOVED_NOTE } else { "" });
-    format!("{base}{}", thread_sections(scope, lecture, studio))
+        .replace("{{MOVED}}", if moved { MOVED_NOTE } else { "" })
 }
 
-/// The part of the brief about *this thread* (subject, lecture, Studio
-/// video). Split out for the bridges with no per-thread system prompt —
-/// opencode and Antigravity — which send it ahead of the session's first
-/// message.
+/// The part of the brief read when *this thread* starts: the student's own
+/// instructions, then its subject, lecture and Studio video. Split out for
+/// opencode, whose shared config carries only [`library_brief`], so it sends
+/// this ahead of the session's first message.
 pub fn thread_sections(
+    data_dir: &Path,
     scope: Option<&str>,
     lecture: Option<&LectureBrief>,
     studio: Option<&StudioBrief>,
 ) -> String {
-    let mut out = String::new();
+    let mut out = super::student::section(data_dir);
     if let Some(code) = scope {
         let folder = crate::agents::from_workspace(&layout::course_rel(code));
         let agents = crate::agents::from_workspace(&layout::agents_rel(code));
@@ -303,10 +312,32 @@ mod tests {
         assert!(full.starts_with(&plain), "appended, not substituted");
         assert!(full.contains("## The video being made"));
         assert_eq!(
-            thread_sections(None, None, Some(&video)),
+            thread_sections(&root, None, None, Some(&video)),
             full[plain.len()..],
             "the bridges without a system prompt send the same section"
         );
         assert!(!plain.contains("The video being made"));
+    }
+
+    /// The student's instructions ride every new thread's brief, opencode's
+    /// first message included, and never its shared config.
+    #[test]
+    fn the_students_instructions_reach_every_thread_once() {
+        let root = crate::test_support::Scratch::new("harness-student");
+        assert!(!instructions(&root, None, None, None).contains("like to study"));
+
+        super::super::student::write(&root, "Quiz me before explaining.").unwrap();
+        let brief = instructions(&root, Some("COMP30026_2026_SM2"), None, None);
+        assert_eq!(brief.matches("Quiz me before explaining.").count(), 1);
+        let (student, scope) = (
+            brief.find("## How this student likes to study").unwrap(),
+            brief.find("## This conversation").unwrap(),
+        );
+        assert!(
+            student < scope,
+            "the student's words come before the thread's"
+        );
+        assert!(thread_sections(&root, None, None, None).contains("Quiz me before explaining."));
+        assert!(!library_brief(&root).contains("Quiz me before explaining."));
     }
 }

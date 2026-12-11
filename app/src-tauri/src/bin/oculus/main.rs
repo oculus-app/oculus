@@ -68,9 +68,13 @@ fn main() {
             AuthAction::Login => ctx.login(),
             AuthAction::Logout => ctx.logout(),
             AuthAction::Status => ctx.auth_status(),
+            #[cfg(feature = "internal-okta")]
             AuthAction::Setup => ctx.auth_setup(),
+            #[cfg(feature = "internal-okta")]
             AuthAction::Auto => ctx.auth_auto(),
+            #[cfg(feature = "internal-okta")]
             AuthAction::Forget => ctx.auth_forget(),
+            #[cfg(feature = "internal-okta")]
             AuthAction::Diagnose => {
                 print!("{}", app_lib::auth::okta::diagnose());
                 Ok(())
@@ -168,6 +172,7 @@ fn fail_with_json(json: bool, e: &str, details: impl FnOnce() -> serde_json::Val
     std::process::exit(1);
 }
 
+#[cfg(feature = "internal-okta")]
 fn read_line(prompt: &str) -> Result<String, String> {
     use std::io::Write;
     print!("{prompt}");
@@ -191,6 +196,7 @@ fn read_input(source: &str, what: &str) -> Result<String, String> {
 }
 
 /// Prompt without echoing; echo is restored even if the read fails.
+#[cfg(feature = "internal-okta")]
 fn read_secret(prompt: &str) -> Result<String, String> {
     let value = rpassword::prompt_password(prompt)
         .map_err(|e| format!("cannot read hidden input: {e}"))?

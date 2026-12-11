@@ -3,7 +3,7 @@
 
 use super::cookie::merge_set_cookie;
 use super::{Generation, Kind, MAX_VALUE};
-use crate::vault::{Entries, Vault, VaultError};
+use crate::vault::{Entries, Stamp, Vault, VaultError};
 
 /// The session, or `None` when it is absent or empty.
 pub fn get(vault: &Vault, kind: Kind) -> Result<Option<String>, VaultError> {
@@ -80,6 +80,30 @@ pub fn clear_with(
         generation.bump();
     }
     Ok(removed)
+}
+
+/// Fast path for `absorb`: skips taking the vault lock when `set_cookies`
+/// makes no change to the cookie header already loaded for this request and
+/// `vault.bin` is still at the same `Stamp` and `Generation`. Any change, or
+/// any doubt that the vault moved, runs the locked `absorb`.
+pub fn absorb_with_loaded(
+    vault: &Vault,
+    generation: &Generation,
+    kind: Kind,
+    set_cookies: &[String],
+    loaded: Option<(&str, &Stamp, u64)>,
+    still: impl FnOnce(&Entries) -> bool,
+) -> Result<bool, VaultError> {
+    if let Some((held, stamp, seen)) = loaded {
+        if !held.is_empty()
+            && merge_set_cookie(held, set_cookies).is_none()
+            && generation.get() == seen
+            && vault.stamp_unchanged(stamp)
+        {
+            return Ok(false);
+        }
+    }
+    absorb(vault, generation, kind, set_cookies, still)
 }
 
 /// Folds an origin's `Set-Cookie` lines into the held cookie header, under
@@ -256,5 +280,64 @@ mod tests {
         let big = lines(&[&format!("b={}", "x".repeat(MAX_VALUE))]);
         assert!(!absorb(&vault, &generation, Kind::Canvas, &big, |_| true).unwrap());
         assert_eq!(get(&vault, Kind::Canvas).unwrap().as_deref(), Some("a=1"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn absorb_with_loaded_skips_the_lock_when_cookies_and_vault_are_unchanged() {
+        let dir = Scratch::new("session-absorb-fast");
+        let (vault, generation) = (vault(&dir), Generation::default());
+        put(&vault, &generation, Kind::Canvas, "canvas_session=S; a=1").unwrap();
+        let seen = generation.get();
+        let (entries, stamp) = vault.load_stamped().unwrap();
+        let stamp = stamp.unwrap();
+        let held = entries.get(Kind::Canvas.secret()).unwrap();
+
+        // Hold the exclusive vault lock on another descriptor: if the fast
+        // path tried to lock, this call would block instead of returning.
+        let _lock = crate::platform::files::lock(&crate::paths::vault_lock(vault.path())).unwrap();
+        let unchanged = lines(&["a=1; Path=/"]);
+        assert!(!absorb_with_loaded(
+            &vault,
+            &generation,
+            Kind::Canvas,
+            &unchanged,
+            Some((held, &stamp, seen)),
+            |_| panic!("fast path should not lock or re-check"),
+        )
+        .unwrap());
+        assert_eq!(generation.get(), seen);
+    }
+
+    #[test]
+    fn absorb_with_loaded_takes_the_lock_when_vault_changed_under_it() {
+        let dir = Scratch::new("session-absorb-raced");
+        let (vault, generation) = (vault(&dir), Generation::default());
+        put(&vault, &generation, Kind::Canvas, "canvas_session=S; a=1").unwrap();
+        let seen = generation.get();
+        let (entries, stamp) = vault.load_stamped().unwrap();
+        let stamp = stamp.unwrap();
+        let held = entries.get(Kind::Canvas.secret()).unwrap();
+
+        // Another writer changes `a` directly without bumping `generation`:
+        // `a=1` is no longer a no-op against the current vault.
+        vault
+            .store(Kind::Canvas.secret(), "canvas_session=S; a=2")
+            .unwrap();
+        let set = lines(&["a=1; Path=/"]);
+        assert!(absorb_with_loaded(
+            &vault,
+            &generation,
+            Kind::Canvas,
+            &set,
+            Some((held, &stamp, seen)),
+            |_| true,
+        )
+        .unwrap());
+        assert_eq!(
+            get(&vault, Kind::Canvas).unwrap().as_deref(),
+            Some("canvas_session=S; a=1")
+        );
+        assert_eq!(generation.get(), seen + 1);
     }
 }

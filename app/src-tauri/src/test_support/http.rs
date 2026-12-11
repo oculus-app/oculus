@@ -85,6 +85,25 @@ impl FakeServer {
         H: Fn(&Hit) -> R + Send + 'static,
         R: Into<Reply>,
     {
+        let handler = Mutex::new(handler);
+        Self::serve(move |hit: &Hit| hold(&handler)(hit), false)
+    }
+
+    /// [`FakeServer::start`], but each request is answered on its own thread,
+    /// so a slow reply holds up none of the others.
+    pub fn start_concurrent<H, R>(handler: H) -> Self
+    where
+        H: Fn(&Hit) -> R + Send + Sync + 'static,
+        R: Into<Reply>,
+    {
+        Self::serve(handler, true)
+    }
+
+    fn serve<H, R>(handler: H, concurrent: bool) -> Self
+    where
+        H: Fn(&Hit) -> R + Send + Sync + 'static,
+        R: Into<Reply>,
+    {
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
         let origin = format!(
             "http://127.0.0.1:{}",
@@ -92,6 +111,7 @@ impl FakeServer {
         );
         let hits: Arc<Mutex<Vec<Hit>>> = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
+        let handler = Arc::new(handler);
         let handle = {
             let (hits, stop, origin) = (hits.clone(), stop.clone(), origin.clone());
             std::thread::spawn(move || {
@@ -124,16 +144,24 @@ impl FakeServer {
                         log.push(hit.clone());
                         hit
                     };
-                    let reply: Reply = handler(&hit).into();
-                    let mut response =
-                        tiny_http::Response::from_data(reply.body).with_status_code(reply.status);
-                    for (name, value) in reply.headers {
-                        response.add_header(
-                            tiny_http::Header::from_bytes(name.as_bytes(), value.as_bytes())
-                                .unwrap(),
-                        );
+                    let handler = handler.clone();
+                    let answer = move || {
+                        let reply: Reply = handler(&hit).into();
+                        let mut response = tiny_http::Response::from_data(reply.body)
+                            .with_status_code(reply.status);
+                        for (name, value) in reply.headers {
+                            response.add_header(
+                                tiny_http::Header::from_bytes(name.as_bytes(), value.as_bytes())
+                                    .unwrap(),
+                            );
+                        }
+                        request.respond(response).ok();
+                    };
+                    if concurrent {
+                        std::thread::spawn(answer);
+                    } else {
+                        answer();
                     }
-                    request.respond(response).ok();
                 }
             })
         };

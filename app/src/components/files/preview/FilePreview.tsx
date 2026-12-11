@@ -14,6 +14,7 @@ import { ArchiveFileViewer } from "@/components/files/archive/ArchiveFileViewer"
 import { EbookFileViewer } from "@/components/files/ebook/EbookFileViewer";
 import { JupyterFileViewer } from "@/components/files/jupyter/JupyterFileViewer";
 import { AskedFile, CodeView, Page, PreviewMarkdown, SheetText, WithText } from "./views";
+import { ViewedPriority } from "@/hooks/sync/useViewedPriority";
 
 export { FaceToggle, FacesToolbar, usePreviewFace, type PreviewFace } from "./faces";
 export { hasFaces } from "@/lib/files/preview";
@@ -50,6 +51,7 @@ export function FilePreview({
 }) {
   const viewer = previewViewer(name, source.kind);
   const { path } = source;
+  const libraryPath = source.kind === "library" ? path : null;
   const corner = (view: ReactNode) => (
     <>
       {view}
@@ -63,12 +65,14 @@ export function FilePreview({
     case "pdf":
       return (
         <PdfToolbarEnd.Provider value={actions}>
+          {libraryPath && <ViewedPriority path={libraryPath} />}
           <PDFViewer path={path} locate={locate} />
         </PdfToolbarEnd.Provider>
       );
     case "office":
       return (
         <PdfToolbarEnd.Provider value={actions}>
+          {libraryPath && <ViewedPriority path={libraryPath} />}
           <DocPdfGate path={path}>{(pdf) => <PDFViewer path={pdf} locate={locate} />}</DocPdfGate>
         </PdfToolbarEnd.Provider>
       );

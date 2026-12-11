@@ -18,7 +18,7 @@ with `oculus widget check` ([below](#the-agent-learns-widgets-from-oculus-widget
 | Fence routing and numbering | `app/src/components/markdown/MdComponents.tsx` (`pre`), `app/src/components/markdown/openui/remarkWidgets.ts` |
 | The fence in a reply | `app/src/components/markdown/widget/` (`WidgetFence.tsx`, `LiveWidget.tsx`, `WidgetBar.tsx`, `WidgetExpand.tsx`) |
 | A fence while its reply streams | `app/src/components/markdown/widget/stream/` (`repair.ts`, `preview.ts`, `schedule.ts`, `usePreview.ts`, `gate.ts`, `context.ts`), `app/widget-kit/runtime/` (`stream.tsx`, `preview.ts`, `mode.ts`, `Pending.tsx`), `app/src/components/harness/timeline/rows.ts` (`replyKey`, `streamingReply`) |
-| The frame's document | `app/src/components/markdown/widget/srcdoc.ts` |
+| The frame's document, and the host page every script frame loads | `app/src/components/markdown/widget/srcdoc.ts`, `app/src/components/markdown/frame/SandboxFrame.tsx`, `app/widget-kit/host.ts` |
 | Messages from a frame | `app/src/components/markdown/widget/messages.ts`, `app/src/components/markdown/widget/useWidgetFrame.ts`, `app/widget-kit/protocol.ts` |
 | Telling a frame it is in view | `app/src/components/markdown/widget/useFrameInView.ts`, `app/widget-kit/runtime/visibility.ts` |
 | Transpile and kit URL | `app/src/components/markdown/widget/transpile.ts`, `app/src/components/markdown/widget/kit.ts` |
@@ -147,9 +147,30 @@ run's widget row ([harness.md](./harness.md#a-runs-work-folds-above-its-answer))
 which builds a frame of its own.
 
 A committed fence goes through `widget_transpile` (cached by source in
-`transpile.ts`, errors included), then `buildSrcdoc`, into an iframe with
-`sandbox="allow-scripts"`. Never `allow-same-origin`: the widget would get the
-app's origin and the Tauri IPC.
+`transpile.ts`, errors included), then `buildSrcdoc`, whose document
+`SandboxFrame` hands to an iframe with `sandbox="allow-scripts"`
+([below](#frames-load-the-kits-host-page)). Never `allow-same-origin`: the
+widget would get the app's origin and the Tauri IPC.
+
+## Frames load the kit's host page
+
+A `srcdoc` or `blob:` frame takes its parent's CSP, and the app window's
+strict policy ([frontend.md](./frontend.md#the-app-window-runs-under-a-strict-csp))
+would block a frame's own nonced scripts. So every frame that runs scripts — a
+widget, its expanded view, an agent's HTML page in a reply, the file viewer
+and the page viewer — is a `SandboxFrame`
+(`app/src/components/markdown/frame/SandboxFrame.tsx`). Its `src` is
+`host.html` in the kit's folder (`app/widget-kit/host.ts`, emitted by the kit's
+build), served by the media server, so the frame has its own policy container.
+The host page posts `oculus-frame-ready` to its parent; `SandboxFrame` answers
+only a message from its own frame's window with `{type: "oculus-frame-doc",
+doc}`, and the host writes that document over itself (`document.open`,
+`write`, `close`). The host acts only in an opaque origin, so opened outside a
+sandbox it does nothing, and it takes one document. A new document gets a new
+frame (`key={doc}`). The document's own `<meta>` CSP then
+governs everything it loads. A surface that cannot reach the kit says so in
+place of the frame. An ebook chapter, which runs no script, is a `srcdoc`
+frame without `allow-scripts`.
 
 ## The sandbox lets in the kit and nothing else
 
@@ -666,6 +687,7 @@ The frontend builds the URL from `media_server_info`.
 ## Gotchas
 
 - Never add `allow-same-origin` to a widget frame — it hands untrusted code the app's IPC.
+- Never give a frame that runs scripts a `srcdoc` — it takes the app window's CSP and its scripts are blocked; use `SandboxFrame` (`app/tests/repo/csp.test.ts` checks).
 - Never subscribe the document build to `widgetStore` — every state save would reload the frame.
 - A kit entry's file name is part of the import map; hash it and every widget's imports break.
 - Don't import Mafs' `core.css` or `font.css`, or give a colour prop a CSS value — the plane would stop following the theme.

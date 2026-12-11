@@ -75,6 +75,8 @@ describe("SkillPills active state", () => {
         </TooltipProvider>,
       );
       expect(inactive).toContain('aria-pressed="false"');
+      expect(inactive).toContain("Make a video");
+      expect(inactive).not.toContain("Make a widget");
       expect(inactive).not.toContain("bg-brand-muted");
 
       const active = renderToStaticMarkup(

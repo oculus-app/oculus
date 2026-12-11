@@ -1,9 +1,12 @@
 //! Moving a waiting parse ahead of the others.
 //!
-//! The student can push a queued file to the front. Each press takes the next
-//! rank, so several prioritised files keep the order they were pressed in, and
-//! every file that was never pressed sorts after them in arrival order. A
-//! parse already running is never interrupted: rank only decides who is picked
+//! Two tiers sit ahead of normal arrival order:
+//! 1. **Manual** (`prioritise`): explicit student presses, kept in press order.
+//! 2. **Viewed** (`set_viewed`): a single replaceable slot for the PDF-backed
+//!    file the student currently has open, so browsing never accumulates a queue
+//!    or buries manual presses.
+//!
+//! A parse already running is never interrupted: rank only decides who is picked
 //! *next* — by the cloud batcher (`mineru::batch`), its upload order
 //! (`client::run_batch`) and the local server's gate (`mineru::local::gate`).
 
@@ -11,13 +14,18 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// The lower sorts first; a file never pressed has no rank and sorts last.
-pub type Rank = Option<u64>;
+/// Two-tier priority rank: manual presses sort before the single viewed slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Rank {
+    Manual(u64),
+    Viewed,
+}
 
 #[derive(Default)]
 struct Ranks {
     next: u64,
     by_pdf: BTreeMap<PathBuf, u64>,
+    viewed: Option<PathBuf>,
 }
 
 /// PDFs prioritised this session, keyed like `InFlight` and `Skips`. Memory
@@ -38,6 +46,7 @@ impl Priority {
             ranks: Mutex::new(Ranks {
                 next: 0,
                 by_pdf: BTreeMap::new(),
+                viewed: None,
             }),
         }
     }
@@ -47,8 +56,8 @@ impl Priority {
         &SHARED
     }
 
-    /// Take the next rank for `pdf`, behind every file prioritised before it.
-    /// Pressing again moves the file to the back of the prioritised ones.
+    /// Take the next manual rank for `pdf`, behind every file prioritised before
+    /// it. Pressing again moves the file to the back of the manual ones.
     pub fn prioritise(&self, pdf: &Path) {
         let mut ranks = self.ranks.lock().unwrap_or_else(|p| p.into_inner());
         let rank = ranks.next;
@@ -56,29 +65,43 @@ impl Priority {
         ranks.by_pdf.insert(pdf.to_path_buf(), rank);
     }
 
-    pub fn rank(&self, pdf: &Path) -> Rank {
-        self.ranks
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .by_pdf
-            .get(pdf)
-            .copied()
+    /// Set or clear the single currently viewed file slot. Replaces any
+    /// previous viewed file without affecting manual presses.
+    pub fn set_viewed(&self, pdf: Option<&Path>) {
+        let mut ranks = self.ranks.lock().unwrap_or_else(|p| p.into_inner());
+        ranks.viewed = pdf.map(Path::to_path_buf);
+    }
+
+    pub fn rank(&self, pdf: &Path) -> Option<Rank> {
+        let ranks = self.ranks.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(&manual) = ranks.by_pdf.get(pdf) {
+            return Some(Rank::Manual(manual));
+        }
+        if ranks.viewed.as_deref() == Some(pdf) {
+            return Some(Rank::Viewed);
+        }
+        None
     }
 
     /// Forget `pdf`'s rank once its parse has ended, so a later re-parse of
     /// the same file does not jump the queue on a press that was spent.
     pub fn clear(&self, pdf: &Path) {
-        self.ranks
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .by_pdf
-            .remove(pdf);
+        let mut ranks = self.ranks.lock().unwrap_or_else(|p| p.into_inner());
+        ranks.by_pdf.remove(pdf);
+        if ranks.viewed.as_deref() == Some(pdf) {
+            ranks.viewed = None;
+        }
     }
 }
 
-/// `Rank` as a sort key: prioritised files by press order, then the rest.
-pub fn sort_key(rank: Rank) -> u64 {
-    rank.unwrap_or(u64::MAX)
+/// `Option<Rank>` as a sort key: manual presses by order, then the currently
+/// viewed file, then unranked files.
+pub fn sort_key(rank: Option<Rank>) -> (u8, u64) {
+    match rank {
+        Some(Rank::Manual(n)) => (0, n),
+        Some(Rank::Viewed) => (1, 0),
+        None => (2, u64::MAX),
+    }
 }
 
 #[cfg(test)]
@@ -90,7 +113,10 @@ mod tests {
         let priority = Priority::new();
         priority.prioritise(Path::new("/a.pdf"));
         priority.prioritise(Path::new("/b.pdf"));
-        assert!(priority.rank(Path::new("/a.pdf")) < priority.rank(Path::new("/b.pdf")));
+        assert!(
+            sort_key(priority.rank(Path::new("/a.pdf")))
+                < sort_key(priority.rank(Path::new("/b.pdf")))
+        );
     }
 
     #[test]
@@ -107,7 +133,10 @@ mod tests {
         priority.prioritise(Path::new("/a.pdf"));
         priority.prioritise(Path::new("/b.pdf"));
         priority.prioritise(Path::new("/a.pdf"));
-        assert!(priority.rank(Path::new("/b.pdf")) < priority.rank(Path::new("/a.pdf")));
+        assert!(
+            sort_key(priority.rank(Path::new("/b.pdf")))
+                < sort_key(priority.rank(Path::new("/a.pdf")))
+        );
     }
 
     #[test]
@@ -116,5 +145,39 @@ mod tests {
         priority.prioritise(Path::new("/a.pdf"));
         priority.clear(Path::new("/a.pdf"));
         assert_eq!(priority.rank(Path::new("/a.pdf")), None);
+    }
+
+    #[test]
+    fn viewed_sorts_between_manual_and_background_and_replaces_previous_viewed() {
+        let priority = Priority::new();
+        priority.prioritise(Path::new("/manual.pdf"));
+        priority.set_viewed(Some(Path::new("/first-open.pdf")));
+        priority.set_viewed(Some(Path::new("/second-open.pdf")));
+
+        // Browsing replaced the first viewed file instead of accumulating.
+        assert_eq!(priority.rank(Path::new("/first-open.pdf")), None);
+        assert_eq!(
+            priority.rank(Path::new("/second-open.pdf")),
+            Some(Rank::Viewed)
+        );
+        // Manual > Viewed > Background.
+        assert!(
+            sort_key(priority.rank(Path::new("/manual.pdf")))
+                < sort_key(priority.rank(Path::new("/second-open.pdf")))
+        );
+        assert!(
+            sort_key(priority.rank(Path::new("/second-open.pdf")))
+                < sort_key(priority.rank(Path::new("/bg.pdf")))
+        );
+        // Opening a manually prioritised file preserves its manual tier.
+        priority.set_viewed(Some(Path::new("/manual.pdf")));
+        assert!(matches!(
+            priority.rank(Path::new("/manual.pdf")),
+            Some(Rank::Manual(_))
+        ));
+        // Clearing drops the viewed slot too.
+        priority.set_viewed(Some(Path::new("/second-open.pdf")));
+        priority.clear(Path::new("/second-open.pdf"));
+        assert_eq!(priority.rank(Path::new("/second-open.pdf")), None);
     }
 }

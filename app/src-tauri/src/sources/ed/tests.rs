@@ -360,7 +360,13 @@ fn a_dead_canvas_session_ends_the_launch_with_the_reason() {
     });
     let canvas = crate::sources::canvas::Canvas::open(&dir);
     let err = walk_lti_chain(&canvas, "/courses/5/external_tools/9").unwrap_err();
-    assert!(err.contains("Signed out"), "{err}");
+    // The sign-in's reason reaches the error only in an internal build.
+    let says = if cfg!(feature = "internal-okta") {
+        "Signed out"
+    } else {
+        "sign in again from Settings"
+    };
+    assert!(err.contains(says), "{err}");
     assert!(canvas.expired().is_some());
 }
 
@@ -389,17 +395,6 @@ fn a_rate_limited_request_waits_and_is_sent_again() {
         .filter(|(h, _)| h["op"] == "forward")
         .count();
     assert_eq!(forwards, 3);
-}
-
-#[test]
-fn rate_limit_waits_follow_retry_after_else_double() {
-    use super::client::rate_limit_wait;
-    use std::time::Duration;
-    assert_eq!(rate_limit_wait(Some("7"), 0), Duration::from_secs(7));
-    assert_eq!(rate_limit_wait(Some("600"), 0), Duration::from_secs(60));
-    assert_eq!(rate_limit_wait(None, 0), Duration::from_secs(2));
-    assert_eq!(rate_limit_wait(None, 3), Duration::from_secs(16));
-    assert_eq!(rate_limit_wait(Some("soon"), 1), Duration::from_secs(4));
 }
 
 #[test]

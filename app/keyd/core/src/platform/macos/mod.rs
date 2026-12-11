@@ -1,10 +1,12 @@
 //! The macOS adapter. The endpoint is a unix socket that launchd owns (mode
 //! 0600) and hands to keyd on the first connect (`activated`); the peer check
-//! reads the caller's audit token and code signature (`peer.rs`); the secret
+//! reads the caller's audit token and code signature (`peer.rs`), and a
+//! client reads keyd's the same way before it sends anything
+//! (`serving.rs`), both through `code.rs`; the secret
 //! store is the login keychain (`keychain.rs`); the registrar writes and
 //! loads a LaunchAgent (`registrar.rs`). keyd runs as the helper app
-//! `Oculus Helper.app`; its build step is the reproducible, ad-hoc signed
-//! helper in `app/scripts/keyd-build.mjs`.
+//! `Oculus Helper.app`; its build step is the reproducible signed helper in
+//! `app/scripts/keyd-build.mjs` (ad-hoc, or a release's Developer ID).
 
 use std::ffi::{c_char, c_int, CString};
 use std::io;
@@ -18,12 +20,16 @@ use super::ConnectError;
 #[cfg(feature = "server")]
 use super::{PeerCheck, Policy};
 
+#[cfg(any(feature = "server", feature = "client"))]
+mod code;
 #[cfg(feature = "server")]
 mod keychain;
 #[cfg(feature = "server")]
 mod peer;
 #[cfg(feature = "client")]
 mod registrar;
+#[cfg(feature = "client")]
+mod serving;
 
 pub(crate) type Stream = UnixStream;
 pub(crate) type Listener = UnixListener;
@@ -99,14 +105,19 @@ pub(crate) fn accept_any(
 
 /// ENOENT (no socket) and ECONNREFUSED (a socket file with nothing loaded
 /// behind it) are `Absent`; anything else, the sandbox's EPERM included, is
-/// `Broken`.
+/// `Broken`. A client build then checks that the process serving the socket
+/// is keyd (`serving::check`), so nothing is sent to another listener; one
+/// that is not is `Broken`.
 pub(crate) fn connect(path: &Path) -> Result<UnixStream, ConnectError> {
-    UnixStream::connect(path).map_err(|e| match e.kind() {
+    let stream = UnixStream::connect(path).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => {
             ConnectError::Absent(e.to_string())
         }
         _ => ConnectError::Broken(e.to_string()),
-    })
+    })?;
+    #[cfg(feature = "client")]
+    serving::check(&stream).map_err(ConnectError::Broken)?;
+    Ok(stream)
 }
 
 // launch.h, in libSystem. Returns 0 or an errno; the caller frees the array.
@@ -149,7 +160,7 @@ pub(crate) fn activated() -> io::Result<Vec<UnixListener>> {
 
 #[cfg(feature = "server")]
 pub(crate) fn peer_check(policy: Policy) -> Box<dyn PeerCheck> {
-    Box::new(peer::Check { policy })
+    Box::new(peer::Check::new(policy))
 }
 
 #[cfg(feature = "server")]

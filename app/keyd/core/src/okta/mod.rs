@@ -32,7 +32,7 @@ mod wire;
 #[cfg(test)]
 mod sign_in_tests;
 
-pub use flow::probe_sign_in_page;
+pub use flow::is_okta_page;
 pub use guard::{resume_automatic_sign_in, Trigger};
 pub use setup_key::setup_key;
 pub use totp::{base32_decode, totp_at, totp_code, totp_now, totp_seconds_remaining};

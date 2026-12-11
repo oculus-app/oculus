@@ -118,9 +118,10 @@ with the app's icon.
   (`app/keyd/core/src/platform/macos/registrar.rs`). One thread accepts and decides to exit
   (`app/keyd/core/src/server.rs`): it waits a tick for a client on any
   listener, and only when none came does it exit after 60 s with no request
-  in flight, so a client that arrives then stays queued in launchd's socket
-  for the next keyd instead of being dropped. A client that connects and
-  sends nothing does not keep it alive.
+  in flight, atomically refusing any new request on open idle connections so
+  a client that arrives then stays queued in launchd's socket for the next
+  keyd instead of being dropped. An idle connection — silent or waiting
+  between requests in a client's pool — does not keep keyd alive.
 - **One keychain item.** The master key, `com.tchan.oculus.keyd` / `master`,
   labelled "Oculus keys" because the access prompt quotes the label. keyd
   creates it on the first op that needs the vault and never rewrites it; it
@@ -139,8 +140,10 @@ with the app's icon.
 - **The wire format** is one JSON line, then `body_len` raw bytes if the
   header names them; replies have the same shape. One module writes and reads
   it for keyd and every client (`app/keyd/core/src/framing.rs`). Ops: `ping` (version, source
-  hash, pid), `has`, `store`, `delete`, `forward`, `webcrypto_key`, the Okta ops `okta_save`,
-  `okta_forget`, `okta_status`, `ensure_signed_in` and `okta_resume`, and the
+  hash, pid), `has`, `store`, `delete`, `forward`, `webcrypto_key`, in an
+  internal build the Okta ops `okta_save`, `okta_forget`, `okta_status`,
+  `ensure_signed_in` and `okta_resume`
+  ([auth.md](./auth.md#okta-automated-sign-in-is-internal-only)), and the
   session ops `session_get`, `session_put`, `session_clear`, `session_status`,
   `session_mark` and `sign_out` ([auth.md](./auth.md#with-keyd-installed-keyd-holds-the-login-sessions)),
   and `site_set` ([auth.md](./auth.md#keyd-sends-the-session-only-to-the-profiles-university)).
@@ -183,7 +186,8 @@ with the app's icon.
   body, byte for byte, whatever the status: redirects come back unfollowed
   (so a cookie never reaches a second origin), and `upstream` means no answer arrived (DNS, connect,
   TLS, reset). A route with no session is `missing` (on `canvas`, after keyd
-  has tried to sign in). ureq runs without gzip or proxy variables.
+  has tried to sign in). ureq runs without gzip or proxy variables and keeps
+  up to 16 idle connections per host.
   - **Cloud routes** have no timeout past ureq's 30 s connect: an embed or a
     parse takes minutes. **Session routes** also fail a forward whose origin
     sends nothing for 180 s (`SESSION_READ_TIMEOUT`, one read, not a total),
@@ -193,8 +197,9 @@ with the app's icon.
     redirect, are merged into `session.canvas` under the vault lock, except
     those of a rejected answer
     ([auth.md](./auth.md#with-keyd-installed-keyd-holds-the-login-sessions)).
-  - **`canvas` signs in again when its session is rejected** and sends the
-    request once more; `ed` never does. The reply may carry `signin`, the
+  - **In an internal build, `canvas` signs in again when its session is
+    rejected** and sends the request once more; a published keyd, and `ed`
+    always, return the rejection as it is. The reply may carry `signin`, the
     sign-in that was refused
     ([auth.md](./auth.md#a-rejected-canvas-request-signs-in-once-and-is-sent-once-more)).
   - **`"stream": true`** replies `{"status", "headers"}` with no `body_len`,
@@ -223,12 +228,19 @@ with the app's icon.
   items are imported the same way, by `okta_status` and the sign-in, and
   `okta_save` marks them; `okta_forget` marks and removes them. Entries under
   `keyd.` are bookkeeping no op can name (`app/keyd/core/src/names.rs`).
-- **The caller check runs before any request is read.** The peer's uid must
+- **The caller check runs once per connection, before any request is read.** The peer's uid must
   be keyd's. A bundled keyd then admits only executables inside the outermost
   app bundle above it — Oculus.app, which its helper is nested in — while
   that bundle's seal, nested code included, verifies strictly
   (`app/keyd/core/src/platform/macos/peer.rs`); a copy of the helper outside
-  any app is its own outermost bundle and serves no app or CLI. A `dev` build
+  any app is its own outermost bundle and serves no app or CLI. When keyd is
+  signed with a Developer ID, its Team ID sets two code requirements
+  (`app/keyd/core/src/platform/macos/code.rs`): the bundle must be
+  `com.tchan.oculus` and the caller the app or the CLI, both Apple-anchored to
+  that team. So a copy of the helper put into an app signed ad-hoc is refused,
+  however intact that app's seal. An ad-hoc keyd's requirement is `always`,
+  since ad-hoc identities can be copied, and bundle membership and the seal
+  decide. A `dev` build
   admits any same-user caller. The adapter also gives each caller a role — `app` (the
   bundle itself), `cli` (its `Contents/MacOS/oculus`) or `unknown`; a dev
   build goes by file name, `app` or `oculus` — which the log records beside
@@ -236,11 +248,33 @@ with the app's icon.
   WebKit files data under (`Caller::application`: the bundle's identifier, or
   the dev executable's name), which `webcrypto_key` checks. Ops check the role,
   never a path, and in one place
-  (`State::dispatch`): every op but `ping` needs `app` or `cli`, because every
-  executable in the install (ffmpeg ships in it) passes the caller check;
-  `okta_resume`, `session_get` and `webcrypto_key` need `app`. `ping` answers whoever was
+  (`State::dispatch`): every op but `ping` needs `app` or `cli`, because under
+  an ad-hoc keyd every executable in the install (ffmpeg ships in it) passes
+  the caller check;
+  `okta_resume` (internal builds), `session_get` and `webcrypto_key` need `app`. `ping` answers whoever was
   admitted, for diagnostics.
-- **keyd holds the Okta credentials and runs the sign-in.** The username,
+- **A client checks keyd before it sends anything.** On macOS `connect`
+  reads the listener's audit token and signature
+  (`app/keyd/core/src/platform/macos/serving.rs`) and refuses, as `Broken`, a
+  listener that is not keyd: one signed by the client's own team as
+  `com.tchan.oculus.keyd` when the app or CLI has a Team ID, else any
+  same-user process with a valid signature (dev builds, `cargo test` and its
+  fake keyds). Until keyd accepts, the socket's peer is launchd, which
+  starts keyd on demand, so the check waits for the peer to change, up to
+  ten seconds, unless the connection hangs up first. A Windows release
+  client checks the pipe's server in `connect` likewise
+  (`app/keyd/core/src/platform/windows/endpoint.rs`). The audit token names
+  the last process to use the server's end, so a same-user process that
+  keeps a duplicate of it (`fork`, then `execve` of a genuine keyd) can pass
+  the check and read what follows; closing that needs a channel the kernel
+  binds to its peer (Mach or XPC) or a challenge answered with a key only
+  keyd holds.
+- **Both checks read this process's Team ID from its running code.** The
+  signing information comes from the file on disk, so `own_team` (`code.rs`)
+  checks the answer against the running code: a team must anchor it, and no
+  team must mean no Apple certificate, so swapping the file for an ad-hoc
+  copy never turns a signed keyd or app to the ad-hoc rules.
+- **An internal keyd holds the Okta credentials and runs the sign-in.** The username,
   password and TOTP seed are vault entries, written together by `okta_save`
   (which validates) and removed together by `okta_forget`. `ensure_signed_in`
   runs `keyd_core::okta::sign_in` (flow, attempt guard, log) once at a time
@@ -249,8 +283,17 @@ with the app's icon.
   owns the authenticated and signed-out markers
   ([auth.md](./auth.md#with-keyd-installed-keyd-holds-the-credentials-and-runs-the-sign-in)).
 - **Voyage, MinerU, Groq and the Okta sign-in go through it.** `credentials::Credentialed`
-  (`keyd_core::client::Client`, `app/keyd/core/src/client.rs`) is the client,
-  one connection per call. It treats a missing socket or a refused connect as keyd not
+  (`keyd_core::client::Client`, `app/keyd/core/src/client.rs`) is the client.
+  It shares a pool of up to 8 idle connections across its clones: a clean
+  buffered reply returns its connection to the pool, while `send_stream`
+  always opens and closes its own. When keyd exits idle while the client
+  holds pooled connections, the next call hits a write error or a zero-byte
+  close or reset before any reply byte arrives and clears the pool. A write
+  keyd never took is sent once more on a fresh connection (which starts keyd
+  again through launchd); a close after the write is retried only for a
+  read-only op or a forwarded GET, since a keyd killed mid-request may
+  already have sent a POST upstream. A failure on a fresh connection
+  surfaces as it is. It treats a missing socket or a refused connect as keyd not
   installed (`KeydError::Absent`), the only case in which a caller reads the
   keychain itself; every other error surfaces. The Voyage and MinerU clients,
   Groq transcription, the three keys' Settings commands
@@ -369,9 +412,11 @@ from it, and `state_rel` spells a state path the way rows and rules do
 (`library::at_launch`), a new install included, and is hidden from Explorer
 on Windows. Inside:
 
-- `oculus.db` — SQLite, everything structured. `DB_URL`
-  (`library/paths/db.rs`) is the string `tauri-plugin-sql` keys its
-  migrations by, and `app/src/lib/db/connection.ts` loads the same one
+- `oculus.db` — SQLite, everything structured. `db_url`
+  (`app/src-tauri/src/library/paths/db.rs`) returns relative `DB_URL` on Unix
+  and `sqlite:<abs>` on Windows; `app/src-tauri/src/lib.rs` registers
+  `tauri-plugin-sql` migrations under that URL and exposes it through
+  `get_db_url`, which `app/src/lib/db/connection.ts` loads
   (`app/tests/repo/dbUrl.test.ts`).
 - `agents/` — the docs, skills and memory layer a coding agent reads and
   writes ([cli.md](./cli.md#oculus-docs-writes-the-agents-folder)); the
@@ -428,9 +473,9 @@ The asset protocol's scope (`tauri.conf.json`, and `tauri.windows.conf.json`'s
 copy) names the library by its first character: `[!.]*` and `[!.]*/**` reach
 `courses/` and the student's own at the top but no dot-name there, then the
 top-level notes' `.assets/**` and, in the state folder, `agents/**`,
-`whiteboard-pages/**` and `studio/videos/**`. Never a `**` from the data
-dir's top: with `requireLiteralLeadingDot: false` it would match the
-database, the vault and the sessions in `.oculus/`.
+`whiteboard-pages/**`, `studio/videos/**` and `view-cache/**`. Never a `**`
+from the data dir's top: with `requireLiteralLeadingDot: false` it would match
+the database, the vault and the sessions in `.oculus/`.
 `the_asset_scope_reaches_the_library_and_never_the_rest_of_the_state_folder`
 (`app/src-tauri/src/library/paths/tests.rs`) matches the patterns as Tauri
 does and holds that boundary. The
@@ -518,13 +563,16 @@ folder with its new place; [library-move.md](./library-move.md)).
 - **`own_file_ok(rel, kind)` is the guard of every command that writes,
   renames or deletes the student's files** (notes, uploads, whiteboards,
   notebooks): in the own zone, the kind's extension, no dot-name (staging
-  files and a note's `.assets/` are dot-names), no `:`. Drawings add a
+  files and a note's `.assets/` are dot-names), no `:`. Drawings and notes add a
   refusal of any symlink on the way (`checked` in
-  `app/src-tauri/src/library/files/whiteboards.rs`).
+  `app/src-tauri/src/library/files/whiteboards.rs`, `document_path_in` in
+  `documents.rs`): every segment must be a real folder inside the data dir,
+  and a note's `.assets/` must not be a link either.
 - **IPC commands that read what the frontend names go through
   `resolve`** or `resolve_absolute` (`echo360_read_transcript`, which gets a
-  stored absolute path): `Outside` is refused, and so is a path whose
-  symlinks lead out of the data dir. `read_course_file` and
+  stored absolute path, and reads only a `.vtt`, `.srt` or `.txt` file in the
+  synced or own zone, `transcript_file` in `lectures/commands.rs`): `Outside`
+  is refused, and so is a path whose symlinks lead out of the data dir. `read_course_file` and
   `course_file_has_content` take a narrower list ([viewers.md](./viewers.md)):
   the state folder is refused but for the agents' workspace, the derived
   records and the view cache.
@@ -727,6 +775,12 @@ JavaScript.
 - WebKit has no public favicon API, so Rust fetches the icon beside each page
   load and emits `browser-favicon`; the frontend owns the `browser_favicons`
   rows. Rust sees events, the frontend owns rows — the same split as history.
+  `shell/browser/favicon.rs` asks only for the origin's `/favicon.ico` and
+  its root page's `<link rel=icon>`, never the page's own URL with its query.
+  Every hop, redirects included (five at most, eight seconds in all), is
+  `http`/`https` without credentials, resolved by `runtime::public_ip` and
+  refused unless every address is public, so a page cannot steer the fetch
+  at the machine or its network.
 
 ## Native pages show through holes the app opens
 

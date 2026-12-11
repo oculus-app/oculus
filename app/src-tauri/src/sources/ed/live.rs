@@ -40,6 +40,7 @@ impl Drop for LiveWorkspace {
 /// Open the workspace socket on `host` (`lessons::workspace_host`) with a
 /// connect ticket and wait for `init`.
 pub fn open_live_workspace(host: &str, ticket: &str) -> Result<LiveWorkspace, String> {
+    let _ws = crate::sync::trace::span("ed_ws_connect", "", host);
     let mut socket = open_socket(host, ticket)?;
     wait_for_init(&mut socket)?;
     Ok(LiveWorkspace { socket })

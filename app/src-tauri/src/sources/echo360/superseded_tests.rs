@@ -34,6 +34,7 @@ fn lecture(id: &str, title: &str, date: &str) -> Lecture {
         capture_secs: None,
         echo_intro_secs: Some(0.0),
         has_second_source: false,
+        restrict_download: false,
     }
 }
 

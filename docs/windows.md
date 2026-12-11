@@ -13,6 +13,8 @@ boundaries; native Windows acceptance testing is required before release.
 | Keyboard labels and caption controls | `app/src/lib/platform.ts`, `app/src/components/tabs/WindowControls.tsx` |
 | WebView2 keyboard dispatch | `app/src-tauri/src/shell/menu/windows.rs` |
 | Shared data directory and broker endpoint | `app/keyd/core/src/paths.rs` |
+| Frontend data root (`get_data_dir`, `useDataDir`) and `mediaSrc` | `app/src-tauri/src/lib.rs`, `app/src/hooks/backend/useDataDir.ts`, `app/src/lib/lectures/media/src.ts` |
+| Platform SQLite connection URL and `get_db_url` | `app/src-tauri/src/library/paths/db.rs`, `app/src-tauri/src/lib.rs`, `app/src/lib/db/connection.ts` |
 | Named pipes, DPAPI, file ACLs and broker lifetime | `app/keyd/core/src/platform/windows/` |
 | GUI broker startup | `app/src-tauri/src/auth/keyd/install.rs` |
 | WebView2 cookie sequencing | `app/src-tauri/src/shell/browser/windows.rs` |
@@ -25,8 +27,21 @@ boundaries; native Windows acceptance testing is required before release.
 
 `keyd_core::paths::data_dir()` returns `%USERPROFILE%\Oculus` on Windows.
 The GUI, `oculus.exe` and keyd use it directly; it does not depend on MSIX's
-AppData virtualization or a roaming profile's AppData directory. Browser data
-uses WebView2's default environment, shared by login and browser tabs.
+AppData virtualization or a roaming profile's AppData directory. The frontend
+reads the same path through `get_data_dir` (`app/src/hooks/backend/useDataDir.ts`,
+normalized to `/`) rather than Tauri's `appDataDir()`, and
+`app/src/lib/lectures/media/src.ts` treats Windows drive and UNC paths as
+absolute. Browser data uses WebView2's default environment, shared by login
+and browser tabs.
+
+`tauri-plugin-sql` resolves relative `sqlite:` URLs against
+`%APPDATA%\com.tchan.oculus`, so `library::paths::db_url` returns
+`sqlite:<abs>` under `%USERPROFILE%\Oculus\.oculus\oculus.db` on Windows (with
+`%` percent-encoded as `%25` for `sqlx-sqlite`) and relative `DB_URL` on Unix.
+`app/src-tauri/src/lib.rs` registers migrations under that URL and exposes it
+through `get_db_url`, which `app/src/lib/db/connection.ts` invokes before
+`Database.load`; `library::at_launch` ensures `.oculus\` exists before the
+database opens.
 
 Uninstalling the app leaves the profile folder, including the library and
 vault. Removing it deletes the user's saved coursework, notes and credentials.
@@ -67,7 +82,7 @@ identity before reading a request, pins
 its process object and confirms the PID and creation time. Release callers
 must run as the same user from the broker's installed MSIX package directory.
 The role gate still applies to each operation: only the app can receive a
-browser session or resume an Okta sign-in.
+browser session or, in an internal build, resume an Okta sign-in.
 
 The random vault master key is protected by user-scope DPAPI and held in an
 owner-only file. The vault uses authenticated encryption, file locking and
@@ -79,8 +94,8 @@ claiming protection against a compromised Windows user account.
 
 Unsigned NSIS installations have user-writable executable files and no MSIX
 package identity. Release keyd refuses that installation with a descriptive
-error. The NSIS artifact supports installation and shell testing; Canvas and
-headless Okta need the MSIX installation. The development preflight builds keyd with `--features dev`, enabling its
+error. The NSIS artifact supports installation and shell testing; Canvas
+(and an internal build's headless Okta) needs the MSIX installation. The development preflight builds keyd with `--features dev`, enabling its
 development broker policy. Cargo's debug profile alone does not select that
 policy. Development brokers must not be distributed as release packages.
 
@@ -170,11 +185,14 @@ installation, WebView2 behavior, broker identity or Store certification.
 The `render_memory` example reports peak working-set bytes with
 `GetProcessMemoryInfo` on Windows and peak RSS with `getrusage` on Unix.
 Windows CI runs native builds and tests when build inputs change. The manual
-Release workflow creates installers; [development.md](./development.md)
-explains artifact packaging and Partner Center configuration.
+Release workflow creates the NSIS installer (carrying Oculus's root `LICENSE`
+and the ffmpeg notices) and the MSIX package (`app/scripts/package-msix.mjs`
+stages `LICENSE`, the ffmpeg notices, and `THIRD-PARTY-NOTICES.txt` when
+present); [development.md](./development.md) explains artifact packaging and
+Partner Center configuration.
 
 On a fresh Windows account, verify MSIX installation and `oculus` execution
-alias, Okta sign-in and course sync, persisted credentials after restart,
+alias, Canvas sign-in and course sync, persisted credentials after restart,
 PDF/video/document editing, Voyage search and Groq transcription. Run Codex
 and opencode threads that invoke `oculus search`, then check descendant
 teardown when the app quits. Verify an executable copied outside the package
@@ -183,11 +201,9 @@ real x64 Windows laptop on the university network before Store submission.
 
 ## Gotchas
 
-- `%APPDATA%` is not the library root; all processes call the shared path helper.
-- Not fixed: the frontend's database URL (`sqlite:.oculus/oculus.db`) is
-  resolved by `tauri-plugin-sql` against `%APPDATA%\com.tchan.oculus`, while
-  Rust uses `%USERPROFILE%\Oculus`, so on Windows `Database.load` fails (no
-  `.oculus\` folder there) rather than creating a stray database.
+- `%APPDATA%` is not the library root; Rust calls `keyd_core::paths::data_dir()`,
+  and the frontend resolves the same root via `get_data_dir` and `get_db_url`
+  (`useDataDir.ts`, `connection.ts`).
 - A file named `vault.bin` at the data folder's top, with no vault in
   `.oculus\`, makes keyd refuse every vault op ("has not moved into … yet"),
   as it reads as a vault from before the state folder (`ops.rs`, `vault`).

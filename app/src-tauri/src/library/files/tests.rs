@@ -2,7 +2,8 @@ use std::path::Path;
 
 use super::commands::{file_has_content, reachable, readable};
 use super::documents::{
-    document_asset_ref, document_assets_dir, document_name, note_temp_path, write_note,
+    document_asset_ref, document_assets_dir, document_name, document_path_in, note_temp_path,
+    write_note,
 };
 use super::uploads::step_aside;
 use crate::library::drive::ops::names::free_name;
@@ -323,4 +324,68 @@ fn a_link_out_of_a_readable_folder_is_refused() {
     // A link that stays in a readable place reads that place's file.
     symlink(dir.join("timetable.md"), outputs.join("timetable.md")).unwrap();
     assert!(reachable(&dir, &workspace("outputs/timetable.md")).is_ok());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_document_path_never_goes_through_a_symlink() {
+    use std::os::unix::fs::symlink;
+
+    let scratch = crate::test_support::Scratch::new("document-symlinks");
+    let root = scratch.join("lib");
+    let outside = scratch.join("outside");
+    std::fs::create_dir_all(root.join("courses/X/Notes")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.md"), "x").unwrap();
+    std::fs::write(root.join("courses/X/Notes/plain.md"), "x").unwrap();
+
+    // A plain note, and one not yet written, resolve under the root.
+    let root_real = crate::runtime::platform::canonicalize(&root).unwrap();
+    assert_eq!(
+        document_path_in(&root, "courses/X/Notes/plain.md").unwrap(),
+        root_real.join("courses/X/Notes/plain.md")
+    );
+    assert_eq!(
+        document_path_in(&root, "courses/X/New/Sub/fresh.md").unwrap(),
+        root_real
+            .join("courses")
+            .join("X")
+            .join("New")
+            .join("Sub")
+            .join("fresh.md")
+    );
+
+    // A folder that links out of the library, a note that does, and a link
+    // that stays inside it are all refused.
+    symlink(&outside, root.join("courses/X/Escape")).unwrap();
+    symlink(
+        outside.join("secret.md"),
+        root.join("courses/X/Notes/linked.md"),
+    )
+    .unwrap();
+    symlink(root.join("courses/X/Notes"), root.join("courses/X/Alias")).unwrap();
+    for rel in [
+        "courses/X/Escape/secret.md",
+        "courses/X/Escape/new.md",
+        "courses/X/Notes/linked.md",
+        "courses/X/Alias/plain.md",
+    ] {
+        let err = document_path_in(&root, rel).unwrap_err();
+        assert!(err.contains("symlink"), "{rel}: {err}");
+    }
+
+    // A note's pictures folder may not be a link either.
+    let note = root_real.join("courses/X/Notes/plain.md");
+    symlink(
+        &outside,
+        note.parent()
+            .unwrap()
+            .join(crate::library::layout::note_assets_dir()),
+    )
+    .unwrap();
+    assert!(document_assets_dir(&note).is_err());
+    assert_eq!(
+        std::fs::read_to_string(outside.join("secret.md")).unwrap(),
+        "x"
+    );
 }

@@ -6,6 +6,7 @@ import {
   RUNAWAY_HEIGHT_CEILING,
   initialPageHeight,
   nextPageHeight,
+  PAGE_CSP,
   prepare,
   readPageHeight,
   type PageHeightReport,
@@ -181,4 +182,81 @@ test("only the inline document hides root and body overflow", () => {
     expect(doc).toContain('name="color-scheme" content="dark"');
     expect(doc).toContain(HEIGHT_MESSAGE);
   }
+});
+
+test("a prepared page carries a policy that keeps it off the network", () => {
+  const doc = prepare("<html><head><title>t</title></head><body></body></html>", "asset://localhost/x/", false);
+  expect(doc.indexOf('http-equiv="Content-Security-Policy"')).toBe(doc.indexOf("<head>") + "<head>".length + "<meta ".length);
+  expect(PAGE_CSP).toContain("default-src 'none'");
+  for (const closed of ["connect-src 'none'", "form-action 'none'", "frame-src 'none'", "object-src 'none'"])
+    expect(PAGE_CSP).toContain(closed);
+  // The height reporter and the page's own inline scripts still run.
+  expect(PAGE_CSP).toMatch(/script-src 'unsafe-inline' asset: /);
+  // Local files only: no remote scheme or wildcard anywhere.
+  expect(PAGE_CSP).not.toMatch(/https?:\/\/(?!asset\.localhost)|\*|'unsafe-eval'/);
+});
+
+test("the policy comes before the page's own base, so base-uri governs it", () => {
+  const doc = prepare('<head><base href="https://evil.example/"></head>', "asset://localhost/x/", true);
+  expect(doc.indexOf("Content-Security-Policy")).toBeLessThan(doc.indexOf("<base"));
+  expect(doc).not.toContain('<base href="asset://');
+  expect(PAGE_CSP).toContain("base-uri asset: http://asset.localhost https://asset.localhost");
+});
+
+test("a page without a head gets one that opens with the policy", () => {
+  const doc = prepare("<!doctype html><p>hi</p>", "asset://localhost/x/", true);
+  expect(doc.startsWith('<!doctype html><head><meta http-equiv="Content-Security-Policy"')).toBe(true);
+});
+
+test("the policy is anchored at the start and cannot be bypassed by comments, attributes, scripts or pre-head tags", () => {
+  const cspMeta = '<meta http-equiv="Content-Security-Policy"';
+  const base = "asset://localhost/x/";
+
+  // HTML comments containing fake <head> or <html> tags.
+  for (const payload of [
+    '<!-- <head> --><img src="https://evil.example/a">',
+    '<!-- <html> --><img src="https://evil.example/a">',
+    '<!doctype html><!-- <head> --><script src="https://evil.example/a.js"></script><head></head>',
+  ]) {
+    const doc = prepare(payload, base, false);
+    expect(doc.indexOf(cspMeta)).toBeGreaterThan(-1);
+    expect(doc.indexOf(cspMeta)).toBeLessThan(doc.indexOf("<!--"));
+    expect(doc.indexOf(cspMeta)).toBeLessThan(doc.indexOf("https://evil.example/"));
+  }
+
+  // Attributes containing fake <head> tags, both on an unrelated tag and on <html>.
+  const attrOther = prepare('<div title="<head>"><img src="https://evil.example/a"></div>', base, false);
+  expect(attrOther.indexOf(cspMeta)).toBeLessThan(attrOther.indexOf("<div"));
+
+  const attrHtml = prepare('<html title="<head>"><img src="https://evil.example/a"></html>', base, false);
+  expect(attrHtml.indexOf(cspMeta)).toBeGreaterThan(attrHtml.indexOf('<html title="<head>">'));
+  expect(attrHtml.indexOf(cspMeta)).toBeLessThan(attrHtml.indexOf("<img"));
+
+  const quotedGt = prepare('<html data-a=">" data-b=\'<head>\'><head data-x=">"><title>t</title></head></html>', base, false);
+  expect(quotedGt.indexOf(cspMeta)).toBe(quotedGt.indexOf('<head data-x=">">') + '<head data-x=">">'.length);
+
+  // Script-string containing "<head>".
+  const scriptStr = prepare('<script>const s = "<head>"; fetch("https://evil.example/a");</script>', base, false);
+  expect(scriptStr.indexOf(cspMeta)).toBeLessThan(scriptStr.indexOf('<script>const s'));
+
+  // Pre-<head> payloads (with or without leading <html>).
+  for (const payload of [
+    '<img src="https://evil.example/a"><script src="https://evil.example/b.js"></script><head></head>',
+    '<html><img src="https://evil.example/a"><head></head></html>',
+  ]) {
+    const doc = prepare(payload, base, false);
+    expect(doc.indexOf(cspMeta)).toBeLessThan(doc.indexOf("<img"));
+  }
+
+  // Leading UTF-8 BOM is stripped so it cannot open <body> ahead of the policy;
+  // a second BOM stays text, so the policy lands before it.
+  const bomDoctype = prepare("\uFEFF<!doctype html><html><head><title>t</title></head></html>", base, false);
+  expect(bomDoctype.startsWith("<!doctype html><html><head>" + cspMeta)).toBe(true);
+
+  const bomHead = prepare("\uFEFF<head><title>t</title></head>", base, false);
+  expect(bomHead.startsWith("<head>" + cspMeta)).toBe(true);
+
+  const doubleBom = prepare("\uFEFF\uFEFF<html><head></head></html>", base, false);
+  expect(doubleBom.startsWith("<head>" + cspMeta)).toBe(true);
+  expect(doubleBom.indexOf(cspMeta)).toBeLessThan(doubleBom.indexOf("\uFEFF"));
 });

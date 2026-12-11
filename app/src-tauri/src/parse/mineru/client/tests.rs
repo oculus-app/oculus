@@ -718,6 +718,44 @@ fn a_zip_that_climbs_out_of_its_directory_is_refused() {
 }
 
 #[test]
+fn a_zip_bomb_is_refused_by_entry_count_entry_size_and_total() {
+    let scratch = Scratch::new("cloud-bomb");
+    let small = Limits {
+        entries: 3,
+        entry_bytes: 100,
+        total_bytes: 150,
+    };
+    let refused = |name: &str, entries: &[(&str, Vec<u8>)]| {
+        let archive = scratch.join(format!("{name}.zip"));
+        fs::write(&archive, zip_of(entries)).unwrap();
+        let out = scratch.join(name);
+        let error = extract_within(&archive, &out, &small).unwrap_err();
+        assert!(
+            matches!(&error, ParseError::Document { code } if code == "oversized-result-zip"),
+            "{name}: {error}"
+        );
+        out
+    };
+    refused(
+        "count",
+        &[("a", vec![]), ("b", vec![]), ("c", vec![]), ("d", vec![])],
+    );
+    let out = refused("entry", &[("big.json", vec![b'x'; 101])]);
+    assert!(!out.join("big.json").exists());
+    refused("total", &[("one", vec![b'x'; 80]), ("two", vec![b'x'; 80])]);
+
+    // At the limits exactly, everything unpacks.
+    let archive = scratch.join("fits.zip");
+    fs::write(
+        &archive,
+        zip_of(&[("one", vec![b'x'; 100]), ("two", vec![b'x'; 50])]),
+    )
+    .unwrap();
+    extract_within(&archive, &scratch.join("fits"), &small).unwrap();
+    assert_eq!(fs::read(scratch.join("fits/two")).unwrap().len(), 50);
+}
+
+#[test]
 fn the_content_list_is_found_by_shape_not_by_name() {
     let scratch = Scratch::new("cloud-glob");
     let root = scratch.join("result");
@@ -1090,4 +1128,101 @@ fn clients_through_keyd_share_a_batch_and_direct_ones_go_by_token() {
     assert_eq!(direct("a"), direct("a"));
     assert_ne!(direct("a"), direct("b"));
     assert_ne!(direct("a"), keyd_client(&scratch).batch_key());
+}
+
+#[test]
+fn shared_broker_reuses_one_client_per_data_dir() {
+    let a = Scratch::new("mk-broker-a");
+    let b = Scratch::new("mk-broker-b");
+    let first = shared_broker(&a);
+    let second = shared_broker(&a);
+    let other = shared_broker(&b);
+    assert!(Arc::ptr_eq(&first, &second));
+    assert!(!Arc::ptr_eq(&first, &other));
+}
+
+#[test]
+fn page_count_permits_cap_concurrent_pdf_reads() {
+    use crate::providers::ratelimit::Permits;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let permits = Arc::new(Permits::new(super::archive::PAGE_COUNT_PERMITS));
+    let active = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            let (permits, active, peak) =
+                (Arc::clone(&permits), Arc::clone(&active), Arc::clone(&peak));
+            scope.spawn(move || {
+                super::archive::with_page_count_permit(&permits, || {
+                    let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(now, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(25));
+                    active.fetch_sub(1, Ordering::SeqCst);
+                });
+            });
+        }
+    });
+
+    assert!(
+        peak.load(Ordering::SeqCst) <= super::archive::PAGE_COUNT_PERMITS,
+        "peak concurrency exceeded cap: {}",
+        peak.load(Ordering::SeqCst)
+    );
+    assert_eq!(active.load(Ordering::SeqCst), 0);
+}
+
+fn transport_of(error: std::io::Error) -> ureq::Transport {
+    match ureq::Error::from(error) {
+        ureq::Error::Transport(transport) => transport,
+        ureq::Error::Status(..) => unreachable!("an io error is a transport error"),
+    }
+}
+
+fn is_refused(error: &ParseError) -> bool {
+    matches!(error, ParseError::Offline(detail) if detail == protocol::EXPIRED_REFUSED)
+}
+
+fn expired_handshake() -> ureq::Transport {
+    let tls = rustls::Error::InvalidCertificate(rustls::CertificateError::Expired);
+    transport_of(std::io::Error::new(std::io::ErrorKind::InvalidData, tls))
+}
+
+#[test]
+fn a_refused_expired_result_certificate_says_what_to_do_and_stops_retrying() {
+    let (error, retry) = protocol::result_transport_failure(&expired_handshake(), false);
+    assert!(is_refused(&error), "{error:?}");
+    assert!(!retry);
+}
+
+#[test]
+fn an_accepted_expired_certificate_keeps_the_real_transport_error() {
+    crate::parse::mineru::result_tls::record_expired_for_test(1_700_000_000);
+    for transport in [
+        expired_handshake(),
+        transport_of(std::io::Error::new(
+            std::io::ErrorKind::ConnectionReset,
+            "reset",
+        )),
+    ] {
+        let (error, retry) = protocol::result_transport_failure(&transport, true);
+        assert!(!is_refused(&error), "{error:?}");
+        assert!(retry);
+    }
+}
+
+#[test]
+fn a_non_tls_failure_after_an_expired_handshake_is_not_called_the_certificate() {
+    crate::parse::mineru::result_tls::record_expired_for_test(1_700_000_000);
+    for kind in [
+        std::io::ErrorKind::ConnectionReset,
+        std::io::ErrorKind::TimedOut,
+        std::io::ErrorKind::NotFound,
+    ] {
+        let transport = transport_of(std::io::Error::new(kind, "no route"));
+        let (error, retry) = protocol::result_transport_failure(&transport, false);
+        assert!(!is_refused(&error), "{error:?}");
+        assert!(retry, "{kind:?} is retried");
+    }
 }

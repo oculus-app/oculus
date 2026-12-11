@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { app, buildCli, cliPath, helperProgram, keydHelperApp } from "./runtime.mjs";
+import { app, buildCli, cliPath, helperProgram, internalBundle, internalOkta, keydHelperApp } from "./runtime.mjs";
 
 export const log = (msg) => console.log(`[keyd] ${msg}`);
 
@@ -30,9 +30,50 @@ export const variants = {
   bundle: { features: [], signedDir: join(crate, "target", "bundle") },
 };
 
-/** `cargo build` arguments for a variant; `rustflags` is the `--config` value. */
-export function cargoArgs(variant, rustflags) {
+/** A variant's cargo features: `dev` adds `internal-okta` for `dev:internal`;
+ *  `bundle` adds it only for an ad-hoc local `build:internal` bundle. */
+export function featuresOf(variant, env = process.env) {
   const { features } = variants[variant];
+  const okta = variant === "dev" ? internalOkta() : internalBundle(env);
+  return okta ? [...features, "internal-okta"] : features;
+}
+
+/**
+ * The identity the `bundle` variant signs with: `APPLE_SIGNING_IDENTITY`,
+ * the variable Tauri signs the app with, when it names a certificate; null
+ * for an ad-hoc signature (unset or `-`). The dev build is always ad-hoc.
+ */
+export function signingIdentity(variant, env = process.env) {
+  const identity = env.APPLE_SIGNING_IDENTITY;
+  return variant === "bundle" && identity && identity !== "-" ? identity : null;
+}
+
+/**
+ * `codesign` arguments for the helper at `path`. Ad-hoc is reproducible: no
+ * timestamp, and `-i` keeps the cdhash independent of the directory's name. A
+ * Developer ID signature adds the secure timestamp notarisation requires.
+ * Both carry the hardened runtime and keyd's identifier, which the app's
+ * check of keyd requires (docs/architecture.md).
+ */
+export function codesignArgs(variant, path, env = process.env) {
+  const identity = signingIdentity(variant, env);
+  return identity
+    ? ["-s", identity, "-f", "--options", "runtime", "--timestamp", "-i", KEYD_IDENTIFIER, path]
+    : ["-s", "-", "-f", "--options", "runtime", "-i", KEYD_IDENTIFIER, path];
+}
+
+/** `codesign --verify` arguments for the signed helper at `path`: strict, and
+ *  under a Developer ID also Apple-anchored with keyd's identifier. */
+export function verifyArgs(variant, path, env = process.env) {
+  const anchored = signingIdentity(variant, env)
+    ? [`-R=anchor apple generic and identifier "${KEYD_IDENTIFIER}"`]
+    : [];
+  return ["--verify", "--strict", ...anchored, path];
+}
+
+/** `cargo build` arguments for a variant; `rustflags` is the `--config` value. */
+export function cargoArgs(variant, rustflags, env = process.env) {
+  const features = featuresOf(variant, env);
   return [
     "build", "--release", "--locked",
     ...(features.length ? ["--features", features.join(",")] : []),
@@ -42,7 +83,8 @@ export function cargoArgs(variant, rustflags) {
 
 // macOS: a reproducible build, so the same source gives the same bytes from
 // any checkout and the signed cdhash the keychain trusts only changes when
-// keyd's source does; then an ad-hoc signature with the hardened runtime.
+// keyd's source does; then a signature with the hardened runtime, ad-hoc
+// unless a release names a Developer ID (`codesignArgs`).
 function buildForMacos(variant, signedDir) {
   const home = homedir();
   const cargoHome = process.env.CARGO_HOME ?? join(home, ".cargo");
@@ -81,7 +123,7 @@ function buildForMacos(variant, signedDir) {
     chmodSync(helperProgram(partial), 0o755);
     // codesign refuses extended attributes (Finder info, provenance) as detritus.
     execFileSync("xattr", ["-cr", partial]);
-    execFileSync("codesign", ["-s", "-", "-f", "-o", "runtime", "-i", KEYD_IDENTIFIER, partial], { stdio: "inherit" });
+    execFileSync("codesign", codesignArgs(variant, partial), { stdio: "inherit" });
     rmSync(signed, { recursive: true, force: true });
     renameSync(partial, signed);
   } finally {
@@ -94,7 +136,8 @@ function buildForMacos(variant, signedDir) {
 function buildForWindows(variant, signedDir) {
   const built = join(crate, "target", "release", "oculus-keyd.exe");
   rmSync(built, { force: true });
-  const args = ["build", "--release", "--locked", ...(variants[variant].features.length ? ["--features", variants[variant].features.join(",")] : [])];
+  const features = featuresOf(variant);
+  const args = ["build", "--release", "--locked", ...(features.length ? ["--features", features.join(",")] : [])];
   execFileSync("cargo", args, { cwd: crate, stdio: "inherit", windowsHide: true });
   if (!existsSync(built)) throw new Error(`cargo reported success but ${built} is not there`);
   mkdirSync(signedDir, { recursive: true });

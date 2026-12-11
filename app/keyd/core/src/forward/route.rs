@@ -124,6 +124,16 @@ impl Route {
         !matches!(self.auth, Auth::Bearer(_))
     }
 
+    /// The User-Agent keyd sends: a session route's is the browser string
+    /// the app's own university requests send, a cloud route's names the app.
+    pub(super) fn user_agent(&self) -> &'static str {
+        if self.is_session() {
+            crate::user_agent::BROWSER
+        } else {
+            crate::user_agent::APP
+        }
+    }
+
     /// The headers a client may set; keyd adds the credential itself.
     pub(super) fn client_headers(&self) -> &'static [&'static str] {
         if self.is_session() {

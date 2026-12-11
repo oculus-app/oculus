@@ -97,7 +97,12 @@ which brings an existing database's schema up before rewriting its paths
 - `auth login` launches the app for the SAML browser step, because a push or
   biometric challenge needs a human, and waits for keyd to report the sign-in
   ([auth.md](./auth.md#every-sign-in-ends-in-one-place)). `auth logout` is keyd's
-  `sign_out`; `auth ed <TOKEN>` stores a checked token in keyd. `auth setup` stores what `auth auto` needs
+  `sign_out`; `auth ed <TOKEN>` stores a checked token in keyd. `auth setup`,
+  `auth auto`, `auth forget` and `auth diagnose` exist only in an internal
+  build (`bun run dev:internal`,
+  [auth.md](./auth.md#okta-automated-sign-in-is-internal-only)), so
+  `docs/cli-reference.md`, generated from the published CLI, lists none of
+  them. `auth setup` stores what `auth auto` needs
   to sign in headlessly, in keyd's vault (the keychain when keyd is absent),
   then prints the code for the setup key just typed — nothing reads a stored
   password or key back; `auth forget` clears it
@@ -114,7 +119,10 @@ which brings an existing database's schema up before rewriting its paths
   documents (made first when it is missing) and keeping the Office file as
   the library row. `--no-embed`
   leaves the parse step enabled. `--no-parse` ends the run after the scrape
-  and calendar refresh.
+  and calendar refresh. Subjects scrape up to four at once
+  ([sync.md](./sync.md)): each prints its name when it starts, and a file line
+  names its phase and, while another subject runs beside it, its subject's
+  short code.
 - `run -l` syncs each subject's lecture list, then fetches the transcripts
   its lectures are missing through the app's own pass and prints how many
   came, how many Echo360 has not published yet and how many failed
@@ -176,6 +184,10 @@ rewriting itself in place is how a long run is told from a stuck one.
 - `status` reports the selected parser through `preflight`, so it never spends
   cloud quota; on the local engine it probes the loopback address with a
   three-second timeout.
+- `run`'s sync prints a line per file, with the phase's count for modules,
+  Ed lessons and Ed threads, and a line per subject that completes with the
+  run's count, so a board of 400 threads counts up rather than going quiet
+  ([sync.md](./sync.md#scraping-lives-in-rust-never-in-a-webview)).
 - `lecture end` takes several ids or `--all` (lectures with a transcript whose
   end was never looked for; every one with `--force`) and prints a line, or a
   JSON object per line with `--json`, per lecture. `--dry-run` asks the model

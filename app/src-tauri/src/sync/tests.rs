@@ -1,3 +1,5 @@
+mod parallel;
+
 use super::office::{
     is_csv_type, is_generic_binary, is_sheet_type, is_video, office_ext, office_ext_of,
 };

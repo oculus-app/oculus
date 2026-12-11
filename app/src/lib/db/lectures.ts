@@ -27,6 +27,9 @@ export interface Lecture {
   video2_path: string | null;
   /** 1 when Echo360 publishes a camera stream for this capture. */
   has_source2: number;
+  /** 1 when Echo360's copyright settings turn this recording's download off;
+   *  `echo360_download_video` refuses it (docs/sync.md). */
+  restrict_download: number;
   /** The transcript, in lecture time (`lib/lectures/timeline.ts`). Rust
    *  records it: Echo360's `transcript.vtt` or our own `source1.mp4.vtt`. */
   transcript_path: string | null;

@@ -1,18 +1,22 @@
 //! A challenge slide's workspace folder, `<NN>-<slide-slug>/` beside the slide
-//! file: a read-only mirror of the student's workspace on Ed, fetched every
-//! sync and by the slide's Resync. Ed's files are written at Ed's own paths
-//! and everything else in the folder is deleted, but only once a download has
-//! come in and unpacked.
+//! file: a read-only mirror of the student's workspace on Ed, fetched only by
+//! the slide's Resync, never by a sync, since connecting to a workspace starts
+//! a container on Ed. Ed's files are written at Ed's own paths and everything
+//! else in the folder is deleted, but only once a download has come in and
+//! unpacked.
+
+use std::sync::atomic::Ordering;
 
 use crate::library::layout::{self, SyncedKind};
 use crate::library::paths;
+use crate::sources::ed;
 use crate::sources::ed::workspace::{self, Keep, Pruned};
-use crate::sources::ed::{self, SlideExtras};
 use crate::sync::{Engine, FileEvent, Subject};
 
 /// Data-dir folder of per-challenge records, `<challenge_id>.json`, each
-/// marking a workspace whose folder may hold local edits. The mirror
-/// replaces them, so a run counts them for one log line, then deletes it.
+/// marking a workspace whose folder may hold local edits. A challenge's
+/// Resync replaces them, says how many in one log line, then deletes its
+/// record.
 pub(in crate::sync) const EDIT_RECORDS: &str = "ed-workspaces";
 
 /// What one mirror did to a challenge's folder: Ed's files written new,
@@ -26,24 +30,6 @@ pub struct Mirrored {
 }
 
 impl Engine {
-    /// The slide's workspace for the sync's lessons phase: a fetch that
-    /// fails becomes a note in the slide's file.
-    pub(super) fn lesson_workspace(
-        &self,
-        c: &Subject,
-        challenge_id: i64,
-        slide_title: &str,
-        slide_stem: &str,
-    ) -> SlideExtras {
-        match self.fetch_workspace(c, challenge_id, slide_title, slide_stem) {
-            Ok(_) => SlideExtras::default(),
-            Err(_) => SlideExtras {
-                note: Some("The challenge's files could not be fetched.".into()),
-                ..SlideExtras::default()
-            },
-        }
-    }
-
     /// One challenge's workspace resynced outside a sync (the slide's
     /// Resync); `slide_md` is the slide file's data-dir-relative path. The
     /// Ed course is resolved first, as the sync's Ed phase does, which
@@ -78,15 +64,22 @@ impl Engine {
             .workspace_zip(challenge_id, ed::open_live_workspace, |url| {
                 self.fetch_bytes(url)
             });
-        let records = self.data_dir.join(EDIT_RECORDS);
-        let had_edits = records.join(format!("{challenge_id}.json")).is_file();
-        self.mirror_workspace(c, slide_title, slide_stem, zip, had_edits)
+        let record = self
+            .data_dir
+            .join(EDIT_RECORDS)
+            .join(format!("{challenge_id}.json"));
+        let had_edits = record.is_file();
+        let mirrored = self.mirror_workspace(c, slide_title, slide_stem, zip, had_edits)?;
+        if had_edits {
+            self.forget_edit_record(&record);
+        }
+        Ok(mirrored)
     }
 
     /// Make the slide's folder hold exactly the files of Ed's `zip`: the
     /// rest deleted, then each of Ed's written. A failed download or a zip
     /// that will not unpack leaves the folder as it is: a `warning`, and the
-    /// error. `had_edits` counts what this replaced towards the run's line
+    /// error. `had_edits` counts what this replaced towards the Resync's line
     /// about local edits.
     pub(super) fn mirror_workspace(
         &self,
@@ -163,8 +156,7 @@ impl Engine {
             }
         }
         if had_edits {
-            self.replaced_edits
-                .set(self.replaced_edits.get() + replaced);
+            self.replaced_edits.fetch_add(replaced, Ordering::Relaxed);
         }
         Ok(mirrored)
     }
@@ -205,20 +197,24 @@ impl Engine {
         path: &str,
         bytes: &[u8],
     ) -> Result<paths::WriteAction, String> {
-        let root = self.data_dir.join(dir);
-        std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-        let target = workspace::resolve(&root, path)?;
-        let action = match std::fs::read(&target) {
-            Ok(existing) if existing == bytes => paths::WriteAction::Unchanged,
-            Ok(_) => paths::WriteAction::Updated,
-            Err(_) => paths::WriteAction::New,
-        };
-        if action != paths::WriteAction::Unchanged {
-            if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let action = {
+            let _s = crate::sync::trace::span("write", &c.code, path);
+            let root = self.data_dir.join(dir);
+            std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+            let target = workspace::resolve(&root, path)?;
+            let action = match std::fs::read(&target) {
+                Ok(existing) if existing == bytes => paths::WriteAction::Unchanged,
+                Ok(_) => paths::WriteAction::Updated,
+                Err(_) => paths::WriteAction::New,
+            };
+            if action != paths::WriteAction::Unchanged {
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                std::fs::write(&target, bytes).map_err(|e| e.to_string())?;
             }
-            std::fs::write(&target, bytes).map_err(|e| e.to_string())?;
-        }
+            action
+        };
         let rel = format!("{dir}/{path}");
         if action == paths::WriteAction::Updated {
             paths::purge_parse_artifacts(&self.data_dir, &rel);
@@ -240,14 +236,11 @@ impl Engine {
         Ok(action)
     }
 
-    /// Once a run has mirrored the lessons, say how many local edits it
-    /// replaced and delete the edit records (`EDIT_RECORDS`).
-    pub(in crate::sync) fn forget_edit_records(&self) {
-        let records = self.data_dir.join(EDIT_RECORDS);
-        if !self.options.ed_lessons || !records.is_dir() {
-            return;
-        }
-        let n = self.replaced_edits.get();
+    /// Once a Resync has mirrored a challenge with an edit record, say how
+    /// many local edits it replaced and delete `record`, then the records
+    /// folder once it is empty.
+    pub(in crate::sync) fn forget_edit_record(&self, record: &std::path::Path) {
+        let n = self.replaced_edits.swap(0, Ordering::Relaxed);
         if n > 0 {
             let edits = if n == 1 { "edit was" } else { "edits were" };
             self.reporter.log(
@@ -256,13 +249,17 @@ impl Engine {
                 &format!("{n} local {edits} replaced by Ed's copy: challenge files now mirror Ed"),
             );
         }
-        if let Err(e) = std::fs::remove_dir_all(&records) {
-            elog!("[oculus] {}: could not delete: {e}", records.display());
+        if let Err(e) = std::fs::remove_file(record) {
+            elog!("[oculus] {}: could not delete: {e}", record.display());
+        }
+        if let Some(records) = record.parent() {
+            // Fails, as it should, while another challenge's record is left.
+            let _ = std::fs::remove_dir(records);
         }
     }
 }
 
-/// The stem the sync mirrors a slide's challenge under (subject-relative, as
+/// The stem a slide's challenge is mirrored under (subject-relative, as
 /// `ed_lessons::slide_stem` builds it) from the slide file's data-dir-relative
 /// path. The mirror deletes what Ed lacks, so only a sanitised slide file two
 /// levels inside the subject's lessons folder is taken.

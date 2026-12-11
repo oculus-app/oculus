@@ -3,8 +3,7 @@
 use std::io::{BufReader, Read};
 use std::time::Duration;
 
-use super::{forward_head, forward_header, Client, KeydError};
-use crate::okta::LoginError;
+use super::{forward_head, forward_header, Client, KeydError, SignInRefusal};
 use crate::platform::Conn;
 
 /// The answer's body, read as keyd sends it. It ends when keyd closes the
@@ -25,7 +24,7 @@ impl Read for StreamBody {
 pub struct StreamedResponse {
     pub status: u16,
     pub headers: Vec<(String, String)>,
-    pub signin: Option<LoginError>,
+    pub signin: Option<SignInRefusal>,
     pub body: StreamBody,
 }
 

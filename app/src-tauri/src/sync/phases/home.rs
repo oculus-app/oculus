@@ -2,22 +2,28 @@
 
 use crate::library::layout::{self, SyncedFile};
 use crate::pages::md;
-use crate::sync::{Engine, LinkCrawl, SourceDates, Subject};
+use crate::sources::canvas::CanvasError;
+use crate::sync::phases::{Doc, Part};
+use crate::sync::{CourseCtx, Engine, SourceDates, Subject};
 
 impl Engine {
     pub(in crate::sync) fn scrape_home(
         &self,
         c: &Subject,
-        crawl: &mut LinkCrawl,
+        ctx: &mut CourseCtx,
     ) -> Result<(), String> {
-        let course = self
-            .canvas
-            .get_json(&format!(
-                "/api/v1/courses/{}?include[]=syllabus_body&include[]=public_description\
-                 &include[]=teachers&include[]=term",
-                c.id
-            ))
-            .unwrap_or(serde_json::Value::Null);
+        let course = match self.canvas.get_json(&format!(
+            "/api/v1/courses/{}?include[]=syllabus_body&include[]=public_description\
+             &include[]=teachers&include[]=term",
+            c.id
+        )) {
+            Ok(v) => v,
+            Err(e @ CanvasError::Throttled) => {
+                self.reporter.log("warning", &c.code, &format!("home: {e}"));
+                serde_json::Value::Null
+            }
+            Err(_) => serde_json::Value::Null,
+        };
 
         let name = course["name"].as_str().unwrap_or(&c.code).to_string();
         let term = course["term"]["name"].as_str().unwrap_or("");
@@ -45,14 +51,12 @@ impl Engine {
         // A course can have both a syllabus and a front page. Course timestamps
         // date the shell, not the syllabus body, so its source dates stay unknown.
         if let Some(syllabus) = course["syllabus_body"].as_str().filter(|s| !s.is_empty()) {
-            crawl.absorb(md::canvas_links(syllabus, c.id));
+            ctx.crawl.absorb(md::canvas_links(syllabus, c.id));
             let syllabus_path = layout::synced_file(SyncedFile::Syllabus);
-            let body = self.convert(syllabus, c, &syllabus_path);
-            let md = format!(
-                "{}\n---\n\n{body}",
-                header(&format!("{name} — Syllabus"), "")
-            );
-            self.write(c, &syllabus_path, md.as_bytes(), None)?;
+            let body = self.convert(syllabus, c, &syllabus_path, ctx);
+            let head = format!("{}\n---\n\n", header(&format!("{name} — Syllabus"), ""));
+            let parts = vec![Part::Text(head), Part::Body(body)];
+            self.queue_doc(c, ctx, Doc::new(&syllabus_path, parts));
         }
 
         let (body, source, dates) = match self
@@ -60,14 +64,27 @@ impl Engine {
             .get(&format!("/api/v1/courses/{}/front_page", c.id))
         {
             Ok(r) if r.ok() => match r.json() {
-                Ok(j) => match j["body"].as_str() {
-                    Some(b) if !b.is_empty() => {
-                        (b.to_string(), "Front Page", SourceDates::page(&j))
+                Ok(j) => {
+                    let found = match j["body"].as_str() {
+                        Some(b) if !b.is_empty() => {
+                            (b.to_string(), "Front Page", SourceDates::page(&j))
+                        }
+                        _ => (String::new(), "", SourceDates::default()),
+                    };
+                    if ctx.use_cache {
+                        if let Some(slug) = j["url"].as_str().filter(|s| !s.is_empty()) {
+                            ctx.front_page = Some((slug.to_string(), j));
+                        }
                     }
-                    _ => (String::new(), "", SourceDates::default()),
-                },
+                    found
+                }
                 Err(_) => (String::new(), "", SourceDates::default()),
             },
+            Err(e @ CanvasError::Throttled) => {
+                self.reporter
+                    .log("warning", &c.code, &format!("front page: {e}"));
+                (String::new(), "", SourceDates::default())
+            }
             _ => (String::new(), "", SourceDates::default()),
         };
         let (body, source, dates) = if body.is_empty() {
@@ -86,14 +103,18 @@ impl Engine {
             return Ok(());
         }
 
-        crawl.absorb(md::canvas_links(&body, c.id));
+        ctx.crawl.absorb(md::canvas_links(&body, c.id));
         let home_path = layout::synced_file(SyncedFile::Home);
-        let converted = self.convert(&body, c, &home_path);
-        let md = format!(
-            "{}\n---\n\n{converted}",
+        let converted = self.convert(&body, c, &home_path, ctx);
+        let head = format!(
+            "{}\n---\n\n",
             header(&name, &format!("\n> Source: {source}\n"))
         );
-        self.write_from(c, &home_path, md.as_bytes(), None, None, dates)?;
+        let doc = Doc {
+            dates,
+            ..Doc::new(&home_path, vec![Part::Text(head), Part::Body(converted)])
+        };
+        self.queue_doc(c, ctx, doc);
         Ok(())
     }
 }

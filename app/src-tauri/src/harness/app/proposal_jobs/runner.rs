@@ -188,19 +188,15 @@ async fn sync(
         });
     }
     let counts = std::sync::Arc::new(std::sync::Mutex::new((0_u64, 0_u64)));
-    let mut listener = None;
+    let mut listeners = Vec::new();
     let app_ref = &app;
     let counts_ref = &counts;
-    let listener_ref = &mut listener;
+    let listeners_ref = &mut listeners;
     let result =
         crate::sync::scrape::confirmed(app.clone(), targets, lectures, |run_id| async move {
             let app = app_ref;
             super::lifecycle::record_run(app, proposal_id, run_id).await?;
-            let counts = counts_ref.clone();
-            *listener_ref = Some(app.listen("scrape-file", move |event| {
-                let Ok(file) = serde_json::from_str::<Value>(event.payload()) else {
-                    return;
-                };
+            let count_file = |counts: &std::sync::Mutex<(u64, u64)>, file: &Value| {
                 if file["action"] != "new" {
                     return;
                 }
@@ -210,11 +206,30 @@ async fn sync(
                 } else {
                     counts.0 += 1;
                 }
+            };
+            let counts_single = counts_ref.clone();
+            listeners_ref.push(app.listen("scrape-file", move |event| {
+                let Ok(file) = serde_json::from_str::<Value>(event.payload()) else {
+                    return;
+                };
+                count_file(&counts_single, &file);
+            }));
+            let counts_batch = counts_ref.clone();
+            listeners_ref.push(app.listen("scrape-files-batch", move |event| {
+                let Ok(batch) = serde_json::from_str::<Value>(event.payload()) else {
+                    return;
+                };
+                let Some(events) = batch["events"].as_array() else {
+                    return;
+                };
+                for file in events {
+                    count_file(&counts_batch, file);
+                }
             }));
             Ok(())
         })
         .await;
-    if let Some(listener) = listener {
+    for listener in listeners {
         app.unlisten(listener);
     }
     result?;

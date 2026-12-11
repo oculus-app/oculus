@@ -28,6 +28,7 @@ fn a_thread_opens_with_its_front_matter_and_keeps_its_body() {
         region: Some("au"),
         course_id: 1,
         categories: &cats,
+        me: None,
     };
     let md = thread_md(&json!({"id": 98765}), &question(false), &board);
     assert!(
@@ -57,6 +58,7 @@ fn answered_follows_the_meta_line_and_is_null_off_questions() {
         region: None,
         course_id: 1,
         categories: &cats,
+        me: None,
     };
     // A staff answer on the listing counts, as on the meta line.
     let listing = json!({"id": 98765, "is_staff_answered": true});

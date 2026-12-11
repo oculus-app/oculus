@@ -6,7 +6,7 @@ import {
   setSubjectSelected,
   type SyncRunSummary,
 } from "@/lib/db";
-import { triggerSync } from "@/lib/pipeline/syncRunner";
+import { cancelSync, triggerSync } from "@/lib/pipeline/syncRunner";
 import { useIndexStore } from "@/stores/sync/indexStore";
 import { usePipelineStore, statusOf, type PipelineItem } from "@/stores/sync/pipelineStore";
 import { useParseStore } from "@/stores/sync/parseStore";
@@ -48,7 +48,7 @@ export function useSyncActions({
 
   const handleCancel = async () => {
     try {
-      await invoke("cancel_scrape");
+      await cancelSync();
     } catch {
       /* ignore */
     }

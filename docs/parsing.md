@@ -26,7 +26,7 @@ either. MinerU is ~100× faster than docling with formula enrichment, with 1% vs
 | Opening any file by path (`file_view`): the guard, an Office file's PDF, a spreadsheet's text, the view cache | `app/src-tauri/src/library/files/view/` |
 | Spreadsheets to text: conversion, page rows, startup reconcile | `app/src-tauri/src/pages/sheets/` |
 | Skipping a file: the `parse_skip` command and its marks | `app/src-tauri/src/sync/scrape/mod.rs`, `app/src-tauri/src/parse/skips.rs` (`Skips`) |
-| Prioritising a waiting file: the `parse_prioritise` command, the ranks, the local engine's gate | `app/src-tauri/src/sync/scrape/mod.rs`, `app/src-tauri/src/parse/priority.rs` (`Priority`), `app/src-tauri/src/parse/mineru/local/gate.rs` |
+| Prioritising a waiting file: `parse_prioritise` and `parse_set_viewed`, the two-tier ranks, the local engine's gate | `app/src-tauri/src/sync/scrape/mod.rs`, `app/src-tauri/src/parse/priority.rs` (`Priority`), `app/src-tauri/src/parse/mineru/local/gate.rs`, `app/src/hooks/sync/useViewedPriority.ts` |
 | Artifact names and purging | `app/src-tauri/src/library/layout/derived.rs`, `app/src-tauri/src/library/paths/course.rs` |
 | MinerU token commands (through `oculus-keyd`, else the keychain) + the pre-store token probe | `app/src-tauri/src/providers/mineru.rs`, `app/src-tauri/src/providers/credentials/` (`CloudKey`) |
 | Engine selection, endpoint override, local probe | `app/src-tauri/src/parse/commands.rs` |
@@ -39,14 +39,25 @@ either. MinerU is ~100× faster than docling with formula enrichment, with 1% vs
 ## MinerU's result CDN and its expired certificate
 
 Results download from `cdn-mineru.openxlab.org.cn`, whose certificate has
-expired. With Settings → Parsing's "Accept an expired download certificate"
-on (the default), `result_tls` re-verifies that host's expired certificate as
-of its last valid second: chain, signatures and host name are still checked,
-only the clock is excused. Any other host or certificate error is refused, and
-a renewed certificate passes the ordinary check, so the exception lapses on its
-own. Each handshake records what it found; while the exception is in use the
-Sync pipeline shows a warning icon (`ResultCertWarning`) and Settings says so.
-Turned off, downloads fail as `Offline` with "certificate expired".
+expired. Settings → Parsing's "Accept an expired download certificate" is off
+unless the student turns it on (`StoredParseSettings::accepts_expired_result_cert`:
+only a stored `true` counts). On, `result_tls` re-verifies that host's expired
+certificate as of its last valid second: chain, signatures and host name are
+still checked, only the clock is excused. Any other host or certificate error
+is refused, and a renewed certificate passes the ordinary check, so the
+exception lapses on its own. Each handshake records what it found.
+
+- Off, a download whose handshake rustls refused for an expired certificate
+  fails at once, without the other two attempts, as `Offline` with
+  `EXPIRED_REFUSED` (`result_transport_failure`,
+  `parse/mineru/client/protocol.rs`), which names the setting and local
+  MinerU as the two ways on. Any other transport failure — DNS, a timeout,
+  a reset — keeps its own detail and is retried, whatever the last handshake
+  recorded, and on, no failure is called the certificate; the Sync pipeline's
+  `ResultCertWarning` reads "Parse results blocked", and Settings → Parsing
+  says the same under the switch.
+- On and in use, the warning reads "Expired certificate" and Settings says
+  results are downloading anyway.
 
 ## Nothing falls back, so a failed parse must surface
 
@@ -122,8 +133,9 @@ was still progressing.
 - **Progress is counted, never inferred**: cloud sums per-task page counts;
   local reports a page count and then a finish, with no estimated bar between.
 - **A running parse names its phase** (`parse::Phase`, the `phase` field of a
-  `running` event): `converting` first, only for an Office file whose PDF
-  was missing or older than the original (`parse::events::converting`), then `upload_wait` (its batch is submitted, another file is
+  `running` event): `converting` first, for an Office file converting during a
+  sync or before a parse when its PDF is missing or older than the original
+  (`parse::events::converting`), then `upload_wait` (its batch is submitted, another file is
   uploading first; carries `bytes_total`), `uploading` (`bytes_done` and
   `bytes_total`, at most two events a second plus the final 100%), then
   `processing`. A document over several tasks uploads its file once per task,
@@ -150,7 +162,9 @@ that crashes hayro fails alone rather than through its batch.
 
 **Pages are counted by the renderer** (`client::page_count`, used by both
 engines, over `pdf_render::page_count`), the same count the embedder
-rasterises against, since `page_no` is the join key. It opens a PDF encrypted
+rasterises against, since `page_no` is the join key. At most
+`PAGE_COUNT_PERMITS` (2) PDFs are read and parsed by hayro concurrently so a
+burst of downloaded PDFs does not spike memory and CPU. It opens a PDF encrypted
 with an empty user password; a real password fails as `Document`
 `encrypted-pdf`. `parse_file` reports its own refusals (not a parseable file,
 not on disk) as `Io` too, so a sweep kick never vanishes.
@@ -158,17 +172,25 @@ not on disk) as `Io` too, so a sweep kick never vanishes.
 ## Office documents and LibreOffice
 
 Every Office conversion (an import, a sync, a parse, `file_view` in the
-library and in the agents' workspace) goes through `office_to_pdf`
-(`sync/office/convert.rs`): headless `soffice --convert-to pdf` on a copy in
-a scratch folder, with a private `-env:UserInstallation` per call, so it runs
-while the student has LibreOffice open and no copy writes a profile into
-their home.
+library and in the agents' workspace) goes through `sync/office/convert.rs`:
+headless `soffice --convert-to pdf` on copies in a scratch folder, with a
+private `-env:UserInstallation` per run, so it runs while the student has
+LibreOffice open and no copy writes a profile into their home.
+`office_to_pdf` converts one document; a sync's queue hands
+`office_files_to_pdf` several in one run, since starting LibreOffice is most
+of a small document's conversion time. Each input is copied in as
+`<index>.<ext>`, so two `notes.docx` from different courses cannot overwrite
+each other's PDF. LibreOffice skips a file it cannot load and still exits 0,
+so a missing PDF is that file's failure; a run that fails leaves every input
+without one, and the sync converts each such file again alone
+([sync.md](./sync.md#office-documents-are-stored-as-themselves-plus-a-derived-pdf)).
 
-- **One conversion at a time.** Each call waits its turn on one process-wide
-  lock (`convert::in_turn`); `soffice` holds several hundred MB. A viewer is
-  told `converting` before it waits (`doc_pdf::ensure`, `view/cache.rs`), so
-  a document queued behind another still says "Converting…".
-  `OFFICE_CONVERT_TIMEOUT` (180 s) covers the conversion, not the wait.
+- **One run at a time.** Each call waits its turn on one process-wide
+  lock (`convert::in_turn`); `soffice` holds several hundred MB, which
+  levels off a few documents into a batch. A viewer is told `converting` before it waits
+  (`doc_pdf::ensure`, `view/cache.rs`), so a document queued behind another
+  still says "Converting…". `OFFICE_CONVERT_TIMEOUT` (180 s) per document
+  covers the run, not the wait: a batch of N gets N times that.
 - **Which LibreOffice** (`find.rs`), looked for when the turn comes: the copy
   Oculus manages, then `OCULUS_SOFFICE`, then the places installers use
   (`/Applications` and `~/Applications/LibreOffice.app`, Homebrew's
@@ -256,7 +278,10 @@ templates, so the two are not tested on a real course file.
 
 ## An Office file without its PDF is converted first
 
-An import and a sync convert an Office file at once (`office_to_pdf`). One
+An import converts an Office file at once (`office_to_pdf`), and a sync queues
+it on its background FIFO worker (`app/src-tauri/src/sync/phases/office_queue.rs`),
+which converts what is queued together in one LibreOffice run, and waits for
+it before returning. One
 that arrives any other way — dropped in with Finder, written by a chat agent,
 carried by the library move — gets a row from `reconcile_own_files` but no
 `<name>.docx.pdf`. So `run_parse` converts a missing PDF itself
@@ -300,8 +325,8 @@ after the Trash hold and the skip check, before anything else; every caller
 - **The viewer converts without parsing** (`file_view`, below): it tries the
   same claim without waiting, and while a parse holds it, looks for the PDF
   every 300 ms rather than wait minutes for the parse to end.
-- `OFFICE_CONVERT_TIMEOUT` (180 s) bounds LibreOffice, and nothing else is
-  layered on it.
+- `OFFICE_CONVERT_TIMEOUT` (180 s per document in the run) bounds
+  LibreOffice, and nothing else is layered on it.
 
 ## `file_view` opens any file by its path
 
@@ -364,19 +389,28 @@ can and without artifacts always:
 - **Cloud**: a marked document leaves its batch before the ledger reservation
   and the submit, is checked again before each `PUT`, and fails its upload
   body's next read mid-`PUT`. A skip while its batch polls drops it, and its
-  result is never fetched. The waiting caller re-checks every 300 ms, so the
-  thread ends promptly; the document is then abandoned, so clearing the mark
+  result is never fetched. `CloudDocument::wait` registers a waiter with
+  `Skips::watch`, so `Skips::mark` wakes the waiting thread directly without
+  periodic polling; the document is then abandoned, so clearing the mark
   for a fresh parse cannot revive it.
 - **Local**: a blocking `/file_parse` cannot be aborted cleanly, so the mark is
   checked before and after taking `PARSE_GATE` and after the request returns.
 
 ## A waiting parse can be pushed to the front
 
-`parse_prioritise(relativePath)` resolves the same PDF key used by
-`InFlight` and `Skips` and gives it the next in-memory `Priority` rank.
-Prioritised files keep their press order. The rank is cleared when the
-parse ends. Active work continues while rank determines which waiter goes
-next.
+`Priority` (`app/src-tauri/src/parse/priority.rs`) ranks waiting parses in two
+tiers ahead of arrival order, keyed by the same PDF path used by `InFlight` and
+`Skips`:
+
+1. **Manual (`parse_prioritise`)**: explicit student presses, kept in press
+   order.
+2. **Viewed (`parse_set_viewed`)**: a single replaceable slot for the
+   PDF-backed file currently open in a viewer (`useViewedPriority`), so
+   browsing replaces the viewed slot without accumulating a queue or burying
+   manual presses.
+
+Either rank is cleared when the parse ends. Active work continues while rank
+determines which waiter goes next.
 
 - **Cloud batches** are selected when an in-flight slot frees. Files above
   the solo-upload threshold go first, ranked within that group. For a
@@ -477,7 +511,10 @@ So the engine select has **no confirmation, and none should be added** for
 symmetry with the embedding select, whose engines are different vector spaces
 ([retrieval.md](./retrieval.md#one-space-or-the-ranking-is-noise)).
 `parse_config()` reads the `parse` settings row — `engine` (`cloud` | `local`)
-and an optional `engineUrl` — and anything missing means `Cloud`.
+and an optional `engineUrl` — and caches it in memory per database path
+(invalidated by the `parse_set_*` commands); anything missing means `Cloud`.
+`parse::backend()` hands the resolved `ParseConfig` directly to the chosen
+engine.
 
 - **Both engines are always offered**: someone must be able to select Local and
   *then* start their server. Reachability is a status line, not a gate.
@@ -486,8 +523,10 @@ and an optional `engineUrl` — and anything missing means `Cloud`.
 - **The token row renders only under Cloud** — a key field under a backend that
   cannot use it invites pasted secrets.
 - **Settings states the privacy boundary for the selected engine**: Cloud sends
-  every PDF to MinerU's PRC-hosted storage (its 15-minute cache is not a
-  deletion guarantee); Local sends nothing off the machine.
+  every PDF to MinerU's PRC-hosted service (`mineru.net`,
+  `cdn-mineru.openxlab.org.cn`), which gives no guarantee that uploads or
+  results are deleted; Local sends nothing off the machine. Onboarding's
+  MinerU card says the same before a token is asked for.
 
 ## The local engine is one request per PDF to a server the user runs
 
@@ -545,6 +584,12 @@ The window is **5 s or 20 files**, with **8 batches in flight**.
   quote the signed URLs it issued.
 - Images stage in a scratch directory named unlike the link prefix, so a parse
   that dies halfway cannot overwrite prior artifacts.
+- **A result ZIP unpacks within limits**, from either engine
+  (`safe_extract` in `mineru/client/archive.rs`): every entry must land inside
+  the destination, at most 20,000 entries, 256 MiB an entry and 1 GiB in all.
+  Sizes are counted as bytes are written, not taken from the archive's
+  headers; past a limit the partial file is removed and the document fails
+  as `oversized-result-zip`, which surfaces like any failed parse.
 
 **The ledger (`mineru-usage.json`) guesses what is left**, because MinerU has no
 endpoint that says. Files over 200 MB or 200 pages are refused before upload;
@@ -566,7 +611,9 @@ shows in place of "no token".
 
 ## With `oculus-keyd` installed, no Oculus process holds the MinerU token
 
-`MinerUCloud::with_config` picks the route once per client, as Voyage's does
+`MinerUCloud::with_config` picks the route once per client, sharing one
+`Credentialed` broker per library folder (`shared_broker`) so concurrent parses
+reuse pooled `oculus-keyd` connections, as Voyage's does
 ([retrieval.md](./retrieval.md#with-oculus-keyd-installed-no-oculus-process-holds-the-voyage-key)).
 If the API root is MinerU's own (`https://mineru.net/api/v4`) and keyd answers
 `has mineru`, the two token-bearing calls (the batch submit and the poll) are

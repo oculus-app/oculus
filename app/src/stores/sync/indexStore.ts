@@ -15,7 +15,7 @@ import {
   getLectureSpanBacklog,
   getUnembeddedPdfs,
 } from "@/lib/pipeline/retrieval";
-import { prioritiseJob } from "@/lib/pipeline/queueOrder";
+import { prioritiseJob, takeNextJob } from "@/lib/pipeline/queueOrder";
 import { usePipelineStore } from "@/stores/sync/pipelineStore";
 import type { FollowedPath } from "@/lib/shell/pathFollow";
 
@@ -98,6 +98,9 @@ export interface IndexState {
   /** Move a queued file to the front, behind those already pushed. `false`
    *  when it is not waiting here (not queued, or already running). */
   prioritise: (relativePath: string) => boolean;
+  /** Set or clear the single currently viewed file slot, sorted behind manual
+   *  `prioritise` presses and ahead of unprioritised jobs. */
+  setViewed: (relativePath: string | null) => void;
   /** The pipeline table's retry. */
   enqueueFile: (file: DbFile) => void;
   /** The Index button: queue the whole backlog, PDFs then cut lectures. */
@@ -111,6 +114,8 @@ let queue: IndexJob[] = [];
 let inFlight: string | null = null;
 /** Paths pushed to the front, oldest press first (see `prioritiseJob`). */
 let pushed: string[] = [];
+/** Single replaceable slot for the file currently open in a viewer. */
+let viewed: string | null = null;
 
 /** The DB marks, written in order so a clear never lands before the mark it
  *  undoes; the worker waits on it so Rust's `done` cannot be overwritten. */
@@ -138,6 +143,7 @@ function dropQueue(): void {
   const dropped = queue;
   queue = [];
   pushed = [];
+  viewed = null;
   const ids = fileJobs(dropped).map((job) => job.fileId);
   persist(() => clearEmbedQueued(ids));
   const { items, touch } = usePipelineStore.getState();
@@ -202,6 +208,10 @@ export const useIndexStore = create<IndexState>((set, get) => ({
     queue = next.queue;
     pushed = next.pushed;
     return true;
+  },
+
+  setViewed: (relativePath) => {
+    viewed = relativePath;
   },
 
   enqueueFile: (file) => {
@@ -285,9 +295,12 @@ async function drain(): Promise<void> {
         stopped = true;
         break;
       }
-      const job = queue.shift();
-      if (!job) break;
-      pushed = pushed.filter((path) => path !== job.relativePath);
+      const picked = takeNextJob(queue, pushed, viewed);
+      if (!picked) break;
+      const { job } = picked;
+      queue = picked.queue;
+      pushed = picked.pushed;
+      viewed = picked.viewed;
 
       inFlight = job.relativePath;
       const progress = useIndexStore.getState().progress ?? blankProgress();

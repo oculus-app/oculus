@@ -5,8 +5,8 @@ use crate::okta::jar::Jar;
 use crate::okta::{Env, LoginError};
 
 pub(super) const IDX_MEDIA: &str = "application/ion+json; okta-version=1.0.0";
-/// Hygiene, not a known requirement: every leg here impersonates a browser.
-pub(super) const USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
+/// The one string every university request sends (`crate::user_agent`).
+pub(super) const USER_AGENT: &str = crate::user_agent::BROWSER;
 pub(super) const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
 /// Stops a policy we did not anticipate from looping.
 pub(super) const MAX_STEPS: usize = 12;

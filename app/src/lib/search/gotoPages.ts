@@ -217,9 +217,17 @@ const SETTINGS_INFO: Record<SettingsPageId, { description: string; words: readon
     description: "Disk space, the largest files, and starting over",
     words: ["disk", "space", "videos", "delete", "free up", "clean up", "big files", "reset", "start over", "wipe", "change university", "full"],
   },
+  about: {
+    description: "Version, where your data goes, the licence and third-party notices",
+    words: ["version", "license", "licence", "copyright", "open source", "credits", "privacy", "data", "attribution", "notices", "about"],
+  },
   agents: {
     description: "The command-line agents Oculus can call",
     words: ["ai", "cli", "claude code", "codex", "antigravity", "install", "update", "upgrade", "version", "permissions", "approvals", "coding agent"],
+  },
+  instructions: {
+    description: "Your name and how you like to study, read by every new chat",
+    words: ["custom instructions", "preferences", "personal", "personalise", "personalize", "profile", "name", "greeting", "study plan", "learning style", "system prompt", "tutor"],
   },
   skills: {
     description: "Skills, plugins and MCP servers",

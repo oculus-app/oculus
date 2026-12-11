@@ -13,13 +13,18 @@
     ],
     "security": {
       "assetProtocol": {
-        "scope": [
-          "$HOME/Oculus/[!.]*",
-          "$HOME/Oculus/[!.]*/**",
-          "$HOME/Oculus/.assets/**",
-          "$HOME/Oculus/.oculus/agents/**",
-          "$HOME/Oculus/.oculus/view-cache/**"
-        ]
+        "scope": {
+          "allow": [
+            "$HOME/Oculus/[!.]*",
+            "$HOME/Oculus/[!.]*/**",
+            "$HOME/Oculus/.assets/**",
+            "$HOME/Oculus/.oculus/agents/**",
+            "$HOME/Oculus/.oculus/whiteboard-pages/**",
+            "$HOME/Oculus/.oculus/studio/videos/**",
+            "$HOME/Oculus/.oculus/view-cache/**"
+          ],
+          "requireLiteralLeadingDot": false
+        }
       }
     }
   },
@@ -41,9 +46,11 @@
       "binaries/oculus-keyd"
     ],
     "resources": {
+      "../../LICENSE": "LICENSE",
+      "../../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
       "ffmpeg-notices/FFMPEG-LICENSE.txt": "FFMPEG-LICENSE.txt",
       "ffmpeg-notices/FFMPEG-README.txt": "FFMPEG-README.txt",
-      "../../LICENSE": "LICENSE"
+      "ffmpeg-notices/FFMPEG-SOURCE-OFFER.txt": "FFMPEG-SOURCE-OFFER.txt"
     }
   },
   "mainBinaryName": "oculus-app"

@@ -179,6 +179,10 @@ pub mod files {
         Err(super::unsupported())
     }
 
+    pub fn identity(_meta: &std::fs::Metadata) -> Option<(u64, u64)> {
+        None
+    }
+
     pub fn sync_dir(_dir: &Path) -> io::Result<()> {
         Err(super::unsupported())
     }

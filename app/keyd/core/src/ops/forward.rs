@@ -2,14 +2,16 @@
 //! credential from the vault attached and, on a session route, kept out of
 //! every answer.
 //!
-//! The `canvas` route also revives its session. A request whose session is
-//! missing, or whose answer says the session is dead (`forward::rejection`),
-//! signs in once through the same single flight and guard as every other
-//! sign-in (`State::sign_in`, `Trigger::Forward`) and is sent once more; a
-//! second rejection is the answer. A burst of rejected requests is therefore
-//! one sign-in: a request that finds the session replaced since it read it
-//! just retries. Ed never signs in here, because its token comes from a Canvas
-//! launch that only the app performs.
+//! With the Okta sign-in built in, the `canvas` route also revives its
+//! session. A request whose session is missing, or whose answer says the
+//! session is dead (`forward::rejection`), signs in once through the same
+//! single flight and guard as every other sign-in (`State::sign_in`,
+//! `Trigger::Forward`) and is sent once more; a second rejection is the
+//! answer. A burst of rejected requests is therefore one sign-in: a request
+//! that finds the session replaced since it read it just retries. Without
+//! it, a rejected answer is returned as it is, its `Set-Cookie` not absorbed.
+//! Ed never signs in here, because its token comes from a Canvas launch that
+//! only the app performs.
 //!
 //! A session request is bound to the site it read first: each send reads the
 //! session together with the site and refuses to go on if the site moved, and
@@ -19,14 +21,15 @@ use std::io::Cursor;
 
 use serde_json::{json, Value};
 
-use super::site::check_claim;
+use super::site::check_claim_in;
 use super::{BodyStream, OpError, Reply, State};
 use crate::forward::{read_capped, session_rejected, Auth, Call, Opened, Route};
+#[cfg(feature = "okta")]
 use crate::okta::{outcome_to_wire, Trigger};
 use crate::platform::Caller;
 use crate::session::{store, Kind};
 use crate::site::Site;
-use crate::vault::Vault;
+use crate::vault::{Entries, Stamp, Vault};
 
 /// Headers a session route's answer never carries to the client: a rotated
 /// cookie is absorbed into the vault instead, and the rest would echo a
@@ -81,24 +84,44 @@ impl State {
 
         let vault = self.vault()?;
         let secret = route.auth.secret();
-        self.import_once(&vault, secret)?;
+        let imported = self.import_once(&vault, secret)?;
         let mut trail = Trail::default();
         let mut bound = None;
+        let mut loaded_session: Option<(Entries, Option<Stamp>, u64)> = None;
         let (opened, absorb) = if route.is_session() {
             self.import_sessions(&vault)?;
-            let site = self.site(&vault)?;
-            check_claim(&site, req)?;
+            // Read generation before loading the vault so a concurrent change
+            // between the two counts as one.
+            let seen = self.generation.get();
+            let (entries, stamp) = vault.load_stamped()?;
+            check_claim_in(&entries, req)?;
+            let site = self.site_in(&entries)?;
             let route = route.at(&site);
             let sent = (&route, &site);
-            let answer = self.send_session(caller, sent, &vault, &call, body, &mut trail)?;
+            let (opened, absorb, first_attempt) = self.send_session(
+                caller,
+                sent,
+                &vault,
+                (&entries, seen),
+                &call,
+                body,
+                &mut trail,
+            )?;
             bound = Some(site);
-            answer
+            if first_attempt {
+                loaded_session = Some((entries, stamp, seen));
+            }
+            (opened, absorb)
         } else {
-            let credential = vault
-                .get(secret)?
+            let entries = match imported {
+                Some(entries) => entries,
+                None => vault.load()?,
+            };
+            let credential = entries
+                .get(secret)
                 .filter(|v| !v.is_empty())
                 .ok_or_else(|| OpError::new("missing", format!("no {name} key is stored")))?;
-            (self.upstream.open(route, &call, &credential, body)?, false)
+            (self.upstream.open(route, &call, credential, body)?, false)
         };
 
         let mut headers = opened.headers;
@@ -112,10 +135,18 @@ impl State {
             if absorb && matches!(route.auth, Auth::Cookie(_)) && !set_cookies.is_empty() {
                 let kind = Kind::ALL.into_iter().find(|k| k.secret() == secret);
                 if let (Some(kind), Some(site)) = (kind, &bound) {
+                    let loaded = loaded_session.as_ref().and_then(|(e, stamp, seen)| {
+                        Some((e.get(secret)?, stamp.as_ref()?, *seen))
+                    });
                     let still = |e: &_| self.site_in(e).is_ok_and(|now| now == *site);
-                    if let Err(e) =
-                        store::absorb(&vault, &self.generation, kind, &set_cookies, still)
-                    {
+                    if let Err(e) = store::absorb_with_loaded(
+                        &vault,
+                        &self.generation,
+                        kind,
+                        &set_cookies,
+                        loaded,
+                        still,
+                    ) {
                         crate::log(&format!("{name}: a rotated cookie was not saved: {e}"));
                     }
                 }
@@ -164,28 +195,35 @@ impl State {
     }
 
     /// A session route's request, sent to the route's origin at `site`: the
-    /// answer to send back, and whether its `Set-Cookie` belongs to the
-    /// session (a rejected answer's does not).
+    /// answer to send back, whether its `Set-Cookie` belongs to the session
+    /// (a rejected answer's does not), and whether it came from the initial
+    /// `entries` snapshot (not a retry).
+    #[cfg(feature = "okta")]
+    #[allow(clippy::too_many_arguments)]
     fn send_session(
         &self,
         caller: &Caller,
         (route, site): (&Route, &Site),
         vault: &Vault,
+        (entries, seen): (&Entries, u64),
         call: &Call,
         body: &[u8],
         trail: &mut Trail,
-    ) -> Result<(Opened, bool), OpError> {
+    ) -> Result<(Opened, bool, bool), OpError> {
         let revives = matches!(route.auth, Auth::Cookie(_));
         let sso_host = site.sso_host();
         let sso_host = sso_host.as_deref();
-        // Before the session is read, so a change in between counts as one.
-        let seen = self.generation.get();
 
-        let rejected = match self.send_once(route, site, vault, call, body)? {
+        let first = entries
+            .get(route.auth.secret())
+            .filter(|v| !v.is_empty())
+            .map(|session| self.upstream.open(route, call, session, body))
+            .transpose()?;
+        let rejected = match first {
             None if !revives => return Err(missing(route, None)),
             None => None,
             Some(opened) => match judge(route, sso_host, opened, revives) {
-                Judged::Fine(opened) => return Ok((opened, true)),
+                Judged::Fine(opened) => return Ok((opened, true, true)),
                 Judged::Rejected(opened) => Some(opened),
             },
         };
@@ -206,7 +244,7 @@ impl State {
                     return match rejected {
                         Some(opened) => {
                             trail.signin = Some(signin);
-                            Ok((opened, false))
+                            Ok((opened, false, true))
                         }
                         None => Err(missing(route, Some(signin))),
                     };
@@ -218,14 +256,42 @@ impl State {
         match self.send_once(route, site, vault, call, body)? {
             None => Err(missing(route, None)),
             Some(opened) => match judge(route, sso_host, opened, true) {
-                Judged::Fine(opened) => Ok((opened, true)),
+                Judged::Fine(opened) => Ok((opened, true, false)),
                 Judged::Rejected(opened) => {
                     if signed_in {
                         crate::log(&format!("{}: still rejected after a sign-in", route.name));
                     }
-                    Ok((opened, false))
+                    Ok((opened, false, false))
                 }
             },
+        }
+    }
+
+    /// `send_session` in a build without the sign-in: one send with the
+    /// session in `entries`, a missing session is `missing`, and a rejected
+    /// answer is returned with its `Set-Cookie` left out of the vault.
+    #[cfg(not(feature = "okta"))]
+    #[allow(clippy::too_many_arguments)]
+    fn send_session(
+        &self,
+        _caller: &Caller,
+        (route, site): (&Route, &Site),
+        _vault: &Vault,
+        (entries, _seen): (&Entries, u64),
+        call: &Call,
+        body: &[u8],
+        _trail: &mut Trail,
+    ) -> Result<(Opened, bool, bool), OpError> {
+        let revives = matches!(route.auth, Auth::Cookie(_));
+        let sso_host = site.sso_host();
+        let session = entries
+            .get(route.auth.secret())
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| missing(route, None))?;
+        let opened = self.upstream.open(route, call, session, body)?;
+        match judge(route, sso_host.as_deref(), opened, revives) {
+            Judged::Fine(opened) => Ok((opened, true, true)),
+            Judged::Rejected(opened) => Ok((opened, false, true)),
         }
     }
 
@@ -233,6 +299,7 @@ impl State {
     /// The session and the site come from one read, and a site other than
     /// `site`, the one `route` points at, ends the request: the session held
     /// now was made for the new site's origin.
+    #[cfg(feature = "okta")]
     fn send_once(
         &self,
         route: &Route,
@@ -648,6 +715,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "okta")]
     #[test]
     fn a_retry_after_the_site_moved_is_refused_and_sends_nothing_more() {
         let dir = Scratch::new("fwd-retry-moved");

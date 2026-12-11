@@ -1,5 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import * as core from "@tauri-apps/api/core";
+import * as dataDir from "@/hooks/backend/useDataDir";
 import { cuesBetween, fmtRange, spanAt, type Cue } from "@/lib/lectures/media";
+
+/** A copy of `media/src.ts` of this file's own: the module asks for the media
+ *  server once and keeps the answer, and an earlier test file's never-answered
+ *  `invoke` would leave this one waiting on it. */
+const { mediaSrc } = (await import("../../../src/lib/lectures/media/src.ts?media-test")) as typeof import("@/lib/lectures/media/src");
 
 describe("chronological playback spans", () => {
   test("selects the last started entry, including exact boundaries and duplicate starts", () => {
@@ -59,5 +66,31 @@ describe("cuesBetween", () => {
     expect(cuesBetween(cues, 25, 15)).toEqual([]);
     expect(cuesBetween(cues, NaN, 20)).toEqual([]);
     expect(cuesBetween([], 10, 20)).toEqual([]);
+  });
+});
+
+describe("mediaSrc path resolution", () => {
+  test("keeps Unix, Windows drive, and UNC paths absolute and prefixes relative paths with dataDir", async () => {
+    const invoke = spyOn(core, "invoke").mockResolvedValue({ port: 4321, token: "tok" });
+    const load = spyOn(dataDir, "loadDataDir").mockResolvedValue("C:/Users/x/Oculus");
+    try {
+      for (const absolute of [
+        "/Users/x/Library/Application Support/com.tchan.oculus/courses/a.mp4",
+        "C:\\Users\\x\\Oculus\\courses\\a.mp4",
+        "C:/Users/x/Oculus/courses/a.mp4",
+        "\\\\server\\share\\video.mp4",
+      ]) {
+        const url = new URL(await mediaSrc(absolute));
+        expect(url.searchParams.get("path")).toBe(absolute);
+      }
+      expect(load).toHaveBeenCalledTimes(0);
+
+      const relUrl = new URL(await mediaSrc("courses/COMP1000/Recordings/l1.mp4"));
+      expect(relUrl.searchParams.get("path")).toBe("C:/Users/x/Oculus/courses/COMP1000/Recordings/l1.mp4");
+      expect(load).toHaveBeenCalledTimes(1);
+    } finally {
+      load.mockRestore();
+      invoke.mockRestore();
+    }
   });
 });

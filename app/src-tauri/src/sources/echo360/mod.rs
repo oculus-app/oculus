@@ -12,6 +12,7 @@ pub mod embed;
 mod ffmpeg;
 mod intro;
 mod media;
+mod slots;
 mod store;
 mod superseded;
 mod syllabus;
@@ -20,6 +21,8 @@ pub mod transcripts;
 
 #[cfg(test)]
 mod superseded_tests;
+#[cfg(test)]
+mod sync_tests;
 #[cfg(test)]
 mod tests;
 
@@ -37,6 +40,10 @@ pub use syllabus::syllabus;
 /// `connect`'s answer for a course with no Echo360 tool — no lectures, not a
 /// failure.
 pub const NO_TOOL: &str = "this course has no Echo360 tool";
+
+/// The refusal for a recording whose copyright settings turn download off,
+/// course lecture and embedded video alike; the frontend matches it verbatim.
+pub const DOWNLOAD_OFF: &str = "Download is turned off for this video";
 
 pub struct Session {
     /// `https://host` of the Echo360 region the launch landed on.
@@ -94,6 +101,10 @@ pub struct Lecture {
     pub echo_intro_secs: Option<f64>,
     /// A room-camera stream alongside the Presenter screen (`second_source_hint`).
     pub has_second_source: bool,
+    /// Echo360's copyright settings turn download off (`download_restricted`):
+    /// it streams on Echo360 and is never downloaded.
+    #[serde(default)]
+    pub restrict_download: bool,
 }
 
 /// `hd1.mp4` is the Presenter screen, `hd2.mp4` the room camera if any — two

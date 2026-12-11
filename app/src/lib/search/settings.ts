@@ -3,9 +3,11 @@ import {
   FilePdf,
   Globe,
   GraduationCap,
+  Info,
   Graph,
   HardDrives,
   Lightning,
+  NotePencil,
   PaintBrush,
   PuzzlePiece,
   ShareNetwork,
@@ -34,7 +36,9 @@ export type SettingsPageId =
   | "browser"
   | "device-sharing"
   | "storage"
+  | "about"
   | "agents"
+  | "instructions"
   | "skills"
   | "opencode"
   | "jobs"
@@ -65,7 +69,9 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "browser", label: "Browser", icon: Globe, group: "General" },
   { id: "device-sharing", label: "Device sharing", icon: ShareNetwork, group: "General" },
   { id: "storage", label: "Storage", icon: HardDrives, group: "General" },
+  { id: "about", label: "About & Licenses", icon: Info, group: "General" },
   { id: "agents", label: "Agents", icon: Robot, group: "AI" },
+  { id: "instructions", label: "Instructions", icon: NotePencil, group: "AI" },
   { id: "skills", label: "Skills and MCP", icon: PuzzlePiece, group: "AI", fullBleed: true },
   { id: "opencode", label: "opencode", icon: OpencodeIcon, group: "AI", fullBleed: true },
   { id: "jobs", label: "Jobs", icon: Lightning, group: "AI" },
@@ -122,7 +128,9 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   page("canvas", ["sign in", "login", "session", "authenticate", "connect", "disconnect"]),
   ...rows("canvas", "Canvas", [
     ["Canvas address", ["university", "url", "school", "institution"]],
-    ["Sign in without the browser", ["okta", "password", "keychain", "authenticator"]],
+    ...(__INTERNAL_OKTA__
+      ? ([["Sign in without the browser", ["okta", "password", "keychain", "authenticator"]]] as const)
+      : []),
   ]),
   ...section("canvas", "Setup", ["onboarding", "first run", "welcome"], [
     ["Run setup again", ["onboarding", "start over"]],
@@ -158,9 +166,18 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   ...rows("storage", "Storage", [["Largest files"]]),
   ...section("storage", "Start over", ["reset", "wipe", "delete library", "change university"]),
 
+  page("about", ["version", "license", "licence", "copyright", "open source", "credits", "privacy", "data"]),
+  ...section("about", "Where your data goes", ["privacy", "data flow", "egress", "mineru", "voyage", "groq", "third party", "academic integrity"]),
+  ...section("about", "License", ["licence", "apache"]),
+  ...section("about", "Third-party notices", ["notices", "open source", "fonts", "ffmpeg", "attribution", "credits"]),
+
   page("agents", ["ai", "cli"]),
   ...section("agents", "CLI agents", ["claude code", "codex", "opencode", "antigravity", "install", "sign in", "update", "upgrade", "version"]),
   ...section("agents", "Antigravity approvals", ["permissions", "revoke"]),
+
+  page("instructions", ["custom instructions", "preferences", "personal", "personalise", "personalize", "profile", "study plan", "how I study", "learning style", "system prompt"]),
+  ...section("instructions", "Your name", ["name", "call me", "nickname", "greeting", "home"]),
+  ...section("instructions", "How you like to study", ["instructions", "plan", "prompt", "tutor", "learn"]),
 
   page("skills", ["ai", "skill", "skills", "mcp", "servers", "plugins", "connectors", "SKILL.md", "slash", "commands", "instructions", "tools", "switch", "turn off", "disable", "enable", "off"]),
   // The page's tabs and groups; a result switches to its tab (and a group's pill).

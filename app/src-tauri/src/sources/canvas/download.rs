@@ -18,10 +18,12 @@ impl Canvas {
         on_progress: &dyn Fn(u8),
         cancelled: &dyn Fn() -> bool,
     ) -> Result<u64, String> {
-        let resp = self.open_stream(url_or_path).map_err(|e| match e {
-            CanvasError::Unreachable(why) => format!("download failed: {why}"),
-            other => other.to_string(),
-        })?;
+        let resp = self
+            .open_stream(url_or_path, cancelled)
+            .map_err(|e| match e {
+                CanvasError::Unreachable(why) => format!("download failed: {why}"),
+                other => other.to_string(),
+            })?;
         if !(200..300).contains(&resp.status) {
             return Err(format!("download HTTP {}", resp.status));
         }
@@ -56,18 +58,23 @@ impl Canvas {
 
     /// The final response of the redirect chain from `url_or_path`, its body
     /// unread.
-    fn open_stream(&self, url_or_path: &str) -> Result<Streamed, CanvasError> {
+    fn open_stream(
+        &self,
+        url_or_path: &str,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Streamed, CanvasError> {
         let mut url = self.resolve(url_or_path)?;
         for followed in 0.. {
             let resp = if self.is_canvas(&url) {
-                self.hop_stream(&url)?
+                self.hop_stream(&url, cancelled)?
             } else {
-                transport::direct_stream(&url)?
+                transport::direct_stream(&self.file_hosts, &url)?
             };
             let Some(next) = transport::redirect(resp.status, resp.header("location"), &url)?
             else {
                 return Ok(resp);
             };
+            drop(resp);
             if followed == transport::MAX_REDIRECTS {
                 return Err(CanvasError::Failed(format!(
                     "the download redirected more than {} times",

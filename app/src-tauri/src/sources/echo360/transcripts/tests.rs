@@ -39,6 +39,7 @@ fn lecture(id: &str) -> Lecture {
         capture_secs: Some(3064.105),
         echo_intro_secs: Some(0.0),
         has_second_source: false,
+        restrict_download: false,
     }
 }
 

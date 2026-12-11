@@ -35,6 +35,15 @@ pub async fn check_canvas_session() -> Result<String, String> {
     .map_err(|e| e.to_string())
 }
 
+/// The student's Canvas display name, for Home's greeting.
+#[tauri::command]
+pub async fn canvas_short_name() -> Result<String, String> {
+    crate::runtime::blocking::run(|| {
+        crate::sources::canvas::Canvas::open(&crate::library::paths::data_dir()).short_name()
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn launch_canvas_auth(app: AppHandle) -> Result<(), String> {
     login_window::open_canvas_window(app)
@@ -66,7 +75,7 @@ pub async fn end_session(app: &AppHandle) -> Result<(), String> {
         }),
     );
     done.await
-        .map_err(|_| "Could not clear the browser’s Canvas and Okta cookies".to_string())?;
+        .map_err(|_| "Could not clear the browser’s Canvas and SSO cookies".to_string())?;
     tauri::async_runtime::spawn_blocking(|| {
         session::sign_out(&Credentialed::at(&crate::library::paths::data_dir()))
     })

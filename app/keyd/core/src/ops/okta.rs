@@ -210,7 +210,7 @@ impl State {
     fn import_okta(&self, vault: &Vault) -> Result<(), OpError> {
         names::OKTA
             .iter()
-            .try_for_each(|name| self.import_once(vault, name))
+            .try_for_each(|name| self.import_once(vault, name).map(|_| ()))
     }
 
     /// `{username, password, totp_secret}` in, `{"saved": true}` out. Invalid
@@ -264,14 +264,7 @@ impl State {
     /// `okta_forget`'s work, which `site_set` does too: whether any value was
     /// there, and what became of the old items.
     pub(super) fn forget_okta(&self, vault: &Vault) -> Result<(bool, Removal), OpError> {
-        let existed = vault.update(|e| {
-            let mut any = false;
-            for name in names::OKTA {
-                any |= e.remove(name);
-                e.insert(&names::imported(name), "1");
-            }
-            any
-        })?;
+        let existed = State::drop_okta_entries(vault)?;
         Ok((existed, self.remove_legacy(names::OKTA)))
     }
 

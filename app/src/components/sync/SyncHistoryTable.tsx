@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import type { SyncRunSummary } from "@/lib/db";
 import { usePagedRows } from "@/components/ui/table/TablePagination";
 import { GridTable, HeaderLabels } from "@/components/ui/table/GridTable";
-import type { SyncProgress } from "@/stores/sync/syncStore";
+import type { SyncCount } from "@/stores/sync/syncStore";
 import { COLS } from "@/components/sync/history/constants";
 import { groupByDay } from "@/components/sync/history/groupByDay";
 import { RunRow } from "@/components/sync/history/RunRow";
@@ -24,7 +24,7 @@ export function SyncHistoryTable({
   focusRunId = null,
 }: {
   runs: SyncRunSummary[];
-  progress: SyncProgress | null;
+  progress: SyncCount | null;
   focusRunId?: number | null;
 }) {
   const [expanded, setExpanded] = useState<Set<number>>(new Set());

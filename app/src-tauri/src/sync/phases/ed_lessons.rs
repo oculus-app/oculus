@@ -20,7 +20,7 @@ impl Engine {
     ) -> Result<(), String> {
         let list = self.ed.lessons(course_id)?;
         for (i, listing) in list.lessons.iter().enumerate() {
-            if self.reporter.cancelled() {
+            if self.stopped() {
                 break;
             }
             let title = listing["title"].as_str().unwrap_or("Lesson");
@@ -69,7 +69,7 @@ impl Engine {
 
         let mut slides = Vec::new();
         for (i, slide) in ed::sorted_slides(&lesson).into_iter().enumerate() {
-            if self.reporter.cancelled() {
+            if self.stopped() {
                 return Ok(());
             }
             let Some(slide_id) = slide["id"].as_i64() else {
@@ -83,13 +83,12 @@ impl Engine {
             ) {
                 ("pdf", _) => self.lesson_pdf(c, slide, slide_id, &slide_stem),
                 ("quiz", _) => self.lesson_quiz(c, slide_id, slide_title),
-                (_, Some(challenge)) => {
-                    let settings = self.lesson_challenge(c, challenge, slide_title);
-                    SlideExtras {
-                        challenge: settings,
-                        ..self.lesson_workspace(c, challenge, slide_title, &slide_stem)
-                    }
-                }
+                // The workspace is fetched only when the student asks
+                // (`resync_workspace`): connecting starts a container on Ed.
+                (_, Some(challenge)) => SlideExtras {
+                    challenge: self.lesson_challenge(c, challenge, slide_title),
+                    ..SlideExtras::default()
+                },
                 _ => SlideExtras::default(),
             };
             slides.push(SlideFile {
@@ -146,8 +145,7 @@ impl Engine {
         };
         let key = format!("ed-slide-{slide_id}");
         let known = self
-            .manifest
-            .borrow()
+            .manifest()
             .get(&key)
             .is_some_and(|(seen, _)| seen == url);
         let on_disk = std::fs::metadata(self.data_dir.join(&rel)).ok();
@@ -186,9 +184,7 @@ impl Engine {
             });
         match saved {
             Ok(size) => {
-                self.manifest
-                    .borrow_mut()
-                    .insert(key, (url.to_string(), size));
+                self.manifest().insert(key, (url.to_string(), size));
                 SlideExtras {
                     pdf: Some(rel_path),
                     ..SlideExtras::default()

@@ -818,6 +818,7 @@ fn synced(id: &str, intro: Option<f64>) -> crate::sources::echo360::Lecture {
         capture_secs: Some(3064.105),
         echo_intro_secs: intro,
         has_second_source: false,
+        restrict_download: false,
     }
 }
 
@@ -1254,4 +1255,284 @@ async fn export_mapping_writes_land_together_or_not_at_all() {
             .is_err()
     );
     assert_eq!(ids(pool.clone()).await, [("b".into(), "item-b".into())]);
+}
+
+fn class(id: &str) -> crate::sources::calendar::CalendarEvent {
+    crate::sources::calendar::CalendarEvent {
+        id: id.into(),
+        kind: "class".into(),
+        title: format!("Class {id}"),
+        start_at: "2026-03-02T23:00:00Z".into(),
+        end_at: Some("2026-03-03T00:00:00Z".into()),
+        all_day: false,
+        location: None,
+        url: None,
+        description: None,
+    }
+}
+
+async fn calendar_ids(pool: &SqlitePool, subject: i64) -> Vec<String> {
+    sqlx::query_scalar("SELECT id FROM calendar_events WHERE subject_id = ?1 ORDER BY id")
+        .bind(subject)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_subjects_calendar_is_replaced_whole_or_not_at_all() {
+    let pool = migrated_pool().await;
+    sqlx::query("INSERT INTO subjects (id, code, name) VALUES (1, 'A', 'A'), (2, 'B', 'B')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    replace_calendar_events(&pool, 1, &[class("event_1"), class("event_2")])
+        .await
+        .unwrap();
+    replace_calendar_events(&pool, 2, &[class("event_9")])
+        .await
+        .unwrap();
+    replace_calendar_events(&pool, 1, &[class("event_2"), class("event_3")])
+        .await
+        .unwrap();
+    assert_eq!(calendar_ids(&pool, 1).await, ["event_2", "event_3"]);
+    assert_eq!(calendar_ids(&pool, 2).await, ["event_9"]);
+
+    // An insert that fails part-way leaves the calendar as it was.
+    sqlx::query(
+        "CREATE TRIGGER refuse BEFORE INSERT ON calendar_events WHEN NEW.id = 'event_bad'
+         BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let failed = replace_calendar_events(&pool, 1, &[class("event_4"), class("event_bad")]).await;
+    assert!(failed.is_err());
+    assert_eq!(calendar_ids(&pool, 1).await, ["event_2", "event_3"]);
+}
+
+fn file_event(
+    subject_id: i64,
+    path: &str,
+    action: &'static str,
+    size_bytes: u64,
+) -> crate::sync::FileEvent {
+    crate::sync::FileEvent {
+        subject_id,
+        code: "SUBJ".into(),
+        relative_path: path.into(),
+        size_bytes,
+        category: "file".into(),
+        canvas_id: Some(10),
+        source_url: None,
+        source_dates: Default::default(),
+        action,
+    }
+}
+
+#[tokio::test]
+async fn upsert_files_batch_handles_new_updated_unchanged_removed_and_sync_run_files() {
+    let pool = migrated_pool().await;
+    sqlx::query("INSERT INTO subjects (id, code, name) VALUES (1, 'SUBJ', 'Subject')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let run_id = start_run(&pool, &["SUBJ".into()]).await.unwrap();
+
+    // Seed two files, one PDF with existing pages + parse/embed statuses, one to remove.
+    let pdf = "courses/SUBJ/Course/Files/slides.pdf";
+    let gone = "courses/SUBJ/Course/Lessons/1/old.txt";
+    let kept = "courses/SUBJ/Course/Pages/intro.md";
+    upsert_files_batch(
+        &pool,
+        Some(run_id),
+        &[
+            file_event(1, pdf, "new", 100),
+            file_event(1, gone, "new", 50),
+            file_event(1, kept, "new", 80),
+        ],
+    )
+    .await
+    .unwrap();
+    let pdf_id = file_id(&pool, 1, pdf).await.unwrap().unwrap();
+    let gone_id = file_id(&pool, 1, gone).await.unwrap().unwrap();
+    upsert_pages(
+        &pool,
+        pdf_id,
+        &[crate::parse::ParsePage {
+            page_no: 1,
+            markdown: "stale text".into(),
+            blocks: Vec::new(),
+        }],
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE files SET parse_status = 'quality', embed_status = 'done' WHERE id = ?1")
+        .bind(pdf_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // Second batch: update the PDF (resets pages & statuses), keep intro unchanged, remove old.txt.
+    let removed = upsert_files_batch(
+        &pool,
+        Some(run_id),
+        &[
+            file_event(1, pdf, "updated", 200),
+            file_event(1, kept, "unchanged", 80),
+            file_event(1, gone, "removed", 0),
+        ],
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(removed, vec![(gone.to_string(), gone_id)]);
+    assert_eq!(file_id(&pool, 1, gone).await.unwrap(), None);
+    assert_eq!(page_count(&pool, pdf_id).await.unwrap(), 0);
+    let statuses: (Option<String>, Option<String>, i64) =
+        sqlx::query_as("SELECT parse_status, embed_status, size_bytes FROM files WHERE id = ?1")
+            .bind(pdf_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(statuses, (None, None, 200));
+
+    let run_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sync_run_files WHERE run_id = ?1")
+        .bind(run_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    // 3 from batch 1 + 2 non-removed from batch 2.
+    assert_eq!(run_rows, 5);
+}
+
+#[tokio::test]
+async fn upsert_files_batch_beats_unbatched_autocommits_on_disk() {
+    use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
+    use std::time::Instant;
+
+    let scratch = crate::test_support::Scratch::new("batch-bench");
+    let open_wal = |name: &str| {
+        let path = scratch.join(name);
+        async move {
+            let opts = SqliteConnectOptions::new()
+                .filename(&path)
+                .create_if_missing(true)
+                .journal_mode(SqliteJournalMode::Wal);
+            let pool = SqlitePoolOptions::new()
+                .max_connections(1)
+                .connect_with(opts)
+                .await
+                .unwrap();
+            for migration in crate::db::migrations::all() {
+                sqlx::raw_sql(migration.sql).execute(&pool).await.unwrap();
+            }
+            sqlx::query("INSERT INTO subjects (id, code, name) VALUES (1, 'SUBJ', 'Subject')")
+                .execute(&pool)
+                .await
+                .unwrap();
+            pool
+        }
+    };
+
+    const COUNT: usize = 1_288;
+    let events: Vec<crate::sync::FileEvent> = (0..COUNT)
+        .map(|i| {
+            file_event(
+                1,
+                &format!("courses/SUBJ/Course/Files/f-{i:04}.pdf"),
+                "new",
+                1024,
+            )
+        })
+        .collect();
+
+    let single_pool = open_wal("single.db").await;
+    let single_run = start_run(&single_pool, &["SUBJ".into()]).await.unwrap();
+    let t0 = Instant::now();
+    for f in &events {
+        let row = FileRow {
+            subject_id: f.subject_id,
+            relative_path: &f.relative_path,
+            size_bytes: f.size_bytes,
+            category: &f.category,
+            canvas_id: f.canvas_id,
+            source_url: None,
+            source_created_at: None,
+            source_updated_at: None,
+            changed: true,
+        };
+        upsert_file(&single_pool, &row).await.unwrap();
+        sqlx::query(
+            "INSERT INTO sync_run_files (run_id, subject_id, relative_path, action, size_bytes)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+        )
+        .bind(single_run)
+        .bind(f.subject_id)
+        .bind(&f.relative_path)
+        .bind(f.action)
+        .bind(f.size_bytes as i64)
+        .execute(&single_pool)
+        .await
+        .unwrap();
+    }
+    let unbatched = t0.elapsed();
+
+    let batch_pool = open_wal("batch.db").await;
+    let batch_run = start_run(&batch_pool, &["SUBJ".into()]).await.unwrap();
+    let t1 = Instant::now();
+    for chunk in events.chunks(crate::sync::scrape::db_batch::BATCH_MAX_FILES) {
+        upsert_files_batch(&batch_pool, Some(batch_run), chunk)
+            .await
+            .unwrap();
+    }
+    let batched = t1.elapsed();
+
+    let single_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM files")
+        .fetch_one(&single_pool)
+        .await
+        .unwrap();
+    let batch_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM files")
+        .fetch_one(&batch_pool)
+        .await
+        .unwrap();
+    assert_eq!(single_count, COUNT as i64);
+    assert_eq!(batch_count, COUNT as i64);
+    println!(
+        "[bench] 1,288 files WAL SQLite: unbatched={:.1}ms, batched(32)={:.1}ms ({:.1}x faster)",
+        unbatched.as_secs_f64() * 1000.0,
+        batched.as_secs_f64() * 1000.0,
+        unbatched.as_secs_f64() / batched.as_secs_f64().max(0.0001)
+    );
+    assert!(
+        batched < unbatched,
+        "batched ({batched:?}) should beat unbatched ({unbatched:?})"
+    );
+}
+
+#[tokio::test]
+async fn each_sync_records_whether_echo360_turns_a_lectures_download_off() {
+    let pool = migrated_pool().await;
+    sqlx::query("INSERT INTO subjects (id, code, name) VALUES (1, 'SUBJ', 'S')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let restricted = |on: bool| crate::sources::echo360::Lecture {
+        restrict_download: on,
+        ..synced("locked", None)
+    };
+    upsert_lectures(&pool, 1, &[restricted(true), synced("open", None)])
+        .await
+        .unwrap();
+    assert!(lecture_restricts_download(&pool, "locked").await.unwrap());
+    assert!(!lecture_restricts_download(&pool, "open").await.unwrap());
+    assert!(!lecture_restricts_download(&pool, "never-synced")
+        .await
+        .unwrap());
+
+    // A lecturer who turns download back on is followed on the next sync.
+    upsert_lectures(&pool, 1, &[restricted(false)])
+        .await
+        .unwrap();
+    assert!(!lecture_restricts_download(&pool, "locked").await.unwrap());
 }

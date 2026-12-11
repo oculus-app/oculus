@@ -47,9 +47,9 @@ pub(crate) struct IndexArgs {
 pub(crate) enum AuthAction {
     /// Show or set your university's Canvas address
     ///
-    /// Everything else is detected from it: how the university signs in, and
-    /// whether automatic sign-in (Okta only) is possible. The address cannot
-    /// change while a library exists — Start over in Settings → Storage first.
+    /// Everything else is detected from it: how the university signs in. The
+    /// address cannot change while a library exists — Start over in
+    /// Settings → Storage first.
     Canvas {
         /// The address you open Canvas at, e.g. canvas.youruni.edu or
         /// youruni.instructure.com. Omit to show the current one.
@@ -66,6 +66,7 @@ pub(crate) enum AuthAction {
     /// Needs a TOTP factor (Google Authenticator) enrolled and its setup key.
     /// A code cannot be derived from other codes, so the key must come from
     /// the enrolment screen — re-enrol the factor if you never copied it.
+    #[cfg(feature = "internal-okta")]
     Setup,
     /// Sign in headlessly with the stored credentials, now
     ///
@@ -74,10 +75,13 @@ pub(crate) enum AuthAction {
     /// manual attempts in a row wait like automatic ones. It cannot lift the
     /// pause a lockout or a rejected password leaves: fix the credentials in
     /// the app (Settings → Canvas) or run `oculus auth setup`.
+    #[cfg(feature = "internal-okta")]
     Auto,
     /// Forget the stored sign-in credentials
+    #[cfg(feature = "internal-okta")]
     Forget,
     /// Report what the Okta sign-in page looks like, when `auto` fails
+    #[cfg(feature = "internal-okta")]
     Diagnose,
     /// Show the Ed Discussion session status, or set a token manually
     ///

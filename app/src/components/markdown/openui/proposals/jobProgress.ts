@@ -1,8 +1,7 @@
-import type { SyncProgress } from "@/stores/sync/syncStore";
+import type { SyncCount } from "@/stores/sync/syncStore";
 import type { ParseJob, ParseFailure } from "@/stores/sync/parseStore";
+import type { LeadSubject } from "@/components/sync/progress/SyncLine";
 import { CHAPTER_PHASE_LABEL, type ChapterPhase } from "@/lib/lectures/chapters";
-import { displayCode } from "@/lib/format/format";
-import { SYNC_PHASE } from "@/components/onboarding/library/SyncProgressLine";
 import { object, type Row } from "./model";
 
 export interface JobProgressValue {
@@ -11,11 +10,12 @@ export interface JobProgressValue {
   total?: number;
   percent?: number;
   error?: string;
-  sync?: SyncProgress;
+  /** A sync's one stable subject, drawn after `label` (`SyncLead`). */
+  lead?: LeadSubject;
   cancel?: { command: string; args?: Record<string, unknown> };
 }
 export interface JobProgressSources {
-  sync: { runId: number | null; scraping: boolean; progress: SyncProgress | null };
+  sync: { runId: number | null; scraping: boolean; count: SyncCount | null; lead: LeadSubject | null };
   parses: { statuses: Record<string, string>; jobs: Record<string, ParseJob>; failures: Record<string, ParseFailure> };
   event?: { name: string; payload: Row };
 }
@@ -28,13 +28,21 @@ export function jobProgress(kind: string, state: Row, sources: JobProgressSource
   if (kind === "Sync") {
     const ownsRun = typeof job.run_id === "number" && sources.sync.runId === job.run_id && sources.sync.scraping;
     const tagged = event?.name === "scrape-progress" && event.payload.runId === job.run_id && typeof job.run_id === "number";
-    const progress = tagged ? event.payload as unknown as SyncProgress : ownsRun ? sources.sync.progress : null;
     const cancel = ownsRun && !state.lectures ? { command: "cancel_scrape" } : undefined;
-    if (!progress) return { label: state.lectures ? "Refreshing lecture lists…" : "Starting sync…", cancel };
-    const phase = progress.phase ? SYNC_PHASE[progress.phase] ?? progress.phase : null;
-    // Worded as the Sync page words it.
-    const label = progress.course ? `Syncing ${displayCode(progress.course)}${phase ? ` — ${phase}` : ""}` : "Syncing your subjects…";
-    return { label, sync: progress, done: progress.done, total: progress.total, percent: percent(progress.done, progress.total), cancel };
+    // The store's run: subjects done of the run's, and the subject running longest.
+    if (ownsRun && sources.sync.count) {
+      const { done, total } = sources.sync.count;
+      return { label: "", lead: sources.sync.lead ?? undefined, done, total, percent: percent(done, total), cancel };
+    }
+    if (!tagged) return { label: state.lectures ? "Refreshing lecture lists…" : "Starting sync…", cancel };
+    const p = event.payload;
+    const code = typeof p.course === "string" ? p.course : null;
+    const done = Number(p.done ?? 0), total = Number(p.total ?? 0);
+    // A lecture refresh counts subjects; any other tagged event, one subject's phase.
+    if (p.phase === "lectures") {
+      return { label: "", lead: code ? { code, phase: "lectures", done: 0, total: 0 } : undefined, done, total, percent: percent(done, total), cancel };
+    }
+    return { label: "", lead: code ? { code, phase: typeof p.phase === "string" ? p.phase : null, done, total } : undefined, cancel };
   }
   if (kind === "Reparse") {
     const files = Array.isArray(state.files) ? state.files.filter((v): v is string => typeof v === "string") : [];

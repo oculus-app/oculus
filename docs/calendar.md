@@ -12,8 +12,8 @@ a sync; the page only reads the database, so it works offline.
 | Calendar link (`.ics`) fetch, parse, recurrence expansion + Tauri commands | `app/src-tauri/src/sources/ics/`, `app/keyd/core/src/link.rs`, `app/src/lib/planning/calendar/links.ts` |
 | `calendar_events` (migration 19), `local_events` (22), `projects.event_id` (33), `external_calendars`, `external_events`, `calendar_exports` and `local_events.updated_at` (78), `external_calendars.export_slot` (79) | `app/src-tauri/src/db/migrations.rs` |
 | Headless writes (CLI) | `app/src-tauri/src/db/store/calendar.rs`, `app/src-tauri/src/db/store/external_calendars.rs` |
-| Frontend reads + writes | `app/src/lib/db/calendar.ts`, `app/src/lib/db/localEvents.ts`, `app/src/lib/db/externalCalendars.ts` |
-| The app's transactional writers: imported events (`external_events_replace`) and export mappings (`calendar_exports_write`) | `app/src-tauri/src/sources/calendar/command.rs` |
+| Frontend reads + writes | `app/src/lib/db/calendar.ts` (reads only), `app/src/lib/db/localEvents.ts`, `app/src/lib/db/externalCalendars.ts` |
+| The app's transactional writers: a subject's Canvas rows (`calendar_sync_events`), imported events (`external_events_replace`) and export mappings (`calendar_exports_write`) | `app/src-tauri/src/sources/calendar/command.rs` |
 | macOS Calendar bridge over EventKit (`mac_calendar_*`, macOS only) and its change notice (`notice.rs`) | `app/src-tauri/src/sources/mac_calendar/` |
 | When calendars sync: `syncCalendars`, its queue, state and automatic triggers | `app/src/lib/planning/calendar/sync/`, `app/src/stores/planning/calendarSyncStore.ts`, `app/src/hooks/backend/useCalendarAutoSync.ts` |
 | Mac Calendar sync planner, EventKit colour mapping and Settings UI | `app/src/lib/planning/calendar/macCalendar.ts`, `macColor.ts`, `app/src/components/settings/calendars/` (`MacCalendarDenied.tsx`, `CalendarGroupMenu.tsx`) |
@@ -35,7 +35,7 @@ a sync; the page only reads the database, so it works offline.
 | Pure term teaching weeks, date assignment and recording status | `app/src/lib/weeks/` |
 | Subject week loader and refresh | `app/src/hooks/data/useSubjectWeeks.ts` |
 | Lectures tab's week groups and rows | `app/src/lib/lectures/weeks.ts`, `app/src/pages/subject/content/LecturesPage.tsx` |
-| Post-sync refresh (`CALENDAR_UPDATED_EVENT`) | `app/src/hooks/backend/useBackendEvents.ts` |
+| Canvas rows beside a sync, the other calendars after it (`CALENDAR_UPDATED_EVENT`) | `app/src/lib/pipeline/alongside.ts`, called from `app/src/lib/pipeline/syncRunner.ts` and `app/src/hooks/backend/useScrapeEvents.ts` |
 
 ## Six layers, four owners
 
@@ -60,21 +60,28 @@ a sync; the page only reads the database, so it works offline.
   edit leaves `source` alone.
 - The dialog is mounted once in `app/src/layouts/AppLayout.tsx` and raised
   through `eventEditorStore`, because its two openers — the page's toolbar and
-  `EventPopover`, which Home's Upcoming card also renders — share no subtree.
+  `EventPopover`, which Home's Today panel also renders — share no subtree.
   Its date picker loads the first time a `DateTimeField` popover opens. Each
   opening has its own session, so a pending save refreshes calendars when it
   finishes but only closes its own form.
 
-## Canvas rows are replaced per subject after a sync
+## Canvas rows are replaced per subject during a sync
 
 - The app fetches through `runtime::blocking::run`, keeping synchronous Canvas HTTP
   off the async runtime.
-- Not a scrape phase: nothing is written under `courses/`. After
-  `scrape-complete` the frontend calls `calendar_sync_events` per subject
-  (`syncCalendar`), gated by the `calendar` sync option; the CLI calls
-  `sources::calendar::fetch` then `db::store::replace_calendar_events` and always runs.
-- Both writers delete the subject's rows and re-insert, so a moved or
-  cancelled class disappears. That is safe only because the fetch is always a
+- Not a scrape phase: nothing is written under `courses/`, and nothing the
+  scrape writes is read. As a run starts, the frontend calls
+  `calendar_sync_events` per subject (`syncCalendar`), two subjects at a time
+  beside the scrape (`app/src/lib/pipeline/alongside.ts`), gated by the
+  `calendar` sync option, and raises `CALENDAR_UPDATED_EVENT` as each
+  subject lands ([sync.md](./sync.md#modules-drive-the-scrape-and-every-body-feeds-one-link-crawl)).
+  The command fetches the course and stores it through
+  `db::store::replace_calendar_events`; the CLI calls
+  `sources::calendar::fetch` then the same function after its scrape, and
+  always runs.
+- `replace_calendar_events` deletes the subject's rows and re-inserts them in
+  one transaction, so a moved or cancelled class disappears and a reader never
+  sees the subject half written. That is safe only because the fetch is always a
   whole course's calendar (`all_events=true`) — never add a date window.
 - Canvas materialises repeating classes server-side; no recurrence rule is
   stored or interpreted.
@@ -129,7 +136,7 @@ never edited.
   `--tone-fill-ext`, a regular-weight muted title, and its calendar's name
   after the time. An all-day one is a dashed chip in the strip. Its
   `EventMark` is Phosphor's `CalendarBlank`. Month, Upcoming, Home's
-  Upcoming card and Day's side column list them too.
+  Today panel and Day's side column list them too.
 - **The agent's read.** `oculus calendar` with no subject and no `--due`
   adds the events of calendars with `role = 'import' AND agent_visible = 1`,
   kind `external`, naming the calendar where the subject goes (`calendar`
@@ -484,8 +491,8 @@ by the calendar page's Refresh, whose icon spins while it fetches or while
 any calendar sync runs (`useCalendarSyncStore`'s `syncing`); a press then
 starts nothing.
 
-- **Callers.** After each course sync (`useScrapeEvents`, under the
-  `calendar` sync option: `all`), the calendar page's Refresh (`all`), the
+- **Callers.** After each course sync, once every subject's Canvas rows
+  have landed (`afterScrape`, under the `calendar` sync option: `all`), the calendar page's Refresh (`all`), the
   Sync now in Settings → Calendars (`all`), and Settings finding Calendar
   access turned on when the window comes back (`mac`). These run whatever the switch says.
 - **On their own** while Oculus is open and "Sync automatically" is on
@@ -718,8 +725,8 @@ previous and next arrows step one day; the period is the full date.
   `+N` opening `FoldedList`; overflowing cells measure their chip capacity from
   the grid height and open the same `FoldedList` from `+N more`.
   A cell's number opens that day in Day (`onOpenDay`).
-- Upcoming (`app/src/components/calendar/AgendaView.tsx`) and Home's Upcoming
-  card (`app/src/components/home/UpcomingCard.tsx`) filter through `isUpcoming`
+- Upcoming (`app/src/components/calendar/AgendaView.tsx`) and Home's Today
+  panel (`app/src/components/home/TodayCard.tsx`) filter through `isUpcoming`
   / `upcomingEvents` (`query.ts`): every event starting today or later, plus any
   event that started earlier and has not yet ended (such as one running across
   midnight or a multi-day all-day event). One still running is listed under
@@ -766,7 +773,7 @@ menu has a key, because the calendar has no list keys.
 
 ## Subject colours and tints come from one resolver
 
-Every calendar view and Home's Upcoming card resolves subject colours through
+Every calendar view resolves subject colours through
 `useCalendarColors` (`app/src/lib/planning/calendar/colour.ts`), backed by the
 shared subject colour resolver in `app/src/lib/ui/subjectColors.ts`
 ([ui.md](./ui.md#one-colour-two-fonts-and-a-floating-card)): a student's icon
@@ -807,7 +814,7 @@ the month view's day names follow.
 - Never add a date window to the Canvas fetch — the write deletes the subject's rows, so a window would erase everything outside it.
 - Never make `projects.event_id` a foreign key — the sync's delete-and-reinsert would cascade every pin to NULL even though the ids come back identical.
 - Never copy tasks into `local_events` — nothing cleans that table up.
-- `EventRow` and `DaySideRow` take `now` as a prop; a row calling `useNow()` puts a timer behind every line of Agenda, Home's Upcoming card and Day's side column.
+- `EventRow` and `DaySideRow` take `now` as a prop; a row calling `useNow()` puts a timer behind every line of Agenda and Day's side column; Home's Today rows take the page's `now` the same way.
 - `MonthView` measures its chip capacity from the grid height; a constant clips the last chip with no "+N more".
 - The toolbar stacks rather than clipping under the page's `overflow-hidden` (`stack="wide"`, below 56rem of pane).
 - A wash mixed from `surface` is invisible — it is within a few percent of the background.

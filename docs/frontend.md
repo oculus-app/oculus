@@ -39,7 +39,8 @@ library files; the rest of the frontend has its own pages:
 | Settings → Appearance: the mode, a card grid per mode, the accent, the window frame (macOS) and the code font ([ui.md](./ui.md)) | `app/src/pages/settings/AppearancePage.tsx`, `app/src/components/settings/appearance/`, `app/src/lib/ui/themes/` |
 | Settings → Device sharing: what sharing is, live shares with Stop and Stop all ([device-sharing.md](./device-sharing.md#desktop-ui)) | `app/src/pages/settings/integrations/DeviceSharingPage.tsx`, `app/src/components/settings/sharing/` |
 | Settings → Calendars: the sync row, Oculus's three calendars, the student's calendars by source with their Show and agent switches, and the Add calendar slot ([calendar.md](./calendar.md#imported-calendars-are-read-only-and-replaced-per-calendar)) | `app/src/pages/settings/integrations/CalendarsPage.tsx`, `app/src/components/settings/calendars/` |
-| Settings → Skills and MCP: the page and its three tabs (`SkillsAndMcpSection`, `SkillsTab`, `ServersTab`, `PluginsTab`), skill rows (`SkillRows.tsx`), a plugin's row on the Skills tab (`PluginSkillsRow.tsx`), the plugin row and what it opens on (`PluginRow.tsx`, `OpenableRow.tsx`), a shipped or fetched icon (`ShippedIcon.tsx`) and the session's site icons (`siteIcons.ts`), shared cells, switches, the jump from a plugin's skill or server to its plugin's row and the hint on that row, the sticky folding group bands and their "Turn all" (`parts.tsx`), row and group glyphs (`glyphs.ts`), the Filter menu and its state (`ExtrasFilterMenu.tsx`, `useExtrasFilter.ts`), the cached `harness_extras` read, the chained `harness_extras_set` writes, installs and removes (`useExtras`), a skill's files (`SkillDialog`, `SkillFiles`), Add skill's link, pick and review steps (`add/`), the check for updates and the update review (`update/`), skills.sh search in the link step (`add/useSkillSearch.ts`, `add/SearchResults.tsx`, `lib/harness/skillSearch.ts`), and the pure first-sentence, search, filter, grouping, count, switch, link, name and update helpers ([harness.md](./harness.md#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it)) | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src/lib/harness/extras.ts` |
+| Settings → Skills and MCP: the page and its three tabs (`SkillsAndMcpSection`, `SkillsTab`, `ServersTab`, `PluginsTab`), skill rows (`SkillRows.tsx`), a plugin's row on the Skills tab (`PluginSkillsRow.tsx`), the plugin row and what it opens on (`PluginRow.tsx`, `OpenableRow.tsx`), a shipped or fetched icon (`ShippedIcon.tsx`) and the session's site icons (`siteIcons.ts`), shared cells, switches, the jump from a plugin's skill or server to its plugin's row and the hint on that row, the sticky folding group bands and their "Turn all" (`parts.tsx`), row and group glyphs (`glyphs.ts`), the Filter menu and its state (`ExtrasFilterMenu.tsx`, `useExtrasFilter.ts`), the cached `harness_extras` read, the chained `harness_extras_set` writes and removes (`useExtras`), a skill's files (`SkillDialog`, `SkillFiles`), the check for updates and the update review (`update/`), and the pure first-sentence, search, filter, grouping, count, switch and update helpers ([harness.md](./harness.md#settings--skills-and-mcp-lists-what-each-agent-loads-and-switches-it)) | `app/src/pages/settings/integrations/SkillsPage.tsx`, `app/src/components/settings/skills/`, `app/src/lib/harness/extras.ts` |
+| Settings → About & Licenses: the version, Oculus's licence, where data goes, the third-party notices; the data-flow list onboarding shares | `app/src/pages/settings/AboutPage.tsx`, `app/tests/components/settings/aboutPage.test.tsx`, `app/src/lib/about/about.ts`, `app_about` in `app/src-tauri/src/shell/about.rs`, `app/src/lib/privacy/dataFlows.ts`, `app/src/components/privacy/DataFlowList.tsx` |
 | Parser and embedding engine selection UI | `app/src/components/settings/shared/EngineSelect.tsx` |
 | Parse state, pipeline ledger, recovery sweep | `app/src/lib/pipeline/parseState.ts`, `app/src/stores/sync/parseStore.ts`, `app/src/stores/sync/pipelineStore.ts`, `app/src/hooks/sync/useQualitySweep.ts` |
 | Scraped document metadata loaders | `app/src/hooks/data/useCourseFileData.ts`, `app/src/hooks/data/useModuleTocs.ts` |
@@ -236,8 +237,11 @@ Drive's rail section at `/drive/*` and the Files tab at
   flat list, every home below it), by `relative_path`. A file's name is
   its row's (`fileTitle`), its parse state `ParseStateBadge` and
   `useFileParseState` (the parse store over `files.parse_status`), its new dot
-  `RecencyDot`. Listings and rows re-read on `DRIVE_CHANGED_EVENT` and the
-  upload, note, whiteboard and scrape events, once they stop for 300 ms. The PDFs
+  `RecencyDot`. Listings and rows re-read through `useReloadScheduler`
+  (`app/src/hooks/data/useReloadScheduler.ts`, `app/src/lib/platform/reloadScheduler.ts`)
+  on `DRIVE_CHANGED_EVENT` and the upload, note, whiteboard and scrape events:
+  debounced for 300 ms, capped at 800 ms during continuous bursts, with no
+  overlapping reads. The PDFs
   on screen have their parse state read back from disk
   (`useReconcileParseStatus`), for a parse an earlier session finished, and a
   folder in a subject or at the top level asks for its own files' rows
@@ -679,7 +683,9 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
   immediately. Scrape insertion and reset share that queue; only an update
   that found its row counts as persisted, so failed and early writes can retry.
 - **A page reloads on the hook's own window event** (e.g.
-  `FILE_SCRAPED_EVENT` in `app/src/lib/pipeline/syncRunner.ts`), never on the Tauri
+  `FILE_SCRAPED_EVENT` in `app/src/lib/pipeline/syncRunner.ts`, and
+  `LECTURES_CHANGED_EVENT` dispatched by `app/src/lib/pipeline/alongside.ts`
+  after each subject's `echo360_sync_lectures`), never on the Tauri
   event, which races the upsert. Subscribe with `useTauriEvent` /
   `useWindowEvent`.
 - **Project writes refresh through `PROJECTS_UPDATED_EVENT`, not the store**,
@@ -693,6 +699,50 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
 - **Errors**: `errorElement` takes down one pane, `ErrorBoundary` the shell, and
   `app/src/main.tsx`'s overlay paints handler throws (no console in release).
 
+## Sync progress is a row per subject
+
+`syncStore` (`app/src/stores/sync/syncStore.ts`, its reducer in
+`syncRows.ts`) holds, for the run under way and then for the last one until
+the next begins (`rowsRunId`): the run's subject `count` from
+`scrape-subjects`, the subjects' `order` as `begin` received them (current
+term first), and `rows` keyed by code, each `{ phase, done, total, label,
+state }` with `state` one of `waiting` (no event yet), `running`, `done` (its
+`complete`) or `failed` (an `error` log naming it; final, like `done`).
+`lead` is the subject that has run longest, which changes only when it
+finishes. `useScrapeEvents` queues `scrape-progress`, `scrape-subjects` and
+the failures; the queue lands in one store update per 100 ms
+(`queueSyncEvent`, a timer rather than an animation frame, which a hidden
+window never fires), and a run's end applies what is queued first. A run
+ends `complete`, `cancelled`, `expired` (marked by `canvas-auth-expired`;
+the run still ends at `scrape-complete`) or `failed`, and its rows stay: a row still
+running reads Stopped, one still waiting Not started (`progress/status.ts`).
+Events with no run under way (a reload mid-sync) start one, rows in arrival
+order. Phase keys become words in one map, `SYNC_PHASE` in
+`app/src/lib/pipeline/syncPhase.ts`, which names a subject's tabs' words;
+a key it lacks shows nothing.
+
+Readers subscribe narrowly (`useSyncCount`, `useSubjectProgress(code)`,
+`useSyncLead`):
+
+| Reader | Shows |
+| --- | --- |
+| The Sync page's toolbar | A bar and `3/4`, beside Cancel |
+| The run's history row (`RunRow`, `components/sync/progress/SubjectRows.tsx`) | A 32px line per subject on the table's columns: a mark once settled, `SubjectIcon` + `displayCode`, the phase or state word, the count when the phase has one, and its bar (filled to the count, a `progress-sweep` without one, full and muted once done) |
+| Home's `SyncControl`, onboarding's `SyncProgressLine`, a confirmed sync's job card | `SyncLine` / `SyncLead`: `3/4` and the lead subject's code, phase word and count |
+| The rail's Sync item | The busy dot while `scraping` |
+
+## Settings → About & Licenses reads one command
+
+`app_about` answers the version (`package_info`) and the texts of `LICENSE`
+and `THIRD-PARTY-NOTICES.txt`, compiled into the binary, so the page shows
+what the bundle ships ([development.md](./development.md#third-party-notices-ship-with-every-package)).
+The page draws a skeleton for each text while it loads, and on failure an
+alert with the error and Try again. "Where your data goes" renders
+`DATA_FLOWS` (`app/src/lib/privacy/dataFlows.ts`), the same list as
+onboarding's acknowledgment ([onboarding.md](./onboarding.md)) and the
+README; a service Oculus starts calling goes there first. Each text sits in
+its own focusable, `data-selectable` scroller, so the keyboard can scroll it and its text can be copied, as can the error.
+
 ## Settings → Parsing and Embeddings: switching parser is free, switching embedder is not
 
 - **The parser select has no confirmation dialog, and must not get one**: both
@@ -700,7 +750,10 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
   token row shows only under Cloud; the address and a four-state status line
   (reachable, unreachable, `version_mismatch`, not asked yet — never drawn as a
   failure) only under Local. Engine lists and refusals come from Rust. Saving a
-  token checks it and lifts the parse latch. See [parsing.md](./parsing.md).
+  token checks it and lifts the parse latch. "Accept an expired download
+  certificate" is off until the student turns it on; Cloud states where
+  PDFs go (PRC-hosted, no deletion guarantee). See
+  [parsing.md](./parsing.md#minerus-result-cdn-and-its-expired-certificate).
 - **"Office documents" says which LibreOffice makes Office files' PDFs**
   (`OfficeRow`, under either engine): Not installed with Download and its
   size, the download's count, bar and Cancel, Found with its version and
@@ -797,7 +850,11 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
   **Prioritise** appears for a queued parse, a parse waiting to upload or a
   queued embed. It puts the file behind any already prioritised in that
   queue. The action gives way to a “prioritised” caption until the file
-  starts. See [parse ordering](./parsing.md#a-waiting-parse-can-be-pushed-to-the-front)
+  starts. Opening a PDF-backed file whose parse (`queued` or `upload_wait`) or
+  embed (`queued`) is waiting also sets the single replaceable viewed slot
+  (`useViewedPriority` in `app/src/hooks/sync/useViewedPriority.ts`), sorting
+  behind manual presses and ahead of background work without marking the row
+  manually prioritised. See [parse ordering](./parsing.md#a-waiting-parse-can-be-pushed-to-the-front)
   and [embed ordering](./retrieval.md#ingest-follows-a-parse-through-one-queue).
   **Skip** is offered until the parse finishes, and **Parse now** undoes it.
   The expanded row shows each step's clock time, upload size, the full
@@ -865,9 +922,14 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
 - **Subject and file lists share in-flight reads**: concurrent subject reads
   and each subject's initial file reads share one query, without caching
   completed rows. Explicit reloads read fresh rows; obsolete replies cannot
-  replace a newer subject or refresh. File-access and document-change events
-  carry their subject id, so unrelated mounted file lists do not requery;
-  events without an id refresh every list.
+  replace a newer subject or refresh. File-access, document-change and scrape
+  events carry their subject id (`subjectId`, or `subject_id` on
+  `FILE_SCRAPED_EVENT`), so unrelated mounted file lists do not requery;
+  events without an id refresh every list. `useSubjectFiles` routes
+  `FILE_SCRAPED_EVENT` through `useReloadScheduler` (leading call, at most
+  every 400 ms, guaranteed trailing rerun, no overlapping in-flight reads),
+  and background reloads keep the current rows on screen without flipping
+  `loading`.
 - **A chat output saved to Drive is an upload with a link back**
   ([harness.md](./harness.md#saving-a-chat-output-to-drive)): Rust copies it
   (`drive_save_copy`), `recordUploads` writes the row, and `chat_saves`
@@ -880,7 +942,7 @@ and read errors are exposed; metadata read failures retain filename fallbacks.
   [sync.md](./sync.md#a-sync-lists-module-videos-and-the-student-downloads-them)).
   Both use `videoDownloadStore`, which keys state by Canvas file id so a
   download outlives the page and the two agree, and subscribes to
-  `canvas-video-progress` on its first download. The row comes from the ordinary `scrape-file` handler, which can land after the
+  `canvas-video-progress` on its first download. The row comes from the one-off `scrape-file` handler (sync runs commit rows in Rust and emit `scrape-files-batch`, which updates `pipelineStore` in one write and dispatches `FILE_SCRAPED_EVENT`), which can land after the
   command resolves, so the store waits for `FILE_SCRAPED_EVENT`
   (`scrapedRow`) before the row opens the file.
 - **An Echo360 video embedded in a page downloads from its card**
@@ -906,6 +968,27 @@ The editor a document opens in is [editor.md](./editor.md). Whiteboards and
 notebooks are listed by Drive, with `whiteboard` and `notebook` categories and
 versioned `.whiteboard` and `.notebook` files; see
 [drawing-whiteboard.md](./drawing-whiteboard.md).
+
+## The app window runs under a strict CSP
+
+`app.security.csp` in `app/src-tauri/tauri.conf.json` is the app window's
+policy, and `app/tests/repo/csp.test.ts` pins it. Scripts come only from the
+app's own bundle (`'self'`, plus `'wasm-unsafe-eval'` for the maths and
+whiteboard wasm; never `'unsafe-eval'`); connections go to the app, the IPC,
+the media server on `127.0.0.1`, `data:` and `blob:`; images and media come from
+the app, `asset:`, the media server, `data:` and `blob:`; frames only from the app
+and the media server; no objects, `<base>` or form posts. No remote host is
+listed, so a remote image or script in a reply or a note never loads: an
+`https:` image in markdown renders as a link to it (`MdImage` in
+`MdComponents.tsx`). Tauri adds a nonce or hash for its own inline scripts;
+`dangerousDisableAssetCspModification: ["style-src"]` keeps styles
+`'unsafe-inline'`, which the UI's `style=` attributes need. The policy applies
+to the bundled app, not to `tauri dev`'s dev server, so check a CSP change in a
+built app.
+
+Frames that run scripts load the widget kit's host page instead of a
+`srcdoc`, which would inherit this policy
+([widgets.md](./widgets.md#frames-load-the-kits-host-page)).
 
 ## Gotchas
 

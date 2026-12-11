@@ -3,6 +3,7 @@
 //! and the sign-in. Compiled for tests, and for keyd's own integration test
 //! under the `test-support` feature.
 
+#[cfg(feature = "okta")]
 pub mod okta_fake;
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -271,16 +272,16 @@ pub struct Answer {
     pub body: Vec<u8>,
 }
 
-/// An HTTP/1.1 origin on a free loopback port, one request per connection,
-/// answering each with `handler`. Its thread ends with the test process.
+/// An HTTP/1.1 origin on a free loopback port, answering each request with
+/// `handler`. Its thread ends with the test process.
 pub struct FakeOrigin {
     pub origin: String,
     hits: Arc<Mutex<Vec<Hit>>>,
+    connections: Arc<AtomicUsize>,
 }
 
-/// Reads one request off `stream`; `None` when the peer sent nothing.
-fn read_hit(stream: &TcpStream) -> Option<Hit> {
-    let mut reader = BufReader::new(stream);
+/// Reads one request off `reader`; `None` when the peer closed between requests.
+fn read_hit_from(reader: &mut BufReader<&TcpStream>) -> Option<Hit> {
     let mut line = String::new();
     if reader.read_line(&mut line).unwrap_or(0) == 0 {
         return None;
@@ -293,20 +294,22 @@ fn read_hit(stream: &TcpStream) -> Option<Hit> {
     let mut headers = Vec::new();
     loop {
         let mut h = String::new();
-        reader.read_line(&mut h).unwrap();
+        if reader.read_line(&mut h).unwrap_or(0) == 0 {
+            return None;
+        }
         let h = h.trim_end();
         if h.is_empty() {
             break;
         }
-        let (k, v) = h.split_once(':').unwrap();
+        let (k, v) = h.split_once(':')?;
         headers.push((k.trim().to_lowercase(), v.trim().to_string()));
     }
     let len: usize = headers
         .iter()
         .find(|(k, _)| k == "content-length")
-        .map_or(0, |(_, v)| v.parse().unwrap());
+        .map_or(0, |(_, v)| v.parse().unwrap_or(0));
     let mut body = vec![0; len];
-    reader.read_exact(&mut body).unwrap();
+    reader.read_exact(&mut body).ok()?;
     Some(Hit {
         method,
         path,
@@ -315,15 +318,23 @@ fn read_hit(stream: &TcpStream) -> Option<Hit> {
     })
 }
 
+/// Reads one request off `stream`; `None` when the peer sent nothing.
+fn read_hit(stream: &TcpStream) -> Option<Hit> {
+    read_hit_from(&mut BufReader::new(stream))
+}
+
 impl FakeOrigin {
     pub fn start(handler: impl Fn(&Hit) -> Answer + Send + 'static) -> FakeOrigin {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
         let hits = Arc::new(Mutex::new(Vec::new()));
+        let connections = Arc::new(AtomicUsize::new(0));
         let log = hits.clone();
+        let conns = connections.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(stream) = stream else { continue };
+                conns.fetch_add(1, Ordering::SeqCst);
                 let Some(hit) = read_hit(&stream) else {
                     continue;
                 };
@@ -344,7 +355,66 @@ impl FakeOrigin {
                 w.write_all(&answer.body).ok();
             }
         });
-        FakeOrigin { origin, hits }
+        FakeOrigin {
+            origin,
+            hits,
+            connections,
+        }
+    }
+
+    /// A concurrent HTTP/1.1 keep-alive origin: one thread per accepted TCP
+    /// connection, serving requests in turn until the client closes.
+    pub fn start_keep_alive(
+        handler: impl Fn(&Hit) -> Answer + Send + Sync + 'static,
+    ) -> FakeOrigin {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let hits = Arc::new(Mutex::new(Vec::new()));
+        let connections = Arc::new(AtomicUsize::new(0));
+        let log = hits.clone();
+        let conns = connections.clone();
+        let handler = Arc::new(handler);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { continue };
+                conns.fetch_add(1, Ordering::SeqCst);
+                let (log, handler) = (log.clone(), handler.clone());
+                std::thread::spawn(move || {
+                    let mut reader = BufReader::new(&stream);
+                    while let Some(hit) = read_hit_from(&mut reader) {
+                        let close = hit
+                            .header("connection")
+                            .is_some_and(|v| v.eq_ignore_ascii_case("close"));
+                        log.lock().unwrap().push(hit.clone());
+                        let answer = handler(&hit);
+                        let conn_hdr = if close { "close" } else { "keep-alive" };
+                        let mut out = format!(
+                            "HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: {conn_hdr}\r\n",
+                            answer.status,
+                            answer.body.len()
+                        );
+                        for (k, v) in &answer.headers {
+                            out.push_str(&format!("{k}: {v}\r\n"));
+                        }
+                        out.push_str("\r\n");
+                        let mut w = &stream;
+                        if w.write_all(out.as_bytes()).is_err()
+                            || w.write_all(&answer.body).is_err()
+                        {
+                            break;
+                        }
+                        if close {
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+        FakeOrigin {
+            origin,
+            hits,
+            connections,
+        }
     }
 
     /// An origin whose `handler` writes the whole response itself (the status
@@ -355,11 +425,14 @@ impl FakeOrigin {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
         let hits = Arc::new(Mutex::new(Vec::new()));
+        let connections = Arc::new(AtomicUsize::new(0));
         let log = hits.clone();
+        let conns = connections.clone();
         let handler = Arc::new(handler);
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { continue };
+                conns.fetch_add(1, Ordering::SeqCst);
                 let (log, handler) = (log.clone(), handler.clone());
                 std::thread::spawn(move || {
                     let Some(hit) = read_hit(&stream) else { return };
@@ -368,10 +441,19 @@ impl FakeOrigin {
                 });
             }
         });
-        FakeOrigin { origin, hits }
+        FakeOrigin {
+            origin,
+            hits,
+            connections,
+        }
     }
 
     pub fn hits(&self) -> Vec<Hit> {
         self.hits.lock().unwrap().clone()
+    }
+
+    /// How many TCP connections this origin has accepted.
+    pub fn connections(&self) -> usize {
+        self.connections.load(Ordering::SeqCst)
     }
 }

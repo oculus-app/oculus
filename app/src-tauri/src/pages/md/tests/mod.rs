@@ -122,12 +122,19 @@ fn finds_image_endpoints_from_either_attribute() {
 fn extracts_page_slugs_and_course_file_ids() {
     let (pages, files) = canvas_links(
         "<a href='/courses/42/pages/week-one?x=1'>p</a>\
+             <a href='/courses/99/pages/other-page'>other course page</a>\
+             <a href='/courses/420/pages/prefix-collision'>prefix collision</a>\
              <a href='/courses/42/files/123/download'>f</a>\
              <a href='/courses/99/files/456'>other course</a>",
         42,
     );
     assert_eq!(pages, vec!["week-one"]);
     assert_eq!(files, vec!["123"]);
+    // Markdown keeps the cross-course page link intact.
+    assert_eq!(
+        md("<p><a href='/courses/99/pages/other-page'>Other</a></p>"),
+        "[Other](/courses/99/pages/other-page)"
+    );
 }
 
 #[test]

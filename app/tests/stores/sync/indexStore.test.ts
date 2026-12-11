@@ -70,3 +70,24 @@ test("a stop hands every waiting file back as pending", async () => {
   release[0]?.();
   await settle();
 });
+
+test("setViewed embeds the open file after manual pushes and before background without accumulating", async () => {
+  embedded.length = 0;
+  release.length = 0;
+  useIndexStore.getState().enqueue(["head", "a", "b", "c", "d"].map(job));
+  await settle();
+  expect(embedded).toEqual([path("head")]);
+
+  const { prioritise, setViewed } = useIndexStore.getState();
+  expect(prioritise(path("d"))).toBe(true);
+  // Browse b, then open c: c replaces b in the single viewed slot.
+  setViewed(path("b"));
+  setViewed(path("c"));
+
+  for (let i = 0; i < 5; i++) {
+    release[i]?.();
+    await settle();
+  }
+  expect(embedded).toEqual(["head", "d", "c", "a", "b"].map(path));
+  expect(useIndexStore.getState().running).toBe(false);
+});

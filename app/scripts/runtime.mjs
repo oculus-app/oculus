@@ -10,9 +10,25 @@ export const manifest = join(rust, "Cargo.toml");
 export const binaries = join(rust, "binaries");
 export const exe = process.platform === "win32" ? ".exe" : "";
 export const cliPath = (profile = "release") => join(rust, "target", profile, `oculus${exe}`);
-export const cliBuildArgs = (profile = "release") => [
+/** An internal team build with Okta automated sign-in (`bun run
+ *  dev:internal`); never in CI. */
+export const internalOkta = () => process.env.OCULUS_INTERNAL_OKTA === "1" && !process.env.CI;
+
+/** An ad-hoc local internal `.app` bundle (`bun run build:internal`); refused
+ *  in CI and under any release signing identity so public bundles stay clear. */
+export const internalBundle = (env = process.env) =>
+  env.OCULUS_INTERNAL_BUNDLE === "1"
+  && !env.CI
+  && (!env.APPLE_SIGNING_IDENTITY || env.APPLE_SIGNING_IDENTITY === "-");
+
+/** The debug CLI takes `internal-okta` under `dev:internal`; a release CLI
+ *  takes it only for an ad-hoc local `build:internal` bundle. */
+export const cliBuildArgs = (profile = "release", env = process.env) => [
   "build", ...(profile === "release" ? ["--release"] : []),
   "--manifest-path", manifest, "--bin", "oculus",
+  ...((profile !== "release" ? internalOkta() : internalBundle(env))
+    ? ["--features", "internal-okta"]
+    : []),
 ];
 
 /** Remove the previous binary so a build that produces none cannot pass on it. */

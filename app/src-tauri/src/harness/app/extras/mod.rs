@@ -23,7 +23,6 @@ mod merge;
 pub mod off;
 mod opencode;
 mod plugin_dir;
-pub mod search;
 pub(in crate::harness) mod seen;
 pub mod site_icon;
 pub mod switches;

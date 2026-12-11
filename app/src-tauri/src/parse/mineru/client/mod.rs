@@ -28,6 +28,8 @@ mod task;
 mod tests;
 mod upload;
 
+#[cfg(test)]
+use archive::{extract_within, Limits};
 pub(in crate::parse::mineru) use archive::{find_content_list, page_count, safe_extract};
 pub use document::{CloudDocument, DocumentOutput};
 
@@ -36,8 +38,9 @@ use crate::parse::{parse_config, CredentialSource, ParseConfig, ParseError, CLOU
 use crate::providers::credentials::{Credentialed, KeydError};
 use crate::providers::ratelimit::TokenBucket;
 use route::{Auth, Unanswered};
-use std::path::Path;
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// The `backend` stamped into every record this client writes.
@@ -56,10 +59,20 @@ const UPLOAD_CHUNK: usize = 1024 * 1024;
 const POLL_DEADLINE: Duration = Duration::from_secs(60 * 60);
 const FIRST_POLL_DELAY: Duration = Duration::from_millis(2_000);
 const MAX_POLL_DELAY: Duration = Duration::from_secs(10);
-/// How often a parked caller re-checks for a skip while nothing changes.
-const SKIP_CHECK: Duration = Duration::from_millis(300);
 /// At most two `uploading` events a second per file; the last byte always reports.
 const UPLOAD_REPORT_EVERY: Duration = Duration::from_millis(500);
+
+/// One shared `Credentialed` client per `data_dir` so concurrent parse threads
+/// reuse pooled `oculus-keyd` connections instead of opening one socket per PDF.
+pub(super) fn shared_broker(data_dir: &Path) -> Arc<Credentialed> {
+    static BROKERS: Mutex<Option<BTreeMap<PathBuf, Arc<Credentialed>>>> = Mutex::new(None);
+    let mut guard = BROKERS.lock().unwrap_or_else(|p| p.into_inner());
+    let map = guard.get_or_insert_with(BTreeMap::new);
+    Arc::clone(
+        map.entry(data_dir.to_path_buf())
+            .or_insert_with(|| Arc::new(Credentialed::at(data_dir))),
+    )
+}
 
 #[derive(Clone)]
 pub struct MinerUCloud {
@@ -97,7 +110,7 @@ impl MinerUCloud {
     ) -> Result<Self, ParseError> {
         let cloud_root = config.base_url.trim_end_matches('/') == CLOUD_BASE_URL;
         if config.credentials == CredentialSource::Keychain && cloud_root {
-            let broker = Credentialed::at(data_dir);
+            let broker = shared_broker(data_dir);
             match broker.has(crate::providers::mineru::SECRET) {
                 Ok(true) => return Ok(Self::through_keyd(broker)),
                 Ok(false) => return Err(ParseError::MissingCredentials),
@@ -126,8 +139,8 @@ impl MinerUCloud {
         ))
     }
 
-    fn through_keyd(broker: Credentialed) -> Self {
-        Self::with_auth(CLOUD_BASE_URL, Auth::Keyd(Arc::new(broker)))
+    fn through_keyd(broker: Arc<Credentialed>) -> Self {
+        Self::with_auth(CLOUD_BASE_URL, Auth::Keyd(broker))
     }
 
     fn with_auth(base_url: &str, auth: Auth) -> Self {

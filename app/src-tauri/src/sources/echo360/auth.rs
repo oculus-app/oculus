@@ -5,9 +5,8 @@
 
 use super::{Session, NO_TOOL};
 
-pub(super) const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
-
 pub fn connect(canvas: &crate::sources::canvas::Canvas, course_id: i64) -> Result<Session, String> {
+    let _span = crate::sync::trace::span("lectures", &course_id.to_string(), "connect");
     first_launch(canvas, course_id, launch)
 }
 
@@ -18,14 +17,15 @@ fn launch((lti_url, action, fields): &LaunchForm) -> Result<Session, String> {
         .finish();
 
     // The session cookies are spread across the redirect chain; the agent jars them.
-    let agent = ureq::AgentBuilder::new().build();
+    let agent = crate::sources::http::agent().build();
+    let slot = super::slots::slot();
     let resp = agent
         .post(action)
         .set("Content-Type", "application/x-www-form-urlencoded")
         .set("Referer", lti_url)
-        .set("User-Agent", UA)
         .send_string(&body)
         .map_err(|e| format!("Echo360 LTI POST failed: {e}"))?;
+    drop(slot);
 
     let section_id = extract_section_id(resp.get_url())?;
     let base = url::Url::parse(resp.get_url())

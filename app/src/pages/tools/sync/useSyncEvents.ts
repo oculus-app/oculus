@@ -23,9 +23,9 @@ export function useSyncEvents({
   setLoadingSubjects,
   setSubjectsError,
 }: SyncEventsInput) {
+  // The store marks the run (`useScrapeEvents`); the page says why.
   useTauriEvent("canvas-auth-expired", () => {
     if (useSyncStore.getState().scraping) {
-      useSyncStore.getState().reset();
       setSubjectsError(
         "Canvas session expired during sync. Reconnect and try again.",
       );

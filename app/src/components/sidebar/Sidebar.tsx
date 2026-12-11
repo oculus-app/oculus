@@ -14,6 +14,7 @@ import {
 } from "@phosphor-icons/react";
 import { anyRunning, useHarnessStore } from "@/stores/chat/harnessStore";
 import { useIndexStore } from "@/stores/sync/indexStore";
+import { useSyncStore } from "@/stores/sync/syncStore";
 import { useJobAttention } from "@/stores/agents/jobAttentionStore";
 import { newCountForSubject, useNewFilesStore } from "@/stores/sync/newFilesStore";
 import { anyRendering, useRenderStore } from "@/stores/studio/renderStore";
@@ -48,6 +49,7 @@ export default function Sidebar({ collapsed }: SidebarProps) {
   const width = collapsed ? 0 : WIDTH;
   // Background jobs surface only in the sidebar (see docs/ui.md): a spinner.
   const indexing = useIndexStore((s) => s.running);
+  const scraping = useSyncStore((s) => s.scraping);
   // A job's model left its agent's list or its CLI is missing (`useJobAudit`).
   const jobsNeedAttention = useJobAttention((s) => s.attention);
 
@@ -77,7 +79,7 @@ export default function Sidebar({ collapsed }: SidebarProps) {
           to="/sync"
           icon={ArrowsClockwise}
           label="Sync"
-          indicator={indexing ? <BusyDot /> : null}
+          indicator={indexing || scraping ? <BusyDot /> : null}
         />
         <RailItem
           to="/settings"
