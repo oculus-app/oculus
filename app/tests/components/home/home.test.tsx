@@ -8,8 +8,8 @@ import type { RecentItem } from "@/lib/activity/home";
 import type { Subject } from "@/lib/db";
 import { displayLocale } from "@/lib/format/locale";
 
-// Home opens everything in this tab: Pick up's items, and the day view under
-// the heatmap. The data layers are stubbed with spies (a module mock would
+// Home's own items open in this tab: Pick up's, and the day view's under the
+// heatmap. The data layers are stubbed with spies (a module mock would
 // last the whole run); the database answers every read with no rows.
 
 const dom = parseHTML("<!doctype html><html><body></body></html>");

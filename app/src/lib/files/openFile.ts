@@ -72,8 +72,8 @@ export function fileHref(path: string, row: Pick<DbFile, "subject_id"> | null): 
 }
 
 /** Opens `path` beside the page, with `newTab` in a tab (⌘-click is the
- *  same rule as a click), or with `here` in the focused pane (Home, which
- *  opens nothing beside itself), at `locate`. A row records the access. */
+ *  same rule as a click), or with `here` in the focused pane (Home's own
+ *  items), at `locate`. A row records the access. */
 export function openKnown(
   path: string,
   row: Pick<DbFile, "id" | "subject_id"> | null,

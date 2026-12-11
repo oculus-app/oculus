@@ -422,11 +422,11 @@ while Ctrl+Shift+Z is Redo.
   exam: calendars carry no exam kind); the Ask box. Then the panels: Pick up
   where you left off, wide, beside Today, then the study rhythm across the
   width. Panels are `surface` on the card with no border (`Panel`).
-- **Nothing opens beside Home.** Its items open in its own tab
-  (`navigateActive`, `openKnown(…, { here: true })`, a chat's route), and a
-  web page from Today's event card as a new tab in front
-  ([calendar.md](./calendar.md#one-card-one-popover)); ⌘-click still opens a
-  new tab (`data-tab-href`).
+- **Home's own items open in its tab**: Pick up's and a day's activity rows
+  (`navigateActive`, `openKnown(…, { here: true })`, a chat's route), with
+  ⌘-click for a new tab (`data-tab-href`). Today's event card is Calendar's,
+  and opens beside as it does there
+  ([calendar.md](./calendar.md#one-card-one-popover)).
 - **Home's sentences are templates, never a model call** — opening Home must
   cost nothing. `lib/activity/homeBrief.ts` writes the exam line and up to
   three suggested prompts from the calendar and the cards due (`useHomeBrief`):

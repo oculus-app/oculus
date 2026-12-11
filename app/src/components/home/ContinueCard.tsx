@@ -46,7 +46,7 @@ interface Entry {
 /**
  * The lecture, file or chat last opened, large, with its next step, over a
  * row of the three before it (`loadRecent`, the last two weeks). A lecture
- * shows its frame and how much is left. Everything opens in this tab, never
+ * shows its frame and how much is left. Its items open in this tab, never
  * beside Home; ⌘-click opens a new one (`data-tab-href`).
  */
 export function ContinueCard() {

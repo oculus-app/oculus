@@ -27,11 +27,6 @@ import { useScrollFade } from "@/hooks/ui/useScrollFade";
 import { openLinkOut } from "@/lib/files/canvasLinks";
 import { openKnown } from "@/lib/files/openFile";
 
-/** Where an event card's links open: "beside" the page (Calendar), or "here",
- *  for Home, which opens nothing beside itself — a synced page in its own pane
- *  and a web page as a new tab in front. ⌘-click is a new tab either way. */
-export type EventOpens = "beside" | "here";
-
 const KIND_LABEL: Record<CalEvent["kind"], string> = {
   class: "Class",
   due: "Due",
@@ -50,16 +45,7 @@ const KIND_LABEL: Record<CalEvent["kind"], string> = {
  * holding popover before anything opens: two stacked focus traps leave the
  * page unclickable.
  */
-export function EventCard({
-  event,
-  onClose,
-  opens = "beside",
-}: {
-  event: CalEvent;
-  onClose: () => void;
-  opens?: EventOpens;
-}) {
-  const here = opens === "here";
+export function EventCard({ event, onClose }: { event: CalEvent; onClose: () => void }) {
   const localId = event.localId;
   const external = event.kind === "external";
   const deadline = isCanvasDeadline(event);
@@ -85,8 +71,8 @@ export function EventCard({
   const openAssignment = async (newTab: boolean) => {
     onClose();
     const file = await findAssignmentFile(event).catch(() => null);
-    if (file) openKnown(file.relative_path, file, { newTab, here });
-    else if (event.url) await openLinkOut(event.url, newTab || here);
+    if (file) openKnown(file.relative_path, file, { newTab });
+    else if (event.url) await openLinkOut(event.url, newTab);
   };
 
   return (
@@ -118,9 +104,7 @@ export function EventCard({
         )}
       </div>
 
-      {event.description && (
-        <EventDescription text={event.description} newTab={here} onClose={onClose} />
-      )}
+      {event.description && <EventDescription text={event.description} />}
 
       {(event.url || event.lectureId || project || localId != null || external || deadline) && (
         <div className="flex items-center gap-3 border-t border-border-subtle px-3.5 py-2">
@@ -189,7 +173,7 @@ export function EventCard({
                 type="button"
                 onClick={(e) => {
                   onClose();
-                  void openLinkOut(event.url!, e.metaKey || here);
+                  void openLinkOut(event.url!, e.metaKey);
                 }}
                 className="inline-flex items-center gap-1.5 text-[11px] text-brand hover:underline"
               >
@@ -204,30 +188,14 @@ export function EventCard({
 }
 
 /** The description's scroller, its edges faded while more text is behind
- *  them. Its own component so the ref exists when the card mounts. `newTab`
- *  (Home) makes its web links open as a tab and close the card. */
-function EventDescription({
-  text,
-  newTab,
-  onClose,
-}: {
-  text: string;
-  newTab: boolean;
-  onClose: () => void;
-}) {
+ *  them. Its own component so the ref exists when the card mounts. */
+function EventDescription({ text }: { text: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useScrollFade(ref);
   // The border sits outside the mask, or the top fade would erase it.
   return (
     <div className="border-t border-border-subtle">
-      <div
-        ref={ref}
-        className="max-h-52 overflow-y-auto px-3.5 py-2.5 text-muted-foreground"
-        data-web-links={newTab ? "new-tab" : undefined}
-        onClick={(e) => {
-          if (newTab && (e.target as HTMLElement).closest?.('a[href^="http"]')) onClose();
-        }}
-      >
+      <div ref={ref} className="max-h-52 overflow-y-auto px-3.5 py-2.5 text-muted-foreground">
         {/* `!` because `.md-compact` is unlayered and outranks utilities. */}
         <CompactMd text={text} className="text-xs! [&_p]:my-1!" />
       </div>

@@ -5,9 +5,8 @@ import type { Root } from "react-dom/client";
 import type { DbFile } from "@/lib/db";
 import type { CalEvent } from "@/lib/planning/calendar";
 
-// An event card opens its links beside the page (Calendar) or, with
-// `opens="here"`, in this tab and web pages as a new tab (Home). ⌘-click is a
-// new tab either way.
+// An event card, on Calendar and on Home's Today panel, opens its links beside
+// the page; ⌘-click opens a new tab.
 
 const dom = parseHTML("<!doctype html><html><body></body></html>");
 const globals = {
@@ -92,14 +91,14 @@ const event = (over: Partial<CalEvent>): CalEvent => ({
 });
 
 /** Renders the card and clicks the action labelled `label`. */
-async function press(e: CalEvent, label: string, opens?: "here", metaKey = false) {
+async function press(e: CalEvent, label: string, metaKey = false) {
   const host = document.body.appendChild(document.createElement("div"));
   let root: Root;
   await act(async () => {
     root = createRoot(host);
     root.render(
       <MemoryRouter>
-        <EventCard event={e} opens={opens} onClose={() => {}} />
+        <EventCard event={e} onClose={() => {}} />
       </MemoryRouter>,
     );
   });
@@ -117,62 +116,22 @@ async function press(e: CalEvent, label: string, opens?: "here", metaKey = false
 
 const synced = { id: 5, subject_id: 1, relative_path: "Course/Assignments/Assignment 2.md" } as DbFile;
 
-describe("EventCard without opens (Calendar)", () => {
+describe("EventCard", () => {
   test("Open assignment opens the synced page beside the page", async () => {
     findAssignmentFile.mockResolvedValue(synced);
     await press(event({}), "Open assignment");
-    expect(openKnown).toHaveBeenCalledWith(synced.relative_path, synced, { newTab: false, here: false });
+    expect(openKnown).toHaveBeenCalledWith(synced.relative_path, synced, { newTab: false });
   });
 
-  test("Open assignment with no synced page, and Open in Canvas, open the web page beside", async () => {
+  test("Open assignment with no synced page, Open in Canvas and Open link open the web page beside", async () => {
     await press(event({}), "Open assignment");
     await press(event({ kind: "class" }), "Open in Canvas");
-    expect(openLinkOut.mock.calls.map((c) => c[1])).toEqual([false, false]);
+    await press(event({ kind: "external", calendarName: "Personal" }), "Open link");
+    expect(openLinkOut.mock.calls.map((c) => c[1])).toEqual([false, false, false]);
   });
 
   test("⌘-click opens a new tab", async () => {
-    await press(event({ kind: "class" }), "Open in Canvas", undefined, true);
+    await press(event({ kind: "class" }), "Open in Canvas", true);
     expect(openLinkOut).toHaveBeenCalledWith(expect.any(String), true);
-  });
-});
-
-/** The `data-web-links` mark `AppLayout`'s link handler reads, over a
- *  description link. */
-async function linkMark(opens?: "here"): Promise<string | null> {
-  const host = document.body.appendChild(document.createElement("div"));
-  let root: Root;
-  await act(async () => {
-    root = createRoot(host);
-    root.render(
-      <MemoryRouter>
-        <EventCard event={event({ description: "[Apply](https://example.edu/apply)" })} opens={opens} onClose={() => {}} />
-      </MemoryRouter>,
-    );
-  });
-  const link = host.querySelector('a[href="https://example.edu/apply"]');
-  expect(link).not.toBeNull();
-  const mark = link!.closest("[data-web-links]")?.getAttribute("data-web-links") ?? null;
-  await act(async () => root.unmount());
-  host.remove();
-  return mark;
-}
-
-describe('EventCard opens="here" (Home)', () => {
-  test("a description's web link is marked to open as a new tab, on Home only", async () => {
-    expect(await linkMark("here")).toBe("new-tab");
-    expect(await linkMark()).toBeNull();
-  });
-
-  test("Open assignment opens the synced page in this tab", async () => {
-    findAssignmentFile.mockResolvedValue(synced);
-    await press(event({}), "Open assignment", "here");
-    expect(openKnown).toHaveBeenCalledWith(synced.relative_path, synced, { newTab: false, here: true });
-  });
-
-  test("web links open as a new tab: no synced page, Open in Canvas and Open link", async () => {
-    await press(event({}), "Open assignment", "here");
-    await press(event({ kind: "class" }), "Open in Canvas", "here");
-    await press(event({ kind: "external", calendarName: "Personal" }), "Open link", "here");
-    expect(openLinkOut.mock.calls.map((c) => c[1])).toEqual([true, true, true]);
   });
 });
