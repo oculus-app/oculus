@@ -91,6 +91,7 @@ export const cliRegistry: CliEntry[] = [
   row("lecture candidates", "lecture", words("Checking", "Checked", "chapter boundaries"), first),
   row("lecture chapters", "lecture", words("Checking", "Checked", "lecture chapters"), first, true),
   row("lecture end", "lecture", a => a.flags.has("--print-prompt") ? words("Reading", "Read", "lecture end prompt") : words("Checking", "Checked", "lecture endings"), a => a.flags.has("--all") ? "all lectures" : a.pos.join(", "), true),
+  row("lecture spans", "lecture", a => a.flags.has("--embed") ? words("Embedding", "Embedded", "lecture moments") : words("Cutting", "Cut", "a lecture into moments"), first, true),
   row("transcribe", "lecture", words("Transcribing", "Transcribed", "recording", "{} recordings"), file, true),
   group("cheat", "cheat"),
   row("cheat add", "cheat", words("Adding", "Added", "cheat sheet entry", "{} cheat sheet entries"), title, true),
