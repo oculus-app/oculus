@@ -277,6 +277,11 @@ one line under the list, "Couldn't find where this lecture ends — <error>",
 with Retry. Retry passes no `force` — the claim re-runs an `error`, and
 refuses rather than replace an end found meanwhile. An invoke that never
 claims (the transcript gone from disk) shows the same line.
+A failed cut at slide changes, which search reads
+([retrieval.md](./retrieval.md#lecture-moments-rank-beside-pages)), is a
+second line in the same style, "Couldn't cut this lecture at its slide
+changes — <error>", with Retry; a cut in flight is a quiet "Cutting at slide
+changes" there (`useLectureCut`).
 
 ## Reading them in the player
 

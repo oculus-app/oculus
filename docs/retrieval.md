@@ -33,6 +33,7 @@ over the same pages sits beside it.
 | Terminal query path (`oculus search`) | `app/src-tauri/src/bin/oculus/commands/query/` |
 | Lecture spans: cut at slide changes, frames, embed run, the queue's commands, the background cut after a download (`auto.rs`) | `app/src-tauri/src/lectures/spans/` |
 | `lecture_spans` rows, and the lecture backlog | `app/src-tauri/src/db/store/lecture_spans.rs` |
+| Settings' Cut older lectures row, and the player's failed-cut line | `app/src/components/settings/library/embedding/LectureCutRow.tsx` (`app/src/stores/lectures/lectureCutStore.ts`), `app/src/hooks/lectures/useLectureCut.ts` |
 | Ranking moments with pages (`Ranked`, `MomentHit`) | `app/src-tauri/src/pages/retrieval/moments.rs`, `search.rs` |
 | A frame file as the PNG the seam sends | `app/src-tauri/src/embed/raster/image_file.rs` |
 | Cutting and embedding one lecture by hand | `app/src-tauri/src/bin/oculus/commands/lecture_spans.rs` (`oculus lecture spans`) |
@@ -327,10 +328,22 @@ migration 80).
 - **A cut's status is on the lecture.** `span_status` is `running` while the
   app cuts it, `error` with `span_error` when the cut failed (also logged),
   and `ready` once spans are saved, whoever cut them; a startup sweep clears a
-  `running` the app was killed in. A failed lecture is cut again on its next
-  download. The queue lives in memory: a lecture whose cut was still waiting
-  when the app quit, or one downloaded by `oculus run -l --videos`, is cut
-  only by `oculus lecture spans`.
+  `running` the app was killed in, and logs a sweep that fails. Each queued
+  cut emits `lecture-cut` as it starts and ends, with how many are left.
+- **Nothing else is cut by itself.** The queue lives in memory, and the app
+  never sweeps the library for uncut lectures at startup: a lecture
+  downloaded before the app cut, one whose cut was still waiting when the app
+  quit, and one downloaded by `oculus run -l --videos` wait for Settings →
+  Search index's **Cut N older lectures** (`LectureCutRow`, beside the
+  estimate). It counts lectures with a slide file on record and on disk, no
+  spans and no status (`uncut_downloads`, `spans::auto::uncut`), queues them
+  all (`lecture_cut_uncut`), and counts the queue down ("Cutting 3 of 47")
+  until "All cut", then re-reads the estimate. It decodes on this Mac and
+  embeds nothing. A failed cut (`error`) is left off that list, so it is
+  never retried in a loop: the player's Chapters tab shows "Couldn't cut this
+  lecture at its slide changes — <error>" with Retry, which clears the error
+  and queues that lecture alone (`lecture_cut_retry`,
+  [chapters.md](./chapters.md#where-the-lecture-ends)).
 - **Deleting a video keeps the spans**, as it keeps chapters: their vectors
   were billed, and their seconds move with the intro (below) when the video is
   downloaded again, which then skips the cut.

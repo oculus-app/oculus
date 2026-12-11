@@ -4,6 +4,7 @@ import { CredentialField } from "../shared/CredentialField";
 import { EngineSelect } from "../shared/EngineSelect";
 import { ReindexConfirmDialog } from "./ReindexConfirmDialog";
 import { IndexRunRow } from "./embedding/IndexRunRow";
+import { LectureCutRow } from "./embedding/LectureCutRow";
 import { RunEstimate } from "./embedding/RunEstimate";
 import { useEmbedActions } from "./embedding/useEmbedActions";
 import { useEmbedSettings } from "./embedding/useEmbedSettings";
@@ -137,6 +138,9 @@ export function EmbeddingSection() {
         {!runRunning && outstanding !== 0 ? (
           <RunEstimate estimate={estimate} estimating={estimating} usage={usage} />
         ) : null}
+
+        {/* Beside the estimate: a cut adds frames to it, and only Index embeds them. */}
+        <LectureCutRow onDrained={loadEstimate} />
 
         {error ? (
           <p className="pt-1 text-[11px] leading-relaxed text-destructive">{error}</p>

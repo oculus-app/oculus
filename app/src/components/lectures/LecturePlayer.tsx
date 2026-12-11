@@ -17,6 +17,7 @@ import { usePaneTab, useTabActive, useTabId } from "@/components/tabs/TabContext
 import { useTabStore } from "@/stores/shell/tabStore";
 import { useLectureChapters } from "@/hooks/lectures/useLectureChapters";
 import { useLectureEnd } from "@/hooks/lectures/useLectureEnd";
+import { useLectureCut } from "@/hooks/lectures/useLectureCut";
 import { PIP_CORNERS, useSourceLayout } from "@/hooks/lectures/useSourceLayout";
 import { usePlayerPrefs, type DockTab } from "@/stores/lectures/playerPrefsStore";
 import { LayoutControl } from "@/components/lectures/LayoutControl";
@@ -153,6 +154,8 @@ export function LecturePlayer({ lecture, onRefresh, startAt, mark, onClearMark }
   // Found on first open; Done (`lib/lectures/playback/`) and Up Next read it.
   const end = useLectureEnd(lecture.id, lecture.transcript_path);
   const endError = end.state?.status === "error" ? (end.state.error ?? "") : null;
+  // A failed cut at slide changes shows under the chapters with a Retry.
+  const cut = useLectureCut(lecture.id);
 
   const { cues, toggleTranscript, awaitingCues, recordTranscript } = useLectureTranscript({
     lecture,
@@ -250,6 +253,7 @@ export function LecturePlayer({ lecture, onRefresh, startAt, mark, onClearMark }
     seek,
     endError,
     onRetryEnd: end.retry,
+    cut,
     awaitingCues,
     recordTranscript,
   });

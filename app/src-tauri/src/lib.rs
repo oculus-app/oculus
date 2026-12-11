@@ -81,6 +81,7 @@ pub fn run() {
             // A delete's Undo toast hears when the delete is final.
             library::drive::ops::delete::bind(app.handle().clone());
             embed::events::bind(app.handle().clone());
+            lectures::spans::auto::bind(app.handle().clone());
             // Calendar's change notice starts a sync of the Mac's calendars.
             #[cfg(target_os = "macos")]
             sources::mac_calendar::notice::bind(app.handle().clone());
@@ -468,6 +469,9 @@ pub fn run() {
             lectures::chapters::app::lecture_find_chapters,
             lectures::spans::commands::lecture_span_backlog,
             lectures::spans::commands::lecture_embed_spans,
+            lectures::spans::commands::lecture_cut_state,
+            lectures::spans::commands::lecture_cut_uncut,
+            lectures::spans::commands::lecture_cut_retry,
             lectures::chapters::app::lecture_grab_frames,
             lectures::chapters::app::lecture_thumbnail,
             lectures::chapters::app::lecture_clip_poster,

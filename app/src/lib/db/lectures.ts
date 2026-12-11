@@ -54,6 +54,24 @@ export interface Lecture {
   /** `null` (never run) | `running` | `ready` | `none` (cut off, no end) | `error`. */
   content_end_status: string | null;
   content_end_error: string | null;
+  /** The app's local cut at slide changes (`spans::auto`): `null` never
+   *  tried | `running` | `ready` | `error`. */
+  span_status: string | null;
+  /** Why the last cut failed; cleared when spans are saved or on a retry. */
+  span_error: string | null;
+}
+
+/** Read on its own, like `getChapterStatus`: the player's `lecture` prop is
+ *  a snapshot not re-read when a cut lands. */
+export async function getSpanStatus(
+  lectureId: string,
+): Promise<Pick<Lecture, "span_status" | "span_error"> | null> {
+  const db = await getDb();
+  const rows = await db.select<Pick<Lecture, "span_status" | "span_error">[]>(
+    `SELECT span_status, span_error FROM lectures WHERE id = $1`,
+    [lectureId],
+  );
+  return rows[0] ?? null;
 }
 
 /** The column a source's file path is stored in. */

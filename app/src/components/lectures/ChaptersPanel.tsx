@@ -43,6 +43,11 @@ export interface ChaptersPanelProps {
   /** The end job's error (`lib/lectures/end.ts`), or null unless it failed. */
   endError: string | null;
   onRetryEnd: () => void;
+  /** The local cut at slide changes (`useLectureCut`): `span_error` while
+   *  the last cut failed, else null. */
+  cutError: string | null;
+  cutRunning: boolean;
+  onRetryCut: () => void;
 }
 
 /**
@@ -65,6 +70,9 @@ export const ChaptersPanel = memo(function ChaptersPanel({
   onFind,
   endError,
   onRetryEnd,
+  cutError,
+  cutRunning,
+  onRetryCut,
 }: ChaptersPanelProps) {
   const activeRef = useRef<HTMLButtonElement | null>(null);
 
@@ -73,7 +81,32 @@ export const ChaptersPanel = memo(function ChaptersPanel({
     activeRef.current?.scrollIntoView({ block: "nearest" });
   }, [activeIdx]);
 
-  const endFailed = endError != null && <EndFailed error={endError} onRetry={onRetryEnd} />;
+  const jobRows = (
+    <>
+      {endError != null && (
+        <JobFailed
+          text={`Couldn't find where this lecture ends — ${endError || "the run failed"}`}
+          onRetry={onRetryEnd}
+        />
+      )}
+      {cutError != null ? (
+        <JobFailed
+          text={`Couldn't cut this lecture at its slide changes — ${cutError || "the cut failed"}`}
+          onRetry={onRetryCut}
+        />
+      ) : cutRunning ? (
+        <div className="shrink-0 border-t border-border px-2 py-1.5">
+          <RunStatus
+            since={null}
+            label="Cutting at slide changes"
+            progress={null}
+            note=""
+            compact
+          />
+        </div>
+      ) : null}
+    </>
+  );
 
   if (chapters.length === 0) {
     return (
@@ -101,7 +134,7 @@ export const ChaptersPanel = memo(function ChaptersPanel({
             </PanelEmpty>
           )}
         </div>
-        {endFailed}
+        {jobRows}
       </>
     );
   }
@@ -181,16 +214,15 @@ export const ChaptersPanel = memo(function ChaptersPanel({
           />
         )}
       </div>
-      {endFailed}
+      {jobRows}
     </>
   );
 });
 
-/** The end job failed: Done and Up Next fall back to the file's end until a
- *  Retry finds it. One line, under the chapters, since this tab is where
- *  lecture jobs show. */
-function EndFailed({ error, onRetry }: { error: string; onRetry: () => void }) {
-  const text = `Couldn't find where this lecture ends — ${error || "the run failed"}`;
+/** A background lecture job failed: one line under the chapters, since this
+ *  tab is where lecture jobs show. The end job's failure leaves Done and Up
+ *  Next on the file's end; the cut's leaves the lecture out of search. */
+function JobFailed({ text, onRetry }: { text: string; onRetry: () => void }) {
   return (
     <div className="flex shrink-0 items-center gap-2 border-t border-border px-2 py-1.5">
       <span className="min-w-0 flex-1 truncate text-[10px] text-destructive" title={text}>

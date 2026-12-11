@@ -76,6 +76,37 @@ pub async fn reconcile_span_status(pool: &SqlitePool) -> Result<u64, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Let a failed cut be tried again: its error goes, so the lecture reads as
+/// never tried until the queue reaches it.
+pub async fn clear_span_error(pool: &SqlitePool, lecture_id: &str) -> Result<(), String> {
+    sqlx::query(
+        "UPDATE lectures SET span_status = NULL, span_error = NULL
+          WHERE id = ?1 AND span_status = 'error'",
+    )
+    .bind(lecture_id)
+    .execute(pool)
+    .await
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// Lectures with a slide video on record, no spans and no cut tried:
+/// `(id, video_path)`, oldest first. A failed cut (`error`) is left out, so
+/// it is retried only from its player; whether the file is still on disk is
+/// the caller's to check.
+pub async fn uncut_downloads(pool: &SqlitePool) -> Result<Vec<(String, String)>, String> {
+    sqlx::query_as(
+        "SELECT l.id, l.video_path FROM lectures l
+          WHERE COALESCE(l.video_path, '') != ''
+            AND COALESCE(l.span_status, '') = ''
+            AND NOT EXISTS (SELECT 1 FROM lecture_spans s WHERE s.lecture_id = l.id)
+          ORDER BY l.date, l.id",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// How many spans a lecture has, whichever way it was cut.
 pub async fn span_count(pool: &SqlitePool, lecture_id: &str) -> Result<i64, String> {
     sqlx::query_scalar("SELECT COUNT(*) FROM lecture_spans WHERE lecture_id = ?1")

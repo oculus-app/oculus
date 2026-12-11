@@ -217,12 +217,14 @@ pub(crate) fn reconcile_status<F>(
     F: std::future::Future<Output = Result<u64, String>> + Send,
 {
     tauri::async_runtime::spawn(async move {
-        if let Ok(pool) = crate::db::store::open_pool().await {
-            if let Ok(n) = sweep(pool).await {
-                if n > 0 {
-                    elog!("[oculus] {tag}: cleared {n} interrupted run(s)");
-                }
-            }
+        let swept = match crate::db::store::open_pool().await {
+            Ok(pool) => sweep(pool).await,
+            Err(e) => Err(e),
+        };
+        match swept {
+            Ok(0) => {}
+            Ok(n) => elog!("[oculus] {tag}: cleared {n} interrupted run(s)"),
+            Err(e) => elog!("[oculus] {tag}: could not clear interrupted runs: {e}"),
         }
     });
 }

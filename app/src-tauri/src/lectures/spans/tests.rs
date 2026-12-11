@@ -52,8 +52,10 @@ mod background {
 
     use sqlx::SqlitePool;
 
-    use super::super::auto::{cut_one, CutQueue, Done, Push};
-    use crate::db::store::{reconcile_span_status, save_spans, set_span_status, NewSpan};
+    use super::super::auto::{cut_one, queue_uncut, uncut, CutQueue, Done, Push};
+    use crate::db::store::{
+        clear_span_error, reconcile_span_status, save_spans, set_span_status, NewSpan,
+    };
     use crate::test_support::Scratch;
 
     #[test]
@@ -74,6 +76,8 @@ mod background {
         assert_eq!(ran, ["a", "b", "c"]);
         // Idle again: the next download starts a worker.
         assert_eq!(queue.push("a"), Push::Start);
+        assert_eq!(queue.push("b"), Push::Queued);
+        assert_eq!(queue.len(), 2);
     }
 
     fn rt() -> tokio::runtime::Runtime {
@@ -115,22 +119,53 @@ mod background {
     /// Write a stream's file into the recording folder and record it as the
     /// download command does.
     fn download(rt: &tokio::runtime::Runtime, pool: &SqlitePool, data: &Path, source: u8) {
+        download_of(rt, pool, data, "l", source);
+    }
+
+    fn download_of(
+        rt: &tokio::runtime::Runtime,
+        pool: &SqlitePool,
+        data: &Path,
+        id: &str,
+        source: u8,
+    ) -> PathBuf {
         rt.block_on(async {
-            let dir = crate::db::store::recording_dir(pool, data, "l")
+            let dir = crate::db::store::recording_dir(pool, data, id)
                 .await
                 .unwrap();
             let file = crate::sources::echo360::source_path(&dir, source);
             crate::test_support::write_creating(&file, "not a video");
             crate::lectures::commands::record_download(
                 pool,
-                "l",
+                id,
                 source,
                 &file.to_string_lossy(),
                 None,
             )
             .await
             .unwrap();
-        });
+            file
+        })
+    }
+
+    /// More synced lectures beside `l`, a day apart in the order given.
+    fn more_lectures(rt: &tokio::runtime::Runtime, pool: &SqlitePool, ids: &[&str]) {
+        let lectures: Vec<_> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| crate::sources::echo360::Lecture {
+                id: (*id).into(),
+                lesson_id: format!("lesson-{id}"),
+                title: format!("Lecture {id}"),
+                date: format!("2026-08-{:02}T11:05:00.000", i + 1),
+                duration_seconds: 600,
+                capture_secs: Some(600.0),
+                echo_intro_secs: None,
+                has_second_source: false,
+            })
+            .collect();
+        rt.block_on(crate::db::store::upsert_lectures(pool, 1, &lectures))
+            .unwrap();
     }
 
     fn status(rt: &tokio::runtime::Runtime, pool: &SqlitePool) -> (Option<String>, Option<String>) {
@@ -212,5 +247,108 @@ mod background {
             .unwrap();
         assert_eq!(rt.block_on(reconcile_span_status(&pool)).unwrap(), 1);
         assert_eq!(status(&rt, &pool), (None, None));
+    }
+
+    /// One lecture of each kind: only `uncut` and `older` are on the list, in
+    /// date order (`l`, with nothing downloaded, is not).
+    fn older_library(rt: &tokio::runtime::Runtime, data: &Path) -> SqlitePool {
+        let pool = library(rt);
+        more_lectures(
+            rt,
+            &pool,
+            &["older", "uncut", "cut", "failed", "gone", "camera"],
+        );
+        for id in ["older", "uncut", "cut", "failed", "gone"] {
+            download_of(rt, &pool, data, id, 1);
+        }
+        download_of(rt, &pool, data, "camera", 2);
+        let gone = rt
+            .block_on(crate::db::store::recording_dir(&pool, data, "gone"))
+            .unwrap();
+        std::fs::remove_file(crate::sources::echo360::source_path(&gone, 1)).unwrap();
+        rt.block_on(async {
+            let span = NewSpan {
+                start: 0,
+                end: 600,
+                cut: "pause",
+                frame: None,
+            };
+            save_spans(&pool, "cut", &[span]).await.unwrap();
+            set_span_status(&pool, "failed", "error", Some("ffmpeg died"))
+                .await
+                .unwrap();
+        });
+        pool
+    }
+
+    #[test]
+    fn settings_lists_downloaded_lectures_never_cut_and_leaves_out_the_rest() {
+        let rt = rt();
+        let data = Scratch::new("spans-auto-uncut");
+        let pool = older_library(&rt, &data);
+        // Cut, failed, deleted from disk, and camera only are all left out.
+        assert_eq!(rt.block_on(uncut(&pool)).unwrap(), ["older", "uncut"]);
+        // A cut the app was killed in is cleared at startup and listed again.
+        rt.block_on(set_span_status(&pool, "older", "running", None))
+            .unwrap();
+        assert_eq!(rt.block_on(uncut(&pool)).unwrap(), ["uncut"]);
+        rt.block_on(reconcile_span_status(&pool)).unwrap();
+        assert_eq!(rt.block_on(uncut(&pool)).unwrap(), ["older", "uncut"]);
+    }
+
+    #[test]
+    fn the_settings_button_queues_every_uncut_lecture_once() {
+        let rt = rt();
+        let data = Scratch::new("spans-auto-queue");
+        let pool = older_library(&rt, &data);
+        let queue = CutQueue::new();
+        let mut pushed = Vec::new();
+        let n = rt
+            .block_on(queue_uncut(&pool, |id| {
+                pushed.push((id.to_string(), queue.push(id)))
+            }))
+            .unwrap();
+        assert_eq!(n, 2);
+        assert_eq!(
+            pushed,
+            [
+                ("older".into(), Push::Start),
+                ("uncut".into(), Push::Queued)
+            ]
+        );
+        // A second press while they wait adds nothing to the queue.
+        let again = rt
+            .block_on(queue_uncut(&pool, |id| {
+                assert_eq!(queue.push(id), Push::Already)
+            }))
+            .unwrap();
+        assert_eq!(again, 2);
+        assert_eq!(queue.len(), 2);
+    }
+
+    #[test]
+    fn a_retry_clears_only_a_failed_cut() {
+        let rt = rt();
+        let data = Scratch::new("spans-auto-retry");
+        let pool = older_library(&rt, &data);
+        rt.block_on(async {
+            clear_span_error(&pool, "failed").await.unwrap();
+            clear_span_error(&pool, "cut").await.unwrap();
+        });
+        let state = |id: &str| -> (Option<String>, Option<String>) {
+            rt.block_on(
+                sqlx::query_as("SELECT span_status, span_error FROM lectures WHERE id = ?1")
+                    .bind(id)
+                    .fetch_one(&pool),
+            )
+            .unwrap()
+        };
+        assert_eq!(state("failed"), (None, None));
+        assert_eq!(state("cut").0.as_deref(), Some("ready"));
+        // Cleared, it is on Settings' list again.
+        assert_eq!(
+            rt.block_on(uncut(&pool)).unwrap(),
+            ["older", "uncut", "failed"]
+        );
     }
 }

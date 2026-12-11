@@ -3,16 +3,21 @@
 //! downloads never decodes two lectures at once nor cuts one twice. Only the
 //! local step ([`cut`]) runs here; embedding the frames waits for the Index
 //! button. No timeout: a cut takes a minute or more. A failed cut is logged
-//! and kept on the lecture (`span_status = 'error'`, `span_error`).
+//! and kept on the lecture (`span_status = 'error'`, `span_error`). Lectures
+//! downloaded before the app cut are queued only from Settings ([`uncut`]),
+//! and a failed one only from its player. Each cut's start and end is the
+//! [`CUT_EVENT`].
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
+use serde::Serialize;
 use sqlx::SqlitePool;
+use tauri::{AppHandle, Emitter};
 
 use super::cut;
-use crate::db::store::{set_span_status, span_count};
+use crate::db::store::{set_span_status, span_count, uncut_downloads};
 use crate::lectures::lecture_jobs::{reconcile_status, source, spawn_with_pool};
 
 /// The lecture being cut and those waiting, in download order.
@@ -65,6 +70,12 @@ impl CutQueue {
         state.current.clone()
     }
 
+    /// The running cut and those waiting.
+    pub(crate) fn len(&self) -> usize {
+        let state = self.0.lock().unwrap();
+        state.current.iter().count() + state.waiting.len()
+    }
+
     /// Run `first`, then every lecture pushed meanwhile, until none waits.
     pub(crate) fn drain(&self, first: String, mut run: impl FnMut(&str)) {
         let mut next = Some(first);
@@ -77,8 +88,45 @@ impl CutQueue {
 
 static QUEUE: CutQueue = CutQueue::new();
 
-/// Queue a just-downloaded lecture's cut and return at once. The first push
-/// into an idle queue starts the worker, which keeps its `ffmpeg`.
+/// Lectures cutting or waiting to, for Settings' progress.
+pub fn queued() -> usize {
+    QUEUE.len()
+}
+
+/// Emitted as each queued cut starts and ends; Settings counts the queue down
+/// and the player re-reads the lecture's `span_status`.
+pub const CUT_EVENT: &str = "lecture-cut";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CutEvent<'a> {
+    lecture_id: &'a str,
+    /// `running`, then `ready`, `error` or `skipped` (no video, or cut already).
+    status: &'static str,
+    /// Lectures still to cut, this one included while it runs.
+    queued: usize,
+}
+
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// Bind once in app setup; the CLI leaves it unbound.
+pub fn bind(app: AppHandle) {
+    let _ = APP.set(app);
+}
+
+fn emit(lecture_id: &str, status: &'static str, queued: usize) {
+    if let Some(app) = APP.get() {
+        let event = CutEvent {
+            lecture_id,
+            status,
+            queued,
+        };
+        app.emit(CUT_EVENT, event).ok();
+    }
+}
+
+/// Queue a lecture's cut and return at once. The first push into an idle
+/// queue starts the worker, which keeps its `ffmpeg`.
 pub fn queue_cut(ffmpeg: PathBuf, lecture_id: &str) {
     if QUEUE.push(lecture_id) != Push::Start {
         return;
@@ -94,11 +142,13 @@ pub fn queue_cut(ffmpeg: PathBuf, lecture_id: &str) {
     };
     spawn_with_pool("spans", on_error, move |rt, pool| {
         QUEUE.drain(first, |id| {
+            emit(id, "running", QUEUE.len());
             // A panic would end the worker with the queue still claimed.
             let run = || cut_one(rt.handle(), pool, &data_dir, &ffmpeg, id);
-            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).is_err() {
-                failed(rt.handle(), pool, id, "the cut panicked".into());
-            }
+            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
+                .unwrap_or_else(|_| failed(rt.handle(), pool, id, "the cut panicked".into()));
+            // The running one is still counted until `drain` moves on.
+            emit(id, done.status(), QUEUE.len().saturating_sub(1));
         });
     });
 }
@@ -116,6 +166,41 @@ pub(crate) enum Done {
     /// Spans exist, from this queue or `oculus lecture spans`.
     AlreadyCut,
     Failed(String),
+}
+
+impl Done {
+    fn status(&self) -> &'static str {
+        match self {
+            Done::Cut { .. } => "ready",
+            Done::NoVideo | Done::AlreadyCut => "skipped",
+            Done::Failed(_) => "error",
+        }
+    }
+}
+
+/// Lectures [`uncut_downloads`] lists whose slide video is still on disk:
+/// those downloaded before the app cut by itself. Settings counts them and
+/// its button queues them; reading them decodes nothing.
+pub(crate) async fn uncut(pool: &SqlitePool) -> Result<Vec<String>, String> {
+    Ok(uncut_downloads(pool)
+        .await?
+        .into_iter()
+        .filter(|(_, video)| Path::new(video).exists())
+        .map(|(id, _)| id)
+        .collect())
+}
+
+/// Push every [`uncut`] lecture through `queue` ([`queue_cut`] in the app),
+/// returning how many.
+pub(crate) async fn queue_uncut(
+    pool: &SqlitePool,
+    mut queue: impl FnMut(&str),
+) -> Result<usize, String> {
+    let ids = uncut(pool).await?;
+    for id in &ids {
+        queue(id);
+    }
+    Ok(ids.len())
 }
 
 /// Cut one lecture unless it has no video or is already cut, recording
