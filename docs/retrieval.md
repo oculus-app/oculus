@@ -28,8 +28,15 @@ over the same pages sits beside it.
 | The serial index queue (app side) | `app/src/stores/sync/indexStore.ts` |
 | Frontend embed calls, `embedReady`, backlog query | `app/src/lib/pipeline/retrieval.ts` |
 | Lexical query (`searchPageText`) | `app/src/lib/db/search.ts` |
+| The library's words for "did you mean": `library_vocabulary` over `pages_fts`'s terms, titles and the lecture cache | `app/src-tauri/src/lectures/vocabulary.rs`, `app/src-tauri/src/lectures/search/words.rs` |
 | Parse → embed hop | `app/src/hooks/backend/useBackendEvents.ts` |
 | Terminal query path (`oculus search`) | `app/src-tauri/src/bin/oculus/commands/query/` |
+| Lecture spans: cut at slide changes, frames, embed run, the queue's commands, the background cut after a download (`auto.rs`) | `app/src-tauri/src/lectures/spans/` |
+| `lecture_spans` rows, and the lecture backlog | `app/src-tauri/src/db/store/lecture_spans.rs` |
+| Settings' Cut older lectures row, and the player's failed-cut line | `app/src/components/settings/library/embedding/LectureCutRow.tsx` (`app/src/stores/lectures/lectureCutStore.ts`), `app/src/hooks/lectures/useLectureCut.ts` |
+| Ranking moments with pages (`Ranked`, `MomentHit`) | `app/src-tauri/src/pages/retrieval/moments.rs`, `search.rs` |
+| A frame file as the PNG the seam sends | `app/src-tauri/src/embed/raster/image_file.rs` |
+| Cutting and embedding one lecture by hand | `app/src-tauri/src/bin/oculus/commands/lecture_spans.rs` (`oculus lecture spans`) |
 
 ## Page images are embedded, not text — measured
 
@@ -80,9 +87,9 @@ returns a number and the results are confident, unrelated slides. So:
 
 - `embed::Health::check` **refuses** a backend whose model or dim differs;
   `embed::preflight` is the only way a call site reaches a backend.
-- **Every scan in `pages/retrieval/` filters on `pages.embed_model` and
-  `pages.embed_dim`.** A vector from another model is not deleted, just never
-  compared.
+- **Every scan in `pages/retrieval/` filters on `embed_model` and
+  `embed_dim`**, of `pages` and of `lecture_spans` alike. A vector from another
+  model is not deleted, just never compared.
 - **`IndexStats` reports `pages_embedded` (searchable now) and `pages_stored`
   (every blob)**, with `pages_stale`/`stale_models` naming the difference.
 - **`embed::is_embedded` checks model, dim, instruction *and* page coverage**
@@ -91,7 +98,8 @@ returns a number and the results are confident, unrelated slides. So:
 - **`getUnembeddedPdfs` counts current-space vectors, not
   `files.embed_status`**, a sticky flag with no memory of which space set it.
 - **Changing the engine throws the index away in the same call**
-  (`embed_set_engine`): records first, then the table, then the setting — a
+  (`embed_set_engine`): records first, then the page and span vectors in one
+  transaction (the spans and their frames stay), then the setting — a
   failure can leave an index to rebuild, never a setting that names one space
   while the table holds another. Re-selecting the current engine is a no-op.
 
@@ -217,7 +225,8 @@ the direct path, because keyd talks only to Voyage's fixed origin.
 - **`pages::retrieval::IngestError` carries `{message, kind, retryable, latching}`**,
   optional because a failure before any backend has no `EmbedError` behind it.
 - **The app's index is a queue with one worker** (`stores/sync/indexStore.ts`): the Index
-  button enqueues the backlog, a finished parse enqueues one file, a File
+  button enqueues the backlog (PDFs, then each lecture with cut frames still to
+  embed: `lecture_span_backlog`, `lecture_embed_spans`), a finished parse enqueues one file, a File
   Activity retry enqueues one. Stop is polled between files, never mid-file (a
   mid-file abort re-pays its pages). After a failure it asks `embed_blocked`
   whether the ledger has latched (spent allowance or spend limit) and stops,
@@ -252,14 +261,15 @@ the direct path, because keyd talks only to Voyage's fixed origin.
 - **Embeddings answer a question**, at one cloud round trip per query, via
   `pages::retrieval::search_in` (a set of subject ids, since CLI prefix codes can
   match a subject in two terms, and a set of file ids for `--in`, both applied in
-  the scan's SQL before the best pages are taken) or its wrapper `search`. A
-  scope with no page in the current space returns no hits before the query is
-  embedded, so `--in` over notes or unparsed files costs no call. The app has no
-  semantic-search surface: chat is a CLI agent using `oculus search`
-  ([cli.md](./cli.md)); the `search_pages` command is registered but unused.
+  the scan's SQL before the best pages are taken) or its wrapper `search`. It
+  returns pages and lecture moments in one ranking (below). A scope with nothing
+  in the current space returns no hits before the query is embedded, so `--in`
+  over notes or unparsed files costs no call. The app has no semantic-search
+  surface: chat is a CLI agent using `oculus search` ([cli.md](./cli.md)); the
+  `search_pages` command is registered but unused.
 - **`pages_fts` answers a keystroke.** FTS5 over `pages.markdown` (migration
-  35, `pages::retrieval::PAGES_FTS_SQL`), read by `searchPageText` for the ⌘K palette
-  and new-tab field ([shell.md](./shell.md#search-is-one-module-behind-two-fields)) — local, milliseconds, and
+  35, `pages::retrieval::PAGES_FTS_SQL`), read by `searchPageText` for the Search tab
+  and subject nav ([shell.md](./shell.md#search-is-one-module-behind-two-surfaces)) — local, milliseconds, and
   good at a person's exact words, which embeddings are not.
 
 Neither is a fallback for the other. Both stop where parsing does.
@@ -271,6 +281,113 @@ actually changed (migration 38), so an upsert of the same text leaves the
 index untouched. A `files` cascade delete fires no trigger, so stale entries can linger — every read joins
 `pages ON pages.id = pages_fts.rowid`, so they cost ranking, never
 correctness.
+
+## Lecture moments rank beside pages
+
+A downloaded lecture can be cut into **spans** at its slide changes, and each
+span's slide frame embedded in the pages' space, so a question answered on a
+lecture slide finds that moment, with its range, in the same ranking as
+pages (`lectures::spans`, `lecture_spans` and the lecture's `span_status`,
+migration 81).
+
+- **Frames are good enough to rank, not better than pages.** On 29 questions
+  over six lectures, a frame put the right lecture minute in the top 5 for 27
+  (pages: the right slide for 25), and found slides that are in no deck; in
+  one ranking a page often outscores its own slide's frame.
+- **The cut is the measured one.** The chapters decode's per-second diffs
+  (`chapters::detect`, which reads the slide stream and never the room camera):
+  a second over the diff threshold more than 3 s after the last start begins a
+  slide, and a change within 8 s of the last start joins its span. A stream
+  that is dead, or changes every few seconds on average (under 15 s, a camera
+  or a video), is cut at transcript pauses instead (60 s at least, at a pause
+  of 2 s), and those spans get **no frame and no vector**: a camera picture is
+  not a slide. A lecture with no video is never cut.
+- **One frame per span**, `grab_frame` at the span's start (it probes past the
+  change and keeps the most detailed), 1280 px wide, into the recording's own
+  `span-frames/`: a chapters run sweeps `frames/` and the dock writes
+  `frames/live/`. The frame is decoded and sent as PNG, as a page is
+  (`embed::raster::image_page`), through `Embedder::embed_images`, input type
+  document. A 1280×720 frame bills 921,600 pixels, about $0.0006.
+- **Cutting is local, embedding is billed, and they are apart.** The app cuts
+  a lecture by itself once one of its streams finishes downloading
+  (`spans::auto`): `echo360_download_video` records the file and the intro,
+  then queues the lecture and returns. One worker thread cuts the queue in
+  download order, so a batch of downloads never decodes two lectures at once
+  nor cuts one twice, and it skips a lecture with no source-1 file or one
+  already cut. A cut measured about 5 s of detection on a 42-minute lecture
+  plus the frame grabs, about 58 frames and 5 MB. Nothing is embedded there:
+  the Index button embeds the frames of lectures already cut, and the Settings
+  estimate counts them (a "lecture frames" bucket, priced from each frame's
+  header), with no call from Settings. `oculus lecture spans <id>` cuts by
+  hand and prints what the frames would cost; `--embed` sends them, 8 a
+  request, each request stored before the next.
+- **A cut's status is on the lecture.** `span_status` is `running` while the
+  app cuts it, `error` with `span_error` when the cut failed (also logged),
+  and `ready` once spans are saved, whoever cut them; a startup sweep clears a
+  `running` the app was killed in, and logs a sweep that fails. Each queued
+  cut emits `lecture-cut` as it starts and ends, with how many are left.
+- **Nothing else is cut by itself.** The queue lives in memory, and the app
+  never sweeps the library for uncut lectures at startup: a lecture whose
+  cut was still waiting when the app quit, or one the queue never saw (from
+  `oculus run -l --videos` or an older install), waits for Settings →
+  Embeddings' **Cut N older lectures** (`LectureCutRow`, beside the
+  estimate). It counts lectures with a slide file on record and on disk, no
+  spans and no status (`uncut_downloads`, `spans::auto::uncut`), queues them
+  all (`lecture_cut_uncut`), and counts the queue down ("Cutting 3 of 47")
+  until "All cut", then re-reads the estimate. It decodes on this Mac and
+  embeds nothing. A failed cut (`error`) is left off that list, so it is
+  never retried in a loop: the player's Chapters tab shows "Couldn't cut this
+  lecture at its slide changes — <error>" with Retry, which clears the error
+  and queues that lecture alone (`lecture_cut_retry`,
+  [chapters.md](./chapters.md#where-the-lecture-ends)).
+- **Deleting a video keeps the spans**, as it keeps chapters: their vectors
+  were billed, and their seconds move with the intro (below) when the video is
+  downloaded again, which then skips the cut.
+- **Seconds are on the file's timeline**, like chapter starts, and move with
+  them when the intro changes (`shift_file_timeline`), so no start is unique;
+  hits read them in lecture time (`timeline::lecture_second`).
+- **One ranking.** `search_in` scores pages and spans against the one query
+  vector, both filtered on the current model and dim, and merges them by score
+  to at most `limit` (`Ranked`: a `page` or a `moment` with its lecture, range,
+  recording folder and frame). `--in` narrows to files, so it returns no
+  moments. No transcript text is added to a frame's vector: averaging image and
+  text vectors measured worse for pages.
+
+## "Did you mean" reads the library's own words
+
+The suggestions in the Search tab and the transcript find (`app/src/lib/search/suggest.ts`,
+[shell.md](./shell.md#search-is-one-module-behind-two-surfaces)) correct a typo
+to a word the library contains, so they need its words. `library_vocabulary`
+(`lectures/vocabulary.rs`, in the harness crate because it joins pages and
+lectures) returns two lists of `[word, times it occurs, reads as a name]`:
+
+- **The course's**: the terms of `pages_fts`, read through a temporary
+  `fts5vocab` table (letters only, three to twenty-four of them, on at least two
+  pages, which drops the typos of scanned text; about 8,900 words on a
+  4,900-page library, 0.1 s), plus the words of file names, lecture titles,
+  subject names and the letters of subject codes, plus everything the lectures
+  say.
+- **The lectures'**: words the transcripts say twice or more
+  (`lectures/search/words.rs`, counted over the windows the lecture cache
+  already holds). A word capitalised in nine of ten occurrences is a name.
+
+Both are held in memory. The page and title words are read again when a
+stamp moves (page count, newest page id, bytes of page text, and the counts and
+name lengths of files, lectures and subjects, all cheap); the lecture words come
+from `lectures::search::Cache`, which rebuilds when a transcript changes, so
+its build count is part of the stamp the command returns. The caller passes the
+last stamp as `since` and gets only the stamp back while nothing moved. The
+first call builds the lecture table, as the first lecture search does.
+
+**A bundled English word list decides what is a real word.** `englishWords.txt`
+is SCOWL (Spell Checker Oriented Word Lists) 2020.12.07, sizes 10, 20 and 35 of
+`american-words` and `english-words`, letters only, four to twenty-four of them:
+38,573 words in 170 KB, front-coded. SCOWL is Kevin Atkinson's, under a
+permissive notice (copy, modify and distribute for any purpose, keeping the
+notice), over public-domain Moby and UK wordlist sources; the notice is
+the file's header and the README's licence section names it. Without the list a
+word the course never uses and that sits one edit from one it does would be
+"corrected".
 
 ## Gotchas
 

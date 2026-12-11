@@ -5,9 +5,12 @@ use crate::*;
 #[derive(Subcommand)]
 pub(crate) enum LectureAction {
     List(LectureListArgs),
+    Search(LectureSearchArgs),
+    Read(LectureReadArgs),
     Candidates(LectureCandidatesArgs),
     Chapters(LectureChaptersArgs),
     End(LectureEndArgs),
+    Spans(LectureSpansArgs),
 }
 
 /// List real lecture ids for citations and live widgets, across every subject.
@@ -20,6 +23,55 @@ pub(crate) struct LectureListArgs {
     /// Only this subject; unique prefixes work, with the current term preferred
     #[arg(short, long, value_name = "SUBJECT_CODE")]
     pub(crate) subject: Option<String>,
+}
+
+/// Find where lectures say something, across every recording's transcript
+///
+/// Ranks half-minute stretches of transcript by the query's words (bm25,
+/// stemmed, any word matching) and merges neighbouring hits in one recording
+/// into a passage. Each hit prints the lecture's id, date, subject and title,
+/// the stretch in lecture time (the player's clock), its words, and the
+/// reference to cite it by: `<recording folder>#t=<from>-<to>`, in seconds.
+///
+/// Give a handful of the subject's own words rather than a sentence; question
+/// words and filler are dropped. Transcripts are automatic, so try other words
+/// when a ranking misses. Nothing is stored: each call reads the transcripts
+/// on disk. A lecture that teaches each session twice returns both recordings.
+#[derive(Args)]
+pub(crate) struct LectureSearchArgs {
+    /// The words to look for
+    #[arg(value_name = "WORDS")]
+    pub(crate) query: String,
+    /// Only this subject; unique prefixes work, with the current term preferred
+    #[arg(short, long, value_name = "SUBJECT_CODE")]
+    pub(crate) subject: Option<String>,
+    /// How many passages to print
+    #[arg(short = 'n', long, value_name = "N", default_value_t = 8)]
+    pub(crate) limit: usize,
+}
+
+/// Print what a lecture says between two times
+///
+/// One line per transcript cue, `[mm:ss] text`, in lecture time (the
+/// player's clock, as `lecture search` prints it). With neither `--from` nor
+/// `--to` it prints the whole transcript, about 2500 cues for an hour: read
+/// around a search hit instead.
+#[derive(Args)]
+pub(crate) struct LectureReadArgs {
+    /// Lecture id, as `oculus list -l` or `lecture search` prints it; a unique
+    /// prefix is enough
+    #[arg(value_name = "LECTURE_ID")]
+    pub(crate) id: String,
+    /// From this time: seconds (1445) or a clock (24:05, 1:02:10)
+    #[arg(long, value_name = "TIME", value_parser = time_arg)]
+    pub(crate) from: Option<f64>,
+    /// Up to this time: seconds or a clock
+    #[arg(long, value_name = "TIME", value_parser = time_arg)]
+    pub(crate) to: Option<f64>,
+}
+
+fn time_arg(text: &str) -> Result<f64, String> {
+    app_lib::lectures::search::parse_clock(text)
 }
 
 /// Find where a recording plausibly changes topic
@@ -132,4 +184,27 @@ pub(crate) struct LectureEndArgs {
     /// Print the brief and the prompt each lecture would send, and stop there
     #[arg(long, hide = true)]
     pub(crate) print_prompt: bool,
+}
+
+/// Cut a downloaded lecture at its slide changes and embed each stretch's
+/// slide frame, so `oculus search` ranks the moment beside PDF pages
+///
+/// The first run decodes the slide stream (never the room camera), cuts it
+/// where the slide changes, grabs one frame per stretch into the recording's
+/// `span-frames/` and stores the stretches; a lecture whose slide stream is
+/// dead is cut at transcript pauses and gets no frames. Nothing leaves the
+/// machine without `--embed`: it prints how many frames wait and what they
+/// would cost, which the Settings → Embeddings estimate also counts.
+#[derive(Args)]
+pub(crate) struct LectureSpansArgs {
+    /// Lecture id, as `oculus list -l` prints it; a unique prefix is enough
+    #[arg(value_name = "LECTURE_ID")]
+    pub(crate) id: String,
+    /// Send the frames with no vector in the current space to the embedding
+    /// backend (billed, Voyage)
+    #[arg(long)]
+    pub(crate) embed: bool,
+    /// Cut again although the lecture has spans, dropping their vectors
+    #[arg(long)]
+    pub(crate) recut: bool,
 }

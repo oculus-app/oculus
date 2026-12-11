@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { currentPath } from "@/lib/shell/homePath";
 import { isGoneRoute } from "@/lib/shell/goneRoutes";
 import { restoreClosedSide, restoreSide } from "@/lib/shell/sideStack";
 import { recentKey } from "@/stores/shell/recentTabsStore";
@@ -83,5 +84,25 @@ describe("a stored /music path is dropped on load", () => {
   test("a Recent row on it has no key, so the trail drops it", () => {
     expect(recentKey("/music")).toBeNull();
     expect(recentKey("/sync")).toBe("/sync");
+  });
+});
+
+describe("a stored /new path opens Home", () => {
+  test("tabs, side panel items and closed tabs take Home's path", () => {
+    expect(currentPath("/new")).toBe("/");
+    expect(currentPath("/new?x=1")).toBe("/");
+    expect(currentPath("/newest")).toBe("/newest");
+    stored({
+      tabs: [
+        { id: 1, path: "/new", side: { items: [{ id: 2, path: "/new" }], front: 2, ratio: 0.5 } },
+      ],
+      activeId: 1,
+      closed: [{ index: 0, path: "/new", url: null, side: ["/new", "/sync"] }],
+    });
+    const { tabs, closed } = restore();
+    expect(tabs[0].path).toBe("/");
+    expect(tabs[0].side?.items.map((i) => i.path)).toEqual(["/"]);
+    expect(closed[0].path).toBe("/");
+    expect(closed[0].side).toEqual(["/", "/sync"]);
   });
 });

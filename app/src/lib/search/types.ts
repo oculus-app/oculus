@@ -1,6 +1,6 @@
 import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
 import type { LibraryFileHit, Subject } from "@/lib/db";
-import type { FilterDraft, FilterKey, SearchFilter } from "./filters";
+import type { SearchFilter } from "./filters";
 
 /** A descriptor, not an element: a subject's icon is a component with a prop. */
 export type IconSpec =
@@ -12,11 +12,7 @@ export type SearchTarget =
   /** A synced download outside the pipeline (.zip, .mp3): opens on its page (`openFileSmart`). */
   | { kind: "file"; file: LibraryFileHit }
   /** Opens in the in-app browser. */
-  | { kind: "url"; url: string }
-  /** ⌘K only: starts an `in:` / `type:` token in the field. */
-  | { kind: "filter-key"; key: FilterKey }
-  /** ⌘K only: becomes a chip that narrows the search. */
-  | { kind: "filter"; filter: SearchFilter };
+  | { kind: "url"; url: string };
 
 export interface SnippetPart {
   text: string;
@@ -29,6 +25,11 @@ export interface SearchItem {
   label: string;
   /** Right-aligned: the subject a document belongs to, a project's subject. */
   meta?: string;
+  /** The Search tab draws `meta` as the subject's dot and code, then `detail`;
+   *  `at` is a lecture's start, which tells two of one day apart. */
+  code?: string;
+  detail?: string;
+  at?: string;
   /** A second line: matched prose for a hit inside a document, or a filter's
    *  syntax. `hit` parts render in the brand colour. */
   snippet?: SnippetPart[];
@@ -47,10 +48,6 @@ export interface SearchOptions {
   current: Subject[];
   /** Leave out the web row (e.g. a surface with its own address bar). */
   noWeb?: boolean;
-  /** The palette's chips. Any filter drops Web and Go to. */
+  /** Narrows to a subject or a kind. Any filter drops Web and Go to. */
   filters?: SearchFilter[];
-  /** Offer filter rows when idle (⌘K). */
-  offerFilters?: boolean;
-  /** A chip being typed: the list is only its values. */
-  draft?: FilterDraft | null;
 }

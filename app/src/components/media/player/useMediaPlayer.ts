@@ -23,6 +23,10 @@ export interface MediaPlayerOptions {
    *  copyright intro, `lead.ts`). The clock, scrub bar, keys and `seek` are
    *  in shown time; the lead plays with the bar dimmed and no captions. */
   lead?: number;
+  /** Shown seconds the clock and scrub bar stop at, for a player held to a
+   *  stretch of the file (a reply's clip); the file's own length otherwise.
+   *  Stopping playback there is the caller's. */
+  span?: number;
   /** The dock tab whose minimum size applies (`useTranscriptDock`). */
   dockTab: DockTab;
   /** Width the video keeps beside a side dock, which draws at the bottom
@@ -32,6 +36,8 @@ export interface MediaPlayerOptions {
   dockSide?: DockSide;
   /** Side docks draw at the bottom while false; fullscreen keeps the saved side. */
   allowSideDock?: boolean;
+  /** A passage is marked in the transcript: the dock keeps room for it. */
+  dockMarked?: boolean;
   /** C has something to show. */
   hasCaptions: boolean;
   /** On screen while another pane plays this recording: Space calls
@@ -54,10 +60,12 @@ export function useMediaPlayer({
   resetKey,
   fallbackDuration = 0,
   lead = 0,
+  span,
   dockTab,
   dockKeepWidth,
   dockSide,
   allowSideDock = true,
+  dockMarked = false,
   hasCaptions,
   elsewhere = false,
   onClaim,
@@ -110,7 +118,7 @@ export function useMediaPlayer({
 
   const { isFullscreen, isFullscreenRef, toggleFullscreen } = useFullscreen();
   const dock = useTranscriptDock(
-    containerRef, dockTab, dockKeepWidth, dockSide, allowSideDock || isFullscreen,
+    containerRef, dockTab, dockKeepWidth, dockSide, allowSideDock || isFullscreen, dockMarked,
   );
 
   // Reset per recording; where playback resumes is the caller's call. This
@@ -127,7 +135,8 @@ export function useMediaPlayer({
   }, [resetKey]);
 
   /** What every clock in the player counts against. */
-  const duration = fileDuration ? shownDuration(fileDuration, lead) : fallbackDuration;
+  const full = fileDuration ? shownDuration(fileDuration, lead) : fallbackDuration;
+  const duration = span != null && span > 0 ? (full ? Math.min(full, span) : span) : full;
   /** The element is playing the lead; `leadProgress` is how far through. */
   const leading = leadAt != null;
 

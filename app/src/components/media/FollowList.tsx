@@ -20,6 +20,8 @@ import { BackToLivePill } from "@/components/media/follow/BackToLivePill";
 import {
   ESTIMATED_ROW,
   IDLE_RESYNC_MS,
+  REVEAL_HOLD_MS,
+  REVEAL_TOP,
   SLIDE_MS,
 } from "@/components/media/follow/constants";
 import { useBackToLiveRing } from "@/components/media/follow/useBackToLiveRing";
@@ -52,6 +54,9 @@ export interface FollowListProps {
   /** A change arms the snap; a truthy value (the search needle) also scrolls
    *  to the top. */
   resetKey?: unknown;
+  /** A row to bring into clear view once (below the top fade), whatever
+   *  playback does; a new `key` brings it again. Row -1 waits (the rows are not loaded yet). */
+  reveal?: { row: number; key: string | number };
   /** Drawn over the list, under the top fade — "No matches". */
   overlay?: ReactNode;
   className?: string;
@@ -69,12 +74,15 @@ export function FollowList({
   onScrollAway,
   onBackToLive,
   resetKey,
+  reveal,
   overlay,
   className,
 }: FollowListProps) {
   const listRef = useRef<HTMLDivElement>(null);
   /** Next follow-scroll jumps straight to the row, band or no band. */
   const snapRef = useRef(true);
+  /** Until this time the follow-scroll leaves a revealed row where it is. */
+  const revealHoldRef = useRef(0);
   /** Read by the delayed scroll below, which fires after the panel slides. */
   const followingRef = useRef(following);
   followingRef.current = following;
@@ -94,6 +102,9 @@ export function FollowList({
     count,
     getScrollElement: () => listRef.current,
     estimateSize: () => estimateSize,
+    // A revealed row lands below the top fade (the 8px of list padding plus
+    // this is the fade's 40px), with the lines after it in clear view.
+    scrollPaddingStart: REVEAL_TOP,
     getItemKey,
     overscan: 12,
   });
@@ -121,6 +132,8 @@ export function FollowList({
   // retargets it before it lands, so it creeps forever.
   useEffect(() => {
     if (!open || !following || nudged || followIdx < 0) return;
+    // Just after a reveal, the playhead is still arriving at the match.
+    if (Date.now() < revealHoldRef.current) return;
     const list = listRef.current;
     if (!list) return;
 
@@ -162,6 +175,30 @@ export function FollowList({
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, active]);
+
+  // Shows `reveal.row` once per key, after the dock's slide: it lands later
+  // than the reopen-scroll above, so a match wins over the playing row.
+  const revealedRef = useRef<string | number | null>(null);
+  const revealRow = reveal?.row ?? -1;
+  const revealKey = reveal?.key;
+  useEffect(() => {
+    if (!open || !active || revealRow < 0 || revealKey == null || revealedRef.current === revealKey) return;
+    const show = () => {
+      revealHoldRef.current = Date.now() + REVEAL_HOLD_MS;
+      virtualizer.scrollToIndex(revealRow, { align: "start" });
+    };
+    // At once, so the list never shows its top first, and again once the
+    // dock's slide has settled its height.
+    const early = setTimeout(show, 40);
+    const settled = setTimeout(() => {
+      revealedRef.current = revealKey;
+      show();
+    }, SLIDE_MS + 60);
+    return () => {
+      clearTimeout(early);
+      clearTimeout(settled);
+    };
+  }, [open, active, revealRow, revealKey]);
 
   // Resuming follow arms the snap, and either edge clears the nudge.
   useEffect(() => {
@@ -280,7 +317,9 @@ export function FollowList({
         onPointerDown={(e) => {
           if (e.target === e.currentTarget) handleUserScroll();
         }}
-        className="absolute inset-0 overflow-y-auto px-1.5 py-2 [--scroll-fade:40px]"
+        // The bottom padding is Back to live's height and lift plus a gap, so
+        // the last lines scroll clear of the pill.
+        className="absolute inset-0 overflow-y-auto px-1.5 pt-2 pb-11 [--scroll-fade:40px]"
       >
         <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
           {/* Keyed with the virtualizer's key, so a row is never remounted and

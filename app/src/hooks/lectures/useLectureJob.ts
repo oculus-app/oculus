@@ -39,6 +39,9 @@ export function lectureJob<Row, P extends { lectureId: string }>(
 
 export interface LectureJobState<Row, P> {
   rows: Row[];
+  /** False until this lecture's rows and status are read: `none` before then
+   *  is not known yet, not "never run". */
+  loaded: boolean;
   status: LectureJobStatus;
   /** The message the failed run left behind. */
   error: string | null;
@@ -64,6 +67,8 @@ export function useLectureJob<Row, P extends { lectureId: string }>(
   const [progress, setProgress] = useState<P | null>(null);
   /** The invoke itself, which is short: Rust claims the run and returns. */
   const [starting, setStarting] = useState(false);
+  /** The lecture the state above was last read for. */
+  const [loadedId, setLoadedId] = useState<string | null>(null);
 
   const idRef = useRef(lectureId);
   idRef.current = lectureId;
@@ -78,6 +83,7 @@ export function useLectureJob<Row, P extends { lectureId: string }>(
     setError(r.error ?? null);
     setSince(startedAt.get(id) ?? null);
     setProgress(s === "running" ? lastStep.get(id) ?? null : null);
+    setLoadedId(id);
   }, [job, lectureId, startedAt, lastStep]);
 
   useEffect(() => {
@@ -136,6 +142,7 @@ export function useLectureJob<Row, P extends { lectureId: string }>(
 
   return {
     rows,
+    loaded: loadedId === lectureId,
     status,
     error,
     since,

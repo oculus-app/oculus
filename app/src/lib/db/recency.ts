@@ -22,7 +22,7 @@ export async function getRecentlyWatchedLectures(
   );
 }
 
-/** Recently opened files, newest first, in the palette's shape. */
+/** Recently opened files, newest first, in a search row's shape. */
 export async function getRecentlyAccessedFiles(limit = 8): Promise<LibraryFileHit[]> {
   const db = await getDb();
   return db.select<LibraryFileHit[]>(

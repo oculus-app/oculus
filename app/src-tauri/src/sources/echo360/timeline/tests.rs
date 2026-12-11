@@ -7,7 +7,7 @@ use super::{
     chapters_in_lecture_time, file_shift, file_time, intro, lecture_second, lecture_time,
     transcript_in_file_time, MARKER,
 };
-use crate::db::store::Chapter;
+use crate::db::store::{Chapter, TranscriptOnRecord};
 
 const INTRO: f64 = 14.08;
 
@@ -590,4 +590,96 @@ fn rows_move_by_a_known_intro_changing_and_not_by_a_first_measurement() {
         0,
         "the same file, measured for the first time"
     );
+}
+
+fn on_record(id: &str, path: &Path, intro: Option<f64>, echo: Option<f64>) -> TranscriptOnRecord {
+    TranscriptOnRecord {
+        id: id.into(),
+        path: path.to_string_lossy().into_owned(),
+        intro_secs: intro,
+        echo_intro_secs: echo,
+    }
+}
+
+fn profile(data_dir: &Path, words: Vec<String>) {
+    crate::sources::institution::save(
+        data_dir,
+        &crate::sources::institution::Institution {
+            canvas: "https://canvas.example.edu".into(),
+            login_path: "/login".into(),
+            idp: Default::default(),
+            sso_host: None,
+            echo360_tool: None,
+            ed_api: None,
+            ed_region: None,
+            exclude_code_prefixes: Vec::new(),
+            echo360_intro_words: words,
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_reader_gets_lecture_time_from_either_clock_and_writes_nothing() {
+    let dir = crate::test_support::Scratch::new("echo-timeline-view");
+    let file = |folder: &str, body: &str| {
+        let folder = dir.join(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("transcript.vtt"), body).unwrap();
+        folder.join("transcript.vtt")
+    };
+    let marked_body = to_lecture_time(&file_timed(VOICE_OVER), INTRO);
+    let marked = file("marked", &marked_body);
+    let whole = file("whole", &file_timed(VOICE_OVER));
+    let again = file("again", &file_timed(VOICE_OVER_AGAIN));
+    let capture = file("capture", &capture_timed("So, adjustments"));
+    let rows = [
+        on_record("marked", &marked, Some(INTRO), Some(INTRO)),
+        on_record("whole", &whole, Some(INTRO), Some(INTRO)),
+        on_record("again", &again, Some(INTRO), Some(INTRO)),
+        on_record("capture", &capture, Some(INTRO), Some(INTRO)),
+        on_record("gone", &dir.join("gone/transcript.vtt"), None, None),
+    ];
+    let read = |wanted: &[&str]| {
+        super::read_in_lecture_time(&dir, &rows, &wanted.iter().copied().collect())
+    };
+    let first = |text: &str| parse_transcript(text)[0].start;
+
+    // No voice-over saved: the pair on record teaches it, as a settle would,
+    // though only one of them is asked for.
+    profile(&dir, Vec::new());
+    let got = read(&["marked", "whole", "capture", "gone"]);
+    assert_eq!(got.len(), 4);
+    assert_eq!(
+        got["marked"].as_deref().unwrap(),
+        marked_body,
+        "already in lecture time"
+    );
+    assert!((first(got["whole"].as_ref().unwrap()) - 17.86).abs() < 1e-3);
+    assert!((first(got["capture"].as_ref().unwrap()) - 1.659).abs() < 1e-3);
+    assert!(got["gone"].as_ref().unwrap_err().contains("gone"));
+
+    // A lone file-timed VTT with nothing to learn from is read as saved,
+    // which is how the player reads it until a sync decides it.
+    let lone = super::read_in_lecture_time(&dir, &rows[1..2], &["whole"].into_iter().collect());
+    assert!((first(lone["whole"].as_ref().unwrap()) - 0.009).abs() < 1e-3);
+
+    // A saved voice-over judges it alone.
+    profile(
+        &dir,
+        learn(&[
+            &words_before(&file_timed(VOICE_OVER), INTRO),
+            &words_before(&file_timed(VOICE_OVER_AGAIN), INTRO),
+        ])
+        .unwrap()
+        .into_iter()
+        .collect(),
+    );
+    let alone = super::read_in_lecture_time(&dir, &rows[1..2], &["whole"].into_iter().collect());
+    assert!((first(alone["whole"].as_ref().unwrap()) - 17.86).abs() < 1e-3);
+
+    let disk = |p: &Path| std::fs::read_to_string(p).unwrap();
+    assert_eq!(disk(&whole), file_timed(VOICE_OVER), "nothing is written");
+    assert_eq!(disk(&again), file_timed(VOICE_OVER_AGAIN));
+    assert!(!is_lecture_time(&disk(&capture)));
 }

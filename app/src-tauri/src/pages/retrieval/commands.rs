@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::db::store::db_path;
 use crate::embed;
 
-use super::{ingest_reporting, search, stats, IndexStats, IngestSummary, SearchHit};
+use super::{ingest_reporting, search, stats, IndexStats, IngestSummary, Ranked};
 
 /// `relative_path` is relative to the app data dir; the frontend never
 /// handles absolute paths. Narrates itself over `embed-status`, keyed on
@@ -87,7 +87,7 @@ pub async fn search_pages(
     query: String,
     limit: Option<i64>,
     subject_id: Option<i64>,
-) -> Result<Vec<SearchHit>, String> {
+) -> Result<Vec<Ranked>, String> {
     let db = db_path();
     search(&db, query, limit.unwrap_or(5), subject_id).await
 }

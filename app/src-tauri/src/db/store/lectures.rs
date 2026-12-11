@@ -77,7 +77,7 @@ async fn intro_secs_of(conn: &mut sqlx::SqliteConnection, id: &str) -> Result<Op
         .map_err(|e| e.to_string())
 }
 
-/// Move a lecture's chapter starts, found end and saved position, which are
+/// Move a lecture's chapter starts, span stretches, found end and saved position, which are
 /// stored on its file's timeline, by the change of intro from `from` to `to`
 /// (`timeline::file_shift`), so their lecture times stand. Never below 0; a
 /// lecture not started (position 0) stays at 0.
@@ -93,6 +93,16 @@ async fn shift_file_timeline(
     }
     sqlx::query(
         "UPDATE lecture_chapters SET start_seconds = MAX(0, start_seconds + ?1)
+          WHERE lecture_id = ?2",
+    )
+    .bind(shift)
+    .bind(id)
+    .execute(&mut *conn)
+    .await
+    .map_err(|e| e.to_string())?;
+    sqlx::query(
+        "UPDATE lecture_spans SET start_seconds = MAX(0, start_seconds + ?1),
+                                  end_seconds   = MAX(0, end_seconds + ?1)
           WHERE lecture_id = ?2",
     )
     .bind(shift)

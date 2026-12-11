@@ -8,6 +8,8 @@ import {
   type DockTab,
 } from "@/stores/lectures/playerPrefsStore";
 import type { Cue } from "@/lib/lectures/media";
+import { MatchChip } from "@/components/lectures/MatchChip";
+import type { LectureMark } from "@/lib/lectures/mark";
 import { MediaDock } from "@/components/media/MediaDock";
 import { TranscriptList } from "@/components/media/TranscriptList";
 import {
@@ -66,6 +68,9 @@ interface TranscriptPanelProps {
   onScrollAway: () => void;
   /** Resume following and snap back to the playing cue. */
   onBackToLive: () => void;
+  /** The passage the lecture was opened at: banded in the transcript. */
+  mark?: LectureMark;
+  onClearMark?: () => void;
 }
 
 /**
@@ -90,6 +95,8 @@ export const TranscriptPanel = memo(function TranscriptPanel({
   following,
   onScrollAway,
   onBackToLive,
+  mark,
+  onClearMark,
 }: TranscriptPanelProps) {
   // The Transcript tab is dropped while a transcript on disk has no cues
   // loaded; a lecture without one keeps it for Transcribe. Chat never is.
@@ -128,6 +135,10 @@ export const TranscriptPanel = memo(function TranscriptPanel({
         following={following}
         onScrollAway={onScrollAway}
         onBackToLive={onBackToLive}
+        mark={mark}
+        chip={(onBack) =>
+          mark && onClearMark ? <MatchChip mark={mark} onBack={onBack} onClear={onClearMark} /> : null
+        }
       />
     );
   }

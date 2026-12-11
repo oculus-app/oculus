@@ -101,7 +101,7 @@ beforeAll(async () => {
   origActiveId = state.activeId;
 
   useTabStore.setState({
-    tabs: [{ id: 1, path: "/new", canBack: false, canForward: false, side: null, focus: "main" }],
+    tabs: [{ id: 1, path: "/", canBack: false, canForward: false, side: null, focus: "main" }],
     activeId: 1,
     pushSide: (_tabId, href, routeState) => {
       opened.push({ where: "side", href, state: routeState });

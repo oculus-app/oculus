@@ -52,6 +52,11 @@ pub const EMBED_MODEL: &str = "voyage-multimodal-3.5";
 /// raw bytes in the blob column.
 pub const EMBED_DTYPE: &str = "float16";
 
+/// Lecture span frames sent per request (`lectures::spans::embed`). Small, so
+/// each answered request is stored before the next is sent and an
+/// interrupted run loses at most one; the estimate packs them the same way.
+pub const SPAN_FRAMES_PER_REQUEST: usize = 8;
+
 /// Names the query side of the asymmetry (`input_type: "query"` against
 /// `"document"`). Compared, never sent. Documents and queries must use
 /// opposite sides; using one for both is undetectable and just ranks worse.

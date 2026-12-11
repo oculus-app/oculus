@@ -16,6 +16,9 @@ use crate::*;
 ///
 /// Only PDF and Office pages are ranked here — Canvas pages, announcements
 /// and Ed threads are markdown on disk and are covered by `oculus grep`.
+/// Lectures cut and embedded by `oculus lecture spans` are ranked in the same
+/// list: a hit there is a lecture moment, its range in lecture time and the
+/// `<recording folder>#t=<from>-<to>` reference to cite it by.
 #[derive(Args)]
 pub(crate) struct SearchArgs {
     /// What to look for, in plain language

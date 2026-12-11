@@ -9,14 +9,13 @@ import StudioLayout from "@/layouts/StudioLayout";
 import TasksLayout from "@/layouts/TasksLayout";
 import DriveLayout from "@/layouts/DriveLayout";
 import HomePage from "@/pages/start/HomePage";
-import NewTabPage from "@/pages/start/NewTabPage";
 import SubjectTasksRedirect from "@/pages/work/SubjectTasksRedirect";
 import SubjectsRedirect from "@/pages/start/SubjectsRedirect";
 import VideoRedirect from "@/pages/studio/VideoRedirect";
 import { LegacyFilesRedirect } from "@/pages/subject/files/LegacyFilesRedirect";
 
 /** Paths stay synchronous for matching and ⌘-click; page modules load only
- *  when a pane visits them, except Home and the new-tab page, which a fresh
+ *  when a pane visits them, except Home, which a fresh
  *  pane opens on, and the `/subjects` redirect, which the rail opens. Each
  *  pane builds its own memory router over it
  *  (`app/src/components/tabs/TabPane.tsx`). The shell sits outside them all. */
@@ -36,8 +35,8 @@ export const routes: RouteObject[] = [
     hydrateFallbackElement: <LoadingFill />,
     children: [
       { index: true, element: <HomePage /> },
-      // Where the + button and ⌘T land.
-      { path: "new", element: <NewTabPage /> },
+      // The glass icon's page; the splat is a mode (`app/src/lib/search/searchTab.ts`).
+      { path: "search/*", lazy: page(() => import("@/pages/search/SearchPage")) },
       { path: "chat", lazy: page(() => import("@/pages/tools/ChatPage")) },
       { path: "revision", element: <RevisionLayout />, children: [
         { index: true, lazy: page(() => import("@/pages/revision/CheatSheetPage")) },

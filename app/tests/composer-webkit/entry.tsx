@@ -19,6 +19,7 @@ import { useDraftStore } from "@/stores/chat/draftStore";
 import { useHarnessStore } from "@/stores/chat/harnessStore";
 import { useSkillStore } from "@/stores/chat/skillStore";
 import { useStashStore } from "@/stores/chat/stashStore";
+import { withShowMe } from "@/lib/harness/commands";
 
 export interface Setup {
   /** The draft the box opens with. */
@@ -71,6 +72,9 @@ const threadId = setup.unscoped ? null : THREAD;
 const w = window as unknown as Record<string, unknown>;
 const sent: unknown[] = [];
 const scopeAsks: number[] = [];
+/** The Show me value each send went out with, as `harnessSend` fills it. */
+const showMeSent: (boolean | null)[] = [];
+w.__showMeSent = showMeSent;
 w.__sent = sent;
 w.__scopeAsks = scopeAsks;
 w.__draft = () => useDraftStore.getState().drafts[DRAFT_KEY] ?? "";
@@ -196,6 +200,7 @@ function Page() {
         onReasoning={() => {}}
         onSend={(text, mode, extra) => {
           sent.push({ text, mode: mode ?? null, skills: extra?.skills ?? [] });
+          showMeSent.push(withShowMe(extra ?? {}).showMe ?? null);
         }}
         onStop={() => {}}
         placeholder={setup.placeholder}

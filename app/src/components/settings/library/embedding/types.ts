@@ -24,6 +24,7 @@ export interface VoyageUsage {
 
 /** Mirrors `Bucket` in `app/src-tauri/src/embed/estimate.rs`. */
 export interface Bucket {
+  /** A file extension, or `"lecture frames"` (files are then lectures). */
   label: string;
   files: number;
   pages: number;

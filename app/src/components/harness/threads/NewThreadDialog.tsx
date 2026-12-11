@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Where a new Chat thread works, asked before it starts: General (the whole
- * library) or one subject (`docs/harness.md`). The ⌘K palette's frame over
+ * library) or one subject (`docs/harness.md`). A search-list frame over
  * `SubjectChoices`. Escape returns focus to what opened it; a pick hands it
  * to `focusAfterPick`, since the dialog has no trigger of its own for Radix
  * to return to.

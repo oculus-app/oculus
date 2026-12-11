@@ -30,6 +30,32 @@ function pushed(paths: string[]): { side: SidePanel; newId: () => number } {
 
 const paths = (side: SidePanel | null) => side?.items.map((i) => i.path) ?? [];
 
+const lecture = (id: string, at?: number) =>
+  `/subjects/1/lecture?id=${id}&t=L${id}${at != null ? `&at=${at}` : ""}`;
+
+describe("lectures share one side item", () => {
+  test("a second lecture takes the first lecture's item instead of adding one", () => {
+    const { side, newId } = pushed([lecture("a", 10)]);
+    const { side: next, hit } = pushItem(side, lecture("b", 20), newId);
+    expect(hit?.id).toBe(100);
+    expect(next.items.map((i) => i.id)).toEqual([100]);
+    expect(next.front).toBe(100);
+  });
+
+  test("three lectures from Search make one lecture item", () => {
+    const { side } = pushed([lecture("a", 1), lecture("b", 2), lecture("c", 3)]);
+    expect(side.items).toHaveLength(1);
+  });
+
+  test("the most recently opened lecture item is reused; files keep theirs", () => {
+    const { side, newId } = pushed([lecture("a"), file(1)]);
+    const { side: next, hit } = pushItem(side, lecture("b"), newId);
+    expect(hit?.id).toBe(100);
+    expect(next.items.map((i) => i.id)).toEqual([100, 101]);
+    expect(pushItem(next, file(2), newId).hit).toBeNull();
+  });
+});
+
 describe("pushing onto the side panel", () => {
   test("a new path opens a fresh item at the head, in front, at half width", () => {
     const { side, hit, dropped } = pushItem(null, file(1), () => 7, { locate: { seq: 1 } });
@@ -66,9 +92,9 @@ describe("pushing onto the side panel", () => {
     expect(pushItem(lecture, "/subjects/1/lecture?id=a&t=New", () => 1).hit?.id).toBe(100);
   });
 
-  test("new-tab and browser pages are never the same thing twice", () => {
-    const { side, newId } = pushed(["/new", "/browse/4"]);
-    expect(pushItem(side, "/new", newId).hit).toBeNull();
+  test("Home and browser pages are never the same thing twice", () => {
+    const { side, newId } = pushed(["/", "/browse/4"]);
+    expect(pushItem(side, "/", newId).hit).toBeNull();
     expect(pushItem(side, "/browse/4", newId).hit).toBeNull();
   });
 
@@ -144,11 +170,11 @@ describe("expand's swap", () => {
   });
 
   test("a page that names nothing is not kept: the rest hides, or nothing is left", () => {
-    const { side } = pushed([file(1), "/new", file(2)]);
-    const swap = swapItem(side, 102, main("/new"));
+    const { side } = pushed([file(1), "/", file(2)]);
+    const swap = swapItem(side, 102, main("/"));
     expect(paths(swap.side)).toEqual([file(1)]);
     expect(swap.side?.hidden).toBe(true);
-    expect(swap.dropped.map((i) => [i.id, i.path])).toEqual([[102, "/new"], [101, "/new"]]);
+    expect(swap.dropped.map((i) => [i.id, i.path])).toEqual([[102, "/"], [101, "/"]]);
     const lone = pushed([file(1)]);
     expect(swapItem(lone.side, 100, main("/")).side).toBeNull();
   });
@@ -170,15 +196,15 @@ describe("expand's swap", () => {
 });
 
 describe("restoring", () => {
-  test("hiding a panel of new-tab placeholders closes it without hidden tabs", () => {
-    const { side } = pushed(["/new", "/new"]);
+  test("hiding a panel of Home placeholders closes it without hidden tabs", () => {
+    const { side } = pushed(["/", "/"]);
     const hidden = hidePanel(side);
     expect(hidden.side).toBeNull();
     expect(hidden.dropped.map((i) => i.id)).toEqual([101, 100]);
   });
 
   test("hiding drops placeholders and preserves real pages, width and viewing order", () => {
-    const { side } = pushed([file(1), file(2), "/new", "/browse/9", "/new"]);
+    const { side } = pushed([file(1), file(2), "/", "/browse/9", "/"]);
     const viewed = frontItem(frontItem({ ...side, ratio: 0.65 }, 100), 104);
     const hidden = hidePanel(viewed);
     expect(hidden.dropped.map((i) => i.id)).toEqual([104, 102]);
@@ -190,15 +216,15 @@ describe("restoring", () => {
   });
 
   test("hiding keeps the current real page when a placeholder is in the back", () => {
-    const { side } = pushed(["/new", file(1)]);
+    const { side } = pushed(["/", file(1)]);
     expect(hidePanel(side).side?.front).toBe(side.front);
   });
 
-  test("restoring hidden placeholders discards them but keeps an open new-tab page", () => {
-    const { side } = pushed(["/new"]);
+  test("restoring hidden placeholders discards them but keeps an open Home page", () => {
+    const { side } = pushed(["/"]);
     expect(restoreSide(storeSide({ ...side, hidden: true }), undefined, 1)).toBeNull();
-    expect(paths(restoreSide(storeSide(side), undefined, 1))).toEqual(["/new"]);
-    const mixed = pushed([file(1), "/new"]).side;
+    expect(paths(restoreSide(storeSide(side), undefined, 1))).toEqual(["/"]);
+    const mixed = pushed([file(1), "/"]).side;
     const restored = restoreSide(storeSide({ ...mixed, hidden: true }), undefined, 1)!;
     expect(paths(restored)).toEqual([file(1)]);
     expect(restored.front).toBe(100);

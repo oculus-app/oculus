@@ -1,5 +1,8 @@
 //! Transcripts and video downloads, and where they live on disk.
 
+use super::transcripts::{
+    captions_for_status, captions_from_body, Captions, FetchError, NOT_READY,
+};
 use super::{Session, SourceNum};
 use crate::runtime::stream::CANCELLED;
 
@@ -8,21 +11,41 @@ use std::path::{Path, PathBuf};
 
 const MIN_VIDEO_BYTES: u64 = 1_000_000;
 
-pub fn transcript(session: &Session, lesson_id: &str, media_id: &str) -> Result<String, String> {
+/// A lecture's Echo360 captions (`transcripts::Captions`): a 404 or an empty
+/// answer is captions not published yet, a 401 or 403 a refused session.
+pub fn fetch_transcript(
+    session: &Session,
+    lesson_id: &str,
+    media_id: &str,
+) -> Result<Captions, FetchError> {
     let url = format!(
         "{}/api/ui/echoplayer/lessons/{lesson_id}/medias/{media_id}/transcript-file?format=vtt",
         session.base
     );
-    let mut vtt = String::new();
-    crate::sources::http::get(&url)
+    let answer = crate::sources::http::get(&url)
         .set("Cookie", &session.cookie_header())
         .set("Authorization", &format!("Bearer {}", session.jwt))
-        .call()
-        .map_err(|e| e.to_string())?
-        .into_reader()
-        .read_to_string(&mut vtt)
-        .map_err(|e| e.to_string())?;
-    Ok(vtt)
+        .call();
+    let mut vtt = String::new();
+    match answer {
+        Ok(response) => response
+            .into_reader()
+            .read_to_string(&mut vtt)
+            .map_err(|e| FetchError::Failed(e.to_string()))?,
+        Err(ureq::Error::Status(code, _)) => return captions_for_status(code),
+        Err(e) => return Err(FetchError::Failed(e.to_string())),
+    };
+    captions_from_body(vtt)
+}
+
+/// `fetch_transcript` for one lecture asked for by name: captions not
+/// published yet are an error here.
+pub fn transcript(session: &Session, lesson_id: &str, media_id: &str) -> Result<String, String> {
+    match fetch_transcript(session, lesson_id, media_id) {
+        Ok(Captions::Vtt(vtt)) => Ok(vtt),
+        Ok(Captions::NotReady) => Err(NOT_READY.to_string()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// The signed CDN URL from the download endpoint's 302 (redirects disabled).

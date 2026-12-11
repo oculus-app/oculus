@@ -4,6 +4,18 @@ import { ScrubPreview } from "@/components/media/ScrubPreview";
 import { panelOnScreen } from "@/components/media/player/constants";
 import { elementTime } from "@/components/media/player/lead";
 
+/** Where a marked passage sits on a track `max` seconds long, in percent of
+ *  its width; null when it starts past the end or the length is unknown. */
+export function markedSpan(
+  marked: { from: number; to: number },
+  max: number,
+): { left: number; width: number } | null {
+  if (!(max > 0) || marked.from >= max) return null;
+  const from = Math.max(0, marked.from);
+  const to = Math.min(max, Math.max(from, marked.to));
+  return { left: (from / max) * 100, width: ((to - from) / max) * 100 };
+}
+
 /** Video scrub bar. `offsetX / offsetWidth` keeps the maths in the element's
  *  own coordinates. Colours are fixed on the video scrim; `surface="pane"`
  *  draws its track in the app's tokens, for a sound's player. */
@@ -15,6 +27,7 @@ export function SeekBar({
   chapters,
   endAt,
   dimmed = false,
+  marked = null,
   surface = "scrim",
   onSeek,
 }: {
@@ -31,11 +44,14 @@ export function SeekBar({
   endAt: number | null;
   /** Faded while the player's lead plays; it still seeks. */
   dimmed?: boolean;
+  /** A passage to show on the track, in seconds: decoration, not a control. */
+  marked?: { from: number; to: number } | null;
   surface?: "scrim" | "pane";
   onSeek: (seconds: number) => void;
 }) {
   const endPct = endAt != null && endAt > 0 && endAt < max ? (endAt / max) * 100 : null;
   const pct = Math.min(100, Math.max(0, (value / max) * 100));
+  const span = marked ? markedSpan(marked, max) : null;
 
   // `armed` mounts the preview decoder on first hover; the position is kept
   // while it fades out.
@@ -98,6 +114,21 @@ export function SeekBar({
         />
       )}
 
+      {/* The marked passage: a brand capsule behind the track, standing 2px
+          proud of it with a dark hairline, so it reads over a white slide or
+          a black frame and over the played part alike. Before the track in
+          the DOM, so the track paints over it. */}
+      {span && (
+        <div
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute h-[7px] min-w-[4px] rounded-full bg-brand",
+            "shadow-[0_0_0_1px_rgb(0_0_0/0.45)] transition-[height] group-hover/seek:h-[9px]",
+            dimmed && "opacity-40",
+          )}
+          style={{ left: `${span.left}%`, width: `${span.width}%` }}
+        />
+      )}
       {/* pointer-events-none children keep `offsetX` relative to the root */}
       <div
         className={cn(

@@ -28,7 +28,7 @@ Commands:
   task        Add, move, refile, finish and delete tasks, on a board or on none
   tag         List, add, rename, recolour and delete the tags tasks carry
   memory      Read and write the memory store the agents keep in the library
-  lecture     Look inside a downloaded lecture recording
+  lecture     Search lecture transcripts and look inside a downloaded recording
   transcribe  Transcribe a video that has no captions, on Groq or on this Mac
   studio      Make, render, check and narrate Studio videos: TSX scenes drawn frame by
               frame
@@ -286,7 +286,8 @@ Options:
           Scrape Canvas content: pages, announcements, modules, PDFs (default)
 
   -l, --lectures
-          Sync the Echo360 lecture list for the given subjects
+          Sync the Echo360 lecture list and its missing transcripts for the given
+          subjects
 
       --all
           Include subjects from past terms, not just the current one
@@ -303,9 +304,6 @@ Options:
 
       --videos
           With -l: also download and compress the lecture videos
-
-      --transcripts
-          With -l: also download the lecture transcripts
 
   -h, --help
           Print help (see a summary with '-h')
@@ -390,7 +388,10 @@ retired model, it fails loudly and points at `oculus grep`, which searches the s
 with no model at all.
 
 Only PDF and Office pages are ranked here — Canvas pages, announcements and Ed threads
-are markdown on disk and are covered by `oculus grep`.
+are markdown on disk and are covered by `oculus grep`. Lectures cut and embedded by
+`oculus lecture spans` are ranked in the same list: a hit there is a lecture moment, its
+range in lecture time and the `<recording folder>#t=<from>-<to>` reference to cite it
+by.
 
 Usage: oculus search [OPTIONS] <QUERY>
 
@@ -1582,15 +1583,19 @@ Options:
 ## `oculus lecture`
 
 ```
-Look inside a downloaded lecture recording
+Search lecture transcripts and look inside a downloaded recording
 
 Usage: oculus lecture <COMMAND>
 
 Commands:
   list        List real lecture ids for citations and live widgets, across every subject
+  search      Find where lectures say something, across every recording's transcript
+  read        Print what a lecture says between two times
   candidates  Find where a recording plausibly changes topic
   chapters    Name a recording's chapters with a CLI agent, and store them
   end         Find where a recording's lecture ends, before its Q&A and dead air
+  spans       Cut a downloaded lecture at its slide changes and embed each stretch's
+              slide frame, so `oculus search` ranks the moment beside PDF pages
   help        Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1612,6 +1617,68 @@ Usage: oculus lecture list [OPTIONS]
 Options:
   -s, --subject <SUBJECT_CODE>
           Only this subject; unique prefixes work, with the current term preferred
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+### `oculus lecture search`
+
+```
+Find where lectures say something, across every recording's transcript
+
+Ranks half-minute stretches of transcript by the query's words (bm25, stemmed, any word
+matching) and merges neighbouring hits in one recording into a passage. Each hit prints
+the lecture's id, date, subject and title, the stretch in lecture time (the player's
+clock), its words, and the reference to cite it by: `<recording folder>#t=<from>-<to>`,
+in seconds.
+
+Give a handful of the subject's own words rather than a sentence; question words and
+filler are dropped. Transcripts are automatic, so try other words when a ranking misses.
+Nothing is stored: each call reads the transcripts on disk. A lecture that teaches each
+session twice returns both recordings.
+
+Usage: oculus lecture search [OPTIONS] <WORDS>
+
+Arguments:
+  <WORDS>
+          The words to look for
+
+Options:
+  -s, --subject <SUBJECT_CODE>
+          Only this subject; unique prefixes work, with the current term preferred
+
+  -n, --limit <N>
+          How many passages to print
+
+          [default: 8]
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+### `oculus lecture read`
+
+```
+Print what a lecture says between two times
+
+One line per transcript cue, `[mm:ss] text`, in lecture time (the player's clock, as
+`lecture search` prints it). With neither `--from` nor `--to` it prints the whole
+transcript, about 2500 cues for an hour: read around a search hit instead.
+
+Usage: oculus lecture read [OPTIONS] <LECTURE_ID>
+
+Arguments:
+  <LECTURE_ID>
+          Lecture id, as `oculus list -l` or `lecture search` prints it; a unique prefix
+          is enough
+
+Options:
+      --from <TIME>
+          From this time: seconds (1445) or a clock (24:05, 1:02:10)
+
+      --to <TIME>
+          Up to this time: seconds or a clock
 
   -h, --help
           Print help (see a summary with '-h')
@@ -1737,6 +1804,36 @@ Options:
 
       --dry-run
           Ask and print, but write nothing — not the end, not the status, not done
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+### `oculus lecture spans`
+
+```
+Cut a downloaded lecture at its slide changes and embed each stretch's slide frame, so
+`oculus search` ranks the moment beside PDF pages
+
+The first run decodes the slide stream (never the room camera), cuts it where the slide
+changes, grabs one frame per stretch into the recording's `span-frames/` and stores the
+stretches; a lecture whose slide stream is dead is cut at transcript pauses and gets no
+frames. Nothing leaves the machine without `--embed`: it prints how many frames wait and
+what they would cost, which the Settings → Embeddings estimate also counts.
+
+Usage: oculus lecture spans [OPTIONS] <LECTURE_ID>
+
+Arguments:
+  <LECTURE_ID>
+          Lecture id, as `oculus list -l` prints it; a unique prefix is enough
+
+Options:
+      --embed
+          Send the frames with no vector in the current space to the embedding backend
+          (billed, Voyage)
+
+      --recut
+          Cut again although the lecture has spans, dropping their vectors
 
   -h, --help
           Print help (see a summary with '-h')

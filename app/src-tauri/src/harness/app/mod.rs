@@ -22,6 +22,7 @@ mod run_scope;
 pub mod save_to_drive;
 pub(in crate::harness) mod send;
 pub mod setup;
+mod show_me;
 pub mod side;
 pub mod skill_files;
 pub mod skills;

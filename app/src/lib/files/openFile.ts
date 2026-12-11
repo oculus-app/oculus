@@ -1,5 +1,6 @@
 import { useTabStore } from "@/stores/shell/tabStore";
 import { openBeside, openLink } from "@/lib/shell/tabRouters";
+import { openLectureAt } from "@/lib/lectures/openAt";
 import { isPdfBacked, isSheetFile, parsedMdRelPath, parsedMdSource } from "@/lib/files/fileTypes";
 import { fileKindOf } from "@/lib/files/kinds";
 import { getFileByRelativePath, getLectureByFolder, markFileAccessed, type DbFile } from "@/lib/db";
@@ -154,9 +155,9 @@ async function openAsync(cited: Citation, newTab: boolean, given?: FileLocate): 
   const folder = recordingOf(cite.path);
   const lecture = folder ? await getLectureByFolder(folder) : null;
   if (lecture) {
-    const href = lecturePagePath(lecture, cite.at);
-    if (newTab) useTabStore.getState().addTab(href);
-    else openBeside(href);
+    if (cite.at != null) openLectureAt({ lecture, from: cite.at, to: cite.until, newTab });
+    else if (newTab) useTabStore.getState().addTab(lecturePagePath(lecture));
+    else openBeside(lecturePagePath(lecture));
     return;
   }
   const file = folder ? null : await resolveLibraryFile(cite.path);

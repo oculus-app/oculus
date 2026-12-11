@@ -14,9 +14,13 @@ mod intro;
 mod media;
 mod slots;
 mod store;
+mod superseded;
 mod syllabus;
 pub mod timeline;
+pub mod transcripts;
 
+#[cfg(test)]
+mod superseded_tests;
 #[cfg(test)]
 mod sync_tests;
 #[cfg(test)]
@@ -26,10 +30,11 @@ pub use auth::connect;
 pub use ffmpeg::{compress_download, find_ffmpeg, sibling_cut};
 pub use intro::{download_intro, leftover};
 pub use media::{
-    cleanup_partial_downloads, download_url, is_partial_download, partial_path, source_path,
-    stream_to_file, transcript,
+    cleanup_partial_downloads, download_url, fetch_transcript, is_partial_download, partial_path,
+    source_path, stream_to_file, transcript,
 };
 pub use store::save_lectures;
+pub use superseded::merge_superseded;
 pub use syllabus::syllabus;
 
 /// `connect`'s answer for a course with no Echo360 tool — no lectures, not a

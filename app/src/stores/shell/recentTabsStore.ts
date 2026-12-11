@@ -2,18 +2,19 @@ import { FILE_PREVIEW_ROUTE, TOP_LEVEL_FILE_ROUTE } from "@/lib/files/labels";
 import { TOP_LEVEL } from "@/lib/files/libraryLayout";
 import { create } from "zustand";
 import { browseId } from "@/lib/browser";
+import { isSearchPath } from "@/lib/search/searchTab";
 import { isGoneRoute } from "@/lib/shell/goneRoutes";
 import type { FollowedRoute } from "@/lib/shell/pathFollow";
 
 /**
- * The new-tab page's Recent trail. A page joins only after `DWELL_MS` on it (so
+ * The Search tab's Recent trail. A page joins only after `DWELL_MS` on it (so
  * pass-throughs and redirects don't count), and a page already listed never
  * moves — a revisit refreshes it in place; only new pages enter at the top.
  * Only the path is kept; title and icon are derived on render (`tabInfo`).
  */
 
 const KEY = "oculus-recent-tabs";
-/** Kept beyond what the new-tab page shows. */
+/** Kept beyond what the Search tab shows. */
 const LIMIT = 20;
 const DWELL_MS = 2_500;
 
@@ -29,13 +30,13 @@ export interface RecentTab {
  *  task gets its own. */
 export function recentKey(path: string): string | null {
   const [pathname, search = ""] = path.split("?");
-  // A browser tab's id dies with its page; `/new` lists this very trail;
+  // A browser tab's id dies with its page; Home and Search list this very trail;
   // `/subjects` only redirects to a subject, which records itself.
   if (
     isGoneRoute(pathname) ||
     browseId(pathname) != null ||
     pathname === "/" ||
-    pathname === "/new" ||
+    isSearchPath(pathname) ||
     pathname === "/subjects"
   )
     return null;

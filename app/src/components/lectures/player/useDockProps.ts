@@ -4,6 +4,7 @@ import { fmtClockSecs, spanAt, type Cue } from "@/lib/lectures/media";
 import { lectureGrabFrames } from "@/lib/lectures";
 import { introSecs, toFileTime } from "@/lib/lectures/timeline";
 import type { useLectureChapters } from "@/hooks/lectures/useLectureChapters";
+import type { LectureCut } from "@/hooks/lectures/useLectureCut";
 import type { ChaptersPanelProps } from "@/components/lectures/ChaptersPanel";
 import type { LectureChatPanelProps } from "@/components/lectures/LectureChatPanel";
 import type { TranscribeEmptyProps } from "@/components/media/TranscribeEmpty";
@@ -23,6 +24,7 @@ interface DockPropsArgs {
   seek: (seconds: number) => void;
   endError: string | null;
   onRetryEnd: () => void;
+  cut: LectureCut;
   awaitingCues: boolean;
   recordTranscript: (vtt: string) => Promise<void>;
 }
@@ -42,6 +44,7 @@ export function useDockProps({
   seek,
   endError,
   onRetryEnd,
+  cut,
   awaitingCues,
   recordTranscript,
 }: DockPropsArgs) {
@@ -51,6 +54,7 @@ export function useDockProps({
       activeIdx: activeChapterIdx,
       atRef,
       duration,
+      loaded: chapterState.loaded,
       status: chapterState.status,
       error: chapterState.error,
       since: chapterState.since,
@@ -61,9 +65,13 @@ export function useDockProps({
       onFind: chapterState.find,
       endError,
       onRetryEnd,
+      cutError: cut.error,
+      cutRunning: cut.running,
+      onRetryCut: cut.retry,
     }),
     [
       chapters,
+      chapterState.loaded,
       chapterState.status,
       chapterState.error,
       chapterState.since,
@@ -77,6 +85,9 @@ export function useDockProps({
       seek,
       endError,
       onRetryEnd,
+      cut.error,
+      cut.running,
+      cut.retry,
     ],
   );
 

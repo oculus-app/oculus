@@ -25,6 +25,9 @@ import { useDataDir } from "@/hooks/backend/useDataDir";
 import { fullCitation, parseCitation, remarkProsePaths, splitLibraryHref } from "@/lib/citations";
 import { openCitation, openLibraryPath } from "@/lib/files/openFile";
 import { cn } from "@/lib/utils";
+import { CourseBlock, courseRefsOf } from "@/components/markdown/course/CourseBlock";
+import { remarkCourseCap } from "@/components/markdown/course/cap";
+import { PARAGRAPH } from "@/components/markdown/paragraph";
 
 // Imported here so every markdown renderer gets it; unlayered, so `.katex`
 // keeps its own metrics over Tailwind's layers.
@@ -138,7 +141,14 @@ function MdImage({ src, alt, ...p }: any) {
   const cite = fullCitation(raw);
   const path = attachmentPath(pathname) ?? cite?.path;
   if (path && embedKind(path)) return <OutputEmbed key={raw} path={path} alt={alt} suffix={query + hash} />;
-  if (path) return <FileChip path={path} onClick={(newTab) => openCitation(cite ?? { path }, newTab)} />;
+  if (path)
+    return (
+      <FileChip
+        path={path}
+        cite={cite?.path === path ? cite : undefined}
+        onClick={(newTab) => openCitation(cite ?? { path }, newTab)}
+      />
+    );
   if (/^https?:/i.test(raw)) return <ReferenceLink href={raw}>{alt || raw}</ReferenceLink>;
   if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^file:/i.test(raw))
     return (
@@ -195,9 +205,13 @@ export const MD_COMPONENTS: Components = {
   h4: (p: any) => (
     <h4 className="text-sm font-semibold text-foreground mt-4 mb-2" {...p} />
   ),
-  p: (p: any) => (
-    <p className="text-sm text-foreground/90 leading-relaxed my-3" {...p} />
-  ),
+  // A paragraph of nothing but slide and clip pictures is drawn as a course
+  // block (`course/CourseBlock.tsx`); a picture beside any word stays a chip.
+  p: (p: any) => {
+    const items = courseRefsOf(p.children);
+    if (items) return <CourseBlock items={items} />;
+    return <p className={PARAGRAPH} {...p} />;
+  },
   a: ({ href, children }: any) => <ReferenceLink href={href}>{children}</ReferenceLink>,
   // remark-gfm marks a task list `contains-task-list`, its items
   // `task-list-item`; merged, not spread over, so the list keeps its styles.
@@ -330,8 +344,8 @@ const isTaskList = (className: unknown) =>
   typeof className === "string" && className.split(" ").includes("contains-task-list");
 
 /** Hoisted for stable array identity across re-renders. */
-const PLAIN = [remarkGfm, remarkProsePaths, remarkWidgets, remarkUi];
-const WITH_MATH = [remarkGfm, remarkMath, remarkProsePaths, remarkWidgets, remarkUi];
+const PLAIN = [remarkGfm, remarkProsePaths, remarkCourseCap, remarkWidgets, remarkUi];
+const WITH_MATH = [remarkGfm, remarkMath, remarkProsePaths, remarkCourseCap, remarkWidgets, remarkUi];
 /** The same pipelines with a reply split around its widget fences, so their
  *  numbering is the whole reply's. */
 const SPLIT: Record<FenceSplit, { plain: typeof PLAIN; math: typeof WITH_MATH }> = {

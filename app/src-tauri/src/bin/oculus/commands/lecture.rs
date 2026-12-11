@@ -530,7 +530,7 @@ impl Ctx {
 
     /// A lecture by id or unique id prefix; an ambiguous prefix is an error.
     #[allow(clippy::type_complexity)]
-    fn one_lecture(
+    pub(crate) fn one_lecture(
         &self,
         pool: &SqlitePool,
         id: &str,

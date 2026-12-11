@@ -6,7 +6,8 @@ use sqlx::SqlitePool;
 use crate::embed;
 use crate::test_support::Scratch;
 
-use super::search::{any_ranked, rank, score_blob};
+use super::moments::rank_moments;
+use super::search::{any_ranked, merge, rank, score_blob};
 use super::*;
 
 /// A retired model, as a literal the code under test cannot change.
@@ -36,7 +37,59 @@ async fn fixture(path: &Path) -> SqlitePool {
     .execute(&db)
     .await
     .unwrap();
+    sqlx::query(
+        "CREATE TABLE lectures (
+               id TEXT PRIMARY KEY, subject_id INTEGER, title TEXT, date TEXT,
+               intro_secs REAL, folder_rel TEXT)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE lecture_spans (
+               id INTEGER PRIMARY KEY, lecture_id TEXT, start_seconds INTEGER,
+               end_seconds INTEGER, cut TEXT, frame TEXT, embedding BLOB,
+               embed_model TEXT, embed_dim INTEGER, embedded_at TEXT)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     db
+}
+
+/// A lecture of `subject_id` with a 14 s intro, and one span on the file's
+/// timeline whose frame has `vector`.
+async fn add_span(
+    db: &SqlitePool,
+    lecture: &str,
+    subject_id: i64,
+    start: i64,
+    vector: &[f32],
+    model: &str,
+) {
+    sqlx::query(
+        "INSERT OR IGNORE INTO lectures (id, subject_id, title, date, intro_secs, folder_rel)
+             VALUES (?1, ?2, 'Week 7', '2026-09-01', 14.0, 'courses/X/Course/Recordings/w7')",
+    )
+    .bind(lecture)
+    .bind(subject_id)
+    .execute(db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO lecture_spans (lecture_id, start_seconds, end_seconds, cut, frame,
+                                    embedding, embed_model, embed_dim)
+             VALUES (?1, ?2, ?3, 'slide', 'f.jpg', ?4, ?5, ?6)",
+    )
+    .bind(lecture)
+    .bind(start)
+    .bind(start + 60)
+    .bind(embed::pack_vector(vector).unwrap())
+    .bind(model)
+    .bind(embed::EMBED_DIM as i64)
+    .execute(db)
+    .await
+    .unwrap();
 }
 
 async fn add_file(db: &SqlitePool, id: i64, subject_id: i64, name: &str) {
@@ -473,4 +526,95 @@ async fn a_scope_with_nothing_to_rank_never_embeds_the_query() {
     }
     assert!(any_ranked(&path, &[], &[1, 3]).await.unwrap());
     assert!(any_ranked(&path, &[10], &[]).await.unwrap());
+}
+
+/// A moment is ranked against the same query in the same space, scoped by
+/// its lecture's subject, and comes back in lecture time.
+#[tokio::test]
+async fn moments_rank_in_the_pages_space_and_scope_and_read_in_lecture_time() {
+    let scratch = Scratch::new("retrieval-moments");
+    let path = scratch.join("oculus.db");
+    let db = fixture(&path).await;
+    add_span(&db, "lec-a", 10, 114, &axis(0), embed::EMBED_MODEL).await;
+    add_span(&db, "lec-a", 10, 174, &axis(1), embed::EMBED_MODEL).await;
+    // Aimed at the query, but in a retired space or another subject.
+    add_span(&db, "lec-b", 10, 0, &axis(0), RETIRED_MODEL).await;
+    add_span(&db, "lec-c", 20, 0, &axis(0), embed::EMBED_MODEL).await;
+    db.close().await;
+
+    let hits = rank_moments(
+        &path,
+        &axis(0),
+        embed::EMBED_MODEL,
+        embed::EMBED_DIM as i64,
+        5,
+        &[10],
+    )
+    .await
+    .unwrap();
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].lecture_id, "lec-a");
+    assert_eq!((hits[0].start_seconds, hits[0].end_seconds), (100, 160));
+    assert_eq!(
+        hits[0].folder.as_deref(),
+        Some("courses/X/Course/Recordings/w7")
+    );
+    assert!(hits[0].score > hits[1].score);
+}
+
+/// Pages and moments come back as one list by score, cut to the limit.
+#[tokio::test]
+async fn pages_and_moments_merge_by_score() {
+    let scratch = Scratch::new("retrieval-merge");
+    let path = scratch.join("oculus.db");
+    let db = fixture(&path).await;
+    add_file(&db, 1, 10, "deck.pdf").await;
+    let mut lukewarm = axis(0);
+    lukewarm[1] = 1.0;
+    add_page(
+        &db,
+        1,
+        1,
+        &lukewarm,
+        embed::EMBED_MODEL,
+        embed::EMBED_DIM as i64,
+    )
+    .await;
+    add_page(
+        &db,
+        1,
+        2,
+        &axis(1),
+        embed::EMBED_MODEL,
+        embed::EMBED_DIM as i64,
+    )
+    .await;
+    add_span(&db, "lec-a", 10, 0, &axis(0), embed::EMBED_MODEL).await;
+    db.close().await;
+
+    let (model, dim) = (embed::EMBED_MODEL, embed::EMBED_DIM as i64);
+    let pages = rank(&path, &axis(0), model, dim, 2, &[], &[])
+        .await
+        .unwrap();
+    let moments = rank_moments(&path, &axis(0), model, dim, 2, &[])
+        .await
+        .unwrap();
+    let all = merge(pages, moments, 2);
+    assert_eq!(all.len(), 2);
+    assert!(matches!(&all[0], Ranked::Moment(m) if m.lecture_id == "lec-a"));
+    assert!(matches!(&all[1], Ranked::Page(p) if p.page_no == 1));
+}
+
+/// A scope with only a lecture moment still counts as rankable, unless the
+/// search is narrowed to files.
+#[tokio::test]
+async fn a_moment_alone_makes_a_scope_rankable_but_not_a_file_scope() {
+    let scratch = Scratch::new("retrieval-moment-scope");
+    let path = scratch.join("oculus.db");
+    let db = fixture(&path).await;
+    add_span(&db, "lec-a", 10, 0, &axis(0), embed::EMBED_MODEL).await;
+    db.close().await;
+    assert!(any_ranked(&path, &[10], &[]).await.unwrap());
+    assert!(!any_ranked(&path, &[20], &[]).await.unwrap());
+    assert!(!any_ranked(&path, &[], &[1]).await.unwrap());
 }

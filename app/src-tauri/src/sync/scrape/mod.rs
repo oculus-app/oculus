@@ -341,6 +341,7 @@ where
             crate::sources::echo360::cache::sync_lectures(
                 app.state::<crate::sources::echo360::cache::Echo360Cache>().inner(),
                 target.id,
+                crate::sources::echo360::cache::Transcripts::Fetch { run_id: Some(run_id) },
                 crate::sources::echo360::cache::report(&app, target.id),
             )
             .await?;

@@ -2,6 +2,7 @@ import { mayHoldWidget } from "@/components/markdown/openui/remarkWidgets";
 import { sqliteUtcToMs } from "@/lib/format/format";
 import { scanMarkdownFences } from "@/lib/markdown/fences";
 import { studioAction } from "@/lib/studio/activity";
+import { showsClip } from "@/components/markdown/course/refs";
 import {
   describeOculusCli,
   elapsedText,
@@ -367,6 +368,13 @@ const STREAMED_FENCE_LANG = /^(?:widget|ui|tutor-[\w-]+)$/;
 /** Whether streamed markdown opens a `widget`, `ui` or `tutor-` fence, including inside blockquotes and lists. */
 export function hasStreamedFence(text: string): boolean {
   return scanMarkdownFences(text).some((f) => STREAMED_FENCE_LANG.test(f.lang));
+}
+
+/** Whether a streaming reply is drawn as the row it will become: it opens a
+ *  fence `hasStreamedFence` names, or shows a lecture clip, which may be
+ *  playing when the reply commits. */
+export function streamsAsRow(text: string): boolean {
+  return hasStreamedFence(text) || showsClip(text);
 }
 
 function stripFoldFences(text: string): string {

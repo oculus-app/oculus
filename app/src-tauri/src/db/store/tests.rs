@@ -995,6 +995,43 @@ async fn a_changed_intro_moves_the_chapters_the_end_and_the_position_with_it() {
     assert_eq!(position(&pool, "cut").await, 0);
 }
 
+/// Spans are on the file's timeline too, and two that a shift folds onto
+/// second 0 are both kept rather than failing the intro write.
+#[tokio::test]
+async fn a_changed_intro_moves_the_spans_and_folds_early_ones_onto_zero() {
+    let pool = migrated_pool().await;
+    sqlx::query("INSERT INTO subjects (id, code, name) VALUES (1, 'SUBJ', 'S')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    upsert_lectures(&pool, 1, &[synced("whole", Some(14.08))])
+        .await
+        .unwrap();
+    sqlx::query("UPDATE lectures SET video_path = '/v.mp4' WHERE id = 'whole'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let span = |start: u32, end: u32| NewSpan {
+        start,
+        end,
+        cut: "slide",
+        frame: Some(format!("f/{start}.jpg")),
+    };
+    save_spans(&pool, "whole", &[span(0, 8), span(8, 100), span(100, 400)])
+        .await
+        .unwrap();
+    // Deleted and downloaded again cut: 10 s less intro.
+    set_intro_secs(&pool, "whole", 4.07).await.unwrap();
+    let spans: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT start_seconds, end_seconds FROM lecture_spans
+          WHERE lecture_id = 'whole' ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(spans, vec![(0, 0), (0, 90), (90, 390)]);
+}
+
 async fn calendar(pool: &SqlitePool, name: &str) -> i64 {
     sqlx::query("INSERT INTO external_calendars (source, name, color, role) VALUES ('link', ?1, 'indigo', 'import')")
         .bind(name)

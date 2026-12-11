@@ -49,7 +49,7 @@ export async function recordTitle(raw: string, title: string): Promise<void> {
   ]);
 }
 
-/** The ⌘K palette's rule: every typed word appears somewhere in url or
+/** The search surfaces' rule: every typed word appears somewhere in url or
  *  title, any order, `-`/`_` read as spaces. One LIKE per word. */
 function wordFilter(text: string): { sql: string; binds: string[] } {
   const words = text.split(/\s+/).filter(Boolean);

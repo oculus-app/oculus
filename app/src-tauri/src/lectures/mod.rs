@@ -7,6 +7,11 @@ mod downloads;
 pub mod lecture_end;
 pub(crate) mod lecture_jobs;
 pub mod media;
+pub mod search;
+pub mod spans;
+pub mod vocabulary;
+#[cfg(test)]
+mod vocabulary_tests;
 
 pub use downloads::DownloadCancels;
 

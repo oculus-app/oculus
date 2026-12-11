@@ -97,7 +97,7 @@ pub(crate) enum Command {
         #[command(subcommand)]
         action: MemoryAction,
     },
-    /// Look inside a downloaded lecture recording
+    /// Search lecture transcripts and look inside a downloaded recording
     Lecture {
         #[command(subcommand)]
         action: LectureAction,

@@ -6,6 +6,8 @@ mod auth;
 pub(crate) mod docs;
 mod keyd;
 mod lecture;
+mod lecture_spans;
+mod lecture_text;
 mod library;
 mod memory;
 mod planning;

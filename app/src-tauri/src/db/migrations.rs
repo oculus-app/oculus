@@ -1302,6 +1302,35 @@ ALTER TABLE lectures ADD COLUMN restrict_download INTEGER NOT NULL DEFAULT 0;
                         "#,
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 81,
+            description:
+                "lecture spans: stretches cut at slide changes, each with its frame's vector, and the cut's status",
+            // Derived data, so it cascades. Seconds are on the file's timeline,
+            // as chapter starts are, and move with them on an intro change, so
+            // no uniqueness on a start. The vector is stamped like `pages`' so a
+            // retired model's spans are never compared (`docs/retrieval.md`).
+            // `span_status` is the app's background cut: NULL never tried,
+            // `running`, `ready` (spans saved) or `error`, with `span_error`.
+            sql: r#"
+ALTER TABLE lectures ADD COLUMN span_status TEXT;
+ALTER TABLE lectures ADD COLUMN span_error  TEXT;
+CREATE TABLE lecture_spans (
+    id            INTEGER PRIMARY KEY,
+    lecture_id    TEXT    NOT NULL REFERENCES lectures(id) ON DELETE CASCADE,
+    start_seconds INTEGER NOT NULL,
+    end_seconds   INTEGER NOT NULL,
+    cut           TEXT    NOT NULL CHECK (cut IN ('slide', 'pause')),
+    frame         TEXT,
+    embedding     BLOB,
+    embed_model   TEXT,
+    embed_dim     INTEGER,
+    embedded_at   TEXT
+);
+CREATE INDEX idx_lecture_spans_lecture ON lecture_spans(lecture_id);
+                        "#,
+            kind: MigrationKind::Up,
+        },
     ]
 }
 

@@ -10,8 +10,9 @@ impl Ctx {
         self.run_subjects(&args)
     }
 
-    /// Sync the Echo360 lecture list, optionally pulling media; one LTI launch per
-    /// subject, since the Echo360 session is per course.
+    /// Sync the Echo360 lecture list and the transcripts it is missing, as the
+    /// app's sync does, optionally pulling videos; one LTI launch per subject,
+    /// since the Echo360 session is per course.
     fn run_lectures(&self, args: &RunArgs) -> Result<(), String> {
         let _trace_finish = sync::trace::finish_on_drop();
         let _run_span = sync::trace::span("run", "", "oculus_run_lectures");
@@ -58,6 +59,27 @@ impl Ctx {
             ))?;
             println!("  {} lecture(s)", lectures.len());
 
+            let asked = session.clone_fields();
+            let tally =
+                self.rt
+                    .block_on(app_lib::sources::echo360::transcripts::sync_transcripts(
+                        &pool,
+                        &self.data_dir,
+                        s.id,
+                        &lectures,
+                        move |l| {
+                            app_lib::sources::echo360::fetch_transcript(&asked, &l.lesson_id, &l.id)
+                        },
+                        None,
+                        |_, _| {},
+                    ))?;
+            println!(
+                "  {} transcript(s), {} not published yet, {} failed",
+                tally.fetched,
+                tally.not_ready,
+                tally.failed.len()
+            );
+
             for l in &lectures {
                 let date = l.date.chars().take(10).collect::<String>();
                 // The recording folder is chosen only when something is about
@@ -71,30 +93,6 @@ impl Ctx {
                     self.rt
                         .block_on(store::recording_dir(&pool, &self.data_dir, &l.id))
                 };
-
-                if args.transcripts {
-                    let have = recorded
-                        .as_ref()
-                        .is_some_and(|dir| dir.join("transcript.vtt").exists());
-                    if !have {
-                        let dir = folder()?;
-                        match app_lib::sources::echo360::transcript(&session, &l.lesson_id, &l.id) {
-                            Ok(vtt) => {
-                                self.rt.block_on(
-                                    app_lib::sources::echo360::timeline::save_transcript(
-                                        &pool,
-                                        &self.data_dir,
-                                        &l.id,
-                                        &dir,
-                                        vtt,
-                                    ),
-                                )?;
-                                println!("  {}  {date}  {}", paint("transcript", DIM), l.title);
-                            }
-                            Err(e) => eprintln!("  {} {}: {e}", paint("warn", YELLOW), l.title),
-                        }
-                    }
-                }
 
                 if let Some(ffmpeg) = ffmpeg.as_ref().filter(|_| args.videos) {
                     if l.restrict_download {

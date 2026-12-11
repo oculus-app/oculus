@@ -31,6 +31,12 @@ export function parseVtt(vtt: string): Cue[] {
   return cues;
 }
 
+/** Cues overlapping `[from, to)`, in order; empty when `to <= from`. */
+export function cuesBetween(cues: readonly Cue[], from: number, to: number): Cue[] {
+  if (!(to > from)) return [];
+  return cues.filter((c) => c.end > from && c.start < to);
+}
+
 function vttToSecs(s: string): number {
   const parts = s.split(":");
   if (parts.length === 3) {

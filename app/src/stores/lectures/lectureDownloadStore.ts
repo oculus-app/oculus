@@ -1,12 +1,7 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import {
-  clearLectureVideoPath,
-  updateLectureVideoPath,
-  type Lecture,
-  type SourceNum,
-} from "@/lib/db";
+import { clearLectureVideoPath, type Lecture, type SourceNum } from "@/lib/db";
 import type { DlProgress } from "@/lib/lectures";
 import { DOWNLOAD_OFF } from "@/stores/lectures/embedDownloadStore";
 
@@ -21,11 +16,15 @@ interface LectureDownloadsState {
   progress: Record<string, DlProgress>;
   /** `dlKey` -> true from the download call until it settles. */
   active: Record<string, boolean>;
+  /** `dlKey` -> why its last download failed, until the next one starts. A
+   *  cancel is not a failure. */
+  failed: Record<string, string>;
 }
 
 export const useLectureDownloads = create<LectureDownloadsState>(() => ({
   progress: {},
   active: {},
+  failed: {},
 }));
 
 /** Why a lecture whose Echo360 copyright settings set `restrictDownload` has
@@ -36,6 +35,16 @@ export const LECTURE_DOWNLOAD_OFF =
 
 /** Fired (detail: lecture id) after the video/transcript paths hit the DB. */
 export const LECTURE_DOWNLOADED_EVENT = "oculus:lecture-downloaded";
+
+function setFailed(key: string, reason: string | null) {
+  useLectureDownloads.setState((s) => {
+    if (reason == null && !(key in s.failed)) return s;
+    const failed = { ...s.failed };
+    if (reason == null) delete failed[key];
+    else failed[key] = reason;
+    return { failed };
+  });
+}
 
 function setActive(key: string, on: boolean) {
   useLectureDownloads.setState((s) => {
@@ -51,7 +60,8 @@ function setActive(key: string, on: boolean) {
  * alongside (a transcript failure is silent — not every lecture has one). The
  * camera stream shares the lecture's transcript, so source 2 never fetches it.
  * No-op if that source is already running. Throws on video download failure,
- * and with `LECTURE_DOWNLOAD_OFF`, before any request, for a restricted one.
+ * and keeps the reason in the store's `failed` for every view of the lecture;
+ * throws `LECTURE_DOWNLOAD_OFF`, before any request, for a restricted one.
  */
 export async function downloadLecture(
   lecture: Lecture,
@@ -61,14 +71,15 @@ export async function downloadLecture(
   const key = dlKey(lecture.id, source);
   if (useLectureDownloads.getState().active[key]) return;
   setActive(key, true);
+  setFailed(key, null);
   try {
-    const path = await invoke<string>("echo360_download_video", {
+    // Records the file on the row itself, then queues the background cut.
+    await invoke<string>("echo360_download_video", {
       mediaId: lecture.id,
       lessonId: lecture.lesson_id,
       canvasCourseId: lecture.subject_id,
       source,
     });
-    await updateLectureVideoPath(lecture.id, path, source);
 
     if (source === 1 && !lecture.transcript_path) {
       try {
@@ -86,6 +97,9 @@ export async function downloadLecture(
     window.dispatchEvent(
       new CustomEvent(LECTURE_DOWNLOADED_EVENT, { detail: lecture.id }),
     );
+  } catch (e) {
+    if (!wasCancelled(e)) setFailed(key, String(e));
+    throw e;
   } finally {
     setActive(key, false);
   }

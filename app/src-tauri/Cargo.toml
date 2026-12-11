@@ -199,7 +199,7 @@ quick-xml = "0.41"
 # commit after 0.8.0 for its soft-mask fix (#1394, Figma exports); back to
 # crates.io once a release carries it.
 hayro = { git = "https://github.com/LaurenzV/hayro", rev = "9016f891986f290b9bc00dabf3e5e572c6e1cdb2" }
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 # Writes a notebook's PDF export (`library/files/whiteboards/export_pdf.rs`) and the tests' synthetic PDFs.
 lopdf = { version = "0.34", default-features = false, features = ["nom_parser"] }
 # Spreadsheets (xlsx/xlsm/xls/ods) become markdown text in-process

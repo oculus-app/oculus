@@ -19,7 +19,9 @@ export interface BreadcrumbItem {
  * The current page keeps the available width; parents fold into the popover.
  * Sized as `PaneTrail`: small parents, the page itself at the title's size.
  */
-export function Breadcrumb({ items }: { items: BreadcrumbItem[] }) {
+/** `maxShown` crumbs show while the trail fits (the rest fold under "…"); a trail
+ *  that does not fit folds to the last one. */
+export function Breadcrumb({ items, maxShown = 2 }: { items: BreadcrumbItem[]; maxShown?: number }) {
   const nav = useRef<HTMLElement>(null);
   const measurement = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
@@ -40,7 +42,7 @@ export function Breadcrumb({ items }: { items: BreadcrumbItem[] }) {
 
   return (
     <nav ref={nav} aria-label="Breadcrumb" className="relative flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden text-[11px] text-muted-foreground">
-      <BreadcrumbItems items={items} visible={compact ? 1 : 2} />
+      <BreadcrumbItems items={items} visible={compact ? 1 : maxShown} />
       {/* Measure the full trail independently of which parents are folded. */}
       <div ref={measurement} aria-hidden inert className="pointer-events-none invisible absolute top-0 left-0 flex w-max items-center gap-2.5 whitespace-nowrap">
         <BreadcrumbItems items={items} measure />

@@ -269,9 +269,9 @@ struct Ready {
     sides: Vec<i64>,
 }
 
-/// [`prompt`] for a run, with the skills its send picked named and, unless
-/// the chat never tutors (`mode` is None), its tutor mode's lines and what
-/// they said of a pause.
+/// [`prompt`] for a run, with the skills its send picked named, the Show me
+/// line and, unless the chat never tutors (`mode` is None), its tutor mode's
+/// lines above it and what they said of a pause.
 async fn run_prompt(
     pool: &SqlitePool,
     (thread_id, run_id): (i64, i64),
@@ -291,6 +291,7 @@ async fn run_prompt(
     )
     .await?;
     let text = super::skills::name_picked_skills(provider, &opts.skills, text);
+    let text = super::show_me::with_line(super::show_me::on(pool, opts).await, text);
     let (text, carried) = match mode {
         Some(mode) => {
             let ids = (thread_id, run_id);

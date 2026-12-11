@@ -1,4 +1,4 @@
-/** A key cap and what it does, for the footer of a palette. */
+/** A key cap and what it does, for the footer of a search surface. */
 export function KeyHint({ keys, label }: { keys: string; label: string }) {
   return (
     <span className="flex items-center gap-1.5">

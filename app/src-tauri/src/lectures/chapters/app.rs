@@ -1,10 +1,10 @@
-//! The app side: the three Tauri commands and the startup reconcile.
+//! The app side: the Tauri commands and the startup reconcile.
 
 use super::frames::{grab_frame, thumbnail_pick};
 use super::run::{run, Step};
 use super::{Run, LIVE_GRAB_WIDTH, THUMB_WIDTH};
 use crate::lectures::lecture_jobs::{check_start, reconcile_status, spawn_job, Progress};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
 
 /// Emitted once when a run ends. Not `lectures-changed`, which fires on
@@ -191,6 +191,7 @@ struct Streams {
     title: String,
     /// Echo360's catalogue length.
     duration: u32,
+    intro_secs: Option<f64>,
     /// The recording folder, data-dir-relative (`store::recording_folder`).
     folder: String,
     dir: PathBuf,
@@ -198,15 +199,17 @@ struct Streams {
 }
 
 async fn downloaded_streams(lecture_id: &str) -> Result<Streams, String> {
+    type StreamRow = (String, i64, Option<f64>, Option<String>, Option<String>);
     let pool = crate::db::store::open_pool().await?;
-    let row: Option<(String, i64, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT title, duration_seconds, video_path, video2_path FROM lectures WHERE id = ?1",
+    let row: Option<StreamRow> = sqlx::query_as(
+        "SELECT title, duration_seconds, intro_secs, video_path, video2_path FROM lectures WHERE id = ?1",
     )
     .bind(lecture_id)
     .fetch_optional(&pool)
     .await
     .map_err(|e| e.to_string())?;
-    let (title, duration, first, second) = row.ok_or_else(|| format!("no lecture {lecture_id}"))?;
+    let (title, duration, intro_secs, first, second) =
+        row.ok_or_else(|| format!("no lecture {lecture_id}"))?;
 
     let duration = u32::try_from(duration).unwrap_or(0);
     // Never downloaded: no folder is chosen just to find nothing in it.
@@ -219,6 +222,7 @@ async fn downloaded_streams(lecture_id: &str) -> Result<Streams, String> {
         return Ok(Streams {
             title,
             duration,
+            intro_secs,
             folder: String::new(),
             dir: PathBuf::new(),
             sources: Vec::new(),
@@ -241,6 +245,7 @@ async fn downloaded_streams(lecture_id: &str) -> Result<Streams, String> {
     Ok(Streams {
         title,
         duration,
+        intro_secs,
         folder,
         dir,
         sources,
@@ -274,6 +279,79 @@ pub async fn lecture_thumbnail(lecture_id: String) -> Result<Option<String>, Str
         let part = dir.join("thumb.part.jpg");
         grab_frame(&ffmpeg, &video, second, THUMB_WIDTH, &part)?;
         std::fs::rename(&part, &out).map_err(|e| format!("{}: {e}", out.display()))?;
+        Ok(Some(out.to_string_lossy().into_owned()))
+    })
+    .await
+}
+
+static CLIP_PART_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Where a clip poster for whole lecture second `seconds` is cached.
+fn clip_poster_path(dir: &Path, seconds: u32) -> PathBuf {
+    dir.join("frames")
+        .join("clip")
+        .join(format!("{seconds}.jpg"))
+}
+
+/// Convert a whole lecture-time second to the file-time second to seek in the
+/// recording, using the lecture's `intro_secs`.
+fn clip_file_second(seconds: u32, intro_secs: Option<f64>) -> u32 {
+    crate::sources::echo360::timeline::file_time(f64::from(seconds), intro_secs).floor() as u32
+}
+
+/// Return `<dir>/frames/clip/<seconds>.jpg`, grabbing it through a `.part`
+/// rename only when it is not already on disk.
+fn ensure_clip_poster(
+    dir: &Path,
+    seconds: u32,
+    grab: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<PathBuf, String> {
+    let out = clip_poster_path(dir, seconds);
+    if out.exists() {
+        return Ok(out);
+    }
+    let out_dir = out.parent().expect("clip poster path has a parent");
+    // Written aside and renamed, so the webview never loads half a JPEG.
+    std::fs::create_dir_all(out_dir).map_err(|e| format!("{}: {e}", out_dir.display()))?;
+    let seq = CLIP_PART_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let part = out_dir.join(format!("{seconds}.part.{seq}.jpg"));
+    if let Err(e) = grab(&part) {
+        std::fs::remove_file(&part).ok();
+        return Err(e);
+    }
+    std::fs::rename(&part, &out).map_err(|e| format!("{}: {e}", out.display()))?;
+    Ok(out)
+}
+
+/// One JPEG poster frame of a downloaded lecture at **lecture** second
+/// `seconds`, cached at `<recording dir>/frames/clip/<seconds>.jpg`. Returns
+/// its path for the asset protocol, or `None` while the lecture is not
+/// downloaded.
+#[tauri::command]
+pub async fn lecture_clip_poster(
+    lecture_id: String,
+    seconds: u32,
+) -> Result<Option<String>, String> {
+    let Streams {
+        dir,
+        intro_secs,
+        sources,
+        ..
+    } = downloaded_streams(&lecture_id).await?;
+    let Some((_, video)) = sources.iter().min_by_key(|(n, _)| *n).cloned() else {
+        return Ok(None);
+    };
+    let out = clip_poster_path(&dir, seconds);
+    if out.exists() {
+        return Ok(Some(out.to_string_lossy().into_owned()));
+    }
+    let ffmpeg = crate::sources::echo360::find_ffmpeg(None)
+        .ok_or("no ffmpeg found — install it, or run `bun run ffmpeg`")?;
+    let file_second = clip_file_second(seconds, intro_secs);
+    crate::runtime::blocking::run(move || {
+        let out = ensure_clip_poster(&dir, seconds, |part| {
+            grab_frame(&ffmpeg, &video, file_second, LIVE_GRAB_WIDTH, part)
+        })?;
         Ok(Some(out.to_string_lossy().into_owned()))
     })
     .await
@@ -365,5 +443,76 @@ mod claim_tests {
         assert!(ChapterClaim::take("claim-test-other").is_ok());
         drop(first);
         assert!(ChapterClaim::take("claim-test-lecture").is_ok());
+    }
+}
+
+#[cfg(test)]
+mod clip_poster_tests {
+    use super::*;
+
+    #[test]
+    fn clip_poster_converts_lecture_time_to_file_time() {
+        assert_eq!(clip_file_second(0, None), 0);
+        assert_eq!(clip_file_second(1445, None), 1445);
+        assert_eq!(clip_file_second(1445, Some(0.0)), 1445);
+        assert_eq!(clip_file_second(0, Some(14.08)), 14);
+        assert_eq!(clip_file_second(1445, Some(14.08)), 1459);
+        assert_eq!(clip_file_second(60, Some(14.9)), 74);
+        assert_eq!(clip_file_second(100, Some(-5.0)), 100);
+        assert_eq!(clip_file_second(100, Some(f64::NAN)), 100);
+    }
+
+    #[test]
+    fn clip_poster_returns_existing_file_without_grabbing() {
+        let dir = crate::test_support::Scratch::new("clip-poster-hit");
+        let clip_dir = dir.join("frames").join("clip");
+        std::fs::create_dir_all(&clip_dir).unwrap();
+        let existing = clip_dir.join("1445.jpg");
+        std::fs::write(&existing, b"cached-jpeg").unwrap();
+
+        let got = ensure_clip_poster(&dir, 1445, |_| {
+            panic!("grab must not run when the poster already exists")
+        })
+        .unwrap();
+
+        assert_eq!(got, existing);
+        assert_eq!(std::fs::read(&existing).unwrap(), b"cached-jpeg");
+    }
+
+    #[test]
+    fn clip_poster_writes_part_file_and_renames_into_place() {
+        let dir = crate::test_support::Scratch::new("clip-poster-miss");
+        let expected = dir.join("frames").join("clip").join("90.jpg");
+        let mut saw_part = None;
+
+        let got = ensure_clip_poster(&dir, 90, |part| {
+            saw_part = Some(part.to_path_buf());
+            assert_ne!(part, expected);
+            let name = part.file_name().unwrap().to_str().unwrap();
+            assert!(name.contains(".part.") && name.ends_with(".jpg"), "{name}");
+            std::fs::write(part, b"fresh-jpeg").map_err(|e| e.to_string())
+        })
+        .unwrap();
+
+        assert_eq!(got, expected);
+        assert_eq!(std::fs::read(&expected).unwrap(), b"fresh-jpeg");
+        assert!(!saw_part.unwrap().exists());
+    }
+
+    #[test]
+    fn clip_poster_removes_part_file_when_grab_fails() {
+        let dir = crate::test_support::Scratch::new("clip-poster-err");
+        let mut saw_part = None;
+
+        let err = ensure_clip_poster(&dir, 90, |part| {
+            saw_part = Some(part.to_path_buf());
+            std::fs::write(part, b"half").unwrap();
+            Err("no frame at 90s".into())
+        })
+        .unwrap_err();
+
+        assert_eq!(err, "no frame at 90s");
+        assert!(!dir.join("frames").join("clip").join("90.jpg").exists());
+        assert!(!saw_part.unwrap().exists());
     }
 }

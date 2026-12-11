@@ -103,7 +103,7 @@ thread's next spawn (`Harness::replay_spawn`) and opened by the send that
 would have started a process, on the sink of the generation minted for it.
 `rig.second_chat()` makes another thread of the same provider with a
 recorded session of its own; `rig.child(receipt, brief)` starts a subagent's
-chat of the rig's thread through the command path (`app/children`), holding
+chat of the rig's thread through the command path (`app/src-tauri/src/harness/app/children/`), holding
 the start step until the child's recorded session is registered, and
 `rig.children` holds the waits on its report. `rig.envelopes()` reads what the consumer
 has told so far. Since the feed moves the clock to the consumer's next wake

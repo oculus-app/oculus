@@ -10,7 +10,9 @@ import {
   embedBlocked,
   embedFile,
   embeddingStats,
+  embedLectureSpans,
   embedReady,
+  getLectureSpanBacklog,
   getUnembeddedPdfs,
 } from "@/lib/pipeline/retrieval";
 import { prioritiseJob, takeNextJob } from "@/lib/pipeline/queueOrder";
@@ -36,6 +38,12 @@ import type { FollowedPath } from "@/lib/shell/pathFollow";
  * The queue is persisted as `files.embed_status = 'queued'`: set on enqueue,
  * cleared when a job leaves unrun or once it has run, and left in place by a
  * quit, so `restoreIndexQueue` can pick the approved work back up at boot.
+ *
+ * A lecture is a job too: the Index button queues, after the PDFs, every
+ * lecture whose slide frames were cut (`oculus lecture spans`) and not yet
+ * embedded. Its `relativePath` is a `lecture:<id>` key, not a library path,
+ * and it has no row in `files`, so nothing persists it or shows it in the
+ * pipeline table; the next press picks it up again.
  */
 
 export interface IndexProgress {
@@ -62,6 +70,13 @@ interface IndexJob {
   subjectId: number;
   relativePath: string;
   filename: string;
+  /** Set on a lecture job: embed this lecture's span frames, not a file. */
+  lectureId?: string;
+}
+
+/** The jobs that are files, which the DB marks and the pipeline table track. */
+function fileJobs(jobs: IndexJob[]): IndexJob[] {
+  return jobs.filter((job) => job.lectureId == null);
 }
 
 export interface IndexState {
@@ -88,7 +103,7 @@ export interface IndexState {
   setViewed: (relativePath: string | null) => void;
   /** The pipeline table's retry. */
   enqueueFile: (file: DbFile) => void;
-  /** The Index button: queue the whole backlog. */
+  /** The Index button: queue the whole backlog, PDFs then cut lectures. */
   start: () => Promise<void>;
   stop: () => void;
 }
@@ -120,7 +135,7 @@ function queuedPaths(): Set<string> {
  *  so the pipeline table learns about the rest of the queue from here. */
 function markQueued(jobs: IndexJob[]): void {
   const { touch } = usePipelineStore.getState();
-  for (const job of jobs) touch(job.relativePath, job.subjectId, { embed: "queued" });
+  for (const job of fileJobs(jobs)) touch(job.relativePath, job.subjectId, { embed: "queued" });
 }
 
 /** Empty the queue, handing its never-run jobs back to the table as pending. */
@@ -129,7 +144,7 @@ function dropQueue(): void {
   queue = [];
   pushed = [];
   viewed = null;
-  const ids = dropped.map((job) => job.fileId);
+  const ids = fileJobs(dropped).map((job) => job.fileId);
   persist(() => clearEmbedQueued(ids));
   const { items, touch } = usePipelineStore.getState();
   for (const job of dropped) {
@@ -161,7 +176,9 @@ export const useIndexStore = create<IndexState>((set, get) => ({
     // refused (rows stay pending) rather than outliving the stop.
     if (get().stopping) return;
     // A path already waiting is marked again: a re-parse resets its status.
-    const ids = jobs.filter((job) => job.relativePath !== inFlight).map((job) => job.fileId);
+    const ids = fileJobs(jobs)
+      .filter((job) => job.relativePath !== inFlight)
+      .map((job) => job.fileId);
     persist(() => markEmbedQueued(ids));
     const seen = queuedPaths();
     const fresh = jobs.filter((job) => !seen.has(job.relativePath));
@@ -210,15 +227,25 @@ export const useIndexStore = create<IndexState>((set, get) => ({
 
   start: async () => {
     try {
-      const pending = await getUnembeddedPdfs();
-      get().enqueue(
-        pending.map((f) => ({
+      const [pending, lectures] = await Promise.all([
+        getUnembeddedPdfs(),
+        getLectureSpanBacklog(),
+      ]);
+      get().enqueue([
+        ...pending.map((f) => ({
           fileId: f.id,
           subjectId: f.subject_id,
           relativePath: f.relative_path,
           filename: f.filename,
         })),
-      );
+        ...lectures.map((l) => ({
+          fileId: 0,
+          subjectId: l.subject_id,
+          relativePath: `lecture:${l.lecture_id}`,
+          filename: l.title,
+          lectureId: l.lecture_id,
+        })),
+      ]);
     } catch (cause) {
       console.error("index run failed to start", cause);
       set({ error: String(cause) });
@@ -284,15 +311,20 @@ async function drain(): Promise<void> {
       let blocked = false;
       try {
         await marks;
-        const summary = await embedFile(job.fileId, job.subjectId, job.relativePath);
-        pages += summary.pages_embedded;
+        if (job.lectureId != null) {
+          const summary = await embedLectureSpans(job.lectureId);
+          pages += summary.frames_embedded;
+        } else {
+          const summary = await embedFile(job.fileId, job.subjectId, job.relativePath);
+          pages += summary.pages_embedded;
+        }
       } catch (e) {
         errors.push(`${job.filename}: ${e}`);
         blocked = (await embedBlocked().catch(() => null)) != null;
       } finally {
         // Its `done`/`error` comes from the event; this catches a run that
         // ended without one, so it is not restored next session.
-        persist(() => clearEmbedQueued([job.fileId]));
+        if (job.lectureId == null) persist(() => clearEmbedQueued([job.fileId]));
         inFlight = null;
       }
       done += 1;
@@ -332,6 +364,7 @@ export function followIndexQueue(
   const before = queue.length;
   let changed = false;
   queue = queue.flatMap((job) => {
+    if (job.lectureId != null) return [job];
     const next = follow(job.relativePath);
     if (next.kind === "same") return [job];
     changed = true;

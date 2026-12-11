@@ -152,7 +152,7 @@ pub(crate) struct RunArgs {
     /// Scrape Canvas content: pages, announcements, modules, PDFs (default)
     #[arg(short = 's', long)]
     pub(crate) subjects: bool,
-    /// Sync the Echo360 lecture list for the given subjects
+    /// Sync the Echo360 lecture list and its missing transcripts for the given subjects
     #[arg(short = 'l', long)]
     pub(crate) lectures: bool,
     /// Include subjects from past terms, not just the current one
@@ -171,9 +171,6 @@ pub(crate) struct RunArgs {
     /// With -l: also download and compress the lecture videos
     #[arg(long)]
     pub(crate) videos: bool,
-    /// With -l: also download the lecture transcripts
-    #[arg(long)]
-    pub(crate) transcripts: bool,
     /// Subject codes to sync. Omit for every selected current subject.
     #[arg(value_name = "SUBJECT_CODE")]
     pub(crate) codes: Vec<String>,

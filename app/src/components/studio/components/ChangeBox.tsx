@@ -72,6 +72,7 @@ export function ChangeBox({
     <div className="space-y-2.5">
       <Composer
         compact
+        showMe={false}
         draftKey={draftKey(null, `studio-change:${name}`)}
         provider={selection.provider}
         model={selection.model}

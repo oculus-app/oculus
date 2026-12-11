@@ -1,6 +1,7 @@
 //! Inputs, one-turn agent replies and app orchestration for the lecture jobs:
-//! chapters and where the content ends (`lecture_end`). Each job owns its
-//! algorithm, claim rules and commit boundary.
+//! chapters, where the content ends (`lecture_end`) and the background span
+//! cut (`spans::auto`). Each job owns its algorithm, claim rules and commit
+//! boundary.
 
 use sqlx::Row;
 use std::path::{Path, PathBuf};
@@ -182,6 +183,19 @@ pub(crate) fn spawn_job(
         + Send
         + 'static,
 ) {
+    spawn_with_pool(tag, on_error, move |rt, pool| {
+        let chain = rt.block_on(crate::harness::jobs::chain(pool, job));
+        body(rt, pool, chain);
+    });
+}
+
+/// Run `body` on a thread of its own with its own runtime and pool, for a job
+/// that calls no model. `tag` prefixes setup errors.
+pub(crate) fn spawn_with_pool(
+    tag: &'static str,
+    on_error: impl FnOnce(String) + Send + 'static,
+    body: impl FnOnce(&tokio::runtime::Runtime, &sqlx::SqlitePool) + Send + 'static,
+) {
     std::thread::spawn(move || {
         let rt = match tokio::runtime::Runtime::new() {
             Ok(rt) => rt,
@@ -191,8 +205,7 @@ pub(crate) fn spawn_job(
             Ok(p) => p,
             Err(e) => return on_error(format!("{tag}: {e}")),
         };
-        let chain = rt.block_on(crate::harness::jobs::chain(&pool, job));
-        body(&rt, &pool, chain);
+        body(&rt, &pool);
     });
 }
 
@@ -204,12 +217,14 @@ pub(crate) fn reconcile_status<F>(
     F: std::future::Future<Output = Result<u64, String>> + Send,
 {
     tauri::async_runtime::spawn(async move {
-        if let Ok(pool) = crate::db::store::open_pool().await {
-            if let Ok(n) = sweep(pool).await {
-                if n > 0 {
-                    elog!("[oculus] {tag}: cleared {n} interrupted run(s)");
-                }
-            }
+        let swept = match crate::db::store::open_pool().await {
+            Ok(pool) => sweep(pool).await,
+            Err(e) => Err(e),
+        };
+        match swept {
+            Ok(0) => {}
+            Ok(n) => elog!("[oculus] {tag}: cleared {n} interrupted run(s)"),
+            Err(e) => elog!("[oculus] {tag}: could not clear interrupted runs: {e}"),
         }
     });
 }

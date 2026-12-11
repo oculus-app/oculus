@@ -12,7 +12,7 @@ ends](#where-the-lecture-ends) before the Q&A (`oculus lecture end`).
 | --- | --- |
 | Detection (`stream.rs`, `score.rs`, `decode.rs`), frame grabs (`frames.rs`), transcript (`transcript.rs`), outline, prompt, reply parser, validator (`agent.rs`), the job and `Step` (`run.rs`) | `app/src-tauri/src/lectures/chapters/` |
 | The app commands and job-specific events | `app/src-tauri/src/lectures/chapters/app.rs` |
-| Shared run inputs, recording checks, app progress and thread orchestration | `app/src-tauri/src/lectures/lecture_jobs.rs` |
+| Shared run inputs, recording checks, app progress and thread orchestration (also the spans cut's, [retrieval.md](./retrieval.md#lecture-moments-rank-beside-pages)) | `app/src-tauri/src/lectures/lecture_jobs.rs` |
 | Row writes, status, claims, reconcile; the tables (migrations 29, 42) | `app/src-tauri/src/db/store/` (`lectures.rs`, `content_end.rs`, `files.rs`); `app/src-tauri/src/db/migrations.rs` |
 | Where the lecture ends: window, picture hint, brief, prompt, reply parser, validator, app command | `app/src-tauri/src/lectures/lecture_end/` |
 | `oculus lecture candidates` / `chapters` / `end` | `app/src-tauri/src/bin/oculus/commands/lecture.rs` |
@@ -75,12 +75,15 @@ second.
 
 - `extract_frames` deletes `.jpg`s in its folder that this run will not
   rewrite, so a folder never mixes candidate sets or streams.
-- Chapters write `frames/`, the chat dock `frames/live/`; Up Next's thumbnail
-  is `thumb.jpg` beside them
-  ([viewers.md](./viewers.md#up-next-offers-the-subjects-next-lecture)). They
-  must stay separate: a chapters run's sweep would delete the dock's grabs.
+- Chapters write `frames/`, the chat dock `frames/live/`, and clip posters
+  `frames/clip/` (`lecture_clip_poster`, keyed by whole lecture second, written
+  aside through a `.part` rename); Up Next's thumbnail is `thumb.jpg` beside
+  them ([viewers.md](./viewers.md#up-next-offers-the-subjects-next-lecture)).
+  Lecture spans' frames are `span-frames/`, beside `frames/`
+  ([retrieval.md](./retrieval.md#lecture-moments-rank-beside-pages)).
+  They must stay separate: a chapters run's sweep would delete the other grabs.
 - `GRAB_WIDTH` (768 px, ~30 KB) keeps formulas legible across dozens of
-  frames; the dock's single grab uses `LIVE_GRAB_WIDTH`.
+  frames; the dock's single grab and clip posters use `LIVE_GRAB_WIDTH`.
 
 ## Naming is one agent turn over files, not a prompt carrying them
 
@@ -274,6 +277,11 @@ one line under the list, "Couldn't find where this lecture ends — <error>",
 with Retry. Retry passes no `force` — the claim re-runs an `error`, and
 refuses rather than replace an end found meanwhile. An invoke that never
 claims (the transcript gone from disk) shows the same line.
+A failed cut at slide changes, which search reads
+([retrieval.md](./retrieval.md#lecture-moments-rank-beside-pages)), is a
+second line in the same style, "Couldn't cut this lecture at its slide
+changes — <error>", with Retry; a cut in flight is a quiet "Cutting at slide
+changes" there (`useLectureCut`).
 
 ## Reading them in the player
 

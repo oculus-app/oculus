@@ -29,6 +29,7 @@ transcript, and a web page.
 | A file with no viewer: its page's Open in *App* (`default_app`, `open_outside`) and the ↗ on its rows | `app/src/components/files/preview/NoViewer.tsx`, `app/src/components/files/preview/OpenOutside.tsx`, `app/src-tauri/src/library/open_outside/`, `app/src/components/files/LeavesOculus.tsx`, `leavesOculus` in `app/src/lib/files/kinds/index.ts` |
 | The code editor and Ed workspace source view | `app/src/components/code/`, `app/src/components/files/CodeFileViewer.tsx`, `fileLanguage` in `app/src/components/documents/editor/syntax/codeLanguages.ts` |
 | Media player: clock, controls, keys, fullscreen, captions, dock frame, cue list | `app/src/components/media/`, `app/src/lib/lectures/media/`, `app/src/stores/lectures/playerPrefsStore.ts`, `app/src/hooks/lectures/useTranscriptDock.ts` |
+| A reply's lecture clip: its frame, poster and player | `app/src/components/markdown/course/` (`ClipFrame.tsx`, `ClipPlayer.tsx`) |
 | Lecture player: two sources, playback owner, the intro, chapters, chat | `app/src/components/lectures/`, `app/src/lib/lectures/playback/`, `app/src/lib/lectures/playbackOwner.ts`, `app/src/components/lectures/player/SkipIntro.tsx` |
 | Lecture time and file time: the one mapping; the player's hidden lead | `app/src/lib/lectures/timeline.ts`; `app/src/components/media/player/lead.ts` |
 | Done and Up Next: the lecture's end, the card, its thumbnail | `app/src/lib/lectures/end.ts`, `app/src/components/lectures/UpNext.tsx`, `lecture_thumbnail` in `app/src-tauri/src/lectures/chapters/app.rs` |
@@ -748,7 +749,8 @@ classes work even when there are no dollar delimiters.
     limit and CSS-scaled past it, since one layered page that size can take
     ~1 GB to render. A
     render for a size since replaced is dropped, and queued renders run
-    newest first.
+    newest first. A reply's slide figure renders behind them, one at a time
+    ([harness.md](./harness.md#a-reply-can-show-a-slide-or-a-lecture-clip)).
   - **The text layer is one transparent span per line**, `<br>` between
     lines, so its text nodes read the page in order (`textLayer.ts`). Each
     span is placed in points × `--pdf-unit`, so a zoom never rebuilds it or
@@ -1018,6 +1020,45 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   `drive-changed` naming the file in `added` (a Studio re-render replacing
   it) reloads the element on a fresh URL; one naming its `.vtt` re-reads the
   captions.
+- **A reply's lecture clip plays a stretch of the recording** (`ClipPlayer`
+  in `app/src/components/markdown/course/`,
+  [harness.md](./harness.md#a-reply-can-show-a-slide-or-a-lecture-clip)): the
+  player without a dock, filling the clip's 16:9 frame.
+  At rest the frame is a picture, the poster `lecture_clip_poster` grabbed
+  at the stretch's start ([chapters.md](./chapters.md)); Play mounts the
+  `<video>`, on the file the lecture player would play (its `mainSource`
+  while that stream is on disk), from `mediaSrc`. The stretch's start in
+  file time (lecture time plus `intro_secs`, `lib/lectures/timeline.ts`) is
+  the player's hidden lead and the stretch's length its `span`, which caps
+  the clock and the scrub bar, so they count the stretch alone ("0:27 /
+  2:49"). Play loads the lecture's saved transcript. The CC button and C
+  key use the shared captions preference to show the current cue over the
+  video. The cues are clipped to the stretch and shifted to its clock.
+  Playback starts at the stretch's first frame and checks its end on
+  every frame. Play from the end
+  starts the stretch again. The poster stays over the player, with a
+  spinner, until the element has a frame of the stretch to show, or has
+  failed so its error shows: the frame is never an empty player. It has no
+  fullscreen (`fullscreen={false}` on the bar, and on `useMediaPlayer` for
+  F): the player's fixed overlay, inside a reply's row, paints under the
+  chat's column and composer. The clip shares the app's one sound
+  (`useLibraryPlayback`) and holds a pane's one inline player
+  (`useOneInlinePlayer`, as a Studio render in a reply does): starting
+  another inline player puts the clip back at rest, a lecture or library
+  video starting pauses it, and a row the timeline detaches pauses it. Its
+  playing state lives in the figure and nowhere else. In a set of clips
+  the player is shared: a new stretch of the same file re-seeks the same
+  element, and one of another file changes its source.
+- **A clip of a lecture not downloaded draws the player's empty state**
+  (`MissingVideo` in `components/lectures/player/DownloadPrompt.tsx`, which
+  `DownloadPrompt` draws in the lecture player): in the clip's frame, named
+  for the clip, with Download video starting the same `downloadLecture` the
+  player's button does. Progress, compressing and a failure come from
+  `lectureDownloadStore`, whose `failed` keeps the reason of a lecture's last
+  failed download (not a cancel) until the next one starts, so the clip, the
+  player and any other clip of the lecture show one download. Once the file
+  lands the clip is the figure at rest; it does not play by itself
+  ([harness.md](./harness.md#a-reply-can-show-a-slide-or-a-lecture-clip)).
 - **A Studio render uses it two ways** (`VideoPlayer`, see
   [studio-page.md](./studio-page.md)): on a video's detail page with a dock
   (Script and Scenes in a `MediaDock`, sharing the dock size and open state
@@ -1048,7 +1089,9 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   player has gone, hands the VTT to `lecture_record_transcription`: it
   converts it to lecture time and records it in `lectures.transcript_path`
   ([sync.md](./sync.md#saved-transcripts-are-in-lecture-time)). Echo360's own
-  transcript is still fetched by T and the dock button.
+  transcript arrives with a lecture sync
+  ([sync.md](./sync.md#a-lecture-sync-fetches-the-transcripts-it-is-missing));
+  T and the dock button fetch one published since.
 
 ## A lecture plays its intro, then counts lecture time
 
@@ -1164,11 +1207,48 @@ and the elements stay on **file time**.
   The header offers a dock drag grip only when all four edges are available;
   split and narrow players stay at the bottom with no grip or grab cursor.
 - **The transcript is virtualised** (~2500 cues a lecture) through `FollowList`.
+  Its bottom padding (44px) is Back to live's height, its lift and a gap, so
+  the last lines scroll clear of the pill.
   Following is tracked by pointer *intent*, since the follow-scroll fires
   `scroll` too, and runs off the active-cue index rather than `timeupdate`.
   Don't call `measure()` on a search: heights are cached by cue key and survive
   it. Key callbacks stay stable between searches so a playback highlight does
   not rebuild every row's offsets. Chapters are [chapters.md](./chapters.md).
+- **A lecture opens at a moment with a mark.** A chat citation
+  (`#t=from-to`) or a search hit calls `openLectureAt`
+  (`app/src/lib/lectures/openAt.ts`): the side panel (or a tab) opens the
+  lecture with `&at=from` in the URL and `{ mark: { from, to, phrase?, seq } }`
+  in router state (`lib/lectures/mark.ts`; not stored). `LecturePlayer` opens
+  the dock on the Transcript tab without touching the saved tab (the student's
+  own tab pick ends it) and `FollowList`'s `reveal` brings the first marked
+  line to the top of the list, clear of its fade (`REVEAL_TOP`), once the cues
+  are in and again after the dock's slide; the follow-scroll holds off for
+  `REVEAL_HOLD_MS` so the playhead arriving doesn't move it. A bottom dock holding
+  a mark keeps at least `MARKED_MIN_H` (`useTranscriptDock`) so a few lines show. Lines overlapping from-to (`markedCues`) get `bg-brand/15`
+  and a 2px brand rule (the playing line inside, `bg-brand/25 text-brand`), the first with a screen-reader "Matched passage"; inside them the
+  exact typed phrase is marked (`phraseRanges`: case-insensitive, punctuation
+  and spacing runs interchangeable), not its words, and the dock's find field is
+  not used. `MatchChip` under the tabs reads "Matched: phrase · range" (just
+  "Matched" with no phrase), with Back to match (seek to `from` and scroll to
+  the band) and ×. Back to match and × always show and the phrase takes the
+  rest, cut with an ellipsis; the chip is its own container, and under 24rem
+  (a narrow side panel) the range is dropped first. The mark stays until × or
+  another moment opens in the lecture; playing, scrolling and seeking keep it.
+  The seek bar draws from-to as a decorative brand capsule behind the track,
+  2px proud of it with a dark hairline (`markedSpan` places it), so it reads
+  over a white slide, a black frame and the played part. With no video the
+  picture area is unchanged and `startAt` is claimed once the download lands,
+  so playback starts at `from`.
+- **Another lecture in the same pane keeps the last one on screen** until its
+  row is read (`LecturePage`): the side panel's one lecture item
+  ([shell.md](./shell.md#the-side-panel-is-a-stack-of-items-beside-the-page))
+  and Up Next both change lecture in place. The route's `at` and mark wait with
+  it, so they never land on the old lecture, and a read for an earlier lecture
+  is dropped. "Not known yet" is never "not downloaded": while a file on disk
+  has no URL yet (`pending` from `useLectureSources`) the frame is the player's
+  plain black, not Download video, and until a lecture's chapters and status
+  are read (`loaded` from `useLectureJob`) the Chapters tab offers nothing,
+  not Find chapters.
 
 Playback's ordered cue and chapter starts use an upper-bound lookup,
 including the last entry when timestamps coincide. A player subscribes only to

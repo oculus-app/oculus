@@ -1,7 +1,7 @@
 /**
  * Keeps path-keyed state on the library's files when Drive moves, renames or
  * deletes them (`drive-changed`): open tabs and side items, the reopen
- * stack, the new-tab page's Recent trail, and the parse, pipeline and embed
+ * stack, the Search tab's Recent trail, and the parse, pipeline and embed
  * queues. Also, once a session, follows saved tabs and Recent rows written
  * before the library moved into the Drive tree through `path_moves`. The
  * rules are `pathFollow.ts`'s; docs/frontend.md has them.

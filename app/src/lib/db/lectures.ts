@@ -57,6 +57,24 @@ export interface Lecture {
   /** `null` (never run) | `running` | `ready` | `none` (cut off, no end) | `error`. */
   content_end_status: string | null;
   content_end_error: string | null;
+  /** The app's local cut at slide changes (`spans::auto`): `null` never
+   *  tried | `running` | `ready` | `error`. */
+  span_status: string | null;
+  /** Why the last cut failed; cleared when spans are saved or on a retry. */
+  span_error: string | null;
+}
+
+/** Read on its own, like `getChapterStatus`: the player's `lecture` prop is
+ *  a snapshot not re-read when a cut lands. */
+export async function getSpanStatus(
+  lectureId: string,
+): Promise<Pick<Lecture, "span_status" | "span_error"> | null> {
+  const db = await getDb();
+  const rows = await db.select<Pick<Lecture, "span_status" | "span_error">[]>(
+    `SELECT span_status, span_error FROM lectures WHERE id = $1`,
+    [lectureId],
+  );
+  return rows[0] ?? null;
 }
 
 /** The column a source's file path is stored in. */
@@ -64,7 +82,7 @@ const videoPathColumn = (source: SourceNum) =>
   source === 1 ? "video_path" : "video2_path";
 
 /** A lecture's downloaded file for one source, or null. */
-export const videoPathFor = (lec: Lecture, source: SourceNum) =>
+export const videoPathFor = (lec: Pick<Lecture, "video_path" | "video2_path">, source: SourceNum) =>
   source === 1 ? lec.video_path : lec.video2_path;
 
 export async function getLecture(id: string): Promise<Lecture | null> {
@@ -90,19 +108,6 @@ export async function getLectures(subjectId: number): Promise<Lecture[]> {
     `SELECT * FROM lectures WHERE subject_id = $1 ORDER BY date ASC`,
     [subjectId]
   );
-}
-
-export async function updateLectureVideoPath(
-  id: string,
-  path: string,
-  source: SourceNum = 1
-): Promise<void> {
-  const db = await getDb();
-  // The column name is one of two literals, never user input.
-  await db.execute(`UPDATE lectures SET ${videoPathColumn(source)} = $1 WHERE id = $2`, [
-    path,
-    id,
-  ]);
 }
 
 /** Forget a deleted download; progress, chapters and notes stay with the

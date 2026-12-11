@@ -99,6 +99,7 @@ pub fn run() {
             // A delete's Undo toast hears when the delete is final.
             library::drive::ops::delete::bind(app.handle().clone());
             embed::events::bind(app.handle().clone());
+            lectures::spans::auto::bind(app.handle().clone());
             // Calendar's change notice starts a sync of the Mac's calendars.
             #[cfg(target_os = "macos")]
             sources::mac_calendar::notice::bind(app.handle().clone());
@@ -131,6 +132,7 @@ pub fn run() {
             // Clear `running` markers left by lecture job runs cut short.
             lectures::chapters::app::reconcile(app.handle());
             lectures::lecture_end::app::reconcile(app.handle());
+            lectures::spans::auto::reconcile();
             // Spreadsheets on record without their text (`docs/parsing.md`).
             pages::sheets::reconcile_in_background();
             // Subjects fetched before `term_sort` existed (`docs/sync.md`).
@@ -319,6 +321,8 @@ pub fn run() {
             lectures::commands::echo360_read_transcript,
             lectures::commands::lecture_record_transcription,
             lectures::commands::echo360_clear_transcripts,
+            lectures::commands::search_lecture_text,
+            lectures::commands::library_vocabulary,
             transcribe::app::transcribe_video,
             transcribe::dictation::dictation_status,
             transcribe::dictation::dictation_transcribe,
@@ -491,8 +495,14 @@ pub fn run() {
             harness::app::thread_files::harness_thread_attachments,
             harness::app::thread_files::harness_delete_attachments,
             lectures::chapters::app::lecture_find_chapters,
+            lectures::spans::commands::lecture_span_backlog,
+            lectures::spans::commands::lecture_embed_spans,
+            lectures::spans::commands::lecture_cut_state,
+            lectures::spans::commands::lecture_cut_uncut,
+            lectures::spans::commands::lecture_cut_retry,
             lectures::chapters::app::lecture_grab_frames,
             lectures::chapters::app::lecture_thumbnail,
+            lectures::chapters::app::lecture_clip_poster,
             lectures::lecture_end::app::lecture_find_end,
             library::storage::storage_report,
             library::storage::start_over::storage_start_over,

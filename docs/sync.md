@@ -888,6 +888,34 @@ works while a scrape runs.
   (`sources/echo360/store.rs`): the app's `echo360_sync_lectures` and the
   scrape's lecture pass through `cache::sync_lectures`, the CLI's
   `oculus run -l` directly, so the rows come out the same.
+- A lecture's identity is its Echo360 media id, but Echo360 sometimes re-issues
+  a recording under a new id and title at the same start (`GM15` becomes
+  `W10 L2 - Recursion`). After the upsert, `echo360::merge_superseded`
+  (`sources/echo360/superseded.rs`) finds each stored lecture of the subject
+  that the sync no longer lists and has the same `date` (date and start time)
+  as exactly one listed lecture, and folds it into that row, which has the
+  current id and title. Two listed lectures in one slot (two lecturers) are two
+  lectures, and a stale row beside them is left alone, as is a stale row with
+  no listed lecture at its start; nothing is deleted on a guess. The fold, in
+  one transaction (`store::merge_lecture`): the larger played position and the
+  finished flag, the later last-watched time, the chapters, chapter status
+  and found end (the new row's own when it has any), the intro with an adopted
+  video, the video and transcript paths and the recording folder where the new
+  row has none, `harness_threads.lecture_id`, and the old id written in saved
+  chat text and in a revision note's or artifact's `source_ref`. When both
+  rows have a folder, what is in the old one and not in the new moves across
+  (never overwriting) and its paths are rewritten; two rows that both hold a
+  video are left as they are and logged. Then the old row is deleted. The
+  same pass repairs a library that already holds such pairs, on its next sync.
+- After the folds, the same pass prunes (`prune_stale`): a stored lecture the
+  listing no longer holds, with nothing attached, is deleted. Nothing attached
+  means no video or transcript path, no progress, finished flag or last-watched
+  time, no chapters, chapter status or found end, no chat thread, no file in its
+  recording folder, and its id in no saved chat text and no revision note's or
+  artifact's `source_ref`. An unlisted lecture with any of those is kept and
+  logged. The guards: an empty listing prunes nothing, a failed listing is never
+  saved, and when the rows to delete are more than half of what the subject
+  holds, none is deleted and the sync logs it (a bad listing, not a clean-up).
 - A lecture whose syllabus entry has a `restrictDownload` of `true` anywhere
   in it, whatever else nests elsewhere (`syllabus::download_restricted`), is
   stored with `lectures.restrict_download` 1 (migration 80), rewritten on
@@ -898,16 +926,59 @@ works while a scrape runs.
   `downloadLecture` refuses it first with the same sentence, and
   `oculus run --videos` skips it with a line saying why.
 - `cache::sync_lectures` reports its steps (`SyncStep`): connecting,
-  listing, saving with the lecture count, then done with how many lectures
-  were new, or failed. Both app callers emit them as `lecture-sync-progress`
-  with the `courseId`, so the Lectures page's `LectureSyncControl` shows a
-  sync of its subject whoever started it: a ring filled by the step and the
-  step's name, then "3 new lectures" or "Up to date" for a few seconds.
+  listing, saving with the lecture count, transcripts with how many of the
+  missing ones have been asked for
+  ([below](#a-lecture-sync-fetches-the-transcripts-it-is-missing)), then done
+  with how many lectures were new, or failed. Both app callers emit them as
+  `lecture-sync-progress` with the `courseId`, so the Lectures page's
+  `LectureSyncControl` shows a sync of its subject whoever started it: a ring
+  filled by the step and the step's name, then "3 new lectures" or "Up to
+  date" for a few seconds.
+- `echo360_download_video` records the stream's path and intro on the row
+  itself, then queues the lecture's spans cut, which it never waits for
+  ([retrieval.md](./retrieval.md#lecture-moments-rank-beside-pages)).
 - `echo360_cancel_download` sets an `AtomicBool` in `DownloadCancels` that the
   read loop checks between chunks, returning `echo360::CANCELLED`; the error
   path deletes the partial. `echo360_delete_video` removes only the video
-  files — transcripts, chapters and recaps cost an agent turn to rebuild —
-  and, once none is left, resets the intro (below).
+  files — transcripts, chapters, recaps and spans cost an agent turn or a
+  billed embed to rebuild — and, once none is left, resets the intro (below).
+
+## A lecture sync fetches the transcripts it is missing
+
+Every lecture sync ends with one pass,
+`echo360::transcripts::sync_transcripts`: the app's, through
+`cache::sync_lectures` (the Lectures page's button, the app-wide sync's
+lecture refresh, the scrape's lecture pass), and `oculus run -l`, which
+prints its counts. Once the rows are saved, it asks Echo360 for the captions
+of each synced lecture whose row has no `transcript_path` and saves each
+through `timeline::save_transcript`, as `transcript.vtt` in lecture time. No
+video is downloaded.
+
+- A lecture with a transcript on record, Echo360's or our own
+  transcription's, is skipped.
+- One request at a time, with no timeout beyond the HTTP client's.
+- **Not published yet is not an error.** The transcript call
+  (`media::fetch_transcript`) answers 404, or an empty file. Nothing records
+  it and the next sync asks again; no recording folder is chosen, since
+  nothing is written.
+- **One lecture's failure** (any other status, a body that is not a VTT, a
+  save that fails) is a `warning` line in `sync_log`, under the run when the
+  scrape's lecture pass ran it, and an `elog!`; the pass goes on.
+- **A dead session stops the pass.** Three 401/403 answers in a row end it
+  with an error, which is the lecture sync's error, and the course's cached
+  session is dropped so the next sync signs in again. Fewer are each a
+  lecture's failure: the syllabus was just read through the same session.
+- A download that syncs its course first for the intro facts
+  (`intro_facts`) asks for `Transcripts::Skip`: it is waiting on the rows
+  alone.
+- The step after saving is `transcripts` (`done` of `total`). The scrape's
+  lecture pass emits `lectures-changed` after each course, and the Lectures
+  page's button and the app-wide sync dispatch the window's
+  `LECTURES_CHANGED_EVENT` once their syncs end, so open lists read the new
+  transcripts.
+- Captions published between syncs come with a video download
+  (`downloadLecture`) or from the player's T key and dock button; their
+  `echo360_download_transcript` reports not published yet as an error.
 
 ## A lecture's file opens with the institution's intro
 
@@ -1014,8 +1085,9 @@ any other name is left alone.
   fetched from Echo360 again arrives unmarked and is decided again.
 - **Where it runs**: `echo360::save_lectures` settles every transcript on
   record after measuring the intros; `timeline::save_transcript` writes a
-  fetched VTT, records it and settles it (the app's
-  `echo360_download_transcript` and `oculus run -l --transcripts`). A file
+  fetched VTT, records it and settles it (a lecture sync's
+  `transcripts::sync_transcripts` and the app's
+  `echo360_download_transcript`). A file
   is rewritten through a sibling temporary file.
 
 Chapters, the lecture-end job and `oculus lecture candidates` work on the
@@ -1023,6 +1095,13 @@ file's timeline, so each reads the transcript through
 `timeline::transcript_in_file_time` (`lecture_jobs::Source`,
 `lecture_end::prepare`, the CLI). The player counts lecture time and reads
 cues as saved. Nothing else adds `intro_secs` to a cue.
+
+`oculus lecture search` and `lecture read` cite moments from the text and may
+run where the library is read-only, so they read through
+`timeline::read_in_lecture_time`, which writes nothing: a marked file as it
+is, an unmarked one as the next settle would leave it (the same `plan`, the
+voice-over learned from every transcript on record when none is saved), and
+an undecidable one as saved.
 
 ## Scrape and parse are decoupled
 

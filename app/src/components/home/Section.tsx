@@ -3,8 +3,8 @@ import { ListCard } from "@/components/ui/layout/PageParts";
 
 /**
  * The "next few things" list shape — a plain label, then a bordered column of
- * hairline rows — shared by `app/src/pages/start/NewTabPage.tsx` and
- * `app/src/components/projects/page/ProjectOverview.tsx`. Rows match `EventRow`'s
+ * hairline rows — used by
+ * `app/src/components/projects/page/UpcomingTasks.tsx`. Rows match `EventRow`'s
  * padding so they read as one list beside calendar rows.
  */
 export function Section({

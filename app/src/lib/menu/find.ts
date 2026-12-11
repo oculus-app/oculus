@@ -7,7 +7,7 @@ import { useEffect, useRef, type RefObject } from "react";
  * on screen one answers, the innermost of the first that applies:
  *
  * 1. the target holding keyboard focus — none if focus sits in a dialog or
- *    popover outside every target (the command palette);
+ *    popover outside every target (a dialog);
  * 2. the target under the pointer;
  * 3. the target the last pointerdown or focusin landed in;
  * 4. the focused pane's page-level target.

@@ -43,3 +43,22 @@ const bare = !("document" in globalThis);
 if (bare) Object.assign(globalThis, { document: {} });
 await import("@radix-ui/react-use-layout-effect");
 if (bare) Reflect.deleteProperty(globalThis, "document");
+
+// linkedom's `dispatchEvent` writes `_path`, `eventPhase`, `currentTarget` and
+// `target` on the event, which the runtime's own `Event` refuses. A Radix focus
+// scope's unmount timer can fire after its test file handed the globals back,
+// and dispatch one: it gets writable own copies first.
+const { EventTarget: DomEventTarget } = await import("linkedom");
+const dispatch = DomEventTarget.prototype.dispatchEvent;
+DomEventTarget.prototype.dispatchEvent = function (this: EventTarget, event: Event) {
+  if (!("_path" in event)) {
+    const own = (value: unknown) => ({ value, writable: true, configurable: true });
+    Object.defineProperties(event, {
+      _path: own([]),
+      eventPhase: own(Event.NONE),
+      currentTarget: own(null),
+      target: own(null),
+    });
+  }
+  return dispatch.call(this, event);
+};

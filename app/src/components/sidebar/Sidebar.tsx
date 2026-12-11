@@ -18,11 +18,15 @@ import { useSyncStore } from "@/stores/sync/syncStore";
 import { useJobAttention } from "@/stores/agents/jobAttentionStore";
 import { newCountForSubject, useNewFilesStore } from "@/stores/sync/newFilesStore";
 import { anyRendering, useRenderStore } from "@/stores/studio/renderStore";
-import { usePaletteStore } from "@/stores/shell/paletteStore";
+import { openSearchTab } from "@/lib/shell/searchTab";
+import { openRailInNewTab } from "@/lib/shell/railClicks";
+import { isSearchPath, SEARCH_HREF } from "@/lib/search/searchTab";
+import { useActivePath } from "@/stores/shell/tabStore";
 import { useRailOrder, type RailSection } from "@/stores/shell/railOrderStore";
 import { DRAG_SURFACE, useStripReorder } from "@/hooks/gestures/usePointerDrag";
 import { cn } from "@/lib/utils";
 import RailItem, { railButton, railIdle } from "./RailItem";
+import { RailTip } from "./RailTip";
 import {
   Tooltip,
   TooltipContent,
@@ -175,24 +179,32 @@ function BusyDot() {
   return <span className="size-1.5 rounded-full bg-brand pulse-dot" />;
 }
 
-/** The ⌘K palette's handle, at the top of the rail. */
+/** The Search tab's handle, at the top of the rail: it brings the most
+ *  recently opened Search tab forward, or opens one. ⌘K does the same;
+ *  right-click, ⌘-click and a middle click open another. */
 function SearchButton() {
-  const setOpen = usePaletteStore((s) => s.setOpen);
+  const active = isSearchPath(useActivePath());
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={openSearchTab}
+          onContextMenu={(e) => openRailInNewTab(e, SEARCH_HREF)}
+          /* Read by the ⌘-click net (`newTabClicks.ts`). */
+          data-tab-href={SEARCH_HREF}
           aria-label="Search"
-          className={cn(railButton, railIdle, "active:bg-sidebar-item-active")}
+          className={cn(
+            railButton,
+            active ? "bg-sidebar-item-active text-foreground" : railIdle,
+            "active:bg-sidebar-item-active",
+          )}
         >
-          <MagnifyingGlass size={18} />
+          <MagnifyingGlass size={18} weight={active ? "fill" : "regular"} />
         </button>
       </TooltipTrigger>
       <TooltipContent side="right" className="flex flex-col items-start gap-0.5">
-        Search
-        <span className="text-[11px] text-background/60">{shortcut("mod+K")}</span>
+        <RailTip label="Search" shortcut={shortcut("mod+K")} />
       </TooltipContent>
     </Tooltip>
   );

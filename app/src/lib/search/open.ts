@@ -1,8 +1,8 @@
 import { filePageHref, openFileSmart } from "@/lib/files/openFile";
 import type { SearchItem } from "./types";
 
-/** Injected per surface: the palette navigates the shell from outside every
- *  router, the new-tab field the pane it is drawn in. */
+/** Injected per surface: the subject nav and the Search tab navigate the
+ *  pane they are drawn in. */
 export interface OpenSearchOptions {
   /** ⌘-click / ⌘↵ — somewhere new, rather than here. */
   newTab: boolean;
@@ -25,10 +25,6 @@ export function openSearchItem(item: SearchItem, o: OpenSearchOptions): void {
       return;
     case "route":
       (o.newTab ? o.addTab : o.navigate)(item.target.path);
-      return;
-    case "filter-key":
-    case "filter":
-      // The palette edits its own field for these before it gets here.
       return;
   }
 }

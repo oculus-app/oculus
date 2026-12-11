@@ -12,7 +12,7 @@ agent queries and plans through. Flags are in
 | The binary (`main.rs` dispatches, `args/` is the clap tree, `commands/` the handlers) | `app/src-tauri/src/bin/oculus/` |
 | Query commands, category filter, file lookup | `app/src-tauri/src/bin/oculus/commands/query/` (`subjects.rs` for scope and `filter_categories`, `files.rs`), `app/src-tauri/src/bin/oculus/args/query.rs` |
 | `project`, `task` and `tag` | `app/src-tauri/src/bin/oculus/commands/planning/`, `app/src-tauri/src/bin/oculus/args/planning.rs`, `app/src-tauri/src/db/projects/` |
-| `lecture` | `app/src-tauri/src/bin/oculus/commands/lecture.rs`, `app/src-tauri/src/bin/oculus/args/lecture.rs` |
+| `lecture` | `app/src-tauri/src/bin/oculus/commands/lecture.rs`, `app/src-tauri/src/bin/oculus/args/lecture.rs`; `search` and `read` in `commands/lecture_text.rs` over `app/src-tauri/src/lectures/search/` (`library.rs` loads the windows and shapes the hits); `spans` in `commands/lecture_spans.rs` over `app/src-tauri/src/lectures/spans/` |
 | `transcribe` | `app/src-tauri/src/bin/oculus/commands/transcribe.rs`, `app/src-tauri/src/transcribe/` |
 | `studio` | `app/src-tauri/src/bin/oculus/commands/studio/` (`mod.rs` resolves a slug and dispatches; `videos.rs` for `new` and `list`, `lint.rs`, `brief.rs`, `beats.rs`, `components.rs`, `themes.rs`, `gallery.rs`, `render.rs`, `narrate.rs` for `narrate` and `tts`, `aligner.rs`, `slide.rs` for `slide` and `blocks`), `app/src-tauri/src/bin/oculus/args/studio.rs`, `app/studio-core/`, `app/src-tauri/src/studio/` (`videos/`, `libraries/`, `brief/`) |
 | `widget check` | `app/src-tauri/src/bin/oculus/commands/widget.rs`, `app/src-tauri/src/bin/oculus/args/widget.rs`, `app/src-tauri/src/widgets/check/` ([widgets.md](./widgets.md#checking-a-widget-before-it-is-sent)) |
@@ -50,7 +50,9 @@ reports it and carries on. How chat uses the registry is in
 | `search`, `grep`, `read`, `files`, `calendar`, `list`, `status` | Nothing | Safe for any caller |
 | `project`, `task`, `tag` | The student's own plans | No upstream copy: unknown columns are refused, batches are one transaction, `task rm` and `tag rm` say in `--help` there is no undo |
 | `memory` | Agents' notes in `.oculus/agents/memories/` | A bucket keeps 12 pages. `write` protects existing text, and `append` and `fold` let agents work within the cap ([harness.md](./harness.md#memory)) |
+| `lecture search`, `lecture read` | Nothing | Read the transcripts on disk; `search` ranks them in memory, every call |
 | `lecture chapters`, `lecture end` | Derived rows, regenerable from the recording | They spend model quota, so an existing result is kept unless `--force` |
+| `lecture spans` | `lecture_spans` rows and `span-frames/`, regenerable from the recording | Cutting is local; only `--embed` sends frames (billed, Voyage). Existing spans are kept unless `--recut` ([retrieval.md](./retrieval.md#lecture-moments-rank-beside-pages)) |
 | `transcribe` | `<video>.vtt` beside a library video, nothing in the database | Tries the engines in the order set in Settings → Transcription (Groq, local Whisper, on-device speech by default); Groq spends the free-tier audio allowance, the other two run on this Mac. An existing `.vtt` is kept unless `--force` ([viewers.md](./viewers.md#videos-without-captions-are-transcribed)) |
 | `studio new` | A video folder, `<app data>/studio/videos/<slug>/` | Takes `--theme NAME`, otherwise the subject default; refuses an existing slug, or unconfigured narration unless `--scratch` (a scratch video, never linked to a chat) ([studio.md](./studio.md#videos-live-in-the-data-directory)) |
 | `studio series new`, `add`, `show`, `recap` | `new` and `add` write the outline, `show` and `recap` read it | Part numbers come from outline order. `studio new --series` scaffolds an entry with its shared subject and theme. `recap` also prints the script of the part before, for a part's own chat ([studio.md](./studio.md#a-series-keeps-its-parts-in-order)) |
@@ -121,6 +123,11 @@ which brings an existing database's schema up before rewriting its paths
   ([sync.md](./sync.md)): each prints its name when it starts, and a file line
   names its phase and, while another subject runs beside it, its subject's
   short code.
+- `run -l` syncs each subject's lecture list, then fetches the transcripts
+  its lectures are missing through the app's own pass and prints how many
+  came, how many Echo360 has not published yet and how many failed
+  ([sync.md](./sync.md#a-lecture-sync-fetches-the-transcripts-it-is-missing)).
+  `--videos` also downloads each lecture's Presenter screen.
 - Subject codes match on prefix (`MULT20015` finds `MULT20015_2026_SM2`),
   with space, `-` and `_` alike (`paths::fold_code`), so `cs-101` finds
   `CS 101 Fall 2026` and its `CS_101_Fall_2026` folder; lecture ids match on a
@@ -201,6 +208,12 @@ rewriting itself in place is how a long run is told from a stuck one.
   given an empty result concludes the library has no answer. `status` prints
   the same split as `index` and `stale` lines. It takes a *set* of subject ids,
   since a prefix can match one course in two terms (`pages::retrieval::search_in`).
+  Its hits are pages and, for lectures cut (by the app after a download, or
+  by `lecture spans`) and embedded,
+  lecture moments, in one ranking by score: a moment prints its date, title,
+  range in lecture time and the `<recording folder>#t=<from>-<to>` reference
+  that `lecture search` prints; `--json` tags each hit `"kind": "page"` or
+  `"moment"`.
 - `grep` covers both halves of the library: markdown on disk, and PDF page
   text that exists only in `pages`. Ripgrep over `courses/` misses every slide
   deck. It scans in subject-then-path order and stops at its limit, so a
@@ -232,6 +245,44 @@ rewriting itself in place is how a long run is told from a stuck one.
   PNG with its age. A page whose picture is missing from disk is left out; with
   none left, or none ever written, it fails and says how to get them. A
   `whiteboard` row is not text and has no pictures, and `read` says so.
+- `lecture search` is the lecture-recall eval's prototype ported as it is
+  (`lectures/search/`): each transcript cut into windows of 30 s of cues, the
+  query's `[a-z0-9]+` words less a stop list and single characters matched
+  with OR, bm25 over an FTS5 table (`porter unicode61`) built in memory for
+  the call, the best 60 windows merged into a passage when one recording's
+  hits are within 45 s (the passage gains 0.3 of each merged score), then the
+  best `-n`. No index is stored, so nothing goes stale and a read-only
+  library is enough; the price is the build, paid on every call: about 0.3 s for a subject of
+  140 recordings and 1.4 s for a library of 974 (release build). Times are
+  lecture time, through `timeline::read_in_lecture_time`
+  ([sync.md](./sync.md#saved-transcripts-are-in-lecture-time)), and each hit
+  carries its citation, `<folder_rel>#t=<from>-<to>` in whole seconds. A
+  subject that records each lecture twice returns both recordings. A query
+  with no word left after the stop list, and a scope with no transcript on
+  disk, exit 1; no matching passage is an empty result.
+- The app calls the same search as the `search_lecture_text` command
+  (`lectures/commands.rs`, typed by `searchLectureText` in
+  `app/src/lib/search/lectureText.ts`; `subject_id` scopes it). It returns
+  the hits as `--json` prints them, and where the CLI exits 1 for a query
+  with no word left or a scope with no transcript on disk it returns an empty
+  list, since as-you-type input is often only stop words. Unlike the CLI
+  (any word), the app's search needs every word in one stretch, as the other
+  Course content groups do. A database or
+  ranking failure rejects. The app keeps one table of the whole library in
+  memory (`search/cache.rs`) and filters a scope at query time, so a repeat
+  search runs only the bm25 query and a subject's scores use the whole
+  library's word counts. Each search first compares the library's stamp (the
+  transcript rows, each file's modification time and size, and the saved
+  voice-over) with the table's and rebuilds on any difference, so a saved,
+  replaced, cleared or deleted transcript shows in the next search with no
+  writer having to say so. Searches that start together build it once.
+- `lecture read <id> [--from T] [--to T]` prints the cues that overlap the
+  stretch as `[mm:ss] text`, in the same lecture time; `T` is seconds or a
+  clock (`24:05`, `1:02:10`, `search::parse_clock`), and neither flag prints
+  the whole transcript. It ends by naming the recording's `#t=` reference.
+  A lecture with no transcript, a file gone from disk, `--to` before
+  `--from`, and a stretch past the transcript's end exit 1, each saying why
+  (the first, that a lecture sync fetches it).
 - Read commands share subject-ID resolution in `commands/query/subjects.rs`: an omitted scope
   means every subject, while a prefix keeps every matching term and an unknown
   code fails before querying files.

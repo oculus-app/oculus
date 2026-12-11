@@ -55,6 +55,8 @@ interface MediaPlayerProps {
   chapters?: number[];
   /** Second the lecture's content ends, flagged on the scrub bar. */
   endAt?: number | null;
+  /** A passage drawn on the scrub bar, in seconds. */
+  marked?: { from: number; to: number } | null;
   /** Above the scrub bar — the lecture's chapter name. */
   aboveSeek?: ReactNode;
   /** Buttons between speed and the dock button. */
@@ -64,6 +66,9 @@ interface MediaPlayerProps {
   /** Whether the bar has a captions button. A video with no transcript at
    *  all (a Studio render) leaves it out rather than showing it dead. */
   captions?: boolean;
+  /** Whether the bar has a fullscreen button; pass the same to
+   *  `useMediaPlayer`, whose F it also governs. */
+  fullscreen?: boolean;
   /** The caller's error, shown in place of the element's. */
   error?: string | null;
 }
@@ -79,9 +84,11 @@ export function MediaPlayer({
   chapters = NO_STARTS,
   endAt = null,
   aboveSeek,
+  marked,
   controls,
   dockLabel,
   captions = true,
+  fullscreen = true,
   error,
 }: MediaPlayerProps) {
   const {
@@ -108,6 +115,7 @@ export function MediaPlayer({
   const speed = usePlayerPrefs((s) => s.speed);
   const setPrefs = usePlayerPrefs((s) => s.set);
   const shownError = error ?? player.error;
+  const cue = cues[activeCueIdx];
 
   // The bar's real height (the chapter title above the seek bar makes it taller
   // than its buttons), so the caption rides exactly clear of it.
@@ -150,9 +158,9 @@ export function MediaPlayer({
         >
           {children}
           {overlay}
-          {captionsEnabled && activeCueIdx >= 0 && !elsewhere && (
+          {captionsEnabled && cue && currentTime < cue.end && !elsewhere && (
             <CaptionOverlay
-              text={cues[activeCueIdx]?.text ?? ""}
+              text={cue.text}
               boundsRef={videoAreaRef}
               // Lift clear of the control bar while it shows.
               lift={controlsVisible ? barHeight : 0}
@@ -184,6 +192,7 @@ export function MediaPlayer({
                 chapters={chapters}
                 endAt={endAt}
                 dimmed={leading}
+                marked={marked}
                 onSeek={player.scrub}
               />
 
@@ -248,6 +257,7 @@ export function MediaPlayer({
 
                 {captions && (
                   <ControlButton
+                    ariaLabel="Captions"
                     label={
                       captionsEnabled ? "Hide captions (C)" : "Show captions (C)"
                     }
@@ -262,12 +272,14 @@ export function MediaPlayer({
                   </ControlButton>
                 )}
 
-                <ControlButton
-                  label={isFullscreen ? "Exit fullscreen (F)" : "Fullscreen (F)"}
-                  onClick={player.toggleFullscreen}
-                >
-                  {isFullscreen ? <ArrowsIn size={16} /> : <ArrowsOut size={16} />}
-                </ControlButton>
+                {fullscreen && (
+                  <ControlButton
+                    label={isFullscreen ? "Exit fullscreen (F)" : "Fullscreen (F)"}
+                    onClick={player.toggleFullscreen}
+                  >
+                    {isFullscreen ? <ArrowsIn size={16} /> : <ArrowsOut size={16} />}
+                  </ControlButton>
+                )}
               </div>
             </div>
           </div>

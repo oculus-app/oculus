@@ -17,8 +17,8 @@ the root `CLAUDE.md` holds only the rules.
 | [sync.md](./sync.md) | The scrape engine: Canvas modules, Ed threads and lessons, Echo360 lectures, HTML→md |
 | [auth.md](./auth.md) | Canvas session in keyd's vault, sign-in on demand, the internal-only Okta sign-in and its attempt guard, Ed `x-token`, Echo360 LTI, WebKit's WebCrypto master key in keyd and the data-store delegate that hands it to WebKit |
 | [parsing.md](./parsing.md) | PDFs to markdown: the parser seam, the two MinerU engines, failures |
-| [retrieval.md](./retrieval.md) | Page-image embeddings, the `pages` table, query flow |
-| [harness.md](./harness.md) | Chat as a CLI agent: the four bridges, containment, the timeline, a thread's Studio video (its card, render tiles and inline player), per-job models, and subagents: child chats a Subagent card starts, whose report continues the parent |
+| [retrieval.md](./retrieval.md) | Page-image embeddings, the `pages` table, query flow, the lexical index beside it, lecture moments (lectures cut at slide changes, ranked beside pages), the library's words for "Did you mean" |
+| [harness.md](./harness.md) | Chat as a CLI agent: the four bridges, containment, the timeline, a thread's Studio video (its card, render tiles and inline player), per-job models, and subagents: child chats a Subagent card starts, whose report continues the parent; the Show me switch that decides whether answers show slides and clips |
 | [harness-replay.md](./harness-replay.md) | Offline provider-frame replay, fixture manifests, scratch isolation and executable turn-model release gates |
 | [widgets.md](./widgets.md) | ` ```widget ` fences: agent-written TSX in a sandboxed frame, the `oculus/*` kit, its CSP and messages, sizing without scroll, state and Ask to fix, `oculus/ask` (a model call or a chat message the student allows, the Widget questions job, the schema subset), and the `oculus-widgets` skill, its gallery and `oculus widget check` |
 | [generative-ui.md](./generative-ui.md) | ` ```ui ` fences: streamed sanitised HTML and inline SVG drawn in place via repair, allow-list sanitisation and DOM morphing, static vocabulary on semantic tokens, maths, tables, folded replies, copy and find |
@@ -29,7 +29,7 @@ the root `CLAUDE.md` holds only the rules.
 | [onboarding.md](./onboarding.md) | First-run setup: the launch gate, the `onboarding` settings row, the steps, *Run setup again* |
 | [library-move.md](./library-move.md) | The one-shot move of an old library into the Drive tree at launch: plan, journal, renames, the database rewrite, `path_moves` |
 | [frontend.md](./frontend.md) | The frontend's data side: backend events, settings, parse state, library files, Drive's folder browser and commands, rows for files written outside the app, open tabs and queues following a move |
-| [shell.md](./shell.md) | Per-pane routers, tabs, the side panel, the rail, the Drive section and the subject's Files tab, window shortcuts, ⌘F, search |
+| [shell.md](./shell.md) | Per-pane routers, tabs, the side panel, the rail, the Drive section and the subject's Files tab, window shortcuts, ⌘F, search, the Search tab (⌘K) and its modes, Ed Lessons' search, Home on a new tab |
 | [ui.md](./ui.md) | The UI system: design rules, and the WebKit and CSS traps |
 | [viewers.md](./viewers.md) | Markdown, PDFs, source files, an Ed lesson's slides and challenges (read-only, Open in Ed), the media player (lectures, Up Next and library videos), transcription, dictation cleanup (Groq or S1-mini on a local llama-server, as chosen in Settings) and the in-app browser with downloads |
 | [drawing-whiteboard.md](./drawing-whiteboard.md) | Drive's two drawing kinds, whiteboards (`.whiteboard`, an infinite board) and notebooks (`.notebook`, paper pages): the open format, editor, shape labels, the contextual inspector, arrow binding and arrowheads, a notebook's page-bound camera and pen, page tools, the Draw button on a PDF, the page pictures chat agents read, PDF export, shared save sessions, the shared-drawing authority, and Rust/WebAssembly geometry |
@@ -45,6 +45,13 @@ the root `CLAUDE.md` holds only the rules.
 | [cli-reference.md](./cli-reference.md) | Every command and flag — generated from the binary, not hand-kept |
 | [windows.md](./windows.md) | Windows platform boundaries, broker security, data paths and release acceptance |
 | [development.md](./development.md) | Building, running and checking each piece |
+
+Search spans pages. Start at [shell.md](./shell.md#search-is-one-module-behind-two-surfaces)
+for what the student types into (the Search tab, its modes, the subject nav,
+Ed's fields) and the engine behind them; [retrieval.md](./retrieval.md) for the
+indexes they read, lecture moments and "Did you mean"'s words;
+[cli.md](./cli.md) for `oculus search` and `lecture search`; and
+[viewers.md](./viewers.md) for a lecture opened at a matched moment.
 
 ## Repo layout
 

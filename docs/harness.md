@@ -50,6 +50,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | Seeded simulation and maths functions | `app/src/components/markdown/openui/functions/` |
 | Interactive reply fences, study widgets and their persisted progress | `app/src/components/markdown/openui/`, `app/src/stores/chat/widgetStore.ts` |
 | Generative UI (` ```ui ` fences: repair, sanitise, morph, maths, vocabulary CSS) | `app/src/components/markdown/genui/` |
+| Slides and lecture clips in a reply: the references, the block's cases, the clip figure | `app/src/components/markdown/course/` |
 | Model picker and its catalogue hook | `app/src/components/harness/composer/ModelPicker.tsx`, `app/src/components/harness/composer/model/` (the menu, its rows, `modelSummary`), `app/src/hooks/agents/useProviderModels.ts` |
 | Settings → opencode: the provider and model tables, the connect flow, the offered-model gate | `app/src/pages/settings/integrations/OpencodePage.tsx`, `app/src/components/settings/agents/opencode/`, `app/src/components/settings/agents/OpencodeConnectDialog.tsx`, `app/src/lib/harness/opencodeCatalogue.ts` |
 | Per-job models | `app/src-tauri/src/harness/jobs.rs`, `JOBS` in `app/src/lib/db/jobModels.ts`, `app/src/components/settings/jobs/`, `app/src/hooks/agents/useJobAudit.ts` |
@@ -68,6 +69,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The session: its chip above the message box, the details it opens and their sources, the summary card and the buttons | `app/src/lib/harness/tutorPanel.ts`, `app/src/components/harness/tutor/useSessionPanel.tsx`, `app/src/components/harness/tutor/SessionPanel.tsx`, `app/src/components/harness/tutor/SummaryCard.tsx`, `app/src/components/harness/tutor/SessionHeader.tsx`, `app/src/components/harness/tutor/PanelSources.tsx`, `app/src/components/harness/tutor/PracticeMenu.tsx`, `app/src/lib/harness/tutorHandoff.ts`, `app/src/components/harness/composer/useSendGuard.ts` |
 | Pause to ask: the saved pause, its command and prompt line, the bar above the box and the empty send | `app/src-tauri/src/harness/tutor/pause.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/src/harness/app/send.rs`, `app/src/lib/harness/tutorPause.ts`, `app/src/components/harness/composer/useTutorPause.ts`, `app/src/components/harness/tutor/PauseBar.tsx` |
 | A finished question's side window: its saved chat, the model its turns run on, turn and prompts, the section the main chat is told, and the window; withdrawing a question from its card | `app/src-tauri/src/harness/tutor/side/`, `app/src-tauri/src/harness/app/side.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src/lib/harness/tutorSide.ts`, `app/src/lib/db/tutorSide.ts`, `app/src/stores/chat/sideStore.ts`, `app/src/components/harness/tutor/side/`, the frame it floats in (`app/src/components/ui/layout/FloatingFrame.tsx`, `app/src/lib/ui/floatingBox.ts`), `app/src/components/harness/tutor/CardMore.tsx`, `app/src/components/harness/tutor/WithdrawnCard.tsx`, `app/src/components/harness/tutor/useWithdrawText.ts` |
+| Show me: the app-wide switch, its pill in both composers, the value each send carries, the prompt line, the chat instructions' rule that follows the switch and the per-reply caps ([below](#show-me-is-the-students-switch)) | `app/src/stores/chat/showMeStore.ts`, `app/src/components/harness/composer/ShowMeSwitch.tsx`, `withShowMe` in `app/src/lib/harness/commands.ts`, `app/src-tauri/src/harness/app/show_me.rs`, `app/src-tauri/templates/HARNESS.template.md`, `app/src/components/markdown/course/cap.ts` |
 | Study sources: the saved setting and list, the prompt section, and their page and picker in the chat settings | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
@@ -614,7 +616,9 @@ their original question row object, and work bundles compare their constituent
 row identities; appending a row leaves earlier rows memoised. `LiveTail` reads
 only running, thinking and assistant text, so tool output updates its tool row.
 A reply streaming a ` ```widget `, ` ```ui ` or [tutor card](#tutor-questions-are-cards)
-fence is the one exception: `Timeline` draws
+fence, or a line that is one lecture clip
+([below](#a-reply-can-show-a-slide-or-a-lecture-clip), `showsClip`), is the
+one exception (`streamsAsRow` in `rows.ts`): `Timeline` draws
 its text as the row it will become, a `Reply` with `stream` under the key the
 committed answer takes (`replyKey`, `streamingReply` in `rows.ts`) and with
 the committed item row's two-child shape (`[null, Item]` to match
@@ -622,10 +626,10 @@ the committed item row's two-child shape (`[null, Item]` to match
 commit), and that
 row reads the text per delta in place of `LiveTail`, which keeps the reasoning
 and "Working for 8s". The commit swaps the row's item in the same render, so the
-widget's frame or the `ui` block's DOM nodes survive it
+widget's frame, the `ui` block's DOM nodes or a clip playing in the reply survive it
 ([widgets.md](./widgets.md#a-widget-draws-while-it-streams),
 [generative-ui.md](./generative-ui.md#a-ui-fence-draws-while-it-streams-and-survives-commit)). `Timeline`
-subscribes only to whether the text holds such a fence, which flips once a
+subscribes only to whether the text holds such a fence or clip, which flips once a
 reply, and to the tutor blocks that have closed, which change as each one does.
 When the turn is running with neither text nor reasoning, `LiveTail` in
 `app/src/components/harness/timeline/Pending.tsx` shows a steady muted
@@ -712,7 +716,7 @@ still update the picker.
   `WorkRow.tsx`), click for the lightbox. It loads over the asset protocol, so
   the scope includes notebook snapshots in `.oculus/whiteboard-pages/` alongside
   the library, `.oculus/agents/` and `.oculus/studio/videos/`
-  ([architecture.md](./architecture.md#the-data-directory)). A stored Read
+  ([architecture.md](./architecture.md#one-data-directory-resolved-without-a-tauri-handle)). A stored Read
   names a path as it was written, so `readPicture.ts` resolves a state folder
   spelled at the data dir's top, and `canvas-pages/`, to where the picture is
   (`stateRel` in `app/src/lib/files/statePaths.ts`).
@@ -743,7 +747,10 @@ still update the picker.
   In chat replies, clicking a picture under `.oculus/agents/` opens
   `ImageLightbox` (`app/src/components/markdown/Citation.tsx`), while ⌘-click
   opens its `/preview` page in a new tab. Unmatched schemeless links render
-  as text.
+  as text. A chip naming a recording folder is labelled by its lecture's
+  short label once `useRecording` has the row ("Lecture 15 · 24:44",
+  `lectureShortLabel`), by the folder's name until then; any other chip
+  keeps its file's title.
 - **What an agent makes, it shows.** The brief sends pictures and HTML pages
   to `agents/outputs/` and has `![alt](outputs/x.html)` embed them;
   `OutputEmbed.tsx` draws a picture inline and a page in an
@@ -829,6 +836,139 @@ still update the picker.
 and a failure never retries; `clean_title` rejects prose and maths markup. Until
 the name arrives, the title is the first message's first line (`title_from`),
 with each maths span shown as "…", or "New thread" if a command is left.
+
+## A reply can show a slide or a lecture clip
+
+A paragraph of a reply that is nothing but course pictures, one per line,
+is drawn as a block rather than as chips (`courseRefsOf` in
+`app/src/components/markdown/course/refs.ts`, read through the citation
+grammar, so a path is spelled one way everywhere):
+
+- a slide: `![caption](courses/<CODE>/…/file.pdf#page=N)`;
+- a clip: `![caption](courses/<CODE>/Course/Recordings/<folder>#t=<from>-<to>)`,
+  the stretch in lecture seconds, the clock the student's player shows.
+
+A picture beside any word, a recording moment with no `-<to>`, a range that
+does not end after it starts, or any other picture stays what it was: a
+chip, or the picture itself. `MD_COMPONENTS.p` hands the block to
+`CourseBlock`, which decides the layout, never the agent: each slide on its
+own, consecutive clips as one run, and never more than one slide and three
+clips in a reply ([Show me](#show-me-is-the-students-switch)). Each case is
+a component in a file of its own: `SlideCase` (a slide), `ClipCase` (one clip), `ClipNotDownloaded`
+(a clip whose lecture has no video on disk) and `ClipRun` (two or more
+clips). A slide draws `SlideFigure` (below). A clip whose folder no lecture
+has (for good) draws its chip (`CourseChip`: the chip
+`MdImage` draws, with its page or time, alone in a reply paragraph); a clip
+of a downloaded lecture
+draws `ClipFigure`; a run draws one `ClipSet` (below).
+
+Agents learn the grammar from the chat instructions every provider gets
+(`HARNESS.template.md`, "Showing a slide or a lecture clip": the two forms,
+each a paragraph of its own, consecutive lines shown together, a short
+caption, and when to show at all, which is the student's
+[Show me](#show-me-is-the-students-switch) switch, never the agent's call),
+which also teach `#t=` for a lecture moment under "Citing a file". Choosing
+the stretch is in the `oculus-lectures` skill; `AGENTS.template.md` only
+points at the chat instructions.
+
+`ClipCase` reads the lecture by its folder through `useRecording`: one query
+per folder for the session, shared by every figure and lecture chip that
+names it, and read again on `LECTURES_CHANGED_EVENT` and
+`LECTURE_DOWNLOADED_EVENT`. While the row is unknown the clip draws its
+figure, with the caption and stretch it knows and a black frame, so a clip
+of a downloaded lecture is its final height on first paint and never jumps
+when the row arrives; only a clip that ends as a chip changes size.
+
+The figure pairs a 16:9 frame with a 40px caption row. The frame is at
+most 571px wide (320px tall, the height a reply's picture may take) and
+fits the column. CSS keeps the figure the same height as playback starts.
+
+- **At rest** the frame is the recording at the stretch's start (the
+  poster, `lecture_clip_poster`), a Play button and the stretch's length.
+  Play runs the stretch in the same frame
+  ([viewers.md](./viewers.md#one-media-player-plays-lectures-and-library-videos)).
+- **The caption row** has the lecture glyph in the lecture chip's tone, the
+  agent's caption (cut short first), "Lecture 14 · Wed 21 Aug · 43:21–46:10"
+  (`lectureShortLabel`, the date only in a figure 30rem wide or more,
+  `fmtRange`), Open beside (the whole recording beside the chat at the
+  stretch's start, ⌘-click a tab) and ⋯: Open lecture, with that start as its
+  hint, and Copy link, which copies `<folder>#t=<from>-<to>`.
+
+A clip whose lecture has no video on disk is the same figure, the same size
+(`ClipNotDownloaded`), its frame holding `ClipMissing`: the lecture player's
+own empty state (`MissingVideo`, which `DownloadPrompt` draws), with the
+caption as its title over "Lecture 15 · Fri 23 Aug · 35:35–37:05" and
+Download video, which downloads the whole recording, source 1, through
+`downloadLecture`, as the player's button does. Its progress ("Downloading…
+38%", "Compressing…") and a failure ("Download failed: …", the button back)
+are read from `lectureDownloadStore`, so every clip of the lecture and its
+player show the one download. Which state draws is decided from the row's
+`video_path`, never from a media URL still resolving, so a downloaded
+lecture never shows Download video. Once the download's event has the row
+read again, `ClipCase` draws `ClipFigure` in its place, at rest; until then
+the frame keeps its progress line.
+`ClipMissing` draws nothing around itself, so any 16:9 clip frame can hold
+it.
+
+Every figure is keyed by its picture's target, so one keeps its state while
+the reply streams on below it.
+
+A slide is the PDF's page over a caption row (`SlideFigure`), as wide as a
+clip's frame. The page box takes the page's own shape, a 16:9 slide exactly
+the clip frame's box and a 4:3 one taller, and is never taller than 4:3: a
+portrait page is letterboxed on the figure's surface, never cropped. The
+caption row is the clip's: the PDF glyph in the chip's tone, the agent's
+caption (cut short first, the file's title in its place when there is
+none), then the file's title and "p. 40". The whole figure is one link
+(Enter from the keyboard) that opens the PDF beside the chat at the page,
+⌘-click a tab, by `openCitation`, which follows the library move. A copied
+reply keeps it as the `![caption](…#page=N)` the agent wrote.
+
+- **Sizes** come from `pdf_open`, read once per path for the session and
+  shared (`slidePages.ts`), following `path_moves` for a path the library
+  move changed. Until the first read of a path lands the box is 16:9, so a
+  4:3 or portrait page grows once, on its first figure of the session;
+  every later one is its final height on first paint.
+- **The page is drawn once, on screen.** Only within 200px of the view, as
+  the timeline draws rows, at the widest box (569px) × `devicePixelRatio`,
+  so a narrower column scales it down and never draws again; kept for the
+  session as a PNG blob URL keyed by path, page and pixel size
+  (`slidePicture.ts`, `PictureCache` as Drive's card pictures use it). Its
+  `pdf_render` waits behind every other render and takes one of the two
+  slots at most (`renderPage`'s `behind`), so a reply of five slides never
+  holds up a PDF open beside it.
+- **Fallbacks**: a PDF that can't be found or opened, a page past its end,
+  or a render that fails draws the slide's chip. While the PDF is read the
+  figure stands with an empty box, so a slide that is there never moves.
+
+**Several clips share one player.** `ClipRun` reads every clip's lecture
+(`useRecordings`, one hook for a run that grows while the reply streams) and
+draws a `ClipSet`: one frame and caption row (`ClipStage`, which the
+single `ClipFigure` draws too), holding the first clip until another is
+picked, and a list of them all under "3 clips · 5:21". A row is one button,
+48px tall whatever has loaded: the stretch's poster with its length (a
+download mark for a lecture with no video on disk), the agent's caption,
+"Lecture 14 · 43:21–46:10". The current row is filled and its thumbnail
+ringed, with bars while it plays. The arrow
+keys, Home and End move between rows. Picking a row at rest swaps the
+poster and caption row. Picking while the player is out swaps the
+stretch and plays it. The `<video>` is keyed by its file, so a clip of the
+same recording re-seeks the same element and another recording's changes
+the source. A stretch that ends stops; the set never moves on by itself. A
+row whose lecture has no video on disk shows `ClipMissing` (above) in the
+frame, at its size, and is the clip at rest once its download lands. A clip
+whose folder no lecture has leaves the set and is its chip under it; with
+fewer than two clips left, each is drawn on its own.
+
+The list goes beside the frame by a container query on the set (54rem: the
+571px frame, a 20px gap and a list whose rows read), and only while its rows
+fit the figure's height (six), so it never scrolls on its own; otherwise it
+sits below, as tall as its rows. Chat's column is at most 760px, so in a
+thread the list is always below; a wider markdown surface puts it beside.
+The frame is the same size either way and the same as a single clip's. The
+set is keyed by its first clip's target, so a clip appended while the reply
+streams keeps the one playing; a single clip that becomes a run while
+streaming is drawn again.
 
 ## OpenUI fences draw interactive study widgets
 
@@ -1107,7 +1247,7 @@ the others in `agents/opencode.json`). It has no tools on any agent:
 | --- | --- |
 | Claude | `--tools ""`, no skills, no MCP, no persisted session |
 | opencode | the hidden agent ends on a `"*": "deny"` |
-| `agy` | `--agent oculus-one-off`, a custom agent written into the empty cwd's `.agents/agents/`, and no `--add-dir`, so its workspace is that cwd alone; a permission request that comes anyway is refused unseen before Rust's policy runs ([Antigravity asks over ACP](#antigravity-asks-over-acp)) |
+| `agy` | `--agent oculus-one-off`, a custom agent written into the empty cwd's `.agents/agents/<name>.md`, and no `--add-dir`, so its workspace is that cwd alone; a permission request that comes anyway is refused unseen before Rust's policy runs ([Antigravity asks over ACP](#antigravity-asks-over-acp)) |
 | Codex | an `ephemeral` thread with a `read-only` sandbox and no network, approval policy `never`, and `features.shell_tool`, `unified_exec`, `plugins`, `apps`, `browser_use`, `computer_use` and `image_generation` off, `web_search` disabled, and every MCP server `config/read` names turned off (`server::one_off_config`) |
 
 Codex cannot drop every tool. What is left (measured on 0.170.0 with
@@ -2809,7 +2949,7 @@ update it. `testkit/agy_requests.rs` replays the 1.5.9 default-mode and
   Earlier runs retain their old binding; this run and later sends use the
   new session id. A timeline note says the provider started a new session.
   The recovery is the send's, not Antigravity's (`SendError::ResumeFailed`
-  in `app/send.rs`): any provider that reports a saved session it cannot
+  in `harness/app/send.rs`): any provider that reports a saved session it cannot
   load gets it, once per send. opencode reports one when it has no such
   session for the folder (`AttachError::Missing` in
   `providers/opencode/session.rs`: a 404, or an answer that is not that
@@ -3488,8 +3628,9 @@ it, because every CLI binds appended instructions at session start. It is not
 a sandbox; it appends the course folder and `agents/memories/<CODE>/`.
 
 **A new Chat thread asks for it in a dialog** (`threads/NewThreadDialog.tsx`),
-which the new-chat button in the conversations column opens. It is the ⌘K palette's
-frame over a search field and two lists: General and this term's subjects
+which the new-chat button in the conversations column opens. It is the
+top-hung list dialog ([ui.md](./ui.md#one-colour-two-fonts-and-a-floating-card))
+over a search field and two lists: General and this term's subjects
 under "New thread in", then past terms' (newest first) under "Past subjects",
 matched by code and name. A row is a `SubjectIcon`, the short code and the
 full name under it; General reads "The whole library". Arrows move, Enter
@@ -4072,7 +4213,8 @@ phrasings, or from a chip. Every new chat starts in Chat.
 
 The Chat page's composer has one settings button, after the model picker
 (`ChatSettings`, `app/src/components/harness/composer/settings/`). Its row is
-then the model picker, the settings button, and at the right the context
+then the model picker, the settings button, the Show me pill
+([below](#show-me-is-the-students-switch)), and at the right the context
 ring, the microphone and Send, so it never wraps. The button opens the
 compact composer's kind of menu (`PageFrame`, `SettingsRow`): a list whose
 rows each show their value and open their page in place.
@@ -4093,6 +4235,57 @@ a greyed Sources row.
   before the first lesson message, and after a session has ended. Its
   tooltip is "Chat settings".
 - **Refusals stay on their page**, above the choices.
+
+## Show me is the student's switch
+
+Show me decides whether an answer shows the slide and lecture clips it rests
+on (on) or cites them as chips (off). The student decides, never the agent.
+
+- **One switch for the whole app**, kept in the `settings` row `chat.showMe`
+  (`on`, else off) and saved the moment it is flipped (`showMeStore.ts`). A
+  new install is off. Every composer shows the same switch: flipping it in
+  the side panel flips it on the Chat page.
+- **Where it sits** (`ShowMeSwitch`): in the full composer, a 24px pill
+  after the settings button, the monitor-play glyph and "Show me"; below a
+  26rem control row (its `@container/controls`, as in the 360px side panel)
+  the label goes and a 24px icon pill stays. In the compact bar it is an
+  icon pill before the settings button, as tall as the bar's other buttons.
+  Off it is a ghost like the settings button; on it takes an active skill
+  pill's look (`brand-muted` fill, `brand` border and text, filled glyph).
+  It is a `role="switch"` named "Show me"; Space or Enter flips it, and there
+  is no shortcut. Its tooltip is "Show the slide and lecture clips in
+  answers" over a muted "From your next message". Studio's Ask for a change
+  and a side window's bar have none.
+- **It applies from the next message.** `harnessSend` and
+  `harnessEditResend` put the switch as it is into the send's
+  `SendOptions.showMe` (`withShowMe`), so a queued message keeps the value it
+  was sent with and a rewound one uses the switch as it is now. A send made
+  before the app read the switch leaves it out, as a card's continuation
+  does; the run then reads the saved row (`show_me::on`).
+- **The run's prompt says when it is on**
+  (`app/src-tauri/src/harness/app/show_me.rs`): a `Show me: on.` line
+  before the prompt, under any tutor lines: show what the answer rests on
+  as pictures, at most one slide and up to three clips, everything else as
+  chips, and when none of the student's slides or lectures cover the
+  question, say so in one sentence and answer in text. Off adds no line;
+  the chat instructions say what no line means (below). A slash command
+  gets no line either way: it must stay first for its CLI.
+- **The chat instructions follow the switch**
+  (`HARNESS.template.md`, "Showing a slide or a lecture clip"). A message
+  with no line is off, whatever an earlier message's line said: answer in
+  text with chips and show no slide or clip, unless that message itself
+  asks to see one ("show me the slide", "play the clip"); then that one
+  answer may show at most one slide and three clips, and the switch stays
+  off. On, they repeat the line's rule. They leave the agent no judgement
+  of its own: no default to show, no asking about format first, and a
+  format preference in `TASTE.md` or a memory does not change it. The
+  `oculus-lectures` skill points there.
+- **A reply shows at most one slide and three clips**, in the order it
+  names them (`remarkCourseCap`, `app/src/components/markdown/course/cap.ts`):
+  any more stay their chips (`CourseBlock`'s `chip` group). The caps hold
+  however the reply was written and whatever the switch says now, so a past
+  reply never changes when it is flipped. They count per message: a reply
+  split around tool calls counts each part on its own.
 
 ## A chat chooses its question types
 
@@ -5552,7 +5745,7 @@ drafts alongside widget progress. Original snapshots stay in SQLite.
 Every start (`send::prompt`, the one place a prompt's text is finalised)
 reads the cards the session it goes to has not been told, after the
 lecture moment, appending "Cards in this thread" to the provider prompt
-(`app/proposal_context.rs`). The user row keeps only the student's typed
+(`app/src-tauri/src/harness/app/proposal_context.rs`). The user row keeps only the student's typed
 text. Pending cards repeat on every send. A decided card is listed until a
 send that listed it is accepted, which writes its status to `told` and the
 run to `told_run_id` (migration 67) if that run still exists. After that it is left out only of a
@@ -5830,7 +6023,7 @@ which is also the consent for the one continuation turn its `then` asks for.
 
 The `oculus-revision` skill drafts course-style questions as unaccepted items and offers condensed `NewCheatNotes` proposals after concept explanations. The `revisionMarking` job marks a submitted written answer in one tool-less turn, with strict rubric JSON validation. State, scheduling and error behavior are in [revision.md](./revision.md).
 
-Live Task/TaskList, Deadline/Upcoming, Lecture, StudioVideo, CheatNote and ReviewDue widgets read current rows by CLI-supplied id. `Task(number)` is live; `Task(string, ...)` remains a proposed new task. Lecture citations accept a recording folder path with `#t=<seconds>` (`courses/<code>/Course/Recordings/<date>-<slug>#t=723`) and open the player at that moment.
+Live Task/TaskList, Deadline/Upcoming, Lecture, StudioVideo, CheatNote and ReviewDue widgets read current rows by CLI-supplied id. `Task(number)` is live; `Task(string, ...)` remains a proposed new task. Lecture citations accept a recording folder path with `#t=<seconds>` or a range `#t=<from>-<to>` (`courses/<code>/Course/Recordings/<date>-<slug>#t=723`, `#t=1484-1530`) and open the player at the start moment.
 
 ## Gotchas
 

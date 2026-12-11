@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 /** Search rows keep their source indexes, so measured heights survive filtering. */
 export function useTranscriptSearch(items: readonly { text: string }[], activeIndex: number) {
@@ -16,8 +16,16 @@ export function useTranscriptSearch(items: readonly { text: string }[], activeIn
     }
     return out;
   }, [normalized, needle]);
+  /** Whether `text` would find a line: what "did you mean" asks of a correction. */
+  const hasMatchesFor = useCallback(
+    (text: string) => {
+      const wanted = text.trim().toLowerCase();
+      return wanted !== "" && normalized.some((item) => item.text.includes(wanted));
+    },
+    [normalized],
+  );
   // The playing item may be missing from results; searching suspends following.
-  return { query, setQuery, needle, searching, rows, followIdx: searching ? -1 : activeIndex };
+  return { query, setQuery, needle, searching, rows, hasMatchesFor, followIdx: searching ? -1 : activeIndex };
 }
 
 export type TranscriptSearch = ReturnType<typeof useTranscriptSearch>;

@@ -22,6 +22,7 @@ mod transcript;
 pub use crate::lectures::lecture_jobs::Run;
 pub use agent::{hms, outline, parse_chapters, prompt, validate, Chapter, Job, MAX_CHAPTERS};
 pub use decode::{sample_diffs, tail_luma};
+pub(crate) use frames::sweep_orphans;
 pub use frames::{extract_frames, grab_frame, thumbnail_pick};
 pub use run::{run, Outcome, Step};
 pub use score::candidates;
@@ -36,14 +37,14 @@ const FRAME_BYTES: usize = FRAME_W * FRAME_H;
 
 /// Mean absolute difference above which a frame pair counts as a change. Sits
 /// in the empty middle of a bimodal distribution, so it is not a setting.
-const DIFF_THRESHOLD: f32 = 6.0;
+pub(crate) const DIFF_THRESHOLD: f32 = 6.0;
 
 /// Loud frames this close together (a dissolve, a build) are one event,
 /// reported at its first frame.
-const COLLAPSE_SECS: u32 = 3;
+pub(crate) const COLLAPSE_SECS: u32 = 3;
 
 /// A silence at least this long counts as a pause between topics.
-const PAUSE_SECS: f32 = 2.0;
+pub(crate) const PAUSE_SECS: f32 = 2.0;
 
 /// How far from a change-point a pause may sit and still be about it.
 const PAUSE_WINDOW: u32 = 8;
@@ -58,7 +59,7 @@ const MIN_SPACING: u32 = 90;
 /// At most this many candidates in a whole recording means the stream is dead,
 /// not that the lecture was quiet. A failed capture gives ~1, a healthy one
 /// well over ten, so this is a which-file decision rather than a knob.
-const DEAD_SOURCE: usize = 2;
+pub(crate) const DEAD_SOURCE: usize = 2;
 
 /// Offsets past a boundary to probe when grabbing its frame, in preference
 /// order: clear the cut, step over a dropout, and the boundary itself last.

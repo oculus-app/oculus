@@ -11,9 +11,10 @@ use super::timeline::settle_transcripts;
 use super::Lecture;
 use crate::db::store;
 
-/// Store a course's synced lectures, give each downloaded one whose intro is
-/// not known yet its leftover (`measure_downloads`), then bring transcripts
-/// already on disk to lecture time, which needs both.
+/// Store a course's synced lectures, fold into them the stored lectures
+/// Echo360 re-issued under a new id (`superseded`), give each downloaded one
+/// whose intro is not known yet its leftover (`measure_downloads`), then bring
+/// transcripts already on disk to lecture time, which needs both.
 pub async fn save_lectures(
     pool: &SqlitePool,
     data_dir: &Path,
@@ -23,6 +24,7 @@ pub async fn save_lectures(
 ) -> Result<(), String> {
     let _span = crate::sync::trace::span("lectures", &subject_id.to_string(), "save");
     store::upsert_lectures(pool, subject_id, lectures).await?;
+    super::superseded::merge_superseded(pool, data_dir, subject_id, lectures).await?;
     if let Some(ffmpeg) = ffmpeg {
         measure_downloads(pool, data_dir, subject_id, ffmpeg).await?;
     }

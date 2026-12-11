@@ -2,7 +2,7 @@ import { afterAll, expect, spyOn, test } from "bun:test";
 import * as core from "@tauri-apps/api/core";
 import { Database as SQLite } from "bun:sqlite";
 import Database from "@tauri-apps/plugin-sql";
-import { searchLibraryFiles } from "@/lib/db/search";
+import { listSyncedMarkdown, searchLibraryFiles, searchPageText } from "@/lib/db/search";
 import { getDb, getSubjects, getSyncRunSummaries, setParseStatus } from "@/lib/db";
 
 const sqlite = new SQLite(":memory:");
@@ -140,4 +140,44 @@ test("a job's history link includes its older run without duplicating recent row
   expect(linked.map((run) => run.id)).toEqual([3, 1]);
   expect(linked[1]).toMatchObject({ new_count: 1, updated_count: 1, file_count: 2 });
   expect((await getSyncRunSummaries(1, 3)).map((run) => run.id)).toEqual([3]);
+});
+
+
+test("page text search returns each file's best page, honours scope, and throws on SQL errors", async () => {
+  sqlite.exec(`DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS subjects; DROP TABLE IF EXISTS pages;
+    CREATE TABLE subjects (id INTEGER PRIMARY KEY, code TEXT, is_current INTEGER);
+    CREATE TABLE files (id INTEGER PRIMARY KEY, subject_id INTEGER, relative_path TEXT, filename TEXT, category TEXT);
+    CREATE TABLE pages (id INTEGER PRIMARY KEY, file_id INTEGER, page_no INTEGER, markdown TEXT);
+    CREATE VIRTUAL TABLE pages_fts USING fts5(markdown, content='pages', content_rowid='id');
+    INSERT INTO subjects VALUES (1, 'MAST', 1), (2, 'OTHER', 1);
+    INSERT INTO files VALUES (1, 1, 'a/slides.pdf', 'slides.pdf', 'file'), (2, 1, 'a/sheet.pdf', 'sheet.pdf', 'file'),
+      (3, 2, 'b/other.pdf', 'other.pdf', 'file');
+    INSERT INTO pages VALUES
+      (1, 1, 5, 'intro to limits'),
+      (2, 1, 171, 'partial fractions partial fractions partial fractions'),
+      (3, 1, 172, 'a note on partial fractions and much other unrelated filler text here'),
+      (4, 2, 4, 'use partial fractions for some'),
+      (5, 3, 9, 'partial fractions in another subject');
+    INSERT INTO pages_fts(rowid, markdown) SELECT id, markdown FROM pages;`);
+  const hits = await searchPageText("partial fractions", 10);
+  expect(hits.map((h) => [h.file_id, h.page_no])).toEqual(expect.arrayContaining([[1, 171], [2, 4], [3, 9]]));
+  expect(hits).toHaveLength(3);
+  expect((await searchPageText("partial fractions", 10, { subjectId: 2 })).map((h) => h.file_id)).toEqual([3]);
+  expect(await searchPageText("partial fractions", 1)).toHaveLength(1);
+  expect(hits.find((h) => h.file_id === 1)?.text).toBe("partial fractions partial fractions partial fractions");
+  sqlite.exec("DROP TABLE pages_fts");
+  await expect(searchPageText("partial fractions")).rejects.toThrow();
+});
+
+test("synced Ed markdown lists this term first and honours the subject", async () => {
+  sqlite.exec(`DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS subjects;
+    CREATE TABLE subjects (id INTEGER PRIMARY KEY, code TEXT, is_current INTEGER);
+    CREATE TABLE files (id INTEGER PRIMARY KEY, subject_id INTEGER, relative_path TEXT, filename TEXT, category TEXT, file_type TEXT);
+    INSERT INTO subjects VALUES (1, 'OLD', 0), (2, 'NEW', 1);
+    INSERT INTO files VALUES (1, 1, 'old/0001-a.md', '0001-a.md', 'ed', 'md'), (2, 2, 'new/0002-b.md', '0002-b.md', 'ed', 'md'),
+      (3, 2, 'new/0001-a.md', '0001-a.md', 'ed', 'md'), (4, 2, 'new/l.md', 'l.md', 'lessons', 'md'),
+      (5, 2, 'new/x.py', 'x.py', 'lessons', 'py');`);
+  expect((await listSyncedMarkdown("ed")).map((f) => f.id)).toEqual([3, 2, 1]);
+  expect((await listSyncedMarkdown("ed", 1)).map((f) => f.subject_code)).toEqual(["OLD"]);
+  expect((await listSyncedMarkdown("lessons")).map((f) => f.id)).toEqual([4]);
 });
