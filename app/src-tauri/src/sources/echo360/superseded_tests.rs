@@ -131,7 +131,8 @@ async fn a_lecture_reissued_at_the_same_start_is_renamed_with_everything_attache
         row.3.as_deref(),
         Some("courses/S/Course/Recordings/2026-09-30-we")
     );
-    assert!(row.4.unwrap().ends_with("2026-09-30-we/source1.mp4"));
+    // Path::ends_with compares components, so it holds with \ on Windows too.
+    assert!(std::path::Path::new(&row.4.unwrap()).ends_with("2026-09-30-we/source1.mp4"));
     assert_eq!(
         (row.5.as_str(), row.6, row.7.as_str()),
         ("ready", 12.0, "2026-10-01")
