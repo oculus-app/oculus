@@ -35,6 +35,7 @@ import "@/styles/katex/katex.min.css";
 
 import { visibleLines, type AnsiSpan } from "@/lib/format/ansi";
 import { hasMath, normalizeMath } from "@/lib/markdown/math";
+import { blockDirection } from "@/lib/markdown/direction";
 import { rehypeMaths, useMathsReady } from "@/lib/maths";
 
 /** Code outside markdown. The app's only `font-mono` lives in this file. */
@@ -194,23 +195,23 @@ function codeRenderer(pictures: boolean, header: boolean) {
 
 export const MD_COMPONENTS: Components = {
   h1: (p: any) => (
-    <h1 className="text-2xl font-bold text-foreground mt-6 mb-3 first:mt-0" {...p} />
+    <h1 className="text-2xl font-bold text-foreground mt-6 mb-3 first:mt-0" {...p} dir={blockDirection(p.node)} />
   ),
   h2: (p: any) => (
-    <h2 className="text-xl font-semibold text-foreground mt-6 mb-2.5 pb-1.5 border-b border-border" {...p} />
+    <h2 className="text-xl font-semibold text-foreground mt-6 mb-2.5 pb-1.5 border-b border-border" {...p} dir={blockDirection(p.node)} />
   ),
   h3: (p: any) => (
-    <h3 className="text-base font-semibold text-foreground mt-5 mb-2" {...p} />
+    <h3 className="text-base font-semibold text-foreground mt-5 mb-2" {...p} dir={blockDirection(p.node)} />
   ),
   h4: (p: any) => (
-    <h4 className="text-sm font-semibold text-foreground mt-4 mb-2" {...p} />
+    <h4 className="text-sm font-semibold text-foreground mt-4 mb-2" {...p} dir={blockDirection(p.node)} />
   ),
   // A paragraph of nothing but slide and clip pictures is drawn as a course
   // block (`course/CourseBlock.tsx`); a picture beside any word stays a chip.
   p: (p: any) => {
     const items = courseRefsOf(p.children);
     if (items) return <CourseBlock items={items} />;
-    return <p className={PARAGRAPH} {...p} />;
+    return <p className={PARAGRAPH} {...p} dir={blockDirection(p.node)} />;
   },
   a: ({ href, children }: any) => <ReferenceLink href={href}>{children}</ReferenceLink>,
   // remark-gfm marks a task list `contains-task-list`, its items
@@ -219,28 +220,39 @@ export const MD_COMPONENTS: Components = {
   ul: ({ className, ...p }: any) => (
     <ul
       className={cn(
-        isTaskList(className) ? "list-none pl-6" : "list-disc pl-5",
+        isTaskList(className) ? "list-none ps-6" : "list-disc ps-5",
         "my-3 space-y-1 text-sm text-foreground/90",
         className,
       )}
       {...p}
+      dir={blockDirection(p.node)}
     />
   ),
   ol: ({ className, ...p }: any) => (
-    <ol className={cn("list-decimal pl-5 my-3 space-y-1 text-sm text-foreground/90", className)} {...p} />
+    <ol
+      className={cn("list-decimal ps-5 my-3 space-y-1 text-sm text-foreground/90", className)}
+      {...p}
+      dir={blockDirection(p.node)}
+    />
   ),
-  li: ({ className, ...p }: any) => <li className={cn("leading-relaxed", className)} {...p} />,
+  li: ({ className, ...p }: any) => (
+    <li className={cn("leading-relaxed", className)} {...p} dir={blockDirection(p.node)} />
+  ),
   // remark-gfm's task box, always disabled: it pulls back into the list's
   // indent and sits on the first line's x-height.
   input: ({ className, ...p }: any) =>
     p.type === "checkbox" ? (
-      <input className={cn("-ml-5 mr-1.5 mb-0.5 size-3.5 align-middle accent-primary", className)} {...p} />
+      <input className={cn("-ms-5 me-1.5 mb-0.5 size-3.5 align-middle accent-primary", className)} {...p} />
     ) : (
       <input className={className} {...p} />
     ),
   // Deliberately not italic: long quotes read slowly in italic.
   blockquote: (p: any) => (
-    <blockquote className="border-l-2 border-border pl-4 my-3 text-sm text-muted-foreground" {...p} />
+    <blockquote
+      className="border-s-2 border-border ps-4 my-3 text-sm text-muted-foreground"
+      {...p}
+      dir={blockDirection(p.node)}
+    />
   ),
   code: codeRenderer(true, true),
   // Mermaid is caught at `pre`, not `code`: inside a `<pre>`, `white-space:
@@ -292,11 +304,11 @@ export const MD_COMPONENTS: Components = {
   img: MdImage,
   table: (p: any) => (
     <div className="overflow-x-auto my-3">
-      <table className="w-full text-sm border-collapse" {...p} />
+      <table className="w-full text-sm border-collapse" {...p} dir={blockDirection(p.node)} />
     </div>
   ),
   th: (p: any) => (
-    <th className="border border-border px-3 py-1.5 bg-surface-raised text-left font-semibold text-xs" {...p} />
+    <th className="border border-border px-3 py-1.5 bg-surface-raised text-start font-semibold text-xs" {...p} />
   ),
   td: (p: any) => (
     <td className="border border-border px-3 py-1.5 text-foreground/90" {...p} />
