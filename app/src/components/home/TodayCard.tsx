@@ -19,7 +19,7 @@ const SOON_MIN = 60;
 
 /**
  * Today's calendar rows (classes, deadlines, tasks), each opening its
- * `EventPopover`, with the title given two lines; then the
+ * `EventPopover` (`opens="here"`), with the title given two lines; then the
  * first event of each of the next two days that have one. `events` is the
  * page's calendar read; null while it loads.
  */
@@ -91,7 +91,8 @@ function TodayRow({ event, now }: { event: CalEvent; now: Date }) {
   const gone = isPast(event, now);
   const instant = isInstant(event);
   return (
-    <EventPopover event={event}>
+    // Home opens nothing beside itself: the card's links open here or as a tab.
+    <EventPopover event={event} opens="here">
       <button
         type="button"
         className={cn(

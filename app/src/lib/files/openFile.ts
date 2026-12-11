@@ -1,5 +1,5 @@
 import { useTabStore } from "@/stores/shell/tabStore";
-import { openBeside, openLink } from "@/lib/shell/tabRouters";
+import { navigateActive, openBeside, openLink } from "@/lib/shell/tabRouters";
 import { openLectureAt } from "@/lib/lectures/openAt";
 import { isPdfBacked, isSheetFile, parsedMdRelPath, parsedMdSource } from "@/lib/files/fileTypes";
 import { fileKindOf } from "@/lib/files/kinds";
@@ -71,17 +71,19 @@ export function fileHref(path: string, row: Pick<DbFile, "subject_id"> | null): 
   return row ? filePagePath(row.subject_id, path) : filePreviewPath(path);
 }
 
-/** Opens `path` beside the page, or with `newTab` in a tab (⌘-click is the
- *  same rule as a click), at `locate`. A row records the access. */
+/** Opens `path` beside the page, with `newTab` in a tab (⌘-click is the
+ *  same rule as a click), or with `here` in the focused pane (Home, which
+ *  opens nothing beside itself), at `locate`. A row records the access. */
 export function openKnown(
   path: string,
   row: Pick<DbFile, "id" | "subject_id"> | null,
-  { locate, newTab = false }: { locate?: FileLocate; newTab?: boolean } = {},
+  { locate, newTab = false, here = false }: { locate?: FileLocate; newTab?: boolean; here?: boolean } = {},
 ): void {
   if (row) recordFileAccess(row);
   const href = fileHref(path, row);
   const state = locate ? { locate } : undefined;
   if (newTab) useTabStore.getState().addTab(href, state);
+  else if (here) navigateActive(href, state);
   else openBeside(href, state);
 }
 

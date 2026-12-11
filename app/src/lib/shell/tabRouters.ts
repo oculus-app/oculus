@@ -181,11 +181,11 @@ export function expandSide(tabId: number, newTab: boolean): void {
  * than with a router `useBlocker`: an unanswered blocker drops the navigation
  * with nothing on screen and strands the router.
  */
-export function navigateActive(path: string): void {
+export function navigateActive(path: string, state?: unknown): void {
   const { tabs, activeId, addTab } = useTabStore.getState();
   const tab = tabs.find((t) => t.id === activeId);
   if (!tab) {
-    addTab(path);
+    addTab(path, state);
     return;
   }
   const pane = focusedPane(tab);
@@ -193,10 +193,10 @@ export function navigateActive(path: string): void {
   // side panel item navigates in place: `useBrowserTabs` re-adopts the
   // orphaned page as a tab of its own.
   if (browseId(pane.path) != null && browseId(path) == null && pane.id === tab.id) {
-    addTab(path);
+    addTab(path, state);
     return;
   }
-  const go = () => navigateInTab(pane.id, path);
+  const go = () => navigateInTab(pane.id, path, state === undefined ? undefined : { state });
   // The pane's lecture leaves with the route; a paused one passes straight
   // through.
   if (ownsPlayback(pane.id)) {

@@ -27,6 +27,11 @@ import { useScrollFade } from "@/hooks/ui/useScrollFade";
 import { openLinkOut } from "@/lib/files/canvasLinks";
 import { openKnown } from "@/lib/files/openFile";
 
+/** Where an event card's links open: "beside" the page (Calendar), or "here",
+ *  for Home, which opens nothing beside itself — a synced page in its own pane
+ *  and a web page as a new tab in front. ⌘-click is a new tab either way. */
+export type EventOpens = "beside" | "here";
+
 const KIND_LABEL: Record<CalEvent["kind"], string> = {
   class: "Class",
   due: "Due",
@@ -45,7 +50,16 @@ const KIND_LABEL: Record<CalEvent["kind"], string> = {
  * holding popover before anything opens: two stacked focus traps leave the
  * page unclickable.
  */
-export function EventCard({ event, onClose }: { event: CalEvent; onClose: () => void }) {
+export function EventCard({
+  event,
+  onClose,
+  opens = "beside",
+}: {
+  event: CalEvent;
+  onClose: () => void;
+  opens?: EventOpens;
+}) {
+  const here = opens === "here";
   const localId = event.localId;
   const external = event.kind === "external";
   const deadline = isCanvasDeadline(event);
@@ -71,8 +85,8 @@ export function EventCard({ event, onClose }: { event: CalEvent; onClose: () => 
   const openAssignment = async (newTab: boolean) => {
     onClose();
     const file = await findAssignmentFile(event).catch(() => null);
-    if (file) openKnown(file.relative_path, file, { newTab });
-    else if (event.url) await openLinkOut(event.url, newTab);
+    if (file) openKnown(file.relative_path, file, { newTab, here });
+    else if (event.url) await openLinkOut(event.url, newTab || here);
   };
 
   return (
@@ -173,7 +187,7 @@ export function EventCard({ event, onClose }: { event: CalEvent; onClose: () => 
                 type="button"
                 onClick={(e) => {
                   onClose();
-                  void openLinkOut(event.url!, e.metaKey);
+                  void openLinkOut(event.url!, e.metaKey || here);
                 }}
                 className="inline-flex items-center gap-1.5 text-[11px] text-brand hover:underline"
               >
