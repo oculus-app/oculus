@@ -29,6 +29,7 @@ const base: ChaptersPanelProps = {
   activeIdx: -1,
   atRef: { current: 0 },
   duration: 600,
+  loaded: true,
   status: "none",
   error: null,
   since: null,
@@ -71,5 +72,14 @@ describe("the chapters tab's cut line", () => {
     const idle = render({});
     expect(idle).not.toContain("slide changes");
     expect(idle).not.toContain(">Retry<");
+  });
+});
+
+describe("the chapters tab before its status is read", () => {
+  test("offers nothing, so an unread status never flashes Find chapters", () => {
+    const html = render({ loaded: false });
+    expect(html).not.toContain("Find chapters");
+    expect(html).not.toContain("Download it first");
+    expect(render({})).toContain("Find chapters");
   });
 });

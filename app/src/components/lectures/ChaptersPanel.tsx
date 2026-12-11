@@ -27,6 +27,8 @@ export interface ChaptersPanelProps {
   atRef: RefObject<number>;
   /** Where the last chapter ends: the element's duration where loaded. */
   duration: number;
+  /** The chapters and status are read; until then nothing is offered. */
+  loaded: boolean;
   status: ChapterStatus;
   /** `chapter_error`, shown verbatim: it is the agent's own failure. */
   error: string | null;
@@ -60,6 +62,7 @@ export const ChaptersPanel = memo(function ChaptersPanel({
   activeIdx,
   atRef,
   duration,
+  loaded,
   status,
   error,
   since,
@@ -112,7 +115,7 @@ export const ChaptersPanel = memo(function ChaptersPanel({
     return (
       <>
         <div className="flex-1 min-h-0 overflow-y-auto">
-          {!downloaded ? (
+          {!loaded ? null : !downloaded ? (
             <PanelEmpty>
               <p>Chapters are found by watching the recording.</p>
               <p className="text-muted-foreground">Download it first.</p>

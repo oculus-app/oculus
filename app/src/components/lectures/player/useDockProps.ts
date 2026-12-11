@@ -54,6 +54,7 @@ export function useDockProps({
       activeIdx: activeChapterIdx,
       atRef,
       duration,
+      loaded: chapterState.loaded,
       status: chapterState.status,
       error: chapterState.error,
       since: chapterState.since,
@@ -70,6 +71,7 @@ export function useDockProps({
     }),
     [
       chapters,
+      chapterState.loaded,
       chapterState.status,
       chapterState.error,
       chapterState.since,

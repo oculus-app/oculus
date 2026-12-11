@@ -2,6 +2,7 @@ import type { PaneSide, PaneState } from "@/stores/shell/tabStore";
 import { recentKey } from "@/stores/shell/recentTabsStore";
 import { isGoneRoute } from "./goneRoutes";
 import { currentPath, HOME } from "./homePath";
+import { lecturePageId } from "@/lib/lectures/pagePath";
 
 /**
  * A tab's side panel as plain data: the stack of panes on the tab's right
@@ -71,7 +72,9 @@ export interface Push {
 
 /**
  * Opens `path` beside: the item whose path names the same thing (`recentKey`)
- * comes to the front and the head of the list, otherwise a new item does.
+ * comes to the front and the head of the list, otherwise a new item does. A
+ * lecture with no item of its own takes the panel's lecture item (the most
+ * recently opened), so lectures opened one after another share one item.
  * Retargeting a hit to `path` is the caller's job — it may have a router.
  * A new panel takes `fresh` as its ratio.
  */
@@ -87,7 +90,10 @@ export function pushItem(
   const viewed = nextStamp(items);
   // Null for Home and browser pages: those are never the same thing twice.
   const key = recentKey(path);
-  const at = key == null ? -1 : items.findIndex((i) => recentKey(i.path) === key);
+  let at = key == null ? -1 : items.findIndex((i) => recentKey(i.path) === key);
+  if (at === -1 && lecturePageId(path) != null) {
+    at = items.findIndex((i) => lecturePageId(i.path) != null);
+  }
   if (at !== -1) {
     const hit = items[at];
     return {

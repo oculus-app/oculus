@@ -94,7 +94,7 @@ export function LecturePlayer({ lecture, onRefresh, startAt, mark, onClearMark }
     [setPrefs],
   );
 
-  const { urls, sources, downloading, dlProgress } = useLectureSources(lecture);
+  const { urls, pending, sources, downloading, dlProgress } = useLectureSources(lecture);
 
   /** The boxes in the frames the elements are moved into. */
   const mainHostRef = useRef<HTMLDivElement>(null);
@@ -447,6 +447,9 @@ export function LecturePlayer({ lecture, onRefresh, startAt, mark, onClearMark }
             </VideoFrame>
           )}
         </>
+      ) : pending ? (
+        // The player's own black, for the moment its URL takes to resolve.
+        <div aria-busy className="flex-1" />
       ) : (
         <DownloadPrompt
           lecture={lecture}

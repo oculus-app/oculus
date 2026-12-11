@@ -79,7 +79,7 @@ const videoPathColumn = (source: SourceNum) =>
   source === 1 ? "video_path" : "video2_path";
 
 /** A lecture's downloaded file for one source, or null. */
-export const videoPathFor = (lec: Lecture, source: SourceNum) =>
+export const videoPathFor = (lec: Pick<Lecture, "video_path" | "video2_path">, source: SourceNum) =>
   source === 1 ? lec.video_path : lec.video2_path;
 
 export async function getLecture(id: string): Promise<Lecture | null> {

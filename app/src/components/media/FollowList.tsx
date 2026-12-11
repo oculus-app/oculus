@@ -317,7 +317,9 @@ export function FollowList({
         onPointerDown={(e) => {
           if (e.target === e.currentTarget) handleUserScroll();
         }}
-        className="absolute inset-0 overflow-y-auto px-1.5 py-2 [--scroll-fade:40px]"
+        // The bottom padding is Back to live's height and lift plus a gap, so
+        // the last lines scroll clear of the pill.
+        className="absolute inset-0 overflow-y-auto px-1.5 pt-2 pb-11 [--scroll-fade:40px]"
       >
         <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
           {/* Keyed with the virtualizer's key, so a row is never remounted and

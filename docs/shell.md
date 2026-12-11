@@ -220,7 +220,13 @@ Settings pinned to the foot under a short hairline. The eight sections drag into
 vertical axis, and the order is kept in `localStorage` (`railOrderStore`); a
 section the stored order lacks is appended. A `RailItem` is a button with `data-tab-href` that goes
 through `navigateActive`, since the sidebar sits outside every pane's router,
-and it lights on its path or anything under it. Selected rail icons use
+and it lights on its path or anything under it. A click changes the page in
+the front tab, a Search tab included. A right-click opens the page in a new
+tab, straight away and with no menu (`openRailInNewTab` in
+`app/src/lib/shell/railClicks.ts`, which cancels `contextmenu`), as ⌘-click
+and a middle click do through `newTabClicks.ts`; on the glass icon it opens
+another Search tab with its field focused. Every rail tooltip says so on its
+second line ("Right-click: open in new tab", `RailTip`). Selected rail icons use
 Phosphor's filled weight; idle icons use the regular outline. Background jobs show on their
 item's corner: a pulsing brand dot on Chat while an agent turn runs, on Sync while
 indexing, a brand dot on Subjects while any subject has never-opened files
@@ -450,7 +456,12 @@ items with the same front item and width.
   the exact same route (`addTab`).
 - **A push names a thing, not a path**: an item with the same `recentKey` comes
   to the front and is navigated, so re-citing an open PDF moves to the new
-  spot. The list is most recently *opened* first, and fronting an item doesn't
+  spot. A lecture with no item of its own takes the panel's lecture item (the
+  most recently opened one), so lectures opened one after another from Search,
+  citations or lecture rows take turns in one item and ⌘[ steps back through
+  them; the page keeps the last lecture on screen until the next one's row is
+  read ([viewers.md](./viewers.md#the-lecture-players-elements-outlive-the-page)).
+  The list is most recently *opened* first, and fronting an item doesn't
   reorder it, so ⌃Tab walks a stable list; past the cap the least recently
   *viewed* item goes.
 - **A cited spot rides in router state** (`{ locate }`), not the URL, since

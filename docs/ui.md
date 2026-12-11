@@ -1189,6 +1189,9 @@ clears a sticky band over the rows. The Tasks list's keys are in
   (`transition-[color,background-color,…]`, as `Button` does).
 - **Centre overflowing content with auto margins and `flex: none`**, not
   `justify-content: center`, which makes the start-edge overflow unreachable.
+- **A right-click handler cancels `contextmenu`** — WebKit opens its own
+  menu (Reload, Inspect Element) on any right-click nobody cancels, as the
+  rail's right-click (`openRailInNewTab`) does.
 - **Never nest a `<button>` in a row that is a button** — WebKit drops the inner
   clicks; use `RowAction` (`app/src/components/ui/RowAction.tsx`).
 - **An icon-only control is named by the app `Tooltip`** (`app/src/components/ui/tooltip.tsx`),

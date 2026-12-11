@@ -12,6 +12,15 @@ import {
   type SourceStates,
 } from "@/components/lectures/SourceControls";
 
+/** A file is on disk but its URL is not resolved for this lecture yet:
+ *  loading, not missing, so the frame never offers a download it already has. */
+export function sourcesPending(
+  resolvedId: string | null,
+  lecture: Pick<Lecture, "id" | "video_path" | "video2_path">,
+): boolean {
+  return resolvedId !== lecture.id && SOURCES.some((n) => !!videoPathFor(lecture, n));
+}
+
 /** Where each source can be played from, and its download state. */
 export function useLectureSources(lecture: Lecture) {
   // Global: a download outlives this component (it runs in Rust).
@@ -24,8 +33,9 @@ export function useLectureSources(lecture: Lecture) {
   // refuses custom-scheme (asset://) sources outright. See lib/lectures/media/.
   // Tagged with their lecture: when the route moves on to another one, the
   // last lecture's URLs must not be handed to the new one while these resolve.
-  const [resolved, setResolved] = useState<{ id: string } & Record<SourceNum, string | null>>({
-    id: lecture.id,
+  // Untagged at first, so a fresh mount is pending too.
+  const [resolved, setResolved] = useState<{ id: string | null } & Record<SourceNum, string | null>>({
+    id: null,
     1: null,
     2: null,
   });
@@ -48,6 +58,7 @@ export function useLectureSources(lecture: Lecture) {
   }, [lecture.id, lecture.video_path, lecture.video2_path]); // eslint-disable-line react-hooks/exhaustive-deps
   const urls: Record<SourceNum, string | null> =
     resolved.id === lecture.id ? resolved : { 1: null, 2: null };
+  const pending = sourcesPending(resolved.id, lecture);
 
   /** Downloaded / downloading, per source, for the two source controls. */
   const sources: SourceStates = useMemo(() => {
@@ -63,5 +74,5 @@ export function useLectureSources(lecture: Lecture) {
     return { 1: of(1), 2: of(2) };
   }, [dlProgress, secondDlProgress, downloading, downloadingSecond, lecture.video_path, lecture.video2_path]);
 
-  return { urls, sources, downloading, dlProgress };
+  return { urls, pending, sources, downloading, dlProgress };
 }

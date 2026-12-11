@@ -30,6 +30,32 @@ function pushed(paths: string[]): { side: SidePanel; newId: () => number } {
 
 const paths = (side: SidePanel | null) => side?.items.map((i) => i.path) ?? [];
 
+const lecture = (id: string, at?: number) =>
+  `/subjects/1/lecture?id=${id}&t=L${id}${at != null ? `&at=${at}` : ""}`;
+
+describe("lectures share one side item", () => {
+  test("a second lecture takes the first lecture's item instead of adding one", () => {
+    const { side, newId } = pushed([lecture("a", 10)]);
+    const { side: next, hit } = pushItem(side, lecture("b", 20), newId);
+    expect(hit?.id).toBe(100);
+    expect(next.items.map((i) => i.id)).toEqual([100]);
+    expect(next.front).toBe(100);
+  });
+
+  test("three lectures from Search make one lecture item", () => {
+    const { side } = pushed([lecture("a", 1), lecture("b", 2), lecture("c", 3)]);
+    expect(side.items).toHaveLength(1);
+  });
+
+  test("the most recently opened lecture item is reused; files keep theirs", () => {
+    const { side, newId } = pushed([lecture("a"), file(1)]);
+    const { side: next, hit } = pushItem(side, lecture("b"), newId);
+    expect(hit?.id).toBe(100);
+    expect(next.items.map((i) => i.id)).toEqual([100, 101]);
+    expect(pushItem(next, file(2), newId).hit).toBeNull();
+  });
+});
+
 describe("pushing onto the side panel", () => {
   test("a new path opens a fresh item at the head, in front, at half width", () => {
     const { side, hit, dropped } = pushItem(null, file(1), () => 7, { locate: { seq: 1 } });

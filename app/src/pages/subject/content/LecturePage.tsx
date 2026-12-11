@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { getLectures, type Lecture } from "@/lib/db";
 import { LecturePlayer } from "@/components/lectures/LecturePlayer";
@@ -8,7 +8,7 @@ import { LECTURES_TAB, SubjectTrail } from "@/components/subjects/SubjectCrumbs"
 import { recordRecent } from "@/lib/activity/recents";
 import { useWindowEvent } from "@/hooks/backend/useEvents";
 import { LECTURES_CHANGED_EVENT } from "@/lib/lectures";
-import { routeMark } from "@/lib/lectures/mark";
+import { routeMark, type LectureMark } from "@/lib/lectures/mark";
 import { LECTURE_DOWNLOADED_EVENT } from "@/stores/lectures/lectureDownloadStore";
 
 /**
@@ -28,13 +28,24 @@ export default function SubjectLecturePage() {
 
   const [lecture, setLecture] = useState<Lecture | null>(null);
   const [loaded, setLoaded] = useState(false);
+  /** The lecture the route names now; a read for an earlier one is dropped. */
+  const wantedRef = useRef(lectureId);
+  wantedRef.current = lectureId;
 
   const refresh = useCallback(async () => {
     if (!Number.isFinite(id) || !lectureId) return;
     const rows = await getLectures(id);
+    if (wantedRef.current !== lectureId) return;
     setLecture(rows.find((l) => l.id === lectureId) ?? null);
     setLoaded(true);
   }, [id, lectureId]);
+
+  // Another lecture in this pane (the side panel's lecture item, Up Next)
+  // keeps the last one on screen until its row is read, so the pane never
+  // blanks; the route's moment waits with it, or it would land on the old one.
+  const startAt = searchParams.has("at") ? Number(searchParams.get("at")) : undefined;
+  const held = useRef<{ startAt?: number; mark?: LectureMark }>({});
+  if (lecture?.id === lectureId) held.current = { startAt, mark };
 
   useEffect(() => {
     refresh();
@@ -69,13 +80,13 @@ export default function SubjectLecturePage() {
   return (
     <div className="h-full flex flex-col overflow-hidden bg-background">
       <PaneHeaderRow className="h-11 shrink-0 flex items-center gap-2.5 px-5 border-b border-border-subtle">
-        <SubjectTrail subjectId={id} tab={LECTURES_TAB} title={lecture.title} />
+        <SubjectTrail subjectId={lecture.subject_id} tab={LECTURES_TAB} title={lecture.title} />
       </PaneHeaderRow>
       <LecturePlayer
         lecture={lecture}
         onRefresh={refresh}
-        startAt={searchParams.has("at") ? Number(searchParams.get("at")) : undefined}
-        mark={mark}
+        startAt={held.current.startAt}
+        mark={held.current.mark}
         onClearMark={() => routed && setClearedSeq(routed.seq)}
       />
     </div>

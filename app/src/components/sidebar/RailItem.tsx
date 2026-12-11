@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 import { navigateActive } from "@/lib/shell/tabRouters";
+import { openRailInNewTab } from "@/lib/shell/railClicks";
 import { useActivePath } from "@/stores/shell/tabStore";
 import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
 import {
@@ -7,6 +8,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { RailTip } from "./RailTip";
 
 /** A rail button's box; the search button shares it. */
 export const railButton =
@@ -27,8 +29,9 @@ interface RailItemProps {
 
 /**
  * An icon in the sidebar rail, named by its tooltip. Not a `NavLink`: the
- * sidebar is outside every tab's router, so it navigates the front tab via
- * `navigateActive`; ⌘-click opens a new tab off `data-tab-href`
+ * sidebar is outside every tab's router, so a click navigates the front tab
+ * via `navigateActive`. Right-click opens a new tab (`openRailInNewTab`), as
+ * ⌘-click and a middle click do off `data-tab-href`
  * (`app/src/lib/shell/newTabClicks.ts`).
  */
 export default function RailItem({ to, icon: Icon, label, match, indicator }: RailItemProps) {
@@ -46,6 +49,7 @@ export default function RailItem({ to, icon: Icon, label, match, indicator }: Ra
           /* Not an href (outside every router); read by the ⌘-click net. */
           data-tab-href={to}
           onClick={() => navigateActive(to)}
+          onContextMenu={(e) => openRailInNewTab(e, to)}
           className={cn(
             railButton,
             isActive ? "bg-sidebar-item-active text-foreground" : railIdle,
@@ -59,7 +63,9 @@ export default function RailItem({ to, icon: Icon, label, match, indicator }: Ra
           )}
         </button>
       </TooltipTrigger>
-      <TooltipContent side="right">{label}</TooltipContent>
+      <TooltipContent side="right" className="flex flex-col items-start gap-0.5">
+        <RailTip label={label} />
+      </TooltipContent>
     </Tooltip>
   );
 }

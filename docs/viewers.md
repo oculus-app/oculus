@@ -1196,6 +1196,8 @@ and the elements stay on **file time**.
   The header offers a dock drag grip only when all four edges are available;
   split and narrow players stay at the bottom with no grip or grab cursor.
 - **The transcript is virtualised** (~2500 cues a lecture) through `FollowList`.
+  Its bottom padding (44px) is Back to live's height, its lift and a gap, so
+  the last lines scroll clear of the pill.
   Following is tracked by pointer *intent*, since the follow-scroll fires
   `scroll` too, and runs off the active-cue index rather than `timeupdate`.
   Don't call `measure()` on a search: heights are cached by cue key and survive
@@ -1216,12 +1218,26 @@ and the elements stay on **file time**.
   exact typed phrase is marked (`phraseRanges`: case-insensitive, punctuation
   and spacing runs interchangeable), not its words, and the dock's find field is
   not used. `MatchChip` under the tabs reads "Matched: phrase · range" (just
-  "Matched" with no phrase), truncating the phrase, with Back to match (seek to
-  `from` and scroll to the band) and ×. The mark stays until × or another
-  moment opens in the lecture; playing, scrolling and seeking keep it. The seek
-  bar draws from-to as a decorative range. With no video the picture area is
-  unchanged and `startAt` is claimed once the download lands, so playback starts
-  at `from`.
+  "Matched" with no phrase), with Back to match (seek to `from` and scroll to
+  the band) and ×. Back to match and × always show and the phrase takes the
+  rest, cut with an ellipsis; the chip is its own container, and under 24rem
+  (a narrow side panel) the range is dropped first. The mark stays until × or
+  another moment opens in the lecture; playing, scrolling and seeking keep it.
+  The seek bar draws from-to as a decorative brand capsule behind the track,
+  2px proud of it with a dark hairline (`markedSpan` places it), so it reads
+  over a white slide, a black frame and the played part. With no video the
+  picture area is unchanged and `startAt` is claimed once the download lands,
+  so playback starts at `from`.
+- **Another lecture in the same pane keeps the last one on screen** until its
+  row is read (`LecturePage`): the side panel's one lecture item
+  ([shell.md](./shell.md#the-side-panel-is-a-stack-of-items-beside-the-page))
+  and Up Next both change lecture in place. The route's `at` and mark wait with
+  it, so they never land on the old lecture, and a read for an earlier lecture
+  is dropped. "Not known yet" is never "not downloaded": while a file on disk
+  has no URL yet (`pending` from `useLectureSources`) the frame is the player's
+  plain black, not Download video, and until a lecture's chapters and status
+  are read (`loaded` from `useLectureJob`) the Chapters tab offers nothing,
+  not Find chapters.
 
 Playback's ordered cue and chapter starts use an upper-bound lookup,
 including the last entry when timestamps coincide. A player subscribes only to
