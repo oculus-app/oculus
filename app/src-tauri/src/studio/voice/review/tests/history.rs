@@ -302,7 +302,7 @@ fn the_lexicon_lists_global_then_subjects_with_checks_and_overrides() {
     write("subjects/COMP30027/lexicon.json", "[]");
     let e = s.lexicon(&d).unwrap_err();
     assert!(
-        e.contains("COMP30027/lexicon.json: not a JSON object"),
+        crate::library::paths::slash_path(&e).contains("COMP30027/lexicon.json: not a JSON object"),
         "{e}"
     );
 }

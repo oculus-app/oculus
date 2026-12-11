@@ -1,26 +1,16 @@
 use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::Row;
 
 use crate::harness::store;
 
-use super::guard::{assert_scratch, scratch};
+use super::guard::scratch;
 
 #[tokio::test]
 async fn legacy_upgrade_and_pruning_preserve_source_ids_and_frozen_sql() {
     let scratch = scratch("turn-upgrade");
-    let database = assert_scratch(&scratch.join("oculus.db"), &scratch);
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect_with(
-            SqliteConnectOptions::new()
-                .filename(database)
-                .create_if_missing(true),
-        )
-        .await
-        .unwrap();
+    let pool = super::db::create(&scratch).await;
     let checksums: BTreeMap<String, String> = serde_json::from_str(include_str!(
         "../../../fixtures/harness/turn-model/schema-checksums.json"
     ))

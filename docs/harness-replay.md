@@ -73,6 +73,12 @@ directories are closed or removed before the runner returns.
 `open` (the recording's request and the scenario's storage faults), `feed`
 and `resume` (inbound frames), `eof`, `close` and `finish` (the `Replay`).
 
+The testkit's scratch databases come from `testkit/db.rs`: the journal stays
+in memory and nothing is synced. With SQLite's defaults each migration
+statement writes and syncs a journal, which on Windows' CI disk costs tens of
+seconds a rig. A command's answer and the consumer's exit are waited for with
+a deadline (`io.rs`), so a stuck consumer fails its test.
+
 A **gate** pauses a transcript at a labelled frame. `Scenario::gate(label,
 pick)` labels the first frame `pick` matches; `rig.until(label)` feeds the
 recording up to that frame, leaves it unfed, and returns once the consumer

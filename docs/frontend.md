@@ -414,9 +414,10 @@ the folder's subject or none):
   overwritten): names are compared as the volume does (Unicode NFC, case
   folded), so `Étude.pdf` and `étude.pdf` moved into one folder refuse, and
   every rename asks the disk again right before it lands. A case-only rename
-  is not a clash. Imports and copies step aside to `name (2).ext` (a copy
-  until its converted PDF's name is free too), and an import of identical
-  bytes reuses its name. A picked file or folder keeps its name, with what
+  is not a clash, and goes through a dot-name beside it, as Windows may refuse
+  it in place (`documents::rename_case_safe`). Imports and copies step aside
+  to `name (2).ext` (a copy until its converted PDF's name is free too), and
+  an import of identical bytes reuses its name. A picked file or folder keeps its name, with what
   the rules refuse replaced (`names::entry_name`). A path whose subject
   segment is empty, `.`, `..` or a dot-name is refused, and no command makes
   a subject folder or puts anything loose in `courses`.

@@ -51,17 +51,19 @@ fn an_office_file_derives_from_its_converted_pdf() {
 
 #[test]
 fn an_absolute_path_finds_its_subject() {
+    // Windows calls a path absolute only with its drive.
+    let lib = Path::new(if cfg!(windows) { "C:/lib" } else { "/lib" });
     assert_eq!(
         derived(
-            Path::new("/lib/courses/X/Course/Files/SCAN.PDF"),
+            &lib.join("courses/X/Course/Files/SCAN.PDF"),
             DerivedKind::Pages
         ),
-        Path::new("/lib/courses/X/.oculus/derived/Course/Files/SCAN.pages.json")
+        lib.join("courses/X/.oculus/derived/Course/Files/SCAN.pages.json")
     );
     // Outside any subject, everything stays beside the PDF.
     assert_eq!(
-        derived(Path::new("/lib/a/SCAN.PDF"), DerivedKind::Pages),
-        Path::new("/lib/a/SCAN.pages.json")
+        derived(&lib.join("a/SCAN.PDF"), DerivedKind::Pages),
+        lib.join("a/SCAN.pages.json")
     );
     assert_eq!(
         derived_rel("courses/X", DerivedKind::Pages),

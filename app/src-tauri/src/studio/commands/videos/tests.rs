@@ -280,7 +280,7 @@ fn the_detail_of_a_narrated_video_has_scene_times_and_words() {
     std::fs::write(dir.join("renders/draft.mp4"), "x").unwrap();
     std::fs::write(dir.join("renders/small.mp4"), "x").unwrap();
     std::fs::write(dir.join("renders/notes.txt"), "x").unwrap();
-    std::fs::write(dir.join("narration/fixture-intro.wav"), "x").unwrap();
+    std::fs::write(dir.join("narration").join("fixture-intro.wav"), "x").unwrap();
 
     let detail = detail_in(
         &videos,
@@ -319,7 +319,12 @@ fn the_detail_of_a_narrated_video_has_scene_times_and_words() {
     assert_eq!(outro.text, None, "a silent scene has no words");
     assert_eq!(
         intro.audio.as_deref(),
-        Some(&*dir.join("narration/fixture-intro.wav").to_string_lossy())
+        Some(
+            &*dir
+                .join("narration")
+                .join("fixture-intro.wav")
+                .to_string_lossy()
+        )
     );
     assert_eq!(outro.audio, None, "a silent scene has no clip");
     assert_eq!(detail.renders.len(), 2, "{:?}", detail.renders);

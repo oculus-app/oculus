@@ -117,12 +117,9 @@ mod tests {
                 if std::fs::symlink_metadata(&p).unwrap().is_dir() {
                     stack.push(p);
                 } else {
-                    found.push(
-                        p.strip_prefix(&dest)
-                            .unwrap()
-                            .to_string_lossy()
-                            .into_owned(),
-                    );
+                    found.push(crate::library::paths::slash_path(
+                        p.strip_prefix(&dest).unwrap(),
+                    ));
                 }
             }
         }

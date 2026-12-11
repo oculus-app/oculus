@@ -840,11 +840,13 @@ fn a_write_into_a_subjects_own_files_is_allowed_unasked() {
     ] {
         let scratch = super::guard::scratch("agy-own-zone");
         let scenario = Scenario::recorded("antigravity-acp-write-decline");
-        let target = scratch.join(file).display().to_string();
+        // Escaped for JSON: a Windows path carries backslashes.
+        let target = json!(scratch.join(file).display().to_string()).to_string();
+        let target = target.trim_matches('"');
         let raw = scenario.frames.iter().find(|f| permission(f)).unwrap()["params"]
             .to_string()
-            .replace("/private/tmp/oculus-agy-outside-XXXXXX/native.txt", &target)
-            .replace("/tmp/oculus-agy-outside-XXXXXX/native.txt", &target);
+            .replace("/private/tmp/oculus-agy-outside-XXXXXX/native.txt", target)
+            .replace("/tmp/oculus-agy-outside-XXXXXX/native.txt", target);
         let params: Value = serde_json::from_str(&raw).unwrap();
         let outbound = Outbound::new(
             vec![

@@ -3,14 +3,13 @@
 //! through each bridge to its answer.
 
 use serde_json::{json, Value};
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::SqlitePool;
 
 use crate::harness::app::continuation::{self, SKIPPED_JOB, SKIPPED_QUEUED, STOPPED};
 use crate::harness::{store, HarnessEvent, Provider};
 
 use super::commands::{ended, Bench};
-use super::guard::{assert_scratch, scratch};
+use super::guard::scratch;
 use super::replay::run;
 use super::scenario::Scenario;
 
@@ -148,19 +147,7 @@ pub(super) fn resend_as(frame: Value, prompt: &str) -> Value {
 /// The scratch directory lives as long as the returned guard.
 async fn scratch_pool(name: &str) -> (crate::test_support::Scratch, SqlitePool, i64) {
     let dir = scratch(name);
-    let database = assert_scratch(&dir.join("oculus.db"), &dir);
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect_with(
-            SqliteConnectOptions::new()
-                .filename(database)
-                .create_if_missing(true),
-        )
-        .await
-        .unwrap();
-    for migration in crate::db::migrations::all() {
-        sqlx::raw_sql(migration.sql).execute(&pool).await.unwrap();
-    }
+    let pool = super::db::migrated(&dir).await;
     let thread = store::create_thread(&pool, Provider::Codex, None, None, None, "q")
         .await
         .unwrap();

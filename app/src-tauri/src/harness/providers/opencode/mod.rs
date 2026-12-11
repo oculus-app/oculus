@@ -32,6 +32,8 @@ mod types;
 
 pub use auth::visible_answers;
 pub use config::{extras_rules, write_config, OneOffPrompts};
+#[cfg(test)]
+pub(in crate::harness) use http::urlencode;
 pub use models::split_model;
 pub use server::OpencodeServer;
 pub use session::AttachError;

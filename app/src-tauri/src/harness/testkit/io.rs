@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -18,6 +19,30 @@ use crate::harness::providers::capabilities::Capabilities;
 use crate::harness::{jobs, store, Provider};
 
 use super::{guard::assert_scratch, outbound::Outbound, snapshot};
+
+/// How long a replay waits on its consumer before the test fails: generous
+/// for a loaded CI runner, and far inside the job's budget.
+const PATIENCE: Duration = Duration::from_secs(120);
+
+/// The consumer's answer to a command.
+pub(super) fn answered<T>(
+    runtime: &Runtime,
+    answer: tokio::sync::oneshot::Receiver<T>,
+) -> Result<T, tokio::sync::oneshot::error::RecvError> {
+    let within = async { tokio::time::timeout(PATIENCE, answer).await };
+    runtime
+        .block_on(within)
+        .expect("the consumer never answered")
+}
+
+/// Whether `consumer` ends in time to be joined.
+pub(super) fn stopped<T>(consumer: &JoinHandle<T>) -> bool {
+    let deadline = Instant::now() + PATIENCE;
+    while !consumer.is_finished() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    consumer.is_finished()
+}
 
 pub(super) struct Io {
     pub pool: SqlitePool,

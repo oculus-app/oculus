@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::library::files::documents::same_entry;
+use crate::library::files::documents::{rename_case_safe, same_entry};
 
 enum Step {
     Renamed { from: PathBuf, to: PathBuf },
@@ -40,7 +40,7 @@ impl Journal {
         if let Some(parent) = to.parent() {
             self.make_dirs(parent)?;
         }
-        std::fs::rename(from, to)?;
+        rename_case_safe(from, to)?;
         self.steps.push(Step::Renamed {
             from: from.to_path_buf(),
             to: to.to_path_buf(),
@@ -119,7 +119,7 @@ impl Journal {
                 Step::Renamed { from, to } => from
                     .parent()
                     .map_or(Ok(()), std::fs::create_dir_all)
-                    .and_then(|()| std::fs::rename(to, from)),
+                    .and_then(|()| rename_case_safe(to, from)),
                 Step::MadeDir(dir) => std::fs::remove_dir(dir),
                 Step::RemovedDir(dir) => std::fs::create_dir_all(dir),
                 Step::SetAside { original, aside } => std::fs::rename(aside, original),

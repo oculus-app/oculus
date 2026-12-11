@@ -14,6 +14,7 @@ mod claude_requests;
 mod codex_requests;
 mod commands;
 mod continuation;
+mod db;
 mod driver;
 mod fixture;
 mod force;

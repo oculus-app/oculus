@@ -68,8 +68,11 @@ pub fn snapshot(dir: &Path) -> Vec<String> {
             }
             let kind = entry.file_type().unwrap();
             if kind.is_symlink() {
+                // A Windows junction's target is absolute, so name the data dir.
                 let target = std::fs::read_link(&path).unwrap();
-                out.push(format!("{rel} -> {}", target.display()));
+                let target = target.display().to_string();
+                let home = root.display().to_string();
+                out.push(format!("{rel} -> {}", target.replace(&home, "<data>")));
             } else if kind.is_dir() {
                 out.push(format!("{rel}/"));
                 walk(root, &path, out);

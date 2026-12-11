@@ -77,12 +77,13 @@ fn the_asset_scope_reaches_the_library_and_never_the_rest_of_the_state_folder() 
             keyd_core::paths::ed_token(lib),
             keyd_core::paths::authenticated(lib),
             keyd_core::paths::sign_in_record(lib),
-            keyd_core::paths::socket(lib),
             keyd_core::paths::installed_helper(lib),
             models_dir(lib).join("m.bin"),
             file_manifest_path(lib),
         ]
-        .iter()
+        .into_iter()
+        // Windows' endpoint is a named pipe, never a file in the library.
+        .chain((!cfg!(windows)).then(|| keyd_core::paths::socket(lib)))
         .map(|p| slash_path(p.strip_prefix(lib).unwrap()))
         .chain(
             [

@@ -116,12 +116,19 @@ pub(crate) fn same_entry(current: &Path, wanted: &Path) -> bool {
     }
     #[cfg(windows)]
     {
+        use std::os::windows::fs::OpenOptionsExt;
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::Storage::FileSystem::{
-            GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+            GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
         };
         let identity = |path: &Path| -> Option<(u32, u32, u32)> {
-            let file = std::fs::File::open(path).ok()?;
+            // A folder opens only with backup semantics; no access is needed
+            // to ask which file this is.
+            let file = std::fs::OpenOptions::new()
+                .access_mode(0)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+                .open(path)
+                .ok()?;
             let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
             if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
                 return None;
@@ -139,6 +146,33 @@ pub(crate) fn same_entry(current: &Path, wanted: &Path) -> bool {
         let _ = (current, wanted);
         false
     }
+}
+
+/// `std::fs::rename`, except that a case-only rename (`to` is `from` under
+/// another case) goes through a dot-name beside it: Windows may refuse to
+/// rename a folder onto a name that already reads as itself.
+pub(crate) fn rename_case_safe(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    if from == to || !same_entry(from, to) {
+        return std::fs::rename(from, to);
+    }
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let name = from.file_name().unwrap_or_default().to_string_lossy();
+    let between = from.with_file_name(format!(
+        ".{name}.case-{}-{}",
+        std::process::id(),
+        SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::rename(from, &between)?;
+    std::fs::rename(&between, to).inspect_err(|_| {
+        if let Err(e) = std::fs::rename(&between, from) {
+            elog!(
+                "[oculus] files: {} stays at {}: {e}",
+                from.display(),
+                between.display()
+            );
+        }
+    })
 }
 
 /// Create an empty note in `target_dir` (data-dir-relative, in the subject),
@@ -250,7 +284,7 @@ pub fn rename_document(relative_path: String, title: String) -> Result<ImportedF
     } else {
         step_aside(dir, &wanted, |_| false)
     };
-    std::fs::rename(&path, dir.join(&name)).map_err(|e| e.to_string())?;
+    rename_case_safe(&path, &dir.join(&name)).map_err(|e| e.to_string())?;
     Ok(document_file(layout::child_rel(dir_rel, &name), size))
 }
 

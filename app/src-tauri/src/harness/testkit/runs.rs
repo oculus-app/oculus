@@ -1,6 +1,5 @@
 //! Stage 1 of the turn model: each send's run, attempt, binding and receipt.
 
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::SqlitePool;
 
 use std::sync::{Arc, Mutex};
@@ -11,7 +10,7 @@ use crate::harness::core::effect::Effect;
 use crate::harness::core::{Command, Kind, Outcome};
 use crate::harness::{jobs, store, HarnessEvent, OwnTurns, Provider, SendOptions};
 
-use super::guard::{assert_scratch, scratch};
+use super::guard::scratch;
 use super::replay::run;
 use super::scenario::Scenario;
 
@@ -96,19 +95,7 @@ fn a_storage_failure_before_send_blocks_the_provider_write() {
 /// The scratch directory lives as long as the returned guard.
 pub(super) async fn scratch_pool(name: &str) -> (crate::test_support::Scratch, SqlitePool) {
     let dir = scratch(name);
-    let database = assert_scratch(&dir.join("oculus.db"), &dir);
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect_with(
-            SqliteConnectOptions::new()
-                .filename(database)
-                .create_if_missing(true),
-        )
-        .await
-        .unwrap();
-    for migration in crate::db::migrations::all() {
-        sqlx::raw_sql(migration.sql).execute(&pool).await.unwrap();
-    }
+    let pool = super::db::migrated(&dir).await;
     (dir, pool)
 }
 

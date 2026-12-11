@@ -11,7 +11,6 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use serde_json::Value;
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::SqlitePool;
 use tokio::runtime::Runtime;
 
@@ -26,9 +25,9 @@ use crate::harness::{
 };
 
 use super::fixture::Fixture;
-use super::io::{Clock, Feed, Io};
+use super::io::{answered, stopped, Clock, Feed, Io};
 use super::replay::{Bridge, Replay};
-use super::{guard::assert_scratch, outbound::Outbound, scenario::Scenario, snapshot};
+use super::{db, guard::assert_scratch, outbound::Outbound, scenario::Scenario, snapshot};
 
 pub(super) struct Rig {
     pub scenario: Scenario,
@@ -78,18 +77,7 @@ impl Rig {
         let database = assert_scratch(&scratch.join("oculus.db"), &scratch);
         let runtime = Runtime::new().unwrap();
         let pool = runtime.block_on(async {
-            let pool = SqlitePoolOptions::new()
-                .max_connections(1)
-                .connect_with(
-                    SqliteConnectOptions::new()
-                        .filename(&database)
-                        .create_if_missing(true),
-                )
-                .await
-                .unwrap();
-            for migration in crate::db::migrations::all() {
-                sqlx::raw_sql(migration.sql).execute(&pool).await.unwrap();
-            }
+            let pool = db::migrated(&scratch).await;
             crate::db::store::set_setting(
                 &pool,
                 jobs::SETTINGS_KEY,
@@ -217,11 +205,7 @@ impl Rig {
         self.harness.shutdown();
         self.pool = self
             .runtime
-            .block_on(crate::db::store::pool(&assert_scratch(
-                &self.database,
-                &self.scratch,
-            )))
-            .unwrap();
+            .block_on(db::reopen(&self.database, &self.scratch));
         let running = boot(
             &self.pool,
             &self.database,
@@ -259,6 +243,7 @@ impl Rig {
     fn stop(&mut self) {
         self.fed.store(true, Ordering::SeqCst);
         if let Some(consumer) = self.consumer.take() {
+            assert!(stopped(&consumer), "the replay's consumer never stopped");
             let io = consumer.join().unwrap();
             self.envelopes.extend(io.envelopes);
             self.snapshots.extend(io.snapshots);
@@ -337,9 +322,7 @@ impl Rig {
         self.bus
             .send(BusMsg::Command { command, reply })
             .map_err(|_| "the consumer has stopped".to_string())?;
-        self.runtime
-            .block_on(answer)
-            .map_err(|_| "the consumer has stopped".to_string())?
+        answered(&self.runtime, answer).map_err(|_| "the consumer has stopped".to_string())?
     }
 
     /// A turn has the thread: a run going out or being answered, or a turn
@@ -692,12 +675,7 @@ impl Rig {
         let ledger = runtime.block_on(snapshot::ledger(pool, thread));
         let busy = self.busy();
         runtime.block_on(pool.close());
-        let reopened_pool = runtime
-            .block_on(crate::db::store::pool(&assert_scratch(
-                &self.database,
-                &self.scratch,
-            )))
-            .unwrap();
+        let reopened_pool = runtime.block_on(db::reopen(&self.database, &self.scratch));
         let reopened = runtime.block_on(snapshot::items(&reopened_pool, thread));
         runtime.block_on(reopened_pool.close());
         self.harness.shutdown();

@@ -48,13 +48,18 @@ fn the_longest_prefix_wins_at_a_boundary_and_the_rest_carries_over() {
 fn a_stored_lecture_path_is_recognised_by_its_tail_wherever_the_library_was() {
     let data = std::path::Path::new("/now/data");
     let folder = "courses/X/Course/Recordings/2026-03-02-mo-l101";
+    // Compared as paths: Windows joins with its own separator.
+    let lecture_path = |stored: &str, id: &str, data: &std::path::Path, folder: &str| {
+        lecture_path(stored, id, data, folder).map(std::path::PathBuf::from)
+    };
+    let to = |file: &str| Some(std::path::Path::new("/now/data").join(folder).join(file));
     assert_eq!(
-        lecture_path("/old/home/lectures/L1/source1.mp4", "L1", data, folder).as_deref(),
-        Some("/now/data/courses/X/Course/Recordings/2026-03-02-mo-l101/source1.mp4")
+        lecture_path("/old/home/lectures/L1/source1.mp4", "L1", data, folder),
+        to("source1.mp4")
     );
     assert_eq!(
-        lecture_path("lectures/L1/frames/1.jpg", "L1", data, folder).as_deref(),
-        Some("/now/data/courses/X/Course/Recordings/2026-03-02-mo-l101/frames/1.jpg")
+        lecture_path("lectures/L1/frames/1.jpg", "L1", data, folder),
+        to("frames/1.jpg")
     );
     assert_eq!(
         lecture_path("/old/home/lectures/L2/source1.mp4", "L1", data, folder),

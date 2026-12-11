@@ -21,7 +21,7 @@ use crate::harness::core::{load, Command, Kind, Outcome};
 use crate::harness::providers::capabilities::{self, Capabilities};
 use crate::harness::{jobs, store, HarnessEvent, Provider, Release, SendOptions};
 
-use super::io::{Clock, Feed};
+use super::io::{answered, stopped, Clock, Feed};
 use super::replay::run;
 use super::rig::Rig;
 use super::scenario::Scenario;
@@ -148,8 +148,14 @@ impl ConsumerIo for Io {
 impl Drop for Bench {
     fn drop(&mut self) {
         self.fed.store(true, Ordering::SeqCst);
-        if let Some(consumer) = self.consumer.take() {
+        let Some(consumer) = self.consumer.take() else {
+            return;
+        };
+        if stopped(&consumer) {
             let _ = consumer.join();
+        } else if !std::thread::panicking() {
+            // A second panic while unwinding would abort the whole run.
+            panic!("the bench's consumer never stopped");
         }
     }
 }
@@ -323,7 +329,7 @@ impl Bench {
     }
 
     pub(super) fn got(&self, answer: Receiver<Result>) -> Result {
-        self.runtime.block_on(answer).unwrap()
+        answered(&self.runtime, answer).unwrap()
     }
 
     pub(super) fn count(&self, sql: &str) -> i64 {

@@ -79,9 +79,10 @@ fn key(path: &Path) -> String {
         .to_lowercase()
 }
 
-/// `path` is `at` or inside it, as keys.
+/// `path` is `at` or inside it, as keys. By component: Windows spells one
+/// path with either separator, or both.
 fn within(path: &str, at: &str) -> bool {
-    path == at || path.starts_with(&format!("{at}/"))
+    Path::new(path).starts_with(at)
 }
 
 /// True when `path` is a pending entry's place or inside one, or one of its
@@ -98,10 +99,11 @@ pub fn held(path: &Path) -> bool {
 /// its file in the Trash it would read as a file of its own.
 pub fn hides(path: &Path) -> bool {
     let wanted = key(path);
-    registry()
-        .iter()
-        .flat_map(|p| &p.items)
-        .any(|item| item.leftovers.iter().any(|l| key(l) == wanted))
+    registry().iter().flat_map(|p| &p.items).any(|item| {
+        item.leftovers
+            .iter()
+            .any(|l| Path::new(&key(l)) == Path::new(&wanted))
+    })
 }
 
 fn keep(pending: Pending) {

@@ -5,12 +5,13 @@ use std::path::Path;
 
 use super::fixture::{block, exists, library, pool};
 use crate::library::migrate::apply::STOPPED;
+use crate::library::migrate::links::encode;
 use crate::library::migrate::{run, Hooks, Outcome};
 
 /// Everything a run leaves, with the data dir's own path taken out.
 pub(super) fn snapshot(d: &Path) -> Vec<String> {
     let home = d.to_string_lossy().into_owned();
-    let encoded = crate::library::paths::slash_path(d).replace('/', "%2F");
+    let encoded = encode(&crate::library::paths::slash_path(d), false);
     let mut out = Vec::new();
     walk(d, d, &mut out);
     out.retain(|line| !line.starts_with(".library-move") && !line.starts_with(".oculus/oculus.db"));
@@ -32,7 +33,9 @@ pub(super) fn snapshot(d: &Path) -> Vec<String> {
         out.extend(
             lectures
                 .into_iter()
-                .map(|r| format!("lectures {r:?}").replace(&home, "<data>")),
+                // Before `{:?}`, which would double a Windows path's backslashes.
+                .map(|(id, folder, video)| (id, folder, video.map(|v| v.replace(&home, "<data>"))))
+                .map(|r| format!("lectures {r:?}")),
         );
         let moves: Vec<(String, String)> =
             sqlx::query_as("SELECT old_prefix, new_prefix FROM path_moves ORDER BY old_prefix")
@@ -49,11 +52,7 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
     entries.sort_by_key(|e| e.file_name());
     for e in entries {
         let path = e.path();
-        let rel = path
-            .strip_prefix(root)
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
+        let rel = crate::library::paths::slash_path(path.strip_prefix(root).unwrap());
         let kind = e.file_type().unwrap();
         if kind.is_symlink() {
             out.push(format!(

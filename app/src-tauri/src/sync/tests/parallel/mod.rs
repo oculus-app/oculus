@@ -586,15 +586,15 @@ fn collect_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
         };
         for entry in entries.flatten() {
             let path = entry.path();
-            let rel = path
-                .strip_prefix(root)
-                .unwrap()
-                .to_string_lossy()
-                .into_owned();
+            let rel = crate::library::paths::slash_path(path.strip_prefix(root).unwrap());
             let kind = entry.file_type().unwrap();
             if kind.is_symlink() {
+                // A Windows junction's target is absolute, so name the data dir.
                 let target = std::fs::read_link(&path).unwrap();
-                out.insert(rel, format!("-> {}", target.display()).into_bytes());
+                let target = target.display().to_string();
+                let home = root.parent().unwrap().display().to_string();
+                let target = target.replace(&home, "<data>");
+                out.insert(rel, format!("-> {target}").into_bytes());
             } else if kind.is_dir() {
                 stack.push(path);
             } else {

@@ -166,7 +166,7 @@ fn pdf_view_paths_stay_inside_the_library_roots() {
     for rel in allowed.iter().chain(&refused) {
         crate::test_support::write_pdf(&write_parent(&root, rel), 1);
     }
-    let real = root.canonicalize().unwrap();
+    let real = crate::runtime::platform::canonicalize(&root).unwrap();
     for rel in &allowed {
         assert_eq!(resolve_in(&root, rel), Ok(real.join(rel)), "{rel}");
     }
