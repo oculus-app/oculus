@@ -428,8 +428,8 @@ What each state shows is in [harness.md](./harness.md#the-session-chip).
 ## The composer has one settings button
 
 The full composer's control row is the **+** menu, the model picker, one
-settings button (`ChatSettings`), and at the right the context ring, the mic
-and Send. The + is the settings button's ghost 24px pill with a Phosphor
+settings button (`ChatSettings`), the Show me pill (`ShowMeSwitch`), and at
+the right the context ring, the mic and Send. The + is the settings button's ghost 24px pill with a Phosphor
 plus, and its menu the app's dropdown (`rounded-xl` popover, 12.5px rows with
 a muted icon column): Code block, which inserts a block and opens its
 header's language picker, then Maths block and Attach file or picture
@@ -440,6 +440,10 @@ session chip above the box already says it. Its menu is the compact
 composer's (`PageFrame`, `SettingsRow`): 32px rows of icon, setting, muted
 value and chevron, each opening its page in place
 ([harness.md](./harness.md#the-chat-settings-hold-what-the-chat-runs-under)).
+Show me is a 24px ghost pill too, the monitor-play glyph and "Show me";
+on it takes an active skill pill's look (`brand-muted` fill, `brand` border
+and text, filled glyph). Below a 26rem row, the side panel's width, it keeps
+only the glyph ([harness.md](./harness.md#show-me-is-the-students-switch)).
 
 A popover that drills into pages uses `PageGlide`
 (`app/src/components/ui/layout/PageGlide.tsx`), never a second popover

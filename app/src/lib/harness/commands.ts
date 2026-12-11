@@ -8,6 +8,7 @@ import type { SideChat, SideContext, SideSelection } from "./tutorSide";
 import { openNotebookContext } from "@/lib/whiteboard/openNotebooks";
 import { takePickedSkills } from "./skills";
 import { useProposalStore } from "@/stores/chat/proposalStore";
+import { sentShowMe } from "@/stores/chat/showMeStore";
 
 export interface SendOptions {
   model?: string | null;
@@ -44,6 +45,15 @@ export interface SendOptions {
   /** Only read on creation: the study sources the new chat starts with,
    *  picked the same way. */
   startSources?: ChatSources;
+  /** The Show me switch as it was at this send (`showMeStore`), filled in by
+   *  `harnessSend` and `harnessEditResend`; left out until the switch is
+   *  read, when Rust reads the saved value itself. */
+  showMe?: boolean;
+}
+
+/** `options` with the Show me switch as it is now, unless they carry one. */
+export function withShowMe(options: SendOptions, now: boolean | undefined = sentShowMe()): SendOptions {
+  return options.showMe != null || now == null ? options : { ...options, showMe: now };
 }
 
 /** How a message should reach a chat that is mid-turn (`Mode` in
@@ -95,13 +105,15 @@ export function harnessSend(
   const notebooks = openNotebookContext();
   const context = [options.context, notebooks].filter(Boolean).join("\n\n") || null;
   const skills = takePickedSkills(text);
-  const withSkills = skills.length ? { ...options, skills } : options;
+  const withSkills = withShowMe(skills.length ? { ...options, skills } : options);
   return messaging.send(threadId, provider, text, notebooks ? { ...withSkills, context } : withSkills, mode);
 }
 
 /** Rewind to a question and send new text in its place. See docs/harness.md
- *  "Going back" for when the agent's own context cannot follow. */
-export const harnessEditResend = messaging.editResend;
+ *  "Going back" for when the agent's own context cannot follow. It runs
+ *  under the Show me switch as it is now. */
+export const harnessEditResend = (threadId: number, itemId: number, text: string, options: SendOptions, provider?: Provider) =>
+  messaging.editResend(threadId, itemId, text, withShowMe(options), provider);
 
 /** Choose what a thread's next send uses. Rust stores it at once, mid-turn
  *  or not, and tells every view (`selected`); the running turn keeps what it

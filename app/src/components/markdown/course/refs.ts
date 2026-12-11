@@ -31,12 +31,17 @@ export type CourseRef = SlideRef | ClipRef;
 
 /** One picture of a block: what it names, the element the reply drew for it
  *  (the chip `MdImage` makes, drawn as it is wherever the block falls back),
- *  and a key from its target that stays put while the reply streams on. */
+ *  a key from its target that stays put while the reply streams on, and
+ *  whether it is past the reply's caps (`cap.ts`), so it stays that chip. */
 export interface CourseItem {
   ref: CourseRef;
   chip: ReactElement;
   key: string;
+  over: boolean;
 }
+
+/** The prop `remarkCourseCap` gives a picture past the reply's caps. */
+export const OVER_CAP = "data-course-chip";
 
 export type SlideItem = CourseItem & { ref: SlideRef };
 export type ClipItem = CourseItem & { ref: ClipRef };
@@ -71,27 +76,31 @@ export function courseRefsOf(children: ReactNode): CourseItem[] | null {
     if (child == null || child === false) continue;
     if (typeof child === "string" && !child.trim()) continue;
     if (!isValidElement(child)) return null;
-    const props = child.props as { src?: unknown; alt?: unknown; node?: { tagName?: string } };
+    const props = child.props as { src?: unknown; alt?: unknown; node?: { tagName?: string } } & Record<string, unknown>;
     if (props.node && props.node.tagName !== "img") return null;
     const ref = courseRef(props.src, props.alt);
     if (!ref) return null;
     const target = String(props.src);
     const n = seen.get(target) ?? 0;
     seen.set(target, n + 1);
-    items.push({ ref, chip: child, key: n ? `${target}#${n}` : target });
+    items.push({ ref, chip: child, key: n ? `${target}#${n}` : target, over: props[OVER_CAP] != null });
   }
   return items.length ? items : null;
 }
 
 /** How a block lays its pictures out: each slide on its own, consecutive
- *  clips as one run. */
-export type CourseGroup = { kind: "slide"; item: SlideItem } | { kind: "clips"; items: ClipItem[] };
+ *  clips as one run, and a picture past the caps as its chip. */
+export type CourseGroup =
+  | { kind: "slide"; item: SlideItem }
+  | { kind: "clips"; items: ClipItem[] }
+  | { kind: "chip"; item: CourseItem };
 
 export function groupCourseItems(items: CourseItem[]): CourseGroup[] {
   const groups: CourseGroup[] = [];
   for (const item of items) {
     const last = groups[groups.length - 1];
-    if (isSlide(item)) groups.push({ kind: "slide", item });
+    if (item.over) groups.push({ kind: "chip", item });
+    else if (isSlide(item)) groups.push({ kind: "slide", item });
     else if (last?.kind === "clips") last.items.push(item as ClipItem);
     else groups.push({ kind: "clips", items: [item as ClipItem] });
   }

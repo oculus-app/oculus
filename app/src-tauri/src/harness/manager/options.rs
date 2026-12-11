@@ -77,6 +77,10 @@ pub struct SendOptions {
     /// (`store/studio.rs`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub library_change: bool,
+    /// The Show me switch as it was when the student sent this; absent, the
+    /// run reads the saved one (`app/show_me.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_me: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]

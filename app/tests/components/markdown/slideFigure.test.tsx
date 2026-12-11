@@ -201,17 +201,18 @@ describe("a slide alone in its paragraph", () => {
 
 describe("the page box takes the page's shape once the PDF is read", () => {
   test("the deck's own shape, 4:3 for a beamer slide, and a portrait page held at 4:3", async () => {
-    const r = await mount([slide(PDF, 40), slide(BEAMER, 3), slide(NOTES, 2)].join("\n"));
-    try {
-      expect(r.figures().map(ratioOf).map((v) => Number(v).toFixed(3))).toEqual([
-        (1544 / 993).toFixed(3),
-        (4 / 3).toFixed(3),
-        (4 / 3).toFixed(3),
-      ]);
-      expect(calls.filter((c) => c.cmd === "pdf_open").map((c) => c.args.path)).toEqual([PDF, BEAMER, NOTES]);
-    } finally {
-      await r.done();
+    // One reply per slide: a reply shows one (`course/cap.ts`).
+    const ratios: string[] = [];
+    for (const text of [slide(PDF, 40), slide(BEAMER, 3), slide(NOTES, 2)]) {
+      const r = await mount(text);
+      try {
+        ratios.push(...r.figures().map(ratioOf).map((v) => Number(v).toFixed(3)));
+      } finally {
+        await r.done();
+      }
     }
+    expect(ratios).toEqual([(1544 / 993).toFixed(3), (4 / 3).toFixed(3), (4 / 3).toFixed(3)]);
+    expect(calls.filter((c) => c.cmd === "pdf_open").map((c) => c.args.path)).toEqual([PDF, BEAMER, NOTES]);
   });
 
   test("a figure drawn again has its shape on its first render", async () => {

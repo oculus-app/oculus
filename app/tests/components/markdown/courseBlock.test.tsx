@@ -134,7 +134,7 @@ const render = (text: string) =>
   );
 
 describe("a reply paragraph of course pictures", () => {
-  test("drawn in order: the slide's figure, the two clips as one set, the slide's figure", async () => {
+  test("drawn in order: the slide's figure, the two clips as one set, a second slide as its chip", async () => {
     await known(L14, L15);
     const html = render([slide(40), clip(L14, 2601, 2770), clip(L15, 1484, 1546), slide(47)].join("\n"));
     const doc = parseHTML(`<div>${html}</div>`).document;
@@ -149,7 +149,8 @@ describe("a reply paragraph of course pictures", () => {
               ? "chip"
               : el.tagName,
     );
-    expect(top).toEqual(["slide", "set", "slide"]);
+    // A reply shows one slide (`course/cap.ts`).
+    expect(top).toEqual(["slide", "set", "chip"]);
   });
 
   test("a clip of a downloaded lecture is a figure with its caption row and stretch", async () => {

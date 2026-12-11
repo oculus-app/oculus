@@ -68,6 +68,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The session: its chip above the message box, the details it opens and their sources, the summary card and the buttons | `app/src/lib/harness/tutorPanel.ts`, `app/src/components/harness/tutor/useSessionPanel.tsx`, `app/src/components/harness/tutor/SessionPanel.tsx`, `app/src/components/harness/tutor/SummaryCard.tsx`, `app/src/components/harness/tutor/SessionHeader.tsx`, `app/src/components/harness/tutor/PanelSources.tsx`, `app/src/components/harness/tutor/PracticeMenu.tsx`, `app/src/lib/harness/tutorHandoff.ts`, `app/src/components/harness/composer/useSendGuard.ts` |
 | Pause to ask: the saved pause, its command and prompt line, the bar above the box and the empty send | `app/src-tauri/src/harness/tutor/pause.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/src/harness/app/send.rs`, `app/src/lib/harness/tutorPause.ts`, `app/src/components/harness/composer/useTutorPause.ts`, `app/src/components/harness/tutor/PauseBar.tsx` |
 | A finished question's side window: its saved chat, the model its turns run on, turn and prompts, the section the main chat is told, and the window; withdrawing a question from its card | `app/src-tauri/src/harness/tutor/side/`, `app/src-tauri/src/harness/app/side.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src/lib/harness/tutorSide.ts`, `app/src/lib/db/tutorSide.ts`, `app/src/stores/chat/sideStore.ts`, `app/src/components/harness/tutor/side/`, the frame it floats in (`app/src/components/ui/layout/FloatingFrame.tsx`, `app/src/lib/ui/floatingBox.ts`), `app/src/components/harness/tutor/CardMore.tsx`, `app/src/components/harness/tutor/WithdrawnCard.tsx`, `app/src/components/harness/tutor/useWithdrawText.ts` |
+| Show me: the app-wide switch, its pill in both composers, the value each send carries, the prompt line and the per-reply caps ([below](#show-me-is-the-students-switch)) | `app/src/stores/chat/showMeStore.ts`, `app/src/components/harness/composer/ShowMeSwitch.tsx`, `withShowMe` in `app/src/lib/harness/commands.ts`, `app/src-tauri/src/harness/app/show_me.rs`, `app/src/components/markdown/course/cap.ts` |
 | Study sources: the saved setting and list, the prompt section, and their page and picker in the chat settings | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
@@ -832,8 +833,9 @@ A picture beside any word, a recording moment with no `-<to>`, a range that
 does not end after it starts, or any other picture stays what it was: a
 chip, or the picture itself. `MD_COMPONENTS.p` hands the block to
 `CourseBlock`, which decides the layout, never the agent: each slide on its
-own, consecutive clips as one run. Each case is a component in a file of its
-own: `SlideCase` (a slide), `ClipCase` (one clip), `ClipNotDownloaded`
+own, consecutive clips as one run, and never more than one slide and three
+clips in a reply ([Show me](#show-me-is-the-students-switch)). Each case is
+a component in a file of its own: `SlideCase` (a slide), `ClipCase` (one clip), `ClipNotDownloaded`
 (a clip whose lecture has no video on disk) and `ClipRun` (two or more
 clips). A slide draws `SlideFigure` (below). A clip whose folder no lecture
 has (for good) draws its chip (`CourseChip`: the chip
@@ -4231,7 +4233,8 @@ phrasings, or from a chip. Every new chat starts in Chat.
 
 The Chat page's composer has one settings button, after the model picker
 (`ChatSettings`, `app/src/components/harness/composer/settings/`). Its row is
-then the model picker, the settings button, and at the right the context
+then the model picker, the settings button, the Show me pill
+([below](#show-me-is-the-students-switch)), and at the right the context
 ring, the microphone and Send, so it never wraps. The button opens the
 compact composer's kind of menu (`PageFrame`, `SettingsRow`): a list whose
 rows each show their value and open their page in place.
@@ -4252,6 +4255,47 @@ a greyed Sources row.
   before the first lesson message, and after a session has ended. Its
   tooltip is "Chat settings".
 - **Refusals stay on their page**, above the choices.
+
+## Show me is the student's switch
+
+Show me decides whether an answer shows the slide and lecture clips it rests
+on (on) or cites them as chips (off). The student decides, never the agent.
+
+- **One switch for the whole app**, kept in the `settings` row `chat.showMe`
+  (`on`, else off) and saved the moment it is flipped (`showMeStore.ts`). A
+  new install is off. Every composer shows the same switch: flipping it in
+  the side panel flips it on the Chat page.
+- **Where it sits** (`ShowMeSwitch`): in the full composer, a 24px pill
+  after the settings button, the monitor-play glyph and "Show me"; below a
+  26rem control row (its `@container/controls`, as in the 360px side panel)
+  the label goes and a 24px icon pill stays. In the compact bar it is an
+  icon pill before the settings button, as tall as the bar's other buttons.
+  Off it is a ghost like the settings button; on it takes an active skill
+  pill's look (`brand-muted` fill, `brand` border and text, filled glyph).
+  It is a `role="switch"` named "Show me"; Space or Enter flips it, and there
+  is no shortcut. Its tooltip is "Show the slide and lecture clips in
+  answers" over a muted "From your next message". Studio's Ask for a change
+  and a side window's bar have none.
+- **It applies from the next message.** `harnessSend` and
+  `harnessEditResend` put the switch as it is into the send's
+  `SendOptions.showMe` (`withShowMe`), so a queued message keeps the value it
+  was sent with and a rewound one uses the switch as it is now. A send made
+  before the app read the switch leaves it out, as a card's continuation
+  does; the run then reads the saved row (`show_me::on`).
+- **The run's prompt says it** (`app/src-tauri/src/harness/app/show_me.rs`).
+  On, a `Show me: on.` line goes before the prompt, under any tutor lines:
+  show what the answer rests on as pictures, at most one slide and up to
+  three clips, everything else as chips, and when none of the student's
+  slides or lectures cover the question, say so in one sentence and answer
+  in text. Off adds nothing: the chat instructions' own rule for pictures
+  holds (`HARNESS.template.md`, "Showing a slide or a lecture clip"),
+  so a message that asks to see a slide is still answered with it.
+- **A reply shows at most one slide and three clips**, in the order it
+  names them (`remarkCourseCap`, `app/src/components/markdown/course/cap.ts`):
+  any more stay their chips (`CourseBlock`'s `chip` group). The caps hold
+  however the reply was written and whatever the switch says now, so a past
+  reply never changes when it is flipped. They count per message: a reply
+  split around tool calls counts each part on its own.
 
 ## A chat chooses its question types
 

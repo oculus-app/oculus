@@ -214,9 +214,9 @@ describe("a run of clips is one set", () => {
 
   test("a recording no lecture has leaves the set and is its chip under it", async () => {
     await known(L14, L15, GONE);
-    const doc = parseHTML(`<div>${render([...THREE, clip(GONE, 10, 70, "Gone")].join("\n"))}</div>`).document;
+    const doc = parseHTML(`<div>${render([THREE[0], THREE[2], clip(GONE, 10, 70, "Gone")].join("\n"))}</div>`).document;
     const set = doc.querySelector("div[data-clip-set]")!;
-    expect(set.querySelectorAll("button[data-clip-row]").length).toBe(3);
+    expect(set.querySelectorAll("button[data-clip-row]").length).toBe(2);
     const last = set.lastElementChild!;
     expect(last.tagName).toBe("P");
     expect(last.querySelector(`[data-path="${GONE}#t=10-70"]`)).not.toBeNull();

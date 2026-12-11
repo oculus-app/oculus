@@ -2961,4 +2961,53 @@ export const cases = [
       eq(await sent(page), [], "nothing sent");
     },
   })),
+  {
+    name: "Show me: off on a new install, Space or Enter flips it, and each send carries it as it was",
+    async run(page) {
+      const pill = page.locator('button[role="switch"][aria-label="Show me"]');
+      eq(await pill.getAttribute("aria-checked"), "false", "off on a new install");
+      await page.keyboard.type("first");
+      await page.keyboard.press("Enter");
+      await pill.focus();
+      await page.keyboard.press("Space");
+      eq(await pill.getAttribute("aria-checked"), "true", "Space turns it on");
+      await page.evaluate(() => window.__focusBox());
+      await page.keyboard.type("second");
+      await page.keyboard.press("Enter");
+      eq(await page.evaluate(() => window.__showMeSent), [false, true], "each send carries the switch as it was");
+      await pill.focus();
+      await page.keyboard.press("Enter");
+      eq(await pill.getAttribute("aria-checked"), "false", "Enter turns it off");
+    },
+  },
+  {
+    name: "Show me: after the settings button with its label at the Chat page's width, a 24px icon pill in a 360px pane",
+    async run(page) {
+      const at = (width) =>
+        page.evaluate(() => {
+          const pill = document.querySelector('button[role="switch"][aria-label="Show me"]')?.getBoundingClientRect();
+          const settings = document.querySelector("[data-chat-settings]")?.getBoundingClientRect();
+          return { w: Math.round(pill?.width ?? 0), h: Math.round(pill?.height ?? 0), after: !!pill && !!settings && pill.left >= settings.right };
+        });
+      const wide = await at();
+      ok(wide.after, "the pill follows the settings button");
+      ok(wide.w > 60 && wide.h === 24, `a labelled 24px pill at 720px, got ${JSON.stringify(wide)}`);
+      await page.evaluate(() => (document.querySelector("#root > div").style.width = "360px"));
+      await until(page, () => at().then((r) => r.w), 24, "the label goes below a 26rem row");
+      eq((await at()).h, 24, "and the pill stays 24px tall");
+    },
+  },
+  {
+    name: "Show me: the compact bar has it as an icon pill before its settings button",
+    setup: { compact: true, width: 420 },
+    async run(page) {
+      const r = await page.evaluate(() => {
+        const pill = document.querySelector('button[role="switch"][aria-label="Show me"]')?.getBoundingClientRect();
+        const settings = document.querySelector('button[aria-label="Settings"]')?.getBoundingClientRect();
+        return { w: Math.round(pill?.width ?? 0), before: !!pill && !!settings && pill.right <= settings.left };
+      });
+      ok(r.before, "the pill sits before the settings button");
+      eq(r.w, 32, "as wide as the bar's other buttons");
+    },
+  },
 ];

@@ -36,6 +36,7 @@ import { useTutorAnswer } from "@/components/harness/composer/useTutorAnswer";
 import { AnswerPanel } from "@/components/harness/tutor/AnswerPanel";
 import { cn } from "@/lib/utils";
 import { ChatSettings } from "@/components/harness/composer/settings/ChatSettings";
+import { ShowMeSwitch } from "@/components/harness/composer/ShowMeSwitch";
 import { useStackedBar } from "@/components/harness/composer/useStackedBar";
 import { canSend, UNSCOPED_PLACEHOLDER } from "@/components/harness/composer/sendGate";
 import { CompactSettings, type AnswersFrom } from "@/components/harness/composer/settings/CompactSettings";
@@ -104,6 +105,8 @@ export function answerPlaceholder(flow: { written: boolean; pick: number | null 
  * attachments sit above it. While it dictates the whole bar is the recording
  * (`DictationRow`), whose Send sends the text as it lands.
  * A box whose turns have no tools (`answersFrom`) offers no `@` or `/` menu.
+ * Show me (`ShowMeSwitch`) follows the settings button in the full row and
+ * comes before it in the compact bar, unless `showMe` is off.
  */
 /** Exit duration of `bar-swap-motion` (`styles/utilities.css`). */
 const BAR_SWAP_EXIT_MS = 130;
@@ -171,6 +174,7 @@ export function Composer({
   tutorDock = false,
   sessionBar,
   answersFrom,
+  showMe = true,
   paneRef,
 }: {
   ref?: Ref<ComposerHandle>;
@@ -246,6 +250,9 @@ export function Composer({
   /** The tutoring session's chip, first in the bar above the box, where its
    *  pause sits (Chat page only). */
   sessionBar?: ReactNode;
+  /** Offer the Show me switch; off where answers never cite course
+   *  material (Studio's Ask for a change, a side window). */
+  showMe?: boolean;
   /** The pane a tutoring box may take half the height of. */
   paneRef?: RefObject<HTMLElement | null>;
 }) {
@@ -784,6 +791,7 @@ export function Composer({
             />
           ) : (
             <div ref={setBarControls} className={cn("flex shrink-0 items-center gap-0.5", stacked && "ml-auto")}>
+              {showMe && !toolless && <ShowMeSwitch compact />}
               <CompactSettings
                 providers={pickerProviders}
                 provider={provider}
@@ -816,7 +824,7 @@ export function Composer({
           {dictation.busy ? (
             <DictationBar dictation={dictation} />
           ) : (
-            <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
+            <div className="@container/controls flex flex-wrap items-center gap-x-1 gap-y-1.5">
               <InsertMenu
                 className="-ml-1.5"
                 editor={() => (question ? answerRef.current : shown.current)}
@@ -849,6 +857,7 @@ export function Composer({
                 sources={sourcesControl}
                 chip={!!sessionBar}
               />
+              {showMe && !toolless && <ShowMeSwitch />}
               {/* One group, so a narrow pane wraps it whole and Send is never cut off. */}
               <div className="ml-auto flex items-center gap-1">
                 <UsageMeter usage={usage} rateLimits={rateLimits} />

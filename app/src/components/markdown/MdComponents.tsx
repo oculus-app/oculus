@@ -26,6 +26,7 @@ import { fullCitation, parseCitation, remarkProsePaths, splitLibraryHref } from 
 import { openCitation, openLibraryPath } from "@/lib/files/openFile";
 import { cn } from "@/lib/utils";
 import { CourseBlock, courseRefsOf } from "@/components/markdown/course/CourseBlock";
+import { remarkCourseCap } from "@/components/markdown/course/cap";
 import { PARAGRAPH } from "@/components/markdown/paragraph";
 
 // Imported here so every markdown renderer gets it; unlayered, so `.katex`
@@ -340,8 +341,8 @@ const isTaskList = (className: unknown) =>
   typeof className === "string" && className.split(" ").includes("contains-task-list");
 
 /** Hoisted for stable array identity across re-renders. */
-const PLAIN = [remarkGfm, remarkProsePaths, remarkWidgets, remarkUi];
-const WITH_MATH = [remarkGfm, remarkMath, remarkProsePaths, remarkWidgets, remarkUi];
+const PLAIN = [remarkGfm, remarkProsePaths, remarkCourseCap, remarkWidgets, remarkUi];
+const WITH_MATH = [remarkGfm, remarkMath, remarkProsePaths, remarkCourseCap, remarkWidgets, remarkUi];
 /** The same pipelines with a reply split around its widget fences, so their
  *  numbering is the whole reply's. */
 const SPLIT: Record<FenceSplit, { plain: typeof PLAIN; math: typeof WITH_MATH }> = {
