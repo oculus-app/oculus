@@ -373,7 +373,11 @@ mod tests {
         assert_eq!(rows[0]["program"], widget);
         assert_eq!(rows[0]["state"], json!({"angle":1}));
         ctx.rt.block_on(pool.close());
-        std::fs::remove_dir_all(&dir).unwrap();
+        // The saves' own pools close on their worker threads after the
+        // runtime drops, and Windows can't delete an open file: cleanup is
+        // best-effort so a lingering handle doesn't fail a passing test.
+        drop(ctx);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
