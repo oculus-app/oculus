@@ -215,6 +215,11 @@ real x64 Windows laptop on the university network before Store submission.
   ([library-move.md](./library-move.md#the-apps-own-files-move-into-the-state-folder)).
   These Windows paths of the move were written without a Windows build: check
   them in the acceptance run above.
+- One path may be spelt with `\`, `/` or both, so Rust compares paths by
+  component (`Path::starts_with`, `==`), never as strings; a pending delete's
+  held names do (`drive/ops/delete`).
+- A folder opens only with `FILE_FLAG_BACKUP_SEMANTICS`, which `same_entry`
+  passes to tell a case-only rename from a clash (`files/documents.rs`).
 - A release broker needs MSIX package identity; an unsigned NSIS tree fails closed.
 - DPAPI user scope does not isolate secrets from another process running as that user.
 - Cookie readback on WebView2's event-loop thread can deadlock.

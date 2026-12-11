@@ -4,6 +4,8 @@ use std::sync::{Arc, Mutex};
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::harness::opencode::urlencode;
+
 pub(in crate::harness) type Wire = Arc<dyn Fn(Value) -> Result<(), String> + Send + Sync>;
 pub(in crate::harness) type Http = Arc<dyn Fn(&str, &str, Value) -> Value + Send + Sync>;
 
@@ -152,9 +154,33 @@ impl Outbound {
     }
 }
 
+/// `s` with the scratch folder as `$SCRATCH`, spelt as a path or as
+/// opencode's `?directory=` encodes it. Windows' separators after it read as
+/// the recording's `/`.
+fn normalize_str(s: &str, scratch: &str) -> String {
+    let named = s
+        .replace(&urlencode(scratch), "$SCRATCH")
+        .replace(scratch, "$SCRATCH");
+    if !cfg!(windows) {
+        return named;
+    }
+    let mut parts = named.split("$SCRATCH");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let end = part
+            .find(|c: char| c.is_whitespace() || matches!(c, '"' | '&' | '?'))
+            .unwrap_or(part.len());
+        let (path, rest) = part.split_at(end);
+        out.push_str("$SCRATCH");
+        out.push_str(&path.replace("%5C", "/").replace('\\', "/"));
+        out.push_str(rest);
+    }
+    out
+}
+
 fn normalize(value: Value, scratch: &str) -> Value {
     match value {
-        Value::String(s) => Value::String(s.replace(scratch, "$SCRATCH")),
+        Value::String(s) => Value::String(normalize_str(&s, scratch)),
         Value::Array(a) => a.into_iter().map(|v| normalize(v, scratch)).collect(),
         Value::Object(o) => o
             .into_iter()

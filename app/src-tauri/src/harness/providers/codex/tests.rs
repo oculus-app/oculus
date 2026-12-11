@@ -82,8 +82,8 @@ fn a_thread_may_write_the_database_and_studio_and_nothing_else_outside_its_cwd()
     assert_eq!(
         want,
         serde_json::json!([
-            library.join(".oculus/oculus.db"),
-            library.join(".oculus/studio")
+            library.join(".oculus").join("oculus.db"),
+            library.join(".oculus").join("studio")
         ])
     );
     for dir in crate::library::paths::agent_write_dirs(&library) {

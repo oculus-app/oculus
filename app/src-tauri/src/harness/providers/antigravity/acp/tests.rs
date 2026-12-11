@@ -266,14 +266,20 @@ fn a_relative_write_is_judged_from_the_library_root_and_the_chats_folder() {
 
 #[test]
 fn a_write_elsewhere_is_asked_as_a_file_change_naming_its_paths() {
-    let Verdict::Ask(request) = verdict(&write("/elsewhere/new.txt")) else {
+    // Absolute on Windows only with a drive; a relative path is read twice.
+    let elsewhere = if cfg!(windows) {
+        "C:/elsewhere/new.txt"
+    } else {
+        "/elsewhere/new.txt"
+    };
+    let Verdict::Ask(request) = verdict(&write(elsewhere)) else {
         panic!("asked");
     };
     assert_eq!(request.action, Action::FileChange);
-    assert_eq!(request.paths, ["/elsewhere/new.txt"]);
+    assert_eq!(request.paths, [elsewhere]);
     assert_eq!(
         request.payload["changes"],
-        json!([{ "path": "/elsewhere/new.txt", "kind": "add", "diff": "+x\n" }])
+        json!([{ "path": elsewhere, "kind": "add", "diff": "+x\n" }])
     );
     assert_eq!(request.payload["tool"], "call_1");
     let ids: Vec<&str> = request.options.iter().map(|o| o.id.as_str()).collect();

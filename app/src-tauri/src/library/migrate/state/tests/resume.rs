@@ -62,7 +62,7 @@ fn a_failed_rename_refuses_and_names_the_journal_and_no_database_is_made() {
         stop_after: None,
         fail_at: Some(3),
     };
-    let journal = dir.join(".library-move/journal.json");
+    let journal = dir.join(".library-move").join("journal.json");
     let error = run(&dir, &hooked(&broker, hooks.clone())).unwrap_err();
     assert!(error.contains("test hook"), "{error}");
     assert!(error.contains(&journal.display().to_string()), "{error}");

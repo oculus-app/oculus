@@ -175,6 +175,8 @@ mod tests {
     /// at the data dir's top is still the one a render now would make.
     #[test]
     fn a_record_names_its_output_inside_the_video_not_where_the_video_is() {
+        // A record's absolute path carries a drive on Windows.
+        let drive = if cfg!(windows) { "C:" } else { "" };
         let dir = Path::new("/data/.oculus/studio/videos/bayes");
         assert_eq!(
             recorded_out(dir, &dir.join("renders/final.mp4")),
@@ -191,15 +193,18 @@ mod tests {
                 "/elsewhere/studio/videos/bayes/renders/small.mp4",
                 "renders/small.mp4",
             ),
-            ("renders/final.mp4", "renders/final.mp4"),
-            // Another video's file, or one written outside any video.
-            (
-                "/data/studio/videos/other/renders/final.mp4",
-                "/data/studio/videos/other/renders/final.mp4",
-            ),
-            ("/tmp/bayes/final.mp4", "/tmp/bayes/final.mp4"),
         ] {
-            assert_eq!(relative_to_video(dir, recorded), read, "{recorded}");
+            let recorded = format!("{drive}{recorded}");
+            assert_eq!(relative_to_video(dir, &recorded), read, "{recorded}");
+        }
+        // Kept as written: already relative, another video's file, or one
+        // written outside any video.
+        for kept in [
+            "renders/final.mp4".to_string(),
+            format!("{drive}/data/studio/videos/other/renders/final.mp4"),
+            format!("{drive}/tmp/bayes/final.mp4"),
+        ] {
+            assert_eq!(relative_to_video(dir, &kept), kept);
         }
     }
 
@@ -208,9 +213,10 @@ mod tests {
         let scratch = crate::test_support::Scratch::new("studio-render-record");
         let dir = scratch.join(".oculus/studio/videos/bayes");
         std::fs::create_dir_all(root(&dir)).unwrap();
+        let drive = if cfg!(windows) { "C:" } else { "" };
+        let out = "/Users/x/Library/Application Support/com.tchan.oculus/studio/videos/bayes/renders/final.mp4";
         let old = serde_json::json!({"final": {
-            "segments": ["a.mp4"], "track": null,
-            "out": "/Users/x/Library/Application Support/com.tchan.oculus/studio/videos/bayes/renders/final.mp4",
+            "segments": ["a.mp4"], "track": null, "out": format!("{drive}{out}"),
         }});
         std::fs::write(record_path(&dir), old.to_string()).unwrap();
         let now = Used {

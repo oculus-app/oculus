@@ -126,7 +126,7 @@ impl OpencodeServer {
     }
 }
 
-pub(super) fn urlencode(s: &str) -> String {
+pub(in crate::harness) fn urlencode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {

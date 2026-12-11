@@ -358,7 +358,7 @@ mod source {
         let naming: Vec<_> = all
             .iter()
             .filter(|(_, text)| text.contains("antigravity-cli/settings"))
-            .map(|(path, _)| path.strip_prefix(&src).unwrap().display().to_string())
+            .map(|(path, _)| crate::library::paths::slash_path(path.strip_prefix(&src).unwrap()))
             .collect();
         assert_eq!(naming, ["harness/providers/antigravity/cleanup.rs"]);
     }

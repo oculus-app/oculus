@@ -116,7 +116,8 @@ fn an_old_library_moves_into_the_tree() {
         week1.starts_with("![](.assets/p.png) see [lec](Course/Files/lec1.pdf)\n"),
         "{week1}"
     );
-    let data = crate::library::paths::slash_path(&*d).replace('/', "%2F");
+    let data =
+        crate::library::migrate::links::encode(&crate::library::paths::slash_path(&*d), false);
     assert!(
         week1.contains(&format!(
         "asset://localhost/{data}%2Fcourses%2FCOMP1_2026%2FCourse%2FFiles%2Flec1_images%2Fa.jpg"

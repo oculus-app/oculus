@@ -80,7 +80,7 @@ fn an_unreadable_spreadsheet_is_its_code() {
 fn small_utf8_is_text_and_anything_else_is_none() {
     let dir = data("text");
     write_creating(dir.join(output("run.log")), "step 1\nstep 2\n");
-    write_creating(dir.join(output("nul.bin")), b"a\0b");
+    write_creating(dir.join(output("zero.bin")), b"a\0b");
     write_creating(dir.join(output("latin.txt")), b"caf\xE9");
     write_creating(dir.join(output("big.txt")), "a".repeat(1024 * 1024 + 1));
     write_creating(dir.join(output("plain.pdf")), "%PDF-1.4 ascii only");
@@ -88,7 +88,7 @@ fn small_utf8_is_text_and_anything_else_is_none() {
     assert_eq!(seen.face, Face::Text);
     assert_eq!(seen.size, 14);
     assert!(seen.modified.is_some());
-    for name in ["nul.bin", "latin.txt", "big.txt", "plain.pdf"] {
+    for name in ["zero.bin", "latin.txt", "big.txt", "plain.pdf"] {
         assert_eq!(face(open(&dir, &output(name))), Face::None, "{name}");
     }
     assert_eq!(
