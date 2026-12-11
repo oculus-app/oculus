@@ -269,7 +269,7 @@ the direct path, because keyd talks only to Voyage's fixed origin.
   `search_pages` command is registered but unused.
 - **`pages_fts` answers a keystroke.** FTS5 over `pages.markdown` (migration
   35, `pages::retrieval::PAGES_FTS_SQL`), read by `searchPageText` for the Search tab
-  and subject nav ([shell.md](./shell.md#search-is-one-module-behind-three-surfaces)) — local, milliseconds, and
+  and subject nav ([shell.md](./shell.md#search-is-one-module-behind-two-surfaces)) — local, milliseconds, and
   good at a person's exact words, which embeddings are not.
 
 Neither is a fallback for the other. Both stop where parsing does.
@@ -290,14 +290,10 @@ lecture slide finds that moment, with its range, in the same ranking as
 pages (`lectures::spans`, `lecture_spans` and the lecture's `span_status`,
 migration 80).
 
-- **Measured first.** 29 questions written before any frame was embedded, over
-  six COMP10001 and MAST10006 lectures (345 frames): frames put the right
-  lecture and minute in the top 5 for 27, pages alone the right slide for 25;
-  each hit the top 1 for 19. Frames also found a slide that is in no deck.
-  Frames were ranked among 345 and pages among 3,296, so this says frames are
-  good enough to rank, not that they beat pages. In one ranking a page often
-  outscores the frame of the same slide. The write-up is the search plan's
-  `stage-3-measurement.md` (`data/search-pack/plans/lecture-moment-search/`).
+- **Frames are good enough to rank, not better than pages.** On 29 questions
+  over six lectures, a frame put the right lecture minute in the top 5 for 27
+  (pages: the right slide for 25), and found slides that are in no deck; in
+  one ranking a page often outscores its own slide's frame.
 - **The cut is the measured one.** The chapters decode's per-second diffs
   (`chapters::detect`, which reads the slide stream and never the room camera):
   a second over the diff threshold more than 3 s after the last start begins a
@@ -331,10 +327,10 @@ migration 80).
   `running` the app was killed in, and logs a sweep that fails. Each queued
   cut emits `lecture-cut` as it starts and ends, with how many are left.
 - **Nothing else is cut by itself.** The queue lives in memory, and the app
-  never sweeps the library for uncut lectures at startup: a lecture
-  downloaded before the app cut, one whose cut was still waiting when the app
-  quit, and one downloaded by `oculus run -l --videos` wait for Settings →
-  Search index's **Cut N older lectures** (`LectureCutRow`, beside the
+  never sweeps the library for uncut lectures at startup: a lecture whose
+  cut was still waiting when the app quit, or one the queue never saw (from
+  `oculus run -l --videos` or an older install), waits for Settings →
+  Embeddings' **Cut N older lectures** (`LectureCutRow`, beside the
   estimate). It counts lectures with a slide file on record and on disk, no
   spans and no status (`uncut_downloads`, `spans::auto::uncut`), queues them
   all (`lecture_cut_uncut`), and counts the queue down ("Cutting 3 of 47")
@@ -359,8 +355,8 @@ migration 80).
 
 ## "Did you mean" reads the library's own words
 
-The suggestions in ⌘K and the transcript find (`app/src/lib/search/suggest.ts`,
-[shell.md](./shell.md#search-is-one-module-behind-two-fields)) correct a typo
+The suggestions in the Search tab and the transcript find (`app/src/lib/search/suggest.ts`,
+[shell.md](./shell.md#search-is-one-module-behind-two-surfaces)) correct a typo
 to a word the library contains, so they need its words. `library_vocabulary`
 (`lectures/vocabulary.rs`, in the harness crate because it joins pages and
 lectures) returns two lists of `[word, times it occurs, reads as a name]`:

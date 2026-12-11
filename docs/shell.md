@@ -160,7 +160,7 @@ before leaving a playing lecture.
   else the first past one. A remembered id missing from the list is skipped,
   so a stale-id bounce from `SubjectLayout` cannot loop. It renders only with
   no subjects synced, as an empty view pointing at Sync. Every other way to a
-  subject is the switcher, ⌘K or a crumb.
+  subject is the switcher, the Search tab or a crumb.
 - **`/subjects/:id/file` and `/subjects/:id/lecture` sit outside
   `SubjectLayout`** so a document takes the whole card; `SubjectTrail` gives
   them a trail back, as buttons with `data-tab-href` rather than `Link`s so a
@@ -396,8 +396,8 @@ while Ctrl+Shift+Z is Redo.
   their tabs follow the [browser lifecycle rules](./viewers.md#downloads-wait-for-a-destination-while-their-bytes-arrive).
 - **A new tab lands on Home** (`HOME` in `app/src/lib/shell/homePath.ts`): +,
   ⌘T, a fresh side panel and the last closed tab all open it. A saved tab,
-  side panel item or closed tab holding the old `/new` path restores as Home
-  (`currentPath`). Home's New browser tab button opens a browser tab; the
+  side panel item or closed tab holding `/new`, which no route serves,
+  restores as Home (`currentPath`). Home's New browser tab button opens a browser tab; the
   search field and Recent are in the Search tab.
 - **Recent is a still list** (`recentTabsStore`): a visit lands only after the
   pane settles, a row is a *thing* (`recentKey` — a subject's tabs are one
@@ -528,8 +528,8 @@ items with the same front item and width.
   A chat's Thread info card is not this panel: it floats in the chat pane's
   own gutter, or becomes its corner button's popover
   ([harness.md](./harness.md#thread-info-sits-beside-the-chat)).
-- **Shell navigation leaves the panel open**: the sidebar, ⌘K and crumbs go to
-  the focused pane.
+- **Shell navigation leaves the panel open**: the sidebar and crumbs go to the
+  focused pane.
 
 ## ⌘F reaches one registered find
 
@@ -576,7 +576,7 @@ pane — a tab's main page and its side panel's front item alike.
   optional replace row (`replace`) for editors. A note editor's bar is
   `useEditorFind` ([editor.md](./editor.md#find-and-replace-is-the-editors-own)).
 
-## Search is one module behind three surfaces
+## Search is one module behind two surfaces
 
 `app/src/lib/search/` serves the Search tab and the subject nav's
 search; it returns data and
@@ -638,8 +638,8 @@ nothing.
 
 **A misspelt word is offered a correction** ("Did you mean **partial**
 fractions?", `DidYouMean`, [ui.md](./ui.md)) in the Search tab, the
-lecture dock's transcript find and Ed Discussion's thread search, all through
-one hook. `useDidYouMean(query, vocabulary,
+lecture dock's transcript find and Ed's Discussion and Lessons searches, all
+through one hook. `useDidYouMean(query, vocabulary,
 hasResultsFor)` waits 250 ms after the last keystroke, runs `suggestQuery`
 (`suggest.ts`) and shows the line only when `hasResultsFor` — the surface's own
 search, without the web row — finds something for the corrected query, so it
@@ -663,9 +663,9 @@ find and Ed have the button after the field, in Tab order.
 - **The vocabularies differ by surface.** The Search tab uses the
   course's words (`useLibraryVocabulary`, from the `library_vocabulary`
   command); the transcript find uses only the words the lectures say; Ed
-  Discussion's is built in the page from the thread text already loaded
-  (`vocabularyFromText`, words said twice or more), counted once a word long
-  enough to be misspelt is typed. The transcript find's check is this
+  Discussion's and Lessons' are built in the page from the thread or lesson
+  text already loaded (`vocabularyFromText`, words said twice or more),
+  counted once a word long enough to be misspelt is typed. The transcript find's check is this
   lecture's own lines.
 
 ## The Search tab is a page the glass icon and ⌘K open
@@ -710,14 +710,11 @@ and its modes stay out of Recent (`recentKey`), and the tab is titled
   runs field, then the list. Esc closes the tab's side panel, then clears the text,
   then goes up a level (Back when the pane came from the start, else a
   navigation to it); at the start with nothing typed it does nothing.
-- **The row look** (`NavRow`, `app/src/styles/search.css`) has no fill and no side
-  bar: the hovered or focused row's title goes ink and medium and the other
-  rows' ease back, a ↵ key cap appears on it, and only keyboard focus draws the
-  1px brand outline.
+- **The row look** (`NavRow`: ink, not fill) is a UI rule
+  ([ui.md](./ui.md#a-search-tab-row-inks-its-title-instead-of-filling)).
 - **Narrow panes use the pane's width**: the page is a container
   (`@container/pane`), so a split pane or page zoom behaves like a narrow window.
-  Under 480px the padding and the optional footer hints shrink, and under 440px a
-  row's count and ↵ key cap give way to a line under its title.
+  Under 480px the padding and the optional footer hints shrink.
 - **Course content is four groups under tick boxes**
   (`app/src/pages/search/content/`; the engine is above). Slides, Lectures,
   Ed Discussion and Ed Lessons are real tick boxes under the field, all ticked

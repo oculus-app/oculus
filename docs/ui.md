@@ -16,6 +16,7 @@ Read this before any UI work.
 | Toast shell (see below) | `app/src/components/ui/Toast.tsx` |
 | Composites built on them | `app/src/components/ui/layout/`, `app/src/components/ui/table/`, `app/src/components/ui/search/`, `app/src/components/ui/lightbox/` |
 | The "Did you mean" line under a search field (`DidYouMean`, with `useDidYouMean`) | `app/src/components/ui/search/DidYouMean.tsx`, `app/src/hooks/find/useDidYouMean.ts` |
+| The Search tab's row and its look ([below](#a-search-tab-row-inks-its-title-instead-of-filling)) | `app/src/pages/search/NavRow.tsx`, `app/src/styles/search.css` |
 | Persisted view state and collapsed groups | `app/src/hooks/ui/useStoredState.ts` |
 | Single keys on a list (J/K, S, Enter…) and its focused row | `app/src/hooks/ui/useListKeys.ts`, `revealInScroller` in `app/src/lib/ui/scrollWithin.ts` |
 | Subject page width, loading rows and empty views | `app/src/components/subjects/SubjectPage.tsx`, `app/src/components/ui/layout/PageParts.tsx` |
@@ -614,7 +615,8 @@ themes are opt-in and keep the same structure.
   `ResizeObserver`, never against `window` or a viewport breakpoint, which page
   zoom and a split pane make wrong; when it does not, the pill drops to a
   line of its own.
-- **Choosing from a list in a modal takes the search-list frame**: a dialog
+- **Choosing from a list in a modal is a top-hung dialog over a search
+  field**: a dialog
   hung from the top (`top-[14%]`, no padding, no close button), a 44px search
   field under a hairline, muted section headings over two-line rows with the
   highlight on `accent`, and a footer of `KeyHint` key caps
@@ -915,7 +917,23 @@ between the field and the list, in the popup's own padding. A suggestion needs
 a decision, so it stays inline; a toast would leave. In a container under 240px
 (the lecture dock) it is a 24px pill showing only the corrected words, the
 sentence in a `Tooltip`. The caller renders it only when `useDidYouMean`
-returns a suggestion; the rules are in [shell.md](./shell.md#search-is-one-module-behind-two-fields).
+returns a suggestion; the rules are in [shell.md](./shell.md#search-is-one-module-behind-two-surfaces).
+
+## A Search tab row inks its title instead of filling
+
+The Search tab's pages list their choices as `NavRow`s
+(`app/src/pages/search/NavRow.tsx`, the look in `app/src/styles/search.css`),
+not as `accent`-filled rows; Ed Lessons' search results (`LessonResults`)
+take the same look. A row has no fill and no side bar: the hovered or
+focused row's title goes `foreground` and medium, the other rows in its
+`sr-list` ease back to `ink-700`, a ↵ key cap appears on it, and only
+keyboard focus draws a 1px `brand` outline. Rows are real buttons, so focus
+moves with the arrows and a screen reader follows; the list is one Tab stop
+(`NavStop`). The narrow layout reads the pane's container (`@container/pane`):
+under 440px a row's right-hand column moves under its title and the key cap
+goes. A row outside an
+`sr-list` never eases back, so wrap every list in one. The keys and each
+mode's rows are in [shell.md](./shell.md#the-search-tab-is-a-page-the-glass-icon-and-k-open).
 
 ## A list page's toolbar holds Filter and Display
 

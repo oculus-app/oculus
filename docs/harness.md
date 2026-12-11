@@ -701,7 +701,7 @@ still update the picker.
   `WorkRow.tsx`), click for the lightbox. It loads over the asset protocol, so
   the scope includes notebook snapshots in `.oculus/whiteboard-pages/` alongside
   the library, `.oculus/agents/` and `.oculus/studio/videos/`
-  ([architecture.md](./architecture.md#the-data-directory)). A stored Read
+  ([architecture.md](./architecture.md#one-data-directory-resolved-without-a-tauri-handle)). A stored Read
   names a path as it was written, so `readPicture.ts` resolves a state folder
   spelled at the data dir's top, and `canvas-pages/`, to where the picture is
   (`stateRel` in `app/src/lib/files/statePaths.ts`).
@@ -1228,7 +1228,7 @@ the others in `agents/opencode.json`). It has no tools on any agent:
 | --- | --- |
 | Claude | `--tools ""`, no skills, no MCP, no persisted session |
 | opencode | the hidden agent ends on a `"*": "deny"` |
-| `agy` | `--agent oculus-one-off`, a custom agent written into the empty cwd's `.agents/agents/`, and no `--add-dir`, so its workspace is that cwd alone; a permission request that comes anyway is refused unseen before Rust's policy runs ([Antigravity asks over ACP](#antigravity-asks-over-acp)) |
+| `agy` | `--agent oculus-one-off`, a custom agent written into the empty cwd's `.agents/agents/<name>.md`, and no `--add-dir`, so its workspace is that cwd alone; a permission request that comes anyway is refused unseen before Rust's policy runs ([Antigravity asks over ACP](#antigravity-asks-over-acp)) |
 | Codex | an `ephemeral` thread with a `read-only` sandbox and no network, approval policy `never`, and `features.shell_tool`, `unified_exec`, `plugins`, `apps`, `browser_use`, `computer_use` and `image_generation` off, `web_search` disabled, and every MCP server `config/read` names turned off (`server::one_off_config`) |
 
 Codex cannot drop every tool. What is left (measured on 0.170.0 with
@@ -2930,7 +2930,7 @@ update it. `testkit/agy_requests.rs` replays the 1.5.9 default-mode and
   Earlier runs retain their old binding; this run and later sends use the
   new session id. A timeline note says the provider started a new session.
   The recovery is the send's, not Antigravity's (`SendError::ResumeFailed`
-  in `app/send.rs`): any provider that reports a saved session it cannot
+  in `harness/app/send.rs`): any provider that reports a saved session it cannot
   load gets it, once per send. opencode reports one when it has no such
   session for the folder (`AttachError::Missing` in
   `providers/opencode/session.rs`: a 404, or an answer that is not that
@@ -3598,8 +3598,9 @@ it, because every CLI binds appended instructions at session start. It is not
 a sandbox; it appends the course folder and `agents/memories/<CODE>/`.
 
 **A new Chat thread asks for it in a dialog** (`threads/NewThreadDialog.tsx`),
-which the new-chat button in the conversations column opens. It is the search-list
-frame over a search field and two lists: General and this term's subjects
+which the new-chat button in the conversations column opens. It is the
+top-hung list dialog ([ui.md](./ui.md#one-colour-two-fonts-and-a-floating-card))
+over a search field and two lists: General and this term's subjects
 under "New thread in", then past terms' (newest first) under "Past subjects",
 matched by code and name. A row is a `SubjectIcon`, the short code and the
 full name under it; General reads "The whole library". Arrows move, Enter
@@ -5765,7 +5766,7 @@ drafts alongside widget progress. Original snapshots stay in SQLite.
 Every start (`send::prompt`, the one place a prompt's text is finalised)
 reads the cards the session it goes to has not been told, after the
 lecture moment, appending "Cards in this thread" to the provider prompt
-(`app/proposal_context.rs`). The user row keeps only the student's typed
+(`app/src-tauri/src/harness/app/proposal_context.rs`). The user row keeps only the student's typed
 text. Pending cards repeat on every send. A decided card is listed until a
 send that listed it is accepted, which writes its status to `told` and the
 run to `told_run_id` (migration 67) if that run still exists. After that it is left out only of a

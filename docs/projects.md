@@ -225,7 +225,7 @@ whose parent is missing rather than dropping it.
   takes, so a PDF or note lands in the side panel and a binary in the system
   viewer; ⌘-click opens a tab. A chip is a container with two sibling buttons
   (open, `ChipRemove`), never nested ([ui.md](./ui.md#gotchas)). The attach picker is
-  `searchAttachableFiles`, ranked like ⌘K, with recents on an empty query.
+  `searchAttachableFiles`, ranked like the Search tab's titles, with recents on an empty query.
 - **Names ride in the query** (`?n=`, via `projectHref` / `taskHref`), because
   `tabInfo` titles a tab from the path alone. Renaming re-navigates to the new
   href so the tab re-titles.
@@ -591,7 +591,7 @@ independent layers, all predicates and orderings over one `getAllTasks`.
   first; then `position`) mirrors `UNIVERSAL_ORDER`; a same-column drag is a
   no-op, and a move to another column appends after the last card of *that
   task's own project* (`appendNeighbour`).
-- **⌘K finds unfiled tasks** because `searchTasks` LEFT JOINs the project and
+- **Search finds unfiled tasks** because `searchTasks` LEFT JOINs the project and
   `COALESCE`s its name — SQLite's `||` yields NULL if either side is NULL.
 - **Refiling** (`refileTask` / `refile_task` / `oculus task refile`, from
   `ProjectPicker` in the table and on the task page):
