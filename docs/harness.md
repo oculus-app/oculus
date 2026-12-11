@@ -68,7 +68,7 @@ bridge per provider, one event stream, a timeline that only sees the stream.
 | The session: its chip above the message box, the details it opens and their sources, the summary card and the buttons | `app/src/lib/harness/tutorPanel.ts`, `app/src/components/harness/tutor/useSessionPanel.tsx`, `app/src/components/harness/tutor/SessionPanel.tsx`, `app/src/components/harness/tutor/SummaryCard.tsx`, `app/src/components/harness/tutor/SessionHeader.tsx`, `app/src/components/harness/tutor/PanelSources.tsx`, `app/src/components/harness/tutor/PracticeMenu.tsx`, `app/src/lib/harness/tutorHandoff.ts`, `app/src/components/harness/composer/useSendGuard.ts` |
 | Pause to ask: the saved pause, its command and prompt line, the bar above the box and the empty send | `app/src-tauri/src/harness/tutor/pause.rs`, `app/src-tauri/src/harness/app/tutor.rs`, `app/src-tauri/src/harness/app/send.rs`, `app/src/lib/harness/tutorPause.ts`, `app/src/components/harness/composer/useTutorPause.ts`, `app/src/components/harness/tutor/PauseBar.tsx` |
 | A finished question's side window: its saved chat, the model its turns run on, turn and prompts, the section the main chat is told, and the window; withdrawing a question from its card | `app/src-tauri/src/harness/tutor/side/`, `app/src-tauri/src/harness/app/side.rs`, `app/src-tauri/src/harness/manager/stoppable.rs`, `app/src/lib/harness/tutorSide.ts`, `app/src/lib/db/tutorSide.ts`, `app/src/stores/chat/sideStore.ts`, `app/src/components/harness/tutor/side/`, the frame it floats in (`app/src/components/ui/layout/FloatingFrame.tsx`, `app/src/lib/ui/floatingBox.ts`), `app/src/components/harness/tutor/CardMore.tsx`, `app/src/components/harness/tutor/WithdrawnCard.tsx`, `app/src/components/harness/tutor/useWithdrawText.ts` |
-| Show me: the app-wide switch, its pill in both composers, the value each send carries, the prompt line and the per-reply caps ([below](#show-me-is-the-students-switch)) | `app/src/stores/chat/showMeStore.ts`, `app/src/components/harness/composer/ShowMeSwitch.tsx`, `withShowMe` in `app/src/lib/harness/commands.ts`, `app/src-tauri/src/harness/app/show_me.rs`, `app/src/components/markdown/course/cap.ts` |
+| Show me: the app-wide switch, its pill in both composers, the value each send carries, the prompt line, the chat instructions' rule that follows the switch and the per-reply caps ([below](#show-me-is-the-students-switch)) | `app/src/stores/chat/showMeStore.ts`, `app/src/components/harness/composer/ShowMeSwitch.tsx`, `withShowMe` in `app/src/lib/harness/commands.ts`, `app/src-tauri/src/harness/app/show_me.rs`, `app/src-tauri/templates/HARNESS.template.md`, `app/src/components/markdown/course/cap.ts` |
 | Study sources: the saved setting and list, the prompt section, and their page and picker in the chat settings | `app/src-tauri/src/harness/sources.rs`, `app/src-tauri/src/harness/app/sources.rs`, `app/src/lib/harness/sources.ts`, `app/src/lib/db/sources.ts`, `app/src/stores/chat/sourcesStore.ts`, `app/src/components/harness/composer/sources/` |
 | Earlier messages on ArrowUp, and the ⌘S stash | `app/src/lib/harness/promptHistory.ts`, `app/src/hooks/agents/usePromptHistory.ts`, `app/src/stores/chat/stashStore.ts`, `app/src/components/harness/composer/useComposerStash.ts`, `app/src/components/harness/composer/StashMenu.tsx`, `app/src/components/harness/composer/StashBadge.tsx` |
 | The subject Overview's ask bar: `Composer`'s `compact` mode and its settings menu, and the warp into the thread it starts | `app/src/pages/subject/content/overview/AskBar.tsx`, `app/src/components/harness/composer/settings/`, `app/src/lib/ui/warp.ts`, `app/src/hooks/ui/useWarpLanding.ts`, `app/src/styles/warp.css` |
@@ -846,11 +846,11 @@ draws `ClipFigure`; a run draws one `ClipSet` (below).
 Agents learn the grammar from the chat instructions every provider gets
 (`HARNESS.template.md`, "Showing a slide or a lecture clip": the two forms,
 each a paragraph of its own, consecutive lines shown together, a short
-caption, show what carries the point, never ask
-about format first, a stated preference in `TASTE.md` wins, no clip when no
-lecture covers the question), which also teach `#t=` for a lecture moment
-under "Citing a file". Choosing the stretch is in the `oculus-lectures`
-skill; `AGENTS.template.md` only points at the chat instructions.
+caption, and when to show at all, which is the student's
+[Show me](#show-me-is-the-students-switch) switch, never the agent's call),
+which also teach `#t=` for a lecture moment under "Citing a file". Choosing
+the stretch is in the `oculus-lectures` skill; `AGENTS.template.md` only
+points at the chat instructions.
 
 `ClipCase` reads the lecture by its folder through `useRecording`: one query
 per folder for the session, shared by every figure and lecture chip that
@@ -4282,14 +4282,24 @@ on (on) or cites them as chips (off). The student decides, never the agent.
   was sent with and a rewound one uses the switch as it is now. A send made
   before the app read the switch leaves it out, as a card's continuation
   does; the run then reads the saved row (`show_me::on`).
-- **The run's prompt says it** (`app/src-tauri/src/harness/app/show_me.rs`).
-  On, a `Show me: on.` line goes before the prompt, under any tutor lines:
-  show what the answer rests on as pictures, at most one slide and up to
-  three clips, everything else as chips, and when none of the student's
-  slides or lectures cover the question, say so in one sentence and answer
-  in text. Off adds nothing: the chat instructions' own rule for pictures
-  holds (`HARNESS.template.md`, "Showing a slide or a lecture clip"),
-  so a message that asks to see a slide is still answered with it.
+- **The run's prompt says when it is on**
+  (`app/src-tauri/src/harness/app/show_me.rs`): a `Show me: on.` line
+  before the prompt, under any tutor lines: show what the answer rests on
+  as pictures, at most one slide and up to three clips, everything else as
+  chips, and when none of the student's slides or lectures cover the
+  question, say so in one sentence and answer in text. Off adds no line;
+  the chat instructions say what no line means (below). A slash command
+  gets no line either way: it must stay first for its CLI.
+- **The chat instructions follow the switch**
+  (`HARNESS.template.md`, "Showing a slide or a lecture clip"). A message
+  with no line is off, whatever an earlier message's line said: answer in
+  text with chips and show no slide or clip, unless that message itself
+  asks to see one ("show me the slide", "play the clip"); then that one
+  answer may show at most one slide and three clips, and the switch stays
+  off. On, they repeat the line's rule. They leave the agent no judgement
+  of its own: no default to show, no asking about format first, and a
+  format preference in `TASTE.md` or a memory does not change it. The
+  `oculus-lectures` skill points there.
 - **A reply shows at most one slide and three clips**, in the order it
   names them (`remarkCourseCap`, `app/src/components/markdown/course/cap.ts`):
   any more stay their chips (`CourseBlock`'s `chip` group). The caps hold

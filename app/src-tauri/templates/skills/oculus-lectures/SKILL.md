@@ -77,11 +77,12 @@ courses/MULT20015_2026_SM2/Course/Recordings/2026-09-14-mo-l105#t=1091-1103
 hit's reference covers its whole passage: narrow it to the seconds that carry
 the point (18:11 is 1091) once you have read them.
 
-## 4. Show the stretch when it is the answer
+## 4. Show the stretch when the student wants it shown
 
 In the Oculus chat, a stretch written as a picture in a paragraph of its own
-plays in the reply; the chat instructions give the form and when to use it,
-under "Showing a slide or a lecture clip":
+plays in the reply. The student decides when: the `Show me:` line before
+their message, or a message that asks to see it. The chat instructions give
+the form and the rule, under "Showing a slide or a lecture clip":
 
 ```markdown
 ![Phase kickback, in the lecturer's words](courses/MULT20015_2026_SM2/Course/Recordings/2026-09-14-mo-l105#t=1085-1118)

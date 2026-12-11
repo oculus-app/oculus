@@ -1,8 +1,8 @@
 //! Show me, the student's switch for whether an answer shows the slide and
-//! lecture clips it rests on: the line it puts before a run's prompt, never
-//! in the stored row. Only "on" has a line; off, the default, is the chat
-//! instructions' own rule. See docs/harness.md, "Show me is the student's
-//! switch".
+//! lecture clips it rests on: the line it puts before a run's prompt when it
+//! is on, never in the stored row. The chat instructions ("Showing a slide or
+//! a lecture clip") read a message with no line as off, so the agent never
+//! decides by itself. See docs/harness.md, "Show me is the student's switch".
 
 use sqlx::SqlitePool;
 
@@ -32,9 +32,11 @@ pub(super) async fn on(pool: &SqlitePool, opts: &SendOptions) -> bool {
     }
 }
 
-/// `prompt` under the switch's line when it is on; as it is when off.
+/// `prompt` under the switch's line when it is on; as it is when off, which
+/// the instructions spell out, so no run carries an off line. A slash command
+/// stays first, as its CLI reads it (`handoff/store.rs`).
 pub(super) fn with_line(on: bool, prompt: String) -> String {
-    if !on {
+    if !on || prompt.trim_start().starts_with('/') {
         return prompt;
     }
     format!(
@@ -59,6 +61,13 @@ mod tests {
     }
 
     #[test]
+    fn a_slash_command_stays_first() {
+        for on in [true, false] {
+            assert_eq!(with_line(on, "/compact".into()), "/compact");
+        }
+    }
+
+    #[test]
     fn on_caps_the_pictures_and_says_when_nothing_matches() {
         let on = with_line(true, String::new());
         assert!(
@@ -66,6 +75,44 @@ mod tests {
             "{on}"
         );
         assert!(on.contains("say so in one sentence"), "{on}");
+    }
+
+    /// The chat instructions' rule for pictures follows the line: off
+    /// unless a message carries it or asks to see, and no judgement or
+    /// standing preference of the agent's own.
+    #[test]
+    fn the_chat_instructions_follow_the_switch() {
+        let brief = include_str!("../../../templates/HARNESS.template.md");
+        let start = brief.find("### Showing a slide or a lecture clip").unwrap();
+        let rest = &brief[start + 4..];
+        let rule = rest[..rest.find("\n### ").unwrap()]
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        for said in [
+            "No `Show me:` line: Show me is off",
+            "whatever an earlier message's line said",
+            "show no slide or clip",
+            "that message itself asks to see one",
+            "`Show me: on.`",
+            "say so in one sentence",
+            "does not change it",
+        ] {
+            assert!(rule.contains(said), "the rule lacks {said:?}: {rule}");
+        }
+        assert_eq!(
+            rule.matches("at most one slide and up to three clips")
+                .count(),
+            2,
+            "both states cap the pictures: {rule}"
+        );
+        for gone in [
+            "Answer with these defaults",
+            "beats them",
+            "one line in `TASTE.md`",
+        ] {
+            assert!(!rule.contains(gone), "the rule still says {gone:?}");
+        }
     }
 
     #[tokio::test]
