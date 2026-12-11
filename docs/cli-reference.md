@@ -1881,7 +1881,7 @@ The first run decodes the slide stream (never the room camera), cuts it where th
 changes, grabs one frame per stretch into the recording's `span-frames/` and stores the
 stretches; a lecture whose slide stream is dead is cut at transcript pauses and gets no
 frames. Nothing leaves the machine without `--embed`: it prints how many frames wait and
-what they would cost, which Settings → Library's estimate also counts.
+what they would cost, which the Settings → Embeddings estimate also counts.
 
 Usage: oculus lecture spans [OPTIONS] <LECTURE_ID>
 

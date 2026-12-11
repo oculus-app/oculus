@@ -194,7 +194,7 @@ pub(crate) struct LectureEndArgs {
 /// `span-frames/` and stores the stretches; a lecture whose slide stream is
 /// dead is cut at transcript pauses and gets no frames. Nothing leaves the
 /// machine without `--embed`: it prints how many frames wait and what they
-/// would cost, which Settings → Library's estimate also counts.
+/// would cost, which the Settings → Embeddings estimate also counts.
 #[derive(Args)]
 pub(crate) struct LectureSpansArgs {
     /// Lecture id, as `oculus list -l` prints it; a unique prefix is enough
