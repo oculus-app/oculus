@@ -237,6 +237,10 @@ const SETTINGS_INFO: Record<SettingsPageId, { description: string; words: readon
     description: "opencode providers and the models they offer",
     words: ["ai", "models", "model", "providers", "api key", "sign in", "oauth", "openai", "anthropic", "price", "picker", "context"],
   },
+  translation: {
+    description: "The language you learn in and the language you translate to",
+    words: ["language", "translate", "translation", "right-click", "selection", "learning language", "key terms", "explain code", "my language"],
+  },
   jobs: {
     description: "Which model runs each background job",
     words: ["ai", "model", "reasoning", "background", "tasks", "summaries", "which model", "cost", "billing", "attention"],

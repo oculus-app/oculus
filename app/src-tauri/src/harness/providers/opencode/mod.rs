@@ -52,6 +52,7 @@ pub const NAMING_AGENT: &str = "oculus-namer";
 pub const REVISION_AGENT: &str = "oculus-revision-marker";
 pub const LECTURE_END_AGENT: &str = "oculus-lecture-end";
 pub const WIDGET_AGENT: &str = "oculus-widget";
+pub const TRANSLATE_AGENT: &str = "oculus-translator";
 pub const SIDE_AGENT: &str = "oculus-side-window";
 
 pub const CONFIG_NAME: &str = crate::agents::OPENCODE_CONFIG_NAME;

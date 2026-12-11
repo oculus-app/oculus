@@ -1240,7 +1240,7 @@ folder in the system temp dir, removed with the turn (`EmptyCwd`), never
 brief is Claude's
 `--append-system-prompt`, Codex's `developerInstructions` or `agy`'s
 `systemPrompt.append`; opencode takes it as a hidden agent's prompt
-(`oculus-namer`, `oculus-lecture-end`, `oculus-widget` and
+(`oculus-namer`, `oculus-lecture-end`, `oculus-widget`, `oculus-translator` and
 the others in `agents/opencode.json`). It has no tools on any agent:
 
 | Agent | How |
@@ -3537,8 +3537,8 @@ which has no default anywhere. A stored Claude job
 selection resolves to its Windows default in memory without rewriting the
 stored setting; supported provider selections keep their saved model and level.
 
-Chaptering, the lecture end, thread naming, revision marking and widget
-questions each name an ordered list
+Chaptering, the lecture end, thread naming, revision marking, widget
+questions and translation each name an ordered list
 of models (agent, model and level) in a Settings → Jobs
 row using `ModelPicker`. The first runs; when its run fails for any reason —
 the CLI won't start, the turn errors, the reply is empty or rejected — the next one runs (`jobs::try_each`), and when all fail the error names each
@@ -3556,6 +3556,14 @@ takes several (never the same model twice). `withEntry` enforces it in the
 dialog, where the add menu offers only the agents the list doesn't hold yet;
 both parsers (`one_per_agent`, `onePerAgent`) keep the first of a stored list's
 clashing entries.
+
+**Translation** (`translation`) runs a selection's translation or code
+explanation ([ui.md](./ui.md#translating-a-selection)) through
+`translate_selection`; its default is the thread-naming one (Claude Haiku,
+Codex `gpt-5.6-luna` at `medium` on Windows), a short reply the student waits
+for. The Rust command makes one tool-less turn per call under
+`oculus-translator`, with the brief in `translate/prompt.rs` and no timeout;
+`translate_cancel` stops it, and no fallback model starts after a stop.
 
 An empty list switches the job off: it fails with "No model is set", and thread
 naming is skipped. **Widget questions** (`widgetAsk`) starts off — its default

@@ -1226,6 +1226,9 @@ and the elements stay on **file time**.
   or entering player fullscreen restores the saved side when there is room.
   The header offers a dock drag grip only when all four edges are available;
   split and narrow players stay at the bottom with no grip or grab cursor.
+- **The transcript's text selects, and translates from a right-click**
+  ([ui.md](./ui.md#translating-a-selection)): each cue's text is
+  `data-selectable`, and a row seeks on click only when no text is selected.
 - **The transcript is virtualised** (~2500 cues a lecture) through `FollowList`.
   Its bottom padding (44px) is Back to live's height, its lift and a gap, so
   the last lines scroll clear of the pill.

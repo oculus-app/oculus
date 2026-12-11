@@ -12,7 +12,8 @@ export type JobId =
   | "lectureEnd"
   | "threadNaming"
   | "revisionMarking"
-  | "widgetAsk";
+  | "widgetAsk"
+  | "translation";
 
 /** `reasoningEffort` is null only for a model that takes no level. */
 export interface JobSelection {
@@ -56,6 +57,11 @@ export const JOBS: {
     label: "Widget questions",
     description: "Answer a chat widget's request once you allow it. Off until you choose a model.",
   },
+  {
+    id: "translation",
+    label: "Translation",
+    description: "Translate a selection, or explain selected code, in your language.",
+  },
 ];
 
 const JOB_IDS = new Set<string>(JOBS.map((j) => j.id));
@@ -73,6 +79,7 @@ export const DEFAULT_JOB_MODELS: JobModels = {
   revisionMarking: [{ provider: "codex", model: "gpt-6-luna", reasoningEffort: "medium" }],
   // Agent-written code spends on it, so it stays off until a model is chosen.
   widgetAsk: [],
+  translation: [{ provider: "claude", model: "claude-haiku-4-5-20251001", reasoningEffort: null }],
 };
 
 if (!providerAvailability("claude").supported) {

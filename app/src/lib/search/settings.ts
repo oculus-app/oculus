@@ -14,6 +14,7 @@ import {
   Robot,
   SpeakerHigh,
   Timer,
+  Translate,
   Waveform,
   type Icon,
 } from "@phosphor-icons/react";
@@ -41,6 +42,7 @@ export type SettingsPageId =
   | "instructions"
   | "skills"
   | "opencode"
+  | "translation"
   | "jobs"
   | "parsing"
   | "embeddings"
@@ -74,6 +76,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "instructions", label: "Instructions", icon: NotePencil, group: "AI" },
   { id: "skills", label: "Skills and MCP", icon: PuzzlePiece, group: "AI", fullBleed: true },
   { id: "opencode", label: "opencode", icon: OpencodeIcon, group: "AI", fullBleed: true },
+  { id: "translation", label: "Translation", icon: Translate, group: "AI" },
   { id: "jobs", label: "Jobs", icon: Lightning, group: "AI" },
   { id: "parsing", label: "Parsing", icon: FilePdf, group: "Library" },
   { id: "embeddings", label: "Embeddings", icon: Graph, group: "Library" },
@@ -193,6 +196,12 @@ export const SETTINGS_ENTRIES: readonly SettingsEntry[] = [
   // The page's two tabs; it switches to the one a result names.
   ...section("opencode", "Providers", ["sign in", "connect", "disconnect", "api key", "oauth"]),
   ...section("opencode", "Models", ["offered", "hidden", "picker", "price", "context", "capabilities"]),
+
+  page("translation", ["ai", "language", "translate", "right-click", "selection", "code explanation"]),
+  ...rows("translation", "Translation", [
+    ["Learning language", ["course language", "taught in", "source language", "key terms", "english"]],
+    ["Translate to", ["my language", "target language", "mother tongue", "locale"]],
+  ]),
 
   page("jobs", ["ai", "model", "reasoning"]),
   ...rows("jobs", "Jobs", JOBS.map((job) => [job.label] as const)),
