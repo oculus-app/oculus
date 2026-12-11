@@ -977,9 +977,10 @@ policy, and `app/tests/repo/csp.test.ts` pins it. Scripts come only from the
 app's own bundle (`'self'`, plus `'wasm-unsafe-eval'` for the maths and
 whiteboard wasm; never `'unsafe-eval'`); connections go to the app, the IPC,
 the media server on `127.0.0.1`, `data:` and `blob:`; images and media come from
-the app, `asset:`, the media server, `data:` and `blob:`; frames only from the app
-and the media server; no objects, `<base>` or form posts. No remote host is
-listed, so a remote image or script in a reply or a note never loads: an
+the app, `asset:`, the media server, `data:` and `blob:`; frames only from the app,
+the media server and Vimeo's player (`https://player.vimeo.com`, for a video card
+playing in place, [viewers.md](./viewers.md)); no objects, `<base>` or form posts.
+No other remote host is listed, so a remote image or script in a reply or a note never loads: an
 `https:` image in markdown renders as a link to it (`MdImage` in
 `MdComponents.tsx`). Tauri adds a nonce or hash for its own inline scripts;
 `dangerousDisableAssetCspModification: ["style-src"]` keeps styles

@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-// The app window's CSP (docs/frontend.md#the-app-window-runs-under-a-strict-csp)
+// The app window's CSP (docs/frontend.md#the-app-window-runs-under-a-strict-csp),
+// its one exception (the Vimeo player a video card frames, in `frame-src`),
 // and the one rule that keeps it compatible with sandboxed pages: a frame
 // that runs scripts loads the kit's host page, never `srcdoc`, which would
 // inherit this policy and run nothing.
@@ -11,7 +12,10 @@ const APP = join(import.meta.dir, "../..");
 const conf = JSON.parse(readFileSync(join(APP, "src-tauri/tauri.conf.json"), "utf8"));
 const csp: Record<string, string> = conf.app.security.csp;
 
-test("the app window has a CSP with no eval, no inline script and no remote host", () => {
+/** The only remote host in the policy: the player a web video card frames. */
+const EMBED_HOSTS = ["https://player.vimeo.com"];
+
+test("the app window has a CSP with no eval, no inline script and no remote host but the video embed", () => {
   expect(csp).toBeObject();
   expect(csp["default-src"]).toBe("'self'");
   expect(csp["script-src"]).toBe("'self' 'wasm-unsafe-eval'");
@@ -21,7 +25,7 @@ test("the app window has a CSP with no eval, no inline script and no remote host
     expect([directive, sources]).not.toEqual([directive, expect.stringMatching(/'unsafe-eval'|(^|\s)\*(\s|$)|https?:(\s|$)/)]);
     // Loopback (the media server) and the platform's own asset and IPC hosts only.
     for (const host of sources.match(/https?:\/\/\S+/g) ?? [])
-      expect([directive, host]).toEqual([directive, expect.stringMatching(/^https?:\/\/(127\.0\.0\.1:\*|asset\.localhost|ipc\.localhost)$/)]);
+      if (!(directive === "frame-src" && EMBED_HOSTS.includes(host))) expect([directive, host]).toEqual([directive, expect.stringMatching(/^https?:\/\/(127\.0\.0\.1:\*|asset\.localhost|ipc\.localhost)$/)]);
   }
   expect(csp["script-src"]).not.toContain("'unsafe-inline'");
 });
