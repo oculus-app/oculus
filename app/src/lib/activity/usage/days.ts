@@ -14,8 +14,9 @@ export interface UsageDay {
 /** Days the chart and its totals cover, today included. */
 export const CHART_DAYS = 30;
 
-/** Days read back from today, so a streak can run past the chart. */
-const HISTORY_DAYS = 366;
+/** Days read back from today, so a streak can run past the chart, and
+ *  Home's heatmap can show its widest year. */
+const HISTORY_DAYS = 7 * 53;
 
 /** Local `YYYY-MM-DD`, the same prefix `usage_hours.hour` carries. */
 export function dayKey(d: Date): string {
@@ -167,4 +168,19 @@ export function heatLevel(activeSeconds: number): 0 | 1 | 2 | 3 | 4 {
   if (mins < 60) return 2;
   if (mins < 120) return 3;
   return 4;
+}
+
+/** Home's heatmap: cell and gap in px, and the day-label column before the
+ *  cells (24px of labels and an 8px gap). */
+export const HEAT_CELL = 12;
+export const HEAT_GAP = 3;
+const HEAT_LABELS = 32;
+/** Fewest and most weeks the heatmap shows: a term, and a year. */
+export const HEAT_MIN_WEEKS = 12;
+export const HEAT_MAX_WEEKS = 53;
+
+/** As many whole weeks as fit in `width` px, between a term and a year. */
+export function heatWeeks(width: number): number {
+  const fit = Math.floor((width - HEAT_LABELS + HEAT_GAP) / (HEAT_CELL + HEAT_GAP));
+  return Math.max(HEAT_MIN_WEEKS, Math.min(HEAT_MAX_WEEKS, fit));
 }

@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CaretRight } from "@phosphor-icons/react";
 import { useTabActive } from "@/components/tabs/TabContext";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  HEAT_MIN_WEEKS,
   bestStreak,
   chartDays,
   dayKey,
   fmtUsage,
-  heatLevel,
+  heatWeeks,
   loadUsageDays,
   perDayUsed,
   rangeTotals,
@@ -16,32 +17,23 @@ import {
   weekColumns,
   type UsageDay,
 } from "@/lib/activity/usage";
-import { displayLocale } from "@/lib/format/locale";
-import { cn } from "@/lib/utils";
 import { ActivityCard } from "./ActivityCard";
 import { EVENTS, POLL_MS } from "./activity/constants";
 import { Panel, PanelLink } from "./Panel";
+import { DayActivity } from "./rhythm/DayActivity";
+import { Heatmap } from "./rhythm/Heatmap";
 import { useHomeSection } from "./useHomeSection";
 
-/** Columns of the heatmap: about four months. */
-const WEEKS = 18;
-
-/** Cell and gap in px; the month labels are placed on the same pitch. */
-const CELL = 12;
-const GAP = 3;
-
-/** Heat steps 0–4 as tints of the brand over the panel. */
-const HEAT = ["bg-surface-raised", "bg-brand/25", "bg-brand/50", "bg-brand/75", "bg-brand"];
-
-const DAY_LABELS = ["Mon", "", "Wed", "", "Fri", "", "Sun"];
-
 /**
- * The study habit at a glance: the current streak and the average active day
- * over the last 30, beside a heatmap of active time per day. Activity opens
- * the full 30-day chart (`ActivityCard`) in a dialog.
+ * The study habit at a glance, across Home's width: the current streak, the
+ * average active day over the last 30 and the days studied, over a heatmap of
+ * active time per day with as many weeks as fit, up to a year. A picked day's
+ * activity shows under it (`DayActivity`), today's when Home opens. Activity
+ * opens the full 30-day chart (`ActivityCard`) in a dialog.
  */
 export function RhythmCard({ now }: { now: Date }) {
   const [days, setDays] = useState<Map<string, UsageDay> | null>(null);
+  const [version, setVersion] = useState(0);
   const [open, setOpen] = useState(false);
   const active = useTabActive();
 
@@ -52,6 +44,7 @@ export function RhythmCard({ now }: { now: Date }) {
         console.error(e);
         setDays(new Map());
       });
+    setVersion((v) => v + 1);
   }, []);
 
   useHomeSection(reload, EVENTS);
@@ -63,16 +56,38 @@ export function RhythmCard({ now }: { now: Date }) {
     return () => clearInterval(id);
   }, [active, reload]);
 
+  // As many weeks as the panel's width holds, measured on the heatmap's own box.
+  const box = useRef<HTMLDivElement>(null);
+  const [count, setCount] = useState(HEAT_MIN_WEEKS);
+  const loaded = days !== null;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    // Less the box's 4px padding a side, which keeps the picked day's ring in.
+    const fit = () => setCount(heatWeeks(el.clientWidth - 8));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [loaded]);
+
   const today = dayKey(now);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const weeks = useMemo(() => weekColumns(now, WEEKS), [today]);
+  const weeks = useMemo(() => weekColumns(now, count), [today, count]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const month = useMemo(() => chartDays(now), [today]);
+  const first = weeks[0]?.[0]?.key ?? today;
+
+  // The day under the heatmap: today until one is picked, and today again
+  // once the picked day falls off the weeks shown.
+  const [picked, setPicked] = useState<string | null>(null);
+  const selected = picked && picked >= first && picked <= today ? picked : today;
 
   const streak = days ? usageStreak(days, now) : 0;
   const best = days ? bestStreak(days) : 0;
   const studiedToday = (days?.get(today)?.active ?? 0) > 0;
   const avg = days ? perDayUsed(rangeTotals(days, month)) : 0;
+  const studied = days ? weeks.flat().filter((d) => d && (days.get(d.key)?.active ?? 0) > 0).length : 0;
 
   const streakNote = studiedToday
     ? "You've studied today. Keep it going."
@@ -83,6 +98,7 @@ export function RhythmCard({ now }: { now: Date }) {
   return (
     <Panel
       title="Your study rhythm"
+      className="@min-[820px]/home:col-span-2"
       action={
         <PanelLink onClick={() => setOpen(true)}>
           Activity
@@ -93,17 +109,23 @@ export function RhythmCard({ now }: { now: Date }) {
       {days === null ? (
         <Skeleton className="h-36 rounded-xl" />
       ) : (
-        <div className="grid gap-6 @min-[640px]/home:grid-cols-[180px_minmax(0,1fr)]">
-          <div className="space-y-5">
+        <>
+          <div className="mb-5 flex flex-wrap gap-x-10 gap-y-4">
             <Figure value={String(streak)} unit="day streak">
               {streakNote} {best > 0 && `Best run: ${best} ${best === 1 ? "day" : "days"}.`}
             </Figure>
             <Figure value={avg > 0 ? fmtUsage(avg) : "—"} unit="">
               on a day you studied, last 30 days
             </Figure>
+            <Figure value={String(studied)} unit="">
+              days studied in the last {weeks.length} weeks
+            </Figure>
           </div>
-          <Heatmap weeks={weeks} days={days} today={today} />
-        </div>
+          <div ref={box} className="min-w-0 overflow-hidden p-1">
+            <Heatmap weeks={weeks} days={days} today={today} selected={selected} onSelect={setPicked} />
+          </div>
+          <DayActivity day={selected} today={today} first={first} version={version} onSelect={setPicked} />
+        </>
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -119,86 +141,12 @@ export function RhythmCard({ now }: { now: Date }) {
 
 function Figure({ value, unit, children }: { value: string; unit: string; children: React.ReactNode }) {
   return (
-    <div>
+    <div className="min-w-[150px]">
       <p className="font-display text-[34px] leading-none font-normal tracking-[-0.02em] tabular-nums text-foreground">
         {value}
         {unit && <span className="ml-1.5 text-[15px] tracking-normal text-muted-foreground">{unit}</span>}
       </p>
       <p className="mt-2 text-[13px] leading-snug text-muted-foreground">{children}</p>
-    </div>
-  );
-}
-
-function Heatmap({
-  weeks,
-  days,
-  today,
-}: {
-  weeks: ReturnType<typeof weekColumns>;
-  days: Map<string, UsageDay>;
-  today: string;
-}) {
-  const studied = weeks.flat().filter((d) => d && (days.get(d.key)?.active ?? 0) > 0).length;
-
-  // A month's name over the first column that starts in it.
-  const months: { col: number; name: string }[] = [];
-  weeks.forEach((week, col) => {
-    const first = week[0];
-    if (!first) return;
-    if (col === 0 || first.date.getDate() <= 7) {
-      months.push({ col, name: first.date.toLocaleDateString(displayLocale, { month: "short" }) });
-    }
-  });
-
-  return (
-    <div className="min-w-0 overflow-x-auto">
-      <div className="w-max">
-        <div className="relative ml-8 h-5 text-[12px] text-muted-foreground" aria-hidden>
-          {months.map((m) => (
-            <span key={m.col} className="absolute" style={{ left: m.col * (CELL + GAP) }}>
-              {m.name}
-            </span>
-          ))}
-        </div>
-        <div className="flex gap-2">
-          <div className="grid w-6 text-[11px] text-muted-foreground" style={{ gridTemplateRows: `repeat(7, ${CELL}px)`, rowGap: GAP }} aria-hidden>
-            {DAY_LABELS.map((l, i) => (
-              <span key={i} className="leading-3">
-                {l}
-              </span>
-            ))}
-          </div>
-          <div
-            role="img"
-            aria-label={`Days studied in the last ${WEEKS} weeks: ${studied}`}
-            className="grid grid-flow-col"
-            style={{ gridTemplateRows: `repeat(7, ${CELL}px)`, gridAutoColumns: `${CELL}px`, gap: GAP }}
-          >
-            {weeks.flat().map((d, i) => {
-              if (!d) return <span key={`empty-${i}`} />;
-              const seconds = days.get(d.key)?.active ?? 0;
-              const isToday = d.key === today;
-              return (
-                <span
-                  key={d.key}
-                  title={`${d.date.toLocaleDateString(displayLocale, { weekday: "short", day: "numeric", month: "short" })}: ${fmtUsage(seconds)}`}
-                  className={cn(
-                    "rounded-[3px]",
-                    isToday && seconds === 0 ? "ring-[1.5px] ring-brand ring-inset" : HEAT[heatLevel(seconds)],
-                  )}
-                />
-              );
-            })}
-          </div>
-        </div>
-        <div className="mt-3 flex items-center justify-end gap-1 text-[12px] text-muted-foreground" aria-hidden>
-          Less
-          {HEAT.map((c) => (
-            <span key={c} className={cn("size-3 rounded-[3px]", c)} />
-          ))}
-          More
-        </div>
-      </div>
     </div>
   );
 }
