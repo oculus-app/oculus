@@ -15,6 +15,7 @@ afterAll(() => {
   for (const k of stubbed) delete globals[k];
 });
 const { MD_COMPONENTS } = await import("@/components/markdown/MdComponents");
+const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { canvasFileUrl } = await import("@/lib/files/canvasLinks");
 
 /** The library chain, with no components: the sanitized tree as React writes it. */
@@ -25,9 +26,11 @@ function sanitized(text: string) {
 /** The library chain with the app's components, outside any subject. */
 function rendered(text: string) {
   return renderToStaticMarkup(
-    <ReactMarkdown {...fileMarkdownPlugins(text)} components={MD_COMPONENTS}>
-      {text}
-    </ReactMarkdown>,
+    <TooltipProvider>
+      <ReactMarkdown {...fileMarkdownPlugins(text)} components={MD_COMPONENTS}>
+        {text}
+      </ReactMarkdown>
+    </TooltipProvider>,
   );
 }
 

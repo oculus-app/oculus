@@ -1,4 +1,6 @@
-import { CircleNotch, X } from "@phosphor-icons/react";
+import { CircleNotch, SidebarSimple, X } from "@phosphor-icons/react";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { OpenOriginal } from "@/components/files/OpenOriginal";
 import { IconAction } from "@/components/markdown/embed/IconAction";
 import type { LinkOut } from "@/lib/files/canvasLinks";
@@ -8,6 +10,34 @@ import type { LinkOut } from "@/lib/files/canvasLinks";
 export function OpenInCanvasIcon({ href }: { href: LinkOut }) {
   return (
     <OpenOriginal href={href} label="Open in Canvas" size="icon-sm" />
+  );
+}
+
+/** Opens the video beside the page instead of in its card. `tabHref` is where
+ *  ⌘-click goes, when that is an in-app page (`newTabClicks`). */
+export function OpenBesideIcon({
+  tabHref,
+  onClick,
+}: {
+  tabHref?: string;
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Open beside"
+          data-tab-href={tabHref}
+          className="size-7 shrink-0 text-muted-foreground"
+          onClick={onClick}
+        >
+          <SidebarSimple size={15} className="scale-x-[-1]" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Open beside</TooltipContent>
+    </Tooltip>
   );
 }
 

@@ -33,7 +33,7 @@ transcript, and a web page.
 | Lecture time and file time: the one mapping; the player's hidden lead | `app/src/lib/lectures/timeline.ts`; `app/src/components/media/player/lead.ts` |
 | Done and Up Next: the lecture's end, the card, its thumbnail | `app/src/lib/lectures/end.ts`, `app/src/components/lectures/UpNext.tsx`, `lecture_thumbnail` in `app/src-tauri/src/lectures/chapters/app.rs` |
 | Library videos | `app/src/components/files/VideoFileViewer.tsx`, `app/src/lib/files/openFile.ts` |
-| A page's video cards: Echo360, Canvas, YouTube/Vimeo; their shared frame, the subject, the stores | `app/src/components/markdown/embed/EmbedVideoCard.tsx`, `app/src/components/markdown/embed/CanvasVideoCard.tsx`, `app/src/components/markdown/embed/WebVideoCard.tsx`, `app/src/components/markdown/embed/card/`, `app/src/components/markdown/embed/EmbedSubject.tsx`, `app/src/stores/lectures/embedDownloadStore.ts`, `app/src/stores/lectures/videoDownloadStore.ts`, `app/src/stores/lectures/webVideoStore.ts` |
+| A page's video cards: Echo360, Canvas, YouTube/Vimeo; their shared frame, playing in place, the subject, the stores | `app/src/components/markdown/embed/EmbedVideoCard.tsx`, `app/src/components/markdown/embed/CanvasVideoCard.tsx`, `app/src/components/markdown/embed/WebVideoCard.tsx`, `app/src/components/markdown/embed/card/`, `app/src/components/markdown/embed/useInlinePlay.ts`, `app/src/components/markdown/embed/LibraryInlinePlayer.tsx`, `app/src/components/markdown/embed/WebInlinePlayer.tsx`, `app/src/components/markdown/embed/EmbedSubject.tsx`, `app/src/stores/lectures/embedDownloadStore.ts`, `app/src/stores/lectures/videoDownloadStore.ts`, `app/src/stores/lectures/webVideoStore.ts` |
 | YouTube and Vimeo metadata (`web_video_info`) | `app/src-tauri/src/sources/oembed.rs` |
 | Transcribe from a player | `app/src/hooks/lectures/useTranscription.ts`, `app/src/components/media/TranscribeEmpty.tsx` |
 | Transcript search and source-index mapping | `app/src/hooks/lectures/useTranscriptSearch.ts` |
@@ -538,6 +538,25 @@ classes work even when there are no dollar delimiters.
   the list, it is `VideoLinkOut`, a button named by the tag’s
   title that opens Canvas. Chat replies don't parse raw HTML, so a tag in one
   shows as its literal text.
+- **Play plays in the card** (a downloaded video, or Vimeo): the card becomes a
+  16:9 frame up to 571px wide over a row with the name and the icon actions
+  (`card/PlayerCard.tsx`). It goes back to rest when another inline player in
+  its pane starts (`useInlinePlay`, on `useOneInlinePlayer`), so one answers
+  the pane's media keys. **Open beside**, an icon at rest and while playing,
+  pauses it and opens the video in the side panel: a file on its page, a web
+  video in the in-app browser. ⌘-click on Play or Open beside opens a new tab.
+  - **A downloaded video** (`LibraryInlinePlayer.tsx`) is the app's media
+    player with no transcript dock, with the captions of the `<video>.vtt`
+    beside the file when there is one, and `useLibraryPlayback` for the one
+    sound.
+  - **A web video** (`WebInlinePlayer.tsx`) is the provider's embed player in
+    a sandboxed iframe (no popups or top navigation), from the one remote
+    `frame-src` host in the app's CSP
+    ([frontend.md](./frontend.md#the-app-window-runs-under-a-strict-csp)). It
+    is registered with the library media, so a lecture or video starting, its
+    tab going to the back or Open beside pauses it through the player's
+    `postMessage` API. Resuming it with the player's own button pauses nothing
+    else.
 - **`<echo-video>` is an Echo360 video**
   (`app/src/components/markdown/embed/EmbedVideoCard.tsx`). The tag's
   `title` (the Canvas iframe's) names the card until the info call answers,
@@ -545,9 +564,8 @@ classes work even when there are no dollar delimiters.
   - **resolving** — the skeleton, with the title when the tag has one;
   - **ready** — the poster from `posterRel`, Echo360's media name without its
     video extension, the length (`fmtDurationSecs`, as lecture rows show it)
-    and a captions mark, then **Play** once `fileRel` is set (the file's row
-    through `openFileSmart`, so the shared media player and its Transcript tab;
-    ⌘-click opens a tab) or **Download**;
+    and a captions mark, then **Play** and Open beside once `fileRel` is set,
+    or **Download**;
   - **downloading** — the percent, a spinner before the first byte,
     "Joining…" while ffmpeg muxes, and Cancel; it turns to Play once the
     file's row has landed;
@@ -558,16 +576,16 @@ classes work even when there are no dollar delimiters.
   Every state but download-off keeps a small Open in Canvas icon (⌘-click for
   a new tab). The info call launches the link in Echo360, which
   records a view, so `embedDownloadStore` asks it once per link per app
-  session and forgets only a rejection. Play that finds no row asks again;
-  the backend clears a deleted file, so the card offers Download.
+  session and forgets only a rejection. Play or Open beside that finds no
+  `files` row asks again; the backend clears a deleted file, so the card
+  offers Download.
 - **`<canvas-video>` is a video file uploaded to Canvas**
   (`app/src/components/markdown/embed/CanvasVideoCard.tsx`), named by its
   `title` without the extension, on a camera tile (Canvas gives no poster). A
   sync never fetches one — they run to hundreds of megabytes — so the card
   looks for a `files` row with this subject and `canvas_id = file-id`
   (`getFileByCanvasId`, again on every `FILE_SCRAPED_EVENT` for that file):
-  found, it shows the size and **Play** (`openFileSmart`, ⌘-click a tab);
-  otherwise **Download**, through `videoDownloadStore` and
+  found, it shows the size, **Play** and Open beside; otherwise **Download**, through `videoDownloadStore` and
   `canvas_download_video` exactly as a module video
   ([frontend.md](./frontend.md#uploads-and-documents-are-ordinary-library-files)),
   then the percent and Cancel, then Play once the row lands. A failure shows
@@ -576,18 +594,20 @@ classes work even when there are no dollar delimiters.
   click (a subject's id is its Canvas course id;
   `app/src/lib/files/canvasLinks.ts`).
 - **`<web-video>` is a YouTube or Vimeo video**
-  (`app/src/components/markdown/embed/WebVideoCard.tsx`), Play only. Its
-  thumbnail, title, channel and (Vimeo only) length come from the provider's
-  oEmbed endpoint through `web_video_info` (`app/src-tauri/src/sources/oembed.rs`,
+  (`app/src/components/markdown/embed/WebVideoCard.tsx`). Its thumbnail,
+  title, channel and (Vimeo only) length come from the provider's oEmbed
+  endpoint through `web_video_info` (`app/src-tauri/src/sources/oembed.rs`,
   in Rust because the webview's CORS refuses it), which checks the provider
-  and the id's charset before building a URL. `webVideoStore` asks once per
-  video per app session and forgets a rejection. Until then, or without an
+  and the id's charset before building a URL. The CSP lists no thumbnail host,
+  so the bundled app shows the camera glyph for it. `webVideoStore` asks once
+  per video per app session and forgets a rejection. Until then, or without an
   answer, the card shows the tag's title (else "YouTube video"/"Vimeo video")
-  and still plays. Play opens `youtube.com/watch?v=<id>` or
-  `vimeo.com/<id>/<hash>` through `openLink`, so an in-app page beside it (⌘-click
-  for a tab of its own); never an iframe in the app's webview, since
-  YouTube refuses embeds from the app's origin. An unknown provider renders
-  nothing.
+  and still plays. A Vimeo video plays in the card (`webVideoEmbed`, with an
+  unlisted video's hash). **YouTube's Play opens `youtube.com/watch?v=<id>`
+  beside** (`openLink`), with no second button: its embed player refuses the
+  app's `tauri://` origin, which sends no referrer (error 153). A video
+  Vimeo won't authorise in an embed shows Vimeo's own error in the frame;
+  Open beside still reaches its page. An unknown provider renders nothing.
 - **A reply goes through `CompactMd`**, whose `.md-compact` rules in `index.css`
   are deliberately *unlayered* — in `@layer base` they would lose to the
   utilities they override. **`InlineMd` flattens blocks** because chapter
@@ -1028,8 +1048,8 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   resize handle and T does nothing; `captions={false}` leaves out the captions
   button. A sound file uses `useMediaPlayer` alone, with its own compact
   bar ([above](#pictures-sound-and-web-pages)). `useLibraryPlayback` is what
-  `VideoFileViewer`, `AudioFileViewer`, Studio's element and a chat card's
-  narration clip share: pause with the tab, and one sound
+  `VideoFileViewer`, `AudioFileViewer`, Studio's element, a page's video card
+  and a chat card's narration clip share: pause with the tab, and one sound
   across lectures and library media.
 - **Course ▸ Media holds the downloaded videos** from module links and
   Canvas-page embeds. Drive lists them as files alongside any `.vtt`
@@ -1037,8 +1057,8 @@ bar. Every video streams from Rust's media server via `mediaSrc()`
   no local copy.
 - **One sound at a time**: a library video playing pauses the lecture
   (`pauseLecturePlayback`) and other library media; a lecture's leader
-  playing pauses every registered library element (`registerLibraryVideo` in
-  `app/src/lib/lectures/media/library.ts`).
+  playing pauses every registered library element and web embed
+  (`registerLibraryVideo` in `app/src/lib/lectures/media/library.ts`).
 - **A video without a transcript offers Transcribe** in its Transcript tab
   (`TranscribeEmpty`). Runs live in `useTranscription`, outside React, so a
   player opened mid-run shows the run; a finished run fires

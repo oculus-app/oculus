@@ -51,8 +51,32 @@ export function webVideoInfo(provider: WebVideoProvider, videoId: string, hash?:
   return ask;
 }
 
-/** Where Play opens the video: the provider's own page, with an unlisted
- *  Vimeo video's hash. */
+/** The provider's embed player a card plays the video in: its URL, and the
+ *  message that pauses it from outside, sent to `origin`. */
+export interface WebEmbed {
+  src: string;
+  origin: string;
+  pause: string;
+}
+
+/**
+ * The embed a video plays in its card, or null for one that opens beside.
+ * YouTube's player refuses the app's origin (error 153, no referrer). The
+ * embed host here is the app's `frame-src` (`tauri.conf.json`).
+ */
+export function webVideoEmbed(provider: WebVideoProvider, videoId: string, hash?: string): WebEmbed | null {
+  if (provider === "youtube") return null;
+  const origin = "https://player.vimeo.com";
+  const query = new URLSearchParams({ autoplay: "1", dnt: "1", ...(hash ? { h: hash } : {}) });
+  return {
+    src: `${origin}/video/${encodeURIComponent(videoId)}?${query}`,
+    origin,
+    pause: JSON.stringify({ method: "pause" }),
+  };
+}
+
+/** The video's page on the provider, with an unlisted Vimeo video's hash: what
+ *  opens beside. */
 export function webVideoUrl(provider: WebVideoProvider, videoId: string, hash?: string): string {
   const id = encodeURIComponent(videoId);
   if (provider === "youtube") return `https://www.youtube.com/watch?v=${id}`;

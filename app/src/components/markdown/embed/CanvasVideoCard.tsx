@@ -1,15 +1,19 @@
 import { ArrowClockwise, DownloadSimple, Play } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { CardShell, CardSkeleton, ErrorText } from "@/components/markdown/embed/card/CardShell";
-import { DownloadProgress, OpenInCanvasIcon } from "@/components/markdown/embed/card/CardActions";
+import { DownloadProgress, OpenBesideIcon, OpenInCanvasIcon } from "@/components/markdown/embed/card/CardActions";
+import { PlayerCard } from "@/components/markdown/embed/card/PlayerCard";
 import { Thumbnail } from "@/components/markdown/embed/card/Thumbnail";
 import { tagSource, videoDisplayName } from "@/components/markdown/embed/card/tagSource";
 import { useEmbedSubject } from "@/components/markdown/embed/EmbedSubject";
+import { LibraryInlinePlayer } from "@/components/markdown/embed/LibraryInlinePlayer";
+import { useInlinePlay } from "@/components/markdown/embed/useInlinePlay";
 import { useLibraryVideo } from "@/components/markdown/embed/useLibraryVideo";
 import { VideoLinkOut } from "@/components/markdown/embed/VideoLinkOut";
 import { canvasFileLink } from "@/lib/files/canvasLinks";
 import { filePageHref, openFileSmart } from "@/lib/files/openFile";
 import { fmtSize } from "@/lib/format/format";
+import { pauseLibraryVideos } from "@/lib/lectures/media";
 import { cancelVideoDownload, downloadVideo, useVideoDownloads } from "@/stores/lectures/videoDownloadStore";
 
 const FALLBACK = "Canvas video";
@@ -18,8 +22,8 @@ const FALLBACK = "Canvas video";
  * A video uploaded to Canvas and embedded in a page (`<canvas-video>`, written
  * by the sync's HTML converter). A sync never fetches one — they run to
  * hundreds of megabytes — so the card offers Download, through the same
- * `videoDownloadStore` as a module video, then Play. Without the library
- * file's subject (`EmbedSubjectProvider`) it is only a link out.
+ * `videoDownloadStore` as a module video, then Play, which plays it in the
+ * card, and Open beside, its file page. Without the library file's subject (`EmbedSubjectProvider`) it is only a link out.
  */
 export function CanvasVideoCard({ fileId, title }: { fileId?: string; title?: string }) {
   const subject = useEmbedSubject();
@@ -55,6 +59,7 @@ function ResolvedCard({
   const { file, recheck } = useLibraryVideo(subject.id, canvasId);
   const download = useVideoDownloads((s) => s.downloads[canvasId]);
   const canvasIcon = <OpenInCanvasIcon href={canvasFileLink(String(canvasId), subject.id)} />;
+  const inline = useInlinePlay();
 
   if (file === undefined) return <CardSkeleton md={md} title={name} />;
 
@@ -73,17 +78,36 @@ function ResolvedCard({
   // row write looks it up again, and a row removed since must fall back to
   // Download even after this session downloaded it.
   if (file) {
+    const size = file.size_bytes != null && <span className="tabular-nums">{fmtSize(file.size_bytes)}</span>;
+    const beside = (
+      <OpenBesideIcon
+        tabHref={filePageHref(file)}
+        onClick={async () => {
+          const current = await recheck();
+          if (!current) return;
+          pauseLibraryVideos();
+          openFileSmart(current);
+        }}
+      />
+    );
+    if (inline.playing) {
+      return (
+        <PlayerCard md={md} title={name} titleHint={titleHint} meta={size} actions={<>{beside}{canvasIcon}</>}>
+          <LibraryInlinePlayer path={file.relative_path} />
+        </PlayerCard>
+      );
+    }
     const play = async () => {
-      const current = await recheck();
-      if (current) openFileSmart(current);
+      if (await recheck()) inline.play();
     };
     return shell(
-      file.size_bytes != null && <span className="tabular-nums">{fmtSize(file.size_bytes)}</span>,
+      size,
       <>
-        <Button data-tab-href={filePageHref(file) ?? undefined} onClick={() => void play()}>
+        <Button data-tab-href={filePageHref(file)} onClick={() => void play()}>
           <Play weight="fill" />
           Play
         </Button>
+        {beside}
         {canvasIcon}
       </>,
     );

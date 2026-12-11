@@ -2,16 +2,20 @@ import { useEffect, useMemo } from "react";
 import { ArrowClockwise, ArrowSquareOut, ClosedCaptioning, DownloadSimple, Play } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { CardShell, CardSkeleton, ErrorText } from "@/components/markdown/embed/card/CardShell";
-import { DownloadProgress, OpenInCanvasIcon } from "@/components/markdown/embed/card/CardActions";
+import { DownloadProgress, OpenBesideIcon, OpenInCanvasIcon } from "@/components/markdown/embed/card/CardActions";
+import { PlayerCard } from "@/components/markdown/embed/card/PlayerCard";
 import { Thumbnail } from "@/components/markdown/embed/card/Thumbnail";
 import { tagSource, videoDisplayName } from "@/components/markdown/embed/card/tagSource";
 import { useEmbedSubject } from "@/components/markdown/embed/EmbedSubject";
+import { LibraryInlinePlayer } from "@/components/markdown/embed/LibraryInlinePlayer";
+import { useInlinePlay } from "@/components/markdown/embed/useInlinePlay";
 import { VideoLinkOut } from "@/components/markdown/embed/VideoLinkOut";
 import { useDataDir } from "@/hooks/backend/useDataDir";
 import { openLink } from "@/lib/shell/tabRouters";
 import { filePagePath, openFileSmart } from "@/lib/files/openFile";
 import { attachmentSrc } from "@/lib/harness/attachments";
 import { fmtDurationSecs } from "@/lib/lectures/format";
+import { pauseLibraryVideos } from "@/lib/lectures/media";
 import {
   DOWNLOAD_OFF,
   cancelEmbedDownload,
@@ -28,8 +32,8 @@ const FALLBACK = "Echo360 video";
 
 /**
  * An Echo360 video embedded in a Canvas page (`<echo-video>`, written by the
- * sync's HTML converter): poster, name and length, then Play once downloaded
- * or Download before. Needs the library file's subject
+ * sync's HTML converter): poster, name and length, then Play (in the card) and
+ * Open beside once downloaded, or Download before. Needs the library file's subject
  * (`EmbedSubjectProvider`); without one it is only a link out. `title` is the
  * Canvas iframe's, shown until Echo360's media name is known.
  */
@@ -53,6 +57,7 @@ export function EmbedVideoCard({ linkId, src, title }: { linkId?: string; src?: 
 function ResolvedCard({ embed, md, name }: { embed: EmbedRef; md: string; name?: string }) {
   const info = useEmbeds((s) => s.infos[embed.linkId]);
   const download = useEmbeds((s) => s.downloads[embed.linkId]);
+  const inline = useInlinePlay();
 
   useEffect(() => {
     void embedInfo(embed);
@@ -81,27 +86,66 @@ function ResolvedCard({ embed, md, name }: { embed: EmbedRef; md: string; name?:
   }
 
   const row = info.row;
+  const title = videoDisplayName(row.name, name ?? FALLBACK);
+  const facts = (
+    <>
+      {row.durationS != null && (
+        <span className="tabular-nums">{fmtDurationSecs(Math.round(row.durationS))}</span>
+      )}
+      {row.hasCaptions && (
+        <span title="Has captions" aria-label="Has captions" className="flex">
+          <ClosedCaptioning size={14} />
+        </span>
+      )}
+    </>
+  );
+  if (inline.playing && row.fileRel) {
+    return (
+      <PlayerCard
+        md={md}
+        title={title}
+        titleHint={row.name || name}
+        meta={facts}
+        actions={
+          <>
+            <Beside embed={embed} fileRel={row.fileRel} />
+            <OpenInCanvasIcon href={embed.src} />
+          </>
+        }
+      >
+        <LibraryInlinePlayer path={row.fileRel} />
+      </PlayerCard>
+    );
+  }
   return (
     <CardShell
       md={md}
       thumbnail={<Poster key={row.posterRel} rel={row.posterRel} />}
-      title={videoDisplayName(row.name, name ?? FALLBACK)}
+      title={title}
       titleHint={row.name || name}
       meta={
         <>
-          {row.durationS != null && (
-            <span className="tabular-nums">{fmtDurationSecs(Math.round(row.durationS))}</span>
-          )}
-          {row.hasCaptions && (
-            <span title="Has captions" aria-label="Has captions" className="flex">
-              <ClosedCaptioning size={14} />
-            </span>
-          )}
+          {facts}
           {row.restrictDownload && !row.fileRel && <span>{DOWNLOAD_OFF}</span>}
           {download?.status === "error" && <ErrorText>{download.error}</ErrorText>}
         </>
       }
-      actions={<RowActions embed={embed} row={row} download={download} />}
+      actions={<RowActions embed={embed} row={row} download={download} onPlay={inline.play} />}
+    />
+  );
+}
+
+/** Open beside: the downloaded file's page, the card's player paused. */
+function Beside({ embed, fileRel }: { embed: EmbedRef; fileRel: string }) {
+  return (
+    <OpenBesideIcon
+      tabHref={filePagePath(embed.subjectId, fileRel)}
+      onClick={async () => {
+        const file = await embedFile(embed, fileRel);
+        if (!file) return;
+        pauseLibraryVideos();
+        openFileSmart(file);
+      }}
     />
   );
 }
@@ -110,18 +154,19 @@ function RowActions({
   embed,
   row,
   download,
+  onPlay,
 }: {
   embed: EmbedRef;
   row: EmbedRow;
   download: EmbedDownload | undefined;
+  onPlay: () => void;
 }) {
   const fileRel = row.fileRel;
   const canvasIcon = <OpenInCanvasIcon href={embed.src} />;
 
   if (fileRel) {
     const play = async () => {
-      const file = await embedFile(embed, fileRel);
-      if (file) openFileSmart(file);
+      if (await embedFile(embed, fileRel)) onPlay();
     };
     return (
       <>
@@ -129,6 +174,7 @@ function RowActions({
           <Play weight="fill" />
           Play
         </Button>
+        <Beside embed={embed} fileRel={fileRel} />
         {canvasIcon}
       </>
     );
