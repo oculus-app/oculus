@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import { parseHTML } from "linkedom";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CalEvent } from "@/lib/planning/calendar";
@@ -8,7 +9,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 mock.module("@/components/calendar/EventPopover", () => ({
   EventPopover: ({ children }: { children: ReactNode }) => children,
 }));
-mock.module("@/components/calendar/EventCard", () => ({ EventCard: () => null }));
+// The card is not mocked: a module mock outlives this file, and
+// eventCardOpens.test.tsx renders the real one. Its imports need a document.
+const bare = !("document" in globalThis);
+const dom = parseHTML("<!doctype html><html><body></body></html>");
+if (bare) Object.assign(globalThis, { window: dom.window, document: dom.document });
 const { WeekView } = await import("@/components/calendar/WeekView");
 const { DayView } = await import("@/components/calendar/DayView");
 const { MonthView } = await import("@/components/calendar/MonthView");
@@ -16,6 +21,7 @@ const { AgendaView } = await import("@/components/calendar/AgendaView");
 const { FoldedList, foldSummary } = await import("@/components/calendar/FoldedList");
 const { EventRow } = await import("@/components/calendar/EventRow");
 const { ClassBlock } = await import("@/components/calendar/week/ClassBlock");
+if (bare) for (const key of ["window", "document"]) Reflect.deleteProperty(globalThis, key);
 
 const day = new Date(2026, 9, 26);
 const at = (hour: number, minute = 0, dayOffset = 0) =>
