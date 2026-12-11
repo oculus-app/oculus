@@ -60,7 +60,11 @@ fn errors(seen: &Seen) -> Vec<(String, String, String)> {
 fn a_sync_stops_at_the_first_dead_session_and_says_so_once() {
     let r = rig(|_, _| refused(401, &[], b"{}", paused()));
     let seen = Arc::new(Seen::default());
-    let engine = Engine::new(&r.dir, Box::new(Spy(seen.clone()))).with_courses_in_flight(1);
+    // Ed's own thread asks Canvas for the course's Ed tool, which can be in
+    // flight beside the first refused request; in turn, nothing races it.
+    let engine = Engine::new(&r.dir, Box::new(Spy(seen.clone())))
+        .with_courses_in_flight(1)
+        .with_ed_after_canvas();
 
     let attempted = engine.scrape(&subjects());
 
@@ -85,7 +89,12 @@ fn a_sync_stops_at_the_first_dead_session_and_says_so_once() {
         .map(|(course, _)| course.clone())
         .collect();
     assert!(!courses.contains(&"COMP2".to_string()), "{courses:?}");
-    assert_eq!(r.forwards().len(), 1, "later requests never reach keyd");
+    assert_eq!(
+        r.paths().len(),
+        1,
+        "later requests reach keyd: {:?}",
+        r.paths()
+    );
 }
 
 #[test]
