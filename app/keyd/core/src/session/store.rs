@@ -309,6 +309,8 @@ mod tests {
         assert_eq!(generation.get(), seen);
     }
 
+    // Windows gives `vault.bin` no stamp, so there is no fast path to refuse.
+    #[cfg(unix)]
     #[test]
     fn absorb_with_loaded_takes_the_lock_when_vault_changed_under_it() {
         let dir = Scratch::new("session-absorb-raced");

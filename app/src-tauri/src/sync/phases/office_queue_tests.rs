@@ -476,11 +476,22 @@ fn cancellation_drops_unstarted_conversions_and_keeps_manifest_consistent() {
 
     // Hold file 1 inside the converter until file 2 is downloaded and queued,
     // then cancel right as file 3 is requested so file 2 is dropped unstarted.
+    // File 2 waits for file 1's conversion to start: a worker that woke late
+    // would otherwise find the cancel, or file 2 in the same batch.
     let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let started = Arc::new((Mutex::new(false), Condvar::new()));
     let gate_keyd = Arc::clone(&gate);
+    let started_keyd = Arc::clone(&started);
     let spy_keyd = Arc::clone(&spy);
     let served = files.clone();
     let keyd = FakeKeyd::start(&dir, move |header, _| {
+        if header["op"] == "forward"
+            && header["path"].as_str() == Some("/api/v1/files/52/public_url")
+        {
+            let (lock, cv) = &*started_keyd;
+            let wait = Duration::from_secs(30);
+            drop(cv.wait_timeout_while(lock.lock().unwrap(), wait, |s| !*s));
+        }
         if header["op"] == "forward"
             && header["path"].as_str() == Some("/api/v1/files/53/public_url")
         {
@@ -495,12 +506,16 @@ fn cancellation_drops_unstarted_conversions_and_keeps_manifest_consistent() {
     let converted = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
     let conv_ref = Arc::clone(&converted);
     let gate_conv = Arc::clone(&gate);
+    let started_conv = Arc::clone(&started);
     Engine::new(&dir, Box::new(Spy(Arc::clone(&spy))))
         .with_download_workers(0)
         .with_pdf_parsing(false)
         .with_options(modules_only())
         .with_office_converter(move |bytes, _| {
             if bytes == b"doc-1" {
+                let (flag, ready) = &*started_conv;
+                *flag.lock().unwrap() = true;
+                ready.notify_all();
                 let (lock, cv) = &*gate_conv;
                 let mut open = lock.lock().unwrap();
                 while !*open {
@@ -556,10 +571,20 @@ fn expired_canvas_session_stops_queuing_and_drops_unstarted_conversions() {
     let dir = setup_data_dir("oq-expire");
     let spy = Arc::new(SpyState::default());
 
+    // File b waits for file a's conversion to start, as in the cancel test.
     let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let started = Arc::new((Mutex::new(false), Condvar::new()));
     *spy.on_expired.lock().unwrap() = Some(Arc::clone(&gate));
+    let started_keyd = Arc::clone(&started);
     let served = files.clone();
     let _keyd = FakeKeyd::start(&dir, move |header, _| {
+        if header["op"] == "forward"
+            && header["path"].as_str() == Some("/api/v1/files/62/public_url")
+        {
+            let (lock, cv) = &*started_keyd;
+            let wait = Duration::from_secs(30);
+            drop(cv.wait_timeout_while(lock.lock().unwrap(), wait, |s| !*s));
+        }
         if header["op"] == "forward"
             && header["path"].as_str() == Some("/api/v1/files/63/public_url")
         {
@@ -571,12 +596,16 @@ fn expired_canvas_session_stops_queuing_and_drops_unstarted_conversions() {
     let converted = Arc::new(Mutex::new(Vec::<Vec<u8>>::new()));
     let conv_ref = Arc::clone(&converted);
     let gate_conv = Arc::clone(&gate);
+    let started_conv = Arc::clone(&started);
     Engine::new(&dir, Box::new(Spy(Arc::clone(&spy))))
         .with_pdf_parsing(false)
         .with_download_workers(0)
         .with_options(modules_only())
         .with_office_converter(move |bytes, _| {
             if bytes == b"doc-a" {
+                let (flag, ready) = &*started_conv;
+                *flag.lock().unwrap() = true;
+                ready.notify_all();
                 let (lock, cv) = &*gate_conv;
                 let mut open = lock.lock().unwrap();
                 while !*open {
