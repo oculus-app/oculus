@@ -93,9 +93,10 @@ fallback whenever `search` cannot run.
 - There is **no `-C`/context flag**, by design — see the two passes above.
 - It scans **subject by subject, then by path, and stops at the limit**, so a
   truncated result is biased rather than sampled: a broad pattern at `-n 6`
-  returns six hits from the first subject and silence from the rest. It does
-  say `stopped at N matches` when this happens — treat that as "narrow the
-  pattern or add `-s`", not as "that is all there is".
+  returns six hits from the first subject and silence from the rest. It always
+  says `stopped at N matches` when this happens (on stderr under `-l` or
+  `--json`) — treat that as "narrow the pattern or add `-s`", not as "that is
+  all there is".
 - **`-c` narrows to one kind of thing before the limit bites** — `-c ed`,
   `-c announcement`, `-c assignment`, `-c file` (the slide decks, downloads
   and module videos), `-c page`, `-c module`, `-c quiz`, `-c lessons`,
@@ -108,7 +109,9 @@ fallback whenever `search` cannot run.
   answer. `oculus files` takes the same flag with the same spelling.
 - `-F` treats the pattern as literal text — reach for it when the query has
   `.`, `(`, `*` or `?` in it.
-- `-l` prints matching paths only; `-n` caps the hits (default 40).
+- `-l` prints matching paths only, and its `-n` counts files rather than
+  lines; `-n` caps the hits (default 40). An `-l` with nothing to list says
+  `no matches` on stderr.
 - `-s` is **repeatable**: `-s INFO30006 -s COMP30026`.
 
 ## `oculus search` — by meaning, and it can fail
@@ -145,6 +148,9 @@ Use it to *locate* before reading, when a filename is half-remembered.
 repeatable: `home`, `syllabus`, `upload`, `document`, `whiteboard`, `notebook`,
 `page`, `assignment`, `quiz`, `announcement`, `ed`, `lessons`, `file`,
 `module`, `image`, `other`. `--indexed` keeps only what retrieval can see.
+It lists 200 files unless `-n` says otherwise, and a cut-short list says
+`listed N of M files` on stderr. Its paths are whole library paths, as `read`,
+attachments and citations take them.
 
 **The `indexed` column is how many pages are searchable.** A PDF showing none
 has never been parsed — a real state, not a bug, and not something to work

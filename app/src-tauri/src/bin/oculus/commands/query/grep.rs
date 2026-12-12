@@ -6,7 +6,9 @@ impl Ctx {
     /// Pattern search across both halves of the library.
     ///
     /// Scans in path order and stops at the limit, so PDF text and markdown
-    /// interleave instead of one half crowding out the other.
+    /// interleave instead of one half crowding out the other. With `-l` the
+    /// limit counts files, as grep's does. A cut-short list always says so:
+    /// a caller reads a silent one as everything there is.
     pub(crate) fn grep(&self, args: &GrepArgs) -> Result<(), String> {
         let pool = self.db().ok_or("the library index lives in the database")?;
         let ids = self.subject_ids(&pool, &args.subject)?;
@@ -73,22 +75,34 @@ impl Ctx {
                         line_no: page_no.is_none().then_some(i + 1),
                         line: line.trim().to_string(),
                     });
+                    if args.files_with_matches {
+                        continue 'files;
+                    }
                 }
             }
         }
 
+        let unit = if args.files_with_matches {
+            "files"
+        } else {
+            "matches"
+        };
+        let stopped = format!("stopped at {limit} {unit} — raise it with -n");
+        // `-l` and `--json` keep stdout a bare list, so their notes go to stderr.
+        if truncated && (self.json || args.files_with_matches) {
+            eprintln!("{stopped}");
+        }
+
         if args.files_with_matches {
-            let mut seen: Vec<&str> = Vec::new();
-            for h in &hits {
-                if !seen.contains(&h.path.as_str()) {
-                    seen.push(&h.path);
-                }
-            }
             if self.json {
-                return self.emit(&seen);
+                let paths: Vec<&str> = hits.iter().map(|h| h.path.as_str()).collect();
+                return self.emit(&paths);
             }
-            for p in seen {
-                println!("{p}");
+            if hits.is_empty() {
+                eprintln!("no matches");
+            }
+            for h in &hits {
+                println!("{}", h.path);
             }
             return Ok(());
         }
@@ -115,13 +129,7 @@ impl Ctx {
         }
         if truncated {
             println!();
-            println!(
-                "{}",
-                paint(
-                    &format!("stopped at {limit} matches — raise it with -n"),
-                    DIM
-                )
-            );
+            println!("{}", paint(&stopped, DIM));
         }
         Ok(())
     }

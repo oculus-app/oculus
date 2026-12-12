@@ -159,13 +159,12 @@ impl Ctx {
                     markdown,
                     ..
                 } => {
-                    // Subject plus in-course path: a filename is not unique across courses.
-                    let short = app_lib::library::layout::within_course(path);
+                    // The whole path, as `read` and a citation take it.
                     println!(
                         "{} {} {} {}",
                         paint(&format!("{score:.3}"), BOLD),
-                        paint(&format!("{:<20}", truncate(subject, 20)), DIM),
-                        truncate(short, 44),
+                        paint(subject, DIM),
+                        path,
                         paint(&format!("p{page_no}"), DIM)
                     );
                     if args.full {
@@ -185,11 +184,12 @@ impl Ctx {
                     reference,
                     ..
                 } => {
+                    // The title whole; the line below carries the lecture id and
+                    // the reference to cite.
                     println!(
-                        "{} {} {} {}",
+                        "{} {} {date} {title} {}",
                         paint(&format!("{score:.3}"), BOLD),
-                        paint(&format!("{:<20}", truncate(subject, 20)), DIM),
-                        truncate(&format!("{date} {title}"), 44),
+                        paint(subject, DIM),
                         paint(&format!("{}-{}", clock(*from), clock(*to)), DIM)
                     );
                     println!(
