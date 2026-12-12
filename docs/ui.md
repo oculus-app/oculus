@@ -48,8 +48,8 @@ Read this before any UI work.
 
 A right-click on a non-empty selection inside a `data-selectable` block
 replaces WebKit's menu with the app's own (`SelectionTranslate`, mounted in
-`AppLayout`): Copy, Translate and Translate, keep key terms in the learning
-language. A right-click anywhere else, and a selection that starts or ends
+`AppLayout`): Copy and Translate. Translate opens the window on Full; the
+other readings are a click on its toggle. A right-click anywhere else, and a selection that starts or ends
 in chrome, keeps the current behaviour (`captureSelection` in
 `app/src/lib/translate/scope.ts`; the click must land on the selected text).
 Radix's context menu opens only from a right-click on its trigger, so the

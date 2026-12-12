@@ -9,7 +9,6 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { navigateActive } from "@/lib/shell/tabRouters";
-import { languageName } from "@/lib/translate/languages";
 import { captureSelection, type Captured } from "@/lib/translate/scope";
 import { copyText } from "@/lib/utils";
 import { useTranslatePrefs } from "@/stores/translate/translatePrefsStore";
@@ -17,8 +16,9 @@ import { TranslateWindow, type TranslateTarget } from "./TranslateWindow";
 
 /**
  * Right-click on selected content (docs/ui.md#translating-a-selection) opens
- * the app's own menu in place of WebKit's: Copy, Translate, and Translate
- * keeping key terms. A right-click anywhere else is left alone. Radix's
+ * the app's own menu in place of WebKit's: Copy and Translate. Translate opens
+ * the window on Full; its toggle reaches the other readings. A right-click
+ * anywhere else is left alone. Radix's
  * context menu opens only from a right-click on its trigger, so the capturing
  * listener keeps the selection and re-sends the click to a zero-size trigger
  * at the same point.
@@ -57,13 +57,10 @@ export function SelectionTranslate() {
     setOpening(null);
   }, [opening]);
 
-  const translate = useCallback(
-    (mode: TranslateTarget["mode"]) => {
-      if (!captured || !prefs.target) return;
-      setOpened({ ...captured, mode, target: prefs.target, learning: prefs.learning });
-    },
-    [captured, prefs.target, prefs.learning],
-  );
+  const translate = useCallback(() => {
+    if (!captured || !prefs.target) return;
+    setOpened({ ...captured, mode: "full", target: prefs.target, learning: prefs.learning });
+  }, [captured, prefs.target, prefs.learning]);
 
   return (
     <>
@@ -77,14 +74,9 @@ export function SelectionTranslate() {
           </ContextMenuItem>
           <ContextMenuSeparator />
           {prefs.target ? (
-            <>
-              <ContextMenuItem icon={<Translate size={14} />} onSelect={() => translate("full")}>
-                Translate
-              </ContextMenuItem>
-              <ContextMenuItem icon={<Translate size={14} />} onSelect={() => translate("keyTerms")}>
-                Translate, keep key terms in {languageName(prefs.learning)}
-              </ContextMenuItem>
-            </>
+            <ContextMenuItem icon={<Translate size={14} />} onSelect={translate}>
+              Translate
+            </ContextMenuItem>
           ) : (
             <ContextMenuItem icon={<Gear size={14} />} onSelect={() => navigateActive("/settings/translation")}>
               Choose a language to translate into…
