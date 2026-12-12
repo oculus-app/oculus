@@ -12,6 +12,8 @@ Read this before any UI work.
 | Settings → Appearance: mode, theme cards, accent, window frame, code font | `app/src/pages/settings/AppearancePage.tsx`, `app/src/components/settings/appearance/` |
 | Platform detection and shortcut labels | `app/src/lib/platform.ts` |
 | Text selection scopes | `app/src/styles/base.css`, `app/src/lib/ui/selectScope.ts` |
+| Translating a selection: the right-click menu, the window, its scope rules and the Rust call ([below](#translating-a-selection)) | `app/src/components/translate/`, `app/src/lib/translate/`, `app/src/stores/translate/translatePrefsStore.ts`, `app/src-tauri/src/translate/` |
+| Settings → Translation: the two language pickers | `app/src/components/settings/translate/`, `app/src/pages/settings/TranslationPage.tsx` |
 | shadcn primitives (flat) | `app/src/components/ui/` |
 | Toast shell (see below) | `app/src/components/ui/Toast.tsx` |
 | Composites built on them | `app/src/components/ui/layout/`, `app/src/components/ui/table/`, `app/src/components/ui/search/`, `app/src/components/ui/lightbox/` |
@@ -41,6 +43,39 @@ Read this before any UI work.
 | Generative UI markup (` ```ui ` fences) and its token-backed vocabulary | `app/src/components/markdown/genui/` |
 | Proposal cards, typed editors and result links | `app/src/components/markdown/openui/proposals/` |
 | The ↗ after the name of a file that opens outside Oculus | `app/src/components/files/LeavesOculus.tsx` |
+
+## Translating a selection
+
+A right-click on a non-empty selection inside a `data-selectable` block
+replaces WebKit's menu with the app's own (`SelectionTranslate`, mounted in
+`AppLayout`): Copy and Translate. Translate opens the window on Full; the
+other readings are a click on its toggle. A right-click anywhere else, and a selection that starts or ends
+in chrome, keeps the current behaviour (`captureSelection` in
+`app/src/lib/translate/scope.ts`; the click must land on the selected text).
+Radix's context menu opens only from a right-click on its trigger, so the
+capturing `contextmenu` listener cancels the event and re-sends it to a
+zero-size trigger at the same point.
+
+- **Code is explained, never translated.** A selection whose both ends sit in
+  a `<pre>` (fences, `CodeText`), a `CodeBlock` or a CodeMirror editor is
+  `code`; inline `code` in a sentence is prose. In the window Full explains
+  the code in the target language, Key terms keeps the programming terms in
+  the learning language.
+- **The window is a popover under the selection's last line**
+  (`TranslateWindow`) with a Full · Key terms toggle and Copy,
+  nothing else. `useTranslation` asks the model once per mode and keeps the
+  answer while the window is open; a failure is shown in place and the mode
+  asks again when chosen again; closing cancels what runs. Blocks take their
+  direction from their first letter (`lib/markdown/direction.ts`), so
+  Arabic and Hebrew read right to left. Terms the model kept arrive as
+  `[[term]]`, drawn as inline code and copied without the brackets
+  (`lib/translate/markers.ts`).
+- **The languages are Settings → Translation**: Learning language (default
+  English) and Translate to (default from the Mac's language, unset when that
+  is the learning language), picked from a searchable `PropertyMenu`. Unset,
+  the menu offers a link to that page instead of the translate items. Saving
+  a language calls no model. The model is the Translation row of Settings →
+  Jobs ([harness.md](./harness.md#per-job-models)).
 
 ## Study widgets use the reply's primitives and semantic tokens
 
@@ -582,6 +617,10 @@ themes are opt-in and keep the same structure.
   while the button is held, so a drag across the split divider stops at its
   own pane. DOM find briefly opts only matched text parents into selection so
   WebKit paints custom highlights without making a whole row selectable.
+- **Selected content translates from a right-click, nothing else does**
+  ([below](#translating-a-selection)): the lecture transcript's cue text is
+  `data-selectable`, its rows `div role="button"`s that seek only when no
+  text is selected.
 - **Appearance is one stored pref** (`AppearancePrefs` in localStorage
   `oculus-appearance`): light/dark/system, a theme per mode, an accent
   override, the frame and a code font.

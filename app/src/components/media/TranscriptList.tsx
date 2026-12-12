@@ -101,10 +101,20 @@ export function TranscriptList({
           // Rounded where the band begins and ends in the list, as it is drawn.
           const { marked, top: bandTop, end: bandEnd, labelled: bandStart } = bandShape(rows, row, band);
           return (
-            <button
+            <div
+              role="button"
+              tabIndex={0}
               data-index={item.index}
               ref={measure}
-              onClick={() => onSeek(cue.start)}
+              onClick={() => {
+                // A drag-select ends in a click; it selects, it does not seek.
+                if (window.getSelection()?.isCollapsed !== false) onSeek(cue.start);
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
+                onSeek(cue.start);
+              }}
               style={{
                 position: "absolute",
                 top: 0,
@@ -113,7 +123,7 @@ export function TranscriptList({
                 transform: `translateY(${item.start}px)`,
               }}
               className={cn(
-                "text-left text-[11px] px-2 py-1 flex gap-2 items-start",
+                "cursor-pointer text-left text-[11px] px-2 py-1 flex gap-2 items-start outline-none focus-visible:ring-1 focus-visible:ring-ring",
                 marked
                   ? cn(
                       "before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-brand",
@@ -133,7 +143,7 @@ export function TranscriptList({
               <span className="tabular-nums text-[10px] shrink-0 pt-px w-10 opacity-60">
                 {fmtClockSecs(Math.floor(cue.start))}
               </span>
-              <span className="flex-1">
+              <span data-selectable className="flex-1">
                 {bandStart && <span className="sr-only">Matched passage. </span>}
                 {needle || !marked || !mark?.phrase ? (
                   <Highlight text={cue.text} needle={needle} />
@@ -141,7 +151,7 @@ export function TranscriptList({
                   <MarkedRuns text={cue.text} ranges={phraseRanges(cue.text, mark.phrase)} />
                 )}
               </span>
-            </button>
+            </div>
           );
         }}
       />

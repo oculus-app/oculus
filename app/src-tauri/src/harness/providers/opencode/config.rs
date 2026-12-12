@@ -91,6 +91,10 @@ fn render_config(
             &json_string(crate::widgets::ask::INSTRUCTIONS),
         )
         .replace(
+            "\"{{TRANSLATE_PROMPT}}\"",
+            &json_string(crate::translate::INSTRUCTIONS),
+        )
+        .replace(
             "\"{{SIDE_PROMPT}}\"",
             &json_string(crate::harness::tutor::side::prompt::INSTRUCTIONS),
         )
@@ -109,7 +113,8 @@ fn json_fragment(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::super::{
-        AGENT, LECTURE_END_AGENT, NAMING_AGENT, REVISION_AGENT, SIDE_AGENT, WIDGET_AGENT,
+        AGENT, LECTURE_END_AGENT, NAMING_AGENT, REVISION_AGENT, SIDE_AGENT, TRANSLATE_AGENT,
+        WIDGET_AGENT,
     };
     use super::*;
 
@@ -344,6 +349,7 @@ mod tests {
             (NAMING_AGENT, "You name conversations."),
             (LECTURE_END_AGENT, "You find where lectures end."),
             (WIDGET_AGENT, crate::widgets::ask::INSTRUCTIONS),
+            (TRANSLATE_AGENT, crate::translate::INSTRUCTIONS),
             (
                 SIDE_AGENT,
                 crate::harness::tutor::side::prompt::INSTRUCTIONS,

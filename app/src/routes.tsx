@@ -145,6 +145,7 @@ export const routes: RouteObject[] = [
           { path: "skills", lazy: page(() => import("@/pages/settings/integrations/SkillsPage")) },
           { path: "chat", element: <Navigate to="../skills" replace /> },
           { path: "opencode", lazy: page(() => import("@/pages/settings/integrations/OpencodePage")) },
+          { path: "translation", lazy: page(() => import("@/pages/settings/TranslationPage")) },
           { path: "jobs", lazy: page(() => import("@/pages/settings/library/JobsPage")) },
           { path: "parsing", lazy: page(() => import("@/pages/settings/library/ParsingPage")) },
           { path: "embeddings", lazy: page(() => import("@/pages/settings/library/EmbeddingsPage")) },

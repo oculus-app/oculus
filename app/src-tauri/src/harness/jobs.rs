@@ -30,6 +30,8 @@ pub enum Job {
     RevisionMarking,
     /// A chat widget's `ask` from `oculus/ask` (`widgets::ask`).
     WidgetAsk,
+    /// A selection's translation or code explanation (`translate`).
+    Translation,
 }
 
 impl Job {
@@ -41,6 +43,7 @@ impl Job {
             Job::ThreadNaming => "threadNaming",
             Job::RevisionMarking => "revisionMarking",
             Job::WidgetAsk => "widgetAsk",
+            Job::Translation => "translation",
         }
     }
 
@@ -52,6 +55,7 @@ impl Job {
             Job::ThreadNaming => "Chat thread names",
             Job::RevisionMarking => "Revision marking",
             Job::WidgetAsk => "Widget questions",
+            Job::Translation => "Translation",
         }
     }
 }
@@ -82,7 +86,7 @@ pub fn default_chain(job: Job) -> Vec<JobSelection> {
         model: model.into(),
         reasoning_effort: effort.map(Into::into),
     };
-    if cfg!(windows) && matches!(job, Job::LectureEnd | Job::ThreadNaming) {
+    if cfg!(windows) && matches!(job, Job::LectureEnd | Job::ThreadNaming | Job::Translation) {
         return vec![one(Provider::Codex, "gpt-5.6-luna", Some("medium"))];
     }
     match job {
@@ -93,6 +97,8 @@ pub fn default_chain(job: Job) -> Vec<JobSelection> {
         Job::ThreadNaming => vec![one(Provider::Claude, "claude-haiku-4-5-20251001", None)],
         Job::RevisionMarking => vec![one(Provider::Codex, "gpt-6-luna", Some("medium"))],
         Job::WidgetAsk => Vec::new(),
+        // A short reply the student waits for, so the small fast model.
+        Job::Translation => vec![one(Provider::Claude, "claude-haiku-4-5-20251001", None)],
     }
 }
 
@@ -391,13 +397,49 @@ mod tests {
                 (Provider::Claude, "claude-haiku-4-5-20251001", None)
             );
             assert_eq!(Job::LectureEnd.key(), "lectureEnd");
+            let t = first(Job::Translation);
+            assert_eq!(
+                (t.provider, t.model.as_str(), t.effort()),
+                (Provider::Claude, "claude-haiku-4-5-20251001", None)
+            );
         }
+        #[cfg(windows)]
+        {
+            let t = first(Job::Translation);
+            assert_eq!(
+                (t.provider, t.model.as_str(), t.effort()),
+                (Provider::Codex, "gpt-5.6-luna", Some("medium"))
+            );
+        }
+    }
+
+    #[test]
+    fn translation_is_a_job_with_its_own_key_and_a_default() {
+        assert_eq!(Job::Translation.key(), "translation");
+        assert_eq!(Job::Translation.label(), "Translation");
+        assert_eq!(default_chain(Job::Translation).len(), 1);
+        let body = r#"{"translation":[{"provider":"codex","model":"gpt-6-luna","reasoningEffort":"low"}]}"#;
+        assert_eq!(models(&from_json(body, Job::Translation)), ["gpt-6-luna"]);
+        assert!(is_default(
+            &from_json(body, Job::ThreadNaming),
+            Job::ThreadNaming
+        ));
+        assert!(from_json(r#"{"translation":[]}"#, Job::Translation).is_empty());
+        assert!(is_default(
+            &from_json("not json", Job::Translation),
+            Job::Translation
+        ));
     }
 
     #[cfg(windows)]
     #[test]
     fn native_windows_jobs_do_not_resolve_a_stored_claude_selection() {
-        for job in [Job::LectureChapters, Job::LectureEnd, Job::ThreadNaming] {
+        for job in [
+            Job::LectureChapters,
+            Job::LectureEnd,
+            Job::ThreadNaming,
+            Job::Translation,
+        ] {
             let raw = format!(
                 r#"{{"{}":{{"provider":"claude","model":"claude-opus-5","reasoningEffort":"max"}}}}"#,
                 job.key()

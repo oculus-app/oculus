@@ -1,3 +1,10 @@
+/* Code and maths read left to right inside right-to-left prose
+ * (`lib/markdown/direction.ts`). */
+:is(pre, code, .katex, .md-math-pending) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
 /* `CompactMd`: markdown scaled down to a panel. Deliberately unlayered — it
  * overrides the size utilities baked into `MD_COMPONENTS`, and inside a layer
  * it would lose to them. */

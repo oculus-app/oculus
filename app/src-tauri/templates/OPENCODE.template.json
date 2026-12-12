@@ -102,6 +102,13 @@
       "prompt": "{{WIDGET_PROMPT}}",
       "permission": { "*": "deny" }
     },
+    "oculus-translator": {
+      "mode": "primary",
+      "hidden": true,
+      "description": "Translates or explains a selection of the student's text",
+      "prompt": "{{TRANSLATE_PROMPT}}",
+      "permission": { "*": "deny" }
+    },
     "oculus-side-window": {
       "mode": "primary",
       "hidden": true,

@@ -19,6 +19,7 @@ import { useBrowserTabs } from "@/hooks/shell/useBrowserTabs";
 import { useBrowserDownloads } from "@/hooks/shell/useBrowserDownloads";
 import { BrowserDownloadDialog } from "@/pages/tools/browser/downloads/BrowserDownloadDialog";
 import { DrivePickerHost } from "@/components/drive/picker/DrivePickerHost";
+import { SelectionTranslate } from "@/components/translate/SelectionTranslate";
 import { DeleteToast } from "@/components/drive/toast/DeleteToast";
 import { useTauriEvent, useWindowEvent } from "@/hooks/backend/useEvents";
 import { LOCAL_EVENT_WRITTEN_EVENT } from "@/lib/db";
@@ -213,6 +214,7 @@ export default function AppLayout() {
         <BrowserDownloadDialog />
         <DrivePickerHost />
         <DeleteToast />
+        <SelectionTranslate />
       </div>
     </TooltipProvider>
   );

@@ -14,4 +14,5 @@ pub use oculus_core::*;
 pub mod harness;
 pub mod lectures;
 pub mod proposals;
+pub mod translate;
 pub mod widgets;

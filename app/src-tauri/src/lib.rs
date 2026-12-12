@@ -410,6 +410,8 @@ pub fn run() {
             widgets::commands::widget_transpile,
             widgets::ask::command::widget_ask,
             widgets::ask::command::widget_ask_cancel,
+            translate::command::translate_selection,
+            translate::command::translate_cancel,
             pages::retrieval::commands::embed_file,
             pages::retrieval::commands::search_pages,
             pages::retrieval::commands::embedding_stats,

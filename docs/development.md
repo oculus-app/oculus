@@ -174,7 +174,7 @@ only when it or a crate below it changes:
 | Crate | Root | Holds |
 | --- | --- | --- |
 | `oculus-core` | `src/core_root.rs` | agents, auth, db, embed, library, pages, parse, providers, revision, runtime, sources, studio, sync, transcribe, `elog!`, `test_support` |
-| `oculus-harness` | `src/harness_root.rs` | harness, lectures, proposals, widgets |
+| `oculus-harness` | `src/harness_root.rs` | harness, lectures, proposals, translate, widgets |
 | `app` (`app_lib`, both binaries) | `src/lib.rs` | shell, companion, `run()` and the command registry |
 
 The layers' manifests are in `app/src-tauri/crates/<name>/`, but their
