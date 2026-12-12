@@ -1,11 +1,14 @@
-/** The window's three readings of a selection. */
-export type Mode = "full" | "keyTerms" | "original";
+import { plainKeyTerms } from "./markers";
 
-/** The modes that ask the model, in the order the window lists them. */
-export type ModelMode = Exclude<Mode, "original">;
+/** The window's two readings of a selection, in the order it lists them. */
+export type Mode = "full" | "keyTerms";
 
 export const MODES: { id: Mode; label: string }[] = [
   { id: "full", label: "Full" },
   { id: "keyTerms", label: "Key terms" },
-  { id: "original", label: "Original" },
 ];
+
+/** What Copy takes: the reading without the key-term markers. */
+export function plainReading(mode: Mode, text: string): string {
+  return mode === "keyTerms" ? plainKeyTerms(text) : text;
+}

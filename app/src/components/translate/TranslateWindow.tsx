@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Copy } from "@phosphor-icons/react";
 
-import { CodeText, CompactMd } from "@/components/markdown/MdComponents";
+import { CompactMd } from "@/components/markdown/MdComponents";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Entry } from "@/lib/translate/entries";
 import { languageName } from "@/lib/translate/languages";
-import { markKeyTerms, plainKeyTerms } from "@/lib/translate/markers";
-import { MODES, type Mode } from "@/lib/translate/modes";
+import { markKeyTerms } from "@/lib/translate/markers";
+import { MODES, plainReading, type Mode } from "@/lib/translate/modes";
 import type { Captured } from "@/lib/translate/scope";
 import { copyText, cn } from "@/lib/utils";
 import { useTranslation } from "./useTranslation";
 
 export interface TranslateTarget extends Captured {
-  mode: Exclude<Mode, "original">;
+  mode: Mode;
   /** Language codes from Settings → Translation. */
   target: string;
   learning: string;
@@ -22,10 +22,9 @@ export interface TranslateTarget extends Captured {
 
 /**
  * The small window a translate item opens, under the selection: a Full, Key
- * terms and Original toggle over the reading, and Copy. Each mode asks the
- * model once and keeps its answer for as long as the window is open; Original
- * is the selected text as it was. A failed call is said in place. Esc or a
- * click outside closes it.
+ * terms toggle over the reading, and Copy. Each mode asks the model once and
+ * keeps its answer for as long as the window is open. A failed call is said in
+ * place. Esc or a click outside closes it.
  */
 export function TranslateWindow({ selection, onClose }: { selection: TranslateTarget; onClose: () => void }) {
   const { text, kind, target, learning } = selection;
@@ -33,11 +32,11 @@ export function TranslateWindow({ selection, onClose }: { selection: TranslateTa
   const translation = useTranslation({ text, kind, target: languageName(target), learning: languageName(learning) });
   const { entries, ensure } = translation;
   useEffect(() => {
-    if (mode !== "original") ensure(mode);
+    ensure(mode);
   }, [mode, ensure]);
 
-  const entry = mode === "original" ? null : entries[mode];
-  const shown = mode === "original" ? text : entry?.status === "done" ? plain(mode, entry.text) : null;
+  const entry = entries[mode];
+  const shown = entry?.status === "done" ? plainReading(mode, entry.text) : null;
 
   const anchor = useMemo(() => {
     const { left, right, top, bottom } = selection.rect;
@@ -80,38 +79,22 @@ export function TranslateWindow({ selection, onClose }: { selection: TranslateTa
           <CopyButton text={shown} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <Body mode={mode} kind={kind} source={text} entry={entry} />
+          <Body mode={mode} kind={kind} entry={entry} />
         </div>
       </PopoverContent>
     </Popover>
   );
 }
 
-/** What Copy takes: the reading without the key-term markers. */
-function plain(mode: Mode, text: string): string {
-  return mode === "keyTerms" ? plainKeyTerms(text) : text;
-}
-
 function Body({
   mode,
   kind,
-  source,
   entry,
 }: {
   mode: Mode;
   kind: "prose" | "code";
-  source: string;
-  entry: Entry | null | undefined;
+  entry: Entry | undefined;
 }) {
-  if (mode === "original") {
-    return kind === "code" ? (
-      <CodeText className="text-[12px]">{source}</CodeText>
-    ) : (
-      <p data-selectable dir="auto" className="whitespace-pre-wrap text-[13px] leading-relaxed text-foreground">
-        {source}
-      </p>
-    );
-  }
   if (!entry || entry.status === "loading") {
     return <p className="text-[13px] text-shimmer">{kind === "code" ? "Explaining…" : "Translating…"}</p>;
   }

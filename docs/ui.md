@@ -60,9 +60,9 @@ zero-size trigger at the same point.
   a `<pre>` (fences, `CodeText`), a `CodeBlock` or a CodeMirror editor is
   `code`; inline `code` in a sentence is prose. In the window Full explains
   the code in the target language, Key terms keeps the programming terms in
-  the learning language, and Original is the code in monospace.
+  the learning language.
 - **The window is a popover under the selection's last line**
-  (`TranslateWindow`) with a Full · Key terms · Original toggle and Copy,
+  (`TranslateWindow`) with a Full · Key terms toggle and Copy,
   nothing else. `useTranslation` asks the model once per mode and keeps the
   answer while the window is open; a failure is shown in place and the mode
   asks again when chosen again; closing cancels what runs. Blocks take their

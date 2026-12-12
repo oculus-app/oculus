@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { SelectionKind } from "./scope";
-import type { ModelMode } from "./modes";
+import type { Mode } from "./modes";
 
 /** Rust's handle on one translation, for `translate_cancel`. Random, not
  *  counted, so a reloaded webview never reuses one still running. */
@@ -10,7 +10,7 @@ export const newRequestId = () => Math.floor(Math.random() * Number.MAX_SAFE_INT
 export interface TranslateRequest {
   text: string;
   kind: SelectionKind;
-  mode: ModelMode;
+  mode: Mode;
   /** Language names, as the model is told them. */
   target: string;
   learning: string;

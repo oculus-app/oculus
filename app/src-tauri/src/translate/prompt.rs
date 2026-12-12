@@ -129,6 +129,5 @@ mod tests {
         assert_eq!(mode, Mode::KeyTerms);
         let kind: Kind = serde_json::from_str("\"code\"").unwrap();
         assert_eq!(kind, Kind::Code);
-        assert!(serde_json::from_str::<Mode>("\"original\"").is_err());
     }
 }

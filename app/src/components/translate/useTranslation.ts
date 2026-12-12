@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { cancelTranslation, newRequestId, translateSelection } from "@/lib/translate/api";
 import { needsCall, type Entries } from "@/lib/translate/entries";
-import type { ModelMode } from "@/lib/translate/modes";
+import type { Mode } from "@/lib/translate/modes";
 import type { SelectionKind } from "@/lib/translate/scope";
 
 interface Source {
@@ -24,13 +24,13 @@ export function useTranslation(source: Source) {
   const latest = useRef(source);
   latest.current = source;
 
-  const put = useCallback((mode: ModelMode, entry: Entries[ModelMode]) => {
+  const put = useCallback((mode: Mode, entry: Entries[Mode]) => {
     held.current = { ...held.current, [mode]: entry };
     if (alive.current) setEntries(held.current);
   }, []);
 
   const ensure = useCallback(
-    (mode: ModelMode) => {
+    (mode: Mode) => {
       if (!needsCall(held.current, mode)) return;
       const requestId = newRequestId();
       put(mode, { status: "loading", requestId });
@@ -46,7 +46,7 @@ export function useTranslation(source: Source) {
     return () => {
       alive.current = false;
       const kept: Entries = {};
-      for (const [mode, entry] of Object.entries(held.current) as [ModelMode, NonNullable<Entries[ModelMode]>][]) {
+      for (const [mode, entry] of Object.entries(held.current) as [Mode, NonNullable<Entries[Mode]>][]) {
         if (entry.status === "loading") cancelTranslation(entry.requestId);
         else kept[mode] = entry;
       }
