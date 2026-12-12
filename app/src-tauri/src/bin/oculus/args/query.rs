@@ -67,10 +67,11 @@ pub(crate) struct GrepArgs {
     /// Match case exactly
     #[arg(long)]
     pub(crate) case_sensitive: bool,
-    /// Print matching file paths only, one per line
+    /// Print matching file paths only, one per line; `-n` then counts files
     #[arg(short = 'l', long)]
     pub(crate) files_with_matches: bool,
-    /// Stop after this many matches
+    /// Stop after this many matches (files with `-l`). A cut-short list says
+    /// `stopped at N`, on stderr with `-l` or `--json`
     #[arg(short = 'n', long, default_value_t = 40)]
     pub(crate) limit: usize,
 }
@@ -130,7 +131,8 @@ pub(crate) struct FilesArgs {
     /// Only files with pages in the retrieval index
     #[arg(long)]
     pub(crate) indexed: bool,
-    /// Stop after this many files
+    /// Stop after this many files. A cut-short list says `listed N of M` on
+    /// stderr
     #[arg(short = 'n', long, default_value_t = 200)]
     pub(crate) limit: usize,
 }

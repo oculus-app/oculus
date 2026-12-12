@@ -9,7 +9,7 @@ impl Ctx {
 
         let needle = args.r#match.as_ref().map(|m| m.to_lowercase());
         let all = filter_categories(self.library_files(&pool, &ids)?, &args.category)?;
-        let rows: Vec<&LibFile> = all
+        let mut rows: Vec<&LibFile> = all
             .iter()
             .filter(|f| {
                 args.r#type
@@ -20,8 +20,17 @@ impl Ctx {
                         .is_none_or(|n| f.relative_path.to_lowercase().contains(n))
                     && (!args.indexed || f.indexed_pages > 0)
             })
-            .take(args.limit.max(1))
             .collect();
+        // Said on stderr, so `--json` stays a bare list; a silent cut reads as
+        // "nothing else is there".
+        let found = rows.len();
+        rows.truncate(args.limit.max(1));
+        if rows.len() < found {
+            eprintln!(
+                "listed {} of {found} files — raise it with -n, or narrow with -t, -c or -m",
+                rows.len()
+            );
+        }
 
         if self.json {
             return self.emit(&rows);
@@ -42,8 +51,7 @@ impl Ctx {
             } else {
                 "-".to_string()
             };
-            // The course prefix is already the section header.
-            let short = app_lib::library::layout::within_course(&f.relative_path);
+            // The whole path: `read`, attachments and citations take it as is.
             println!(
                 "  {} {} {} {}",
                 paint(&format!("{:<5}", truncate(&f.file_type, 5)), DIM),
@@ -52,7 +60,7 @@ impl Ctx {
                     &format!("{:>9}", human_bytes(f.size_bytes.unwrap_or(0) as u64)),
                     DIM
                 ),
-                short
+                f.relative_path
             );
         }
         Ok(())
